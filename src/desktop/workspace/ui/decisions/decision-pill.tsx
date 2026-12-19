@@ -4,6 +4,8 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import { DecisionTalkButton } from "../../../voice/ui/decision-call"
 import type { WaitingDecision } from "../../model/waiting-decisions"
+import { useCallSource } from "./decision-ports"
+import { MicButton } from "./decision-reason"
 
 export function optionLetter(index: number): string {
   return String.fromCharCode(65 + index)
@@ -24,6 +26,8 @@ export type PillMode =
 
 export function DecisionPill({
   decision,
+  folded = false,
+  onUnfold,
   mode,
   go,
   goDisabled,
@@ -42,6 +46,8 @@ export function DecisionPill({
   status,
 }: {
   decision: WaitingDecision
+  folded?: boolean
+  onUnfold?: () => void
   mode: PillMode
   go: ReactNode
   goDisabled: boolean
@@ -60,6 +66,13 @@ export function DecisionPill({
   status: ReactNode
 }) {
   const ownField = useRef<HTMLInputElement>(null)
+  const pillRef = useRef<HTMLDivElement>(null)
+  const focusOnUnfold = useRef(false)
+  useEffect(() => {
+    if (folded || !focusOnUnfold.current) return
+    focusOnUnfold.current = false
+    pillRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus()
+  }, [folded])
   const field =
     mode.kind === "own" || mode.kind === "note" || mode.kind === "rethink"
       ? mode
@@ -69,6 +82,7 @@ export function DecisionPill({
     if (typing) ownField.current?.focus()
   }, [typing])
   const { ask } = decision
+  const sessionCall = useCallSource()
   const fieldWords =
     field?.kind === "note"
       ? {
@@ -92,26 +106,31 @@ export function DecisionPill({
           }
 
   return (
-    <div className="decision-pill-dock">
+    <div className="decision-pill-dock" data-folded={folded || undefined}>
       {status}
-      <div className="decision-pill" data-decision-pill={mode.kind}>
+      {folded ? (
+        <Button
+          className="decision-pill-unfold"
+          aria-label="Decide: show the options"
+          data-decisions-unfold=""
+          onClick={(event) => {
+            focusOnUnfold.current = event.detail === 0
+            onUnfold?.()
+          }}
+        >
+          Decide
+          <DesktopIcon name="chevronUp" />
+        </Button>
+      ) : null}
+      <div
+        ref={pillRef}
+        className="decision-pill"
+        data-decision-pill={mode.kind}
+        inert={folded || undefined}
+        aria-hidden={folded || undefined}
+      >
         {mode.kind === "held" ? (
-          <>
-            <span className="decision-pill-held" role="status" data-decisions-held="">
-              <span>
-                {mode.back ? "Sending back" : "Sending"} <b>{mode.words}</b>
-              </span>
-            </span>
-            <Button
-              variant="plain"
-              size="28"
-              className="decision-pill-undo"
-              data-decisions-undo=""
-              onClick={onUndo}
-            >
-              Undo
-            </Button>
-          </>
+          <HeldParts words={mode.words} back={mode.back === true} onUndo={onUndo} />
         ) : mode.kind === "decided" ? (
           <>
             <span className="decision-pill-held" data-decisions-decided="">
@@ -167,6 +186,13 @@ export function DecisionPill({
                 }
               }}
             />
+            {field.kind === "rethink" ? (
+              <MicButton
+                onText={(said) =>
+                  onOwnText(field.text.trim() ? `${field.text.trim()} ${said}` : said)
+                }
+              />
+            ) : null}
             <Button
               size="icon-sm"
               className="decision-pill-send"
@@ -249,7 +275,7 @@ export function DecisionPill({
                 <DesktopIcon name="rethink" />
               </Button>
             ) : null}
-            {decision.page ? null : (
+            {decision.page || sessionCall ? null : (
               <DecisionTalkButton sessionId={decision.sessionId} askId={ask.askId} />
             )}
             <Button
@@ -263,6 +289,53 @@ export function DecisionPill({
             </Button>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+export function HeldParts({
+  words,
+  back,
+  onUndo,
+}: {
+  words: string
+  back: boolean
+  onUndo: () => void
+}) {
+  return (
+    <>
+      <span className="decision-pill-held" role="status" data-decisions-held="">
+        <span>
+          {back ? "Sending back" : "Sending"} <b>{words}</b>
+        </span>
+      </span>
+      <Button
+        variant="plain"
+        size="28"
+        className="decision-pill-undo"
+        data-decisions-undo=""
+        onClick={onUndo}
+      >
+        Undo
+      </Button>
+    </>
+  )
+}
+
+export function HeldPill({
+  words,
+  back,
+  onUndo,
+}: {
+  words: string
+  back: boolean
+  onUndo: () => void
+}) {
+  return (
+    <div className="decision-pill-dock" data-decisions-held-elsewhere="">
+      <div className="decision-pill" data-decision-pill="held">
+        <HeldParts words={words} back={back} onUndo={onUndo} />
       </div>
     </div>
   )

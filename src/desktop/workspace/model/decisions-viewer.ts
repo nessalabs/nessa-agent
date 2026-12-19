@@ -31,6 +31,7 @@ export interface ViewerAnswered {
   readonly agent: string
   readonly rows: readonly { readonly question: string; readonly answer: string }[]
   readonly sentBack?: true
+  readonly against?: { readonly choice: number }
 }
 
 export interface ViewerHold {
@@ -38,6 +39,7 @@ export interface ViewerHold {
   readonly item: string
   readonly text: string
   readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerState {
@@ -66,6 +68,7 @@ export interface SentMessage {
   readonly id: string
   readonly text: string
   readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerTarget {
@@ -99,6 +102,7 @@ export type ViewerEvent =
       readonly item: string
       readonly text: string
       readonly returning?: true
+      readonly choice?: number
       readonly listed: readonly WaitingDecision[]
     }
   | { readonly type: "unhold"; readonly item: string }
@@ -404,8 +408,26 @@ function answeredRows(
             answer: entryOf(state.messages, item)?.text ?? "",
           },
         ]
-  const sentBack = entryOf(state.messages, item)?.returning
-  return { item, sessionId, agent: first.agent, rows, ...(sentBack ? { sentBack } : {}) }
+  const message = entryOf(state.messages, item)
+  const sentBack = message?.returning
+  const picked =
+    pages.length === 0 && !sentBack && !state.skips.includes(item)
+      ? message?.choice
+      : undefined
+  const against =
+    picked !== undefined &&
+    first.ask.choices[first.ask.recommended] !== undefined &&
+    picked !== first.ask.recommended
+      ? { choice: picked }
+      : undefined
+  return {
+    item,
+    sessionId,
+    agent: first.agent,
+    rows,
+    ...(sentBack ? { sentBack } : {}),
+    ...(against ? { against } : {}),
+  }
 }
 
 function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {
@@ -527,6 +549,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           item: event.item,
           text: event.text,
           ...(event.returning ? { returning: true as const } : {}),
+          ...(event.choice === undefined ? {} : { choice: event.choice }),
         },
       }
     }

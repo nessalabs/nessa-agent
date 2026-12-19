@@ -1,8 +1,15 @@
+import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../../ui/menu"
 import { ago } from "../../model/decisions"
 import {
   optionFacts,
@@ -11,6 +18,10 @@ import {
 } from "../../model/waiting-decisions"
 import type { OwnerAskChoice } from "../../model/workspace-index"
 import { optionLetter } from "./decision-pill"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectChannel } from "../../adapters/store/selectors"
+import { ruleState } from "../../model/decision-insights"
+import { useInsightsSource, useProjectRules } from "./decision-ports"
 
 const effortWords = {
   small: "Small",
@@ -66,6 +77,11 @@ export function DecisionDoc({
         <span>
           {decision.title} · {ago(decision.askedAtMs, now)}
         </span>
+        {ask.kind === "rule" ? (
+          <span className="decision-doc-kind" data-decisions-kind="rule">
+            Rule question
+          </span>
+        ) : null}
         {onOpenChat ? (
           <Button
             variant="plain"
@@ -321,36 +337,146 @@ function Assumptions({
   onNotTrue: ((assumption: string) => void) | undefined
 }) {
   const assumptions = decision.ask.assumptions ?? []
+  const project = useWorkspaceSelector(
+    (state) => selectChannel(state, decision.channelId)?.name ?? decision.channelId,
+  )
+  const insights = useInsightsSource()
+  const rules = useProjectRules(
+    insights && assumptions.length ? decision.channelId : undefined,
+  )
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   if (!assumptions.length) return null
+  const rowKey = (at: number) => `${decision.ask.askId}:${at}`
+  const mark = (set: ReadonlySet<string>, key: string, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(key)
+    else next.delete(key)
+    return next
+  }
+  const makeRule = (text: string, assumption: number) => {
+    if (!insights) return
+    const key = rowKey(assumption)
+    if (saving.has(key)) return
+    setFailed((was) => mark(was, key, false))
+    setSaving((was) => mark(was, key, true))
+    void insights
+      .changeRule(decision.channelId, {
+        kind: "confirm",
+        text,
+        from: { askId: decision.ask.askId, assumption },
+      })
+      .then(
+        (answer) => {
+          setSaving((was) => mark(was, key, false))
+          if (answer !== "done") setFailed((was) => mark(was, key, true))
+        },
+        () => {
+          setSaving((was) => mark(was, key, false))
+          setFailed((was) => mark(was, key, true))
+        },
+      )
+  }
   return (
     <div className="decision-doc-assumptions" data-decisions-assumptions="">
       <b id={`${decision.ask.askId}-assumes`}>It assumes</b>
       <ul aria-labelledby={`${decision.ask.askId}-assumes`}>
-        {assumptions.map((assumption, at) => (
-          <li
-            key={`${at}-${assumption.text}`}
-            data-decisions-assumption={assumption.basis}
-          >
-            <span>
-              {assumption.text}
-              <span className="decision-doc-basis">
-                {assumption.basis === "guess" ? "A guess" : "Found by the agent"}
+        {assumptions.map((assumption, at) => {
+          const now =
+            assumption.basis === "guess" &&
+            (rules?.some(
+              (each) =>
+                each.from?.askId === decision.ask.askId && each.from.assumption === at,
+            ) ??
+              false)
+          const state =
+            assumption.basis === "rule" && rules
+              ? ruleState(rules, assumption.rule)
+              : undefined
+          const rule =
+            assumption.basis === "rule"
+              ? rules?.find((each) => each.id === assumption.rule.id)
+              : undefined
+          return (
+            <li
+              key={`${at}-${assumption.text}`}
+              data-decisions-assumption={assumption.basis}
+              data-rule-state={state}
+            >
+              <span>
+                {assumption.text}
+                <span
+                  className="decision-doc-basis"
+                  data-basis={now ? "made" : assumption.basis}
+                >
+                  {now
+                    ? "Now a rule"
+                    : assumption.basis === "guess"
+                      ? `A guess: no rule in #${project} covers this`
+                      : assumption.basis === "fact"
+                        ? "Found by the agent"
+                        : state === "current" && rule
+                          ? `From the #${project} rule “${rule.text}”`
+                          : state === "changed"
+                            ? `From a #${project} rule that has changed since`
+                            : state === "retired"
+                              ? `From a #${project} rule that was retired`
+                              : `From a #${project} rule`}
+                </span>
+                {failed.has(rowKey(at)) ? (
+                  <span className="decision-doc-basis" role="status">
+                    That did not save. Try again.
+                  </span>
+                ) : null}
               </span>
-            </span>
-            {onNotTrue ? (
-              <Button
-                variant="plain"
-                size="28"
-                className="decision-doc-not-true"
-                aria-label={`Not true: ${assumption.text}`}
-                data-decisions-not-true=""
-                onClick={() => onNotTrue(assumption.text)}
-              >
-                Not true
-              </Button>
-            ) : null}
-          </li>
-        ))}
+              <span className="decision-doc-assumption-actions">
+                {assumption.basis === "guess" && insights && !now ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="plain"
+                        size="icon-sm"
+                        className="decision-doc-assumption-more"
+                        disabled={saving.has(rowKey(at))}
+                        aria-label={`More for: ${assumption.text}`}
+                        data-decisions-assumption-menu=""
+                      >
+                        <DesktopIcon name="moreHorizontal" size={15} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <MenuItem
+                        data-decisions-assumption-rule=""
+                        onSelect={() => makeRule(assumption.text, at)}
+                      >
+                        <span>Make it a rule</span>
+                      </MenuItem>
+                      {onNotTrue ? (
+                        <MenuItem
+                          data-decisions-not-true=""
+                          onSelect={() => onNotTrue(assumption.text)}
+                        >
+                          <span>Not true</span>
+                        </MenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : onNotTrue ? (
+                  <Button
+                    variant="plain"
+                    size="28"
+                    className="decision-doc-not-true"
+                    aria-label={`Not true: ${assumption.text}`}
+                    data-decisions-not-true=""
+                    onClick={() => onNotTrue(assumption.text)}
+                  >
+                    Not true
+                  </Button>
+                ) : null}
+              </span>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

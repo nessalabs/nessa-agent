@@ -344,6 +344,7 @@ fn snapshot_header(value: &SessionSnapshot) -> usize {
                 .map_or(0, |record| record.retained_payload_bytes()),
         )
         .saturating_add(value.plan.as_ref().map_or(0, plan))
+        .saturating_add(value.earlier_plans.iter().map(plan).sum::<usize>())
         .saturating_add(
             value
                 .turn_outcomes
@@ -407,6 +408,12 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .receipts
                 .capacity()
                 .saturating_mul(size_of::<super::ArtifactReceipt>()),
+        )
+        .saturating_add(
+            value
+                .earlier_plans
+                .capacity()
+                .saturating_mul(size_of::<super::PlanRecord>()),
         )
 }
 

@@ -57,6 +57,7 @@ fn blank(text: &str) -> ConversationView {
             parts: Vec::new(),
             steering_offset: None,
             starts_at: None,
+            plan: None,
         }],
         pending: Vec::new(),
         earlier: false,

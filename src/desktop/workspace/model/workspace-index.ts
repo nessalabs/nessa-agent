@@ -143,6 +143,14 @@ export interface OwnerAskChoice {
   readonly detail?: string
 }
 
+export type OwnerAskAssumption =
+  | { readonly text: string; readonly basis: "guess" | "fact" }
+  | {
+      readonly text: string
+      readonly basis: "rule"
+      readonly rule: { readonly id: string; readonly rev: number }
+    }
+
 /**
  * A decision an agent asked the person: a short question, two to four
  * choices, and the one the agent recommends with why. Answered by the
@@ -163,10 +171,8 @@ export interface OwnerAsk {
   readonly background?: string
   /** What the agent did to get to the question, one line each. */
   readonly steps?: readonly string[]
-  readonly assumptions?: readonly {
-    readonly text: string
-    readonly basis: "guess" | "fact"
-  }[]
+  readonly assumptions?: readonly OwnerAskAssumption[]
+  readonly kind?: "rule"
   /**
    * Set when the agent asked to raise the session's access: the red card,
    * whose first choice is Approve and whose words are Nessa's.

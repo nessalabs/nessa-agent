@@ -66,6 +66,8 @@ struct SnapshotCodec<I, Q> {
     /// Absent before the agent recorded a plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plan: Option<super::plans::WirePlan>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    earlier_plans: Vec<super::plans::WirePlan>,
     /// Absent before a host recorded why a turn ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     turn_outcomes: Vec<super::turn_outcomes::WireTurnOutcome>,
@@ -105,6 +107,11 @@ impl Serialize for SnapshotRef<'_> {
             notes: value.notes.iter().map(WireNote::from).collect(),
             handoffs: value.handoffs.iter().map(WireHandoff::from).collect(),
             plan: value.plan.as_ref().map(super::plans::WirePlan::from),
+            earlier_plans: value
+                .earlier_plans
+                .iter()
+                .map(super::plans::WirePlan::from)
+                .collect(),
             turn_outcomes: value
                 .turn_outcomes
                 .iter()
@@ -232,6 +239,11 @@ impl Snapshot {
                 .map(WireHandoff::decode)
                 .collect::<Result<_, _>>()?,
             plan: value.plan.map(super::plans::WirePlan::decode).transpose()?,
+            earlier_plans: value
+                .earlier_plans
+                .into_iter()
+                .map(super::plans::WirePlan::decode)
+                .collect::<Result<_, _>>()?,
             turn_outcomes: value
                 .turn_outcomes
                 .into_iter()
@@ -303,6 +315,7 @@ pub(crate) fn history_fixture(count: usize) -> SessionSnapshot {
         handoffs: Vec::new(),
         notes: Vec::new(),
         plan: None,
+        earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),

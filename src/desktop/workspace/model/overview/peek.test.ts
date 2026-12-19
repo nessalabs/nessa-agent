@@ -25,6 +25,21 @@ describe("peekOf", () => {
     expect(peek.since[1]).toBe(plain)
   })
 
+  it("leaves out a reply's plan card, as it leaves out its other cards", () => {
+    const asked = message("user", 1, text("Plan it."))
+    const planned: TurnMessage = {
+      id: "agent-2",
+      role: "agent",
+      at: 2,
+      parts: [text("Here.")],
+      plan: "turn-1",
+    }
+    const peek = peekOf(conversation(asked, planned))
+    expect(peek.since).toHaveLength(1)
+    expect("plan" in peek.since[0]).toBe(false)
+    expect(peek.since[0].parts).toEqual([text("Here.")])
+  })
+
   it("draws no message of widgets alone, so a turn of only widgets draws nothing", () => {
     const widget: Part = { kind: "widget", widget: { plugin: "mcp:charts", id: "call" } }
     const only = message("agent", 1, widget, widget)

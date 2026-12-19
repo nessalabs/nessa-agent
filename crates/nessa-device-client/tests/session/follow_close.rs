@@ -137,6 +137,7 @@ fn settled_view(conversation: &str) -> ConversationView {
             parts: Vec::new(),
             steering_offset: None,
             starts_at: None,
+            plan: None,
         }],
         pending: Vec::new(),
         earlier: false,
