@@ -1493,8 +1493,10 @@ mod tests {
         }
     }
 
+    type Kept = (String, Option<String>, String, String);
+
     struct KeepRules {
-        kept: std::sync::Mutex<Vec<(String, Option<String>, String, String)>>,
+        kept: std::sync::Mutex<Vec<Kept>>,
     }
 
     impl PermissionRules for KeepRules {

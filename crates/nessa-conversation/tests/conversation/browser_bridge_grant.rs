@@ -386,25 +386,23 @@ fn spec_bridge_002_a_skipped_card_is_rechecked_when_the_chat_moves_to_ask() {
     .unwrap();
     let issued = grant.record();
     let allowed = [site("wiki.corp.example")];
-    for mode in [ChatAccess::Ask] {
-        assert_eq!(
-            recheck(
-                &grant,
-                &idle,
-                send_of(
-                    "wiki.corp.example",
-                    mode,
-                    AgentAccess::On,
-                    true,
-                    &allowed,
-                    3
-                ),
-            )
-            .unwrap_err(),
-            BridgeRefusal::ModeChanged
-        );
-        record_holds(&grant, &issued);
-    }
+    assert_eq!(
+        recheck(
+            &grant,
+            &idle,
+            send_of(
+                "wiki.corp.example",
+                ChatAccess::Ask,
+                AgentAccess::On,
+                true,
+                &allowed,
+                3
+            ),
+        )
+        .unwrap_err(),
+        BridgeRefusal::ModeChanged
+    );
+    record_holds(&grant, &issued);
     for mode in [ChatAccess::Auto, ChatAccess::Full] {
         recheck(
             &grant,
