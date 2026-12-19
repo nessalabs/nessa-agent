@@ -2052,7 +2052,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // Capture before connection/create: the caller may reuse its mutable
       // draft or model object while either effect is pending (PS16).
       const model = Object.freeze({ ...message.model })
-      const { sessionId, messageId, text, expectedAskId } = message
+      const { sessionId, messageId, text, expectedAskId, returnsAsk } = message
       const start = message.start !== undefined
       const access = message.start?.access
       const channelId = message.start && gatewayChannelId(message.start.channelId)
@@ -2091,6 +2091,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             // took is answered from that turn, never taken twice.
             executionId: messageId,
             expectedAskId,
+            ...(returnsAsk ? { returnsAsk: true as const } : {}),
             expectedSelection: { agent, model: modelId },
             // Each send is a command of its own. A command the gateway refused
             // keeps that answer, and one whose answer was lost reads as

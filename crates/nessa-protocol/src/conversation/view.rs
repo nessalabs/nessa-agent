@@ -1084,6 +1084,7 @@ pub const MAX_ASK_CHOICE_DETAIL_BYTES: usize = 2000;
 /// Most steps an ask lists, and most bytes of one.
 pub const MAX_ASK_STEPS: usize = 6;
 pub const MAX_ASK_STEP_BYTES: usize = 120;
+pub const MAX_ASK_ASSUMPTIONS: usize = 4;
 /// Most bytes a whole ask takes as JSON, the bound the store holds its
 /// `ask` columns to. Every part can be within its own bound and the whole,
 /// escaped, still past this: such an ask is refused as too detailed.
@@ -1132,6 +1133,8 @@ pub struct OwnerAsk {
     /// What the agent did to get to the question, one line each, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumptions: Vec<AskAssumption>,
     /// The person it is for: who started the turn that asked it. Kept for
     /// every ask, so it stays theirs when the conversation moves to a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1155,6 +1158,29 @@ impl AutoPick {
         match self {
             Self::Allowed => "allowed",
             Self::Never => "never",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AskAssumption {
+    pub text: String,
+    pub basis: AssumptionBasis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssumptionBasis {
+    Guess,
+    Fact,
+}
+
+impl AssumptionBasis {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Guess => "guess",
+            Self::Fact => "fact",
         }
     }
 }
@@ -1302,6 +1328,7 @@ impl RaisedAccess {
             auto_pick: None,
             background: None,
             steps: Vec::new(),
+            assumptions: Vec::new(),
             asked_of: None,
         }
     }
@@ -1401,6 +1428,11 @@ impl OwnerAsk {
         let mut parts = vec![self.question.as_str(), self.reason.as_str()];
         parts.extend(self.summary.as_deref());
         parts.extend(self.steps.iter().map(String::as_str));
+        parts.extend(
+            self.assumptions
+                .iter()
+                .map(|assumption| assumption.text.as_str()),
+        );
         for choice in &self.choices {
             parts.push(&choice.label);
             parts.push(&choice.consequence);
@@ -1455,9 +1487,15 @@ impl OwnerAsk {
             .is_none_or(|text| markdown(text, MAX_ASK_BACKGROUND_BYTES));
         let steps = self.steps.len() <= MAX_ASK_STEPS
             && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
+        let assumptions = self.assumptions.len() <= MAX_ASK_ASSUMPTIONS
+            && self
+                .assumptions
+                .iter()
+                .all(|assumption| line(&assumption.text, MAX_ASK_LINE_BYTES));
         if !summary
             || !background
             || !steps
+            || !assumptions
             || !self.choices.iter().all(|choice| {
                 details(&choice.pros)
                     && details(&choice.cons)
@@ -1591,6 +1629,11 @@ pub enum OwnerDecisionOutcome {
         at_ms: u64,
         settled_by: DecisionActor,
     },
+    Returned {
+        reason: String,
+        at_ms: u64,
+        settled_by: DecisionActor,
+    },
     /// A newer ask, `by`, took its place before anyone answered.
     Replaced { by: String, at_ms: u64 },
     /// The person it was for could no longer use the conversation, so the
@@ -1620,15 +1663,73 @@ impl OwnerDecisionOutcome {
                 .max_by_key(|(_, choice)| choice.label.trim().len())
                 .map(|(index, _)| index)
         });
-        let mut end = said.len().min(MAX_DECISION_ANSWER_BYTES);
-        while !said.is_char_boundary(end) {
-            end -= 1;
-        }
         Self::Decided {
-            text: said[..end].to_owned(),
+            text: cut_answer(said),
             choice: choice.and_then(|index| u8::try_from(index).ok()),
             at_ms,
             settled_by,
+        }
+    }
+
+    pub fn settled(ask: &OwnerAsk, text: &str, at_ms: u64, settlement: Settlement) -> Self {
+        match settlement.kind {
+            SettleKind::Decided => Self::answered(ask, text, at_ms, settlement.by),
+            SettleKind::Returned => Self::Returned {
+                reason: cut_answer(
+                    text.trim()
+                        .strip_prefix(RETURN_PREFIX)
+                        .unwrap_or(text.trim())
+                        .trim(),
+                ),
+                at_ms,
+                settled_by: settlement.by,
+            },
+        }
+    }
+}
+
+pub const RETURN_PREFIX: &str = "Rethink: ";
+
+pub fn return_prompt(words: &str) -> String {
+    format!("{RETURN_PREFIX}{}", words.trim())
+}
+
+fn cut_answer(said: &str) -> String {
+    let mut end = said.len().min(MAX_DECISION_ANSWER_BYTES);
+    while !said.is_char_boundary(end) {
+        end -= 1;
+    }
+    said[..end].to_owned()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettleKind {
+    Decided,
+    Returned,
+}
+
+impl SettleKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decided => "decided",
+            Self::Returned => "returned",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settlement {
+    pub by: DecisionActor,
+    pub kind: SettleKind,
+}
+
+impl Settlement {
+    pub fn decided(by: DecisionActor) -> Self {
+        Self {
+            by,
+            kind: SettleKind::Decided,
         }
     }
 }

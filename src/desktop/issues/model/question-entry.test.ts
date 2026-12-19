@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { Decision } from "../../workspace/model/decisions"
 import type { OwnerAsk } from "../../workspace/model/workspace-index"
-import { decidedRows, withDecidedRows, type AskedQuestion } from "./question-entry"
+import {
+  decidedRows,
+  questionView,
+  withDecidedRows,
+  type AskedQuestion,
+} from "./question-entry"
 
 const ask = (askId: string): OwnerAsk => ({
   askId,
@@ -66,9 +71,11 @@ describe("the decided rows on an issue's Activity", () => {
   })
 
   it("shows an answer held here as decided now", () => {
-    expect(decidedRows([question("e1", "a1", [], { held: true, sent: "Ship" })])).toEqual(
-      [{ entryId: "e1", answer: "Ship", auto: false, atMs: undefined }],
-    )
+    expect(
+      decidedRows([
+        question("e1", "a1", [], { held: true, sent: { id: "m1", text: "Ship" } }),
+      ]),
+    ).toEqual([{ entryId: "e1", answer: "Ship", auto: false, atMs: undefined }])
   })
 
   it("places each row at its answer's time, never before its question", () => {
@@ -94,4 +101,13 @@ describe("the decided rows on an issue's Activity", () => {
     )
     expect(items.map((item) => item.kind)).toEqual(["entry", "entry", "decided"])
   })
+})
+
+it("shows an ask the person sent back as sent back, not decided, while it is still listed", () => {
+  const sent = { id: "m1", text: " the freeze is on ", returning: true as const }
+  expect(questionView(question("e1", "a1", [], { held: true, sent }))).toEqual({
+    kind: "returned",
+    reason: "the freeze is on",
+  })
+  expect(decidedRows([question("e1", "a1", [], { held: true, sent })])).toEqual([])
 })

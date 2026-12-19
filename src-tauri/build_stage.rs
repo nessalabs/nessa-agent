@@ -20,6 +20,7 @@ pub enum BuildStageError {
     Unknown(String),
     InvalidTauriConfig(String),
     MissingFrontendDist,
+    MissingProductName,
     UnsupportedFrontendDist,
     FrontendMismatch { bundle: String, frontend: String },
 }
@@ -44,6 +45,9 @@ impl Display for BuildStageError {
             Self::MissingFrontendDist => {
                 write!(out, "effective Tauri config must name build.frontendDist")
             }
+            Self::MissingProductName => {
+                write!(out, "effective Tauri config must name productName")
+            }
             Self::UnsupportedFrontendDist => write!(
                 out,
                 "effective Tauri build.frontendDist must be a directory path"
@@ -57,14 +61,10 @@ impl Display for BuildStageError {
 }
 
 pub fn frontend_stage_record(
-    mut config: Value,
+    config: Value,
     override_config: Option<&str>,
 ) -> Result<PathBuf, BuildStageError> {
-    if let Some(override_config) = override_config {
-        let patch = serde_json::from_str(override_config)
-            .map_err(|error| BuildStageError::InvalidTauriConfig(error.to_string()))?;
-        json_patch::merge(&mut config, &patch);
-    }
+    let config = effective(config, override_config)?;
     let build = config
         .pointer("/build/frontendDist")
         .map(|_| config["build"].clone())
@@ -78,6 +78,26 @@ pub fn frontend_stage_record(
         }
         _ => Err(BuildStageError::MissingFrontendDist),
     }
+}
+
+pub fn product_name(
+    config: Value,
+    override_config: Option<&str>,
+) -> Result<String, BuildStageError> {
+    effective(config, override_config)?
+        .get("productName")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or(BuildStageError::MissingProductName)
+}
+
+fn effective(mut config: Value, override_config: Option<&str>) -> Result<Value, BuildStageError> {
+    if let Some(override_config) = override_config {
+        let patch = serde_json::from_str(override_config)
+            .map_err(|error| BuildStageError::InvalidTauriConfig(error.to_string()))?;
+        json_patch::merge(&mut config, &patch);
+    }
+    Ok(config)
 }
 
 pub fn frontend_index(record: &Path) -> Option<PathBuf> {

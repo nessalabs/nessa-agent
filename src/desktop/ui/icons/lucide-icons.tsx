@@ -1,4 +1,5 @@
 import {
+  RotateCcw,
   CircleAlert,
   Library,
   AppWindow,
@@ -155,6 +156,7 @@ export const lucideIcons: DesktopIconFamily = {
   privateChannel: lucide(Lock),
   needsYou: lucide(ShieldAlert),
   ownWords: lucide(MessageSquare),
+  rethink: lucide(RotateCcw),
   failed: lucide(CircleAlert),
   archive: lucide(Archive),
   delete: lucide(Trash2),

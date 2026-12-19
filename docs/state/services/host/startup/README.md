@@ -18,7 +18,7 @@ sources:
   - "src/composition/browser.tsx"
   - "src/composition/dependencies.ts"
   - "vite.config.ts"
-  - "src-tauri/src/main.rs"
+  - "src-tauri/src/lib.rs"
   - "src-tauri/src/gateway/infrastructure/selection.rs"
   - "src-tauri/src/gateway/infrastructure/macos.rs"
   - "src-tauri/src/gateway/infrastructure/linux/mod.rs"

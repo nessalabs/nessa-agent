@@ -12,7 +12,14 @@ export function optionLetter(index: number): string {
 export type PillMode =
   | { readonly kind: "choose" }
   | { readonly kind: "own"; readonly text: string }
-  | { readonly kind: "held"; readonly words: string }
+  | {
+      readonly kind: "note"
+      readonly letter: string
+      readonly label: string
+      readonly text: string
+    }
+  | { readonly kind: "rethink"; readonly text: string }
+  | { readonly kind: "held"; readonly words: string; readonly back?: true }
   | { readonly kind: "decided"; readonly words: string; readonly busy: boolean }
 
 export function DecisionPill({
@@ -23,10 +30,12 @@ export function DecisionPill({
   picked,
   multiple,
   ownAllowed,
+  rethinkAllowed,
   onGo,
   onPick,
   onOwn,
   onOwnText,
+  onRethink,
   onUndo,
   onChange,
   onLater,
@@ -39,21 +48,48 @@ export function DecisionPill({
   picked: readonly number[]
   multiple: boolean
   ownAllowed: boolean
+  rethinkAllowed: boolean
   onGo: () => void
   onPick: (index: number) => void
   onOwn: (open: boolean) => void
   onOwnText: (text: string) => void
+  onRethink: () => void
   onUndo: () => void
   onChange: () => void
   onLater: () => void
   status: ReactNode
 }) {
   const ownField = useRef<HTMLInputElement>(null)
-  const own = mode.kind === "own"
+  const field =
+    mode.kind === "own" || mode.kind === "note" || mode.kind === "rethink"
+      ? mode
+      : undefined
+  const typing = field?.kind
   useEffect(() => {
-    if (own) ownField.current?.focus()
-  }, [own])
+    if (typing) ownField.current?.focus()
+  }, [typing])
   const { ask } = decision
+  const fieldWords =
+    field?.kind === "note"
+      ? {
+          label: `Note for ${field.letter}`,
+          placeholder: `Add a note to ${field.letter} (optional)`,
+          send: `Send ${field.label}`,
+          back: "Back to the options, keeping the pick",
+        }
+      : field?.kind === "rethink"
+        ? {
+            label: "What is wrong with the question",
+            placeholder: "What is wrong with the question?",
+            send: "Send it back",
+            back: "Back to the options",
+          }
+        : {
+            label: "Your answer",
+            placeholder: `Tell ${decision.agent} what to do instead`,
+            send: "Send your answer",
+            back: "Back to the options",
+          }
 
   return (
     <div className="decision-pill-dock">
@@ -63,7 +99,7 @@ export function DecisionPill({
           <>
             <span className="decision-pill-held" role="status" data-decisions-held="">
               <span>
-                Sending <b>{mode.words}</b>
+                {mode.back ? "Sending back" : "Sending"} <b>{mode.words}</b>
               </span>
             </span>
             <Button
@@ -95,15 +131,23 @@ export function DecisionPill({
               Change
             </Button>
           </>
-        ) : own ? (
+        ) : field ? (
           <>
+            {field.kind === "note" ? (
+              <span className="decision-pill-chip" data-decisions-noting={field.letter}>
+                <span className="decision-pill-chip-key" aria-hidden="true">
+                  {field.letter}
+                </span>
+                <span className="decision-pill-chip-label">{field.label}</span>
+              </span>
+            ) : null}
             <input
               ref={ownField}
               className="decision-pill-input"
-              aria-label="Your answer"
-              placeholder={`Tell ${decision.agent} what to do instead`}
-              value={mode.text}
-              data-decisions-own=""
+              aria-label={fieldWords.label}
+              placeholder={fieldWords.placeholder}
+              value={field.text}
+              data-decisions-own={field.kind}
               onChange={(event) => onOwnText(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
@@ -126,7 +170,7 @@ export function DecisionPill({
             <Button
               size="icon-sm"
               className="decision-pill-send"
-              aria-label="Send your answer"
+              aria-label={fieldWords.send}
               disabled={goDisabled}
               data-decisions-send=""
               onClick={onGo}
@@ -137,7 +181,7 @@ export function DecisionPill({
               variant="plain"
               size="icon-sm"
               className="decision-pill-icon"
-              aria-label="Back to the options"
+              aria-label={fieldWords.back}
               onClick={() => onOwn(false)}
             >
               <DesktopIcon name="close" />
@@ -167,7 +211,7 @@ export function DecisionPill({
                   role={multiple ? "checkbox" : "radio"}
                   className="decision-pill-letter"
                   aria-checked={picked.includes(at)}
-                  aria-label={`${optionLetter(at)}: ${choice.label}`}
+                  aria-label={`${optionLetter(at)}: ${choice.label}${rethinkAllowed ? ", add a note" : ""}`}
                   title={choice.label}
                   data-decisions-choice={choice.label}
                   data-suggested={
@@ -190,6 +234,19 @@ export function DecisionPill({
                 onClick={() => onOwn(true)}
               >
                 <DesktopIcon name="ownWords" />
+              </Button>
+            ) : null}
+            {rethinkAllowed ? (
+              <Button
+                variant="plain"
+                size="icon-sm"
+                className="decision-pill-icon"
+                aria-label="Rethink: the question is wrong (R)"
+                title="Rethink: the question is wrong (R)"
+                data-decisions-rethink=""
+                onClick={onRethink}
+              >
+                <DesktopIcon name="rethink" />
               </Button>
             ) : null}
             {decision.page ? null : (

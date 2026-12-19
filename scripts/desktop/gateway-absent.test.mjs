@@ -46,11 +46,15 @@ test("desktop dev names a quiet gateway and still starts", (context) => {
   const pnpm = join(directory, "pnpm.mjs")
   writeFileSync(pnpm, "process.exit(0)\n")
   chmodSync(pnpm, 0o755)
+  const cargo = join(directory, "cargo")
+  writeFileSync(cargo, "#!/bin/sh\nexit 0\n")
+  chmodSync(cargo, 0o755)
   const result = spawnSync(process.execPath, [resolve("scripts/desktop/dev.mjs")], {
     encoding: "utf8",
     env: {
       ...process.env,
       npm_execpath: pnpm,
+      ...(process.platform === "win32" ? {} : { CARGO: cargo }),
       NESSA_PORT: "9",
       NESSA_STAGE: "dev",
       VITE_NESSA_STAGE: "dev",

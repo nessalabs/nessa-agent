@@ -104,6 +104,7 @@ impl GatewayStartupEvents for HostGatewayStartupEvents {
 
     fn publish(&self, startup: &ApplicationStartup) {
         log_startup_phase(startup, &self.launch_timings);
+        crate::roles::publish_state(&self.app);
         let payload = payload(startup);
         for (label, _) in BUNDLED_WINDOWS {
             if let Err(error) = self.app.emit_to(label, GATEWAY_STARTUP, &payload) {
@@ -313,6 +314,9 @@ pub fn gateway_startup(
     deps: State<'_, HostDependencies>,
 ) -> Result<GatewayStartup, String> {
     bundled_window(window.label())?;
+    if let Some(mirrored) = crate::roles::mirrored_gateway(tauri::Manager::app_handle(&window)) {
+        return Ok(mirrored);
+    }
     deps.gateway
         .as_deref()
         .map(|gateway| gateway.startup().map(|startup| payload(&startup)))
@@ -347,6 +351,10 @@ pub async fn retry_gateway_startup(
         surface = ?surface,
         "attempt"
     );
+    if let Some(forwarded) = crate::roles::retry_through_nessa(tauri::Manager::app_handle(&window))
+    {
+        return forwarded;
+    }
     let Some(gateway) = deps.gateway.as_deref() else {
         tracing::info!(
             target: "nessa.retry",
@@ -380,6 +388,36 @@ pub async fn retry_gateway_startup(
             );
             Err(cause)
         }
+    }
+}
+
+pub(crate) fn current_startup(gateway: Option<&Gateway>) -> GatewayStartup {
+    gateway
+        .and_then(|gateway| gateway.startup().ok())
+        .map(|startup| payload(&startup))
+        .unwrap_or(GatewayStartup::Unmanaged { revision: 0 })
+}
+
+pub(crate) async fn retry_for_panel(gateway: Option<std::sync::Arc<Gateway>>) {
+    let Some(gateway) = gateway else {
+        return;
+    };
+    match gateway.retry(BundledSurface::Main).await {
+        Ok(()) => tracing::info!(
+            target: "nessa.retry",
+            command = "retry_gateway_startup",
+            surface = "panel",
+            outcome = "succeeded",
+            "outcome"
+        ),
+        Err(error) => tracing::warn!(
+            target: "nessa.retry",
+            command = "retry_gateway_startup",
+            surface = "panel",
+            outcome = "failed",
+            cause = %error,
+            "outcome"
+        ),
     }
 }
 

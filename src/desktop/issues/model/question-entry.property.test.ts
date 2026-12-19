@@ -71,6 +71,7 @@ function listed(world: World): WaitingDecision[] {
           agent: "Codex",
           ask: ask(world.listedAsk),
           askedAtMs: world.listedRow,
+          blocking: true,
         },
       ]
     : []
@@ -207,7 +208,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read", decisions: world.known },
       })
       const shown = view.kind === "elsewhere" ? "open" : view.kind
@@ -222,7 +223,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read" as const, decisions: world.known },
       })),
     ).map((row) => row.entryId)
@@ -249,6 +250,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     const admits = (viewer: ViewerState) =>
       viewerReducer(viewer, {
@@ -286,6 +288,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -318,6 +321,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -347,6 +351,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -374,6 +379,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, { type: "draft", askId: "a1", draft: { own: "x" } })

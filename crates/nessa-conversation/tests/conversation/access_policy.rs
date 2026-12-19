@@ -3362,6 +3362,55 @@ mod shares_policy;
 mod sandboxes_policy;
 
 #[test]
+fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
+    use crate::application::{AutoPickFact, SettleFact};
+    use nessa_protocol::conversation::view::SettleKind;
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org", "owner", false);
+    let caller = crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("owner"),
+        surface_id: "decisions".into(),
+        action_id: "return".into(),
+        person: None,
+    };
+    let due = AutoPickFact {
+        agent_allowed: true,
+        recommended_easy: true,
+        access: false,
+        setting_on: true,
+        paused: false,
+        now_ms: 400_000,
+        due_ms: Some(310_000),
+    };
+    let settles = |actor: DecisionActor, kind: SettleKind| {
+        let auto_pick = (actor == DecisionActor::AutoPick).then_some(due);
+        access
+            .may_settle(
+                &record,
+                None,
+                &caller,
+                SettleFact {
+                    actor,
+                    kind,
+                    auto_pick,
+                },
+            )
+            .unwrap()
+            .is_some()
+    };
+    for actor in DecisionActor::ALL {
+        assert!(settles(actor, SettleKind::Decided), "{actor:?}");
+        assert_eq!(
+            settles(actor, SettleKind::Returned),
+            actor == DecisionActor::Pill,
+            "{actor:?}"
+        );
+    }
+}
+
+#[test]
 fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
     use crate::application::{AutoPickFact, SettleFact};
     let policy = policy();
@@ -3385,7 +3434,16 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
     };
     let settles = |actor: DecisionActor, auto_pick: Option<AutoPickFact>| {
         access
-            .may_settle(&record, None, &caller, SettleFact { actor, auto_pick })
+            .may_settle(
+                &record,
+                None,
+                &caller,
+                SettleFact {
+                    actor,
+                    kind: nessa_protocol::conversation::view::SettleKind::Decided,
+                    auto_pick,
+                },
+            )
             .unwrap()
             .is_some()
     };

@@ -6,8 +6,9 @@ use nessa_protocol::conversation::domain::{
     ConversationPreview, ConversationTitle, LATEST_TIME_MS,
 };
 use nessa_protocol::conversation::view::{
-    MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_STRUCTURED_CONTENT_BYTES,
-    MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
+    MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_LINE_BYTES,
+    MAX_DECISION_ANSWER_BYTES, MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES,
+    MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
 use nessa_sdk::domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
 use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
@@ -74,6 +75,18 @@ fn an_ask_states_the_write_up_bounds_the_view_keeps() {
     assert_eq!(
         defs["OwnerAsk"]["properties"]["background"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_ASK_BACKGROUND_BYTES as u64)
+    );
+    assert_eq!(
+        defs["OwnerAsk"]["properties"]["assumptions"]["maxItems"].as_u64(),
+        Some(MAX_ASK_ASSUMPTIONS as u64)
+    );
+    assert_eq!(
+        defs["OwnerAskAssumption"]["properties"]["text"]["x-utf8MaxBytes"].as_u64(),
+        Some(MAX_ASK_LINE_BYTES as u64)
+    );
+    assert_eq!(
+        defs["OwnerDecisionOutcome"]["properties"]["reason"]["x-utf8MaxBytes"].as_u64(),
+        Some(MAX_DECISION_ANSWER_BYTES as u64)
     );
 }
 

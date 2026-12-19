@@ -3,10 +3,9 @@
 //! Binding comes from the stage-scoped `shortcuts.json` cache (`panel.summon`),
 //! not from settings ([ADR 0004](../../docs/adr/done/0004-server-owned-keybindings.md)).
 
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-use crate::host::SUMMONED;
 use crate::panel;
 use crate::shortcuts::SummonRegistration;
 
@@ -34,7 +33,7 @@ pub fn register(app: &AppHandle, accelerator: &str) {
                 // No panel to toggle is not a press that hid one: it stays
                 // silent rather than teaching a lesson that did not happen.
                 if let Some(showing) = panel::toggle(app) {
-                    let _ = app.emit(SUMMONED, showing);
+                    crate::roles::summoned(app, showing);
                 }
             }
         });

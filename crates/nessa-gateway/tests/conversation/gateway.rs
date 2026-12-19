@@ -890,6 +890,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             &conversation,
             &nessa_auth::domain::PrincipalId::new("owner").unwrap(),
             OwnerAsk {
+                assumptions: Vec::new(),
                 ask_id: "0123456789abcdef0123456789abcdef".into(),
                 question: "Ship it?".into(),
                 choices: vec![

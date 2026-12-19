@@ -3,9 +3,11 @@
 \* through decision.settle: a message the person types in the chat, an
 \* answer from the decision page (the pill, which names the ask it answers),
 \* a spoken answer from a voice call, and auto-pick, which answers with
-\* the recommended choice once its wait is over. Settling is two steps under the chat's summary lock: the
+\* the recommended choice once its wait is over. An answer either decides
+\* the ask or, from the pill's Rethink, sends it back to the agent with the
+\* person's reason (returned). Settling is two steps under the chat's summary lock: the
 \* answer is bound (the ask is pending), then the send to the agent is
-\* confirmed (the ask is decided and the decision log row is written) or
+\* confirmed (the ask is decided or returned and the decision log row is written) or
 \* refused before the agent took it (the ask waits again). The lock is
 \* held from the policy check to that result, so no second writer can bind
 \* meanwhile. A restart drops the lock with an answer in flight; the next
@@ -21,17 +23,19 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Asks, EasyAsks
 
-VARIABLES st, by, lock, holder, newest, due, held, confirmed, bad
-vars == <<st, by, lock, holder, newest, due, held, confirmed, bad>>
+VARIABLES st, by, kind, lock, holder, newest, due, held, confirmed, bad
+vars == <<st, by, kind, lock, holder, newest, due, held, confirmed, bad>>
 
 Ids == 1..Asks
 Writers == {"chat", "pill", "voice", "auto"}
-Final == {"decided", "replaced", "withdrawn"}
+Kinds == {"decided", "returned"}
+Final == {"decided", "returned", "replaced", "withdrawn"}
 Live == {"waiting", "pending"}
 
 Init ==
   /\ st = [a \in Ids |-> "unasked"]
   /\ by = [a \in Ids |-> "none"]
+  /\ kind = [a \in Ids |-> "none"]
   /\ lock = FALSE
   /\ holder = 0
   /\ newest = 0
@@ -44,10 +48,12 @@ Init ==
 \* as the summary holds them now. A person answers the ask that waits; the
 \* pill also names it; auto-pick only an ask whose recommended choice is
 \* easy to undo, that is not paused, and whose wait, counted from when it
-\* was shown, is over.
-Allowed(w, a) ==
+\* was shown, is over. Only the pill sends an ask back: auto-pick, a chat
+\* message and a voice call only decide.
+Allowed(w, a, k) ==
   /\ st[a] = "waiting"
   /\ a = newest
+  /\ (k = "returned" => w = "pill")
   /\ CASE w = "auto" -> a \in EasyAsks /\ a \in due /\ a \notin held
        [] OTHER -> TRUE
 
@@ -62,7 +68,7 @@ Ask ==
      /\ st' = [b \in Ids |-> IF b = a THEN "waiting"
                              ELSE IF st[b] \in Live THEN "replaced" ELSE st[b]]
      /\ newest' = a
-  /\ UNCHANGED <<by, lock, holder, due, confirmed, bad, held>>
+  /\ UNCHANGED <<by, kind, lock, holder, due, confirmed, bad, held>>
 
 \* The person pauses auto-pick on the waiting ask, under the summary lock.
 \* Letting it go on again is not modelled: it only allows what an unpaused
@@ -70,38 +76,41 @@ Ask ==
 Pause(a) ==
   /\ ~lock /\ st[a] = "waiting" /\ a \in EasyAsks /\ a \notin held
   /\ held' = held \cup {a}
-  /\ UNCHANGED <<st, by, lock, holder, newest, due, confirmed, bad>>
+  /\ UNCHANGED <<st, by, kind, lock, holder, newest, due, confirmed, bad>>
 
 \* Time passes: the wait of a shown ask is over.
 WaitOver(a) ==
   /\ st[a] = "waiting" /\ a \notin due
   /\ due' = due \cup {a}
-  /\ UNCHANGED <<st, by, lock, holder, newest, confirmed, bad, held>>
+  /\ UNCHANGED <<st, by, kind, lock, holder, newest, confirmed, bad, held>>
 
 \* settle: check and bind in one step, under the lock.
-Bind(w, a) ==
+Bind(w, a, k) ==
   /\ ~lock
-  /\ Allowed(w, a)
+  /\ Allowed(w, a, k)
   /\ st' = [st EXCEPT ![a] = "pending"]
   /\ by' = [by EXCEPT ![a] = w]
+  /\ kind' = [kind EXCEPT ![a] = k]
   /\ lock' = TRUE
   /\ holder' = a
   /\ bad' = bad \cup (IF \E b \in Ids : st[b] = "pending" THEN {"twoWriters"} ELSE {})
   /\ UNCHANGED <<newest, due, confirmed, held>>
 
-\* The agent has the answer: the decision is confirmed and logged.
+\* The agent has the answer: the outcome it was bound as is confirmed and
+\* logged.
 Confirm ==
   /\ lock /\ st[holder] = "pending"
-  /\ st' = [st EXCEPT ![holder] = "decided"]
+  /\ st' = [st EXCEPT ![holder] = kind[holder]]
   /\ confirmed' = [confirmed EXCEPT ![holder] = @ + 1]
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<by, newest, due, bad, held>>
+  /\ UNCHANGED <<by, kind, newest, due, bad, held>>
 
 \* Refused before the agent took it: the answer is left undelivered.
 TakeBack ==
   /\ lock /\ st[holder] = "pending"
   /\ st' = [st EXCEPT ![holder] = "waiting"]
   /\ by' = [by EXCEPT ![holder] = "none"]
+  /\ kind' = [kind EXCEPT ![holder] = "none"]
   /\ lock' = FALSE /\ holder' = 0
   /\ UNCHANGED <<newest, due, confirmed, bad, held>>
 
@@ -110,17 +119,18 @@ TakeBack ==
 Restart ==
   /\ lock
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<st, by, newest, due, confirmed, bad, held>>
+  /\ UNCHANGED <<st, by, kind, newest, due, confirmed, bad, held>>
 
 \* The next writer or a repair reads the saved turn, under the lock.
 Recover(a, delivered) ==
   /\ ~lock /\ st[a] = "pending"
   /\ IF delivered
-     THEN /\ st' = [st EXCEPT ![a] = "decided"]
+     THEN /\ st' = [st EXCEPT ![a] = kind[a]]
           /\ confirmed' = [confirmed EXCEPT ![a] = @ + 1]
-          /\ UNCHANGED by
+          /\ UNCHANGED <<by, kind>>
      ELSE /\ st' = [st EXCEPT ![a] = "waiting"]
           /\ by' = [by EXCEPT ![a] = "none"]
+          /\ kind' = [kind EXCEPT ![a] = "none"]
           /\ UNCHANGED confirmed
   /\ UNCHANGED <<lock, holder, newest, due, bad, held>>
 
@@ -128,12 +138,12 @@ Recover(a, delivered) ==
 Withdraw(a) ==
   /\ ~lock /\ st[a] = "waiting"
   /\ st' = [st EXCEPT ![a] = "withdrawn"]
-  /\ UNCHANGED <<by, lock, holder, newest, due, confirmed, bad, held>>
+  /\ UNCHANGED <<by, kind, lock, holder, newest, due, confirmed, bad, held>>
 
 Next ==
   \/ Ask
   \/ \E a \in Ids : WaitOver(a) \/ Withdraw(a) \/ Pause(a)
-  \/ \E w \in Writers, a \in Ids : Bind(w, a)
+  \/ \E w \in Writers, a \in Ids, k \in Kinds : Bind(w, a, k)
   \/ Confirm \/ TakeBack \/ Restart
   \/ \E a \in Ids, d \in BOOLEAN : Recover(a, d)
 
@@ -144,7 +154,7 @@ OneConfirmedOutcome == \A a \in Ids : confirmed[a] <= 1
 \* A decided ask was confirmed exactly once; a replaced or withdrawn one never.
 OutcomeMatchesLog ==
   \A a \in Ids :
-    /\ (st[a] = "decided") => confirmed[a] = 1
+    /\ (st[a] \in {"decided", "returned"}) => confirmed[a] = 1
     /\ (st[a] \in {"replaced", "withdrawn", "waiting", "unasked"}) => confirmed[a] = 0
 \* Never two answers bound at once.
 OneWriterAtATime == "twoWriters" \notin bad
@@ -154,6 +164,8 @@ OneLiveAsk == \A a \in Ids : st[a] \in Live => a = newest
 \* that the person has not paused.
 AutoPickOnlyWhenAllowed ==
   \A a \in Ids : by[a] = "auto" => (a \in EasyAsks /\ a \in due /\ a \notin held)
+\* Only the person's Rethink on the pill sends an ask back.
+ReturnedOnlyByThePill == \A a \in Ids : (kind[a] = "returned") => by[a] = "pill"
 \* A held lock belongs to the one pending ask.
 LockNamesThePendingAsk == lock => (holder \in Ids /\ st[holder] = "pending")
 ====

@@ -75,5 +75,7 @@ pub use commands::{
     __tauri_command_name_runtime_copy, gateway_startup, retry_gateway_startup, runtime_copy,
     startup_events,
 };
-pub(crate) use commands::{desktop_startup_wait, GatewayReader, GatewayUnread};
+pub(crate) use commands::{
+    current_startup, desktop_startup_wait, retry_for_panel, GatewayReader, GatewayUnread,
+};
 pub use selection::{current, platform_context, reconciliation_audit, reconciliation_ids};

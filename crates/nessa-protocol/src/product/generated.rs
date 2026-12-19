@@ -2434,7 +2434,15 @@ pub struct OwnerAsk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steps: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumptions: Option<Vec<OwnerAskAssumption>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_of: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAskAssumption {
+    pub text: String,
+    pub basis: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2473,6 +2481,8 @@ pub struct OwnerDecision {
 pub enum OwnerDecisionState {
     #[serde(rename = "decided")]
     Decided,
+    #[serde(rename = "returned")]
+    Returned,
     #[serde(rename = "replaced")]
     Replaced,
     #[serde(rename = "withdrawn")]
@@ -2482,6 +2492,7 @@ impl OwnerDecisionState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Decided => "decided",
+            Self::Returned => "returned",
             Self::Replaced => "replaced",
             Self::Withdrawn => "withdrawn",
         }
@@ -2493,6 +2504,8 @@ pub struct OwnerDecisionOutcome {
     pub state: OwnerDecisionState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2583,6 +2596,8 @@ pub struct ConversationSendParams {
     pub spoken: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returns_ask: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_selection: Option<ConversationExpectedSelection>,
 }
@@ -2690,6 +2705,8 @@ pub struct ConversationReceiptParams {
     pub execution_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returns_ask: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

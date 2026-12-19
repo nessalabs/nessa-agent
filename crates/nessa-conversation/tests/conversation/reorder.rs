@@ -36,6 +36,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
             caller("a"),
             "a".into(),
             SubmittedMessage {
+                returns_ask: false,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -62,6 +63,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    returns_ask: false,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,

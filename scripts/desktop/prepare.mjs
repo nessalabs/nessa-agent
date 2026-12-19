@@ -7,10 +7,13 @@ export async function prepareDesktopRuntime({
     (await import("./prepare-macos.mjs")).prepareMacosRuntime,
   loadLinuxRuntime = async () =>
     (await import("./prepare-linux.mjs")).prepareLinuxRuntime,
+  loadPanelBundle = async () => (await import("./panel-bundle.mjs")).assemblePanelBundle,
 } = {}) {
   if (platform === "darwin") {
     const prepare = await loadMacosRuntime()
     prepare()
+    const assemblePanel = await loadPanelBundle()
+    assemblePanel()
     return { managedGateway: true }
   }
   if (platform === "linux") {

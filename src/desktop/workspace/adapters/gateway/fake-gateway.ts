@@ -811,6 +811,7 @@ export function fakeGateway(
               ...(prepared.expectedAskId
                 ? { expectedAskId: prepared.expectedAskId }
                 : {}),
+              ...(prepared.returnsAsk ? { returnsAsk: true as const } : {}),
               expectedSelection: prepared.expectedSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),

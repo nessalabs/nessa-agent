@@ -138,7 +138,7 @@ export function useDecidedRows(
           listed.sessionId === each.sessionId && listed.ask.askId === each.askId,
       ),
       held: answers.viewer.decided.includes(each.askId),
-      sent: entryOf(answers.viewer.messages, each.askId)?.text,
+      sent: entryOf(answers.viewer.messages, each.askId),
       record: records.get(each.sessionId) ?? { state: "none" },
     })),
   )
@@ -155,7 +155,7 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
     askId,
     waiting,
     held: answers.viewer.decided.includes(askId),
-    sent: entryOf(answers.viewer.messages, askId)?.text,
+    sent: entryOf(answers.viewer.messages, askId),
     record,
   })
   const when = useAge(view.kind === "decided" ? (view.atMs ?? 0) : 0)
@@ -182,6 +182,13 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
           <span className="issue-question-when">
             · {view.atMs === undefined || when === "now" ? "just now" : `${when} ago`}
           </span>
+        </p>
+      )
+    case "returned":
+      return (
+        <p className="issue-question-line" data-question-state="returned">
+          <span>Sent back</span>
+          <strong>{view.reason}</strong>
         </p>
       )
     case "replaced":

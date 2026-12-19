@@ -6119,6 +6119,12 @@
           },
           "description": "What the agent did to get to the question, one line each, in order."
         },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/OwnerAskAssumption" },
+          "description": "What the agent took for granted in asking, each with where it comes from. A client lists them so the person can say one is not true and send the ask back (Rethink)."
+        },
         "askedOf": {
           "type": "string",
           "minLength": 1,
@@ -6128,6 +6134,26 @@
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
+    },
+    "OwnerAskAssumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing an agent assumed when it asked.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The assumption, in one line."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["guess", "fact"],
+          "description": "guess when the agent supposed it; fact when it found it (a file, a setting, a log)."
+        }
+      },
+      "required": ["text", "basis"]
     },
     "OwnerAskAccess": {
       "type": "object",
@@ -6244,23 +6270,29 @@
     },
     "OwnerDecisionState": {
       "type": "string",
-      "enum": ["decided", "replaced", "withdrawn"],
-      "description": "How an ask stopped waiting: decided, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
+      "enum": ["decided", "returned", "replaced", "withdrawn"],
+      "description": "How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
     },
     "OwnerDecisionOutcome": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a replaced one carries by; a withdrawn one carries none of them.",
+      "description": "How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a returned one carries the person's words as reason and settledBy; a replaced one carries by; a withdrawn one carries none of them.",
       "properties": {
         "state": {
           "$ref": "#/$defs/OwnerDecisionState",
-          "description": "Decided, replaced or withdrawn."
+          "description": "Decided, returned, replaced or withdrawn."
         },
         "text": {
           "type": "string",
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
           "description": "The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "Returned: the person's message sending it back, trimmed and cut on a character boundary to 1024 bytes."
         },
         "choice": {
           "type": "integer",
@@ -6278,7 +6310,7 @@
         "settledBy": {
           "type": "string",
           "enum": ["chat", "pill", "voice", "auto_pick"],
-          "description": "Decided: who settled it through decision.settle. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over."
+          "description": "Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over."
         },
         "atMs": {
           "type": "integer",
@@ -6583,6 +6615,11 @@
           "pattern": "^[0-9a-f]{32}$",
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
+        "returnsAsk": {
+          "type": "boolean",
+          "const": true,
+          "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
+        },
         "expectedSelection": {
           "$ref": "#/$defs/ConversationExpectedSelection",
           "description": "Refuse a new send or steer with selection_changed if this selection no longer matches."
@@ -6737,6 +6774,11 @@
           "maxLength": 32,
           "pattern": "^[0-9a-f]{32}$",
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
+        },
+        "returnsAsk": {
+          "type": "boolean",
+          "const": true,
+          "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "text": {
           "type": "string",

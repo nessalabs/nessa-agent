@@ -19,8 +19,9 @@ sources:
   - "src-tauri/tests/packaged_dictation_close/process.rs"
   - "src-tauri/tests/packaged_dictation_close_gate.rs"
   - "src-tauri/tests/packaged_dictation_close/gate.rs"
-  - "src-tauri/src/main.rs"
+  - "src-tauri/src/lib.rs"
   - "src-tauri/src/tray.rs"
+  - "src-tauri/src/roles.rs"
   - "src-tauri/src/call_pill.rs"
   - "src/panel/ui/composer-tray.tsx"
   - "src-tauri/tauri.conf.json"
@@ -81,13 +82,12 @@ Tray and Dock actions can bring it back. Window visibility does not say whether 
 ```mermaid card=lifecycle title="Native desktop window today"
 stateDiagram-v2
     [*] --> Hidden
-    Hidden --> Showing: Startup, tray, panel + tray Open Nessa app, or Dock reopen
+    Hidden --> Showing: Startup, Nessa Panel's Open Nessa app or tray Open Nessa, or Dock reopen
     Showing --> Visible: Show succeeds / unminimize and focus attempted
     Showing --> Hidden: Missing window or show failure / log
-    Visible --> Hidden: Close [tray] / hide and remove Dock presence
-    Visible --> HiddenWithDock: Close [no tray and Dock] / hide
+    Visible --> HiddenWithDock: Close [macOS Dock] / hide
     HiddenWithDock --> Showing: Dock reopen
-    Visible --> Exited: Close [no tray and no Dock] / quit
+    Visible --> Exited: Close [no Dock] / quit Nessa, Nessa Panel keeps running
     note right of Visible
         Logical window policy projection.
         Unminimize/focus success is not confirmed.
@@ -95,10 +95,13 @@ stateDiagram-v2
     end note
 ```
 
-The desktop branch of [native window events](../../../../../src-tauri/src/main.rs)
-prevents destruction and hides when a tray can reopen it, or on macOS when the
-Dock can reopen it. With neither route, such as Linux without a tray, Close
-exits. The tray and macOS open events run the same
+The desktop branch of [native window events](../../../../../src-tauri/src/lib.rs)
+prevents destruction and hides on macOS, where the Dock reopens it. Elsewhere
+Close quits Nessa; the tray belongs to Nessa Panel, a separate process
+([run the menu-bar panel as its own app](../../host/startup/menu-bar-panel-app.md)),
+which keeps running and opens Nessa again. Nessa itself has no tray, so the
+model's tray branch is no longer reachable. A message from the panel and the
+macOS open events run the same
 [open owner](../../../../../src-tauri/src/desktop_window.rs), which reuses the
 WebView; it does not remount the composer. Focus updates the
 [Talk pill](../../../../../src-tauri/src/call_pill.rs), whose open action also
@@ -292,7 +295,7 @@ or device behavior is established by this model.
 
 ## Further reading
 
-[Source](../../../../../src-tauri/src/desktop_window.rs) · [Related source](../../../../../src-tauri/src/main.rs)
+[Source](../../../../../src-tauri/src/desktop_window.rs) · [Related source](../../../../../src-tauri/src/lib.rs)
 
 ## Model coverage
 

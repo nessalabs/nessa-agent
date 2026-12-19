@@ -5,7 +5,9 @@ use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{DecisionActor, DecisionSettings, OwnerAsk};
+use nessa_protocol::conversation::view::{
+    DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement,
+};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use tokio::sync::OwnedMutexGuard;
 
@@ -13,38 +15,45 @@ use super::turn_origins::TurnOrigin;
 
 pub(super) struct SettlingAsk {
     ask_id: String,
-    actor: DecisionActor,
+    settlement: Settlement,
     _asked: AskedOf,
     writes: OwnedMutexGuard<()>,
 }
 
 impl SettlingAsk {
-    pub(super) fn into_parts(self) -> (String, DecisionActor, OwnedMutexGuard<()>) {
-        (self.ask_id, self.actor, self.writes)
+    pub(super) fn into_parts(self) -> (String, Settlement, OwnedMutexGuard<()>) {
+        (self.ask_id, self.settlement, self.writes)
     }
 }
 
-pub(super) fn settle_actor(
+pub(super) fn settlement_of(
     origin: Option<&TurnOrigin>,
     expected: Option<&str>,
     spoken: bool,
-) -> Option<DecisionActor> {
-    match origin? {
-        TurnOrigin::AutoPick => Some(DecisionActor::AutoPick),
-        TurnOrigin::Person { .. } => Some(match (expected, spoken) {
+    returns_ask: bool,
+) -> Option<Settlement> {
+    let by = match origin? {
+        TurnOrigin::AutoPick => DecisionActor::AutoPick,
+        TurnOrigin::Person { .. } => match (expected, spoken) {
             (None, _) => DecisionActor::Chat,
             (Some(_), true) => DecisionActor::Voice,
             (Some(_), false) => DecisionActor::Pill,
-        }),
-        _ => None,
-    }
+        },
+        _ => return None,
+    };
+    let kind = if returns_ask {
+        SettleKind::Returned
+    } else {
+        SettleKind::Decided
+    };
+    Some(Settlement { by, kind })
 }
 
 impl ConversationService {
     pub(super) async fn settle_waiting_ask(
         &self,
         thread: &ConversationId,
-        actor: DecisionActor,
+        settlement: Settlement,
         caller: &ConversationCaller,
         initiator: &Initiator,
         expected: Option<&str>,
@@ -52,7 +61,11 @@ impl ConversationService {
         let writes = self.inner.records.summary_writes().lock(thread).await;
         let summary = match self.inner.summaries.load(thread).await {
             Ok(summary) => summary,
-            Err(_) if expected.is_none() && actor == DecisionActor::Chat => return Ok(None),
+            Err(_)
+                if expected.is_none() && settlement == Settlement::decided(DecisionActor::Chat) =>
+            {
+                return Ok(None)
+            }
             Err(error) => return Err(error),
         };
         let Some(ask) = summary.as_ref().and_then(|summary| summary.ask()) else {
@@ -80,17 +93,21 @@ impl ConversationService {
             },
             _ => caller.clone(),
         };
-        let auto_pick = match actor {
+        let auto_pick = match settlement.by {
             DecisionActor::AutoPick => Some(self.auto_pick_fact(thread, ask, &sender).await?),
             _ => None,
         };
-        let fact = SettleFact { actor, auto_pick };
+        let fact = SettleFact {
+            actor: settlement.by,
+            kind: settlement.kind,
+            auto_pick,
+        };
         Ok(self
             .access()
             .may_settle(&record, ask.asked_of.as_deref(), &sender, fact)?
             .map(|asked| SettlingAsk {
                 ask_id: ask.ask_id.clone(),
-                actor,
+                settlement,
                 _asked: asked,
                 writes,
             }))
@@ -136,6 +153,7 @@ impl ConversationService {
         };
         let fact = SettleFact {
             actor: DecisionActor::AutoPick,
+            kind: SettleKind::Decided,
             auto_pick: Some(AutoPickFact::of(ask, settings, paused, deadline)),
         };
         Ok(self

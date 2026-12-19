@@ -44,16 +44,10 @@ export default story(
       .getAttribute("data-decisions-choice")
     assert.ok(first, "first choice has no label")
     await page.keyboard.press("1")
-    await page.waitForFunction(
-      ({ askId, label }) => {
-        const letter = document.querySelector<HTMLElement>(
-          `[data-decisions-decide="${askId}"] [data-decisions-choice="${label}"]`,
-        )
-        return letter?.getAttribute("aria-checked") === "true"
-      },
-      { askId: asked.askId, label: first },
-      { timeout: 5_000 },
-    )
+    await onAsk
+      .locator('[data-decisions-noting="A"]')
+      .filter({ hasText: first })
+      .waitFor({ state: "visible", timeout: 5_000 })
     await page.keyboard.press("ControlOrMeta+Enter")
     await asApp(people, (client) =>
       waitForSettledTurn(

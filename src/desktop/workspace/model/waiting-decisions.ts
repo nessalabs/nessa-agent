@@ -60,12 +60,9 @@ export interface WaitingDecision {
    * happens in it, so this is when the agent asked.
    */
   readonly askedAtMs: number
+  readonly blocking: boolean
 }
 
-/**
- * Every waiting decision, the longest waiting first: an ask that has waited
- * longest has held its agent up longest. Ties keep the list's order.
- */
 export function waitingDecisions(
   sessions: readonly SessionSummary[],
 ): readonly WaitingDecision[] {
@@ -77,6 +74,7 @@ export function waitingDecisions(
         agent: agentName(agentOf(session.model)),
         ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
         askedAtMs: session.updatedAt,
+        blocking: session.running !== true,
       }
       const asked =
         session.ask !== undefined && session.ask.access === undefined
@@ -94,7 +92,12 @@ export function waitingDecisions(
         ),
       ]
     })
-    .sort((a, b) => a.askedAtMs - b.askedAtMs)
+    .sort((a, b) => stakesOf(a) - stakesOf(b) || a.askedAtMs - b.askedAtMs)
+}
+
+export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
+  if (!decision.blocking) return 2
+  return suggested(decision.ask)?.undo === "no" ? 0 : 1
 }
 
 /** A question's pages, once all it asks is read; none while it loads. */

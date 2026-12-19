@@ -112,6 +112,7 @@ export {
   onSummoned,
   onToggleSurface,
   onUpdateAvailable,
+  onUpdateWithdrawn,
   onUpdateFailed,
   onUpdateProgress,
   onWindowResize,

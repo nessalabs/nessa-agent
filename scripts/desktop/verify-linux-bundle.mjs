@@ -23,6 +23,7 @@ import { pathToFileURL } from "node:url"
 import { linuxBundleArchitecture, linuxBundles } from "./bundle-architecture.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { verifyRuntimeLayout } from "./runtime-layout.mjs"
+import { PANEL_BINARY } from "./panel-bundle.mjs"
 
 /** What an installed `.deb` cannot run without, stated here rather than read
  * from the config under test: the WebKitGTK the app links (wry's
@@ -140,8 +141,9 @@ export function verifyDeb(path, { productName, run = execFileSync }) {
     const runtime = join(scratch, "usr/lib", productName, "runtime")
     verifyRuntimeFingerprint(runtime)
     verifyRuntimeLayout(runtime, "linux")
-    if (!existsSync(join(scratch, "usr/bin", APP_HOST)))
-      throw new Error(`${path} does not hold usr/bin/${APP_HOST}`)
+    for (const binary of [APP_HOST, PANEL_BINARY])
+      if (!existsSync(join(scratch, "usr/bin", binary)))
+        throw new Error(`${path} does not hold usr/bin/${binary}`)
   })
   console.error(`  verified ${path}`)
 }

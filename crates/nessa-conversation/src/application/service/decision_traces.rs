@@ -52,6 +52,7 @@ pub(crate) fn outcome_name(outcome: &OwnerDecisionOutcome) -> &'static str {
             choice: Some(_), ..
         } => "picked",
         OwnerDecisionOutcome::Decided { .. } => "own_words",
+        OwnerDecisionOutcome::Returned { .. } => "returned",
         OwnerDecisionOutcome::Replaced { .. } => "replaced",
         OwnerDecisionOutcome::Withdrawn { .. } => "withdrawn",
     }
@@ -122,6 +123,12 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
             }
             *at_ms
         }
+        OwnerDecisionOutcome::Returned {
+            at_ms, settled_by, ..
+        } => {
+            event = event.attr("decision.settled_by", settled_by.as_str());
+            *at_ms
+        }
         OwnerDecisionOutcome::Replaced { at_ms, .. }
         | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     };
@@ -135,6 +142,7 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
 fn settled_at(settled: &SettledAsk) -> u64 {
     match &settled.outcome {
         OwnerDecisionOutcome::Decided { at_ms, .. }
+        | OwnerDecisionOutcome::Returned { at_ms, .. }
         | OwnerDecisionOutcome::Replaced { at_ms, .. }
         | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     }
@@ -296,6 +304,7 @@ mod tests {
             detail: None,
         };
         OwnerAsk {
+            assumptions: Vec::new(),
             ask_id: ask_id.into(),
             question: "A private question?".into(),
             choices: vec![choice("Rename"), choice("Keep")],
