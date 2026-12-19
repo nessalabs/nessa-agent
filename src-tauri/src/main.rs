@@ -162,6 +162,7 @@ fn main() {
             preview_pane::preview_pane,
             preview_pane::browser_profile,
             preview_pane::browser_everyday,
+            preview_pane::browser_describe,
             preview_forward::start_forward,
             preview_forward::stop_forward,
             ssh_hosts::ssh_forwards_hold,

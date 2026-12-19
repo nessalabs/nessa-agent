@@ -40,16 +40,14 @@ function clip(text,maxBytes){
 }
 var raw=(document.body&&document.body.innerText)||"";
 var clipped=clip(raw,32768);
-var nodes=document.querySelectorAll("a,button,input,textarea,select,h1,h2,h3,[role]");
+__NESSA_ELEMENTS__
+var nodes=nessaNodes();
 var elements=[];
 var elementsOmitted=0;
 for(var n=0;n<nodes.length;n++){
   var node=nodes[n];
-  if(node.closest&&node.closest("iframe"))continue;
   if(elements.length>=200){elementsOmitted++;continue;}
-  var role=(node.getAttribute("role")||node.tagName||"generic").slice(0,80);
-  var name=(node.getAttribute("aria-label")||node.innerText||node.getAttribute("name")||"").slice(0,200);
-  elements.push({role:role,name:name});
+  elements.push({role:nessaRole(node),name:nessaName(node)});
 }
 return {mismatch:false,token:token,text:clipped.kept,textOmitted:clipped.omitted,elements:elements,elementsOmitted:elementsOmitted};
 })()"#;
@@ -62,7 +60,7 @@ pub fn read_world_script(expected: Option<DocumentToken>, minted: DocumentToken)
         None => "null".to_owned(),
     };
     let minted = serde_json::to_string(&minted.to_string()).expect("a document token is json");
-    SCRIPT
+    super::elements_world::with_elements(SCRIPT)
         .replace("__NESSA_EXPECTED__", &expected)
         .replace("__NESSA_MINTED__", &minted)
 }

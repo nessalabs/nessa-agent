@@ -98,6 +98,16 @@ enum Request {
         raw: String,
         navigate: bool,
     },
+    Describe {
+        query: agent::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        app: tauri::AppHandle,
+    },
+    Described {
+        run: Box<agent::DescribeRun>,
+        raw: String,
+        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+    },
 }
 
 /// The Send half carries requests only. The Tauri event loop exclusively owns
@@ -279,6 +289,10 @@ impl BrowserLoop {
                     let line = self.agent.complete_shot(ticket, &bytes, current.as_ref());
                     self.deliver(ticket, line);
                 }
+                Request::Describe { query, reply, app } => self.describe(&app, &query, reply),
+                Request::Described { run, raw, reply } => {
+                    let _ = reply.send(self.agent.described(&run, &raw));
+                }
                 Request::AgentAck { line } => self.agent.ack(&line),
                 Request::HelperDone { run, output } => self.helper_done(run, output),
                 Request::AgentCancel { line } => self.agent.abandon(&line),
@@ -298,6 +312,53 @@ impl BrowserLoop {
                     };
                     self.deliver(ticket, line);
                 }
+            }
+        }
+    }
+
+    fn describe(
+        &mut self,
+        app: &tauri::AppHandle,
+        query: &agent::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+    ) {
+        let Some(run) = self.agent.describe_run(query) else {
+            let _ = reply.send(agent::DescribeAnswer::Unavailable);
+            return;
+        };
+        let private = self
+            .children
+            .with_view(&run.key, |view| view.private)
+            .unwrap_or(true);
+        if private {
+            let _ = reply.send(agent::DescribeAnswer::Unavailable);
+            return;
+        }
+        let commands = self.commands.clone();
+        let app = app.clone();
+        let key = run.key.clone();
+        let script = run.script.clone();
+        let reply = std::sync::Arc::new(std::sync::Mutex::new(Some(reply)));
+        let held = std::sync::Arc::clone(&reply);
+        let run = std::sync::Arc::new(std::sync::Mutex::new(Some(Box::new(run))));
+        let started = self.children.with_view(&key, move |view| {
+            view.view.evaluate_script_in_world_with_callback(
+                agent::read_world(),
+                &script,
+                move |raw| {
+                    let reply = held.lock().ok().and_then(|mut reply| reply.take());
+                    let run = run.lock().ok().and_then(|mut run| run.take());
+                    if let (Some(reply), Some(run)) = (reply, run) {
+                        let _ = app.run_on_main_thread(move || {
+                            commands.enqueue(Request::Described { run, raw, reply });
+                        });
+                    }
+                },
+            )
+        });
+        if started.and_then(Result::ok).is_none() {
+            if let Some(reply) = reply.lock().ok().and_then(|mut reply| reply.take()) {
+                let _ = reply.send(agent::DescribeAnswer::Unavailable);
             }
         }
     }
@@ -923,6 +984,32 @@ pub async fn browser_everyday(
         let _ = window.emit(crate::host::BROWSER_HISTORY, ());
     }
     Ok(answer)
+}
+
+#[tauri::command]
+pub async fn browser_describe(
+    window: WebviewWindow,
+    deps: tauri::State<'_, HostDependencies>,
+    query: agent::DescribeQuery,
+) -> Result<agent::DescribeAnswer, String> {
+    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+        return Ok(agent::DescribeAnswer::Unavailable);
+    }
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let commands = deps.browser_commands.clone();
+    let app = tauri::Manager::app_handle(&window).clone();
+    window
+        .run_on_main_thread(move || {
+            let _ = commands.0.send(Request::Describe { query, reply, app });
+        })
+        .map_err(|err| err.to_string())?;
+    Ok(
+        nessa_timer::clock::timeout(std::time::Duration::from_millis(2_000), result)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or(agent::DescribeAnswer::Unavailable),
+    )
 }
 
 pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {

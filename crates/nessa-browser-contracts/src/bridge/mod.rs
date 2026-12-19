@@ -17,6 +17,7 @@
 mod act;
 mod act_world;
 mod call;
+mod elements_world;
 mod guard;
 mod host;
 mod image;
@@ -34,6 +35,9 @@ mod fake;
 pub use act::{ActBatch, ActError, ActStep};
 pub use act_world::{act_world_script, act_world_source, plant_world_script};
 pub use call::{EffectCall, TimedCall};
+pub use elements_world::{
+    accept_described, describe_world_script, Described, DescribedElement, ElementPrints,
+};
 #[cfg(any(test, feature = "test-doubles"))]
 pub use fake::FakeBridgeHost;
 pub use guard::{admission, admission_tab, admission_timed, Admission, TabView};
