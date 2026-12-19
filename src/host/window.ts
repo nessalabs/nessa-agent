@@ -61,6 +61,7 @@ const HOST_EVENTS = {
   updateAvailable: "nessa://update-available",
   updateProgress: "nessa://update-progress",
   updateFailed: "nessa://update-failed",
+  updateWithdrawn: "nessa://update-withdrawn",
   linkNotOpened: "nessa://link-not-opened",
   attachmentDropped: "nessa://attachment-dropped",
   attachmentDragging: "nessa://attachment-dragging",
@@ -556,6 +557,12 @@ export async function onUpdateAvailable(handler: (release: Release) => void) {
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
   return listen<Release>(HOST_EVENTS.updateAvailable, ({ payload }) => handler(payload))
+}
+
+export async function onUpdateWithdrawn(handler: () => void) {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen(HOST_EVENTS.updateWithdrawn, () => handler())
 }
 
 /** Subscribes to the progress of the download this panel asked for. */

@@ -375,3 +375,28 @@ describe("what the release published", () => {
     expect(updateTab(after)?.notes.points).toEqual(["Less waiting"])
   })
 })
+
+describe("an offer the host withdraws", () => {
+  it("takes the notice down and offers it again when Nessa comes back", () => {
+    const withdrawn = panel(
+      { kind: "announced", release: published },
+      { kind: "withdrawn" },
+    )
+
+    expect(updateNotice(withdrawn)).toBeNull()
+    expect(
+      updateNotice(afterUpdate(withdrawn, { kind: "announced", release: published }))
+        ?.version,
+    ).toBe("0.1.1")
+  })
+
+  it("leaves a download in flight to its own answer", () => {
+    const downloading = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "withdrawn" },
+    )
+
+    expect(updateTab(downloading)).not.toBeNull()
+  })
+})

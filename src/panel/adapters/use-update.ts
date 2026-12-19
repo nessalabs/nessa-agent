@@ -6,6 +6,7 @@ import {
   onUpdateAvailable,
   onUpdateFailed,
   onUpdateProgress,
+  onUpdateWithdrawn,
 } from "../../host"
 import {
   afterUpdate,
@@ -100,6 +101,10 @@ export function useUpdate(): PanelUpdate {
           (live) =>
             onUpdateAvailable((release) => {
               if (live()) report({ kind: "announced", release })
+            }),
+          (live) =>
+            onUpdateWithdrawn(() => {
+              if (live()) report({ kind: "withdrawn" })
             }),
           (live) =>
             onUpdateProgress(({ downloaded, total }) => {

@@ -58,6 +58,7 @@ pub const UPDATE_PROGRESS: &str = "nessa://update-progress";
 /// update failure that reaches the screen, because it is the one somebody
 /// asked for.
 pub const UPDATE_FAILED: &str = "nessa://update-failed";
+pub const UPDATE_WITHDRAWN: &str = "nessa://update-withdrawn";
 
 /// A link the person clicked did not open, and nothing on screen changed. The
 /// payload is [`LinkNotOpened`]. Sent to the window the click happened in: a

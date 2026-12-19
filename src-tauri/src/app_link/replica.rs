@@ -15,6 +15,7 @@ pub struct Replica {
 pub struct Applied {
     pub above_setup: Option<bool>,
     pub offered: Option<Release>,
+    pub withdrawn: bool,
     pub gateway: Option<GatewayStartup>,
     pub recorded: bool,
     pub install_lost: bool,
@@ -87,6 +88,7 @@ impl Replica {
     fn replace(&mut self, state: NessaState) -> Applied {
         let above_setup =
             (state.above_setup != self.nessa.above_setup).then_some(state.above_setup);
+        let withdrawn = self.nessa.update.is_some() && state.update.is_none();
         let offered = state
             .update
             .clone()
@@ -99,6 +101,7 @@ impl Replica {
         Applied {
             above_setup,
             offered,
+            withdrawn,
             gateway,
             recorded: false,
             install_lost: false,
@@ -207,6 +210,10 @@ mod tests {
         ));
         let applied = replica.disconnected();
         assert_eq!(applied.above_setup, Some(false));
+        assert!(
+            applied.withdrawn,
+            "the panel page is told the offer is gone"
+        );
         assert_eq!(replica.update(), None);
         assert!(matches!(
             replica.gateway(),

@@ -314,6 +314,9 @@ fn apply(app: &AppHandle, applied: Applied) {
             }
         });
     }
+    if applied.withdrawn {
+        let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_WITHDRAWN, ());
+    }
     if let Some(release) = applied.offered {
         let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_AVAILABLE, release);
     }

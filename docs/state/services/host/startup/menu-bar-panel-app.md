@@ -119,8 +119,8 @@ the update offer, and the gateway startup its page reads with
 `gateway_startup` all come from it. The panel numbers gateway startup itself,
 because a restarted Nessa starts counting again and the page keeps only the
 newest number. When the connection closes, because Nessa quit or crashed, the
-copy goes back to "not connected": not above setup, no update, and gateway
-startup unmanaged, which sends the page back to its own readiness probe.
+copy goes back to "not connected": not above setup, no update (the page
+takes an offered update's notice down), and gateway startup unmanaged, which sends the page back to its own readiness probe.
 **Try again** on a failed startup is passed to Nessa, which owns the retry.
 
 The panel's own facts that Nessa needs are asks with an answer, and so are

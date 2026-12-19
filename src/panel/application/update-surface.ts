@@ -81,6 +81,7 @@ export type UpdateEvent =
   | { kind: "progress"; downloaded: number; total: number | null }
   /** The host reporting that the install did not happen. */
   | { kind: "failed" }
+  | { kind: "withdrawn" }
   /** The update tab being closed, which only a failed one can be. */
   | { kind: "closed" }
 
@@ -136,6 +137,10 @@ export function afterUpdate(state: UpdateState, event: UpdateEvent): UpdateState
       // the tab comes back carrying the retry.
       if (state.release === null) return state
       return { ...state, stage: "failed" }
+    }
+    case "withdrawn": {
+      if (state.stage !== "noticed") return state
+      return { ...state, release: null, stage: "quiet" }
     }
     case "closed": {
       if (state.release === null) return state
