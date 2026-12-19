@@ -62,6 +62,7 @@ use crate::linger::application::NotApplicableLinger;
 #[cfg(target_os = "linux")]
 use crate::linger::{application::LingerSession, infrastructure::SystemLogind};
 use crate::local_data;
+use crate::permission_grant::infrastructure::PermissionGrants;
 use crate::review_notices::application::{NoticeCenter, ReviewNotices};
 use crate::saving::{self, SaveDestination, SaveSessions};
 use crate::settings::{SettingsFile, SettingsStore};
@@ -167,6 +168,7 @@ pub struct HostDependencies {
     /// Whether setup may offer linger. Linux asks logind. Every other host
     /// answers `not-applicable` and has no call that enables it.
     pub linger: Arc<dyn LingerOffer>,
+    pub permission_grants: PermissionGrants,
     /// The system notices for reviews waiting on the person. A host with no
     /// center it can post to and take back answers `unsupported`.
     pub review_notices: Arc<ReviewNotices>,
@@ -466,6 +468,10 @@ impl HostDependencies {
             #[cfg(desktop)]
             releases: updater::release_source(app),
             linger,
+            permission_grants: crate::permission_grant::infrastructure::assemble(
+                app,
+                std::env::current_exe().ok().as_deref(),
+            ),
             review_notices: Arc::new(ReviewNotices::start(notice_center(app))),
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),

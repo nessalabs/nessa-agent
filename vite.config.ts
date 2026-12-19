@@ -248,6 +248,7 @@ export default defineConfig({
         panel: resolve("index.html"),
         desktop: resolve("desktop.html"),
         call: resolve("call.html"),
+        grant: resolve("grant.html"),
         output: resolve("output.html"),
       },
       treeshake: {

@@ -1,0 +1,37 @@
+use crate::permission_grant::application::{
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe,
+    SettingsFailure, SystemSettings,
+};
+use crate::permission_grant::domain::{Permission, Rect, SettingsWindow};
+
+pub(crate) struct NoProbe;
+
+impl PermissionProbe for NoProbe {
+    fn status(&self, _: Permission) -> GrantStatus {
+        GrantStatus::NotApplicable
+    }
+}
+
+pub(crate) struct NoSettings;
+
+impl SystemSettings for NoSettings {
+    fn open(&self, _: Permission) -> Result<(), SettingsFailure> {
+        Err(SettingsFailure::NotApplicable)
+    }
+
+    fn window(&self) -> Option<SettingsWindow> {
+        None
+    }
+
+    fn home_screen(&self) -> Rect {
+        Rect::new(0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+pub(crate) struct NoDrag;
+
+impl GuideDrag for NoDrag {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
+        Err(DragFailure::NotApplicable)
+    }
+}

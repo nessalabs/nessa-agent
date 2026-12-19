@@ -645,6 +645,21 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
+  {
+    name: "permission-guide",
+    page: "/grant-preview.html",
+    ready: "[data-grant-ghost]",
+    size: { width: 440, height: 1100 },
+    sources: [
+      "grant-preview.html",
+      "grant.html",
+      "src/desktop/fixture/grant-preview.tsx",
+      "src/desktop/permissions/ui/grant-guide.tsx",
+      "src/desktop/permissions/ui/grant.css",
+      "src/desktop/permissions/ui/drag-picture.ts",
+      "src/desktop/permissions/page/main.tsx",
+    ],
+  },
   ...["claude", "codex"].map((name) => ({
     name: `sign-in-card-${name}`,
     page: `/sign-in-card-preview.html?agent=${name}`,
@@ -1118,6 +1133,17 @@ export const screens = [
     ready: '[data-section="access"] .settings-button',
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
+  },
+  {
+    name: "settings-privacy-grants",
+    page: "/settings-preview.html?view=privacy",
+    ready: '[data-permission="screen-recording"] .settings-button',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/permissions/ui/permission-grant-rows.tsx",
+      "src/desktop/permissions/ui/permission-grants-context.tsx",
+      "src/desktop/permissions/fixture/preview-grants.ts",
+    ],
   },
   {
     name: "settings-advanced",

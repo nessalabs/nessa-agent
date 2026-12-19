@@ -12,7 +12,7 @@ HTTP `/health` reports process liveness only.
 | [product/v1.json](product/v1.json) | Session, credential, and termination payloads |
 | [manifest.json](manifest.json) | Shared health method schema |
 | [schemas/v1/](schemas/v1/) | Shared payloads, frames, and shortcut documents |
-| [defaults/](defaults/) | Bundled shortcut defaults, the stage → gateway port table, and the Nessa GitHub App (`github-app.json`) |
+| [defaults/](defaults/) | Bundled shortcut defaults, the stage → gateway port table, the Nessa GitHub App (`github-app.json`), and the macOS permissions the drag guide knows (`macos-permissions.json`) |
 | [fixtures/v1/](fixtures/v1/) | Validated shared wire examples |
 | [fixtures/github-relay-gap.json](fixtures/github-relay-gap.json) | Retention-gap receipt shared by Worker and native HTTP-to-inbox contract tests |
 

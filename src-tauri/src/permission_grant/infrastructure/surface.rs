@@ -1,0 +1,173 @@
+use std::sync::{Arc, Mutex};
+
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+use crate::permission_grant::application::{GuideSurface, ShownView};
+use crate::permission_grant::domain::Rect;
+
+pub(crate) const GUIDE_LABEL: &str = "permission-guide";
+const TARGET_LABEL: &str = "permission-target";
+
+pub(crate) struct WindowSurface {
+    app: AppHandle,
+    placed: Arc<Mutex<Placed>>,
+}
+
+impl WindowSurface {
+    pub(crate) fn new(app: AppHandle) -> Self {
+        Self {
+            app,
+            placed: Arc::new(Mutex::new(Placed::default())),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Placed {
+    revision: u64,
+    guide: Option<Rect>,
+    target: Option<Rect>,
+}
+
+impl Placed {
+    fn of(&mut self, surface: Surface) -> &mut Option<Rect> {
+        match surface {
+            Surface::Guide => &mut self.guide,
+            Surface::Target => &mut self.target,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Surface {
+    Guide,
+    Target,
+}
+
+impl Surface {
+    fn label(self) -> &'static str {
+        match self {
+            Surface::Guide => GUIDE_LABEL,
+            Surface::Target => TARGET_LABEL,
+        }
+    }
+
+    fn page(self) -> &'static str {
+        match self {
+            Surface::Guide => "grant.html?surface=guide",
+            Surface::Target => "grant.html?surface=target",
+        }
+    }
+}
+
+fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(surface.label()) {
+        return Ok(window);
+    }
+    let window =
+        WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(surface.page().into()))
+            .title("Nessa")
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .accept_first_mouse(true)
+            .visible(false)
+            .inner_size(frame.width, frame.height)
+            .position(frame.x, frame.y)
+            .build()
+            .map_err(|error| error.to_string())?;
+    if let Surface::Target = surface {
+        window
+            .set_ignore_cursor_events(true)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(window)
+}
+
+fn place(
+    app: &AppHandle,
+    surface: Surface,
+    frame: Option<Rect>,
+    placed: &mut Option<Rect>,
+) -> Result<(), String> {
+    let Some(frame) = frame else {
+        if placed.take().is_some() {
+            if let Some(window) = app.get_webview_window(surface.label()) {
+                window.hide().map_err(|error| error.to_string())?;
+            }
+        }
+        return Ok(());
+    };
+    let window = window(app, surface, frame)?;
+    let was = placed.replace(frame);
+    if was.map(|was| (was.width, was.height)) != Some((frame.width, frame.height)) {
+        window
+            .set_size(LogicalSize::new(frame.width, frame.height))
+            .map_err(|error| error.to_string())?;
+    }
+    if was.map(|was| (was.x, was.y)) != Some((frame.x, frame.y)) {
+        window
+            .set_position(LogicalPosition::new(frame.x, frame.y))
+            .map_err(|error| error.to_string())?;
+    }
+    if was.is_none() {
+        crate::platform::current().show_quietly(&window)?;
+    }
+    Ok(())
+}
+
+fn render(app: &AppHandle, shown: ShownView, placed: &Mutex<Placed>) {
+    let mut placed = placed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !shown.newer_than(placed.revision) {
+        return;
+    }
+    placed.revision = shown.revision;
+    let card = shown.view.and_then(|view| view.card);
+    let target = shown.view.and_then(|view| view.target_area);
+    if let Some(card) = card {
+        if let Err(error) = window(app, Surface::Target, card) {
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not prepare the permission target");
+        }
+    }
+    for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
+        if let Err(error) = place(app, surface, frame, placed.of(surface)) {
+            tracing::warn!(
+                target: "nessa.permission_grant",
+                surface = surface.label(),
+                %error,
+                "could not place the permission guide"
+            );
+        }
+    }
+}
+
+impl GuideSurface for WindowSurface {
+    fn show(&self, shown: ShownView) {
+        let app = self.app.clone();
+        let placed = self.placed.clone();
+        if let Err(error) = self
+            .app
+            .run_on_main_thread(move || render(&app, shown, &placed))
+        {
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
+        }
+        if let Err(error) = self.app.emit(
+            crate::host::PERMISSION_GRANT_VIEW,
+            super::wire::WireShownView::from(shown),
+        ) {
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not announce the guide view");
+        }
+    }
+}

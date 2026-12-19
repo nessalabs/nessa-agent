@@ -1,0 +1,229 @@
+html:has(.grant-page),
+html:has(.grant-page) body {
+  background: transparent;
+}
+
+.grant-page {
+  display: flex;
+  height: 100vh;
+  box-sizing: border-box;
+  color: var(--foreground);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.grant-page[data-surface="guide"] {
+  padding: 6px;
+}
+
+.grant-card {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--desktop-radius-xl);
+  box-shadow:
+    var(--desktop-card-rim),
+    0 2px 5px -1px rgb(0 0 0 / 45%);
+  transition:
+    opacity var(--desktop-base) var(--desktop-out),
+    transform var(--desktop-base) var(--desktop-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.grant-card-body {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--desktop-gutter);
+}
+
+.grant-slot {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--desktop-radius-pill);
+  background: color-mix(in oklab, black 30%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in oklab, black 45%, transparent);
+  outline: 1.5px dashed transparent;
+  outline-offset: -4px;
+  transition: outline-color var(--desktop-medium) var(--desktop-ease);
+}
+
+.grant-slot[data-empty="true"] {
+  outline-color: color-mix(in oklab, var(--foreground) 26%, transparent);
+}
+
+.grant-chip {
+  position: relative;
+  display: flex;
+  height: calc(var(--spacing) * 10);
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--desktop-gutter);
+  padding: 0 calc(var(--spacing) * 4) 0 var(--spacing);
+  border-radius: var(--desktop-radius-pill);
+  background: var(--desktop-grant-bubble);
+  color: var(--nessa-chat-accent-ink);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--desktop-grant-accent) 22%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 8%, transparent);
+  touch-action: none;
+  transition:
+    opacity var(--desktop-base) var(--desktop-out),
+    transform var(--desktop-base) var(--desktop-out);
+}
+
+.grant-chip[data-draggable="true"] {
+  cursor: grab;
+}
+
+.grant-chip[data-draggable="true"]:active {
+  cursor: grabbing;
+  transform: scale(0.97);
+}
+
+.grant-slot[data-empty="true"] .grant-chip {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.grant-chip[data-settle="a"] {
+  animation: grant-settle-a var(--desktop-slow) var(--desktop-settle);
+}
+
+.grant-chip[data-settle="b"] {
+  animation: grant-settle-b var(--desktop-slow) var(--desktop-settle);
+}
+
+@keyframes grant-settle-a {
+  from {
+    transform: scale(0.92);
+  }
+}
+
+@keyframes grant-settle-b {
+  from {
+    transform: scale(0.92);
+  }
+}
+
+.grant-avatar {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--nessa-chat-accent-ink) 10%, transparent);
+}
+
+.grant-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  clip-path: circle(50%);
+  pointer-events: none;
+}
+
+.grant-check {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--nessa-chat-accent-ink);
+  color: var(--desktop-grant-bubble);
+  box-shadow: 0 0 0 2px var(--desktop-grant-bubble);
+}
+
+.grant-check svg {
+  width: 10px;
+  height: 10px;
+}
+
+.grant-name {
+  font-size: var(--desktop-text-callout);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.grant-sentence {
+  margin: 0;
+  max-width: calc(100% - 48px);
+  overflow: hidden;
+  color: var(--desktop-ink-2);
+  font-size: var(--desktop-text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grant-close {
+  position: absolute;
+  top: var(--desktop-gutter);
+  right: var(--desktop-gutter);
+}
+
+.grant-page[data-surface="target"] {
+  padding: 0;
+}
+
+.grant-target {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  place-items: center;
+  border: 2px dashed color-mix(in oklab, var(--foreground) 45%, transparent);
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  transition:
+    border-color var(--desktop-fast) ease,
+    background-color var(--desktop-fast) ease;
+}
+
+.grant-target[data-target="hot"] {
+  border-style: solid;
+  border-color: color-mix(in oklab, var(--foreground) 90%, transparent);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.grant-target-pill {
+  padding: var(--desktop-gutter) 18px;
+  border-radius: var(--desktop-radius-pill);
+  background: var(--desktop-grant-bubble);
+  color: var(--nessa-chat-accent-ink);
+  font-size: var(--desktop-text-callout);
+  font-weight: 600;
+  box-shadow: 0 8px 24px color-mix(in oklab, black 35%, transparent);
+  transform: scale(0.94);
+  transition: transform var(--desktop-fast) var(--desktop-out);
+}
+
+.grant-target[data-target="hot"] .grant-target-pill {
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grant-card,
+  .grant-chip,
+  .grant-target-pill {
+    transition-property: opacity;
+  }
+
+  .grant-chip[data-settle] {
+    animation: none;
+  }
+
+  .grant-slot[data-empty="true"] .grant-chip,
+  .grant-target-pill {
+    transform: none;
+  }
+}

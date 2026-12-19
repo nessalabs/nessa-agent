@@ -88,6 +88,7 @@ pub const CALL_PILL_PICTURE: &str = "nessa://call-pill-picture";
 /// A press on the call pill; the payload is [`crate::call_pill::CallPress`].
 /// Sent to the desktop window, whose page owns the call.
 pub const CALL_PILL_PRESS: &str = "nessa://call-pill-press";
+pub const PERMISSION_GRANT_VIEW: &str = "nessa://permission-grant-view";
 /// Setup recorded a finish, and with it the agent it chose. Sent to every
 /// window: one that already asked which agent setup chose asks again.
 pub const SETUP_RECORDED: &str = "nessa://setup-recorded";
