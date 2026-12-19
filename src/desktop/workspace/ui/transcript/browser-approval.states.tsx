@@ -4,7 +4,7 @@ import { Provider } from "react-redux"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
-import { fakeSource, settle, testStore } from "../../testing"
+import { fakeSource, settle, testIndex, testStore } from "../../testing"
 import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
 import { ToolSteps } from "./tool-steps"
 import { IconButton } from "../../../ui/icon-button"
@@ -63,7 +63,15 @@ function WithStore({
   useEffect(() => {
     let gone = false
     void (async () => {
-      const source = fakeSource()
+      const index = testIndex()
+      const source = fakeSource({
+        ...index,
+        sessions: index.sessions.map((session) =>
+          session.id === sessionId
+            ? { ...session, model: { provider: "Atlas", modelId: "model" } }
+            : session,
+        ),
+      })
       const transcript = { ...emptyTranscript(sessionId), revision: 1, approvals }
       source.transcripts.set(sessionId, transcript)
       const made = testStore(source)

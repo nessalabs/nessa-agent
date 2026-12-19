@@ -30,7 +30,7 @@
 }
 
 .workspace-approval-browser-title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -46,6 +46,12 @@
   white-space: nowrap;
   color: var(--desktop-faint);
   font: var(--desktop-text-caption) / 18px var(--nessa-font-mono);
+}
+
+.workspace-approval-browser-address.workspace-approval-browser-hint {
+  flex: 0 100 auto;
+  min-width: 0;
+  max-width: none;
 }
 
 .workspace-approval-browser-list,

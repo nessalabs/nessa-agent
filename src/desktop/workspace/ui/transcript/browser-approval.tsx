@@ -159,7 +159,9 @@ export function BrowserApprovalBody({
           <bdi className="workspace-approval-browser-title">
             {ask.url.replace(/^https?:\/\//, "")}
           </bdi>
-          <span className="workspace-approval-browser-address">in the current tab</span>
+          <span className="workspace-approval-browser-address workspace-approval-browser-hint">
+            in the current tab
+          </span>
         </div>
       ) : null
     case "browser_act":
