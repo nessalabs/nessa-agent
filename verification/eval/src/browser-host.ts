@@ -82,6 +82,58 @@ function answer(state: BrowserHostState, call: Record<string, unknown>): string 
       site: tab.site,
     })
   }
+  if (call.op === "policy") {
+    return JSON.stringify({
+      id,
+      op: "policy",
+      access: state.access,
+      revision: state.revision,
+      allowed: state.allowedHosts.includes(String(call.host)),
+    })
+  }
+  if (call.op === "view") {
+    const tab = state.tabs.find((each) => `web:${each.id}` === call.tab)
+    return JSON.stringify({
+      id,
+      op: "view",
+      revision: state.revision,
+      residency: tab === undefined ? "closed" : "live",
+      document: tab === undefined ? null : `doc:${tab.document}`,
+      site: tab === undefined ? null : new URL(tab.site).origin,
+    })
+  }
+  if (call.op === "navigate" || call.op === "act") {
+    const tab = state.tabs.find((each) => `web:${each.id}` === call.tab)
+    if (tab === undefined || call.document !== `doc:${tab.document}`)
+      return JSON.stringify({
+        id,
+        op: call.op,
+        request: call.request,
+        outcome: "refused",
+        reason: tab === undefined ? "unknown_tab" : "document_mismatch",
+      })
+    if (call.op === "act") {
+      const steps = Array.isArray(call.steps) ? call.steps.length : 0
+      return JSON.stringify({
+        id,
+        op: "act",
+        request: call.request,
+        outcome: "ok",
+        steps,
+      })
+    }
+    tab.site = String(call.url)
+    tab.document += 1
+    return JSON.stringify({
+      id,
+      op: "navigate",
+      request: call.request,
+      outcome: "ok",
+      tab: `web:${tab.id}`,
+      document: `doc:${tab.document}`,
+      site: new URL(tab.site).origin,
+    })
+  }
   return JSON.stringify({
     id,
     op: String(call.op),

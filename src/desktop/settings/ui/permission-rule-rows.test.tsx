@@ -393,3 +393,25 @@ it("drops an apps read that set out before a revoke", async () => {
     ),
   ).toEqual(["charts"])
 })
+
+it("names the site and what a browser rule allows there", async () => {
+  const rules = [
+    { ...rule, id: "pr_read", tool: "browser_read", site: "wiki.test" },
+    { ...rule, id: "pr_open", tool: "browser_navigate", site: "wiki.test" },
+    { ...rule, id: "pr_act", tool: "browser_act", site: "expenses.test" },
+  ]
+  const gateway: PermissionRulesGateway = {
+    read: async () => ({ ok: true, rules }),
+    revoke: async () => ({ ok: true, applied: true }),
+  }
+  await act(async () =>
+    root.render(
+      <PermissionRulesProvider gateway={gateway}>
+        <PermissionRuleRows />
+      </PermissionRulesProvider>,
+    ),
+  )
+  expect(host.textContent).toContain("Always allow reading wiki.test")
+  expect(host.textContent).toContain("Always allow opening pages on wiki.test")
+  expect(host.textContent).toContain("Always allow clicking and typing on expenses.test")
+})

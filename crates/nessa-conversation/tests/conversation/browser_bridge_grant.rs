@@ -139,38 +139,48 @@ fn record_holds(grant: &BrowserBridgeGrant, issued: &BrowserBridgeRecord) {
 }
 
 #[test]
-fn acts_are_always_asked() {
+fn spec_bridge_001_acts_follow_the_access_level_and_remember_one_site() {
     let (_dir, memory) = memory();
     for tool in ["browser_navigate", "browser_act"] {
         let execution = ExecutionId::new("turn-1").unwrap();
         memory.arm("conversation", &execution, true);
-        assert_eq!(
-            memory
-                .remember(RememberRequest {
-                    workspace: "/work",
-                    source: "claude",
-                    tool,
-                    site: Some("wiki.corp.example"),
-                    effect: PermissionEffect::Allow,
-                    granted_by:
-                        &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
-                            "owner", "surface", "request",
-                        )
-                        .unwrap(),
-                    caller: PermissionCaller::Owner,
-                    execution_id: &execution,
-                    conversation_id: "conversation",
-                })
-                .unwrap_err(),
-            RememberError::Refused
-        );
+        memory
+            .remember(RememberRequest {
+                workspace: "/work",
+                source: "claude",
+                tool,
+                site: Some("wiki.corp.example"),
+                effect: PermissionEffect::Allow,
+                granted_by:
+                    &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                        "owner", "surface", "request",
+                    )
+                    .unwrap(),
+                caller: PermissionCaller::Owner,
+                execution_id: &execution,
+                conversation_id: "conversation",
+            })
+            .unwrap();
+        let remembered = open_at(&memory, tool, "wiki.corp.example", ChatAccess::Ask, 4).unwrap();
+        assert!(matches!(remembered.basis(), GrantBasis::Remembered { .. }));
+        let elsewhere = open_at(&memory, tool, "grafana.acme.example", ChatAccess::Ask, 4).unwrap();
+        assert_eq!(elsewhere.basis(), &GrantBasis::Review);
     }
     let idle = IdlePermissionRules;
     let allowed = [site("wiki.corp.example")];
-    for tool in ["browser_navigate", "browser_act"] {
-        let grant = open_at(&idle, tool, "wiki.corp.example", ChatAccess::Full, 4).unwrap();
-        assert_eq!(grant.basis(), &GrantBasis::Review);
-        assert_eq!(grant.issued(), &GrantBasis::Review);
+    for (tool, mode, basis) in [
+        ("browser_navigate", ChatAccess::Ask, GrantBasis::Review),
+        ("browser_navigate", ChatAccess::Auto, GrantBasis::FullAccess),
+        ("browser_navigate", ChatAccess::Full, GrantBasis::FullAccess),
+        ("browser_act", ChatAccess::Ask, GrantBasis::Review),
+        ("browser_act", ChatAccess::Auto, GrantBasis::Review),
+        ("browser_act", ChatAccess::Full, GrantBasis::FullAccess),
+    ] {
+        let grant = open_at(&idle, tool, "wiki.corp.example", mode, 4).unwrap();
+        assert_eq!(grant.basis(), &basis, "{tool} in {mode:?}");
+        if basis != GrantBasis::Review {
+            continue;
+        }
         let issued = grant.record();
         assert_eq!(
             recheck(
@@ -178,11 +188,11 @@ fn acts_are_always_asked() {
                 &idle,
                 send_of(
                     "wiki.corp.example",
-                    ChatAccess::Full,
+                    mode,
                     AgentAccess::On,
                     true,
                     &allowed,
-                    4,
+                    4
                 ),
             )
             .unwrap_err(),
@@ -192,13 +202,12 @@ fn acts_are_always_asked() {
         let answered = grant.clone().answer().unwrap();
         assert_eq!(answered.basis(), &GrantBasis::Explicit);
         assert_eq!(answered.issued(), &GrantBasis::Review);
-        assert_eq!(answered.policy_revision(), 4);
         recheck(
             &answered,
             &idle,
             send_of(
                 "wiki.corp.example",
-                ChatAccess::Full,
+                mode,
                 AgentAccess::On,
                 true,
                 &allowed,
@@ -206,9 +215,31 @@ fn acts_are_always_asked() {
             ),
         )
         .unwrap();
-        assert_eq!(answered.record().policy_revision(), 4);
-        assert_eq!(answered.record().issued(), &GrantBasis::Review);
     }
+    let act = open_at(
+        &idle,
+        "browser_act",
+        "wiki.corp.example",
+        ChatAccess::Full,
+        4,
+    )
+    .unwrap();
+    assert_eq!(
+        recheck(
+            &act,
+            &idle,
+            send_of(
+                "wiki.corp.example",
+                ChatAccess::Auto,
+                AgentAccess::On,
+                true,
+                &allowed,
+                4
+            ),
+        )
+        .unwrap_err(),
+        BridgeRefusal::ModeChanged
+    );
 }
 
 #[test]
@@ -343,7 +374,7 @@ fn a_stale_policy_revision_is_rejected_and_the_stamp_stays() {
 }
 
 #[test]
-fn full_access_is_rechecked_when_the_chat_leaves_it() {
+fn spec_bridge_002_a_skipped_card_is_rechecked_when_the_chat_moves_to_ask() {
     let idle = IdlePermissionRules;
     let grant = open_at(
         &idle,
@@ -355,7 +386,7 @@ fn full_access_is_rechecked_when_the_chat_leaves_it() {
     .unwrap();
     let issued = grant.record();
     let allowed = [site("wiki.corp.example")];
-    for mode in [ChatAccess::Ask, ChatAccess::Auto] {
+    for mode in [ChatAccess::Ask] {
         assert_eq!(
             recheck(
                 &grant,
@@ -370,9 +401,24 @@ fn full_access_is_rechecked_when_the_chat_leaves_it() {
                 ),
             )
             .unwrap_err(),
-            BridgeRefusal::ModeNoLongerFull
+            BridgeRefusal::ModeChanged
         );
         record_holds(&grant, &issued);
+    }
+    for mode in [ChatAccess::Auto, ChatAccess::Full] {
+        recheck(
+            &grant,
+            &idle,
+            send_of(
+                "wiki.corp.example",
+                mode,
+                AgentAccess::On,
+                true,
+                &allowed,
+                3,
+            ),
+        )
+        .unwrap();
     }
     recheck(
         &grant,

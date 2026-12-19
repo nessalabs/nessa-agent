@@ -82,8 +82,23 @@ pub enum BridgeRefusal {
     StaleRevision,
     OtherSite,
     AwaitingReview,
-    ModeNoLongerFull,
+    ModeChanged,
     RuleNoLongerMatches,
+}
+
+impl BridgeRefusal {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::AwaitingReview => "awaiting_review",
+            Self::DeniedByRule { .. } | Self::UseRefused { .. } => "host_denied",
+            Self::StaleRevision => "stale_revision",
+            Self::OtherSite => "site_changed",
+            Self::ModeChanged => "mode_changed",
+            Self::RuleNoLongerMatches => "rule_revoked",
+            Self::Unavailable => "browser_unavailable",
+            Self::InvalidSite | Self::NotABrowserTool => "browser_forbidden",
+        }
+    }
 }
 
 #[must_use = "a refusal stamps nothing"]
@@ -157,7 +172,7 @@ pub fn recheck_browser_send(
             .map_err(|_| BridgeRefusal::Unavailable)?
         {
             BrowserDecision::Allow { .. } => Ok(()),
-            BrowserDecision::Refuse { .. } => Err(BridgeRefusal::ModeNoLongerFull),
+            BrowserDecision::Refuse { .. } => Err(BridgeRefusal::ModeChanged),
         },
         GrantBasis::Remembered {
             rule_id,

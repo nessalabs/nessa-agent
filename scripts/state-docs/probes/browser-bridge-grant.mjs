@@ -30,43 +30,92 @@ function pinSite(spec) {
 export const probes = [
   {
     document,
-    name: "always-allow offered for actions",
-    expectedRules: ["ActsAlwaysAsked"],
+    name: "Auto skips the card for actions",
+    expectedRules: ["ActsAskBelowFull"],
     mutate: (spec) =>
       pinSite(
         replaceOnce(
           spec,
-          '  /\\ st = "review" /\\ kind = "read"\n',
-          '  /\\ st = "review"\n',
+          'Skips(k, m) == m = "full" \\/ (m = "auto" /\\ k = "look")',
+          'Skips(k, m) == m \\in {"full", "auto"}',
         ),
       ),
   },
   {
     document,
-    name: "Full access covers actions",
-    expectedRules: ["ActsAlwaysAsked"],
+    name: "Ask skips the card for reading",
+    expectedRules: ["AskAlwaysAsks"],
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        'Skips(k, m) == m = "full" \\/ (m = "auto" /\\ k = "look")',
+        'Skips(k, m) == m = "full" \\/ k = "look"',
+      ),
+  },
+  {
+    document,
+    name: "send checks only that the mode skips reading",
+    expectedRules: ["ActsAskBelowFull"],
     mutate: (spec) =>
       pinSite(
         replaceOnce(
           spec,
-          'ELSE IF kind = "read" /\\ mode = "full"',
-          'ELSE IF mode = "full"',
+          ' /\\ (by = "mode" => Skips(kind, mode))',
+          ' /\\ (by = "mode" => Skips("look", mode))',
+        ),
+      ),
+  },
+  {
+    document,
+    name: "send lets a reading grant through in any mode",
+    expectedRules: ["AskAlwaysAsks"],
+    mutate: (spec) =>
+      pinSite(
+        replaceOnce(
+          spec,
+          ' /\\ (by = "mode" => Skips(kind, mode))',
+          ' /\\ (by = "mode" => (Skips(kind, mode) \\/ kind = "look"))',
+        ),
+      ),
+  },
+  {
+    document,
+    name: "a site rule covers every kind on that site",
+    expectedRules: ["RulesScopedToKindAndSite"],
+    mutate: (spec) =>
+      pinSite(
+        replaceOnce(
+          spec,
+          "RuleCovers(k, s) == <<k, s>> \\in rules",
+          "RuleCovers(k, s) == \\E r \\in rules : r[2] = s",
         ),
       ),
   },
   {
     document,
     name: "a rule covers every site (whole-tool rule)",
-    expectedRules: ["RulesScopedToSite"],
+    expectedRules: ["RulesScopedToKindAndSite"],
     mutate: (spec) =>
-      replaceOnce(spec, "RuleCovers(s) == s \\in rules", "RuleCovers(s) == rules # {}"),
+      pinSite(
+        replaceAll(spec, [
+          [
+            "RuleCovers(k, s) == <<k, s>> \\in rules",
+            "RuleCovers(k, s) == \\E r \\in rules : r[1] = k",
+          ],
+          [
+            '/\\ mode = "ask" /\\ rules = {}',
+            '/\\ mode = "ask" /\\ rules = {<<"look", b>>}',
+          ],
+          ['/\\ st = "review" /\\ rules = {}', '/\\ st = "review" /\\ FALSE'],
+        ]),
+      ),
   },
   {
     document,
     name: "send skips the rule recheck",
-    expectedRules: ["RulesScopedToSite"],
+    expectedRules: ["RulesScopedToKindAndSite"],
     mutate: (spec) =>
-      pinSite(replaceOnce(spec, ' /\\ (by = "rule" => RuleCovers(site))', "")),
+      pinSite(replaceOnce(spec, ' /\\ (by = "rule" => RuleCovers(kind, site))', "")),
   },
   {
     document,
@@ -86,12 +135,5 @@ export const probes = [
         ],
         ["IF gRev = hostRev /\\ site \\in hostAllowed", "IF site \\in hostAllowed"],
       ]),
-  },
-  {
-    document,
-    name: "send skips the access-mode recheck",
-    expectedRules: ["ModeStillFull"],
-    mutate: (spec) =>
-      pinSite(replaceOnce(spec, ' /\\ (by = "mode" => mode = "full")', "")),
   },
 ]

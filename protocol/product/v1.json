@@ -14705,7 +14705,7 @@
           "minLength": 1,
           "maxLength": 253,
           "x-utf8MaxBytes": 253,
-          "description": "Host this rule is scoped to. Present for a browser read of one site, and absent for every other rule."
+          "description": "Host this rule is scoped to. Present for a browser rule (reading, opening pages, or acting on one site), and absent for every other rule."
         },
         "effect": {
           "$ref": "#/$defs/PermissionRuleEffect",

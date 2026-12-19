@@ -41,8 +41,9 @@ Sources this file rests on:
   is the backstop.
 - The agent bridge is the conversation MCP tools `browser_tabs`,
   `browser_read` and `browser_screenshot`, and later `browser_navigate` and
-  `browser_act`. Reads follow the chat's access mode. Navigate and act are
-  always asked, and the card shows the destination URL.
+  `browser_act`. Every tool follows the chat's access level: Ask shows the
+  card, Auto skips it for reading and opening a page, Full access skips it.
+  The navigate card shows the destination URL.
 - Settings › Browser is short: Search with (Google, Bing, DuckDuckGo, or a
   custom URL containing `%s`), then Sign-ins, Network, and Agents (Off, This
   computer, Any gateway). While an agent uses a tab, the tab takes a light
@@ -89,7 +90,7 @@ Sources this file rests on:
   Required scenarios: mtls-custom-ca
 - **BROWSER-015**: When the org sets the allowlist, the proxy or the certificates, Settings shows them read-only with a Managed by tag. Shrinking the allowlist closes every view and reopens them on the new rules. A proxy change keeps the sign-in.
   Required scenarios: shrink-closes-and-proxy-keeps-signin
-- **BROWSER-016** [model]: Navigate and act are always asked. A remembered rule never covers an action, and Full access never covers an action.
+- **BROWSER-016** [model]: Navigate and act follow the chat's access level. Below Full access an action is asked unless the person remembered that tool on that site. A remembered rule covers one tool on one site.
   Model rules: desktop-workspace-browser-bridge-grant#ActsAlwaysAsked
 - **BROWSER-017** [model]: A remembered allow covers one site. A rule that would cover every site fails that check. A rule that no longer stands is not used when the gateway sends. A rule with no site is refused by the later `forbid` on `rule.grant`. The model has no site-less rule.
   Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToSite

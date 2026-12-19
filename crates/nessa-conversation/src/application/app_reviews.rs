@@ -65,8 +65,9 @@ pub const DENY: &str = "deny";
 pub const ALLOW_APP: &str = "nessa.remember.allow";
 /// The options an app's review offers, each with what it decides: the
 /// table the view (`open`) reads, and the review's own copy is what an
-/// answer (`answer`) is checked against. Only a message offers to allow the
-/// app from now on; a destructive tool is always asked about.
+/// answer (`answer`) is checked against. A message offers to allow the app
+/// from now on, and a browser read or effect to allow it on that site; a
+/// destructive tool is always asked about.
 fn options(
     ask: ReviewAsk,
 ) -> &'static [(
@@ -96,13 +97,20 @@ fn options(
         ),
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
+    const BROWSER_EFFECT: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
+        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
+        (
+            ALLOW_APP,
+            "Always allow this on this site",
+            ConversationPermissionOptionEffect::Allow,
+        ),
+        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
+    ];
     match ask {
-        ReviewAsk::RunTool
-        | ReviewAsk::WriteFolder
-        | ReviewAsk::BrowserEffect
-        | ReviewAsk::BrowserTabs => &TOOL,
+        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserTabs => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
         ReviewAsk::BrowserRead => &BROWSER_READ,
+        ReviewAsk::BrowserEffect => &BROWSER_EFFECT,
     }
 }
 /// The most app reviews one conversation has open at once, so that with the

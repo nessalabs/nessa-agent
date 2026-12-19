@@ -2,10 +2,12 @@
 
 ## User intent
 
-A person can let an agent read one site from then on ("Always allow reading
-this site"), and can take that back from Settings › Browser › Agents. Reading
-follows the chat's access mode. Navigating and acting always ask. A shared
-chat cannot use the browser. The organization can turn the browser off, or
+A person can let an agent read, open pages on, or click and type on one site
+from then on ("Always allow <site>"), and can take that back from Settings.
+Every browser tool follows the chat's access level (Saurav, 2026-12-19): Ask
+shows a card for everything, Auto reads and opens pages without asking and
+asks before clicking or typing, Full access asks for nothing. A shared chat
+cannot use the browser. The organization can turn the browser off, or
 limit it to the local gateway. A grant is for the policy revision in force
 when it was stamped, and that stamp does not move while its review card is
 open.
@@ -49,12 +51,15 @@ allows, and it does not change its revision.
 | Review | send | Review | awaiting the person |
 | Explicit | send, same revision, `browser.use` still allows | Explicit | allowed |
 | Explicit | revision changes | Explicit | stale revision |
-| Full read | send, mode still full, same revision, use allows | Full read | allowed |
-| Full read | mode is ask or auto | Full read | mode no longer full |
-| Full read | revision changes | Full read | stale revision |
+| Skipped card | send, mode still skips this tool, same revision, use allows | Skipped card | allowed |
+| Skipped card | mode no longer skips this tool | Skipped card | mode changed |
+| Skipped card | revision changes | Skipped card | stale revision |
 | Remembered site | send, same rule still allows that site, same revision, use allows | Remembered | allowed |
 | Remembered site | rule revoked or site differs | Remembered | rule no longer matches, or other site |
-| Navigate or act, any mode | open | Review | always the card |
+| Any tool, Ask | open with no rule | Review | the card |
+| Act, Auto | open with no rule | Review | the card |
+| Read, tabs, picture or navigate, Auto | open | Skipped card | no card |
+| Any tool, Full access | open | Skipped card | no card |
 | Any | send for a different site | same state | other site |
 
 A refused send leaves the stamp and its record as they were.
@@ -79,18 +84,23 @@ A refused send leaves the stamp and its record as they were.
 
 ## Requirements
 
-- **BRIDGE-001**: A `browser_*` rule with no site is not a grant, and neither
-  is any remembered rule for `browser_navigate` or `browser_act`. A read rule
-  for one site does not answer another site. Reading a site is one rule,
+- **BRIDGE-001**: A `browser_*` rule with no site is not a grant. A rule is
+  one tool on one site: a read rule does not answer opening or acting, and a
+  rule for one site does not answer another site. Reading a site is one rule,
   stored under `browser_read`; a rule under `browser_tabs` or
-  `browser_screenshot` is refused (BREAD-011).
-  Required scenarios: acts-always-asked, rules-scoped-to-site
+  `browser_screenshot` is refused (BREAD-011). Opening pages is
+  `browser_navigate`, clicking and typing is `browser_act`. In Ask nothing
+  skips the card; in Auto only reading and opening do; in Full access every
+  tool does. Below Full access an action is never sent on the access level
+  alone.
+  Required scenarios: acts-follow-the-access-level, rules-scoped-to-tool-and-site
 - **BRIDGE-002**: `browser.use` allows only the person's own chat, only when
   agent access is on, or local-gateway-only and this gateway is local, and
   only for a site on the allowlist. The grant keeps the policy revision from
-  when it was stamped. A send at another revision is refused. A full-access
-  read is refused on send once the chat is no longer full access.
-  Required scenarios: host-follows-policy, mode-still-full
+  when it was stamped. A send at another revision is refused. A call that
+  skipped the card is refused on send once the chat's access level no longer
+  skips that tool.
+  Required scenarios: host-follows-policy, mode-still-skips
 - **BRIDGE-003**: Remembering, listing, and removing a site rule record the
   site, the effect change, and who did it. A refused grant writes nothing. A
   refused send keeps the stamp's record.
@@ -137,9 +147,29 @@ allows. The remembered rule is asked first.
 `browser.use` would refuse the browser in an ask-mode chat, which is the
 opposite of showing a card.
 
-`rule.grant.browser_needs_site` names only the three reads. Navigate and act
-are already refused by `rule.grant.browser_acts` with or without a site, so
-listing them in both forbids is a change the mutation table cannot see.
+`rule.grant.browser_needs_site` names the three tools a rule can be stored
+under: `browser_read`, `browser_navigate` and `browser_act`. Tabs and the
+picture are refused by `rule.grant.reads_are_one_rule` with or without a
+site, so listing them in both forbids is a change the mutation table cannot
+see.
+
+## Access levels (2026-12-19)
+
+The first cut always asked before navigate and act, even in Full access.
+Saurav asked for every browser tool to follow the chat's access level.
+`browser.skipReview` now permits every tool in Full access and reading,
+tabs, the picture and navigate in Auto. A remembered rule is still asked
+first, so leaving Full access keeps a site the person remembered. The card's
+"Always allow" now stores the tool the card asked about. The act service and
+the read service read the chat's access level and the rule's workspace and
+agent from the same conversation record (one `rule_scope`), and both turn a
+refused grant into the same code (`BridgeRefusal::code`). Before this, the
+act service read the mode from the running agent, scoped its rules to the
+gateway instead of the project, and had its own refusal codes.
+
+The model is `docs/state/tla/services/desktop/workspace/BrowserBridgeGrant.tla`
+(page `desktop-workspace-browser-bridge-grant`): 1,587 states, four rules
+held, nine negative controls caught.
 
 ## Verification
 

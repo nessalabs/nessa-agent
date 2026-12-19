@@ -335,19 +335,6 @@ fn recheck(
     )
 }
 
-fn grant_code(refusal: &BridgeRefusal) -> &'static str {
-    match refusal {
-        BridgeRefusal::AwaitingReview => "awaiting_review",
-        BridgeRefusal::DeniedByRule { .. } | BridgeRefusal::UseRefused { .. } => "host_denied",
-        BridgeRefusal::StaleRevision => "stale_revision",
-        BridgeRefusal::OtherSite => "site_changed",
-        BridgeRefusal::ModeNoLongerFull => "mode_changed",
-        BridgeRefusal::RuleNoLongerMatches => "rule_revoked",
-        BridgeRefusal::Unavailable => "browser_unavailable",
-        BridgeRefusal::InvalidSite | BridgeRefusal::NotABrowserTool => "browser_forbidden",
-    }
-}
-
 fn remember_site(
     ports: &BrowserPorts<'_>,
     turn: &BrowserTurn,
@@ -539,7 +526,7 @@ fn listing(
         }
         if let Err(refusal) = recheck(ports, turn, principal, &grant, &at) {
             if answered_here && out.held_refusal.is_none() {
-                out.held_refusal = Some(grant_code(&refusal));
+                out.held_refusal = Some(refusal.code());
             }
             continue;
         }
@@ -718,7 +705,7 @@ async fn prepare(
     let grant = match stamp(ports, turn, tool, &at) {
         Ok(grant) => grant,
         Err(refusal) => {
-            return Err(refuse(ports.audit, record, grant_code(&refusal))
+            return Err(refuse(ports.audit, record, refusal.code())
                 .await
                 .unwrap_err())
         }
@@ -748,7 +735,7 @@ async fn prepare(
         (grant, at, turn.principal)
     };
     if let Err(refusal) = recheck(ports, turn, principal, &grant, &at) {
-        return Err(refuse(ports.audit, record, grant_code(&refusal))
+        return Err(refuse(ports.audit, record, refusal.code())
             .await
             .unwrap_err());
     }

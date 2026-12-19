@@ -64,12 +64,7 @@ impl ConversationService {
         }
         let initiator = GrantInitiator::new(caller.principal_id.as_str(), &caller.surface_id, call)
             .ok_or("invalid_request")?;
-        let workspace = self.workspace_of(&record).await;
-        let source = record
-            .agent()
-            .map(|agent| agent.name().to_owned())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "agent".to_owned());
+        let (workspace, source) = self.rule_scope(&record).await;
         let rules = self.inner.permission_rules.get().cloned();
         let idle = IdlePermissionRules;
         let rules: &dyn PermissionRules = match rules.as_ref() {
@@ -102,13 +97,18 @@ impl ConversationService {
         perform_browser_tool(&ports, &turn, tool, arguments).await
     }
 
-    async fn workspace_of(&self, record: &Conversation) -> String {
+    pub(super) async fn rule_scope(&self, record: &Conversation) -> (String, String) {
+        let source = record
+            .agent()
+            .map(|agent| agent.name().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "agent".to_owned());
         if let Ok(Some(id)) = self.channel_id_of(record.id()).await {
             if let Ok(Some(path)) = self.channel_folder(&id).await {
-                return path.to_string_lossy().into_owned();
+                return (path.to_string_lossy().into_owned(), source);
             }
         }
-        record.id().to_string()
+        (record.id().to_string(), source)
     }
 }
 
@@ -165,7 +165,7 @@ fn principal_of(record: &Conversation, caller: &ConversationCaller) -> RulePrinc
     }
 }
 
-fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
+pub(super) fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
     match mode {
         ConversationApprovalMode::Ask => ChatAccess::Ask,
         ConversationApprovalMode::Auto => ChatAccess::Auto,
