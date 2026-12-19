@@ -87,6 +87,7 @@ pub(super) enum Shape {
     Handoffs,
     Handoff,
     Plan,
+    EarlierPlans,
     TurnOutcomes,
     TurnOutcome,
     HandoffKind,
@@ -254,6 +255,7 @@ impl Shape {
             (Metadata, "notes") => NoteIds,
             (Metadata, "handoff") => Text(HandoffId::MAX_BYTES),
             (Snapshot, "plan") | (Semantic, "Plan") => Plan,
+            (Snapshot, "earlier_plans") => EarlierPlans,
             (Plan, "turn") => Text(ExecutionId::MAX_BYTES),
             (Plan, "sequence") => Number,
             (Plan, "steps") => Text(PlanSteps::MAX_BYTES),
@@ -536,6 +538,7 @@ impl Shape {
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
+            Self::EarlierPlans => Self::Plan,
             Self::CarriedTurns => Self::CarriedTurn,
             Self::NoteIds => Self::Text(NoteId::MAX_BYTES),
             Self::FinalizedComponents => Self::FinalizedComponent,
@@ -558,7 +561,9 @@ impl Shape {
         match self {
             Self::FixedBytes(length) => length,
             Self::Number | Self::GroupCheckpoint | Self::SaveIdentity => 0,
-            Self::Invocations | Self::QueueHistory | Self::TurnOutcomes => usize::MAX,
+            Self::Invocations | Self::QueueHistory | Self::TurnOutcomes | Self::EarlierPlans => {
+                usize::MAX
+            }
             Self::Events => MAX_RETAINED_OUTPUT_EVENTS,
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,

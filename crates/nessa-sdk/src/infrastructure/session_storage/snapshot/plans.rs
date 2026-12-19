@@ -136,6 +136,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_earlier_plan_past_its_bounds_is_refused_before_it_is_built() {
+        let mut snapshot = history_fixture(2);
+        snapshot.plan = Some(plan("input-1", 2));
+        snapshot.earlier_plans = vec![plan("input-0", 1)];
+        let text = checkpoint(&snapshot);
+        let mut wire: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let preflight = |wire: &serde_json::Value| {
+            preflight_checkpoint(
+                serde_json::json!({
+                    "schemaVersion": StorageError::SCHEMA_VERSION,
+                    "snapshot": wire,
+                })
+                .to_string()
+                .as_bytes(),
+            )
+        };
+        assert!(preflight(&wire).is_ok());
+        let kept = wire.clone();
+        wire["earlier_plans"][0]["steps"] = serde_json::json!("x".repeat(PlanSteps::MAX_BYTES + 1));
+        assert!(matches!(preflight(&wire), Err(StorageError::Corrupt(_))));
+        wire = kept;
+        wire["earlier_plans"][0]["extra"] = serde_json::json!(1);
+        assert!(matches!(preflight(&wire), Err(StorageError::Corrupt(_))));
+    }
+
     mod folding {
         use super::*;
         use crate::application::agent_execution::sessions::plans::{
