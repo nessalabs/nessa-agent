@@ -1,12 +1,14 @@
-use super::TokenMaterial;
+use crate::token_material::TokenMaterialCore;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct RefreshClaim {
     pub epoch: u64,
     pub generation: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum CredentialState {
     Ready,
     NeedsConsent,
@@ -14,30 +16,34 @@ pub enum CredentialState {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ConnectorGrant {
-    pub resource: String,
-    pub issuer: String,
-    pub token_endpoint: String,
-    pub revocation_endpoint: Option<String>,
-    pub client_id: String,
-    pub account: Option<String>,
+pub struct ConnectorGrantCore<Text = String> {
+    pub resource: Text,
+    pub issuer: Text,
+    pub token_endpoint: Text,
+    pub revocation_endpoint: Option<Text>,
+    pub client_id: Text,
+    pub account: Option<Text>,
 }
 
+pub type ConnectorGrant = ConnectorGrantCore<String>;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ConnectorRow {
-    pub grant: Option<ConnectorGrant>,
-    pub material: Option<TokenMaterial>,
+pub struct ConnectorRowCore<Text = String> {
+    pub grant: Option<ConnectorGrantCore<Text>>,
+    pub material: Option<TokenMaterialCore<Text>>,
     pub expires_at_ms: Option<u64>,
     pub claim: Option<RefreshClaim>,
     pub state: CredentialState,
     pub floor: u64,
 }
 
+pub type ConnectorRow = ConnectorRowCore<String>;
+
 #[derive(Clone, Eq, PartialEq)]
-pub enum RefreshOutcome {
+pub enum RefreshOutcomeCore<Text = String> {
     Rotated {
-        access_token: String,
-        refresh_token: Option<String>,
+        access_token: Text,
+        refresh_token: Option<Text>,
         expires_at_ms: Option<u64>,
     },
     NotSent,
@@ -45,7 +51,9 @@ pub enum RefreshOutcome {
     Lost,
 }
 
-impl std::fmt::Debug for RefreshOutcome {
+pub type RefreshOutcome = RefreshOutcomeCore<String>;
+
+impl<Text> std::fmt::Debug for RefreshOutcomeCore<Text> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Rotated { expires_at_ms, .. } => formatter
@@ -59,15 +67,15 @@ impl std::fmt::Debug for RefreshOutcome {
     }
 }
 
-impl ConnectorRow {
-    pub fn not_required(previous: Option<&ConnectorRow>) -> Self {
+impl<Text: Clone> ConnectorRowCore<Text> {
+    pub fn not_required(previous: Option<&Self>) -> Self {
         Self {
             grant: None,
             material: None,
             expires_at_ms: None,
             claim: None,
             state: CredentialState::NotRequired,
-            floor: previous.map_or(0, ConnectorRow::issued),
+            floor: previous.map_or(0, Self::issued),
         }
     }
 
@@ -117,17 +125,17 @@ impl ConnectorRow {
     }
 
     pub fn consented(
-        previous: Option<&ConnectorRow>,
-        grant: ConnectorGrant,
-        access_token: String,
-        refresh_token: Option<String>,
+        previous: Option<&Self>,
+        grant: ConnectorGrantCore<Text>,
+        access_token: Text,
+        refresh_token: Option<Text>,
         expires_at_ms: Option<u64>,
     ) -> Self {
-        let issued = previous.map_or(0, ConnectorRow::issued);
-        let generation = issued + 1;
+        let issued = previous.map_or(0, Self::issued);
+        let generation = issued.saturating_add(1);
         Self {
             grant: Some(grant),
-            material: Some(TokenMaterial {
+            material: Some(TokenMaterialCore {
                 access_token,
                 refresh_token,
                 generation,
@@ -175,37 +183,87 @@ impl ConnectorRow {
         })
     }
 
-    pub fn publish(&self, claim: RefreshClaim, outcome: RefreshOutcome) -> Option<Self> {
+    pub fn publish(&self, claim: RefreshClaim, outcome: RefreshOutcomeCore<Text>) -> Option<Self> {
         if self.claim != Some(claim) {
             return None;
         }
         let material = self.material.as_ref()?;
         Some(match outcome {
-            RefreshOutcome::Rotated {
+            RefreshOutcomeCore::Rotated {
                 access_token,
                 refresh_token,
                 expires_at_ms,
-            } => Self {
-                material: Some(TokenMaterial {
-                    access_token,
-                    refresh_token: refresh_token.or_else(|| material.refresh_token.clone()),
-                    generation: material.generation + 1,
-                }),
-                expires_at_ms,
-                claim: None,
-                state: CredentialState::Ready,
-                grant: self.grant.clone(),
-                floor: self.floor,
-            },
-            RefreshOutcome::NotSent => Self {
+            } => {
+                let generation = material.generation.checked_add(1)?;
+                Self {
+                    material: Some(TokenMaterialCore {
+                        access_token,
+                        refresh_token: refresh_token.or_else(|| material.refresh_token.clone()),
+                        generation,
+                    }),
+                    expires_at_ms,
+                    claim: None,
+                    state: CredentialState::Ready,
+                    grant: self.grant.clone(),
+                    floor: self.floor,
+                }
+            }
+            RefreshOutcomeCore::NotSent => Self {
                 claim: None,
                 ..self.clone()
             },
-            RefreshOutcome::Refused | RefreshOutcome::Lost => Self {
+            RefreshOutcomeCore::Refused | RefreshOutcomeCore::Lost => Self {
                 claim: None,
                 state: CredentialState::NeedsConsent,
                 ..self.clone()
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_grant() -> ConnectorGrant {
+        ConnectorGrant {
+            resource: "https://mcp.example/mcp".into(),
+            issuer: "https://as.example".into(),
+            token_endpoint: "https://as.example/token".into(),
+            revocation_endpoint: None,
+            client_id: "client".into(),
+            account: Some("alice@example.com".into()),
+        }
+    }
+
+    #[test]
+    fn consented_at_max_floor_saturates_without_overflow() {
+        let prev = ConnectorRow::unreadable(u64::MAX);
+        let next = ConnectorRow::consented(Some(&prev), sample_grant(), "tok".into(), None, None);
+        assert_eq!(next.generation(), Some(u64::MAX));
+        assert_eq!(next.issued(), u64::MAX);
+    }
+
+    #[test]
+    fn publish_rotated_at_max_generation_refuses_without_overflow() {
+        let mut row = ConnectorRow::consented(
+            None,
+            sample_grant(),
+            "tok".into(),
+            Some("ref".into()),
+            None,
+        );
+        row.material.as_mut().unwrap().generation = u64::MAX;
+        let claimed = row.claim(1).expect("claim succeeds");
+        let claim = claimed.claim.unwrap();
+        let rotated = claimed.publish(
+            claim,
+            RefreshOutcome::Rotated {
+                access_token: "tok2".into(),
+                refresh_token: None,
+                expires_at_ms: None,
+            },
+        );
+        assert!(rotated.is_none());
     }
 }

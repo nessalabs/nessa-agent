@@ -1,5 +1,5 @@
-use super::{PlacementEpoch, RouteKey};
-use nessa_deployment::{CellId, DeploymentId, RelayAddress, SlotId};
+use super::{HostName, PlacementEpoch, RouteKeyCore};
+use crate::{CellId, DeploymentId, RelayAddress, SlotId};
 use std::collections::BTreeMap;
 
 pub type RouteAddress = RelayAddress;
@@ -7,127 +7,237 @@ pub type RouteAddress = RelayAddress;
 pub const MAX_CELL_REPLICAS: usize = 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ReplicaWeight {
-    pub replica: SlotId,
-    pub address: RouteAddress,
+pub struct ReplicaWeightCore<S, A> {
+    pub replica: S,
+    pub address: A,
     pub weight: u16,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CellPlacement {
-    pub cell: CellId,
-    pub epoch: PlacementEpoch,
-    pub replicas: Vec<ReplicaWeight>,
-}
+pub type ReplicaWeight = ReplicaWeightCore<SlotId, RouteAddress>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DeploymentPlacement {
-    pub deployment: DeploymentId,
-    pub cell: CellId,
+pub struct CellPlacementCore<C, S, A> {
+    pub cell: C,
+    pub epoch: PlacementEpoch,
+    pub replicas: Vec<ReplicaWeightCore<S, A>>,
+}
+
+pub type CellPlacement = CellPlacementCore<CellId, SlotId, RouteAddress>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeploymentPlacementCore<D, C> {
+    pub deployment: D,
+    pub cell: C,
     pub epoch: PlacementEpoch,
 }
 
+pub type DeploymentPlacement = DeploymentPlacementCore<DeploymentId, CellId>;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PlacementUpdate {
-    Deployment(DeploymentPlacement),
+pub enum PlacementUpdateCore<D, C, S, A, H> {
+    Deployment(DeploymentPlacementCore<D, C>),
     Removed {
-        deployment: DeploymentId,
+        deployment: D,
         epoch: PlacementEpoch,
     },
-    Cell(CellPlacement),
+    Cell(CellPlacementCore<C, S, A>),
     Key {
-        key: RouteKey,
-        deployment: DeploymentId,
+        key: RouteKeyCore<D, H>,
+        deployment: D,
     },
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct PlacementSnapshot {
-    pub deployments: BTreeMap<DeploymentId, DeploymentPlacement>,
-    pub removed: BTreeMap<DeploymentId, PlacementEpoch>,
-    pub cells: BTreeMap<CellId, CellPlacement>,
-    pub keys: BTreeMap<RouteKey, DeploymentId>,
+pub type PlacementUpdate =
+    PlacementUpdateCore<DeploymentId, CellId, SlotId, RouteAddress, HostName>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlacementSnapshotCore<D, C, S, A, H> {
+    pub deployments: BTreeMap<D, DeploymentPlacementCore<D, C>>,
+    pub removed: BTreeMap<D, PlacementEpoch>,
+    pub cells: BTreeMap<C, CellPlacementCore<C, S, A>>,
+    pub keys: BTreeMap<RouteKeyCore<D, H>, D>,
 }
 
-impl PlacementSnapshot {
-    pub fn deployment_epoch(&self, deployment: &DeploymentId) -> Option<PlacementEpoch> {
+impl<D, C, S, A, H> Default for PlacementSnapshotCore<D, C, S, A, H> {
+    fn default() -> Self {
+        Self {
+            deployments: BTreeMap::new(),
+            removed: BTreeMap::new(),
+            cells: BTreeMap::new(),
+            keys: BTreeMap::new(),
+        }
+    }
+}
+
+pub type PlacementSnapshot =
+    PlacementSnapshotCore<DeploymentId, CellId, SlotId, RouteAddress, HostName>;
+
+impl<D, C, S, A, H> PlacementSnapshotCore<D, C, S, A, H>
+where
+    D: Ord,
+    H: Ord,
+{
+    pub fn deployment_epoch(&self, deployment: &D) -> Option<PlacementEpoch> {
         self.deployments
             .get(deployment)
             .map(|placed| placed.epoch)
             .or_else(|| self.removed.get(deployment).copied())
     }
 
-    pub fn deployment_for<'a>(&'a self, key: &'a RouteKey) -> Option<&'a DeploymentId> {
+    pub fn deployment_for<'a>(&'a self, key: &'a RouteKeyCore<D, H>) -> Option<&'a D> {
         match key {
-            RouteKey::Deployment(deployment) => Some(deployment),
+            RouteKeyCore::Deployment(deployment) => Some(deployment),
             bound => self.keys.get(bound),
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RouteDecision {
-    Forward { cell: CellId, replica: SlotId },
+pub enum RouteDecisionCore<C, S> {
+    Forward { cell: C, replica: S },
     UnknownHost,
     NoReplica,
 }
 
-pub fn route(cache: &PlacementSnapshot, key: &RouteKey, pick: u64) -> RouteDecision {
+pub type RouteDecision = RouteDecisionCore<CellId, SlotId>;
+
+/// Returns `true` iff `incoming` strictly advances past `known`.
+pub fn should_apply_epoch(known: Option<PlacementEpoch>, incoming: PlacementEpoch) -> bool {
+    known < Some(incoming)
+}
+
+/// Pure single-deployment fencing state modeling the disjoint `deployments`/`removed` invariant.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DeploymentFencing<C> {
+    #[default]
+    Unseen,
+    Placed {
+        cell: C,
+        epoch: PlacementEpoch,
+    },
+    Removed {
+        epoch: PlacementEpoch,
+    },
+}
+
+impl<C> DeploymentFencing<C> {
+    pub fn epoch(&self) -> Option<PlacementEpoch> {
+        match self {
+            Self::Unseen => None,
+            Self::Placed { epoch, .. } | Self::Removed { epoch } => Some(*epoch),
+        }
+    }
+
+    pub fn apply_placed(&mut self, cell: C, epoch: PlacementEpoch) -> bool {
+        if !should_apply_epoch(self.epoch(), epoch) {
+            return false;
+        }
+        *self = Self::Placed { cell, epoch };
+        true
+    }
+
+    pub fn apply_removed(&mut self, epoch: PlacementEpoch) -> bool {
+        if !should_apply_epoch(self.epoch(), epoch) {
+            return false;
+        }
+        *self = Self::Removed { epoch };
+        true
+    }
+}
+
+/// Selects an index in `items` proportional to each item's `u16` weight, or `None` if total weight is 0.
+pub fn select_weighted_by<T>(
+    items: &[T],
+    weight_of: impl Fn(&T) -> u16,
+    pick: u64,
+) -> Option<usize> {
+    let total = items
+        .iter()
+        .fold(0u64, |acc, item| acc.saturating_add(u64::from(weight_of(item))));
+    if total == 0 {
+        return None;
+    }
+    let mut point = pick % total;
+    for (index, item) in items.iter().enumerate() {
+        let weight = u64::from(weight_of(item));
+        if point < weight {
+            return Some(index);
+        }
+        point -= weight;
+    }
+    None
+}
+
+/// Selects an index in `weights` proportional to its weight, or `None` if total weight is 0.
+pub fn select_weighted_index(weights: &[u16], pick: u64) -> Option<usize> {
+    select_weighted_by(weights, |&weight| weight, pick)
+}
+
+pub fn route<D, C, S, A, H>(
+    cache: &PlacementSnapshotCore<D, C, S, A, H>,
+    key: &RouteKeyCore<D, H>,
+    pick: u64,
+) -> RouteDecisionCore<C, S>
+where
+    D: Ord,
+    C: Clone + Ord,
+    S: Clone,
+    H: Ord,
+{
     let placed = cache
         .deployment_for(key)
         .and_then(|deployment| cache.deployments.get(deployment));
     let Some(placed) = placed else {
-        return RouteDecision::UnknownHost;
+        return RouteDecisionCore::UnknownHost;
     };
     let Some(cell) = cache.cells.get(&placed.cell) else {
-        return RouteDecision::NoReplica;
+        return RouteDecisionCore::NoReplica;
     };
-    let total: u64 = cell.replicas.iter().map(|one| u64::from(one.weight)).sum();
-    if total == 0 {
-        return RouteDecision::NoReplica;
+    let Some(index) = select_weighted_by(&cell.replicas, |one| one.weight, pick) else {
+        return RouteDecisionCore::NoReplica;
+    };
+    RouteDecisionCore::Forward {
+        cell: cell.cell.clone(),
+        replica: cell.replicas[index].replica.clone(),
     }
-    let mut point = pick % total;
-    for one in &cell.replicas {
-        let weight = u64::from(one.weight);
-        if point < weight {
-            return RouteDecision::Forward {
-                cell: cell.cell.clone(),
-                replica: one.replica.clone(),
-            };
-        }
-        point -= weight;
-    }
-    RouteDecision::NoReplica
 }
 
-pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool {
+pub fn apply<D, C, S, A, H>(
+    cache: &mut PlacementSnapshotCore<D, C, S, A, H>,
+    update: PlacementUpdateCore<D, C, S, A, H>,
+) -> bool
+where
+    D: Clone + Ord,
+    C: Clone + Ord,
+    H: Ord,
+{
     match update {
-        PlacementUpdate::Deployment(placed) => {
-            if cache.deployment_epoch(&placed.deployment) >= Some(placed.epoch) {
+        PlacementUpdateCore::Deployment(placed) => {
+            if !should_apply_epoch(cache.deployment_epoch(&placed.deployment), placed.epoch) {
                 return false;
             }
             cache.removed.remove(&placed.deployment);
             cache.deployments.insert(placed.deployment.clone(), placed);
             true
         }
-        PlacementUpdate::Removed { deployment, epoch } => {
-            if cache.deployment_epoch(&deployment) >= Some(epoch) {
+        PlacementUpdateCore::Removed { deployment, epoch } => {
+            if !should_apply_epoch(cache.deployment_epoch(&deployment), epoch) {
                 return false;
             }
             cache.deployments.remove(&deployment);
             cache.removed.insert(deployment, epoch);
             true
         }
-        PlacementUpdate::Cell(cell) => {
+        PlacementUpdateCore::Cell(cell) => {
             let known = cache.cells.get(&cell.cell).map(|known| known.epoch);
-            if known >= Some(cell.epoch) {
+            if !should_apply_epoch(known, cell.epoch) {
                 return false;
             }
             cache.cells.insert(cell.cell.clone(), cell);
             true
         }
-        PlacementUpdate::Key { key, deployment } => {
-            if matches!(key, RouteKey::Deployment(_)) || cache.keys.contains_key(&key) {
+        PlacementUpdateCore::Key { key, deployment } => {
+            if matches!(key, RouteKeyCore::Deployment(_)) || cache.keys.contains_key(&key) {
                 return false;
             }
             cache.keys.insert(key, deployment);
@@ -139,7 +249,7 @@ pub fn apply(cache: &mut PlacementSnapshot, update: PlacementUpdate) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::HostName;
+    use crate::placement::RouteKey;
 
     fn epoch(value: u64) -> PlacementEpoch {
         PlacementEpoch::new(value).unwrap()

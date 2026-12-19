@@ -1,11 +1,12 @@
 //! The authorization chart for one server. Values are replaced, not mutated.
-use uuid::Uuid;
+use std::borrow::Borrow;
 
 /// How long a browser attempt stays acceptable, from the moment it is bound.
 pub const CONSENT_DEADLINE_MS: u64 = 10 * 60 * 1000;
 
 /// Whether the current generation may be sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum TokenAvailability {
     /// A stored token may be sent until it expires or is rejected.
     Usable,
@@ -15,6 +16,7 @@ pub enum TokenAvailability {
 
 /// Whether a refresh of the current generation is in flight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RefreshActivity {
     Idle,
     Refreshing,
@@ -22,6 +24,7 @@ pub enum RefreshActivity {
 
 /// What an incomplete authorization still owes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Obligation {
     /// The token request was sent and its answer was not retained.
     ExchangeUnknown,
@@ -35,6 +38,7 @@ pub enum Obligation {
 
 /// Why admission was sealed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RevokeCause {
     Revoke,
     Removed,
@@ -44,6 +48,7 @@ pub enum RevokeCause {
 
 /// What the authorization server did with a revocation request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RemoteObservation {
     /// A 2xx from an advertised revocation endpoint.
     Acknowledged,
@@ -55,6 +60,7 @@ pub enum RemoteObservation {
 
 /// Whether a private write was confirmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Publication {
     Acknowledged,
     /// The store refused before a write.
@@ -65,6 +71,7 @@ pub enum Publication {
 
 /// Whether private material is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Deletion {
     Deleted,
     Failed,
@@ -73,6 +80,7 @@ pub enum Deletion {
 
 /// What revoke still has to show before consent can start again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Settlement {
     pub local_drained: bool,
     pub secret_deleted: bool,
@@ -90,22 +98,26 @@ impl Settlement {
         }
     }
 
-    fn settled(self) -> bool {
+    pub fn settled(self) -> bool {
         self.local_drained && self.secret_deleted && self.remote.is_some() && self.evidence_acked
     }
 }
 
 /// The browser attempt bound to one authorize.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Attempt {
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct AttemptCore<Text = String> {
     pub id: u64,
-    pub state: String,
+    pub state: Text,
     pub deadline_ms: u64,
     pub consumed: bool,
 }
 
+pub type Attempt = AttemptCore<String>;
+
 /// Where this server's authorization is.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
     /// The probe found no authentication requirement.
     Unauthenticated,
@@ -139,37 +151,37 @@ pub enum Phase {
 
 /// One server's non-secret authorization facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerAuth {
-    pub server: Uuid,
-    pub name: String,
-    pub resource: String,
+pub struct ServerAuthCore<ServerId, Text = String, Scopes = Vec<Text>> {
+    pub server: ServerId,
+    pub name: Text,
+    pub resource: Text,
     pub phase: Phase,
     pub generation: u64,
-    pub issuer: Option<String>,
-    pub client_id: Option<String>,
-    pub scopes: Vec<String>,
+    pub issuer: Option<Text>,
+    pub client_id: Option<Text>,
+    pub scopes: Scopes,
     pub expires_at_ms: Option<u64>,
     pub secret_present: bool,
     pub candidate_retained: bool,
     pub refresh_dispatched: bool,
     pub dispatch_fenced: bool,
-    pub attempt: Option<Attempt>,
+    pub attempt: Option<AttemptCore<Text>>,
     pub next_attempt: u64,
     pub pkce_s256: bool,
     pub registration_offered: bool,
     pub revocation_offered: bool,
-    pub token_endpoint: Option<String>,
-    pub revocation_endpoint: Option<String>,
-    pub authorization_endpoint: Option<String>,
-    pub acknowledged_domains: Option<String>,
+    pub token_endpoint: Option<Text>,
+    pub revocation_endpoint: Option<Text>,
+    pub authorization_endpoint: Option<Text>,
+    pub acknowledged_domains: Option<Text>,
 }
 
-impl ServerAuth {
+impl<ServerId, Text, Scopes: Default> ServerAuthCore<ServerId, Text, Scopes> {
     /// A server with no authorization yet. Its resource is the stored URL.
     pub fn consent_needed(
-        server: Uuid,
-        name: impl Into<String>,
-        resource: impl Into<String>,
+        server: ServerId,
+        name: impl Into<Text>,
+        resource: impl Into<Text>,
     ) -> Self {
         Self {
             server,
@@ -179,7 +191,7 @@ impl ServerAuth {
             generation: 0,
             issuer: None,
             client_id: None,
-            scopes: Vec::new(),
+            scopes: Scopes::default(),
             expires_at_ms: None,
             secret_present: false,
             candidate_retained: false,
@@ -196,13 +208,20 @@ impl ServerAuth {
             acknowledged_domains: None,
         }
     }
+}
+
+impl<ServerId, Text, Scopes> ServerAuthCore<ServerId, Text, Scopes> {
 
     /// What a bearer call may do with this record against `resource` at `now_ms`.
-    pub fn admission(&self, now_ms: u64, resource: &str) -> Admission {
+    pub fn admission<R>(&self, now_ms: u64, resource: &R) -> Admission
+    where
+        Text: Borrow<R>,
+        R: PartialEq + ?Sized,
+    {
         if matches!(self.phase, Phase::Unauthenticated) {
             return Admission::NoneRequired;
         }
-        if self.dispatch_fenced || resource != self.resource {
+        if self.dispatch_fenced || resource != self.resource.borrow() {
             return Admission::Unauthorized;
         }
         match self.phase {
@@ -222,26 +241,143 @@ impl ServerAuth {
         }
     }
 
+    /// The exchange that produced a token reply is still the one in this record.
+    pub fn exchange_reply_current<R>(&self, attempt: u64, resource: &R) -> bool
+    where
+        Text: Borrow<R>,
+        R: PartialEq + ?Sized,
+    {
+        matches!(self.phase, Phase::Exchanging { attempt: current } if current == attempt)
+            && self.resource.borrow() == resource
+    }
+
+    /// The refresh that produced a token reply is still the one in this record.
+    pub fn refresh_reply_current<R>(&self, generation: u64, resource: &R) -> bool
+    where
+        Text: Borrow<R>,
+        R: PartialEq + ?Sized,
+    {
+        matches!(
+            self.phase,
+            Phase::Ready {
+                refresh: RefreshActivity::Refreshing,
+                ..
+            }
+        ) && self.generation == generation
+            && self.resource.borrow() == resource
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StepEffects {
+    items: [Option<Effect>; 5],
+    len: usize,
+}
+
+impl StepEffects {
+    const fn empty() -> Self {
+        Self {
+            items: [None; 5],
+            len: 0,
+        }
+    }
+
+    const fn one(a: Effect) -> Self {
+        Self {
+            items: [Some(a), None, None, None, None],
+            len: 1,
+        }
+    }
+
+    const fn two(a: Effect, b: Effect) -> Self {
+        Self {
+            items: [Some(a), Some(b), None, None, None],
+            len: 2,
+        }
+    }
+
+    const fn three(a: Effect, b: Effect, c: Effect) -> Self {
+        Self {
+            items: [Some(a), Some(b), Some(c), None, None],
+            len: 3,
+        }
+    }
+
+    const fn four(a: Effect, b: Effect, c: Effect, d: Effect) -> Self {
+        Self {
+            items: [Some(a), Some(b), Some(c), Some(d), None],
+            len: 4,
+        }
+    }
+
+    const fn five(a: Effect, b: Effect, c: Effect, d: Effect, e: Effect) -> Self {
+        Self {
+            items: [Some(a), Some(b), Some(c), Some(d), Some(e)],
+            len: 5,
+        }
+    }
+
+    #[cfg(kani)]
+    pub(crate) const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn into_vec(self) -> Vec<Effect> {
+        let mut out = Vec::with_capacity(self.len);
+        for item in self.items.into_iter().take(self.len).flatten() {
+            out.push(item);
+        }
+        out
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StepResult<ServerId, Text = String, Scopes = Vec<Text>> {
+    pub(crate) auth: ServerAuthCore<ServerId, Text, Scopes>,
+    pub(crate) effects: StepEffects,
+    pub(crate) refusal: Option<Refusal>,
+}
+
+impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
+    ServerAuthCore<ServerId, Text, Scopes>
+{
     /// The next value after `command`, and the effects that follow it.
-    pub fn step(&self, command: Command) -> Decision {
+    pub fn step(
+        &self,
+        command: CommandCore<Text, Scopes>,
+    ) -> DecisionCore<ServerId, Text, Scopes> {
+        let result = self.step_core(command);
+        DecisionCore {
+            auth: result.auth,
+            effects: result.effects.into_vec(),
+            refusal: result.refusal,
+        }
+    }
+
+    pub(crate) fn step_core(
+        &self,
+        command: CommandCore<Text, Scopes>,
+    ) -> StepResult<ServerId, Text, Scopes> {
         match command {
-            Command::Authorize { store_available } => self.authorize(store_available),
-            Command::ProbedNoAuth => self.no_auth(),
-            Command::DiscoveryAccepted(accepted) => self.discovery_accepted(accepted),
-            Command::DiscoveryFailed {
+            CommandCore::Authorize { store_available } => self.authorize(store_available),
+            CommandCore::ProbedNoAuth => self.no_auth(),
+            CommandCore::DiscoveryAccepted(accepted) => self.discovery_accepted(accepted),
+            CommandCore::DiscoveryFailed {
                 unsupported_registration,
             } => self.discovery_failed(unsupported_registration),
-            Command::Registered { client_id } => self.registered(client_id),
-            Command::ConsentReady { state, deadline_ms } => self.consent_ready(state, deadline_ms),
-            Command::Callback {
+            CommandCore::Registered { client_id } => self.registered(client_id),
+            CommandCore::ConsentReady { state, deadline_ms } => {
+                self.consent_ready(state, deadline_ms)
+            }
+            CommandCore::Callback {
                 state,
                 now_ms,
                 denied,
                 resource,
             } => self.callback(&state, now_ms, denied, &resource),
-            Command::ExchangeRefused => self.exchange_refused(),
-            Command::ExchangeUncertain => self.exchange_uncertain(),
-            Command::SecretPublication {
+            CommandCore::ExchangeRefused => self.exchange_refused(),
+            CommandCore::ExchangeUncertain => self.exchange_uncertain(),
+            CommandCore::SecretPublication {
                 publication,
                 generation,
                 expires_at_ms,
@@ -250,28 +386,30 @@ impl ServerAuth {
             } => {
                 self.secret_publication(publication, generation, expires_at_ms, attempt, &resource)
             }
-            Command::Evidence { acked } => self.evidence(acked),
-            Command::RefreshRequested { now_ms, rejected } => {
+            CommandCore::Evidence { acked } => self.evidence(acked),
+            CommandCore::RefreshRequested { now_ms, rejected } => {
                 self.refresh_requested(now_ms, rejected)
             }
-            Command::RefreshNotDispatched => self.refresh_not_dispatched(),
-            Command::RefreshLost => self.refresh_lost(),
-            Command::RefreshPublication {
+            CommandCore::RefreshNotDispatched => self.refresh_not_dispatched(),
+            CommandCore::RefreshLost => self.refresh_lost(),
+            CommandCore::RefreshPublication {
                 from_generation,
                 publication,
                 expires_at_ms,
                 resource,
             } => self.refresh_publication(from_generation, publication, expires_at_ms, &resource),
-            Command::InvalidGrant => self.begin_revoke(RevokeCause::InvalidGrant),
-            Command::InsufficientScope => self.insufficient_scope(),
-            Command::Revoke => self.begin_revoke(RevokeCause::Revoke),
-            Command::ResourceChanged { url: _ } => self.begin_revoke(RevokeCause::ResourceChanged),
-            Command::Removed => self.begin_revoke(RevokeCause::Removed),
-            Command::RemoteObserved(observation) => self.remote_observed(observation),
-            Command::SecretDeletion { deletion } => self.secret_deletion(deletion),
-            Command::LocalDrained => self.local_drained(),
-            Command::AcknowledgeDomains { digest } => self.acknowledge_domains(digest),
-            Command::Restart {
+            CommandCore::InvalidGrant => self.begin_revoke(RevokeCause::InvalidGrant),
+            CommandCore::InsufficientScope => self.insufficient_scope(),
+            CommandCore::Revoke => self.begin_revoke(RevokeCause::Revoke),
+            CommandCore::ResourceChanged { url: _ } => {
+                self.begin_revoke(RevokeCause::ResourceChanged)
+            }
+            CommandCore::Removed => self.begin_revoke(RevokeCause::Removed),
+            CommandCore::RemoteObserved(observation) => self.remote_observed(observation),
+            CommandCore::SecretDeletion { deletion } => self.secret_deletion(deletion),
+            CommandCore::LocalDrained => self.local_drained(),
+            CommandCore::AcknowledgeDomains { digest } => self.acknowledge_domains(digest),
+            CommandCore::Restart {
                 now_ms,
                 secret_present,
                 resource_now,
@@ -279,7 +417,7 @@ impl ServerAuth {
         }
     }
 
-    fn authorize(&self, store_available: bool) -> Decision {
+    fn authorize(&self, store_available: bool) -> StepResult<ServerId, Text, Scopes> {
         if !store_available {
             return self.same(Refusal::StoreUnavailable);
         }
@@ -302,42 +440,48 @@ impl ServerAuth {
                 return self.same(Refusal::AlreadyReady);
             }
         }
+        let Some(following) = self.next_attempt.checked_add(1) else {
+            return self.same(Refusal::Busy);
+        };
         let mut next = self.clone();
         let attempt = next.next_attempt;
-        next.next_attempt += 1;
+        next.next_attempt = following;
         next.attempt = None;
         next.phase = Phase::Discovering { attempt };
         next.dispatch_fenced = false;
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![
+            effects: StepEffects::three(
                 Effect::AbandonAttempt,
                 Effect::RecordIntent {
                     action: "authorize",
                 },
                 Effect::Discover,
-            ],
+            ),
             refusal: None,
         }
     }
 
-    fn no_auth(&self) -> Decision {
+    fn no_auth(&self) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Discovering { .. }) {
             return self.same(Refusal::Stale);
         }
         let mut next = self.clone();
         next.phase = Phase::Unauthenticated;
         next.attempt = None;
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::RecordOutcome {
+            effects: StepEffects::one(Effect::RecordOutcome {
                 action: "authorize",
-            }],
+            }),
             refusal: None,
         }
     }
 
-    fn discovery_accepted(&self, accepted: AcceptedDiscovery) -> Decision {
+    fn discovery_accepted(
+        &self,
+        accepted: AcceptedDiscoveryCore<Text, Scopes>,
+    ) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Discovering { .. } = self.phase else {
             return self.same(Refusal::Stale);
         };
@@ -353,14 +497,14 @@ impl ServerAuth {
         next.pkce_s256 = true;
         next.registration_offered = true;
         next.revocation_offered = accepted.revocation_offered;
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::Register],
+            effects: StepEffects::one(Effect::Register),
             refusal: None,
         }
     }
 
-    fn discovery_failed(&self, unsupported_registration: bool) -> Decision {
+    fn discovery_failed(&self, unsupported_registration: bool) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Discovering { .. }) {
             return self.same(Refusal::Stale);
         }
@@ -371,41 +515,47 @@ impl ServerAuth {
         })
     }
 
-    fn registered(&self, client_id: String) -> Decision {
+    fn registered(&self, client_id: Text) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Discovering { .. }) {
             return self.same(Refusal::Stale);
         }
         let mut next = self.clone();
         next.client_id = Some(client_id);
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::PrepareConsent],
+            effects: StepEffects::one(Effect::PrepareConsent),
             refusal: None,
         }
     }
 
-    fn consent_ready(&self, state: String, deadline_ms: u64) -> Decision {
+    fn consent_ready(&self, state: Text, deadline_ms: u64) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Discovering { attempt } = self.phase else {
             return self.same(Refusal::Stale);
         };
         let mut next = self.clone();
-        next.attempt = Some(Attempt {
+        next.attempt = Some(AttemptCore {
             id: attempt,
             state,
             deadline_ms,
             consumed: false,
         });
         next.phase = Phase::PendingConsent { attempt };
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::RecordOutcome {
+            effects: StepEffects::one(Effect::RecordOutcome {
                 action: "authorize",
-            }],
+            }),
             refusal: None,
         }
     }
 
-    fn callback(&self, state: &str, now_ms: u64, denied: bool, resource: &str) -> Decision {
+    fn callback(
+        &self,
+        state: &Text,
+        now_ms: u64,
+        denied: bool,
+        resource: &Text,
+    ) -> StepResult<ServerId, Text, Scopes> {
         let Phase::PendingConsent { attempt } = self.phase else {
             return self.same(Refusal::StaleCallback);
         };
@@ -414,8 +564,8 @@ impl ServerAuth {
         };
         if current.consumed
             || current.id != attempt
-            || current.state != state
-            || self.resource != resource
+            || current.state != *state
+            || self.resource != *resource
         {
             return self.same(Refusal::StaleCallback);
         }
@@ -430,17 +580,17 @@ impl ServerAuth {
             attempt.consumed = true;
         }
         next.phase = Phase::Exchanging { attempt };
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![
+            effects: StepEffects::two(
                 Effect::RecordIntent { action: "exchange" },
                 Effect::Exchange,
-            ],
+            ),
             refusal: None,
         }
     }
 
-    fn exchange_refused(&self) -> Decision {
+    fn exchange_refused(&self) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Exchanging { .. }) {
             return self.same(Refusal::Stale);
         }
@@ -449,29 +599,11 @@ impl ServerAuth {
         next
     }
 
-    fn exchange_uncertain(&self) -> Decision {
+    fn exchange_uncertain(&self) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Exchanging { .. }) {
             return self.same(Refusal::Stale);
         }
         self.incomplete(Obligation::ExchangeUnknown)
-    }
-
-    /// The exchange that produced a token reply is still the one in this record.
-    pub fn exchange_reply_current(&self, attempt: u64, resource: &str) -> bool {
-        matches!(self.phase, Phase::Exchanging { attempt: current } if current == attempt)
-            && self.resource == resource
-    }
-
-    /// The refresh that produced a token reply is still the one in this record.
-    pub fn refresh_reply_current(&self, generation: u64, resource: &str) -> bool {
-        matches!(
-            self.phase,
-            Phase::Ready {
-                refresh: RefreshActivity::Refreshing,
-                ..
-            }
-        ) && self.generation == generation
-            && self.resource == resource
     }
 
     fn secret_publication(
@@ -480,9 +612,9 @@ impl ServerAuth {
         generation: u64,
         expires_at_ms: Option<u64>,
         attempt: u64,
-        resource: &str,
-    ) -> Decision {
-        if !self.exchange_reply_current(attempt, resource) {
+        resource: &Text,
+    ) -> StepResult<ServerId, Text, Scopes> {
+        if !self.exchange_reply_current(attempt, resource) || generation < self.generation {
             return self.stale_publication();
         }
         self.note_publication(publication, generation, expires_at_ms)
@@ -493,7 +625,7 @@ impl ServerAuth {
         publication: Publication,
         generation: u64,
         expires_at_ms: Option<u64>,
-    ) -> Decision {
+    ) -> StepResult<ServerId, Text, Scopes> {
         let exchanging = matches!(self.phase, Phase::Exchanging { .. });
         match publication {
             Publication::Refused if exchanging && !self.candidate_retained => {
@@ -516,16 +648,16 @@ impl ServerAuth {
                         },
                     };
                 }
-                Decision {
+                StepResult {
                     auth: next,
-                    effects: vec![Effect::RecordOutcome { action: "store" }],
+                    effects: StepEffects::one(Effect::RecordOutcome { action: "store" }),
                     refusal: None,
                 }
             }
         }
     }
 
-    fn evidence(&self, acked: bool) -> Decision {
+    fn evidence(&self, acked: bool) -> StepResult<ServerId, Text, Scopes> {
         if let Phase::Revoking {
             cause,
             mut settlement,
@@ -562,16 +694,16 @@ impl ServerAuth {
             next.dispatch_fenced = false;
             next.candidate_retained = false;
             next.attempt = None;
-            return Decision {
+            return StepResult {
                 auth: next,
-                effects: Vec::new(),
+                effects: StepEffects::empty(),
                 refusal: None,
             };
         }
         self.same(Refusal::Stale)
     }
 
-    fn refresh_requested(&self, now_ms: u64, rejected: bool) -> Decision {
+    fn refresh_requested(&self, now_ms: u64, rejected: bool) -> StepResult<ServerId, Text, Scopes> {
         match self.phase {
             Phase::Ready {
                 refresh: RefreshActivity::Refreshing,
@@ -593,14 +725,14 @@ impl ServerAuth {
                     scope_required: false,
                 };
                 next.refresh_dispatched = false;
-                Decision {
+                StepResult {
                     auth: next,
-                    effects: vec![
+                    effects: StepEffects::two(
                         Effect::RecordIntent { action: "refresh" },
                         Effect::Refresh {
                             generation: self.generation,
                         },
-                    ],
+                    ),
                     refusal: None,
                 }
             }
@@ -608,7 +740,7 @@ impl ServerAuth {
         }
     }
 
-    fn refresh_not_dispatched(&self) -> Decision {
+    fn refresh_not_dispatched(&self) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Ready {
             availability,
             refresh: RefreshActivity::Refreshing,
@@ -626,14 +758,14 @@ impl ServerAuth {
             refresh: RefreshActivity::Idle,
             scope_required,
         };
-        Decision {
+        StepResult {
             auth: next,
-            effects: Vec::new(),
+            effects: StepEffects::empty(),
             refusal: None,
         }
     }
 
-    fn refresh_lost(&self) -> Decision {
+    fn refresh_lost(&self) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(
             self.phase,
             Phase::Ready {
@@ -651,17 +783,20 @@ impl ServerAuth {
         from_generation: u64,
         publication: Publication,
         expires_at_ms: Option<u64>,
-        resource: &str,
-    ) -> Decision {
+        resource: &Text,
+    ) -> StepResult<ServerId, Text, Scopes> {
         if !self.refresh_reply_current(from_generation, resource) {
             return self.stale_publication();
         }
-        self.note_publication(publication, self.generation + 1, expires_at_ms)
+        let Some(next_generation) = self.generation.checked_add(1) else {
+            return self.incomplete(Obligation::StoreUnknown);
+        };
+        self.note_publication(publication, next_generation, expires_at_ms)
     }
 
     /// A reply whose attempt or resource is no longer current. A live exchange
     /// or refresh owns the secret; deleting it would drop that replacement.
-    fn stale_publication(&self) -> Decision {
+    fn stale_publication(&self) -> StepResult<ServerId, Text, Scopes> {
         let replacement_owns_secret = matches!(
             self.phase,
             Phase::Exchanging { .. }
@@ -670,18 +805,18 @@ impl ServerAuth {
                     ..
                 }
         );
-        Decision {
+        StepResult {
             auth: self.clone(),
             effects: if replacement_owns_secret {
-                Vec::new()
+                StepEffects::empty()
             } else {
-                vec![Effect::DeleteCandidate]
+                StepEffects::one(Effect::DeleteCandidate)
             },
             refusal: Some(Refusal::Stale),
         }
     }
 
-    fn insufficient_scope(&self) -> Decision {
+    fn insufficient_scope(&self) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Ready { refresh, .. } = self.phase else {
             return self.same(Refusal::Stale);
         };
@@ -691,14 +826,14 @@ impl ServerAuth {
             refresh,
             scope_required: true,
         };
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::RecordOutcome { action: "scope" }],
+            effects: StepEffects::one(Effect::RecordOutcome { action: "scope" }),
             refusal: None,
         }
     }
 
-    fn begin_revoke(&self, cause: RevokeCause) -> Decision {
+    fn begin_revoke(&self, cause: RevokeCause) -> StepResult<ServerId, Text, Scopes> {
         match self.phase {
             Phase::Revoking { .. } => self.same(Refusal::JoinRevoke),
             Phase::RevocationIncomplete { cause, settlement } => {
@@ -713,22 +848,22 @@ impl ServerAuth {
                     cause,
                     settlement: Settlement::empty(),
                 };
-                Decision {
+                StepResult {
                     auth: next,
-                    effects: vec![
+                    effects: StepEffects::five(
                         Effect::AbandonAttempt,
                         Effect::RecordIntent { action: "revoke" },
                         Effect::DrainSessions,
                         Effect::RevokeRemote,
                         Effect::DeleteSecret,
-                    ],
+                    ),
                     refusal: None,
                 }
             }
         }
     }
 
-    fn remote_observed(&self, observation: RemoteObservation) -> Decision {
+    fn remote_observed(&self, observation: RemoteObservation) -> StepResult<ServerId, Text, Scopes> {
         match self.phase {
             Phase::Revoking {
                 cause,
@@ -741,7 +876,7 @@ impl ServerAuth {
         }
     }
 
-    fn secret_deletion(&self, deletion: Deletion) -> Decision {
+    fn secret_deletion(&self, deletion: Deletion) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Revoking {
             cause,
             mut settlement,
@@ -764,7 +899,7 @@ impl ServerAuth {
         }
     }
 
-    fn local_drained(&self) -> Decision {
+    fn local_drained(&self) -> StepResult<ServerId, Text, Scopes> {
         let Phase::Revoking {
             cause,
             mut settlement,
@@ -776,17 +911,22 @@ impl ServerAuth {
         self.settle(cause, settlement, true)
     }
 
-    fn acknowledge_domains(&self, digest: String) -> Decision {
+    fn acknowledge_domains(&self, digest: Text) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.acknowledged_domains = Some(digest);
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::RecordOutcome { action: "domains" }],
+            effects: StepEffects::one(Effect::RecordOutcome { action: "domains" }),
             refusal: None,
         }
     }
 
-    fn restart(&self, now_ms: u64, secret_present: bool, resource_now: Option<String>) -> Decision {
+    fn restart(
+        &self,
+        now_ms: u64,
+        secret_present: bool,
+        resource_now: Option<Text>,
+    ) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.secret_present = secret_present;
         match self.phase {
@@ -820,7 +960,7 @@ impl ServerAuth {
                 };
             }
             Phase::Ready { scope_required, .. } => {
-                let matches_resource = resource_now.as_deref() == Some(self.resource.as_str());
+                let matches_resource = resource_now.as_ref() == Some(&self.resource);
                 if !matches_resource || !secret_present || self.dispatch_fenced {
                     next.dispatch_fenced = true;
                     next.phase = Phase::ConsentNeeded;
@@ -854,9 +994,9 @@ impl ServerAuth {
                 next.dispatch_fenced = true;
             }
         }
-        Decision {
+        StepResult {
             auth: next,
-            effects: Vec::new(),
+            effects: StepEffects::empty(),
             refusal: None,
         }
     }
@@ -866,7 +1006,7 @@ impl ServerAuth {
         cause: RevokeCause,
         settlement: Settlement,
         already_revoking: bool,
-    ) -> Decision {
+    ) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.dispatch_fenced = true;
         if settlement.settled() {
@@ -876,85 +1016,90 @@ impl ServerAuth {
             next.secret_present = false;
             next.candidate_retained = false;
             next.refresh_dispatched = false;
-            Decision {
+            StepResult {
                 auth: next,
-                effects: Vec::new(),
+                effects: StepEffects::empty(),
                 refusal: None,
             }
         } else if already_revoking {
             next.phase = Phase::Revoking { cause, settlement };
-            Decision {
+            StepResult {
                 auth: next,
-                effects: Vec::new(),
+                effects: StepEffects::empty(),
                 refusal: None,
             }
         } else {
             next.phase = Phase::Revoking { cause, settlement };
-            Decision {
+            StepResult {
                 auth: next,
-                effects: vec![
+                effects: StepEffects::four(
                     Effect::RecordIntent { action: "revoke" },
                     Effect::DrainSessions,
                     Effect::RevokeRemote,
                     Effect::DeleteSecret,
-                ],
+                ),
                 refusal: None,
             }
         }
     }
 
-    fn incomplete_revoke(&self, cause: RevokeCause, settlement: Settlement) -> Decision {
+    fn incomplete_revoke(
+        &self,
+        cause: RevokeCause,
+        settlement: Settlement,
+    ) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.dispatch_fenced = true;
         next.phase = Phase::RevocationIncomplete { cause, settlement };
-        Decision {
+        StepResult {
             auth: next,
-            effects: Vec::new(),
+            effects: StepEffects::empty(),
             refusal: None,
         }
     }
 
-    fn incomplete(&self, obligation: Obligation) -> Decision {
+    fn incomplete(&self, obligation: Obligation) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.dispatch_fenced = true;
         next.candidate_retained = true;
         next.phase = Phase::AuthorizationIncomplete { obligation };
         next.refresh_dispatched = false;
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::RecordOutcome {
+            effects: StepEffects::one(Effect::RecordOutcome {
                 action: "incomplete",
-            }],
+            }),
             refusal: None,
         }
     }
 
-    fn back_to_consent(&self, refusal: Refusal) -> Decision {
+    fn back_to_consent(&self, refusal: Refusal) -> StepResult<ServerId, Text, Scopes> {
         let mut next = self.clone();
         next.phase = Phase::ConsentNeeded;
         next.attempt = None;
-        Decision {
+        StepResult {
             auth: next,
-            effects: vec![Effect::AbandonAttempt],
+            effects: StepEffects::one(Effect::AbandonAttempt),
             refusal: Some(refusal),
         }
     }
 
-    fn same(&self, refusal: Refusal) -> Decision {
-        Decision {
+    fn same(&self, refusal: Refusal) -> StepResult<ServerId, Text, Scopes> {
+        StepResult {
             auth: self.clone(),
-            effects: Vec::new(),
+            effects: StepEffects::empty(),
             refusal: Some(refusal),
         }
     }
 }
 
-fn expired(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
+pub(crate) fn expired(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
     expires_at_ms.is_some_and(|expires| now_ms >= expires)
 }
 
 /// What `bearer` may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Admission {
     /// The server needs no token.
     NoneRequired,
@@ -970,9 +1115,9 @@ pub enum Admission {
 
 /// A discovery the owner checked against the configured resource.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AcceptedDiscovery {
-    pub issuer: String,
-    pub scopes: Vec<String>,
+pub struct AcceptedDiscoveryCore<Text = String, Scopes = Vec<Text>> {
+    pub issuer: Text,
+    pub scopes: Scopes,
     pub pkce_s256: bool,
     pub registration_offered: bool,
     pub revocation_offered: bool,
@@ -980,30 +1125,32 @@ pub struct AcceptedDiscovery {
     pub issuer_matches: bool,
 }
 
+pub type AcceptedDiscovery = AcceptedDiscoveryCore<String>;
+
 /// What the owner asked the chart to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Command {
+pub enum CommandCore<Text = String, Scopes = Vec<Text>> {
     Authorize {
         store_available: bool,
     },
     ProbedNoAuth,
-    DiscoveryAccepted(AcceptedDiscovery),
+    DiscoveryAccepted(AcceptedDiscoveryCore<Text, Scopes>),
     DiscoveryFailed {
         unsupported_registration: bool,
     },
     Registered {
-        client_id: String,
+        client_id: Text,
     },
     ConsentReady {
-        state: String,
+        state: Text,
         deadline_ms: u64,
     },
     Callback {
-        state: String,
+        state: Text,
         now_ms: u64,
         denied: bool,
         /// Resource URL of the attempt that issued this state.
-        resource: String,
+        resource: Text,
     },
     ExchangeRefused,
     ExchangeUncertain,
@@ -1012,7 +1159,7 @@ pub enum Command {
         generation: u64,
         expires_at_ms: Option<u64>,
         attempt: u64,
-        resource: String,
+        resource: Text,
     },
     Evidence {
         acked: bool,
@@ -1027,13 +1174,13 @@ pub enum Command {
         from_generation: u64,
         publication: Publication,
         expires_at_ms: Option<u64>,
-        resource: String,
+        resource: Text,
     },
     InvalidGrant,
     InsufficientScope,
     Revoke,
     ResourceChanged {
-        url: String,
+        url: Text,
     },
     Removed,
     RemoteObserved(RemoteObservation),
@@ -1042,14 +1189,16 @@ pub enum Command {
     },
     LocalDrained,
     AcknowledgeDomains {
-        digest: String,
+        digest: Text,
     },
     Restart {
         now_ms: u64,
         secret_present: bool,
-        resource_now: Option<String>,
+        resource_now: Option<Text>,
     },
 }
+
+pub type Command = CommandCore<String>;
 
 /// Work the owner performs after a step. Order is the order to run them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1070,6 +1219,7 @@ pub enum Effect {
 
 /// Why a command did not move the chart the way the caller hoped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Refusal {
     StoreUnavailable,
     AlreadyReady,
@@ -1092,8 +1242,68 @@ pub enum Refusal {
 
 /// The chart's answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Decision {
-    pub auth: ServerAuth,
+pub struct DecisionCore<ServerId, Text = String, Scopes = Vec<Text>> {
+    pub auth: ServerAuthCore<ServerId, Text, Scopes>,
     pub effects: Vec<Effect>,
     pub refusal: Option<Refusal>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authorize_at_max_attempt_counter_refuses_without_overflow() {
+        let mut auth = ServerAuthCore::<u8, &str>::consent_needed(1, "docs", "https://mcp.example");
+        auth.next_attempt = u64::MAX;
+        let decision = auth.step(CommandCore::Authorize {
+            store_available: true,
+        });
+        assert_eq!(decision.refusal, Some(Refusal::Busy));
+        assert_eq!(decision.auth.next_attempt, u64::MAX);
+        assert!(matches!(decision.auth.phase, Phase::ConsentNeeded));
+    }
+
+    #[test]
+    fn refresh_publication_at_max_generation_fences_without_overflow() {
+        let mut auth = ServerAuthCore::<u8, &str>::consent_needed(1, "docs", "https://mcp.example");
+        auth.phase = Phase::Ready {
+            availability: TokenAvailability::Unavailable,
+            refresh: RefreshActivity::Refreshing,
+            scope_required: false,
+        };
+        auth.generation = u64::MAX;
+        auth.secret_present = true;
+        let decision = auth.step(CommandCore::RefreshPublication {
+            from_generation: u64::MAX,
+            publication: Publication::Acknowledged,
+            expires_at_ms: None,
+            resource: "https://mcp.example",
+        });
+        assert!(matches!(
+            decision.auth.phase,
+            Phase::AuthorizationIncomplete {
+                obligation: Obligation::StoreUnknown
+            }
+        ));
+        assert!(decision.auth.dispatch_fenced);
+        assert_eq!(decision.auth.generation, u64::MAX);
+    }
+
+    #[test]
+    fn secret_publication_rejects_regressing_generation() {
+        let mut auth = ServerAuthCore::<u8, &str>::consent_needed(1, "docs", "https://mcp.example");
+        auth.phase = Phase::Exchanging { attempt: 2 };
+        auth.generation = 5;
+        let decision = auth.step(CommandCore::SecretPublication {
+            publication: Publication::Acknowledged,
+            generation: 4,
+            expires_at_ms: None,
+            attempt: 2,
+            resource: "https://mcp.example",
+        });
+        assert_eq!(decision.refusal, Some(Refusal::Stale));
+        assert_eq!(decision.auth.generation, 5);
+        assert!(!decision.auth.secret_present);
+    }
 }

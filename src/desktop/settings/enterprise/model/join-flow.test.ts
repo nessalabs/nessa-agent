@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
+import { reachableStates } from "../../../model/check-reachable"
 import {
   closedJoin,
   joinFlow,
@@ -31,20 +32,16 @@ const events: JoinEvent[] = [
   ]),
 ]
 
-function walk(depth: number, visit: (state: JoinState, trail: JoinEvent[]) => void) {
-  const go = (state: JoinState, trail: JoinEvent[]) => {
-    visit(state, trail)
-    if (trail.length === depth) return
-    for (const event of events) go(joinFlow(state, event), [...trail, event])
-  }
-  go(closedJoin, [])
-}
-
-vi.setConfig({ testTimeout: 30_000 })
+const explored = reachableStates<JoinState, JoinEvent>({
+  initial: closedJoin,
+  actions: events,
+  step: joinFlow,
+  maxDepth: 5,
+})
 
 describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
   it("joins only from a review of the token that was inspected, never from a stale answer", () => {
-    walk(4, (state) => {
+    for (const { state } of explored.states) {
       if (state.kind === "joining") expect(state.token).not.toBe("")
       for (const version of [1, 2]) {
         if (joinVersion(state) === version) continue
@@ -54,22 +51,24 @@ describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
           state,
         )
       }
-    })
+    }
   })
 
   it("starts no join without a review, and no inspection without a token", () => {
-    walk(4, (state) => {
-      if (state.kind !== "review")
+    for (const { state } of explored.states) {
+      if (state.kind === "joining")
+        expect(joinFlow(state, { kind: "join" })).toBe(state)
+      else if (state.kind !== "review")
         expect(joinFlow(state, { kind: "join" }).kind).not.toBe("joining")
       if (state.kind === "token" && state.token.trim() === "")
         expect(joinFlow(state, { kind: "inspect" })).toBe(state)
-    })
+    }
   })
 
   it("keeps the review the answer named, and shows a refusal on the step that asked", () => {
-    walk(5, (state) => {
+    for (const { state } of explored.states) {
       const version = joinVersion(state)
-      if (version === undefined) return
+      if (version === undefined) continue
       const failed = joinFlow(state, { kind: "failed", version, code: "invite_expired" })
       expect(failed.kind).toBe(state.kind === "inspecting" ? "token" : "review")
       const missing = joinFlow(state, {
@@ -78,14 +77,14 @@ describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
         code: "method_not_found",
       })
       expect(missing.kind).toBe("unavailable")
-    })
+    }
   })
 
   it("numbers every call above the ones before, also across a close", () => {
-    walk(5, (state, trail) => {
+    for (const { state, path } of explored.states) {
       const version = joinVersion(state)
       if (version !== undefined) expect(version).toBeLessThan(state.next)
-      expect(state.next).toBeLessThanOrEqual(trail.length + 1)
-    })
+      expect(state.next).toBeLessThanOrEqual(path.length + 1)
+    }
   })
 })

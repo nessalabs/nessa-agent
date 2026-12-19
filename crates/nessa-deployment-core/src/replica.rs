@@ -1,4 +1,4 @@
-use super::{IdentityError, SlotId};
+use crate::{IdentityError, SlotId};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Incarnation(u64);
@@ -30,24 +30,29 @@ impl Incarnation {
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ReplicaId {
-    slot: SlotId,
+pub struct ReplicaIdCore<S> {
+    slot: S,
     incarnation: Incarnation,
 }
 
-impl ReplicaId {
-    pub fn new(slot: SlotId, incarnation: Incarnation) -> Self {
+pub type ReplicaId = ReplicaIdCore<SlotId>;
+
+impl<S> ReplicaIdCore<S> {
+    pub fn new(slot: S, incarnation: Incarnation) -> Self {
         Self { slot, incarnation }
     }
 
-    pub fn restarted(&self) -> Result<Self, IdentityError> {
+    pub fn restarted(&self) -> Result<Self, IdentityError>
+    where
+        S: Clone,
+    {
         Ok(Self {
             slot: self.slot.clone(),
             incarnation: self.incarnation.next()?,
         })
     }
 
-    pub fn slot(&self) -> &SlotId {
+    pub fn slot(&self) -> &S {
         &self.slot
     }
 

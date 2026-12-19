@@ -1,13 +1,13 @@
+pub use nessa_catalog_core::runtimes::{
+    Display, Platform, PlatformPaths, PlatformText, MAX_BLOCKED_VERSIONS,
+};
+use nessa_catalog_core::runtimes::{
+    tighten_band, BandAdapterCore, BandCore, BandTightenError, RuntimeTighteningCore,
+};
 use nessa_types::agents::{AgentId, AgentRegistry};
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::fmt;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Platform {
-    Macos,
-    Linux,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CliVersion(semver::Version);
@@ -24,41 +24,8 @@ impl fmt::Display for CliVersion {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BandAdapter {
-    Bundled(CliVersion),
-    Direct,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Band {
-    pub adapter: BandAdapter,
-    pub min_cli_version: CliVersion,
-    pub max_tested_cli_version: CliVersion,
-    pub enforce_max_tested: bool,
-    pub blocked_cli_versions: Vec<CliVersion>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlatformPaths {
-    pub macos: Vec<String>,
-    pub linux: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlatformText {
-    pub macos: String,
-    pub linux: String,
-}
-
-impl PlatformText {
-    pub fn on(&self, platform: Platform) -> &str {
-        match platform {
-            Platform::Macos => &self.macos,
-            Platform::Linux => &self.linux,
-        }
-    }
-}
+pub type BandAdapter = BandAdapterCore<CliVersion>;
+pub type Band = BandCore<CliVersion>;
 
 #[derive(Clone, Debug)]
 pub struct Detection {
@@ -66,12 +33,6 @@ pub struct Detection {
     pub fallback_paths: PlatformPaths,
     pub version_arguments: Vec<String>,
     pub version_pattern: Regex,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Display {
-    pub install_command: PlatformText,
-    pub update_command: PlatformText,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,11 +63,7 @@ impl PartialEq for Detection {
 
 impl Eq for Detection {}
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RuntimeTightening {
-    pub min_cli_version: Option<CliVersion>,
-    pub blocked_cli_versions: Vec<CliVersion>,
-}
+pub type RuntimeTightening = RuntimeTighteningCore<CliVersion>;
 
 impl AgentRuntimeRules {
     pub fn band(&self, adapter: &BandAdapter) -> Option<&Band> {
@@ -145,29 +102,18 @@ impl RuntimeRules {
                 .get_mut(agent)
                 .ok_or(RuntimeRulesError::MissingAgent(name))?;
             for band in &mut rules.bands {
-                if let Some(minimum) = &tightening.min_cli_version {
-                    if *minimum > band.min_cli_version {
-                        band.min_cli_version = minimum.clone();
-                    }
-                }
-                if band.enforce_max_tested && band.min_cli_version > band.max_tested_cli_version {
-                    return Err(RuntimeRulesError::Invalid(name, "minCliVersion"));
-                }
-                for blocked in &tightening.blocked_cli_versions {
-                    if !band.blocked_cli_versions.contains(blocked) {
-                        band.blocked_cli_versions.push(blocked.clone());
-                    }
-                }
-                if band.blocked_cli_versions.len() > MAX_BLOCKED_VERSIONS {
-                    return Err(RuntimeRulesError::Invalid(name, "blockedCliVersions"));
+                if let Err(error) = tighten_band(band, tightening) {
+                    let field = match error {
+                        BandTightenError::MinExceedsMaxTested => "minCliVersion",
+                        BandTightenError::TooManyBlockedVersions => "blockedCliVersions",
+                    };
+                    return Err(RuntimeRulesError::Invalid(name, field));
                 }
             }
         }
         Ok(Self { agents })
     }
 }
-
-pub const MAX_BLOCKED_VERSIONS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuntimeRulesError {

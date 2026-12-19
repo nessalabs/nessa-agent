@@ -1,4 +1,4 @@
-use super::IdentityError;
+use crate::IdentityError;
 
 pub const MAX_ADDRESS_BYTES: usize = 255;
 

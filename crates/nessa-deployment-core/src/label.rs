@@ -1,4 +1,4 @@
-use super::IdentityError;
+use crate::IdentityError;
 
 pub const MAX_LABEL_BYTES: usize = 63;
 

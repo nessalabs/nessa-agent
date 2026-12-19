@@ -20544,7 +20544,7 @@
           "description": "At most 10, open ones first."
         },
         "issues": {
-          "x-whole": "crates/nessa-issues/src/domain/issue.rs#MAX_EXTERNAL",
+          "x-whole": "crates/nessa-issues-core/src/lifecycle.rs#MAX_EXTERNAL",
           "type": "array",
           "maxItems": 16,
           "items": { "$ref": "#/$defs/IssueGithubIssue" },

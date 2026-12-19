@@ -8,22 +8,17 @@
 //! The chart is ADR 392. Ready's token availability and refresh activity
 //! change together in one step. A stale generation cannot publish.
 
-mod connector_row;
-mod consent_attempt;
-mod machine;
-mod token_material;
+use uuid::Uuid;
 
-pub use connector_row::{
-    ConnectorGrant, ConnectorRow, CredentialState, RefreshClaim, RefreshOutcome,
+pub use nessa_mcp_auth_core::{
+    AcceptedDiscovery, Admission, Arrival, Attempt, AttemptKey, AttemptNonce, AttemptPlan,
+    CallbackRefusal, Command, Confirmed, ConnectorGrant, ConnectorRow, ConsentAttempts,
+    CredentialState, Deletion, Delivery, Dropped, Effect, ExchangePlan, Exchanged, Obligation,
+    Phase, Publication, RefreshActivity, RefreshClaim, RefreshOutcome, Refusal, RemoteObservation,
+    RetireTicket, RevokeCause, Secret32, Settlement, StartRefused, Starting, TokenAvailability,
+    TokenMaterial, ATTEMPT_TTL_MS, CONSENT_DEADLINE_MS, MAX_ATTEMPTS,
+    MAX_ATTEMPTS_PER_ORGANIZATION,
 };
-pub use consent_attempt::{
-    Arrival, AttemptKey, AttemptNonce, AttemptPlan, CallbackRefusal, Confirmed, ConsentAttempts,
-    Delivery, Dropped, ExchangePlan, Exchanged, RetireTicket, Secret32, StartRefused, Starting,
-    ATTEMPT_TTL_MS, MAX_ATTEMPTS, MAX_ATTEMPTS_PER_ORGANIZATION,
-};
-pub use machine::{
-    AcceptedDiscovery, Admission, Attempt, Command, Decision, Deletion, Effect, Obligation, Phase,
-    Publication, RefreshActivity, Refusal, RemoteObservation, RevokeCause, ServerAuth, Settlement,
-    TokenAvailability, CONSENT_DEADLINE_MS,
-};
-pub use token_material::TokenMaterial;
+
+pub type ServerAuth = nessa_mcp_auth_core::ServerAuthCore<Uuid>;
+pub type Decision = nessa_mcp_auth_core::DecisionCore<Uuid>;

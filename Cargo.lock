@@ -3905,6 +3905,7 @@ dependencies = [
  "getrandom 0.3.4",
  "libc",
  "nessa-auth",
+ "nessa-auth-core",
  "nessa-deployment",
  "nessa-eval-control",
  "nessa-local-storage",
@@ -3923,6 +3924,10 @@ dependencies = [
  "tracing",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-auth-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-aws"
@@ -4003,6 +4008,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "nessa-browser-contracts",
+ "nessa-browser-policy-core",
  "nessa-host-pattern",
  "rcgen",
  "serde_json",
@@ -4012,11 +4018,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-browser-policy-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-agent-launch",
+ "nessa-catalog-core",
  "nessa-local-storage",
  "nessa-model-egress",
  "nessa-sdk",
@@ -4031,6 +4042,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "nessa-catalog-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-changes"
@@ -4170,10 +4185,15 @@ dependencies = [
  "getrandom 0.3.4",
  "jsonschema",
  "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-timer",
  "serde_json",
  "tokio",
 ]
+
+[[package]]
+name = "nessa-deployment-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-desktop-notices"
@@ -4460,6 +4480,7 @@ version = "0.1.0"
 dependencies = [
  "cedar-policy",
  "nessa-auth",
+ "nessa-issues-core",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-policy-table",
@@ -4472,6 +4493,10 @@ dependencies = [
  "tracing",
  "uuid",
 ]
+
+[[package]]
+name = "nessa-issues-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-kms-aws"
@@ -4537,6 +4562,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-mcp-auth-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-mcp-authorization"
 version = "0.1.0"
 dependencies = [
@@ -4549,6 +4578,7 @@ dependencies = [
  "nessa-deployment",
  "nessa-https-archives",
  "nessa-local-storage",
+ "nessa-mcp-auth-core",
  "nessa-sdk",
  "nessa-sql",
  "nessa-timer",
@@ -4633,6 +4663,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-placement",
  "nessa-timer",
  "regex",

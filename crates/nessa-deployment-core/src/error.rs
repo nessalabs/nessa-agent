@@ -18,7 +18,7 @@ impl fmt::Display for IdentityError {
             Self::TooLong { field } => write!(
                 formatter,
                 "{field} must be at most {} bytes",
-                super::MAX_LABEL_BYTES
+                crate::label::MAX_LABEL_BYTES
             ),
             Self::NotALabel { field } => write!(
                 formatter,

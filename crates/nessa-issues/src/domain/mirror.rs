@@ -159,33 +159,8 @@ impl super::Issue {
     }
 }
 
-fn provider_moves(local: super::Status, provider: super::Status) -> Vec<super::PersonMove> {
-    use super::{PersonMove, Status};
-    match (local.is_closed(), provider) {
-        (false, Status::Done) => vec![PersonMove::Close],
-        (false, Status::Canceled) => vec![PersonMove::Cancel],
-        (true, Status::Done) if local == Status::Canceled => {
-            vec![PersonMove::Reopen, PersonMove::Close]
-        }
-        (true, Status::Canceled) if local == Status::Done => {
-            vec![PersonMove::Reopen, PersonMove::Cancel]
-        }
-        (true, Status::Backlog) => vec![PersonMove::Reopen, PersonMove::Park],
-        (true, status) if !status.is_closed() => vec![PersonMove::Reopen],
-        (false, Status::Backlog) if local == Status::Todo => vec![PersonMove::Park],
-        (false, Status::Todo | Status::Working | Status::Review) if local == Status::Backlog => {
-            vec![PersonMove::Unpark]
-        }
-        _ => Vec::new(),
-    }
-}
-
-pub fn provider_opening_status(provider: super::Status) -> super::Status {
-    match provider {
-        super::Status::Working | super::Status::Review => super::Status::Todo,
-        status => status,
-    }
-}
+pub use nessa_issues_core::lifecycle::provider_opening_status;
+use nessa_issues_core::lifecycle::provider_moves;
 
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")

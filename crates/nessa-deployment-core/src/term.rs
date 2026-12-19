@@ -1,6 +1,6 @@
 use std::fmt;
 
-use super::{Epoch, IdentityError};
+use crate::{Epoch, IdentityError};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StoreIncarnation([u8; 16]);

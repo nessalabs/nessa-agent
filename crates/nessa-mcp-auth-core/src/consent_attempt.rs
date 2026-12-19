@@ -1,14 +1,23 @@
 use std::collections::BTreeMap;
 
-use subtle::ConstantTimeEq;
-
-use super::connector_row::ConnectorGrant;
+use crate::connector_row::ConnectorGrant;
 
 pub const ATTEMPT_TTL_MS: u64 = 600_000;
 pub const MAX_ATTEMPTS: usize = 1024;
 pub const MAX_ATTEMPTS_PER_ORGANIZATION: usize = 32;
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+
+/// Constant-time comparison over 32-byte secrets without external crates.
+fn constant_time_eq_32(left: &[u8; 32], right: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    let mut index = 0;
+    while index < 32 {
+        diff |= left[index] ^ right[index];
+        index += 1;
+    }
+    core::hint::black_box(diff) == 0
+}
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AttemptNonce([u8; 16]);
@@ -48,13 +57,94 @@ impl Secret32 {
     }
 
     fn matches(&self, other: &Self) -> bool {
-        bool::from(self.0.ct_eq(&other.0))
+        constant_time_eq_32(&self.0, &other.0)
     }
 }
 
 impl std::fmt::Debug for Secret32 {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("Secret32(..)")
+    }
+}
+
+/// Pure single-attempt lifecycle stage parameterized over secret and exchange
+/// payload types so Kani can verify single-use and browser-binding transitions
+/// on small copy types.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub(crate) enum StageCore<Secret, Result> {
+    Open {
+        start: Secret,
+    },
+    Bound {
+        binder: Secret,
+    },
+    Delivered {
+        binder: Secret,
+        result: Option<Result>,
+    },
+    Shown {
+        binder: Secret,
+        result: Result,
+        confirm: Secret,
+    },
+}
+
+pub(crate) fn compute_attempt_deadline_ms(now_ms: u64) -> u64 {
+    now_ms.saturating_add(ATTEMPT_TTL_MS)
+}
+
+pub(crate) fn attempt_expired(deadline_ms: u64, now_ms: u64) -> bool {
+    deadline_ms <= now_ms
+}
+
+pub(crate) fn retirement_live(retired_at_ms: u64, now_ms: u64) -> bool {
+    retired_at_ms.saturating_add(ATTEMPT_TTL_MS) > now_ms
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum DeliverTransition<Secret, Result> {
+    Accepted {
+        next: StageCore<Secret, Result>,
+        denied: bool,
+    },
+    Discard {
+        cause: &'static str,
+        refusal: CallbackRefusal,
+    },
+    Refused(CallbackRefusal),
+}
+
+pub(crate) fn transition_deliver<Secret: Copy, Result>(
+    stage: &StageCore<Secret, Result>,
+    arriving: Option<&Secret>,
+    denied: bool,
+    denied_result: impl FnOnce() -> Result,
+    matches_secret: impl Fn(&Secret, &Secret) -> bool,
+) -> DeliverTransition<Secret, Result> {
+    match stage {
+        StageCore::Open { .. } => DeliverTransition::Discard {
+            cause: "unopened",
+            refusal: CallbackRefusal::NoSuchAttempt,
+        },
+        StageCore::Bound { binder }
+            if arriving.is_some_and(|candidate| matches_secret(binder, candidate)) =>
+        {
+            DeliverTransition::Accepted {
+                next: StageCore::Delivered {
+                    binder: *binder,
+                    result: denied.then(denied_result),
+                },
+                denied,
+            }
+        }
+        StageCore::Bound { .. } => DeliverTransition::Discard {
+            cause: "other_browser",
+            refusal: CallbackRefusal::OtherBrowser,
+        },
+        StageCore::Delivered { .. } | StageCore::Shown { .. } => {
+            DeliverTransition::Refused(CallbackRefusal::NoSuchAttempt)
+        }
     }
 }
 
@@ -109,24 +199,7 @@ impl std::fmt::Debug for Exchanged {
     }
 }
 
-#[derive(Clone, Debug)]
-enum Stage {
-    Open {
-        start: Secret32,
-    },
-    Bound {
-        binder: Secret32,
-    },
-    Delivered {
-        binder: Secret32,
-        result: Option<Exchanged>,
-    },
-    Shown {
-        binder: Secret32,
-        result: Exchanged,
-        confirm: Secret32,
-    },
-}
+type Stage = StageCore<Secret32, Exchanged>;
 
 #[derive(Clone, Debug)]
 struct Attempt {
@@ -138,6 +211,7 @@ struct Attempt {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum CallbackRefusal {
     UnknownDeployment,
     NoSuchAttempt,
@@ -244,12 +318,14 @@ impl std::fmt::Debug for Dropped {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum StartRefused {
     Full,
     Retired,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct RetireTicket(u64);
 
 #[derive(Default)]
@@ -295,7 +371,7 @@ impl ConsentAttempts {
             return Err(StartRefused::Full);
         }
         self.remove_where("superseded", |attempt| attempt.key == key);
-        let deadline_ms = now_ms.saturating_add(ATTEMPT_TTL_MS);
+        let deadline_ms = compute_attempt_deadline_ms(now_ms);
         self.attempts.insert(
             nonce,
             Attempt {
@@ -379,39 +455,33 @@ impl ConsentAttempts {
         now_ms: u64,
     ) -> Result<Delivery, CallbackRefusal> {
         let attempt = self.live(nonce, now_ms)?;
-        let binder = match &attempt.stage {
-            Stage::Open { .. } => {
-                self.discard(nonce, "unopened");
-                return Err(CallbackRefusal::NoSuchAttempt);
+        match transition_deliver(
+            &attempt.stage,
+            arriving,
+            denied,
+            || Exchanged::Failed,
+            Secret32::matches,
+        ) {
+            DeliverTransition::Discard { cause, refusal } => {
+                self.discard(nonce, cause);
+                Err(refusal)
             }
-            Stage::Bound { binder }
-                if arriving.is_some_and(|arriving| binder.matches(arriving)) =>
-            {
-                *binder
+            DeliverTransition::Refused(refusal) => Err(refusal),
+            DeliverTransition::Accepted { next, denied } => {
+                attempt.stage = next;
+                if denied {
+                    return Ok(Delivery::Denied);
+                }
+                let plan = &attempt.plan;
+                Ok(Delivery::Exchange(Box::new(ExchangePlan {
+                    key: attempt.key.clone(),
+                    deadline_ms: attempt.deadline_ms,
+                    verifier: plan.verifier.clone(),
+                    redirect_uri: plan.redirect_uri.clone(),
+                    grant: plan.grant.clone(),
+                })))
             }
-            Stage::Bound { .. } => {
-                self.discard(nonce, "other_browser");
-                return Err(CallbackRefusal::OtherBrowser);
-            }
-            Stage::Delivered { .. } | Stage::Shown { .. } => {
-                return Err(CallbackRefusal::NoSuchAttempt)
-            }
-        };
-        attempt.stage = Stage::Delivered {
-            binder,
-            result: denied.then_some(Exchanged::Failed),
-        };
-        if denied {
-            return Ok(Delivery::Denied);
         }
-        let plan = &attempt.plan;
-        Ok(Delivery::Exchange(Box::new(ExchangePlan {
-            key: attempt.key.clone(),
-            deadline_ms: attempt.deadline_ms,
-            verifier: plan.verifier.clone(),
-            redirect_uri: plan.redirect_uri.clone(),
-            grant: plan.grant.clone(),
-        })))
     }
 
     pub fn exchanged(
@@ -615,12 +685,13 @@ impl ConsentAttempts {
     }
 
     fn live(&mut self, nonce: &AttemptNonce, now_ms: u64) -> Result<&mut Attempt, CallbackRefusal> {
-        let expired = self
-            .attempts
-            .get(nonce)
-            .ok_or(CallbackRefusal::NoSuchAttempt)?
-            .deadline_ms
-            <= now_ms;
+        let expired = attempt_expired(
+            self.attempts
+                .get(nonce)
+                .ok_or(CallbackRefusal::NoSuchAttempt)?
+                .deadline_ms,
+            now_ms,
+        );
         if expired {
             self.discard(nonce, "expired");
             return Err(CallbackRefusal::Expired);
@@ -631,9 +702,11 @@ impl ConsentAttempts {
     }
 
     fn expire(&mut self, now_ms: u64) {
-        self.remove_where("expired", |attempt| attempt.deadline_ms <= now_ms);
+        self.remove_where("expired", |attempt| {
+            attempt_expired(attempt.deadline_ms, now_ms)
+        });
         self.retirements
-            .retain(|_, retirement| retirement.at_ms.saturating_add(ATTEMPT_TTL_MS) > now_ms);
+            .retain(|_, retirement| retirement_live(retirement.at_ms, now_ms));
     }
 
     fn remove_where(&mut self, cause: &'static str, ended: impl Fn(&Attempt) -> bool) {

@@ -1,0 +1,10 @@
+[package]
+name = "nessa-browser-policy-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure browser access modes, policy revision fencing, and cookie helper decisions: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

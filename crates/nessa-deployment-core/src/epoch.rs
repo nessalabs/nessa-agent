@@ -1,4 +1,4 @@
-use super::IdentityError;
+use crate::IdentityError;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Epoch(u64);

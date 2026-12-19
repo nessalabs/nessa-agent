@@ -1,5 +1,5 @@
 use super::PlacementValueError;
-use nessa_deployment::DeploymentId;
+use crate::DeploymentId;
 
 pub const MAX_HOST_BYTES: usize = 253;
 
@@ -35,13 +35,15 @@ impl HostName {
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum RouteKey {
-    Deployment(DeploymentId),
-    Host(HostName),
+pub enum RouteKeyCore<D, H> {
+    Deployment(D),
+    Host(H),
     NativeKey([u8; 32]),
 }
 
-impl RouteKey {
+pub type RouteKey = RouteKeyCore<DeploymentId, HostName>;
+
+impl<D, H> RouteKeyCore<D, H> {
     pub fn native_text(key: &[u8; 32]) -> String {
         key.iter().map(|byte| format!("{byte:02x}")).collect()
     }
