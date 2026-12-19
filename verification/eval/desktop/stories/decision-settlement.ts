@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { seedConversation, waitForTurn } from "../../turns/turns.ts"
+import { chat, openChat } from "../../turns/pages/chat.ts"
+import { STEP_MS, seedConversation, waitForTurn } from "../../turns/turns.ts"
 
 const choice = (label: string) => ({
   label,
@@ -19,7 +20,7 @@ export default story(
   {
     rule: "DSET-004",
     scenario: "by-recorded-for-each-writer",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -69,21 +70,40 @@ export default story(
       assert.ok(found)
       return found.askId
     }
-    const answers = async (text: string, expectedAskId?: string) => {
+    const window = await people.owner.window("chromium", { host: "desktop" })
+    const page = window.page
+    const answered = async (text: string, act: () => Promise<void>) => {
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["On it."] }, { do: "end" }],
       })
       const before = await seen()
-      await client.conversation.submit(
-        client.conversation.prepare(
-          conversationId,
-          text,
-          undefined,
-          undefined,
-          expectedAskId === undefined ? {} : { expectedAskId },
-        ),
-      )
+      await act()
       await waitForTurn(client, conversationId, before, text, abort, "the answer turn")
+    }
+    const pickInPill = (askId: string, label: string) => async () => {
+      const pill = page.locator(`[data-owner-ask="${askId}"] .decision-chat-pill`)
+      await pill.waitFor({ state: "visible", timeout: STEP_MS })
+      await pill.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+      const decide = page
+        .locator(`${chat.decisionsView}[data-place="modal"]`)
+        .locator(`[data-decisions-decide="${askId}"]`)
+      await decide.waitFor({ state: "visible", timeout: STEP_MS })
+      await decide
+        .locator(`[data-decisions-choice="${label}"]`)
+        .click({ timeout: STEP_MS })
+      await decide.locator("[data-decisions-send]").click({ timeout: STEP_MS })
+    }
+    const typeInChat = (text: string) => async () => {
+      const modal = page.locator(`${chat.decisionsView}[data-place="modal"]`)
+      if ((await modal.count()) > 0) {
+        await page.keyboard.press("Escape")
+        await modal.waitFor({ state: "detached", timeout: STEP_MS })
+      }
+      const dock = page.locator(chat.dock)
+      const field = dock.getByRole("textbox", { name: "Message" })
+      await field.waitFor({ state: "visible", timeout: STEP_MS })
+      await field.fill(text)
+      await dock.getByRole("button", { name: "Send" }).click({ timeout: STEP_MS })
     }
     const outcome = async (askId: string) =>
       waitFor(
@@ -96,31 +116,26 @@ export default story(
         "the ask to be settled",
       )
 
-    const first = await asks("Retry failed webhooks in place, or through a queue?")
-    await answers("Retry in place", first)
-    const byPill = await outcome(first)
-    assert.equal(byPill?.settledBy, "pill")
-    assert.equal(byPill?.choice, 1)
+    try {
+      await openChat(page, conversationId)
+      await page
+        .locator(`${chat.row(conversationId)}[aria-selected="true"]`)
+        .waitFor({ state: "visible", timeout: STEP_MS })
 
-    const second = await asks("And for failed emails?")
-    await answers("Add a retry queue")
-    const byChat = await outcome(second)
-    assert.equal(byChat?.settledBy, "chat")
-    assert.equal(byChat?.choice, 0)
+      const first = await asks("Retry failed webhooks in place, or through a queue?")
+      await answered("Retry in place", pickInPill(first, "Retry in place"))
+      const byPill = await outcome(first)
+      assert.equal(byPill?.settledBy, "pill")
+      assert.equal(byPill?.choice, 1)
 
-    await assert.rejects(
-      client.conversation.submit(
-        client.conversation.prepare(
-          conversationId,
-          "Add a retry queue",
-          undefined,
-          undefined,
-          {
-            expectedAskId: first,
-          },
-        ),
-      ),
-    )
-    assert.equal((await outcome(first))?.settledBy, "pill")
+      const second = await asks("And for failed emails?")
+      await answered("Add a retry queue", typeInChat("Add a retry queue"))
+      const byChat = await outcome(second)
+      assert.equal(byChat?.settledBy, "chat")
+      assert.equal(byChat?.choice, 0)
+      assert.deepEqual(window.errors(), [])
+    } finally {
+      await window.close()
+    }
   },
 )

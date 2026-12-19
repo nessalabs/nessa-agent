@@ -2281,6 +2281,97 @@ async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
     storage.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
+    use crate::application::{ConversationSummaries, WaitingAutoPick};
+    use nessa_protocol::conversation::view::{
+        AskUndo, AutoPick, DecisionSettings, OwnerAsk, OwnerAskChoice,
+    };
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    let owner = caller("fixture");
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = OwnerAsk {
+        ask_id: "e".repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some(owner.principal_id.as_str().to_owned()),
+    };
+    {
+        let _writes = service.inner.records.summary_writes().lock(target).await;
+        let kept = ConversationSummaries::load(app.summaries.as_ref(), target)
+            .await
+            .unwrap();
+        ConversationSummaries::record(
+            app.summaries.as_ref(),
+            target,
+            ConversationSummary::after_asking(kept.as_ref(), ask.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let waiting = WaitingAutoPick {
+        conversation: target.clone(),
+        organization: owner.organization_id.clone(),
+        owner: owner.principal_id.clone(),
+        ask: ask.clone(),
+        settings: DecisionSettings::default(),
+    };
+    let outcome = || {
+        app.summaries.decisions.lock().unwrap()[target]
+            .iter()
+            .find(|kept| kept.ask.ask_id == ask.ask_id)
+            .and_then(|kept| kept.outcome.clone())
+    };
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    let _ = service.auto_pick(&waiting).await;
+    assert!(!app.summaries.fail_next_decision.load(Ordering::SeqCst));
+    assert_eq!(outcome(), None);
+    service.auto_pick(&waiting).await.unwrap();
+    assert!(
+        matches!(
+            outcome(),
+            Some(OwnerDecisionOutcome::Decided {
+                choice: Some(0),
+                settled_by: DecisionActor::AutoPick,
+                ..
+            })
+        ),
+        "{:?}",
+        outcome()
+    );
+    let picks = app
+        .provider
+        .executions
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|execution| execution.starts_with("auto-pick-"))
+        .count();
+    assert_eq!(picks, 1);
+    service.shutdown().await.unwrap();
+}
+
 fn assert_settled_answer(metadata: &LocalConversationStore, target: &ConversationId, ask_id: &str) {
     let settled: bool = metadata.hold_mutation().query_row(
         "SELECT outcome IS NOT NULL AND answer_attempt IS NULL FROM owner_decisions WHERE conversation_id = ?1 AND ask_id = ?2",

@@ -175,7 +175,10 @@ impl ConversationService {
             .await;
         match sent {
             Ok(_) => Ok(()),
-            Err(failure) if failure.is_ask_changed() => Ok(()),
+            Err(failure) if failure.is_ask_changed() => {
+                self.repair_decision(&waiting.conversation, Some(&waiting.ask.ask_id))
+                    .await
+            }
             Err(failure) if failure.reach() != Reach::NotTaken => {
                 tracing::warn!(
                     ?failure,
