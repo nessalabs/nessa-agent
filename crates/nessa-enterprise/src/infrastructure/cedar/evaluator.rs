@@ -14,6 +14,7 @@ const AUTHORITY: &str = "authority";
 const NO_STATE: &str = "none";
 const UNKNOWN_STANDING: &str = "unknown";
 const VIEW: &str = "view";
+const LIST_PEOPLE: &str = "listPeople";
 
 pub struct CedarEnterprisePolicy {
     schema: Schema,
@@ -229,6 +230,10 @@ impl EnterprisePolicyEvaluator for CedarEnterprisePolicy {
         record: &EnterpriseRecord,
     ) -> bool {
         self.answer(actor, VIEW, Resource::Organization(organization), record)
+    }
+
+    fn may_list_people(&self, actor: &Actor, record: &EnterpriseRecord) -> bool {
+        self.answer(actor, LIST_PEOPLE, Resource::Enterprise, record)
     }
 }
 

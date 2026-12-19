@@ -97,6 +97,30 @@ pub enum AdminChange {
     },
 }
 
+pub const MAX_ADMIN_PEOPLE_PAGE: usize = 32;
+pub const MAX_ADMIN_PEOPLE_QUERY_BYTES: usize = 256;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminPersonOrg {
+    pub organization: OrganizationId,
+    pub name: OrgName,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminPerson {
+    pub person: PersonId,
+    pub name: PersonName,
+    pub email: Option<VerifiedEmail>,
+    pub standing: crate::domain::Standing,
+    pub organizations: Vec<AdminPersonOrg>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminPeoplePage {
+    pub people: Vec<AdminPerson>,
+    pub after: Option<PersonId>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Call {
     View {
@@ -130,6 +154,12 @@ pub enum Call {
         expected: Revision,
         change: AdminChange,
     },
+    AdminPeople {
+        person: PersonId,
+        query: Option<String>,
+        after: Option<PersonId>,
+        standing: Option<crate::domain::Standing>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -147,6 +177,7 @@ pub enum Answer {
         person: PersonId,
         revision: Revision,
     },
+    People(AdminPeoplePage),
     Error {
         code: ErrorCode,
         message: String,
@@ -531,8 +562,109 @@ impl AuthorityCalls {
                 };
                 self.held_change(caller, change).await
             }
+            Call::AdminPeople {
+                person,
+                query,
+                after,
+                standing,
+            } => {
+                self.admin_people(caller, &person, query.as_deref(), after.as_ref(), standing)
+                    .await
+            }
             Call::Admin { .. } => not_for(&Caller::Organization(caller.clone())),
         }
+    }
+
+    async fn admin_people(
+        &self,
+        via: &OrganizationId,
+        person: &PersonId,
+        query: Option<&str>,
+        after: Option<&PersonId>,
+        standing: Option<crate::domain::Standing>,
+    ) -> Answer {
+        let enterprise = match self.holder(via).await {
+            Ok(found) => found,
+            Err(answer) => return answer,
+        };
+        let record = match self.store.read(&enterprise).await {
+            Ok(Some(found)) => found,
+            Ok(None) => return error(ErrorCode::UnknownEnterprise, "no such enterprise"),
+            Err(_) => return unread(),
+        };
+        let Some(org_entry) = record.org(via) else {
+            return refused(Refusal::NotPermitted);
+        };
+        if org_entry.state() == crate::domain::OrgState::Left
+            || !record.members_of(via).contains(person)
+        {
+            return refused(Refusal::NotPermitted);
+        }
+        if !self
+            .policy
+            .may_list_people(&Actor::Person(person.clone()), &record)
+        {
+            return refused(Refusal::NotPermitted);
+        }
+        let needle = query
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_ascii_lowercase);
+        let active_orgs: Vec<(&OrganizationId, &OrgName)> = record
+            .orgs()
+            .filter(|row| row.state() != crate::domain::OrgState::Left)
+            .map(|row| (row.organization(), row.name()))
+            .collect();
+        let mut people = Vec::new();
+        let mut next_after = None;
+        for entry in record.people() {
+            if let Some(cursor) = after {
+                if entry.id() <= cursor {
+                    continue;
+                }
+            }
+            if let Some(want) = standing {
+                if entry.standing() != want {
+                    continue;
+                }
+            }
+            if let Some(needle) = &needle {
+                let name_matches = entry
+                    .display_name()
+                    .as_str()
+                    .to_ascii_lowercase()
+                    .contains(needle);
+                let email_matches = entry
+                    .email()
+                    .is_some_and(|email| email.as_str().to_ascii_lowercase().contains(needle));
+                if !name_matches && !email_matches {
+                    continue;
+                }
+            }
+            if people.len() == MAX_ADMIN_PEOPLE_PAGE {
+                next_after = people.last().map(|last: &AdminPerson| last.person.clone());
+                break;
+            }
+            let organizations = active_orgs
+                .iter()
+                .filter(|(org_id, _)| record.members_of(org_id).contains(entry.id()))
+                .map(|(org_id, org_name)| AdminPersonOrg {
+                    organization: (*org_id).clone(),
+                    name: (*org_name).clone(),
+                })
+                .collect();
+            people.push(AdminPerson {
+                person: entry.id().clone(),
+                name: entry.display_name().clone(),
+                email: entry.email().cloned(),
+                standing: entry.standing(),
+                organizations,
+            });
+        }
+        Answer::People(AdminPeoplePage {
+            people,
+            after: next_after,
+        })
     }
 
     async fn holder(&self, organization: &OrganizationId) -> Result<EnterpriseId, Answer> {

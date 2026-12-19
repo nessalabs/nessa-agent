@@ -11,7 +11,8 @@ permit (
         NessaEnterprise::Action::"rename",
         NessaEnterprise::Action::"suspend",
         NessaEnterprise::Action::"restore",
-        NessaEnterprise::Action::"remove"
+        NessaEnterprise::Action::"remove",
+        NessaEnterprise::Action::"listPeople"
     ],
     resource is NessaEnterprise::Enterprise
 )
