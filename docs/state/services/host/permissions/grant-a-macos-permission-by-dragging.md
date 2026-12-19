@@ -95,9 +95,13 @@ view changes.
 
 ## Where the card and the target go
 
-The watch asks every 100 ms where the System Settings window is (by its owner's
-process, on the main layer) and re-places the card beside it, so the card
-follows a window the person moves. The Drop here area is the list pane: the
+The watch asks every 33 ms where the System Settings window is (the largest
+window of its owner's process on the main layer) and re-places the card beside
+it, so the card follows a window the person moves. A window missing for fewer
+than 12 asks (about 0.4 s, as when Stage Manager moves Settings between stages)
+is not reported, so the card and target stay where they were instead of
+jumping. The host moves a guide window only when its frame changed and puts it
+on screen without bringing Nessa forward or taking the keyboard. The Drop here area is the list pane: the
 window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
 exists only while dragging and only while the window is located; with Settings
 closed or minimised the card sits at the bottom centre of the screen and

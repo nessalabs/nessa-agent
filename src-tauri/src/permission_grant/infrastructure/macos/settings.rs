@@ -85,13 +85,17 @@ impl SystemSettings for Settings {
         if pids.is_empty() {
             return None;
         }
-        windows()?.iter().find_map(|entry| {
-            let owner = number(&entry, "kCGWindowOwnerPID")? as i32;
-            let layer = number(&entry, "kCGWindowLayer")?;
-            let frame = bounds(&entry)?;
-            (pids.contains(&owner) && layer == 0.0 && frame.width >= SMALLEST_SETTINGS_WIDTH)
-                .then_some(SettingsWindow { frame })
-        })
+        windows()?
+            .iter()
+            .filter_map(|entry| {
+                let owner = number(&entry, "kCGWindowOwnerPID")? as i32;
+                let layer = number(&entry, "kCGWindowLayer")?;
+                let frame = bounds(&entry)?;
+                (pids.contains(&owner) && layer == 0.0 && frame.width >= SMALLEST_SETTINGS_WIDTH)
+                    .then_some(frame)
+            })
+            .max_by(|one, other| (one.width * one.height).total_cmp(&(other.width * other.height)))
+            .map(|frame| SettingsWindow { frame })
     }
 
     fn home_screen(&self) -> Rect {

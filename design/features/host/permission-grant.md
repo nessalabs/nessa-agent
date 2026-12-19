@@ -28,7 +28,11 @@ Saurav (2026-12-19):
 - macOS takes a drop of the `.app` file URL on these lists. The drag is an
   `NSDraggingSession` started from a synthesized `LeftMouseDragged` event.
 - The Settings window's frame is read from `CGWindowListCopyWindowInfo` every
-  100 ms while the guide is open. The list's area is estimated from that frame.
+  33 ms while the guide is open, and a window missing for under about 0.4 s
+  (Stage Manager moving it) does not count as lost. The list's area is
+  estimated from that frame.
+- Showing a guide window must not bring Nessa forward: under Stage Manager
+  that swaps the stage and pushes Settings aside mid-drag.
 
 ## Requirements
 
@@ -38,6 +42,7 @@ Saurav (2026-12-19):
 - **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag.
   Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop
 - **PERMGRANT-003**: Pressing and moving the Nessa pill starts a native drag of the app that carries the pill's own picture, grabbed where it was pressed. The target lights only over the list, a drag reports only into its own attempt, and a drag that cannot start gives the pill back.
+  A Settings window missing for a moment keeps the card and target where they were.
   Checked by the `spec_permgrant_003_*` tests in `src-tauri/src/permission_grant` and `grant-guide.test.tsx`.
 - **PERMGRANT-004**: A grant is shown only once the probe sees it for the current attempt. A stale probe or settle never grants a newer guide. A permission already granted opens nothing.
   Checked by the `spec_permgrant_004_*` tests.

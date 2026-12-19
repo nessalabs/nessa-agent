@@ -9,12 +9,14 @@ use crate::permission_grant::domain::{
     view, Attempt, Effect, Event, GrantGuide, Guide, GuideView, Hand, Permission, Point,
 };
 
-pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
+pub(crate) const LOST_AFTER_MISSES: u32 = 12;
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
 struct Shown {
     guide: GrantGuide,
     view: Option<GuideView>,
+    settings_misses: u32,
 }
 
 pub(crate) struct GrantSession {
@@ -37,6 +39,7 @@ impl GrantSession {
             shown: Mutex::new(Shown {
                 guide: GrantGuide::default(),
                 view: None,
+                settings_misses: 0,
             }),
             probe,
             settings,
@@ -64,6 +67,7 @@ impl GrantSession {
         if status == GrantStatus::NotApplicable {
             return status;
         }
+        self.lock().settings_misses = 0;
         self.dispatch(Event::Open {
             permission,
             already_granted: status == GrantStatus::Granted,
@@ -123,10 +127,22 @@ impl GrantSession {
             Guide::Closed | Guide::Granted { .. } => return false,
         };
         let window = self.settings.window();
-        self.dispatch(Event::SettingsSeen { attempt, window });
+        if self.reports_settings(window.is_none()) {
+            self.dispatch(Event::SettingsSeen { attempt, window });
+        }
         let granted = self.probe.status(permission) == GrantStatus::Granted;
         self.dispatch(Event::Probed { attempt, granted });
         true
+    }
+
+    fn reports_settings(&self, missing: bool) -> bool {
+        let mut shown = self.lock();
+        shown.settings_misses = if missing {
+            shown.settings_misses.saturating_add(1)
+        } else {
+            0
+        };
+        !missing || shown.settings_misses >= LOST_AFTER_MISSES
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
@@ -372,6 +388,37 @@ mod tests {
         assert_eq!(shown.stage, Stage::Waiting);
         assert_eq!(shown.target, Target::Hidden);
         assert!(shown.card.is_some());
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(Permission::Accessibility);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let beside = last(&world).unwrap().card;
+        let attempt = world.session.begin_drag().unwrap();
+        world
+            .session
+            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
+        *world.settings.window.lock().unwrap() = None;
+        for _ in 1..super::LOST_AFTER_MISSES {
+            world.scheduler.tick();
+        }
+        let held = last(&world).unwrap();
+        assert_eq!(held.card, beside);
+        assert_eq!(held.target, Target::Hot);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        *world.settings.window.lock().unwrap() = None;
+        for _ in 1..super::LOST_AFTER_MISSES {
+            world.scheduler.tick();
+        }
+        assert_eq!(last(&world).unwrap().target, Target::Hot);
+        world.scheduler.tick();
+        let lost = last(&world).unwrap();
+        assert_ne!(lost.card, beside);
+        assert_eq!(lost.target, Target::Hidden);
     }
 
     #[test]

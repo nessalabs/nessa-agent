@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
@@ -11,11 +13,30 @@ const TARGET_LABEL: &str = "permission-target";
 
 pub(crate) struct WindowSurface {
     app: AppHandle,
+    placed: Arc<Mutex<Placed>>,
 }
 
 impl WindowSurface {
     pub(crate) fn new(app: AppHandle) -> Self {
-        Self { app }
+        Self {
+            app,
+            placed: Arc::new(Mutex::new(Placed::default())),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Placed {
+    guide: Option<Rect>,
+    target: Option<Rect>,
+}
+
+impl Placed {
+    fn of(&mut self, surface: Surface) -> &mut Option<Rect> {
+        match surface {
+            Surface::Guide => &mut self.guide,
+            Surface::Target => &mut self.target,
+        }
     }
 }
 
@@ -72,28 +93,51 @@ fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindo
     Ok(window)
 }
 
-fn place(app: &AppHandle, surface: Surface, frame: Option<Rect>) -> Result<(), String> {
+fn place(
+    app: &AppHandle,
+    surface: Surface,
+    frame: Option<Rect>,
+    placed: &mut Option<Rect>,
+) -> Result<(), String> {
     let Some(frame) = frame else {
-        if let Some(window) = app.get_webview_window(surface.label()) {
-            window.hide().map_err(|error| error.to_string())?;
+        if placed.take().is_some() {
+            if let Some(window) = app.get_webview_window(surface.label()) {
+                window.hide().map_err(|error| error.to_string())?;
+            }
         }
         return Ok(());
     };
     let window = window(app, surface, frame)?;
-    window
-        .set_size(LogicalSize::new(frame.width, frame.height))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(LogicalPosition::new(frame.x, frame.y))
-        .map_err(|error| error.to_string())?;
-    window.show().map_err(|error| error.to_string())
+    let was = placed.replace(frame);
+    if was.map(|was| (was.width, was.height)) != Some((frame.width, frame.height)) {
+        window
+            .set_size(LogicalSize::new(frame.width, frame.height))
+            .map_err(|error| error.to_string())?;
+    }
+    if was.map(|was| (was.x, was.y)) != Some((frame.x, frame.y)) {
+        window
+            .set_position(LogicalPosition::new(frame.x, frame.y))
+            .map_err(|error| error.to_string())?;
+    }
+    if was.is_none() {
+        crate::platform::current().show_quietly(&window)?;
+    }
+    Ok(())
 }
 
-fn render(app: &AppHandle, view: Option<GuideView>) {
+fn render(app: &AppHandle, view: Option<GuideView>, placed: &Mutex<Placed>) {
     let card = view.and_then(|view| view.card);
     let target = view.and_then(|view| view.target_area);
+    let mut placed = placed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(card) = card {
+        if let Err(error) = window(app, Surface::Target, card) {
+            eprintln!("[nessa] could not prepare the permission target: {error}");
+        }
+    }
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
-        if let Err(error) = place(app, surface, frame) {
+        if let Err(error) = place(app, surface, frame, placed.of(surface)) {
             eprintln!(
                 "[nessa] could not place the permission {}: {error}",
                 surface.label()
@@ -105,7 +149,11 @@ fn render(app: &AppHandle, view: Option<GuideView>) {
 impl GuideSurface for WindowSurface {
     fn show(&self, view: Option<GuideView>) {
         let app = self.app.clone();
-        if let Err(error) = self.app.run_on_main_thread(move || render(&app, view)) {
+        let placed = self.placed.clone();
+        if let Err(error) = self
+            .app
+            .run_on_main_thread(move || render(&app, view, &placed))
+        {
             eprintln!("[nessa] could not reach the main thread for the permission guide: {error}");
         }
         if let Err(error) = self.app.emit(
