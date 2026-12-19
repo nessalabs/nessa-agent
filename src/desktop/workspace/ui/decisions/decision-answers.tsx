@@ -46,6 +46,12 @@ export type ViewerChange = (event: ViewerEvent) => {
   readonly after: ViewerState
 }
 
+export interface AnswerOptions {
+  readonly retryId?: string
+  readonly returning?: true
+  readonly choice?: number
+}
+
 export interface DecisionAnswers {
   readonly viewer: ViewerState
   readonly change: ViewerChange
@@ -53,15 +59,18 @@ export interface DecisionAnswers {
   readonly send: (
     decision: WaitingDecision,
     text: string,
-    retryId?: string,
-    returning?: true,
+    options?: AnswerOptions,
   ) => Promise<boolean>
   /**
    * Sends the one answer to the question `decision` is a page of, once every
    * page is decided; or declines it (`skip`), whatever was decided.
    */
   readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
-  readonly hold: (decision: WaitingDecision, text: string, returning?: true) => boolean
+  readonly hold: (
+    decision: WaitingDecision,
+    text: string,
+    options?: Omit<AnswerOptions, "retryId">,
+  ) => boolean
   readonly unhold: (item: string) => void
   readonly release: () => void
 }
@@ -188,7 +197,8 @@ export function DecisionAnswersProvider({
   }, [change, confirm, read, store])
 
   const send = useCallback(
-    (each: WaitingDecision, text: string, retryId?: string, returning?: true) => {
+    (each: WaitingDecision, text: string, options: AnswerOptions = {}) => {
+      const { retryId, returning } = options
       const lifetime = active.current
       if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
@@ -205,10 +215,13 @@ export function DecisionAnswersProvider({
           messageText(row) === text.trim(),
       )
       if (retryId !== undefined && !retry) return Promise.resolve(false)
+      const choice =
+        options.choice ?? (retry && prior?.id === retry.id ? prior.choice : undefined)
       const message: SentMessage = {
         id: retry?.id ?? crypto.randomUUID(),
         text,
         ...(returning ? { returning } : {}),
+        ...(choice === undefined ? {} : { choice }),
       }
       const { before, after } = change({
         type: "send",
@@ -319,14 +332,23 @@ export function DecisionAnswersProvider({
         (each) =>
           each.sessionId === held.sessionId && each.item === held.item && !each.page,
       )
-      if (decision) void send(decision, held.text, undefined, held.returning)
+      if (decision)
+        void send(decision, held.text, {
+          ...(held.returning ? { returning: held.returning } : {}),
+          ...(held.choice === undefined ? {} : { choice: held.choice }),
+        })
       else change({ type: "refused", item: held.item, outcome: "not-asked" })
     },
     [change, read, send, stopTimer, store],
   )
 
   const hold = useCallback(
-    (each: WaitingDecision, text: string, returning?: true) => {
+    (
+      each: WaitingDecision,
+      text: string,
+      options: Omit<AnswerOptions, "retryId"> = {},
+    ) => {
+      const { returning, choice } = options
       const earlier = read().held
       if (earlier && earlier.item !== each.item) release(earlier.item)
       const { before, after } = change({
@@ -335,6 +357,7 @@ export function DecisionAnswersProvider({
         item: each.item,
         text,
         ...(returning ? { returning } : {}),
+        ...(choice === undefined ? {} : { choice }),
         listed: selectWaitingDecisions(store.getState()),
       })
       if (after === before) return false
@@ -384,7 +407,11 @@ export function useRetryMessage(sessionId: string) {
         (each) =>
           each.sessionId === sessionId && !each.page && each.item === row.expectedAskId,
       )
-      if (decision) await send?.(decision, messageText(row), row.id, row.returnsAsk)
+      if (decision)
+        await send?.(decision, messageText(row), {
+          retryId: row.id,
+          ...(row.returnsAsk ? { returning: row.returnsAsk } : {}),
+        })
       else dispatch(refuseStaleAnswer(sessionId, row))
     },
     [dispatch, send, sessionId, store],

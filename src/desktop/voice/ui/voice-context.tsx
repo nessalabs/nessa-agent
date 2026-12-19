@@ -22,6 +22,7 @@ import { useVaultSettled } from "../../../vault"
 import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
 import type { VoiceDecision } from "../application/ports"
 import type { VoiceController, VoiceSnapshot } from "../application/voice-controller"
+import { voiceCallOpen } from "../model/phase"
 
 interface Voice {
   readonly controller: VoiceController
@@ -35,18 +36,10 @@ export function callElsewhere(
   sessionId: string,
   askId: string | null = null,
 ): boolean {
-  switch (snapshot.phase) {
-    case "connecting":
-    case "listening":
-    case "working":
-    case "speaking":
-    case "paused":
-      return snapshot.sessionId !== sessionId || snapshot.askId !== askId
-    case "idle":
-    case "failed":
-    case "dropped":
-      return false
-  }
+  return (
+    voiceCallOpen(snapshot.phase) &&
+    (snapshot.sessionId !== sessionId || snapshot.askId !== askId)
+  )
 }
 
 interface Talk {

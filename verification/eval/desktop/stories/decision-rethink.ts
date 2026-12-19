@@ -126,7 +126,17 @@ export default story(
         assert.equal(await rows.count(), 2)
         assert.match(await rows.nth(0).innerText(), /A guess/)
         assert.match(await rows.nth(1).innerText(), /Found by the agent/)
-        await rows.nth(0).locator("[data-decisions-not-true]").click({ timeout: STEP_MS })
+        const more = rows.nth(0).locator("[data-decisions-assumption-menu]")
+        if (await more.count()) {
+          await more.click({ timeout: STEP_MS })
+          await page
+            .locator('[role="menuitem"][data-decisions-not-true]')
+            .click({ timeout: STEP_MS })
+        } else
+          await rows
+            .nth(0)
+            .locator("[data-decisions-not-true]")
+            .click({ timeout: STEP_MS })
         const field = decide.locator('[data-decisions-own="rethink"]')
         await field.waitFor({ state: "visible", timeout: STEP_MS })
         await field.press("End")
