@@ -261,7 +261,8 @@ async fn call(
         Ok(request) => request,
         Err(problem) => return (StatusCode::BAD_REQUEST, boot, problem.0),
     };
-    let Request { id, call } = request;
+    let Request { id, frame } = request;
+    let call = frame.call;
     let Some(caller) = caller(&host, &headers, &call) else {
         return (
             StatusCode::UNAUTHORIZED,

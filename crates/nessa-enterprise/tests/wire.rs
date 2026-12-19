@@ -1,6 +1,6 @@
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_auth::domain::org_statement::MAX_ORG_KEYS;
+use nessa_auth::domain::org_statement::{MAX_ORG_KEYS, MAX_STATEMENT_BYTES};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
@@ -8,8 +8,9 @@ use nessa_auth::domain::{
 use nessa_enterprise::application::{Answer, ErrorCode};
 use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
-    Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS, MAX_NEEDS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES, SIGNATURE_BYTES,
+    Refusal, DIGEST_BYTES, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS,
+    MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
+    NONCE_BYTES, SIGNATURE_BYTES,
 };
 use nessa_enterprise::infrastructure::signer::{receive, ROTATION_DOMAIN, VIEW_DOMAIN};
 use nessa_enterprise::infrastructure::wire::{
@@ -20,7 +21,7 @@ use nessa_enterprise::infrastructure::wire::{
 use nessa_secrets::application::SignerPublic;
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SCHEMA: &str = include_str!("../../../protocol/enterprise/v1.json");
 const VECTORS: &str = include_str!("../../../protocol/enterprise/vectors.json");
@@ -37,6 +38,17 @@ struct Vectors {
     caller_proofs: Vec<Value>,
     #[serde(rename = "adminIntents")]
     admin_intents: Vec<Value>,
+    #[serde(rename = "requestDigests")]
+    request_digests: Vec<RequestDigestCase>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RequestDigestCase {
+    name: String,
+    value: Value,
+    canonical: String,
+    request: String,
 }
 
 #[derive(Deserialize)]
@@ -323,6 +335,10 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         ),
         ("/$defs/RequestId/maxLength", count(MAX_REQUEST_ID_BYTES)),
         (
+            "/$defs/FrameProof/properties/statement/maxLength",
+            count(MAX_STATEMENT_BYTES),
+        ),
+        (
             "/$defs/Request/oneOf/7/properties/params/properties/session/maxLength",
             count(MAX_SESSION_BYTES),
         ),
@@ -390,10 +406,10 @@ fn a_frame_naming_a_key_twice_is_refused_at_any_depth() {
 #[test]
 fn the_decoder_refuses_a_list_where_the_schema_wants_an_object() {
     assert!(decode_request(
-        r#"{"id":"1","method":"enterprise.leave","params":{"organization":"o1"}}"#
+        r#"{"id":"1","method":"enterprise.leave","params":{"organization":"o1"},"proof":{"statement":"e30.c2ln","nonce":"AwMDAwMDAwMDAwMDAwMDAw"}}"#
     )
     .is_ok());
-    assert!(decode_request(r#"{"id":"1","method":"enterprise.leave","params":["o1"]}"#).is_err());
+    assert!(decode_request(r#"{"id":"1","method":"enterprise.leave","params":["o1"],"proof":{"statement":"e30.c2ln","nonce":"AwMDAwMDAwMDAwMDAwMDAw"}}"#).is_err());
     assert!(decode_response(r#"{"id":"1","error":{"code":"conflict","message":""}}"#).is_ok());
     assert!(decode_response(r#"{"id":"1","error":["conflict",""]}"#).is_err());
 }
@@ -484,6 +500,8 @@ fn the_schema_sizes_keys_and_signatures_by_their_rust_lengths() {
     };
     pattern("Signature", SIGNATURE_BYTES);
     pattern("DeviceKey", DeviceKey::LENGTH);
+    pattern("Nonce", NONCE_BYTES);
+    pattern("Digest", DIGEST_BYTES);
 }
 
 #[test]
@@ -568,4 +586,30 @@ fn a_signed_view_decodes_only_to_the_bytes_that_were_signed() {
         }
     }
     assert!(reordered > 0);
+}
+
+#[test]
+fn spec_entorg_022_a_request_digest_is_its_frame_without_the_proof() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    assert!(vectors.request_digests.len() >= 3);
+    let mut seen = BTreeSet::new();
+    for case in &vectors.request_digests {
+        assert_eq!(
+            String::from_utf8(canonical(&case.value)).unwrap(),
+            case.canonical,
+            "{}",
+            case.name
+        );
+        let mut framed = case.value.clone();
+        framed["proof"] =
+            serde_json::json!({"statement": "e30.c2ln", "nonce": "AwMDAwMDAwMDAwMDAwMDAw"});
+        let request = decode_request(&framed.to_string()).unwrap();
+        assert_eq!(
+            URL_SAFE_NO_PAD.encode(request.frame.request),
+            case.request,
+            "{}",
+            case.name
+        );
+        assert!(seen.insert(case.request.clone()), "{}", case.name);
+    }
 }

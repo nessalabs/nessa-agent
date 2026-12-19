@@ -255,7 +255,7 @@ Track G does today, and the new cross-organization permits add the
 | `AuthorityFeed` | organization (port in `nessa_enterprise::application::ports` from ENT-1c-v; the gateway uses it with no alias) | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
 | `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
 | `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
-| `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
+| `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store or session verifier cannot be reached) |
 | `AuthorityAudit` | authority (ENT-1c-viii) | `append(Vec<AuthorityAppend>)` (all or none in one fenced write; the store stamps the time under its write row and gives the numbers, so a reconcile plan lands whole), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(numbers)`; `Refused(impossible)` (nothing written); `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
@@ -358,7 +358,7 @@ the vectors):
 - `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature, rotations: [{ from, to, signature }] }` (at most `MAX_KEPT_ROTATIONS` rotations, oldest first, one unbroken chain to the signing key) or `{ kind: notModified }`
 - `enterprise.publish { publication }`
 - `enterprise.join { acceptance }` (until ENT-1c-iii the acceptance carries its own `proof`; from then the frame's caller proof is the only one), `enterprise.leave { organization }`
-- `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
+- `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person, revision }`
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
 - `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in. From ENT-1c-iii `session` is a fresh ID token from the enterprise's sign-in source whose `nonce` is `base64url(admin_intent(enterprise, audience, change, expectedRevision))` (below). `change: invite` answers `{ kind: invited, revision, invite: InviteRef, token }` (the invite id travels only inside `token`), the invite token of section 10 (ENT-1c-iv); `change: withdrawInvite` names an `InviteRef`.
 - From ENT-1c-iii every request frame carries `proof: { statement, nonce }` beside `id`, `method` and `params`, `join` included. Bounds, each owned by a Rust constant: `session` 8 KiB (`MAX_SESSION_BYTES`, sized for an ID token), `statement` 16 KiB (nessa-auth's), `nonce` 16 bytes.
@@ -434,7 +434,7 @@ request hash covers it: a join has no separate proof.
    `Binding { issuer, client, sub }` in that record and must be an Active
    member of the organization that signed the proof (`via`), so a token one
    gateway relayed cannot be relayed by another. Any failure here is
-   `session_invalid`.
+   `session_invalid`, or `unavailable` when the verifier cannot be reached.
 
 The result is `Caller::Organization(org)` or `Caller::Admin { person, via,
 enterprise }`. Whether that caller may act stays in Cedar. Until ENT-2d decides
