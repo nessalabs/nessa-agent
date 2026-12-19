@@ -93,7 +93,7 @@ impl GrantSession {
             attempt,
         };
         drag.start(Box::new(listener), picture).inspect_err(|_| {
-            self.drag_ended(attempt, false);
+            self.drag_ended(attempt, None);
         })
     }
 
@@ -112,8 +112,11 @@ impl GrantSession {
         self.dispatch(Event::DragMoved { attempt, at });
     }
 
-    pub(crate) fn drag_ended(&self, attempt: Attempt, accepted: bool) {
-        self.dispatch(Event::DragEnded { attempt, accepted });
+    pub(crate) fn drag_ended(&self, attempt: Attempt, accepted_at: Option<Point>) {
+        self.dispatch(Event::DragEnded {
+            attempt,
+            accepted_at,
+        });
     }
 
     pub(crate) fn tick(&self, attempt: Attempt) -> bool {
@@ -225,9 +228,9 @@ impl DragListener for SessionDrag {
         }
     }
 
-    fn ended(&self, accepted: bool) {
+    fn ended(&self, accepted_at: Option<Point>) {
         if let Some(session) = self.session.upgrade() {
-            session.drag_ended(self.attempt, accepted);
+            session.drag_ended(self.attempt, accepted_at);
         }
     }
 }
@@ -379,12 +382,12 @@ mod tests {
             width: 715.0,
             height: 600.0,
         },
-        screen: Rect {
+        screen: Some(Rect {
             x: 0.0,
             y: 25.0,
             width: 1512.0,
             height: 920.0,
-        },
+        }),
     };
 
     #[test]
@@ -420,7 +423,7 @@ mod tests {
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
         let attempt = world.session.begin_drag().unwrap();
-        world.session.drag_ended(attempt, false);
+        world.session.drag_ended(attempt, None);
         world.session.close();
         let shown = world.surface.0.lock().unwrap().clone();
         assert!(shown.len() >= 4);
@@ -438,7 +441,7 @@ mod tests {
         let world = world(GrantStatus::NotGranted);
         world.session.open(samples::ACCESSIBILITY);
         let old = world.session.begin_drag().unwrap();
-        world.session.drag_ended(old, false);
+        world.session.drag_ended(old, None);
         world.session.open(samples::SCREEN_RECORDING);
         for _ in 0..super::LOST_AFTER_MISSES {
             assert!(!world.session.reports_settings(old, true));
@@ -598,7 +601,7 @@ mod tests {
         let listener = held.0.lock().unwrap().take().unwrap();
         listener.moved(Point { x: 700.0, y: 400.0 });
         assert_eq!(last(&world).unwrap().target, Target::Hot);
-        listener.ended(true);
+        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
         assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
     }
 
@@ -610,7 +613,7 @@ mod tests {
         world.session.drag(&held, None).unwrap();
         let listener = held.0.lock().unwrap().take().unwrap();
         world.session.open(samples::SCREEN_RECORDING);
-        listener.ended(true);
+        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
     }
 

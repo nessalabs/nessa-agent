@@ -52,9 +52,10 @@ define_class!(
         }
 
         #[unsafe(method(draggingSession:endedAtPoint:operation:))]
-        fn ended(&self, _session: &NSDraggingSession, _point: NSPoint, operation: NSDragOperation) {
+        fn ended(&self, _session: &NSDraggingSession, point: NSPoint, operation: NSDragOperation) {
             if !self.ivars().ended.replace(true) {
-                self.ivars().listener.ended(!operation.is_empty());
+                let accepted_at = (!operation.is_empty()).then(|| self.top_left(point));
+                self.ivars().listener.ended(accepted_at);
             }
         }
     }

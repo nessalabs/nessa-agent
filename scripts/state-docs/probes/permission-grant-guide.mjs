@@ -32,12 +32,23 @@ export const probes = [
   },
   {
     document,
+    name: "End a drag on whatever guide is showing",
+    expectedRules: ["DroppedOnlyFromItsDrop"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        '  /\\ IF Current(drag.of) /\\ guide.hand = "Dragging"\n       THEN guide\' = [guide EXCEPT !.hand = IF accepted',
+        '  /\\ IF guide.st = "Guiding"\n       THEN guide\' = [guide EXCEPT !.hand = IF accepted',
+      ),
+  },
+  {
+    document,
     name: "Count any accepted drop as one onto the list",
     expectedRules: ["DroppedOnlyFromItsDrop"],
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        '!.hand = IF accepted /\\ guide.over THEN "Dropped"',
+        '!.hand = IF accepted /\\ onList /\\ guide.settings THEN "Dropped"',
         '!.hand = IF accepted THEN "Dropped"',
       ),
   },

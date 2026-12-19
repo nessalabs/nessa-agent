@@ -62,7 +62,7 @@ pub(crate) enum DragFailure {
 
 pub(crate) trait DragListener: Send + Sync {
     fn moved(&self, at: Point);
-    fn ended(&self, accepted: bool);
+    fn ended(&self, accepted_at: Option<Point>);
 }
 
 #[derive(Clone, Debug, PartialEq)]

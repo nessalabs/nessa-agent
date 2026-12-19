@@ -88,12 +88,11 @@ MoveDrag(over) ==
 
 EndDrag(accepted, onList) ==
   /\ drag.of # 0
-  /\ (Current(drag.of) /\ guide.over) => onList
   /\ drag' = NoDrag
   /\ granted' = IF accepted /\ onList THEN [granted EXCEPT ![drag.perm] = TRUE] ELSE granted
   /\ drops' = IF accepted /\ onList THEN drops \cup {drag.of} ELSE drops
   /\ IF Current(drag.of) /\ guide.hand = "Dragging"
-       THEN guide' = [guide EXCEPT !.hand = IF accepted /\ guide.over THEN "Dropped" ELSE "Resting", !.over = FALSE]
+       THEN guide' = [guide EXCEPT !.hand = IF accepted /\ onList /\ guide.settings THEN "Dropped" ELSE "Resting", !.over = FALSE]
        ELSE UNCHANGED guide
   /\ UNCHANGED <<latest, inFlight, evidence>>
 

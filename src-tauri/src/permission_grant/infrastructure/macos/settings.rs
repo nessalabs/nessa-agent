@@ -97,8 +97,7 @@ impl SystemSettings for Settings {
             .max_by(|one, other| (one.width * one.height).total_cmp(&(other.width * other.height)))
             .map(|frame| SettingsWindow {
                 frame,
-                screen: display_holding(frame, &self.displays())
-                    .unwrap_or_else(|| self.home_screen()),
+                screen: display_holding(frame, &self.displays()),
             })
     }
 
