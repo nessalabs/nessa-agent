@@ -137,6 +137,13 @@ impl ViewCache {
         })
     }
 
+    pub fn verify_view(&self, signed: &SignedView, pinned: &PinnedKeys) -> Option<EnterpriseView> {
+        match self.check.receive(None, signed, pinned).view {
+            ViewApplied::Applied(view) => Some(*view),
+            ViewApplied::Dropped(_) => None,
+        }
+    }
+
     pub fn freshness(&self, now_ms: u64) -> Freshness {
         self.with(|held| match &held.view {
             None => Freshness::NoView,
@@ -778,7 +785,40 @@ impl LinkedOrganization {
                 }
             }
             JoinAnswer::Refused(refusal) => JoinOutcome::Refused(refusal),
-            JoinAnswer::Busy | JoinAnswer::Unreachable => JoinOutcome::Unavailable,
+            JoinAnswer::Busy | JoinAnswer::Unreachable => {
+                let pins = token.pins(self.link.organization().clone());
+                if let FeedAnswer::View(signed) =
+                    connected.feed.view(self.link.organization(), None).await
+                {
+                    if let Some(verified) = self.link.cache().verify_view(&signed, &pins) {
+                        let joined_there = verified.enterprise() == &token.enterprise
+                            && verified
+                                .org(self.link.organization())
+                                .is_some_and(|org| org.state == OrgState::Joined);
+                        if joined_there {
+                            let revision = verified.revision();
+                            let _ = self
+                                .link
+                                .swap_pins(pins, Some(*token.authority.tls_root_sha256()));
+                            self.link.switch_ports(LinkPorts {
+                                feed: connected.feed,
+                                apply: connected.apply,
+                            });
+                            *self
+                                .admin_relay
+                                .write()
+                                .unwrap_or_else(PoisonError::into_inner) = Some(connected.admin);
+                            lane.published = None;
+                            let _ = self.link.cache().offer(&signed);
+                            return JoinOutcome::Joined {
+                                enterprise: token.enterprise,
+                                revision,
+                            };
+                        }
+                    }
+                }
+                JoinOutcome::Unavailable
+            }
         }
     }
 

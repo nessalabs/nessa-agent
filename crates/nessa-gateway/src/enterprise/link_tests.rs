@@ -1146,6 +1146,260 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
     );
 }
 
+struct RealJoinTarget {
+    calls: Arc<AuthorityCalls>,
+    clock: Arc<dyn Clock>,
+}
+
+#[async_trait::async_trait]
+impl nessa_enterprise::application::JoinTarget for RealJoinTarget {
+    async fn join(
+        &self,
+        acceptance: nessa_enterprise::domain::Acceptance,
+    ) -> nessa_enterprise::application::JoinAnswer {
+        let enterprise = acceptance.enterprise.clone();
+        let org = acceptance.organization.clone();
+        let answer = self
+            .calls
+            .answer(
+                &nessa_enterprise::application::Caller::Organization(org),
+                nessa_enterprise::application::Call::Join { acceptance },
+                self.clock.unix_milliseconds(),
+            )
+            .await;
+        nessa_enterprise::application::join_answer(enterprise, answer)
+    }
+}
+
+struct DynConnector {
+    feed: Arc<dyn nessa_enterprise::application::AuthorityFeed>,
+    apply: Arc<dyn AuthorityApply>,
+    join: Arc<dyn nessa_enterprise::application::JoinTarget>,
+    admin: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
+}
+
+impl super::application::AuthorityConnector for DynConnector {
+    fn connect(
+        &self,
+        _enterprise: EnterpriseId,
+        _address: nessa_enterprise::domain::AuthorityAddress,
+        _cache: Arc<ViewCache>,
+    ) -> super::application::ConnectedAuthority {
+        super::application::ConnectedAuthority {
+            feed: self.feed.clone(),
+            apply: self.apply.clone(),
+            join: self.join.clone(),
+            admin: self.admin.clone(),
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed() {
+    use nessa_enterprise::application::{AdminRelayAnswer, JoinAnswer};
+    use nessa_enterprise::domain::Revision;
+
+    let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
+    solo.link.refresh().await;
+    assert_eq!(
+        solo.link.cache().held().unwrap().enterprise(),
+        &enterprise("solo-o1")
+    );
+
+    let dest_stored = served_world(&org("o1")).await;
+    let dest_signer = Arc::new(AuthoritySigner::ephemeral("dest-reconcile").unwrap());
+    let dest_key = dest_signer.key().unwrap();
+    let dest_calls = Arc::new(AuthorityCalls::in_process(
+        dest_stored.store.clone(),
+        dest_stored.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(dest_signer),
+    ));
+    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> = Arc::new(
+        InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
+    );
+    let dest_apply: Arc<dyn AuthorityApply> =
+        Arc::new(InProcessApply::new(dest_calls, dest_stored.clock));
+    let dest_admin = Arc::new(FakeAdminRelay {
+        origin: Some(nessa_types::http_origin::HttpOrigin::parse("https://ent.example").unwrap()),
+        answer: Mutex::new(AdminRelayAnswer::Committed(Revision::new(11).unwrap())),
+    });
+    let lost_response_target = Arc::new(FakeJoinTarget {
+        answer: Mutex::new(JoinAnswer::Unreachable),
+        seen: Mutex::new(Vec::new()),
+    });
+    let connector = Arc::new(FakeConnector {
+        feed: dest_feed,
+        apply: dest_apply,
+        join: lost_response_target,
+        admin: dest_admin,
+    });
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(solo.link),
+        registry: Arc::new(solo.registry),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+        codec: Some(Arc::new(
+            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+        )),
+        connector: Some(connector),
+        admin_relay: std::sync::RwLock::new(None),
+    };
+    let (_token, raw) = sample_invite_token("ent-e", dest_key);
+    let outcome = linked.join(&raw).await;
+    assert!(
+        matches!(
+            outcome,
+            super::application::JoinOutcome::Joined { ref enterprise, .. }
+            if enterprise == &EnterpriseId::new("ent-e").unwrap()
+        ),
+        "lost join response after destination commit must reconcile via destination feed"
+    );
+    assert_eq!(
+        linked.link.cache().held().unwrap().enterprise(),
+        &enterprise("ent-e")
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches() {
+    use nessa_enterprise::application::{AdminChange, AdminRelayAnswer, Answer};
+    use nessa_enterprise::domain::{AuthorityAddress, Revision};
+
+    struct StaticClock(u64);
+    impl Clock for StaticClock {
+        fn unix_milliseconds(&self) -> u64 {
+            self.0
+        }
+    }
+
+    let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[]).await;
+    solo.link.refresh().await;
+    assert_eq!(
+        solo.link.cache().held().unwrap().enterprise(),
+        &enterprise("solo-o1")
+    );
+
+    let dest_clock: Arc<dyn Clock> = Arc::new(StaticClock(1_000_000));
+    let dest_store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, dest_clock.clone()));
+    let identity = IdentitySource {
+        issuer: Issuer::new("https://idp.example").unwrap(),
+        client: ClientId::new("client-1").unwrap(),
+        membership: MembershipSource::Roster,
+    };
+    let founder_id = nessa_enterprise::application::EnterpriseIdSource::person_id(&RandomIds);
+    let served_record = EnterpriseRecord::served(ServedEnterprise {
+        id: enterprise("ent-real"),
+        name: EnterpriseName::new("Real Ent").unwrap(),
+        identity: identity.clone(),
+        founder: Founder {
+            person: founder_id.clone(),
+            binding: Binding {
+                issuer: identity.issuer.clone(),
+                client: identity.client.clone(),
+                subject: Subject::new("founder-sub").unwrap(),
+            },
+            email: None,
+            display_name: PersonName::new("Founder").unwrap(),
+        },
+    });
+    assert!(matches!(
+        dest_store.found(served_record, &Actor::Authority).await,
+        StoreAnswer::Committed(_)
+    ));
+    let registered_of_one = EnterpriseRecord::of_one(EnterpriseOfOne {
+        id: enterprise("solo-o1"),
+        name: EnterpriseName::new("Org One").unwrap(),
+        identity,
+        organization: org("o1"),
+        organization_name: OrgName::new("Org One").unwrap(),
+        keys: OrgKeys::new(vec![DeviceKey::new([7; DeviceKey::LENGTH])]).unwrap(),
+        origin: None,
+    });
+    assert!(matches!(
+        dest_store.found(registered_of_one, &Actor::Authority).await,
+        StoreAnswer::Committed(_)
+    ));
+    let dest_signer = Arc::new(AuthoritySigner::ephemeral("dest-real").unwrap());
+    let dest_address = AuthorityAddress::new(
+        nessa_types::http_origin::HttpOrigin::parse("https://ent.example").unwrap(),
+        [0x44; 32],
+    );
+    let dest_calls = Arc::new(AuthorityCalls::new(
+        dest_store.clone(),
+        dest_store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(dest_signer),
+        dest_address,
+    ));
+    let invited = dest_calls
+        .answer(
+            &nessa_enterprise::application::Caller::Admin {
+                person: founder_id,
+                via: org("o1"),
+                enterprise: enterprise("ent-real"),
+            },
+            nessa_enterprise::application::Call::Admin {
+                expected: Revision::FIRST,
+                change: AdminChange::Invite {
+                    organization_name: OrgName::new("Org One").unwrap(),
+                    expires_at_ms: Milliseconds::new(2_000_000).unwrap(),
+                },
+                session: String::new(),
+            },
+            dest_clock.unix_milliseconds(),
+        )
+        .await;
+    let Answer::Invited { token, .. } = invited else {
+        panic!("expected Invited answer, got {invited:?}");
+    };
+    let raw = nessa_enterprise::infrastructure::wire::encode_invite_token(&token).unwrap();
+
+    let connector = Arc::new(DynConnector {
+        feed: Arc::new(InProcessFeed::new(dest_calls.clone(), dest_clock.clone())),
+        apply: Arc::new(InProcessApply::new(dest_calls.clone(), dest_clock.clone())),
+        join: Arc::new(RealJoinTarget {
+            calls: dest_calls,
+            clock: dest_clock,
+        }),
+        admin: Arc::new(FakeAdminRelay {
+            origin: Some(
+                nessa_types::http_origin::HttpOrigin::parse("https://ent.example").unwrap(),
+            ),
+            answer: Mutex::new(AdminRelayAnswer::Committed(Revision::new(11).unwrap())),
+        }),
+    });
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(solo.link),
+        registry: Arc::new(solo.registry),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+        codec: Some(Arc::new(
+            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+        )),
+        connector: Some(connector),
+        admin_relay: std::sync::RwLock::new(None),
+    };
+    let outcome = linked.join(&raw).await;
+    assert!(
+        matches!(
+            outcome,
+            super::application::JoinOutcome::Joined { ref enterprise, .. }
+            if enterprise == &EnterpriseId::new("ent-real").unwrap()
+        ),
+        "empty org with registered of-one joins real served authority: got {outcome:?}"
+    );
+    assert_eq!(
+        linked.link.cache().held().unwrap().enterprise(),
+        &enterprise("ent-real")
+    );
+    assert_eq!(
+        dest_store.holder_of(&org("o1")).await.unwrap(),
+        Some(enterprise("ent-real")),
+        "join retires solo-o1 and moves holder to ent-real"
+    );
+}
+
 #[tokio::test]
 async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
