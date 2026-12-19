@@ -84,9 +84,7 @@ export function WorkspaceSwitcher({
                 <span className="gateway-switcher-dot" data-status={activeStatus} />
               )}
             </span>
-            <span className="gateway-switcher-label">
-              {activeWorkspace.activeLabel}
-            </span>
+            <span className="gateway-switcher-label">{activeWorkspace.activeLabel}</span>
             <span className="gateway-switcher-chevron" aria-hidden="true">
               <DesktopIcon name="chevronDown" size={14} />
             </span>
@@ -117,9 +115,7 @@ export function WorkspaceSwitcher({
                   />
                   <span className="gateway-switcher-option-text">
                     <span className="gateway-switcher-option-name">{ws.label}</span>
-                    <span className="gateway-switcher-option-status">
-                      {statusLabel}
-                    </span>
+                    <span className="gateway-switcher-option-status">{statusLabel}</span>
                   </span>
                   {active ? (
                     <span className="gateway-switcher-check" aria-hidden="true">
