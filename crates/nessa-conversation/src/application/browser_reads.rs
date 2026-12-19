@@ -905,6 +905,7 @@ async fn prepare(
         Ok(at) => at,
         Err(code) => return Err(refuse(ports.audit, record, code).await.unwrap_err()),
     };
+    turn.answered.at(at.site.as_str());
     let grant = match stamp(ports, turn, tool, &at) {
         Ok(grant) => grant,
         Err(refusal) => {
