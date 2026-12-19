@@ -318,6 +318,39 @@ export const BrowserRead = state(
   },
 )
 
+export const BrowserOpen = state(
+  asked({
+    command: "browser_navigate",
+    origin: { kind: "app", server: "nessa-agents", tool: "browser_navigate" },
+    options: browserOptions("Always allow opening wiki.test"),
+    browser: {
+      tool: "browser_navigate",
+      site: "wiki.test",
+      sites: [],
+      tabs: [],
+      tab: "web:1",
+      url: "https://wiki.test/onboarding/handbook",
+      steps: [],
+    },
+  }),
+  {
+    tags: ["browser"],
+    play: async ({ canvas, check }) => {
+      const head = await shown(canvas, ".workspace-approval-head")
+      check(
+        "Says what the agent wants to open",
+        /wants to open/.test(head.textContent ?? ""),
+      )
+      const row = await shown(canvas, ".workspace-approval-browser-row")
+      check(
+        "Shows the address without its scheme",
+        (row.textContent ?? "").includes("wiki.test/onboarding/handbook") &&
+          !(row.textContent ?? "").includes("https://"),
+      )
+    },
+  },
+)
+
 export const BrowserAct = state(
   asked({
     command: "browser_act",

@@ -2028,6 +2028,17 @@ export const screens = [
     ],
   },
   {
+    name: "browser-card-open",
+    page: "/__lightbox/?state=transcript-approval-card--browser-open",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
     name: "browser-card-act",
     page: "/__lightbox/?state=transcript-approval-card--browser-act",
     ready: ".workspace-approval-head",

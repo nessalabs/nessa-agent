@@ -129,7 +129,7 @@ export const TabBar: State = {
 export const FoldedAfterAnswers: State = {
   render: () => (
     <WithStore approvals={[]}>
-      <div className="workspace-transcript">
+      <div className="workspace-transcript" style={{ paddingBlock: 32 }}>
         <div className="workspace-message" data-role="agent">
           <div className="workspace-message-body">
             <ToolSteps steps={answered} settled />
