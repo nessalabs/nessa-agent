@@ -1161,6 +1161,37 @@ pub(super) async fn product_state(
                         nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
                     )),
                 );
+                let enterprise_identity: Option<
+                    Arc<dyn nessa_deployment::application::WorkloadIdentity>,
+                > = config
+                    .shared_deployment()
+                    .map(|shared| {
+                        Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                            shared.identity_directory.clone(),
+                            shared.deployment.replica_name(),
+                        ))
+                            as Arc<dyn nessa_deployment::application::WorkloadIdentity>
+                    })
+                    .or_else(|| {
+                        std::env::var("NESSA_ENTERPRISE_IDENTITY_DIR")
+                            .ok()
+                            .filter(|dir| !dir.is_empty())
+                            .map(|dir| {
+                                Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                                    std::path::PathBuf::from(dir),
+                                    organization.as_str().to_owned(),
+                                ))
+                                    as Arc<dyn nessa_deployment::application::WorkloadIdentity>
+                            })
+                    });
+                let connector = enterprise_identity.map(|identity| {
+                    super::enterprise_link::served_connector(
+                        organization.clone(),
+                        identity,
+                        prepared.statement_signer(),
+                        product.clock.clone(),
+                    )
+                });
                 product = product.with_enterprise(Arc::new(
                     nessa_gateway::enterprise::application::LinkedOrganization {
                         link: enterprise.link,
@@ -1169,8 +1200,8 @@ pub(super) async fn product_state(
                         codec: Some(Arc::new(
                             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
                         )),
-                        join_target: None,
-                        admin_relay: Some(enterprise.admin_relay),
+                        connector,
+                        admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
                     },
                 ));
             }

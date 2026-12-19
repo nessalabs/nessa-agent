@@ -13,14 +13,14 @@ use nessa_enterprise::application::{
     SignedView, SignedViewCheck,
 };
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, Acceptance, AuthorityTlsRoots, Change, ClientId, Digest, Dropped,
-    EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource,
-    InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys, OrgName, OrgState,
-    PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
+    fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
+    Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
+    IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES,
+    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
@@ -256,8 +256,7 @@ pub struct LinkPorts {
 
 pub struct EnterpriseLink {
     organization: OrganizationId,
-    feed: Arc<dyn AuthorityFeed>,
-    apply: Arc<dyn AuthorityApply>,
+    ports: RwLock<LinkPorts>,
     cache: Arc<ViewCache>,
     own: OwnFacts,
     lane: tokio::sync::Mutex<Lane>,
@@ -272,12 +271,31 @@ impl EnterpriseLink {
     ) -> Self {
         Self {
             organization,
-            feed: ports.feed,
-            apply: ports.apply,
+            ports: RwLock::new(ports),
             cache,
             own,
             lane: tokio::sync::Mutex::new(Lane { published: None }),
         }
+    }
+
+    fn feed(&self) -> Arc<dyn AuthorityFeed> {
+        self.ports
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .feed
+            .clone()
+    }
+
+    fn apply(&self) -> Arc<dyn AuthorityApply> {
+        self.ports
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply
+            .clone()
+    }
+
+    pub fn switch_ports(&self, ports: LinkPorts) {
+        *self.ports.write().unwrap_or_else(PoisonError::into_inner) = ports;
     }
 
     pub fn organization(&self) -> &OrganizationId {
@@ -340,7 +358,11 @@ impl EnterpriseLink {
     }
 
     pub async fn refresh(&self) -> Refreshed {
-        match self.feed.view(&self.organization, self.cache.mark()).await {
+        match self
+            .feed()
+            .view(&self.organization, self.cache.mark())
+            .await
+        {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
                 Offered::Applied => Refreshed::Applied,
                 Offered::Dropped(reason) => Refreshed::Dropped(reason),
@@ -402,7 +424,7 @@ impl EnterpriseLink {
         let change = Change::Leave {
             organization: self.organization.clone(),
         };
-        let answer = self.apply.apply(&self.organization, change).await;
+        let answer = self.apply().apply(&self.organization, change).await;
         self.refresh().await;
         match answer {
             ApplyAnswer::Committed | ApplyAnswer::Unchanged => Left::Leaving,
@@ -434,7 +456,7 @@ impl EnterpriseLink {
         let mut people: BTreeMap<PrincipalId, PersonId> = members.listed;
         for member in members.unlisted {
             match self
-                .apply
+                .apply()
                 .bind(&self.organization, member.binding, None, member.name)
                 .await
             {
@@ -465,7 +487,7 @@ impl EnterpriseLink {
             return Passed::TooLarge;
         };
         let answer = self
-            .apply
+            .apply()
             .apply(&self.organization, Change::Publish { publication })
             .await;
         match answer {
@@ -592,13 +614,24 @@ pub struct PreparedAdmin {
     pub client_id: String,
 }
 
+pub struct ConnectedAuthority {
+    pub feed: Arc<dyn AuthorityFeed>,
+    pub apply: Arc<dyn AuthorityApply>,
+    pub join: Arc<dyn JoinTarget>,
+    pub admin: Arc<dyn AuthorityAdmin>,
+}
+
+pub trait AuthorityConnector: Send + Sync {
+    fn connect(&self, address: AuthorityAddress, cache: Arc<ViewCache>) -> ConnectedAuthority;
+}
+
 pub struct LinkedOrganization {
     pub link: Arc<EnterpriseLink>,
     pub registry: Arc<dyn OrganizationRegistry>,
     pub fence: Arc<dyn RegistryFence>,
     pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
-    pub join_target: Option<Arc<dyn JoinTarget>>,
-    pub admin_relay: Option<Arc<dyn AuthorityAdmin>>,
+    pub connector: Option<Arc<dyn AuthorityConnector>>,
+    pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -609,6 +642,12 @@ pub enum Asked {
 }
 
 impl LinkedOrganization {
+    fn current_admin_relay(&self) -> Option<Arc<dyn AuthorityAdmin>> {
+        self.admin_relay
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
     pub fn inspect_invite(&self, raw_token: &str) -> Result<InspectedInvite, InspectInviteError> {
         let Some(codec) = &self.codec else {
             return Err(InspectInviteError::Unavailable);
@@ -649,7 +688,7 @@ impl LinkedOrganization {
         let Some(token) = codec.decode_invite_token(raw_token) else {
             return JoinOutcome::InviteTokenInvalid;
         };
-        let Some(target) = &self.join_target else {
+        let Some(connector) = &self.connector else {
             return JoinOutcome::Unavailable;
         };
         let Ok(_steady) = self.fence.steady().await else {
@@ -688,7 +727,8 @@ impl LinkedOrganization {
             origin: self.link.own().origin.clone(),
             people,
         };
-        match target.join(acceptance).await {
+        let connected = connector.connect(token.authority.clone(), self.link.cache().clone());
+        match connected.join.join(acceptance).await {
             JoinAnswer::Joined {
                 enterprise,
                 revision,
@@ -697,6 +737,14 @@ impl LinkedOrganization {
                     token.pins(self.link.organization().clone()),
                     Some(*token.authority.tls_root_sha256()),
                 );
+                self.link.switch_ports(LinkPorts {
+                    feed: connected.feed,
+                    apply: connected.apply,
+                });
+                *self
+                    .admin_relay
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(connected.admin);
                 lane.published = None;
                 let _ = self.link.refresh().await;
                 JoinOutcome::Joined {
@@ -784,7 +832,7 @@ impl LinkedOrganization {
                 client_id,
             });
         }
-        let audience = self.admin_relay.as_ref()?.authority_origin()?;
+        let audience = self.current_admin_relay()?.authority_origin()?;
         let codec = self.codec.as_ref()?;
         let nonce =
             codec.admin_intent_nonce(view.enterprise(), &audience, change, expected_revision);
@@ -805,7 +853,7 @@ impl LinkedOrganization {
         let Some(view) = self.link.cache().held() else {
             return AdminRelayAnswer::Unavailable;
         };
-        let Some(relay) = &self.admin_relay else {
+        let Some(relay) = self.current_admin_relay() else {
             return AdminRelayAnswer::Unavailable;
         };
         let answer = relay

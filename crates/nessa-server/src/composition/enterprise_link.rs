@@ -201,6 +201,56 @@ pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartE
     })
 }
 
+pub(super) struct ServedAuthorityConnector {
+    organization: OrganizationId,
+    identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
+    signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    clock: Arc<dyn Clock>,
+}
+
+pub(super) fn served_connector(
+    organization: OrganizationId,
+    identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
+    signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    clock: Arc<dyn Clock>,
+) -> Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector> {
+    Arc::new(ServedAuthorityConnector {
+        organization,
+        identity,
+        signer,
+        clock,
+    })
+}
+
+impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
+    fn connect(
+        &self,
+        address: nessa_enterprise::domain::AuthorityAddress,
+        cache: Arc<ViewCache>,
+    ) -> nessa_gateway::enterprise::application::ConnectedAuthority {
+        let initial_root = *address.tls_root_sha256();
+        let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
+            cache.tls_roots(initial_root)
+        });
+        let client = Arc::new(
+            nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
+                address,
+                pins,
+                self.identity.clone(),
+                self.signer.clone(),
+                self.organization.clone(),
+                self.clock.clone(),
+            ),
+        );
+        nessa_gateway::enterprise::application::ConnectedAuthority {
+            feed: client.clone(),
+            apply: client.clone(),
+            join: client.clone(),
+            admin: client,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

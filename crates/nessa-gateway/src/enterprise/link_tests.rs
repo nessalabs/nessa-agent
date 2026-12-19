@@ -782,8 +782,8 @@ async fn spec_entorg_019_leave_records_who_asked() {
         registry: registry.clone(),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: None,
-        join_target: None,
-        admin_relay: None,
+        connector: None,
+        admin_relay: std::sync::RwLock::new(None),
     };
     let asked = linked
         .leave(LeaveRequest {
@@ -825,8 +825,8 @@ async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
         registry: registry.clone(),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: None,
-        join_target: None,
-        admin_relay: None,
+        connector: None,
+        admin_relay: std::sync::RwLock::new(None),
     };
     let request = || LeaveRequest {
         organization: org("o1"),
@@ -966,8 +966,8 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
-        join_target: None,
-        admin_relay: None,
+        connector: None,
+        admin_relay: std::sync::RwLock::new(None),
     };
     let (token, raw) = sample_invite_token("ent-dest", signer_key);
     let inspected = linked.inspect_invite(&raw).unwrap();
@@ -985,8 +985,8 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         registry: linked.registry.clone(),
         fence: linked.fence.clone(),
         codec: None,
-        join_target: None,
-        admin_relay: None,
+        connector: None,
+        admin_relay: std::sync::RwLock::new(None),
     };
     assert_eq!(
         no_codec.inspect_invite(&raw),
@@ -994,12 +994,60 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
     );
 }
 
+struct FakeConnector {
+    feed: Arc<dyn nessa_enterprise::application::AuthorityFeed>,
+    apply: Arc<dyn AuthorityApply>,
+    join: Arc<FakeJoinTarget>,
+    admin: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
+}
+
+impl super::application::AuthorityConnector for FakeConnector {
+    fn connect(
+        &self,
+        _address: nessa_enterprise::domain::AuthorityAddress,
+        _cache: Arc<ViewCache>,
+    ) -> super::application::ConnectedAuthority {
+        super::application::ConnectedAuthority {
+            feed: self.feed.clone(),
+            apply: self.apply.clone(),
+            join: self.join.clone(),
+            admin: self.admin.clone(),
+        }
+    }
+}
+
 #[tokio::test]
 async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
-    use nessa_enterprise::domain::Revision;
-    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
-    assert_eq!(world.publish().await, Passed::Published);
-    let signer_key = world.signer_key;
+    use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
+    use nessa_enterprise::domain::{OrgPolicy, Revision};
+
+    let solo = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
+    solo.link.refresh().await;
+    assert_eq!(solo.publish().await, Passed::Published);
+    assert_eq!(
+        solo.link.cache().held().unwrap().enterprise(),
+        &enterprise("solo-o1")
+    );
+
+    let dest_stored = served_world(&org("o1")).await;
+    let dest_signer = Arc::new(AuthoritySigner::ephemeral("dest").unwrap());
+    let dest_key = dest_signer.key().unwrap();
+    let dest_calls = Arc::new(AuthorityCalls::in_process(
+        dest_stored.store.clone(),
+        dest_stored.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(dest_signer),
+    ));
+    let dest_feed: Arc<dyn nessa_enterprise::application::AuthorityFeed> = Arc::new(
+        InProcessFeed::new(dest_calls.clone(), dest_stored.clock.clone()),
+    );
+    let dest_apply: Arc<dyn AuthorityApply> =
+        Arc::new(InProcessApply::new(dest_calls, dest_stored.clock));
+    let dest_admin = Arc::new(FakeAdminRelay {
+        origin: Some(nessa_types::http_origin::HttpOrigin::parse("https://ent.example").unwrap()),
+        answer: Mutex::new(AdminRelayAnswer::Committed(Revision::new(11).unwrap())),
+    });
     let join_target = Arc::new(FakeJoinTarget {
         answer: Mutex::new(nessa_enterprise::application::JoinAnswer::Joined {
             enterprise: EnterpriseId::new("ent-e").unwrap(),
@@ -1007,17 +1055,23 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         }),
         seen: Mutex::new(Vec::new()),
     });
+    let connector = Arc::new(FakeConnector {
+        feed: dest_feed,
+        apply: dest_apply,
+        join: join_target.clone(),
+        admin: dest_admin,
+    });
     let linked = super::application::LinkedOrganization {
-        link: Arc::new(world.link),
-        registry: Arc::new(world.registry),
+        link: Arc::new(solo.link),
+        registry: Arc::new(solo.registry),
         fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
-        join_target: Some(join_target.clone()),
-        admin_relay: None,
+        connector: Some(connector),
+        admin_relay: std::sync::RwLock::new(None),
     };
-    let (_token, raw) = sample_invite_token("ent-e", signer_key);
+    let (_token, raw) = sample_invite_token("ent-e", dest_key);
     let outcome = linked.join(&raw).await;
     assert_eq!(
         outcome,
@@ -1027,6 +1081,29 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         }
     );
     assert_eq!(join_target.seen.lock().unwrap().len(), 1);
+    assert_eq!(
+        linked.link.cache().held().unwrap().enterprise(),
+        &enterprise("ent-e"),
+        "join switches feed to the newly joined authority and populates its view"
+    );
+    let change = AdminChange::SetPolicy {
+        policy: OrgPolicy::OPEN,
+    };
+    let prepared = linked.prepare_admin(&change).unwrap();
+    assert!(
+        prepared.nonce.is_some(),
+        "join switches admin_relay to the newly joined served authority"
+    );
+    assert_eq!(
+        linked
+            .relay_admin(
+                prepared.expected_revision,
+                AdminCaller::Token("tok"),
+                change
+            )
+            .await,
+        AdminRelayAnswer::Committed(Revision::new(11).unwrap())
+    );
     assert_eq!(
         linked.join("bad-token").await,
         super::application::JoinOutcome::InviteTokenInvalid
@@ -1051,8 +1128,8 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
-        join_target: None,
-        admin_relay: None,
+        connector: None,
+        admin_relay: std::sync::RwLock::new(None),
     };
     let (_other, raw_other) = sample_invite_token("ent-other", signer_key);
     assert_eq!(
@@ -1164,8 +1241,8 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
-        join_target: None,
-        admin_relay: Some(Arc::new(in_process_admin)),
+        connector: None,
+        admin_relay: std::sync::RwLock::new(Some(Arc::new(in_process_admin))),
     };
     let prepared_solo = linked_of_one.prepare_admin(&change).unwrap();
     assert!(prepared_solo.nonce.is_none());
@@ -1183,8 +1260,8 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         codec: Some(Arc::new(
             nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
         )),
-        join_target: None,
-        admin_relay: Some(relay),
+        connector: None,
+        admin_relay: std::sync::RwLock::new(Some(relay)),
     };
     let prepared_served = linked_served.prepare_admin(&change).unwrap();
     assert!(prepared_served.nonce.is_some());
