@@ -88,6 +88,7 @@ export {
   replayOnboarding,
   onSetupRecorded,
   quitNessa,
+  openNessaApp,
   retrySetupRecord,
   retryGatewayStartup,
   saveAgentApiKey,

@@ -266,6 +266,73 @@ export default story(
         "tray offers no Agent downloads",
       )
 
+      const rowFocus = await waitFor(
+        () =>
+          panelPage.evaluate((traySelector) => {
+            const trayNode = document.querySelector(traySelector)
+            const focused = document.activeElement
+            if (
+              !trayNode ||
+              !(focused instanceof HTMLElement) ||
+              !trayNode.contains(focused)
+            )
+              return null
+            return {
+              outline: getComputedStyle(focused).outlineStyle,
+              sideways: trayNode.scrollWidth - trayNode.clientWidth,
+              overflowX: getComputedStyle(trayNode).overflowX,
+            }
+          }, PANEL_TRAY),
+        (state) => state !== null,
+        abort,
+        "tray to focus its first row",
+      )
+      assert.equal(
+        rowFocus?.outline,
+        "none",
+        "a tray opened by pointer draws no focus ring",
+      )
+      assert.equal(rowFocus?.overflowX, "hidden", "the tray never scrolls sideways")
+      await panelPage.keyboard.press("ArrowDown")
+      await panelPage.keyboard.press("Tab")
+      await panelPage.keyboard.press("Shift+Tab")
+      assert.notEqual(
+        await panelPage.evaluate(() =>
+          document.activeElement instanceof HTMLElement
+            ? getComputedStyle(document.activeElement).outlineStyle
+            : "none",
+        ),
+        "none",
+        "keyboard focus in the tray stays visible",
+      )
+      await tray.getByRole("button", { name: "Open Nessa app" }).click()
+      await waitFor(
+        () =>
+          panelPage.evaluate(
+            () =>
+              (window as unknown as { __fakeHostAppOpens: number }).__fakeHostAppOpens,
+          ),
+        (opens) => opens === 1,
+        abort,
+        "Open Nessa app to ask the host to open the main app",
+      )
+      await waitFor(
+        () =>
+          panelPage.evaluate(
+            () => document.querySelector(".nessa-composer-tray") === null,
+          ),
+        (gone) => gone,
+        abort,
+        "Open Nessa app to close the tray",
+      )
+      await plus.click()
+      await waitFor(
+        () => tray.count(),
+        (count) => count > 0,
+        abort,
+        "+ button to open composer tray again",
+      )
+
       await panelPage.evaluate(() => {
         ;(window as unknown as { __trayLeft?: boolean }).__trayLeft = false
         const observer = new MutationObserver(() => {

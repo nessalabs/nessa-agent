@@ -36,6 +36,11 @@ pub fn open(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
+#[tauri::command]
+pub fn open_nessa_app(app: AppHandle) {
+    open(&app);
+}
+
 /// Hides the desktop window instead of destroying it, so it can open again,
 /// and takes the Dock icon away with it.
 pub fn dismiss(window: &Window) {

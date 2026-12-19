@@ -1088,6 +1088,12 @@ body {
 .nessa-composer-tray-page {
   animation: nessa-composer-tray-page 180ms ease-out;
 }
+[data-pointer-focus] :focus-visible {
+  outline: none;
+}
+[data-pointer-focus] .nessa-composer-tray :focus-visible:not(:hover) {
+  background-color: transparent;
+}
 @media (prefers-reduced-motion: reduce) {
   .nessa-composer-tray,
   .nessa-composer-tray-page {

@@ -26,6 +26,7 @@ import {
   copyNessaToApplications,
   observeNessaInstall,
   quitNessa,
+  openNessaApp,
   restartNessa,
   saveFile,
   writeClipboardText,
@@ -83,6 +84,7 @@ const panel = (
               canChoosePaths={dependencies.canChoosePaths}
               digest={dependencies.digest}
               followConversationChoices={dependencies.followConversationChoices}
+              onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
             />
           </ClockProvider>
         </HeldFilesProvider>
