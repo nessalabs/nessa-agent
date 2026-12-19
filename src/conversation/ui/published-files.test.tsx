@@ -425,3 +425,39 @@ it("shows a file published while no turn ran instead of the empty welcome", asyn
   expect(order()).toEqual(["file:notes.txt"])
   expect(container.textContent).not.toContain("Ready to start")
 })
+
+it("folds several files from one turn into a group that opens to each file's own save", async () => {
+  const sheet: PublishedFile = {
+    ...report,
+    name: "rows.csv",
+    digest: digest("d"),
+    size: 1024,
+  }
+  await render(
+    conversation([report, sheet]),
+    async (_conversation, file) => new Blob([file.digest]),
+  )
+  await settle()
+  const group = container.querySelector<HTMLElement>("[data-published-file-group]")
+  if (!group) throw new Error("no file group")
+  const toggle = group.querySelector<HTMLButtonElement>("button[aria-expanded]")
+  if (!toggle) throw new Error("no toggle")
+  expect(toggle.textContent).toContain("2 files")
+  expect(toggle.textContent).toContain("3.1 KB")
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  const rows = group.querySelector<HTMLElement>(
+    `#${CSS.escape(toggle.getAttribute("aria-controls") ?? "")}`,
+  )
+  expect(rows?.hasAttribute("inert")).toBe(true)
+  await React.act(async () => toggle.click())
+  expect(toggle.getAttribute("aria-expanded")).toBe("true")
+  expect(group.hasAttribute("data-open")).toBe(true)
+  expect(rows?.hasAttribute("inert")).toBe(false)
+  expect(
+    [...group.querySelectorAll("button[aria-label^='Save ']")].map((b) =>
+      b.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Save report.pdf", "Save rows.csv"])
+  await React.act(async () => toggle.click())
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+})

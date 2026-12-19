@@ -129,8 +129,8 @@
   padding: 0 18px;
   border-radius: var(--desktop-radius-pill);
   font-size: 15px;
-  grid-template-areas: "leading title meta trailing";
-  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+  grid-template-areas: "leading title meta . trailing";
+  grid-template-columns: auto minmax(0, max-content) max-content 1fr auto;
 }
 
 .project-new-tab-row .desktop-list-row-meta {
@@ -146,6 +146,7 @@
 
 .project-new-tab-row .desktop-list-row-meta {
   color: var(--desktop-muted);
+  white-space: nowrap;
 }
 
 .project-new-tab-recent {

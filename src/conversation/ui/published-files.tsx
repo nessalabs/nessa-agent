@@ -1,5 +1,6 @@
 import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client"
-import { Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
+import { useId, useState } from "react"
+import { ChevronDown, Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Card } from "@nessa-ui/react/card"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
@@ -67,35 +68,72 @@ export function PublishedFiles({
           />
         </li>
       ) : others.length > 1 ? (
-        <li key="files" className="w-(--nessa-file-card) max-w-full">
-          <Card
-            role="group"
-            aria-label={`${others.length} files`}
-            className="w-full gap-0 overflow-hidden py-0 shadow-none"
-            data-published-file-group
-          >
-            <div className="flex items-center justify-between py-2 ps-3 pe-3 font-sans nessa-text-1 text-muted-foreground">
-              <span>{others.length} files</span>
-              <span>
-                {formatFileSize(others.reduce((sum, { file }) => sum + file.size, 0))}
-              </span>
-            </div>
-            <ul className="m-0 flex list-none flex-col divide-y divide-border border-t border-border p-0">
-              {others.map(({ file, key }) => (
-                <li
-                  key={key}
-                  data-published-file={file.name}
-                  title={`${file.name}, ${formatFileSize(file.size)}`}
-                >
-                  <PublishedFileRow conversationId={conversationId} file={file} />
-                </li>
-              ))}
-            </ul>
-          </Card>
+        <li key="files" className="max-w-full">
+          <PublishedFileGroup conversationId={conversationId} entries={others} />
         </li>
       ) : null}
     </ul>
   )
+}
+
+function PublishedFileGroup({
+  conversationId,
+  entries,
+}: {
+  conversationId: string | undefined
+  entries: readonly { file: PublishedFile; key: string }[]
+}) {
+  const [open, setOpen] = useState(false)
+  const rows = useId()
+  const total = formatFileSize(entries.reduce((sum, { file }) => sum + file.size, 0))
+  const kinds = [...new Set(entries.map(({ file }) => fileKind(file.name)))].slice(0, 3)
+  return (
+    <Card
+      role="group"
+      aria-label={`${entries.length} files`}
+      className="nessa-file-group max-w-full gap-0 overflow-hidden py-0 shadow-none"
+      data-published-file-group
+      data-open={open || undefined}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={rows}
+        className="nessa-file-group-head flex cursor-default items-center gap-2.5 border-0 bg-transparent py-1.5 ps-2 pe-3 text-left font-sans nessa-text-2 text-foreground hover:bg-accent"
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span className="nessa-file-kinds flex" aria-hidden="true">
+          {kinds.map((kind) => (
+            <span key={kind}>{kind}</span>
+          ))}
+        </span>
+        <span>{entries.length} files</span>
+        <span className="nessa-text-1 text-muted-foreground">{total}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className="nessa-file-group-chevron ms-auto size-3.5 text-muted-foreground"
+        />
+      </button>
+      <div id={rows} className="nessa-file-group-body" inert={!open}>
+        <ul className="m-0 flex list-none flex-col border-t border-border p-0">
+          {entries.map(({ file, key }) => (
+            <li
+              key={key}
+              data-published-file={file.name}
+              title={`${file.name}, ${formatFileSize(file.size)}`}
+            >
+              <PublishedFileRow conversationId={conversationId} file={file} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  )
+}
+
+function fileKind(name: string): string {
+  const dot = name.lastIndexOf(".")
+  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1, dot + 5) : "file"
 }
 
 function openedImage(file: PublishedFile): OpenedImage {
