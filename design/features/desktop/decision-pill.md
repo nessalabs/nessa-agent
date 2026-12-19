@@ -56,7 +56,7 @@ Sources:
   button labels and titles, not key-hint strips.
 - A note goes with an agent's ask only. A question page (an agent's own
   question tool) has no note: its answer is the tool's, not a message.
-- Open in chat opens the chat at its newest messages, where a waiting ask
+- Open chat opens the chat at its newest messages, where a waiting ask
   sits above the composer. Scrolling to where an older settled ask was
   asked waits for transcript anchors.
 - Charts in write-ups follow the code block mode the window sets
@@ -84,7 +84,7 @@ Sources:
   Required scenarios: rethink-from-pill, rethink-from-assumption, empty-rethink-refused
 - **DPILL-010**: The page lists the ask's assumptions under the recommendation, each with its basis (a guess, or known) and Not true.
   Required scenarios: assumptions-shown
-- **DPILL-011**: Open in chat on the page's meta line opens the asking chat in its project and closes the Decisions modal or page.
+- **DPILL-011**: Open chat on the page's meta line opens the asking chat in its project and closes the Decisions modal or page.
   Required scenarios: open-in-chat
 - **DPILL-012**: Waiting decisions are ordered by stakes: first those holding up their agent (its chat is not running) whose recommended choice cannot be undone, then the others holding up their agent, then the rest; oldest first within each.
   Required scenarios: blocked-and-irreversible-first, blocked-before-running, oldest-first-within
@@ -105,7 +105,7 @@ Sources:
 - [x] Phase 2 (nessa-agent#2387): the hold model gains a typed note
   (NoteGoesToItsAsk) and a fourth control; the note and Rethink reuse the
   viewer's drafts (`noting`, `rethink`) and the hold carries `returning`.
-- [x] Pick and note, Rethink and Not true, assumptions, Open in chat
+- [x] Pick and note, Rethink and Not true, assumptions, Open chat
   (`decisions-view.tsx`, `decision-pill.tsx`, `decision-doc.tsx`), with tests
   named for DPILL-008 to DPILL-011 in `decisions-view.test.tsx`.
 - [x] Order by stakes in `waitingDecisions` (`stakesOf`), with the

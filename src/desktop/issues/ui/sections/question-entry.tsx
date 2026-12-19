@@ -138,7 +138,7 @@ export function useDecidedRows(
           listed.sessionId === each.sessionId && listed.ask.askId === each.askId,
       ),
       held: answers.viewer.decided.includes(each.askId),
-      sent: entryOf(answers.viewer.messages, each.askId)?.text,
+      sent: entryOf(answers.viewer.messages, each.askId),
       record: records.get(each.sessionId) ?? { state: "none" },
     })),
   )
@@ -155,7 +155,7 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
     askId,
     waiting,
     held: answers.viewer.decided.includes(askId),
-    sent: entryOf(answers.viewer.messages, askId)?.text,
+    sent: entryOf(answers.viewer.messages, askId),
     record,
   })
   const when = useAge(view.kind === "decided" ? (view.atMs ?? 0) : 0)

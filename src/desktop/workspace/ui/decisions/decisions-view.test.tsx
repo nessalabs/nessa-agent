@@ -1308,6 +1308,9 @@ it("[DPILL-009|test|rethink-from-pill] R opens Rethink, and Send holds it as a r
       .querySelector("[data-decisions-decide]")
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
+  const back = find('[data-decisions-answered="sent-back"]', view())
+  expect(back.previousElementSibling?.textContent).toBe("Sent back")
+  expect(back.textContent).toContain("we already ship on Fridays")
 })
 
 it("[DPILL-009|test|empty-rethink-refused] sends no Rethink without words, and Esc drops it", async () => {
@@ -1360,7 +1363,7 @@ it("[DPILL-010|test|assumptions-shown] [DPILL-009|test|rethink-from-assumption] 
   expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
 })
 
-it("[DPILL-011|test|open-in-chat] Open in chat closes Decisions and opens the asking chat", async () => {
+it("[DPILL-011|test|open-in-chat] Open chat closes Decisions and opens the asking chat", async () => {
   let closed = 0
   const source = await open({ sessionId: "a" }, undefined, {
     onClose: () => (closed += 1),
@@ -1371,4 +1374,19 @@ it("[DPILL-011|test|open-in-chat] Open in chat closes Decisions and opens the as
   await act(async () => settle(10))
   expect(closed).toBe(1)
   expect(paneIds(source.store.getState().workspace.panes)).toContain("a")
+})
+
+it("[DPILL-008|test|pick-with-note] Esc in the pill's field goes back to the options and leaves Decisions open", async () => {
+  let closed = 0
+  await open({ sessionId: "a" }, undefined, { onClose: () => (closed += 1) })
+  await press("b")
+  await press("Escape", { cancelable: true })
+  expect(closed).toBe(0)
+  expect(view().querySelector("[data-decisions-own]")).toBeNull()
+  await press("r")
+  await press("Escape", { cancelable: true })
+  expect(closed).toBe(0)
+  expect(view().querySelector("[data-decisions-own]")).toBeNull()
+  await press("Escape", { cancelable: true })
+  expect(closed).toBe(1)
 })

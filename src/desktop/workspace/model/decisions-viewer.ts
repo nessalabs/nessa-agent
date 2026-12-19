@@ -30,6 +30,7 @@ export interface ViewerAnswered {
   readonly sessionId: string
   readonly agent: string
   readonly rows: readonly { readonly question: string; readonly answer: string }[]
+  readonly sentBack?: true
 }
 
 export interface ViewerHold {
@@ -403,7 +404,8 @@ function answeredRows(
             answer: entryOf(state.messages, item)?.text ?? "",
           },
         ]
-  return { item, sessionId, agent: first.agent, rows }
+  const sentBack = entryOf(state.messages, item)?.returning
+  return { item, sessionId, agent: first.agent, rows, ...(sentBack ? { sentBack } : {}) }
 }
 
 function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {

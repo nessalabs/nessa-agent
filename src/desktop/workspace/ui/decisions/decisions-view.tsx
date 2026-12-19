@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -129,6 +130,13 @@ export default function DecisionsSurface({
       open
       onOpenChange={(next) => {
         if (!next) close()
+      }}
+      onEscapeKeyDown={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-decision-pill]")
+        )
+          event.preventDefault()
       }}
       size="full"
       title={title}
@@ -330,7 +338,11 @@ function Queue({
   front: string | undefined
   onGo: (askId: string) => void
 }) {
-  const done = answered.filter((each) => !shown.some((one) => one.item === each.item))
+  const gone = answered.filter((each) => !shown.some((one) => one.item === each.item))
+  const groups = [
+    { label: "Decided", rows: gone.filter((each) => !each.sentBack) },
+    { label: "Sent back", rows: gone.filter((each) => each.sentBack) },
+  ].filter((group) => group.rows.length > 0)
   return (
     <div className="decisions-view-list">
       {shown.map((each) => {
@@ -353,24 +365,24 @@ function Queue({
           </button>
         )
       })}
-      {done.length ? (
-        <>
-          <p className="decisions-view-list-label">Decided</p>
-          {done.flatMap((each) =>
+      {groups.map((group) => (
+        <Fragment key={group.label}>
+          <p className="decisions-view-list-label">{group.label}</p>
+          {group.rows.flatMap((each) =>
             each.rows.map((row, at) => (
               <p
                 key={`${each.item}-${at}`}
                 className="decisions-view-row"
                 data-done=""
-                data-decisions-answered=""
+                data-decisions-answered={each.sentBack ? "sent-back" : ""}
               >
                 <span className="decisions-view-row-q">{row.question}</span>
                 <span className="decisions-view-row-a">{row.answer}</span>
               </p>
             )),
           )}
-        </>
-      ) : null}
+        </Fragment>
+      ))}
     </div>
   )
 }
@@ -653,8 +665,18 @@ function AllDone({
   answered: readonly ViewerAnswered[]
   onClose: () => void
 }) {
-  const rows = answered.reduce((count, each) => count + each.rows.length, 0)
+  const count = (back: boolean) =>
+    answered
+      .filter((each) => (each.sentBack === true) === back)
+      .reduce((sum, each) => sum + each.rows.length, 0)
+  const decided = count(false)
+  const sentBack = count(true)
+  const rows = decided + sentBack
   const agents = new Set(answered.map((each) => each.agent)).size
+  const did = [
+    ...(decided ? [`answered ${decided} question${decided === 1 ? "" : "s"}`] : []),
+    ...(sentBack ? [`sent ${sentBack} question${sentBack === 1 ? "" : "s"} back`] : []),
+  ].join(" and ")
   return (
     <section className="decisions-view-page decisions-view-done" data-decisions-empty="">
       <h3 className="decisions-view-question">
@@ -662,7 +684,7 @@ function AllDone({
       </h3>
       <p className="decisions-view-ask">
         {rows
-          ? `You answered ${rows} question${rows === 1 ? "" : "s"} from ${agents} agent${agents === 1 ? "" : "s"}. They have picked up where they left off.`
+          ? `You ${did} from ${agents} agent${agents === 1 ? "" : "s"}. They have picked up where they left off.`
           : "When an agent needs you to decide something, it shows up here."}
       </p>
       {rows ? (
@@ -671,7 +693,7 @@ function AllDone({
             each.rows.map((row, at) => (
               <p key={`${each.item}-${at}`} className="decisions-view-done-row">
                 <span>{row.question}</span>
-                <b>{row.answer}</b>
+                <b>{each.sentBack ? `Sent back: ${row.answer}` : row.answer}</b>
               </p>
             )),
           )}

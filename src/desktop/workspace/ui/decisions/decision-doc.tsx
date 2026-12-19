@@ -74,8 +74,7 @@ export function DecisionDoc({
             data-decisions-open-chat=""
             onClick={onOpenChat}
           >
-            <DesktopIcon name="openWindow" />
-            Open in chat
+            Open chat
           </Button>
         ) : null}
       </p>

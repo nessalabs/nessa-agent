@@ -244,7 +244,7 @@ export const nessaIcons: DesktopIconFamily = {
   ownWords: drawn(
     <path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 2.75V14H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z" />,
   ),
-  rethink: drawn(<path d="M7.5 5.5 4.25 8.75 7.5 12M4.5 8.75h7.25a4 4 0 0 1 0 8H10" />),
+  rethink: drawn(<path d="M3.5 10a6.5 6.5 0 1 0 2-4.7M3.5 3.5v3.25h3.25" />),
   failed: drawn(
     <>
       <circle cx="10" cy="10" r="6.5" />

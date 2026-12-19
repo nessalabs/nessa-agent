@@ -1,4 +1,5 @@
 import type { Decision, WaitingDecision } from "../../workspace"
+import type { SentMessage } from "../../workspace/model/decisions-viewer"
 
 export type QuestionRecord =
   | { readonly state: "none" }
@@ -33,10 +34,13 @@ export function questionView({
   readonly askId: string
   readonly waiting: WaitingDecision | undefined
   readonly held: boolean
-  readonly sent: string | undefined
+  readonly sent: SentMessage | undefined
   readonly record: QuestionRecord
 }): QuestionView {
-  if (held) return { kind: "decided", answer: sent ?? "", auto: false, atMs: undefined }
+  if (held)
+    return sent?.returning
+      ? { kind: "returned", reason: sent.text.trim() }
+      : { kind: "decided", answer: sent?.text ?? "", auto: false, atMs: undefined }
   if (waiting) return { kind: "open", waiting }
   const decisions = record.state === "none" ? undefined : record.decisions
   const found = decisions?.find((each) => each.ask.askId === askId)
@@ -65,7 +69,7 @@ export interface AskedQuestion {
   readonly askId: string
   readonly waiting: WaitingDecision | undefined
   readonly held: boolean
-  readonly sent: string | undefined
+  readonly sent: SentMessage | undefined
   readonly record: QuestionRecord
 }
 

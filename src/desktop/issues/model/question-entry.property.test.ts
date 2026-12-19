@@ -208,7 +208,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read", decisions: world.known },
       })
       const shown = view.kind === "elsewhere" ? "open" : view.kind
@@ -223,7 +223,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read" as const, decisions: world.known },
       })),
     ).map((row) => row.entryId)
