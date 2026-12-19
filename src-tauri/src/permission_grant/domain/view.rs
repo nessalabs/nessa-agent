@@ -1,10 +1,7 @@
-use serde::Serialize;
-
 use super::guide::{Guide, Hand, Permission, TakesEffect};
 use super::placement::{card_frame, target_area, Rect};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stage {
     Waiting,
     Dragging,
@@ -12,16 +9,14 @@ pub(crate) enum Stage {
     Granted,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Hidden,
     Ready,
     Hot,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GuideView {
     pub(crate) attempt: u64,
     pub(crate) permission: Permission,

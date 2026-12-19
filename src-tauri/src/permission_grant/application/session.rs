@@ -6,7 +6,7 @@ use crate::permission_grant::application::ports::{
     SystemSettings,
 };
 use crate::permission_grant::domain::{
-    view, Attempt, Effect, Event, Guide, GrantGuide, GuideView, Hand, Permission, Point,
+    view, Attempt, Effect, Event, GrantGuide, Guide, GuideView, Hand, Permission, Point,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(400);
@@ -155,7 +155,9 @@ impl GrantSession {
         match effect {
             Effect::OpenSettings { permission, .. } => {
                 if let Err(failure) = self.settings.open(permission) {
-                    eprintln!("[nessa] could not open System Settings for {permission:?}: {failure:?}");
+                    eprintln!(
+                        "[nessa] could not open System Settings for {permission:?}: {failure:?}"
+                    );
                 }
             }
             Effect::Watch { attempt } => {
@@ -376,7 +378,9 @@ mod tests {
         world.scheduler.tick();
         let attempt = world.session.begin_drag().unwrap();
         assert_eq!(last(&world).unwrap().target, Target::Ready);
-        world.session.drag_moved(attempt, Point { x: 700.0, y: 400.0 });
+        world
+            .session
+            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
         let hot = last(&world).unwrap();
         assert_eq!(hot.target, Target::Hot);
         assert!(hot.target_area.is_some());
@@ -479,7 +483,10 @@ mod tests {
     fn spec_permgrant_003_a_drag_that_cannot_start_returns_the_hand() {
         let world = world(GrantStatus::NotGranted);
         world.session.open(Permission::Accessibility);
-        assert_eq!(world.session.drag(&RefusedDrag), Err(DragFailure::NoAppBundle));
+        assert_eq!(
+            world.session.drag(&RefusedDrag),
+            Err(DragFailure::NoAppBundle)
+        );
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
         assert!(world.session.begin_drag().is_some());
     }
@@ -487,6 +494,9 @@ mod tests {
     #[test]
     fn a_drag_with_no_guide_is_refused() {
         let world = world(GrantStatus::NotGranted);
-        assert_eq!(world.session.drag(&RefusedDrag), Err(DragFailure::NotGuiding));
+        assert_eq!(
+            world.session.drag(&RefusedDrag),
+            Err(DragFailure::NotGuiding)
+        );
     }
 }

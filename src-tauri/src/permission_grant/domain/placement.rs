@@ -1,5 +1,3 @@
-use serde::Serialize;
-
 pub(crate) const CARD_WIDTH: f64 = 372.0;
 pub(crate) const CARD_HEIGHT: f64 = 112.0;
 const SETTINGS_SIDEBAR: f64 = 220.0;
@@ -8,13 +6,13 @@ const TARGET_INSET: f64 = 10.0;
 const CARD_GAP: f64 = 14.0;
 const SCREEN_MARGIN: f64 = 12.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Point {
     pub(crate) x: f64,
     pub(crate) y: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rect {
     pub(crate) x: f64,
     pub(crate) y: f64,
@@ -66,7 +64,9 @@ pub(crate) fn target_area(settings: Rect) -> Option<Rect> {
         settings.width - SETTINGS_SIDEBAR,
         settings.height - SETTINGS_TOOLBAR,
     );
-    content.inset(TARGET_INSET).or_else(|| settings.inset(TARGET_INSET))
+    content
+        .inset(TARGET_INSET)
+        .or_else(|| settings.inset(TARGET_INSET))
 }
 
 fn clamp(value: f64, low: f64, high: f64) -> f64 {

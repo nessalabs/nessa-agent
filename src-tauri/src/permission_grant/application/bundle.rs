@@ -26,7 +26,10 @@ mod tests {
 
     #[test]
     fn a_development_build_has_no_app_to_drag() {
-        assert_eq!(enclosing_app(Path::new("/work/target/debug/nessa-app")), None);
+        assert_eq!(
+            enclosing_app(Path::new("/work/target/debug/nessa-app")),
+            None
+        );
     }
 
     #[test]

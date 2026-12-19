@@ -2,26 +2,26 @@ use tauri::State;
 
 use crate::composition::HostDependencies;
 use crate::permission_grant::application::{DragFailure, GrantStatus};
-use crate::permission_grant::domain::{GuideView, Permission};
+use crate::permission_grant::infrastructure::wire::{WireGuideView, WirePermission};
 
 #[tauri::command]
 pub(crate) async fn permission_grant_status(
-    permission: Permission,
+    permission: WirePermission,
     deps: State<'_, HostDependencies>,
 ) -> Result<GrantStatus, String> {
     let session = deps.permission_grants.session.clone();
-    tauri::async_runtime::spawn_blocking(move || session.status(permission))
+    tauri::async_runtime::spawn_blocking(move || session.status(permission.into()))
         .await
         .map_err(|error| format!("permission status stopped: {error}"))
 }
 
 #[tauri::command]
 pub(crate) async fn permission_grant_open(
-    permission: Permission,
+    permission: WirePermission,
     deps: State<'_, HostDependencies>,
 ) -> Result<GrantStatus, String> {
     let session = deps.permission_grants.session.clone();
-    tauri::async_runtime::spawn_blocking(move || session.open(permission))
+    tauri::async_runtime::spawn_blocking(move || session.open(permission.into()))
         .await
         .map_err(|error| format!("permission guide stopped: {error}"))
 }
@@ -38,6 +38,9 @@ pub(crate) fn permission_guide_drag(deps: State<'_, HostDependencies>) -> Result
 }
 
 #[tauri::command]
-pub(crate) fn permission_guide_view(deps: State<'_, HostDependencies>) -> Option<GuideView> {
-    deps.permission_grants.session.view()
+pub(crate) fn permission_guide_view(deps: State<'_, HostDependencies>) -> Option<WireGuideView> {
+    deps.permission_grants
+        .session
+        .view()
+        .map(WireGuideView::from)
 }

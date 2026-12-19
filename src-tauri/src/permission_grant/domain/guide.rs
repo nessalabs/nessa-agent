@@ -1,16 +1,12 @@
-use serde::{Deserialize, Serialize};
-
 use super::placement::{card_frame, target_area, Point, Rect};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Permission {
     ScreenRecording,
     Accessibility,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TakesEffect {
     Immediately,
     AfterRelaunch,
@@ -18,7 +14,8 @@ pub(crate) enum TakesEffect {
 
 impl Permission {
     #[cfg(test)]
-    pub(crate) const ALL: [Permission; 2] = [Permission::ScreenRecording, Permission::Accessibility];
+    pub(crate) const ALL: [Permission; 2] =
+        [Permission::ScreenRecording, Permission::Accessibility];
 
     pub(crate) fn settings_anchor(self) -> &'static str {
         match self {
@@ -491,7 +488,9 @@ mod tests {
                     attempt: attempt(1),
                     permission: Permission::ScreenRecording
                 },
-                Effect::Watch { attempt: attempt(1) }
+                Effect::Watch {
+                    attempt: attempt(1)
+                }
             ]
         );
         assert_eq!(hand(guide), Some(Hand::Resting));
@@ -505,7 +504,9 @@ mod tests {
                 attempt: attempt(1),
                 window: Some(WINDOW),
             },
-            Event::DragBegan { attempt: attempt(1) },
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
             Event::DragMoved {
                 attempt: attempt(1),
                 at: ON_LIST,
@@ -522,7 +523,9 @@ mod tests {
                 attempt: attempt(1),
                 window: Some(WINDOW),
             },
-            Event::DragBegan { attempt: attempt(1) },
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
             Event::DragMoved {
                 attempt: attempt(1),
                 at: ON_LIST,
@@ -539,7 +542,9 @@ mod tests {
     fn spec_permgrant_003_drag_without_settings_has_no_hot_target() {
         let (guide, _) = run(&[
             open(Permission::Accessibility, false),
-            Event::DragBegan { attempt: attempt(1) },
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
             Event::DragMoved {
                 attempt: attempt(1),
                 at: ON_LIST,
@@ -552,7 +557,9 @@ mod tests {
     fn spec_permgrant_003_drop_waits_for_macos() {
         let (guide, effects) = run(&[
             open(Permission::ScreenRecording, false),
-            Event::DragBegan { attempt: attempt(1) },
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
             Event::DragEnded {
                 attempt: attempt(1),
                 accepted: true,
@@ -571,7 +578,9 @@ mod tests {
     fn spec_permgrant_003_refused_drop_rests() {
         let (guide, _) = run(&[
             open(Permission::ScreenRecording, false),
-            Event::DragBegan { attempt: attempt(1) },
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
             Event::DragEnded {
                 attempt: attempt(1),
                 accepted: false,
@@ -589,9 +598,19 @@ mod tests {
                 granted: true,
             },
         ]);
-        assert!(matches!(granted.guide(), Guide::Granted { card: Some(_), .. }));
-        assert_eq!(effects, vec![Effect::SettleLater { attempt: attempt(1) }]);
-        let (closed, _) = granted.apply(Event::Settle { attempt: attempt(1) });
+        assert!(matches!(
+            granted.guide(),
+            Guide::Granted { card: Some(_), .. }
+        ));
+        assert_eq!(
+            effects,
+            vec![Effect::SettleLater {
+                attempt: attempt(1)
+            }]
+        );
+        let (closed, _) = granted.apply(Event::Settle {
+            attempt: attempt(1),
+        });
         assert_eq!(closed.guide(), Guide::Closed);
     }
 
@@ -599,7 +618,12 @@ mod tests {
     fn spec_permgrant_004_already_granted_opens_nothing() {
         let (guide, effects) = run(&[open(Permission::Accessibility, true)]);
         assert!(matches!(guide.guide(), Guide::Granted { card: None, .. }));
-        assert_eq!(effects, vec![Effect::SettleLater { attempt: attempt(1) }]);
+        assert_eq!(
+            effects,
+            vec![Effect::SettleLater {
+                attempt: attempt(1)
+            }]
+        );
     }
 
     #[test]
@@ -620,7 +644,9 @@ mod tests {
         let (guide, _) = run(&[
             open(Permission::Accessibility, true),
             open(Permission::ScreenRecording, true),
-            Event::Settle { attempt: attempt(1) },
+            Event::Settle {
+                attempt: attempt(1),
+            },
         ]);
         assert!(matches!(
             guide.guide(),

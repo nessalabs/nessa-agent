@@ -1,8 +1,8 @@
 use std::ffi::c_void;
 
+use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::msg_send;
 use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSURL};
 use tauri::AppHandle;
@@ -44,7 +44,10 @@ fn settings_pids() -> Vec<i32> {
 
 fn number(entry: &WindowEntry, key: &str) -> Option<f64> {
     let value = entry.objectForKey(&NSString::from_str(key))?;
-    value.downcast::<NSNumber>().ok().map(|number| number.doubleValue())
+    value
+        .downcast::<NSNumber>()
+        .ok()
+        .map(|number| number.doubleValue())
 }
 
 fn bounds(entry: &WindowEntry) -> Option<Rect> {
@@ -68,7 +71,9 @@ impl SystemSettings for Settings {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
         let address = NSString::from_str(&permission.settings_url());
         let url = NSURL::URLWithString(&address).ok_or(SettingsFailure::Refused)?;
-        let opened = on_main(&self.app, move |_| NSWorkspace::sharedWorkspace().openURL(&url));
+        let opened = on_main(&self.app, move |_| {
+            NSWorkspace::sharedWorkspace().openURL(&url)
+        });
         match opened {
             Some(true) => Ok(()),
             Some(false) | None => Err(SettingsFailure::Refused),

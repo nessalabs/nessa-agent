@@ -9,8 +9,7 @@ use objc2_app_kit::{
     NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSWindow, NSWorkspace,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
-    NSURL,
+    MainThreadMarker, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSURL,
 };
 use tauri::{AppHandle, Manager};
 
@@ -61,7 +60,11 @@ define_class!(
 );
 
 impl DragSource {
-    fn new(marker: MainThreadMarker, listener: Box<dyn DragListener>, primary_height: f64) -> Retained<Self> {
+    fn new(
+        marker: MainThreadMarker,
+        listener: Box<dyn DragListener>,
+        primary_height: f64,
+    ) -> Retained<Self> {
         let this = Self::alloc(marker).set_ivars(DragIvars {
             listener,
             primary_height,
@@ -103,7 +106,8 @@ impl GuideDrag for NativeDrag {
             .get_webview_window(GUIDE_LABEL)
             .ok_or(DragFailure::NoGuideWindow)?;
         let handle = window.ns_window().map_err(|_| DragFailure::NoGuideWindow)?;
-        let native = unsafe { handle.cast::<NSWindow>().as_ref() }.ok_or(DragFailure::NoGuideWindow)?;
+        let native =
+            unsafe { handle.cast::<NSWindow>().as_ref() }.ok_or(DragFailure::NoGuideWindow)?;
         let view = native.contentView().ok_or(DragFailure::NoGuideWindow)?;
         let height = primary_height(marker).ok_or(DragFailure::NoGuideWindow)?;
 

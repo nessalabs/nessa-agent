@@ -45,24 +45,25 @@ fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindo
     if let Some(window) = app.get_webview_window(surface.label()) {
         return Ok(window);
     }
-    let window = WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(surface.page().into()))
-        .title("Nessa")
-        .transparent(true)
-        .decorations(false)
-        .shadow(false)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .always_on_top(true)
-        .visible_on_all_workspaces(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .accept_first_mouse(true)
-        .visible(false)
-        .inner_size(frame.width, frame.height)
-        .position(frame.x, frame.y)
-        .build()
-        .map_err(|error| error.to_string())?;
+    let window =
+        WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(surface.page().into()))
+            .title("Nessa")
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .accept_first_mouse(true)
+            .visible(false)
+            .inner_size(frame.width, frame.height)
+            .position(frame.x, frame.y)
+            .build()
+            .map_err(|error| error.to_string())?;
     if let Surface::Target = surface {
         window
             .set_ignore_cursor_events(true)
@@ -93,7 +94,10 @@ fn render(app: &AppHandle, view: Option<GuideView>) {
     let target = view.and_then(|view| view.target_area);
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
         if let Err(error) = place(app, surface, frame) {
-            eprintln!("[nessa] could not place the permission {}: {error}", surface.label());
+            eprintln!(
+                "[nessa] could not place the permission {}: {error}",
+                surface.label()
+            );
         }
     }
 }
@@ -104,7 +108,10 @@ impl GuideSurface for WindowSurface {
         if let Err(error) = self.app.run_on_main_thread(move || render(&app, view)) {
             eprintln!("[nessa] could not reach the main thread for the permission guide: {error}");
         }
-        if let Err(error) = self.app.emit(crate::host::PERMISSION_GRANT_VIEW, view) {
+        if let Err(error) = self.app.emit(
+            crate::host::PERMISSION_GRANT_VIEW,
+            view.map(super::wire::WireGuideView::from),
+        ) {
             eprintln!("[nessa] could not announce the permission guide: {error}");
         }
     }

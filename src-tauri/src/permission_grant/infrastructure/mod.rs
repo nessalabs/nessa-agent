@@ -5,12 +5,12 @@ mod scheduler;
 mod surface;
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
+mod wire;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::AppHandle;
-
 
 use crate::permission_grant::application::{enclosing_app, GrantSession, GuideDrag};
 
