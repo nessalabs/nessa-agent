@@ -160,11 +160,12 @@
   border-radius: var(--desktop-radius-pill);
   font-size: 15px;
   grid-template-areas: "leading title meta . trailing";
-  grid-template-columns: auto minmax(0, max-content) max-content 1fr auto;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, max-content) 1fr auto;
 }
 
 .project-new-tab-row .desktop-list-row-meta {
   justify-self: start;
+  max-width: 100%;
   padding-left: 6px;
 }
 
@@ -175,7 +176,9 @@
 }
 
 .project-new-tab-row .desktop-list-row-meta {
+  overflow: hidden;
   color: var(--desktop-muted);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

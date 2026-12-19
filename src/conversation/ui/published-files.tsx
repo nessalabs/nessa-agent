@@ -59,15 +59,7 @@ export function PublishedFiles({
           />
         </li>
       ))}
-      {others.length === 1 ? (
-        <li key={others[0].key} className="max-w-full">
-          <PublishedFileCard
-            conversationId={conversationId}
-            file={others[0].file}
-            onOpen={undefined}
-          />
-        </li>
-      ) : others.length > 1 ? (
+      {others.length > 0 ? (
         <li key="files" className="max-w-full">
           <PublishedFileGroup conversationId={conversationId} entries={others} />
         </li>
@@ -85,6 +77,8 @@ function PublishedFileGroup({
 }) {
   const [open, setOpen] = useState(false)
   const rows = useId()
+  const several = entries.length > 1
+  const shown = open || !several
   const total = formatFileSize(entries.reduce((sum, { file }) => sum + file.size, 0))
   const kinds = [
     ...new Set(
@@ -94,32 +88,40 @@ function PublishedFileGroup({
   return (
     <Card
       role="group"
-      aria-label={`${entries.length} files`}
+      aria-label={
+        several
+          ? `${entries.length} files`
+          : `${entries[0].file.name}, ${formatFileSize(entries[0].file.size)}`
+      }
       className="nessa-file-group max-w-full gap-0 overflow-hidden py-0 shadow-none"
-      data-published-file-group
-      data-open={open || undefined}
+      data-published-file-group={several || undefined}
+      data-open={shown || undefined}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={rows}
-        className="nessa-file-group-head flex cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring items-center gap-2.5 border-0 bg-transparent py-1.5 ps-2 pe-3 text-left font-sans nessa-text-2 text-foreground hover:bg-accent"
-        onClick={() => setOpen((was) => !was)}
-      >
-        <span className="nessa-file-kinds flex" aria-hidden="true">
-          {kinds.map((kind) => (
-            <span key={kind}>{kind}</span>
-          ))}
-        </span>
-        <span>{entries.length} files</span>
-        <span className="nessa-text-1 text-muted-foreground">{total}</span>
-        <ChevronDown
-          aria-hidden="true"
-          className="nessa-file-group-chevron ms-auto size-3.5 text-muted-foreground"
-        />
-      </button>
-      <div id={rows} className="nessa-file-group-body" inert={!open}>
-        <ul className="m-0 flex list-none flex-col border-t border-border p-0">
+      {several ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={rows}
+          className="nessa-file-group-head flex cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring items-center gap-2.5 border-0 bg-transparent py-1.5 ps-2 pe-3 text-left font-sans nessa-text-2 text-foreground hover:bg-accent"
+          onClick={() => setOpen((was) => !was)}
+        >
+          <span className="nessa-file-kinds flex" aria-hidden="true">
+            {kinds.map((kind) => (
+              <span key={kind}>{kind}</span>
+            ))}
+          </span>
+          <span>{entries.length} files</span>
+          <span className="nessa-text-1 text-muted-foreground">{total}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="nessa-file-group-chevron ms-auto size-3.5 text-muted-foreground"
+          />
+        </button>
+      ) : null}
+      <div id={rows} className="nessa-file-group-body" inert={!shown}>
+        <ul
+          className={`m-0 flex list-none flex-col p-0${several ? " border-t border-border" : ""}`}
+        >
           {entries.map(({ file, key }) => (
             <li
               key={key}

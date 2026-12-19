@@ -218,7 +218,7 @@ function GeneralRow({
     </SidebarMenuItem>
   )
   return front?.kind === "chat" && tabs.tabs.length <= 1 ? (
-    <ChatRowMenu sessionId={front.sessionId} onClose={onClose}>
+    <ChatRowMenu sessionId={front.sessionId} onOpen={onOpen} onClose={onClose}>
       {row}
     </ChatRowMenu>
   ) : (
@@ -240,10 +240,12 @@ function GeneralRow({
 
 function ChatRowMenu({
   sessionId,
+  onOpen,
   onClose,
   children,
 }: {
   sessionId: string
+  onOpen: () => void
   onClose: () => void
   children: ReactElement
 }) {
@@ -254,7 +256,16 @@ function ChatRowMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={actions.onCloseAutoFocus}>
-        <SessionMenuItems sessionId={sessionId} onDelete={actions.items.onDelete} />
+        <MenuItem onSelect={onOpen}>
+          <DesktopIcon name="open" />
+          Open
+        </MenuItem>
+        <MenuSeparator />
+        <SessionMenuItems
+          sessionId={sessionId}
+          navigation={false}
+          onDelete={actions.items.onDelete}
+        />
         <MenuSeparator />
         <MenuItem onSelect={onClose}>
           <DesktopIcon name="close" />

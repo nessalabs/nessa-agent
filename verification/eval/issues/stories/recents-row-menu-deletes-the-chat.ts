@@ -17,13 +17,11 @@ export default story(
     const page = window.page
     await chooseLayout(page, "Issues")
     await page.locator(".issues-side .issues-side-new").click({ timeout: 15_000 })
-    await page.getByRole("button", { name: "New chat", exact: true }).first().click({
-      timeout: 15_000,
-    })
-    const composer = page.locator(".desktop-composer textarea").first()
-    await composer.waitFor({ timeout: 15_000 })
-    await composer.fill("Recents row menu check")
-    await composer.press("Enter")
+    const ask = page.getByRole("combobox", { name: "Ask anything" })
+    await ask.fill("Recents row menu check", { timeout: 15_000 })
+    await page
+      .getByRole("option", { name: /Recents row menu check.*Ask in a chat/ })
+      .click({ timeout: 15_000 })
     const row = page.locator(RECENTS_ROW, { hasText: "Recents row menu check" })
     await row.first().waitFor({ timeout: 30_000 })
 

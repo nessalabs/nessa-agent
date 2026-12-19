@@ -461,3 +461,30 @@ it("folds several files from one turn into a group that opens to each file's own
   await React.act(async () => toggle.click())
   expect(toggle.getAttribute("aria-expanded")).toBe("false")
 })
+
+it("keeps a file's save running when a second file from the same turn arrives", async () => {
+  let release: (bytes: Blob) => void = () => {}
+  const read = vi.fn<HeldFileReader>(
+    () => new Promise<Blob>((resolve) => (release = resolve)),
+  )
+  const saved: string[] = []
+  const save = vi.fn<HeldFileSaver>(async (_bytes, name) => {
+    saved.push(name)
+    return "saved"
+  })
+  await render(conversation([report]), read, save)
+  await settle()
+  const row = container.querySelector(`[data-published-file="${report.name}"]`)
+  const button = row?.querySelector<HTMLButtonElement>(
+    "button[aria-label='Save report.pdf']",
+  )
+  if (!row || !button) throw new Error("no save button")
+  await React.act(async () => button.click())
+  const sheet: PublishedFile = { ...report, name: "rows.csv", digest: digest("d") }
+  await render(conversation([report, sheet]), read, save)
+  await settle()
+  expect(container.querySelector(`[data-published-file="${report.name}"]`)).toBe(row)
+  await React.act(async () => release(new Blob([report.digest])))
+  await settle()
+  expect(saved).toEqual(["report.pdf"])
+})
