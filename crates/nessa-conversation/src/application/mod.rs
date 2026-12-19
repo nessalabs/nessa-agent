@@ -177,13 +177,13 @@ mod app_call_policy;
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{
-    asked_of_refusal, asked_word, audit_record, audited_answerer, remember_browser_site,
-    with_asked, RuleScope,
+    answer_word, audit_record, audited_answerer, remember_browser_site, with_asked, RuleScope,
 };
 pub use browser_reads::{
-    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAudit,
-    BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserPorts, BrowserReadBridge,
-    BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow, ReadReviewShown, ReviewChoice,
+    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAnswered,
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserFailed,
+    BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow,
+    ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};

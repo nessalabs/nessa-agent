@@ -20,8 +20,8 @@ use serde_json::json;
 
 use super::{
     perform_browser_tool, BrowserAnswer, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord,
-    BrowserCardAnswer, BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn,
-    CardAnswerer, ReadReviewShown, ReviewChoice,
+    BrowserCardAnswer, BrowserFailed, BrowserPorts, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, CardAnswerer, ReadReviewShown, ReviewChoice,
 };
 use crate::application::{ChatAccessNow, ConversationCaller, ConversationFuture, RulePrincipal};
 use crate::domain::{ChatAccess, GrantInitiator};
@@ -378,6 +378,7 @@ fn turn(mode: ChatAccess, principal: RulePrincipal, local: bool) -> Who {
 
 fn browser_turn(principal: RulePrincipal, local: bool) -> BrowserTurn {
     BrowserTurn {
+        answered: Default::default(),
         principal,
         workspace: "/work".into(),
         source: "claude".into(),
@@ -501,6 +502,32 @@ async fn run_with(
         arguments,
     )
     .await
+    .map_err(|failure| &*Box::leak(failure.code.into_boxed_str()))
+}
+
+async fn failure_with(
+    host: &Host,
+    who: &Who,
+    arguments: serde_json::Value,
+    person: &Person<'_>,
+) -> BrowserFailed {
+    let cedar = policy();
+    let notes = quiet();
+    perform_browser_tool(
+        &BrowserPorts {
+            bridge: host,
+            audit: &notes,
+            policy: &cedar,
+            rules: &IdlePermissionRules,
+            review: person,
+            access: &who.access,
+        },
+        &who.turn,
+        "browser_read",
+        arguments,
+    )
+    .await
+    .expect_err("the read fails")
 }
 
 fn text_of(answer: &BrowserAnswer) -> String {
@@ -1715,6 +1742,45 @@ async fn spec_bread_005_refused_remember_allows_once_and_says_not_kept() {
         2,
         "nothing was remembered, so it asks again"
     );
+}
+
+#[tokio::test]
+async fn spec_browser_038_an_always_allow_that_was_not_kept_says_once() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::AllowSite { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let BrowserAnswer::Json(read) = run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "unkept-word"}),
+        &person,
+    )
+    .await
+    .expect("allowed once") else {
+        panic!("a read answers json");
+    };
+    assert_eq!(read["asked"], "allowed_once");
+}
+
+#[tokio::test]
+async fn spec_browser_038_a_read_that_fails_after_the_answer_keeps_the_answer() {
+    let host = Host::new(AgentAccessMode::On);
+    *host.lose.lock().unwrap() = true;
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let failed = failure_with(
+        &host,
+        &who,
+        json!({"tab": "web:1", "requestId": "lost-after"}),
+        &person,
+    )
+    .await;
+    assert_eq!(failed.code, "unconfirmed");
+    assert_eq!(failed.asked, Some("allowed_once"));
 }
 
 #[tokio::test]

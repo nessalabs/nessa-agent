@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::application::{
-    asked_of_refusal, site_host, with_asked, AgentToolRequest, BrowserAnswer, BrowserRequest,
+    site_host, with_asked, AgentToolRequest, BrowserAnswer, BrowserFailed, BrowserRequest,
     ConversationService,
 };
 use crate::domain::BrowserTool;
@@ -129,7 +129,7 @@ pub(super) async fn run_effect(
     tool: &str,
     arguments: Value,
     stop: &mut watch::Receiver<bool>,
-) -> Result<Value, String> {
+) -> Result<Value, BrowserFailed> {
     let request = match tool {
         name if name == BrowserTool::Navigate.name() => {
             let args: NavigateArgs = parse(arguments)?;
@@ -148,7 +148,7 @@ pub(super) async fn run_effect(
         name if name == BrowserTool::Act.name() => {
             let args: ActArgs = parse(arguments)?;
             if args.read_after == Some(true) {
-                return Err("read_unavailable".to_owned());
+                return Err("read_unavailable".into());
             }
             crate::domain::Site::parse(&args.site).ok_or_else(|| "invalid_site".to_owned())?;
             let steps = args.steps.iter().map(step).collect::<Result<Vec<_>, _>>()?;
@@ -164,7 +164,7 @@ pub(super) async fn run_effect(
                 batch: Some(batch),
             }
         }
-        _ => return Err("invalid_request".to_owned()),
+        _ => return Err("invalid_request".into()),
     };
     service.browser_effect(&source, call, request, stop).await
 }
@@ -204,7 +204,7 @@ pub(super) async fn run_read(
     {
         Ok(BrowserAnswer::Json(value)) => text_answer(value),
         Ok(BrowserAnswer::Image { mime, bytes, asked }) => image_answer(mime, &bytes, asked),
-        Err(code) => failed(code),
+        Err(failure) => failed_with(&failure),
     }
 }
 
@@ -372,7 +372,14 @@ fn too_wide(envelope: &Value) -> bool {
 }
 
 fn failed(code: &str) -> Value {
-    let value = with_asked(json!({"error": code}), asked_of_refusal(code));
+    failed_with(&BrowserFailed::from(code.to_owned()))
+}
+
+pub(super) fn failed_with(failure: &BrowserFailed) -> Value {
+    let mut value = with_asked(json!({"error": failure.code}), failure.asked);
+    if let Some(site) = &failure.site {
+        value["site"] = Value::from(site.as_str());
+    }
     json!({
         "content": [{"type": "text", "text": value.to_string()}],
         "structuredContent": value,

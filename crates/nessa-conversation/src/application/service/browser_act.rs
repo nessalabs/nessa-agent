@@ -27,9 +27,9 @@ use super::ConversationService;
 use crate::application::app_reviews::{ReviewAsk, APP_REVIEW_DEADLINE};
 use crate::application::RulePrincipal;
 use crate::application::{
-    asked_word, audit_record, audited_answerer, remember_browser_site, with_asked, AuditedBasis,
-    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, ChatAccessNow,
-    ConversationCaller, ReviewChoice, RuleScope,
+    answer_word, audit_record, audited_answerer, remember_browser_site, with_asked, AuditedBasis,
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserFailed,
+    ChatAccessNow, ConversationCaller, ReviewChoice, RuleScope,
 };
 use crate::application::{
     load_conversation, open_browser_bridge, recheck_browser_send, BrowserFacts,
@@ -517,17 +517,26 @@ impl BrowserActs {
         access: &dyn ChatAccessNow,
         stop: &mut watch::Receiver<bool>,
         ask: impl std::future::Future<Output = BrowserCardAnswer>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, BrowserFailed> {
         let Some(kind) = kind_of(effect.tool) else {
-            return Err(self.refuse_unreserved(&effect, "invalid_request").await);
+            return Err(self
+                .refuse_unreserved(&effect, "invalid_request")
+                .await
+                .into());
         };
         if (effect.tool == BrowserTool::Navigate && effect.url.is_none())
             || (effect.tool == BrowserTool::Act && effect.batch.is_none())
         {
-            return Err(self.refuse_unreserved(&effect, "invalid_request").await);
+            return Err(self
+                .refuse_unreserved(&effect, "invalid_request")
+                .await
+                .into());
         }
         if effect.batch.as_ref().is_some_and(ActBatch::read_after) {
-            return Err(self.refuse_unreserved(&effect, "read_unavailable").await);
+            return Err(self
+                .refuse_unreserved(&effect, "read_unavailable")
+                .await
+                .into());
         }
         let begun = self
             .session
@@ -546,13 +555,16 @@ impl BrowserActs {
                 },
             },
             Begin::Busy => {
-                return Err(self.refuse_unreserved(&effect, "request_in_flight").await);
+                return Err(self
+                    .refuse_unreserved(&effect, "request_in_flight")
+                    .await
+                    .into());
             }
             Begin::Navigate(outcome) => {
-                return self.replay(&effect, navigate_json(&outcome)).await;
+                return Ok(self.replay(&effect, navigate_json(&outcome)).await?);
             }
             Begin::Act(outcome) => {
-                return self.replay(&effect, act_json(&outcome)).await;
+                return Ok(self.replay(&effect, act_json(&outcome)).await?);
             }
             Begin::Conflict => {
                 let value = json!({
@@ -570,8 +582,11 @@ impl BrowserActs {
             .drive(&effect, &mut guard.flight, access, stop, ask)
             .await;
         let asked = guard.flight.asked;
-        let site = Site::parse(&effect.site).map(|site| site.as_str().to_owned());
-        driven.map(|value| with_site(with_asked(value, asked), asked.and(site)))
+        let site = asked.and(Site::parse(&effect.site).map(|site| site.as_str().to_owned()));
+        match driven {
+            Ok(value) => Ok(with_site(with_asked(value, asked), site)),
+            Err(code) => Err(BrowserFailed { code, asked, site }),
+        }
     }
 
     async fn replay(&self, effect: &BrowserEffect, value: Value) -> Result<Value, String> {
@@ -731,7 +746,7 @@ impl BrowserActs {
             flight.asked = if late {
                 ReviewChoice::Ended.asked()
             } else {
-                asked_word(choice)
+                answer_word(choice, rule)
             };
             let reviewed = BrowserAuditOutcome::Reviewed {
                 choice,
@@ -1242,7 +1257,7 @@ impl ConversationService {
         call: &str,
         request: BrowserRequest,
         stop: &mut watch::Receiver<bool>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, BrowserFailed> {
         let acts = self
             .inner
             .browser_acts
@@ -1266,12 +1281,12 @@ impl ConversationService {
             .map_err(|_| "browser_unavailable".to_owned())?
             .ok_or_else(|| "not_found".to_owned())?;
         if record.deletion().is_some() {
-            return Err("browser_forbidden".to_owned());
+            return Err("browser_forbidden".into());
         }
         let principal = match initiation.initiator() {
             Initiator::Owner => RulePrincipal::Owner,
             Initiator::Grant(_) | Initiator::Shared(_) => RulePrincipal::Grant,
-            Initiator::Agent(_) => return Err("not_owner".to_owned()),
+            Initiator::Agent(_) => return Err("not_owner".into()),
         };
         let (workspace, rule_source) = self.rule_scope(&record).await;
         let caller = ConversationCaller {
@@ -1301,7 +1316,7 @@ impl ConversationService {
             call: call.to_owned(),
         };
         let Some(tool) = browser_tool(effect.tool.name()) else {
-            return Err("invalid_request".to_owned());
+            return Err("invalid_request".into());
         };
         let shown = ConversationBrowserAsk {
             tool,
@@ -1459,6 +1474,17 @@ mod tests {
             stop: &mut watch::Receiver<bool>,
             ask: impl std::future::Future<Output = BrowserCardAnswer>,
         ) -> Result<serde_json::Value, String> {
+            self.failing(effect, stop, ask)
+                .await
+                .map_err(|failure| failure.code)
+        }
+
+        async fn failing(
+            &self,
+            effect: BrowserEffect,
+            stop: &mut watch::Receiver<bool>,
+            ask: impl std::future::Future<Output = BrowserCardAnswer>,
+        ) -> Result<serde_json::Value, super::BrowserFailed> {
             self.acts.perform(effect, &self.access, stop, ask).await
         }
 
@@ -1809,6 +1835,46 @@ mod tests {
         let again = run(&host, effect("unrecorded", 1), deny()).await;
         assert_eq!(again.unwrap_err(), "audit_failed");
         assert_eq!(host.runs(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_browser_038_an_always_allow_that_was_not_kept_folds_as_once() {
+        let acts = host(ask_review(), Arc::new(IdlePermissionRules));
+        let ran = run(
+            &acts,
+            effect("unkept", 1),
+            BrowserCardAnswer::AllowSite {
+                by: answerer(RulePrincipal::Owner),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(ran["outcome"], "ok");
+        assert_eq!(
+            ran["asked"], "allowed_once",
+            "the next call asks again, so the result must not say always"
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_browser_038_a_failure_after_the_answer_keeps_the_answer() {
+        let acts = host(ask_review(), Arc::new(IdlePermissionRules));
+        let (_tx, mut stop) = watch::channel(false);
+        let failed = acts
+            .failing(effect("revoked", 1), &mut stop, async {
+                acts.set_sites(BrowserSiteSet {
+                    access: AgentAccess::Off,
+                    gateway_local: true,
+                    allowed: Vec::new(),
+                    revision: 5,
+                });
+                allow(RulePrincipal::Owner)
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(acts.runs(), 0);
+        assert_eq!(failed.asked, Some("allowed_once"));
+        assert_eq!(failed.site.as_deref(), Some("wiki.corp.example"));
     }
 
     type Kept = (String, Option<String>, String, String);
