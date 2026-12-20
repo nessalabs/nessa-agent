@@ -226,6 +226,7 @@ impl ConversationService {
                 initiator: caller.principal_id.clone(),
                 request: caller.action_id.clone(),
                 at_ms,
+                enterprise_subject: ask.enterprise_subject,
             })
             .await?;
         if receipt.applied {
@@ -234,6 +235,18 @@ impl ConversationService {
         drop(_writing);
         self.shared_turns_changed();
         Ok(ShareAnswer::Done(receipt))
+    }
+
+    pub async fn has_live_share_for_subject(
+        &self,
+        organization: &OrganizationId,
+        subject: &OwnerRef,
+    ) -> Result<bool, ConversationError> {
+        let rows = self
+            .resource_shares()?
+            .shared_with(organization, std::slice::from_ref(subject), None, 1)
+            .await?;
+        Ok(!rows.is_empty())
     }
 
     pub async fn shares_on(

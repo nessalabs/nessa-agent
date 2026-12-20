@@ -130,6 +130,7 @@ impl ResourceShares for LocalConversationStore {
             }
             if matches!(change.transition, ResourceShareTransition::Grant { .. })
                 && is_org_qualified(change.subject.id())
+                && !change.enterprise_subject
                 && !linked_org(&transaction)?.is_some_and(|link| {
                     change
                         .subject

@@ -29,6 +29,7 @@ pub struct ShareAsk {
     pub subject: OwnerRef,
     pub transition: ResourceShareTransition,
     pub expected_revision: Option<u64>,
+    pub enterprise_subject: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +41,7 @@ pub struct ResourceShareChange {
     pub initiator: PrincipalId,
     pub request: String,
     pub at_ms: u64,
+    pub enterprise_subject: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
