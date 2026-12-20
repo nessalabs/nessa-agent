@@ -204,6 +204,26 @@
           }
         }
       },
+      "visitor.statement": {
+        "appliesTo": {
+          "principalTypes": [
+            "Actor"
+          ],
+          "resourceTypes": [
+            "Resource"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
       "group.manage": {
         "appliesTo": {
           "principalTypes": [

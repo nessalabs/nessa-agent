@@ -14,14 +14,19 @@ pub use guest::{
 };
 pub use journal::{
     GuestRecordFacts, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
+    VisitorRecordFacts,
 };
+
+pub const VISITOR_CREDENTIAL_PREFIX: &str = "visitor:";
 
 use super::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
     Decision, PolicyEvaluator, SessionEvidence, SessionVerifier,
 };
 use crate::domain::{
-    Action, AudienceId, AuthContext, CredentialId, PrincipalId, Resource, ResourceId,
+    org_statement::{org_qualified, StatementBody, StatementRefusal, VerifiedStatement},
+    Action, AudienceId, AuthContext, CredentialId, MembershipId, OrganizationId, PrincipalId,
+    Resource, ResourceId,
 };
 
 /// A session's exclusive deadline, shared by every copy of one session.
@@ -77,6 +82,7 @@ pub struct AuthenticatedSession {
     expires_at: SessionDeadline,
     /// Committed revision checked during authentication, not a freshness guarantee.
     auth_revision: u64,
+    kind: SessionKind,
 }
 
 impl AuthenticatedSession {
@@ -94,6 +100,40 @@ impl AuthenticatedSession {
     /// Committed revision at authentication, used to reject older snapshots.
     pub fn auth_revision(&self) -> u64 {
         self.auth_revision
+    }
+
+    pub const fn kind(&self) -> SessionKind {
+        self.kind
+    }
+
+    pub fn visitor(
+        verified: &VerifiedStatement,
+        organization: OrganizationId,
+        audience_id: AudienceId,
+        credential_id: CredentialId,
+        view_revision: u64,
+    ) -> Result<Self, StatementRefusal> {
+        let statement = verified.statement();
+        let StatementBody::VisitorSession { person, .. } = statement.body() else {
+            return Err(StatementRefusal::WrongKind);
+        };
+        let qualified = org_qualified(statement.organization(), person.as_str())
+            .ok_or(StatementRefusal::Malformed)?;
+        let principal = PrincipalId::new(qualified).map_err(|_| StatementRefusal::Malformed)?;
+        let membership =
+            MembershipId::new(credential_id.as_str()).map_err(|_| StatementRefusal::Malformed)?;
+        Ok(Self {
+            context: AuthContext::new(
+                principal,
+                organization,
+                membership,
+                credential_id,
+                audience_id,
+            ),
+            expires_at: Some(statement.until_ms().div_ceil(1000)).into(),
+            auth_revision: view_revision,
+            kind: SessionKind::Visitor,
+        })
     }
 }
 
@@ -216,6 +256,7 @@ impl ResumeSession<'_> {
             ),
             expires_at: credential.expires_at().into(),
             auth_revision: snapshot.revision,
+            kind: SessionKind::Person,
         };
         Ok((session, snapshot))
     }
@@ -320,6 +361,7 @@ impl AuthenticateSession<'_> {
                 .min()
                 .into(),
             auth_revision: snapshot.revision,
+            kind: SessionKind::Person,
         })
     }
 }
@@ -364,6 +406,7 @@ impl RefreshSession<'_> {
             context: context.clone(),
             expires_at: Some(deadline).into(),
             auth_revision: session.auth_revision(),
+            kind: session.kind(),
         };
         validate_current(&renewed, &snapshot, self.clock)?;
         admit_session(self.policy, &snapshot)?;

@@ -4,6 +4,7 @@ pub mod leave;
 pub mod revision;
 pub mod rotation;
 pub mod view;
+pub mod visitor;
 
 #[cfg(kani)]
 mod leave_proofs;
@@ -13,6 +14,8 @@ mod revision_proofs;
 mod rotation_proofs;
 #[cfg(kani)]
 mod view_proofs;
+#[cfg(kani)]
+mod visitor_proofs;
 
 pub use leave::{
     compute_leave_due_at_ms, decide_finish_leave, decide_start_leave, FinishLeaveDecision,
@@ -26,4 +29,8 @@ pub use rotation::{
 pub use view::{
     check_view_acceptance, is_fresh, is_not_modified, Dropped, HeldRevision, ViewStamp,
     DEFAULT_MAX_AGE_MS,
+};
+pub use visitor::{
+    is_visitor_past_age, visitor_session_deadline_ms, GateFastPath, OfferState, StatementStamp,
+    VisitorEndSlot, VisitorGateState,
 };

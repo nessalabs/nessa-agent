@@ -161,6 +161,7 @@ impl EnterGuestSession<'_> {
                 context,
                 expires_at: Some(facts.until_ms().div_ceil(1000)).into(),
                 auth_revision: facts.registry_revision(),
+                kind: SessionKind::Guest,
             },
             facts,
             guest_key: *proved_key,
@@ -211,6 +212,7 @@ fn refused(
             registry_revision: *registry_revision,
             until_ms: statement.until_ms(),
         }),
+        visitor: None,
         bridge: None,
     })
 }

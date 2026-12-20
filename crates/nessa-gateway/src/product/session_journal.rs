@@ -171,6 +171,7 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
             initiator: None,
             method: None,
             guest: None,
+            visitor: None,
             bridge: None,
         },
     );

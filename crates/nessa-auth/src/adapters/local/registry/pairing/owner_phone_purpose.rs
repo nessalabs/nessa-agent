@@ -4,7 +4,10 @@ use crate::{
     application::{
         pairing::{OwnerPhonePurpose, OwnerPhonePurposeSource},
         ports::{AccessError, Clock, PortFuture},
-        session::{AuthenticatedSession, ReadCurrentSession, GUEST_CREDENTIAL_PREFIX},
+        session::{
+            AuthenticatedSession, ReadCurrentSession, GUEST_CREDENTIAL_PREFIX,
+            VISITOR_CREDENTIAL_PREFIX,
+        },
     },
     domain::pairing::ConsentClass,
 };
@@ -15,11 +18,9 @@ impl OwnerPhonePurposeSource for LocalCredentialStore {
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, Option<OwnerPhonePurpose>> {
         Box::pin(async move {
-            if session
-                .context()
-                .credential_id()
-                .as_str()
-                .starts_with(GUEST_CREDENTIAL_PREFIX)
+            let credential_id = session.context().credential_id().as_str();
+            if credential_id.starts_with(GUEST_CREDENTIAL_PREFIX)
+                || credential_id.starts_with(VISITOR_CREDENTIAL_PREFIX)
             {
                 return Ok(None);
             }

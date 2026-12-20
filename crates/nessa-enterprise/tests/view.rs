@@ -571,10 +571,12 @@ fn claim() -> VisitorClaim {
     VisitorClaim {
         signer: org("o1"),
         person: p(2),
+        window_key: key(9),
         toward: org("o2"),
         enterprise: enterprise("ent-e"),
         view_revision: Revision::FIRST,
         registry_revision: 7,
+        groups: Vec::new(),
         issued_at_ms: NOW,
         until_ms: NOW + 300_000,
     }
