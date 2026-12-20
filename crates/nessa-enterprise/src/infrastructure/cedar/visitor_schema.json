@@ -99,6 +99,22 @@
             }
           }
         }
+      },
+      "share_grant": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "viewFresh": { "type": "Boolean", "required": true },
+              "sharingOut": { "type": "Boolean", "required": true },
+              "siblingJoined": { "type": "Boolean", "required": true },
+              "siblingSharingIn": { "type": "Boolean", "required": true },
+              "subjectPresent": { "type": "Boolean", "required": true }
+            }
+          }
+        }
       }
     }
   }

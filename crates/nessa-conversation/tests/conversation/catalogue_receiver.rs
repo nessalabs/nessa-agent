@@ -207,6 +207,8 @@ async fn two_receiver_processes_reopen_independent_durable_progress() {
         .record(
             &first,
             ConversationSummary::after_message(None, "changed while passing", None, 2),
+            "default",
+            None,
         )
         .await
         .unwrap();

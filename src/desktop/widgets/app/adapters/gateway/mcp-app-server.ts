@@ -168,6 +168,8 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.UnsupportedImage]: "failed",
   [ConversationErrorCode.ImageTooLarge]: "failed",
   [ConversationErrorCode.ConversationErasureIncomplete]: "failed",
+  [ConversationErrorCode.AskNotSettled]: "failed",
+  [ConversationErrorCode.ExplainWindowExpired]: "failed",
 }
 
 /** What an app asked for: its server's tool or resource, or its conversation. */

@@ -26,7 +26,7 @@ async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> Con
         .record(
             &id,
             ConversationSummary::new(None, None, at, false).unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     if shared {
@@ -220,7 +220,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         .record(
             &hidden,
             ConversationSummary::new(None, None, 30, false).unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     client.quiet(&subscription).await;
@@ -229,7 +229,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
         .record(
             &shared,
             ConversationSummary::new(None, None, 40, false).unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     let changed = client.next().await;
@@ -269,7 +269,7 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
         .record(
             &oldest,
             ConversationSummary::new(None, None, 1, true).unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     let changed = client.next().await;
@@ -528,7 +528,7 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
                 false,
             )
             .unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     let metadata = Connection::open(&path).unwrap();

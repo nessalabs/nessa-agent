@@ -166,12 +166,11 @@ impl ConversationService {
             .is_some_and(|decision| decision.auto_pick_paused)
             || self.voice_lease_live(&sender.organization_id, &sender.principal_id);
         let mut effective = stored.map_or_else(|| ask.clone(), |decision| decision.ask);
-        if let Some(ended) =
-            self.voice_lease_expired_end_ms(&sender.organization_id, &sender.principal_id)
-        {
-            effective.call_pause_ended_at_ms =
-                Some(effective.call_pause_ended_at_ms.unwrap_or(0).max(ended));
-        }
+        effective.call_pause_ended_at_ms =
+            nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                effective.call_pause_ended_at_ms,
+                self.voice_lease_expired_end_ms(&sender.organization_id, &sender.principal_id),
+            );
         Ok(AutoPickFact::of(
             &effective,
             settings,
@@ -190,12 +189,11 @@ impl ConversationService {
     ) -> Result<Option<u64>, ConversationError> {
         let lease_live = self.voice_lease_live(&answerer.organization_id, &answerer.principal_id);
         let mut effective = ask.clone();
-        if let Some(ended) =
-            self.voice_lease_expired_end_ms(&answerer.organization_id, &answerer.principal_id)
-        {
-            effective.call_pause_ended_at_ms =
-                Some(effective.call_pause_ended_at_ms.unwrap_or(0).max(ended));
-        }
+        effective.call_pause_ended_at_ms =
+            nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                effective.call_pause_ended_at_ms,
+                self.voice_lease_expired_end_ms(&answerer.organization_id, &answerer.principal_id),
+            );
         let Some(deadline) = effective.auto_pick_deadline(settings) else {
             return Ok(None);
         };

@@ -87,6 +87,35 @@ when {
      else resource.ownerKind == "person")
 };
 
+@id("owner.decision_explain")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"decision.explain",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    context has explain &&
+    context.explain.settled &&
+    context.explain has settler &&
+    context.explain.settler == principal.id
+};
+
+@id("owner.decision_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"decision.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    (if resource has askedOf
+     then resource.askedOf == principal.id
+     else resource.ownerKind == "person" && principal in resource.owner)
+};
+
 // An unpaired person's own conversations supply their waiting reviews.
 @id("review.owner")
 permit (

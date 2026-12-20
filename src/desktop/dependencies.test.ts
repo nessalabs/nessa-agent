@@ -690,4 +690,68 @@ describe("the window's workspace", () => {
       createDesktopDependencies({ gateway: connect, mockAgents: true }).launchSources,
     ).toBeDefined()
   })
+
+  it("wires workspace list updates into decisionInsights invalidation", async () => {
+    const gateway = fakeGateway()
+    const conversationId = "00000000-0000-4000-8000-000000000077"
+    const askId = "c".repeat(32)
+    gateway.rows.set(conversationId, {
+      conversationId,
+      title: "Release check",
+      preview: "Waiting on decision",
+      createdAtMs: 1_000,
+      updatedAtMs: 2_000,
+      running: false,
+      archived: false,
+      ask: {
+        askId,
+        question: "Ship Friday?",
+        choices: [
+          { label: "Ship now", consequence: "Fast" },
+          { label: "Monday", consequence: "Safe" },
+        ],
+        recommended: 0,
+        reason: "Fast",
+        askedAtMs: 1_900,
+      },
+    })
+    const { workspace, decisionInsights } = createDesktopDependencies({
+      gateway: async () => ({
+        ...gateway.client,
+        mcpApps: {} as McpAppsApi,
+        ...settingsParts,
+      }),
+    })
+    if (!decisionInsights) throw new Error("missing decisionInsights source")
+
+    await workspace.index()
+    const notified = vi.fn()
+    const unsubscribe = decisionInsights.subscribe(notified)
+
+    gateway.rows.set(conversationId, {
+      conversationId,
+      title: "Release check",
+      preview: "Auto-picked Ship now",
+      createdAtMs: 1_000,
+      updatedAtMs: 3_000,
+      running: false,
+      archived: false,
+    })
+    gateway.publishList()
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledTimes(1))
+
+    gateway.rows.set(conversationId, {
+      conversationId,
+      title: "Release check",
+      preview: "Auto-picked Ship now",
+      createdAtMs: 1_000,
+      updatedAtMs: 3_001,
+      running: false,
+      archived: false,
+    })
+    gateway.publishList()
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledTimes(2))
+
+    unsubscribe()
+  })
 })

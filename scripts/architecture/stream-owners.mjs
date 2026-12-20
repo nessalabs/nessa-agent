@@ -217,6 +217,20 @@ export const streamOwners = [
       /\bVoiceApi\b/,
     ],
   },
+  {
+    stream: "the gateway's decision explain, log and overview methods",
+    owners: {
+      "src/desktop/":
+        "src/desktop/workspace/adapters/gateway/decision-insights-gateway.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview)\s*\(/,
+      /["'`]decision\.(?:explain|log|overview)["'`]/,
+      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview)["'`]/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

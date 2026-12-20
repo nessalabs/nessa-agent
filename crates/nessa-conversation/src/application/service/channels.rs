@@ -623,7 +623,15 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<ChannelListing, ChannelError> {
-        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        let admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        self.list_channels_admitted(caller, &admission).await
+    }
+
+    pub(super) async fn list_channels_admitted(
+        &self,
+        caller: &ConversationCaller,
+        _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
+    ) -> Result<ChannelListing, ChannelError> {
         self.admit_channel(
             caller,
             AccessAction::ChannelList,

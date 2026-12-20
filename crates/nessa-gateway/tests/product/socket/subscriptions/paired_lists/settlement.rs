@@ -34,8 +34,12 @@ impl ConversationSummaries for HeldReplySummary {
         &self,
         id: &ConversationId,
         summary: ConversationSummary,
+        project_id: &str,
+        settled_by_principal: Option<&str>,
     ) -> ConversationFuture<'_, ()> {
         let id = id.clone();
+        let project_id = project_id.to_owned();
+        let settled_by_principal = settled_by_principal.map(ToOwned::to_owned);
         Box::pin(async move {
             let gate = if summary
                 .preview()
@@ -49,7 +53,9 @@ impl ConversationSummaries for HeldReplySummary {
                 entered.send(()).unwrap();
                 release.await.unwrap();
             }
-            self.store.record(&id, summary).await
+            self.store
+                .record(&id, summary, &project_id, settled_by_principal.as_deref())
+                .await
         })
     }
 
@@ -239,7 +245,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
         .record(
             &hidden,
             ConversationSummary::new(None, None, 3_000_000_000_000, false).unwrap(),
-        )
+        "default", None)
         .await
         .unwrap();
     assert_eq!(

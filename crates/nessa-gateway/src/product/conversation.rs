@@ -50,8 +50,11 @@ use nessa_protocol::product::generated::{
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
     ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionSettings,
-    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionChangeNote,
+    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionLogParams,
+    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
+    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
+    DecisionSettings, ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
     OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
     MAX_REVIEW_RANGE_BYTES,
 };
@@ -1432,6 +1435,61 @@ async fn answer(
                     .await?;
                 Ok(success(&frame.id, &wire_decision_settings(settings)))
             }
+            "decision.explain" => {
+                let params = params!(DecisionExplainParams);
+                let target_conversation = params
+                    .conversation_id
+                    .as_deref()
+                    .map(conversation_id)
+                    .transpose()?;
+                let outcome = service
+                    .explain_decision(
+                        caller(frame.id.clone()),
+                        target_conversation,
+                        params.ask_id,
+                        params.reason,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &DecisionExplainResult {
+                        ask_id: outcome.ask_id,
+                        reason: outcome.reason,
+                        explained_at_ms: outcome.explained_at_ms,
+                    },
+                ))
+            }
+            "decision.log" => {
+                let params = params!(DecisionLogParams);
+                let limit = params
+                    .limit
+                    .map(|value| {
+                        usize::try_from(value).map_err(|_| ConversationError::InvalidInput)
+                    })
+                    .transpose()?;
+                let page = service
+                    .decision_log(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        params.cursor,
+                        limit,
+                    )
+                    .await?;
+                match fitted_decision_log(&frame.id, page) {
+                    Ok(result) => Ok(success(&frame.id, &result)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
+            }
+            "decision.overview" => {
+                let params = params!(DecisionOverviewParams);
+                let overview = service
+                    .decision_overview(caller(frame.id.clone()), params.project_id)
+                    .await?;
+                match fitted_decision_overview(&frame.id, wire_decision_overview(overview)) {
+                    Ok(result) => Ok(success(&frame.id, &result)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
+            }
             "conversation.delete" => {
                 let params = target_params!(
                     ConversationDeleteParams,
@@ -1468,7 +1526,7 @@ async fn answer(
 /// one of are the line `trace_refusal_causes` writes beside it. A read's own
 /// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
-    if !method.starts_with("conversation.") {
+    if !method.starts_with("conversation.") && !method.starts_with("decision.") {
         return;
     }
     let OutgoingMessage::Response(ResponseFrame {
@@ -2870,61 +2928,339 @@ fn wire_decision_settings(
     }
 }
 
+fn wire_decision_outcome(
+    outcome: nessa_protocol::conversation::view::OwnerDecisionOutcome,
+) -> OwnerDecisionOutcome {
+    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
+    match outcome {
+        Outcome::Decided {
+            text,
+            choice,
+            at_ms,
+            settled_by,
+        } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Decided,
+            text: Some(text),
+            reason: None,
+            choice: choice.map(u64::from),
+            by: None,
+            settled_by: Some(settled_by.as_str().to_owned()),
+            at_ms,
+        },
+        Outcome::Returned {
+            reason,
+            at_ms,
+            settled_by,
+        } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Returned,
+            text: None,
+            reason: Some(reason),
+            choice: None,
+            by: None,
+            settled_by: Some(settled_by.as_str().to_owned()),
+            at_ms,
+        },
+        Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Replaced,
+            text: None,
+            reason: None,
+            choice: None,
+            by: Some(by),
+            settled_by: None,
+            at_ms,
+        },
+        Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Withdrawn,
+            text: None,
+            reason: None,
+            choice: None,
+            by: None,
+            settled_by: None,
+            at_ms,
+        },
+    }
+}
+
 /// A decision as `conversation.decisions` lists it.
 fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) -> OwnerDecision {
-    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
     OwnerDecision {
         ask: wire_ask(decision.ask),
-        outcome: decision.outcome.map(|outcome| match outcome {
-            Outcome::Decided {
-                text,
-                choice,
-                at_ms,
-                settled_by,
-            } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Decided,
-                text: Some(text),
-                reason: None,
-                choice: choice.map(u64::from),
-                by: None,
-                settled_by: Some(settled_by.as_str().to_owned()),
-                at_ms,
-            },
-            Outcome::Returned {
-                reason,
-                at_ms,
-                settled_by,
-            } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Returned,
-                text: None,
-                reason: Some(reason),
-                choice: None,
-                by: None,
-                settled_by: Some(settled_by.as_str().to_owned()),
-                at_ms,
-            },
-            Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Replaced,
-                text: None,
-                reason: None,
-                choice: None,
-                by: Some(by),
-                settled_by: None,
-                at_ms,
-            },
-            Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Withdrawn,
-                text: None,
-                reason: None,
-                choice: None,
-                by: None,
-                settled_by: None,
-                at_ms,
-            },
-        }),
+        outcome: decision.outcome.map(wire_decision_outcome),
         auto_pick_paused: decision.auto_pick_paused.then_some(true),
         auto_pick_due_at_ms: decision.auto_pick_due_at_ms,
     }
+}
+
+fn wire_decision_log_row(
+    entry: crate::conversation::application::DecisionLogEntry,
+) -> DecisionLogRow {
+    let row = entry.row;
+    let ask_id = row.ask.ask_id.clone();
+    DecisionLogRow {
+        ask_id,
+        project_id: row.project_id,
+        conversation_id: Some(row.conversation_id.to_string()),
+        ask: wire_ask(row.ask),
+        outcome: row.outcome.map(wire_decision_outcome),
+        against_recommendation: entry.against_recommendation,
+        reason: row.reason,
+        explained_at_ms: row.explained_at_ms,
+        changes: row
+            .changes
+            .into_iter()
+            .map(|change| DecisionChangeNote {
+                text: change.text,
+                at_ms: change.at_ms,
+            })
+            .collect(),
+        asked_at_ms: row.asked_at_ms,
+        shown_at_ms: row.shown_at_ms,
+        decided_at_ms: row.settled_at_ms,
+    }
+}
+
+fn wire_overview_totals(
+    totals: crate::conversation::application::DecisionOverviewTotals,
+) -> DecisionOverviewTotals {
+    DecisionOverviewTotals {
+        decided: totals.decided,
+        by_you: totals.by_you,
+        by_helper: totals.by_helper,
+        against: totals.against,
+        sent_back: totals.sent_back,
+        guessed: totals.guessed,
+        predicted: totals.predicted,
+        rules: totals.rules,
+    }
+}
+
+fn wire_decision_overview(
+    overview: crate::conversation::application::DecisionOverview,
+) -> DecisionOverviewResult {
+    use crate::conversation::application::DecisionRecentActor as AppActor;
+    DecisionOverviewResult {
+        project_id: overview.project_id,
+        days: overview
+            .days
+            .into_iter()
+            .map(|day| DecisionDayBucket {
+                day_ms: day.day_ms,
+                by_you: day.by_you,
+                by_helper: day.by_helper,
+            })
+            .collect(),
+        totals: wire_overview_totals(overview.totals),
+        projects: overview
+            .projects
+            .into_iter()
+            .map(|project| DecisionProjectSummary {
+                project_id: project.project_id,
+                name: project.name,
+                totals: wire_overview_totals(project.totals),
+                vision: project.vision,
+            })
+            .collect(),
+        recent: overview
+            .recent
+            .into_iter()
+            .map(|item| DecisionRecentRow {
+                ask_id: item.ask_id,
+                question: item.question,
+                answer: item.answer,
+                by: match item.by {
+                    AppActor::You => DecisionRecentActor::You,
+                    AppActor::Helper => DecisionRecentActor::Helper,
+                    AppActor::SentBack => DecisionRecentActor::SentBack,
+                },
+                against: item.against,
+                taught: item.taught,
+            })
+            .collect(),
+        truncated: overview.truncated,
+    }
+}
+
+fn fitted_decision_log(
+    request_id: &str,
+    page: crate::conversation::application::DecisionLogPageResult,
+) -> Result<DecisionLogResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    if page.rows.is_empty() {
+        let result = DecisionLogResult {
+            rows: Vec::new(),
+            cursor: page.next_cursor,
+        };
+        let wire_len = success(request_id, &result)
+            .to_wire_text()
+            .map_err(|_| "internal_error")?
+            .len();
+        if wire_len > limit {
+            return Err("response_too_large");
+        }
+        return Ok(result);
+    }
+
+    let empty = DecisionLogResult {
+        rows: Vec::new(),
+        cursor: None,
+    };
+    let mut size = success(request_id, &empty)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    let total = page.rows.len();
+    let mut rows = Vec::with_capacity(total);
+    let mut last_rowid = None;
+    let next_cursor_bytes = match page.next_cursor.as_deref() {
+        Some(next) => {
+            r#","cursor":"#.len()
+                + serde_json::to_string(next)
+                    .map_err(|_| "internal_error")?
+                    .len()
+        }
+        None => 0,
+    };
+
+    for (index, entry) in page.rows.into_iter().enumerate() {
+        let rowid = entry.row.rowid;
+        let wire_row = wire_decision_log_row(entry);
+        let row_bytes = serde_json::to_string(&wire_row)
+            .map_err(|_| "internal_error")?
+            .len();
+        let next_size = size
+            .saturating_add(usize::from(!rows.is_empty()))
+            .saturating_add(row_bytes);
+        let cursor_bytes = if index + 1 < total {
+            let row_cursor = rowid.to_string();
+            r#","cursor":"#.len()
+                + serde_json::to_string(&row_cursor)
+                    .map_err(|_| "internal_error")?
+                    .len()
+        } else {
+            next_cursor_bytes
+        };
+        if next_size.saturating_add(cursor_bytes) > limit {
+            break;
+        }
+        size = next_size;
+        rows.push(wire_row);
+        last_rowid = Some(rowid);
+    }
+
+    if rows.is_empty() {
+        return Err("response_too_large");
+    }
+    let cursor = if rows.len() < total {
+        last_rowid.map(|rowid| rowid.to_string())
+    } else {
+        page.next_cursor
+    };
+    Ok(DecisionLogResult { rows, cursor })
+}
+
+fn fitted_decision_overview(
+    request_id: &str,
+    mut result: DecisionOverviewResult,
+) -> Result<DecisionOverviewResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    let projects = std::mem::take(&mut result.projects);
+    let recent = std::mem::take(&mut result.recent);
+    let mut size = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if size > limit {
+        return Err("response_too_large");
+    }
+
+    let selected_pos = result.project_id.as_deref().and_then(|target| {
+        projects
+            .iter()
+            .position(|project| project.project_id == target)
+    });
+    let mut selected_entry = None;
+    let mut remaining_projects = Vec::with_capacity(projects.len());
+    for (index, project) in projects.into_iter().enumerate() {
+        if Some(index) == selected_pos {
+            selected_entry = Some((index, project));
+        } else {
+            remaining_projects.push((index, project));
+        }
+    }
+
+    let mut kept_selected = None;
+    let mut kept_projects_count = 0usize;
+    if let Some((index, project)) = selected_entry {
+        let row_bytes = serde_json::to_string(&project)
+            .map_err(|_| "internal_error")?
+            .len();
+        if size.saturating_add(row_bytes) <= limit {
+            size = size.saturating_add(row_bytes);
+            kept_selected = Some((index, project));
+            kept_projects_count = 1;
+        } else {
+            result.truncated = true;
+        }
+    }
+
+    let mut before_selected = Vec::new();
+    let mut after_selected = Vec::new();
+    let mut projects_iter = remaining_projects.into_iter();
+    let mut recent_iter = recent.into_iter();
+    let mut projects_done = false;
+    let mut recent_done = false;
+
+    while !projects_done || !recent_done {
+        if !projects_done {
+            match projects_iter.next() {
+                Some((index, project)) => {
+                    let row_bytes = serde_json::to_string(&project)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(kept_projects_count > 0));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        kept_projects_count += 1;
+                        if selected_pos.is_some_and(|pos| index < pos) {
+                            before_selected.push(project);
+                        } else {
+                            after_selected.push(project);
+                        }
+                    } else {
+                        result.truncated = true;
+                        projects_done = true;
+                    }
+                }
+                None => projects_done = true,
+            }
+        }
+        if !recent_done {
+            match recent_iter.next() {
+                Some(item) => {
+                    let row_bytes = serde_json::to_string(&item)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.recent.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.recent.push(item);
+                    } else {
+                        result.truncated = true;
+                        recent_done = true;
+                    }
+                }
+                None => recent_done = true,
+            }
+        }
+    }
+
+    result.projects.reserve(kept_projects_count);
+    result.projects.extend(before_selected);
+    if let Some((_, project)) = kept_selected {
+        result.projects.push(project);
+    }
+    result.projects.extend(after_selected);
+    Ok(result)
 }
 
 fn observation_cursor(
@@ -3243,6 +3579,310 @@ mod note_names {
         assert_eq!(
             shown,
             vec![(Some("Kai Moreno"), None), (None, Some(true)), (None, None)]
+        );
+    }
+}
+
+#[cfg(test)]
+mod decision_frame_fit {
+    use super::{fitted_decision_log, fitted_decision_overview, success};
+    use crate::conversation::application::{
+        DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
+    };
+    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk as AppOwnerAsk, OwnerAskChoice as AppOwnerAskChoice,
+        OwnerDecisionOutcome as AppOwnerDecisionOutcome,
+    };
+    use nessa_protocol::product::generated::{
+        DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
+        DecisionRecentActor, DecisionRecentRow,
+    };
+    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+
+    fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
+        let ask_id = format!("{rowid:032x}");
+        DecisionLogEntry {
+            row: StoredDecisionLogRow {
+                rowid,
+                conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001")
+                    .unwrap(),
+                organization_id: "org".into(),
+                project_id: "payments".into(),
+                asked_of: Some("owner".into()),
+                ask: AppOwnerAsk {
+                    ask_id,
+                    question: "Which rollout strategy should we use?".into(),
+                    summary: Some("Rollout summary".into()),
+                    background: Some("b".repeat(background_len)),
+                    steps: Vec::new(),
+                    assumptions: Vec::new(),
+                    choices: vec![
+                        AppOwnerAskChoice {
+                            label: "Canary".into(),
+                            consequence: "Slower".into(),
+                            undo: Some(AskUndo::Easy),
+                            effort: None,
+                            pros: Vec::new(),
+                            cons: Vec::new(),
+                            detail: None,
+                        },
+                        AppOwnerAskChoice {
+                            label: "Full".into(),
+                            consequence: "Faster".into(),
+                            undo: Some(AskUndo::Costly),
+                            effort: None,
+                            pros: Vec::new(),
+                            cons: Vec::new(),
+                            detail: None,
+                        },
+                    ],
+                    recommended: 0,
+                    reason: "Safer default".into(),
+                    auto_pick: None,
+                    access: None,
+                    asked_of: Some("owner".into()),
+                    asked_at_ms: 1_000,
+                    shown_at_ms: Some(1_000),
+                    call_pause_ended_at_ms: None,
+                },
+                outcome: Some(AppOwnerDecisionOutcome::Decided {
+                    text: "Canary".into(),
+                    choice: Some(0),
+                    at_ms: 2_000,
+                    settled_by: DecisionActor::Pill,
+                }),
+                settled_by_principal: Some("owner".into()),
+                settled_at_ms: Some(2_000),
+                reason: Some("Keep rollout small".into()),
+                explained_at_ms: Some(2_500),
+                changes: Vec::new(),
+                asked_at_ms: 1_000,
+                shown_at_ms: Some(1_000),
+            },
+            against_recommendation: false,
+        }
+    }
+
+    #[test]
+    fn decision_log_fits_wide_rows_within_frame_and_emits_last_kept_rowid_cursor() {
+        let rows: Vec<DecisionLogEntry> = (0..50_i64)
+            .map(|offset| wide_log_entry(1000 - offset, 2_000))
+            .collect();
+        let page = DecisionLogPageResult {
+            rows,
+            next_cursor: Some("950".into()),
+        };
+
+        let fitted = fitted_decision_log("req-decision-log", page)
+            .expect("decision.log should fit a non-empty prefix");
+        assert!(!fitted.rows.is_empty());
+        assert!(fitted.rows.len() < 50);
+        let expected_last_rowid = 1000 - (fitted.rows.len() as i64) + 1;
+        assert_eq!(
+            fitted.cursor.as_deref(),
+            Some(expected_last_rowid.to_string().as_str())
+        );
+        let wire = success("req-decision-log", &fitted).to_wire_text().unwrap();
+        assert!(wire.len() <= MAX_PAYLOAD_BYTES as usize);
+    }
+
+    #[test]
+    fn decision_log_refuses_indivisible_oversized_single_row() {
+        let page = DecisionLogPageResult {
+            rows: vec![wide_log_entry(42, MAX_PAYLOAD_BYTES as usize)],
+            next_cursor: None,
+        };
+        assert_eq!(
+            fitted_decision_log("req-oversized", page).err(),
+            Some("response_too_large")
+        );
+    }
+
+    #[test]
+    fn decision_log_exact_max_payload_bytes_and_final_row_without_cursor_boundaries() {
+        let base_single = fitted_decision_log(
+            "req-exact",
+            DecisionLogPageResult {
+                rows: vec![wide_log_entry(42, 0)],
+                next_cursor: None,
+            },
+        )
+        .expect("empty-background row should fit");
+        let base_single_len = success("req-exact", &base_single)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        let exact_bg_len = (MAX_PAYLOAD_BYTES as usize) - base_single_len;
+
+        let exact_fit = fitted_decision_log(
+            "req-exact",
+            DecisionLogPageResult {
+                rows: vec![wide_log_entry(42, exact_bg_len)],
+                next_cursor: None,
+            },
+        )
+        .expect("single row at exact MAX_PAYLOAD_BYTES should fit");
+        assert_eq!(exact_fit.rows.len(), 1);
+        assert_eq!(exact_fit.cursor, None);
+        assert_eq!(
+            success("req-exact", &exact_fit)
+                .to_wire_text()
+                .unwrap()
+                .len(),
+            MAX_PAYLOAD_BYTES as usize
+        );
+
+        assert_eq!(
+            fitted_decision_log(
+                "req-exact",
+                DecisionLogPageResult {
+                    rows: vec![wide_log_entry(42, exact_bg_len + 1)],
+                    next_cursor: None,
+                },
+            )
+            .err(),
+            Some("response_too_large")
+        );
+
+        let base_pair = fitted_decision_log(
+            "req-final",
+            DecisionLogPageResult {
+                rows: vec![wide_log_entry(42, 0), wide_log_entry(41, 0)],
+                next_cursor: None,
+            },
+        )
+        .expect("two small rows should fit");
+        let base_pair_len = success("req-final", &base_pair)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        let final_bg_len = (MAX_PAYLOAD_BYTES as usize) - base_pair_len;
+
+        let fitted_final = fitted_decision_log(
+            "req-final",
+            DecisionLogPageResult {
+                rows: vec![wide_log_entry(42, 0), wide_log_entry(41, final_bg_len)],
+                next_cursor: None,
+            },
+        )
+        .expect("final row without next_cursor should fit at exact MAX_PAYLOAD_BYTES");
+        assert_eq!(fitted_final.rows.len(), 2);
+        assert_eq!(fitted_final.cursor, None);
+        assert_eq!(
+            success("req-final", &fitted_final)
+                .to_wire_text()
+                .unwrap()
+                .len(),
+            MAX_PAYLOAD_BYTES as usize
+        );
+
+        let fitted_with_cursor = fitted_decision_log(
+            "req-final",
+            DecisionLogPageResult {
+                rows: vec![wide_log_entry(42, 0), wide_log_entry(41, final_bg_len)],
+                next_cursor: Some("40".into()),
+            },
+        )
+        .expect("first row should fit with cursor when final row plus cursor exceeds limit");
+        assert_eq!(fitted_with_cursor.rows.len(), 1);
+        assert_eq!(fitted_with_cursor.cursor.as_deref(), Some("42"));
+    }
+
+    fn wide_overview(project_id: Option<&str>) -> DecisionOverviewResult {
+        let days: Vec<DecisionDayBucket> = (0..14_u64)
+            .map(|index| DecisionDayBucket {
+                day_ms: 1_700_000_000_000 + index * 86_400_000,
+                by_you: index + 1,
+                by_helper: index % 3,
+            })
+            .collect();
+        let totals = DecisionOverviewTotals {
+            decided: 140,
+            by_you: 120,
+            by_helper: 20,
+            against: 15,
+            sent_back: 7,
+            guessed: 0,
+            predicted: 0,
+            rules: 0,
+        };
+        let projects: Vec<DecisionProjectSummary> = (0..256_usize)
+            .map(|index| DecisionProjectSummary {
+                project_id: format!("proj-{index:03}"),
+                name: format!("{}-{index:03}", "決".repeat(40)),
+                totals: DecisionOverviewTotals {
+                    decided: (256 - index) as u64,
+                    by_you: (256 - index) as u64,
+                    by_helper: 0,
+                    against: 0,
+                    sent_back: 0,
+                    guessed: 0,
+                    predicted: 0,
+                    rules: 0,
+                },
+                vision: false,
+            })
+            .collect();
+        let recent: Vec<DecisionRecentRow> = (0..20_usize)
+            .map(|index| DecisionRecentRow {
+                ask_id: format!("{index:032x}"),
+                question: "q".repeat(500),
+                answer: "a".repeat(500),
+                by: DecisionRecentActor::You,
+                against: false,
+                taught: Some("t".repeat(500)),
+            })
+            .collect();
+        DecisionOverviewResult {
+            project_id: project_id.map(ToOwned::to_owned),
+            days,
+            totals,
+            projects,
+            recent,
+            truncated: false,
+        }
+    }
+
+    #[test]
+    fn decision_overview_fits_wide_projects_and_recent_within_frame() {
+        let overview = wide_overview(None);
+        let fitted = fitted_decision_overview("req-overview-all", overview)
+            .expect("unfiltered overview should fit");
+        let wire = success("req-overview-all", &fitted).to_wire_text().unwrap();
+        assert!(wire.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted.truncated);
+        assert_eq!(fitted.days.len(), 14);
+        assert_eq!(fitted.totals.decided, 140);
+        assert_eq!(fitted.totals.by_you, 120);
+        assert_eq!(fitted.totals.by_helper, 20);
+        assert_eq!(fitted.totals.against, 15);
+        assert_eq!(fitted.totals.sent_back, 7);
+        assert!(!fitted.projects.is_empty());
+        assert!(!fitted.recent.is_empty());
+        assert!(fitted.projects.len() < 256 || fitted.recent.len() < 20);
+
+        let filtered = wide_overview(Some("proj-250"));
+        let fitted_filtered = fitted_decision_overview("req-overview-proj", filtered)
+            .expect("filtered overview should fit");
+        let wire_filtered = success("req-overview-proj", &fitted_filtered)
+            .to_wire_text()
+            .unwrap();
+        assert!(wire_filtered.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_filtered.truncated);
+        assert_eq!(fitted_filtered.project_id.as_deref(), Some("proj-250"));
+        assert_eq!(fitted_filtered.days.len(), 14);
+        assert_eq!(fitted_filtered.totals.decided, 140);
+        assert!(fitted_filtered
+            .projects
+            .iter()
+            .any(|project| project.project_id == "proj-250"));
+        assert!(!fitted_filtered.recent.is_empty());
+
+        let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
+        assert_eq!(
+            fitted_decision_overview(&huge_id, wide_overview(None)).err(),
+            Some("response_too_large")
         );
     }
 }

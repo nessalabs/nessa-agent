@@ -1450,3 +1450,131 @@ async fn spec_visit007_stalled_refresh_journal_bounds_lock_hold_and_allows_sweep
     assert_eq!(session1_records[2].credential.as_ref(), Some(cred1));
     assert_eq!(session1_records[2].initiator, None);
 }
+
+#[tokio::test]
+async fn spec_visit006_visitor_opens_shared_chat() {
+    use super::roster::VisitorGroupClosures;
+    use crate::product::visitor::dispatch_visitor_method;
+    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+    use nessa_auth::application::ports::AccessError;
+
+    struct DenyInner;
+    impl GroupClosureReader for DenyInner {
+        fn closure(
+            &self,
+            _organization: &OrganizationId,
+            _principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            Err(AccessError::Denied)
+        }
+    }
+
+    assert!(dispatch_visitor_method("conversation.read"));
+    assert!(dispatch_visitor_method("conversation.send"));
+    assert!(dispatch_visitor_method("share.received"));
+    assert!(dispatch_visitor_method("share.chats"));
+    assert!(!dispatch_visitor_method("conversation.list"));
+    assert!(!dispatch_visitor_method("terminal.open"));
+
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(35).device_key();
+    let team_g = GroupId::new("eng").unwrap();
+    let stmt = fx.sign_statement(win_key, 2, now, now + 60_000, vec![team_g]);
+
+    let roster = Arc::new(fx.roster);
+    let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
+    closures.attach(roster.clone());
+
+    let admitted = roster
+        .admit(&stmt, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+
+    let visitor_principal = admitted.session.identity.context().principal_id();
+    let closure = closures
+        .closure(&fx.org_b, visitor_principal)
+        .expect("live visitor has group closure for Cedar shares.cedar");
+    assert_eq!(closure.revision, 2);
+    assert_eq!(
+        closure.groups,
+        vec![GroupId::new(format!("org:{}/eng", fx.org_a.as_str())).unwrap()]
+    );
+
+    roster
+        .release(&admitted.session.slot, SessionEnd::HungUp, None, None)
+        .await;
+    assert_eq!(
+        closures.closure(&fx.org_b, visitor_principal),
+        Err(AccessError::Denied)
+    );
+}
+
+#[tokio::test]
+async fn spec_visit006_refresh_timeout_clears_visitor_closure() {
+    use super::roster::VisitorGroupClosures;
+    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+    use nessa_auth::application::ports::AccessError;
+
+    struct DenyInner;
+    impl GroupClosureReader for DenyInner {
+        fn closure(
+            &self,
+            _organization: &OrganizationId,
+            _principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            Err(AccessError::Denied)
+        }
+    }
+
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let journal = Arc::new(StallingRefreshJournal::new());
+    let started_at_ms = now.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+    let roster = Arc::new(
+        VisitorRoster::new(VisitorRosterConfig {
+            view_cache: fx.view_cache.clone(),
+            offers: fx.offers.clone(),
+            policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+            journal: Some(journal.clone()),
+            clock: fx.clock.clone(),
+            audience: AudienceId::new("org-b").unwrap(),
+            organization: fx.org_b.clone(),
+            started_at_ms,
+        })
+        .with_journal_wait(std::time::Duration::from_millis(20)),
+    );
+    let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
+    closures.attach(roster.clone());
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(45).device_key();
+    let team_g = GroupId::new("eng").unwrap();
+    let stmt = fx.sign_statement(win_key, 2, now, now + 60_000, vec![team_g.clone()]);
+    let admitted = roster
+        .admit(&stmt, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+
+    let visitor_principal = admitted.session.identity.context().principal_id();
+    assert!(closures.closure(&fx.org_b, visitor_principal).is_ok());
+
+    journal.arm_stall_next_refresh();
+    fx.clock.set(now + 5_000);
+    let stmt_refresh = fx.sign_statement(win_key, 3, now + 5_000, now + 65_000, vec![team_g]);
+    let err = roster
+        .refresh(&admitted.session.slot, &stmt_refresh, &win_key, true)
+        .await
+        .unwrap_err();
+    assert_eq!(err, VisitorAdmitError::Unavailable);
+    assert_eq!(
+        closures.closure(&fx.org_b, visitor_principal),
+        Err(AccessError::Denied)
+    );
+
+    journal.release_refresh.notify_one();
+    journal.closed_committed.notified().await;
+}

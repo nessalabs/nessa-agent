@@ -151,6 +151,8 @@ pub enum ConversationError {
     SandboxResetDenied,
     RevisionChanged,
     AskChanged,
+    AskNotSettled,
+    ExplainWindowExpired,
     SelectionChanged,
     SelectionNotApplied {
         code: ConversationErrorCode,

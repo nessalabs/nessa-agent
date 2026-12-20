@@ -110,6 +110,13 @@ pub struct SweepResult {
     pub next_deadline_ms: Option<u64>,
 }
 
+#[derive(Clone, Debug)]
+struct VisitorClosureSnapshot {
+    revision: u64,
+    until_ms: u64,
+    groups: Vec<nessa_auth::domain::GroupId>,
+}
+
 struct RosterInner {
     sessions: BTreeMap<VisitorSlot, VisitorSession>,
     held: HeldStatements,
@@ -130,6 +137,7 @@ pub struct VisitorRoster {
     started_at_ms: u64,
     journal_wait: std::time::Duration,
     inner: Mutex<RosterInner>,
+    closures: std::sync::RwLock<BTreeMap<PrincipalId, VisitorClosureSnapshot>>,
     roster_gen: AtomicU64,
     sweep_wake: watch::Sender<u64>,
 }
@@ -164,6 +172,7 @@ impl VisitorRoster {
                 held: HeldStatements::default(),
                 next_generation: 1,
             }),
+            closures: std::sync::RwLock::new(BTreeMap::new()),
             roster_gen: AtomicU64::new(0),
             sweep_wake,
         }
@@ -442,6 +451,7 @@ impl VisitorRoster {
             end_rx,
         };
         guard.sessions.insert(slot, session.clone());
+        self.sync_closures_locked(&guard);
         if let Some(committed_tx) = admit_committed_tx {
             let _ = committed_tx.send(());
         }
@@ -491,6 +501,7 @@ impl VisitorRoster {
             let static_code = static_rule_code(&code);
             if let Some(mut removed) = guard.sessions.remove(slot) {
                 if removed.end_slot.end_once() {
+                    self.sync_closures_locked(&guard);
                     let _ = removed.end_tx.send(Some(cause));
                     drop(guard);
                     let _ = self
@@ -629,7 +640,7 @@ impl VisitorRoster {
         let Some(existing) = guard.sessions.remove(slot) else {
             return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
         };
-        let existing = if let Some(journal) = self.journal.as_ref() {
+        let (existing, mut guard) = if let Some(journal) = self.journal.as_ref() {
             let cancel_end_record = build_visitor_record(VisitorRecordInput {
                 event: SessionEvent::Ended(SessionEnd::Closed),
                 session_id: credential_id.as_str(),
@@ -667,13 +678,15 @@ impl VisitorRoster {
                     }
                 });
                 let end_guard = RefreshEndGuard {
+                    roster: self,
+                    guard: Some(guard),
                     session: Some(existing),
                     committed_tx: Some(committed_tx),
                 };
                 match nessa_timer::clock::timeout(self.journal_wait, result_rx).await {
                     Ok(Ok(true)) => end_guard.disarm(),
                     Ok(Ok(false)) => {
-                        let existing = end_guard.disarm();
+                        let (existing, mut guard) = end_guard.disarm();
                         guard.sessions.insert(*slot, existing);
                         drop(guard);
                         return Err(VisitorAdmitError::Unavailable);
@@ -684,7 +697,6 @@ impl VisitorRoster {
                             "visitor session journal task exited without reporting outcome"
                         );
                         drop(end_guard);
-                        drop(guard);
                         self.roster_gen.fetch_add(1, Ordering::AcqRel);
                         self.wake_sweep();
                         return Err(VisitorAdmitError::Unavailable);
@@ -697,7 +709,6 @@ impl VisitorRoster {
                             "visitor session journal wait timed out; closing session and reconciling in background"
                         );
                         drop(end_guard);
-                        drop(guard);
                         self.roster_gen.fetch_add(1, Ordering::AcqRel);
                         self.wake_sweep();
                         return Err(VisitorAdmitError::Unavailable);
@@ -712,10 +723,10 @@ impl VisitorRoster {
                 drop(guard);
                 return Err(VisitorAdmitError::Unavailable);
             } else {
-                existing
+                (existing, guard)
             }
         } else {
-            existing
+            (existing, guard)
         };
 
         guard.held = guard.held.keep(&claim);
@@ -731,6 +742,7 @@ impl VisitorRoster {
             end_rx: existing.end_rx,
         };
         guard.sessions.insert(*slot, updated.clone());
+        self.sync_closures_locked(&guard);
         drop(guard);
         self.roster_gen.fetch_add(1, Ordering::AcqRel);
         self.wake_sweep();
@@ -746,7 +758,11 @@ impl VisitorRoster {
     ) -> Option<ReleasedVisitor> {
         let mut removed = {
             let mut guard = self.inner.lock().await;
-            guard.sessions.remove(slot)
+            let removed = guard.sessions.remove(slot);
+            if removed.is_some() {
+                self.sync_closures_locked(&guard);
+            }
+            removed
         }?;
         if !removed.end_slot.end_once() {
             return None;
@@ -830,6 +846,9 @@ impl VisitorRoster {
                         None => deadline,
                     });
                 }
+            }
+            if !released.is_empty() {
+                self.sync_closures_locked(&guard);
             }
         }
 
@@ -1140,27 +1159,38 @@ impl VisitorRoster {
     }
 }
 
-struct RefreshEndGuard {
+struct RefreshEndGuard<'a> {
+    roster: &'a VisitorRoster,
+    guard: Option<tokio::sync::MutexGuard<'a, RosterInner>>,
     session: Option<VisitorSession>,
     committed_tx: Option<oneshot::Sender<()>>,
 }
 
-impl RefreshEndGuard {
-    fn disarm(mut self) -> VisitorSession {
+impl<'a> RefreshEndGuard<'a> {
+    fn disarm(mut self) -> (VisitorSession, tokio::sync::MutexGuard<'a, RosterInner>) {
         if let Some(tx) = self.committed_tx.take() {
             let _ = tx.send(());
         }
-        self.session
+        let session = self
+            .session
             .take()
-            .expect("refresh end guard disarmed with active session")
+            .expect("refresh end guard disarmed with active session");
+        let guard = self
+            .guard
+            .take()
+            .expect("refresh end guard disarmed with active lock");
+        (session, guard)
     }
 }
 
-impl Drop for RefreshEndGuard {
+impl Drop for RefreshEndGuard<'_> {
     fn drop(&mut self) {
         if let Some(mut session) = self.session.take() {
             if session.end_slot.end_once() {
                 let _ = session.end_tx.send(Some(SessionEnd::Closed));
+            }
+            if let Some(guard) = self.guard.as_ref() {
+                self.roster.sync_closures_locked(guard);
             }
         }
         drop(self.committed_tx.take());
@@ -1355,4 +1385,117 @@ pub async fn sharing_out_now(linked: &LinkedOrganization) -> bool {
         .cache()
         .held()
         .is_some_and(|view| view.policy().sharing_out == Sharing::On)
+}
+
+impl VisitorRoster {
+    fn sync_closures_locked(&self, guard: &RosterInner) {
+        let mut next: BTreeMap<PrincipalId, VisitorClosureSnapshot> = BTreeMap::new();
+        for session in guard.sessions.values() {
+            if !session.end_slot.can_call() {
+                continue;
+            }
+            let principal = session.identity.context().principal_id().clone();
+            let raw_groups = guard
+                .held
+                .newest(&session.claim.signer, &session.claim.person)
+                .map(|held| held.groups.as_slice())
+                .unwrap_or(session.claim.groups.as_slice());
+            let groups: Vec<nessa_auth::domain::GroupId> = raw_groups
+                .iter()
+                .filter_map(|g| {
+                    nessa_auth::domain::org_statement::org_qualified(
+                        &session.claim.signer,
+                        g.as_str(),
+                    )
+                    .and_then(|q| nessa_auth::domain::GroupId::new(q).ok())
+                })
+                .collect();
+            let entry = VisitorClosureSnapshot {
+                revision: session.claim.registry_revision,
+                until_ms: session.claim.until_ms,
+                groups,
+            };
+            match next.get_mut(&principal) {
+                Some(existing) => {
+                    if entry.until_ms > existing.until_ms {
+                        existing.until_ms = entry.until_ms;
+                    }
+                    if entry.revision >= existing.revision {
+                        existing.revision = entry.revision;
+                        existing.groups = entry.groups;
+                    }
+                }
+                None => {
+                    next.insert(principal, entry);
+                }
+            }
+        }
+        let mut closures = self.closures.write().unwrap_or_else(|e| e.into_inner());
+        *closures = next;
+    }
+
+    pub fn visitor_closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Option<
+        Result<
+            nessa_auth::application::group_admin::GroupClosure,
+            nessa_auth::application::ports::AccessError,
+        >,
+    > {
+        if organization != &self.organization {
+            return None;
+        }
+        let now = self.clock.unix_milliseconds();
+        let closures = self.closures.read().unwrap_or_else(|e| e.into_inner());
+        let snap = closures.get(principal)?;
+        if now >= snap.until_ms {
+            return Some(Err(
+                nessa_auth::application::ports::AccessError::InactiveMembership,
+            ));
+        }
+        Some(Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: snap.revision,
+            groups: snap.groups.clone(),
+        }))
+    }
+}
+
+pub struct VisitorGroupClosures {
+    inner: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
+    roster: std::sync::OnceLock<Arc<VisitorRoster>>,
+}
+
+impl VisitorGroupClosures {
+    pub fn new(inner: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>) -> Self {
+        Self {
+            inner,
+            roster: std::sync::OnceLock::new(),
+        }
+    }
+
+    pub fn attach(&self, roster: Arc<VisitorRoster>) {
+        let _ = self.roster.set(roster);
+    }
+}
+
+impl nessa_auth::application::group_admin::GroupClosureReader for VisitorGroupClosures {
+    fn closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if nessa_auth::domain::org_statement::is_org_qualified(principal.as_str()) {
+            if let Some(roster) = self.roster.get() {
+                if let Some(result) = roster.visitor_closure(organization, principal) {
+                    return result;
+                }
+            }
+        }
+        self.inner.closure(organization, principal)
+    }
 }

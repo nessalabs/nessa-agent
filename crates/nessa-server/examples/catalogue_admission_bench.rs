@@ -274,6 +274,8 @@ async fn seed(store: &Arc<LocalConversationStore>, size: usize) -> Result<String
             .record(
                 &id,
                 ConversationSummary::after_message(None, "said something", None, at),
+                "default",
+                None,
             )
             .await?;
         let role = if index % 2 == 0 {

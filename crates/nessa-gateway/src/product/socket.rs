@@ -3356,6 +3356,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationDecisionSettings
         | ProductMethod::ConversationSetDecisionSettings
         | ProductMethod::ConversationPauseAutoPick
+        | ProductMethod::DecisionExplain
+        | ProductMethod::DecisionLog
+        | ProductMethod::DecisionOverview
         | ProductMethod::ConversationDelete
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode

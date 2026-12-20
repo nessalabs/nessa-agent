@@ -40,3 +40,19 @@ unless {
     !context.settle.voice.ownWords &&
     !context.settle.voice.access
 };
+
+@id("decision.explain_only_settler_in_window")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.explain",
+    resource
+)
+unless {
+    context has explain &&
+    context.explain.settled &&
+    context.explain has settler &&
+    context.explain.settler == principal.id &&
+    context.explain has settledAtMs &&
+    context.explain.nowMs >= context.explain.settledAtMs &&
+    context.explain.nowMs - context.explain.settledAtMs <= context.explain.windowMs
+};

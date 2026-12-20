@@ -451,6 +451,7 @@ export interface DecisionSource {
 }
 
 export interface DecisionInsightsSource {
+  workspaceId?(): string
   read(projectId: string | null): Promise<DecisionInsights>
   rules(projectId: string): Promise<readonly ProjectRule[]>
   queue(): HelperQueue

@@ -47,7 +47,12 @@ import "./decisions-view.css"
 import "./decisions-v2.css"
 import { DecisionDoc, optionId } from "./decision-doc"
 import { DecisionPill, HeldPill, optionLetter, type PillMode } from "./decision-pill"
-import { selectChannel, selectSession } from "../../adapters/store/selectors"
+import {
+  selectActiveGatewayId,
+  selectChannel,
+  selectSession,
+} from "../../adapters/store/selectors"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { callOn } from "../../model/decisions-call"
 import { useCallState, useInsightsSource, useScreensV2 } from "./decision-ports"
 import {
@@ -122,12 +127,24 @@ export default function DecisionsSurface({
   }
   const [accepting, setAccepting] = useState(false)
   const insights = useInsightsSource()
+  const activeGatewayId = useWorkspaceSelector(selectActiveGatewayId)
   const [place, setPlace] = useState<"queue" | "overview">("queue")
-  const [project, setProject] = useState(overviewProject)
+  const [project, setProject] = useState(() =>
+    overviewProject !== null &&
+    parseQualifiedId(overviewProject).gatewayId === activeGatewayId
+      ? overviewProject
+      : null,
+  )
   const chooseProject = (next: string | null) => {
     overviewProject = next
     setProject(next)
   }
+  useEffect(() => {
+    if (project !== null && parseQualifiedId(project).gatewayId !== activeGatewayId) {
+      overviewProject = null
+      setProject(null)
+    }
+  }, [activeGatewayId, project])
   const overview = place === "overview" && insights !== null && !modal
   const talk = useTalk()
   const call = useCallState()
@@ -252,7 +269,9 @@ export default function DecisionsSurface({
       onEscapeKeyDown={(event) => {
         if (
           event.target instanceof Element &&
-          event.target.closest("[data-decision-pill] input")
+          event.target.closest(
+            '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+          )
         )
           event.preventDefault()
       }}

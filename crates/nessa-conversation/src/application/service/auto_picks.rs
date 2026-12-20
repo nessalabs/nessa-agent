@@ -73,7 +73,10 @@ impl ConversationService {
                     .record_call_pause_ended(&waiting.organization, &waiting.owner, ended)
                     .await;
                 waiting.ask.call_pause_ended_at_ms =
-                    Some(waiting.ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+                    nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                        waiting.ask.call_pause_ended_at_ms,
+                        Some(ended),
+                    );
             }
             let due = match self.waiting_due(&waiting).await {
                 Ok(Some(due)) => due,

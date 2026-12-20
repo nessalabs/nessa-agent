@@ -78,31 +78,37 @@ export function useInsights(projectId: string | null): {
 } {
   const source = useInsightsSource()
   const revision = useSourceRevision(source)
+  const workspace = source?.workspaceId?.() ?? ""
   const [tries, setTries] = useState(0)
   const [held, setHeld] = useState<{
+    readonly workspace: string
     readonly projectId: string | null
     readonly insights?: DecisionInsights
     readonly state: InsightsRead["state"]
-  }>({ projectId, state: "reading" })
+  }>({ workspace, projectId, state: "reading" })
   useEffect(() => {
     if (!source) return
     let current = true
     setHeld((was) => ({
+      workspace,
       projectId,
       state: "reading",
-      ...(was.projectId === projectId && was.insights ? { insights: was.insights } : {}),
+      ...(was.workspace === workspace && was.projectId === projectId && was.insights
+        ? { insights: was.insights }
+        : {}),
     }))
     source.read(projectId).then(
       (insights) => {
-        if (current) setHeld({ projectId, state: "read", insights })
+        if (current) setHeld({ workspace, projectId, state: "read", insights })
       },
       (error: unknown) => {
         console.error("Reading decision insights failed", error)
         if (current)
           setHeld((was) => ({
+            workspace,
             projectId,
             state: "failed",
-            ...(was.projectId === projectId && was.insights
+            ...(was.workspace === workspace && was.projectId === projectId && was.insights
               ? { insights: was.insights }
               : {}),
           }))
@@ -111,13 +117,14 @@ export function useInsights(projectId: string | null): {
     return () => {
       current = false
     }
-  }, [source, projectId, revision, tries])
+  }, [source, workspace, projectId, revision, tries])
   const retry = useCallback(() => setTries((at) => at + 1), [])
-  const mine = held.projectId === projectId ? held.insights : undefined
+  const sameScope = held.workspace === workspace && held.projectId === projectId
+  const mine = sameScope ? held.insights : undefined
   const read: InsightsRead =
-    held.projectId === projectId && held.state === "read" && mine
+    sameScope && held.state === "read" && mine
       ? { state: "read", insights: mine }
-      : held.projectId === projectId && held.state === "failed"
+      : sameScope && held.state === "failed"
         ? { state: "failed", ...(mine ? { insights: mine } : {}) }
         : { state: "reading", ...(mine ? { insights: mine } : {}) }
   return { read, retry }

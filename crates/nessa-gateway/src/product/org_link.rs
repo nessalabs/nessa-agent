@@ -58,10 +58,8 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if let Err(code) = super::socket::admit_grant(state, session, "owner.surface").await {
+        return failure(&frame.id, code);
     }
     let answer = match frame.method.as_str() {
         "org.link" => link(state, session, &frame).await,

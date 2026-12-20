@@ -81,6 +81,59 @@ fn proof_offer_state_monotonic_and_dial_bounds() {
 }
 
 #[kani::proof]
+fn proof_offer_state_restore_preserves_live_mark_and_fences() {
+    let prev: Option<OfferState> = kani::any();
+    let view_rev: u64 = kani::any();
+    let floor: u64 = kani::any();
+
+    if let Some(entry) = prev {
+        kani::assume(entry.revision < u64::MAX - 2);
+        kani::assume(entry.mark <= entry.revision);
+    }
+    kani::assume(view_rev < u64::MAX - 2);
+    kani::assume(floor < u64::MAX - 2);
+
+    let seeded = OfferState::seed_from_view(prev, view_rev);
+    if let (Some(before), Some(after)) = (prev, seeded) {
+        assert!(after.mark <= after.revision);
+        if before.live {
+            assert_eq!(after.mark, before.mark);
+            assert!(after.live);
+        }
+    }
+
+    let (restored, published) = OfferState::restore_live(seeded, floor);
+    assert!(restored.live);
+    assert!(restored.mark <= restored.revision);
+    if let Some(before) = seeded {
+        if before.live {
+            assert_eq!(restored, before);
+            assert!(!published);
+        } else {
+            assert!(published);
+            assert!(restored.revision > before.revision);
+            assert_eq!(restored.mark, before.mark);
+        }
+    }
+
+    let floored = OfferState::seed_withdrawn_floor(prev, floor);
+    if let (Some(before), Some(after)) = (prev, floored) {
+        assert!(after.mark <= after.revision);
+        if before.live {
+            assert_eq!(after, before);
+        } else if floor > 0 {
+            assert!(!after.live);
+            assert!(after.revision >= floor);
+            assert!(after.mark >= before.mark);
+        }
+    }
+
+    kani::cover!(seeded.is_some_and(|e| e.live) && !published);
+    kani::cover!(seeded.is_some_and(|e| !e.live) && published);
+    kani::cover!(seeded.is_none() && published);
+}
+
+#[kani::proof]
 fn proof_statement_stamp_ordering_asymmetric() {
     let a: StatementStamp = kani::any();
     let b: StatementStamp = kani::any();

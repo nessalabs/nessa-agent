@@ -99,8 +99,12 @@ pub enum ReadOutcome {
     Unavailable,
 }
 
-pub const GRANT_LIFETIME: Duration = Duration::from_secs(60 * 60);
-pub const CALL_LEASE_DURATION: Duration = Duration::from_secs(30);
+pub const GRANT_LIFETIME: Duration = Duration::from_millis(
+    crate::conversation::application::decision_voice_lease::GRANT_LIFETIME_MS,
+);
+pub const CALL_LEASE_DURATION: Duration = Duration::from_millis(
+    crate::conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS,
+);
 pub const MAX_GRANTS: usize = 64;
 
 const DECISIONS_CALL_TARGET: &str = "decisions";
@@ -171,11 +175,11 @@ fn wall_ms() -> u64 {
 }
 
 fn lease_ms() -> u64 {
-    u64::try_from(CALL_LEASE_DURATION.as_millis()).unwrap_or(30_000)
+    crate::conversation::application::decision_voice_lease::CALL_LEASE_DURATION_MS
 }
 
 fn grant_ms() -> u64 {
-    u64::try_from(GRANT_LIFETIME.as_millis()).unwrap_or(3_600_000)
+    crate::conversation::application::decision_voice_lease::GRANT_LIFETIME_MS
 }
 
 impl VoiceCalls {
@@ -383,7 +387,10 @@ impl VoiceCalls {
             return Err(VoiceError::GrantUnknown);
         }
         let next_mono = (mono_now + CALL_LEASE_DURATION).min(kept.grant_expires_at);
-        let next = now.saturating_add(lease_ms()).min(kept.grant_expires_at_ms);
+        let next = crate::conversation::application::decision_voice_lease::renew_deadline_ms(
+            now,
+            kept.grant_expires_at_ms,
+        );
         kept.lease_expires_at = next_mono;
         kept.lease_expires_at_ms = next;
         drop(grants);

@@ -1,5 +1,7 @@
 use crate::application::{VisitorDecision, VisitorPolicyEvaluator};
-use crate::domain::{VisitorAdmitFacts, VisitorCallFacts, VisitorVouchFacts};
+use crate::domain::{
+    VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
+};
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
@@ -133,6 +135,32 @@ impl CedarVisitorPolicy {
             ),
         ]);
         self.evaluate("call", context)
+    }
+
+    pub fn evaluate_share_grant(&self, facts: &VisitorShareGrantFacts) -> VisitorDecision {
+        let context = Context::from_pairs([
+            (
+                "viewFresh".to_owned(),
+                RestrictedExpression::new_bool(facts.view_fresh),
+            ),
+            (
+                "sharingOut".to_owned(),
+                RestrictedExpression::new_bool(facts.sharing_out),
+            ),
+            (
+                "siblingJoined".to_owned(),
+                RestrictedExpression::new_bool(facts.sibling_joined),
+            ),
+            (
+                "siblingSharingIn".to_owned(),
+                RestrictedExpression::new_bool(facts.sibling_sharing_in),
+            ),
+            (
+                "subjectPresent".to_owned(),
+                RestrictedExpression::new_bool(facts.subject_present),
+            ),
+        ]);
+        self.evaluate("share_grant", context)
     }
 
     fn evaluate(
@@ -328,6 +356,10 @@ impl VisitorPolicyEvaluator for CedarVisitorPolicy {
 
     fn evaluate_call(&self, facts: &VisitorCallFacts) -> VisitorDecision {
         CedarVisitorPolicy::evaluate_call(self, facts)
+    }
+
+    fn evaluate_share_grant(&self, facts: &VisitorShareGrantFacts) -> VisitorDecision {
+        CedarVisitorPolicy::evaluate_share_grant(self, facts)
     }
 }
 

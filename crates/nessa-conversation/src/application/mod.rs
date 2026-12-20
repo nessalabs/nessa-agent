@@ -256,9 +256,9 @@ pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
-    EgressAsk, GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal,
-    ProfileFact, RequestShape, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
-    VoiceSettleFact,
+    EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, OwnerAccess, PairedAccess,
+    PairedParty, PairedRefusal, ProfileFact, RequestShape, SandboxEgressPolicyEvaluator,
+    SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -321,6 +321,7 @@ pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection, ModelRecovery,
 };
+pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
@@ -336,11 +337,12 @@ pub use ports::{
     ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, CreationCount, DecisionsRead, HeldRange,
-    HeldRangeError, ListedConversation, ListedConversations, ObservationCursor,
-    ObservedConversations, OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    ConversationRepository, ConversationSummaries, CreationCount, DecisionChangeRecord,
+    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, ListedConversation,
+    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
+    SentFrom, StoredDecisionLogRow, SubmittedArtifact, SubmittedFile, SubmittedImage,
+    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
+    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -357,12 +359,19 @@ pub use record_read::{
 };
 pub use resource_shares::{
     AgentBilling, AgentBillings, HeldOrgLink, IssueShareAdmission, OrgLinkShares, OrgLinkStore,
-    ReceivedCursor, ResourceShare, ResourceShareChange, ResourceShareReceipt,
-    ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk, SharedTarget,
-    MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
+    OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ResourceShareChange,
+    ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
+    SharedTarget, MAX_RECEIVED_PAGE, MAX_RESOURCE_SHARES,
 };
 pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
+pub use service::{
+    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
+    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
+    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
+    MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
+};
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
@@ -423,6 +432,8 @@ pub use service::{
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
+#[cfg(test)]
+pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

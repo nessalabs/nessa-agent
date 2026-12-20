@@ -33,6 +33,8 @@ pub struct VisitorRuntime {
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
+    pub offer_sync: tokio::sync::Mutex<()>,
+    pub offer_reconcile_wake: tokio::sync::Notify,
 }
 
 #[derive(Deserialize)]
@@ -298,7 +300,31 @@ pub async fn visitor_session_upgrade(
 pub fn dispatch_visitor_method(method: &str) -> bool {
     matches!(
         method,
-        "visitor.refresh" | "visitor.hangUp" | "visitor.status"
+        "visitor.refresh"
+            | "visitor.hangUp"
+            | "visitor.status"
+            | "conversation.read"
+            | "conversation.observe"
+            | "conversation.readEarlier"
+            | "conversation.peek"
+            | "conversation.receipt"
+            | "conversation.messageStatus"
+            | "conversation.decisions"
+            | "conversation.message"
+            | "conversation.send"
+            | "conversation.steer"
+            | "conversation.stop"
+            | "conversation.answer"
+            | "artifact.read"
+            | "artifact.get"
+            | "artifact.versions"
+            | "artifact.comments"
+            | "artifact.replies"
+            | "artifact.comment"
+            | "artifact.reply"
+            | "artifact.resolve"
+            | "share.received"
+            | "share.chats"
     )
 }
 
@@ -463,7 +489,49 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             }
                         }
                     }
-                    _ => {}
+                    "share.received" | "share.chats" => {
+                        let resp = super::shares::dispatch(&state, &session.identity, frame).await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
+                    "artifact.read" => {
+                        let resp =
+                            super::attachment::dispatch_read(&state, &session.identity, frame)
+                                .await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
+                    _ => {
+                        let initiation = match super::read_access::shared_standing(
+                            &state,
+                            &session.identity,
+                            &frame,
+                        )
+                        .await
+                        {
+                            Ok(initiation) => initiation,
+                            Err(code) => {
+                                let resp = failure(&frame.id, code);
+                                if send_response(&mut socket, &resp).await.is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                        };
+                        let resp = super::conversation::dispatch_from(
+                            &state,
+                            &session.identity,
+                            frame,
+                            initiation,
+                            None,
+                        )
+                        .await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -1120,6 +1188,8 @@ mod tests {
             policy: visitor_policy,
             origin: "https://a.example".to_owned(),
             statement_signer,
+            offer_sync: tokio::sync::Mutex::new(()),
+            offer_reconcile_wake: tokio::sync::Notify::new(),
         }));
         (dir, state, session)
     }

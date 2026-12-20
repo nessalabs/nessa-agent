@@ -435,7 +435,7 @@ async fn spec_agent_034_a_record_naming_an_agent_this_build_cannot_start_keeps_i
         .unwrap();
     assert_eq!(loaded.agent(), AgentId::parse("gemini"));
     // Listed, and deletable: neither needs the agent.
-    ConversationSummaries::record(&store, &id, said("hello", 5))
+    ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
         .unwrap();
     assert_eq!(
@@ -615,7 +615,7 @@ async fn nothing_stands_without_its_record() {
     let id = new_id();
     // A summary for a conversation nobody created is refused, not kept.
     assert!(matches!(
-        ConversationSummaries::record(&store, &id, said("hello", 5)).await,
+        ConversationSummaries::record(&store, &id, said("hello", 5), "default", None).await,
         Err(ConversationError::Metadata)
     ));
     assert_eq!(
@@ -625,7 +625,7 @@ async fn nothing_stands_without_its_record() {
     // And a record with a tombstone or summary beside it cannot be removed
     // from under them.
     store.create(owned(&id)).await.unwrap();
-    ConversationSummaries::record(&store, &id, said("hello", 5))
+    ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
         .unwrap();
     store
@@ -771,13 +771,13 @@ async fn a_summary_is_replaced_whole_archived_and_erased() {
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
     let first = said("first words", 5);
-    ConversationSummaries::record(&store, &id, first.clone())
+    ConversationSummaries::record(&store, &id, first.clone(), "default", None)
         .await
         .unwrap();
     let archived = ConversationSummary::after_reply(Some(&first), "a reply", 9)
         .unwrap()
         .after_archiving(true);
-    ConversationSummaries::record(&store, &id, archived.clone())
+    ConversationSummaries::record(&store, &id, archived.clone(), "default", None)
         .await
         .unwrap();
     drop(store);
@@ -806,7 +806,7 @@ async fn a_summary_that_is_not_what_the_rules_produce_is_refused() {
     } = opened();
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
-    ConversationSummaries::record(&store, &id, said("hello", 5))
+    ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
         .unwrap();
     let raw = raw(&path);
@@ -830,7 +830,7 @@ async fn a_summary_that_is_not_what_the_rules_produce_is_refused() {
             ),
             "{change}"
         );
-        ConversationSummaries::record(&store, &id, said("hello", 5))
+        ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
             .await
             .unwrap();
     }
@@ -863,7 +863,7 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
         (&tied_high, 20),
     ] {
         store.create(owned(&id.clone())).await.unwrap();
-        ConversationSummaries::record(&store, id, said("hello", at))
+        ConversationSummaries::record(&store, id, said("hello", at), "default", None)
             .await
             .unwrap();
     }
@@ -873,13 +873,19 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
     // Archived: only in the archived list.
     let archived = new_id();
     store.create(owned(&archived)).await.unwrap();
-    ConversationSummaries::record(&store, &archived, said("hello", 40).after_archiving(true))
-        .await
-        .unwrap();
+    ConversationSummaries::record(
+        &store,
+        &archived,
+        said("hello", 40).after_archiving(true),
+        "default",
+        None,
+    )
+    .await
+    .unwrap();
     // Deleted, with its summary not yet erased: in neither.
     let deleted = new_id();
     store.create(owned(&deleted)).await.unwrap();
-    ConversationSummaries::record(&store, &deleted, said("hello", 50))
+    ConversationSummaries::record(&store, &deleted, said("hello", 50), "default", None)
         .await
         .unwrap();
     store
@@ -894,7 +900,7 @@ async fn the_list_is_the_owners_undeleted_said_in_conversations_newest_first() {
             .create(owned_by(&theirs, organization, owner, 1))
             .await
             .unwrap();
-        ConversationSummaries::record(&store, &theirs, said("hello", 60))
+        ConversationSummaries::record(&store, &theirs, said("hello", 60), "default", None)
             .await
             .unwrap();
         raw(&path)
@@ -982,7 +988,7 @@ async fn the_list_asks_whose_a_conversation_is_as_the_domain_answers_it() {
                 .create(owned_by(&id, organization, owner, 1))
                 .await
                 .unwrap();
-            ConversationSummaries::record(&store, &id, said("hello", 5))
+            ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
                 .await
                 .unwrap();
             all.push(
@@ -1038,7 +1044,7 @@ async fn a_tombstone_that_cannot_be_read_still_keeps_its_conversation_out_of_eve
     } = opened();
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
-    ConversationSummaries::record(&store, &id, said("hello", 5))
+    ConversationSummaries::record(&store, &id, said("hello", 5), "default", None)
         .await
         .unwrap();
     store
@@ -1068,7 +1074,7 @@ async fn a_row_whose_text_is_not_utf8_costs_its_list_that_row_alone() {
     let (kept, damaged) = (new_id(), new_id());
     for (id, at) in [(&kept, 5), (&damaged, 6)] {
         store.create(owned(id)).await.unwrap();
-        ConversationSummaries::record(&store, id, said("hello", at))
+        ConversationSummaries::record(&store, id, said("hello", at), "default", None)
             .await
             .unwrap();
     }
@@ -1129,7 +1135,7 @@ async fn oversized_text_costs_its_list_one_row_and_remains_refused_by_exact_read
         let (kept, damaged) = (new_id(), new_id());
         for (id, at) in [(&kept, 5), (&damaged, 6)] {
             opened.store.create(owned(id)).await.unwrap();
-            ConversationSummaries::record(&opened.store, id, said("hello", at))
+            ConversationSummaries::record(&opened.store, id, said("hello", at), "default", None)
                 .await
                 .unwrap();
         }
@@ -1331,6 +1337,8 @@ async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_li
         .record(
             &default_id,
             ConversationSummary::after_message(None, "Nessa thread", None, 1000),
+            "default",
+            None,
         )
         .await
         .unwrap();
@@ -1341,6 +1349,8 @@ async fn extension_namespace_conversations_round_trip_and_stay_out_of_default_li
         .record(
             &ext_id,
             ConversationSummary::after_message(None, "Extension thread", None, 2000),
+            "default",
+            None,
         )
         .await
         .unwrap();
@@ -1547,7 +1557,11 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
         .await
         .unwrap()
         .is_none());
-    opened.store.record(&id, said("hello", 2)).await.unwrap();
+    opened
+        .store
+        .record(&id, said("hello", 2), "default", None)
+        .await
+        .unwrap();
     let second = opened
         .store
         .resolve(
@@ -1566,7 +1580,12 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert!(second.summary.is_some());
     opened
         .store
-        .record(&id, second.summary.unwrap().after_archiving(true))
+        .record(
+            &id,
+            second.summary.unwrap().after_archiving(true),
+            "default",
+            None,
+        )
         .await
         .unwrap();
     let archived = opened
@@ -1605,7 +1624,10 @@ async fn catalogue_revisions_follow_owner_visible_changes_and_survive_restart() 
     assert!(deleted.descriptor.deleted);
     assert!(deleted.summary.is_none());
     assert!(matches!(
-        opened.store.record(&id, said("late", 3)).await,
+        opened
+            .store
+            .record(&id, said("late", 3), "default", None)
+            .await,
         Err(ConversationError::Deleted)
     ));
     opened
@@ -1746,7 +1768,7 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
         seen.extend(page.entries);
         if first_page {
             writer
-                .record(&ids[0], said("changed behind cursor", 3))
+                .record(&ids[0], said("changed behind cursor", 3), "default", None)
                 .await
                 .unwrap();
             first_page = false;
@@ -1761,7 +1783,10 @@ async fn catalogue_pages_use_creation_keys_and_do_not_cut_off_newer_changes() {
         .all(|pair| (pair[0].key.creation, pair[0].key.id.to_string())
             < (pair[1].key.creation, pair[1].key.id.to_string())));
     let late = ids.last().unwrap();
-    writer.record(late, said("late", 4)).await.unwrap();
+    writer
+        .record(late, said("late", 4), "default", None)
+        .await
+        .unwrap();
     let page = opened
         .store
         .page(catalogue_request(
@@ -1923,7 +1948,10 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
     let raw = raw(&opened.path);
     raw.execute_batch("CREATE TRIGGER refuse_summary BEFORE INSERT ON summaries BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
     assert!(matches!(
-        opened.store.record(&id, said("refused", 2)).await,
+        opened
+            .store
+            .record(&id, said("refused", 2), "default", None)
+            .await,
         Err(ConversationError::Metadata)
     ));
     assert_eq!(
@@ -1952,7 +1980,11 @@ async fn a_failed_visible_write_rolls_back_its_owner_revision() {
         .summary
         .is_none());
     raw.execute_batch("DROP TRIGGER refuse_summary;").unwrap();
-    opened.store.record(&id, said("accepted", 3)).await.unwrap();
+    opened
+        .store
+        .record(&id, said("accepted", 3), "default", None)
+        .await
+        .unwrap();
     assert_eq!(
         opened
             .store
@@ -2191,7 +2223,11 @@ async fn a_regressed_owner_head_is_unavailable_before_a_new_revision() {
     let opened = opened();
     let id = new_id();
     opened.store.create(owned(&id)).await.unwrap();
-    opened.store.record(&id, said("hello", 2)).await.unwrap();
+    opened
+        .store
+        .record(&id, said("hello", 2), "default", None)
+        .await
+        .unwrap();
     let raw = raw(&opened.path);
     raw.execute(
         "UPDATE catalogue_owners SET head = 1 WHERE organization_id = 'org' AND owner_kind = 'person' AND owner_id = 'alice'",
@@ -2209,7 +2245,10 @@ async fn a_regressed_owner_head_is_unavailable_before_a_new_revision() {
         Err(ConversationError::Metadata)
     ));
     assert!(matches!(
-        opened.store.record(&id, said("later", 3)).await,
+        opened
+            .store
+            .record(&id, said("later", 3), "default", None)
+            .await,
         Err(ConversationError::Metadata)
     ));
     let revision: i64 = raw
@@ -2721,7 +2760,11 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
         1
     );
     catalogue_watch_pending(&mut late);
-    opened.store.record(&id, said("visible", 2)).await.unwrap();
+    opened
+        .store
+        .record(&id, said("visible", 2), "default", None)
+        .await
+        .unwrap();
     assert_eq!(
         catalogue_watch_ready(&mut watch),
         CatalogueWatchState::Dirty
@@ -2758,7 +2801,7 @@ async fn catalogue_watch_tracks_only_committed_owner_revisions_and_tombstone_fen
     assert!(matches!(
         opened
             .store
-            .record(&id, said("refused after fence", 3))
+            .record(&id, said("refused after fence", 3), "default", None)
             .await,
         Err(ConversationError::Deleted)
     ));
@@ -4269,7 +4312,12 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
     let id = new_id();
     store.create(owned(&id)).await.unwrap();
     store
-        .record(&id, ConversationSummary::new(None, None, 1, false).unwrap())
+        .record(
+            &id,
+            ConversationSummary::new(None, None, 1, false).unwrap(),
+            "default",
+            None,
+        )
         .await
         .unwrap();
     assert!(grant(&store, &id, "phone").await);
@@ -4298,7 +4346,12 @@ async fn a_paired_list_reads_its_head_and_rows_from_one_snapshot() {
         .await
         .unwrap();
     let written = writer
-        .record(&id, ConversationSummary::new(None, None, 2, false).unwrap())
+        .record(
+            &id,
+            ConversationSummary::new(None, None, 2, false).unwrap(),
+            "default",
+            None,
+        )
         .await;
     tokio::task::spawn_blocking(move || resume.wait())
         .await
@@ -4372,7 +4425,7 @@ async fn review_claim_ignores_summary_changes_but_not_resource_identity_or_delet
     let claim = before.review_claim().unwrap();
     for at in 1..=3 {
         store
-            .record(&id, said("ordinary summary", at))
+            .record(&id, said("ordinary summary", at), "default", None)
             .await
             .unwrap();
         let now = store.load_admission_snapshot(&id).await.unwrap().unwrap();
@@ -5783,7 +5836,7 @@ async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
             summary.as_ref(),
             RaisedAccess::Auto.ask(format!("{index:032x}"), "Run the tests.".into()),
         );
-        ConversationSummaries::record(&store, &id, next.clone())
+        ConversationSummaries::record(&store, &id, next.clone(), "default", None)
             .await
             .unwrap();
         summary = Some(next);
@@ -5809,4 +5862,248 @@ async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
     let whole = ConversationSummaries::decisions(&store, &id).await.unwrap();
     assert_eq!(whole.decisions.len(), MAX_DECISIONS_LISTED);
     assert!(whole.complete);
+}
+
+#[tokio::test]
+async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete_drops_it() {
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
+    };
+    let Opened {
+        _directory, store, ..
+    } = opened();
+    let chat_a = new_id();
+    let chat_b = new_id();
+    store.create(owned(&chat_a)).await.unwrap();
+    store.create(owned(&chat_b)).await.unwrap();
+    let make_ask = |ask_id: &str, asked_at_ms: u64| OwnerAsk {
+        ask_id: ask_id.to_owned(),
+        question: "Pick a plan?".into(),
+        summary: None,
+        background: None,
+        steps: Vec::new(),
+        assumptions: Vec::new(),
+        choices: vec![
+            OwnerAskChoice {
+                label: "Plan A".into(),
+                consequence: "Fast".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "Plan B".into(),
+                consequence: "Safe".into(),
+                undo: Some(AskUndo::Costly),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "A is faster".into(),
+        auto_pick: None,
+        access: None,
+        asked_of: Some("owner".into()),
+        asked_at_ms,
+        shown_at_ms: Some(asked_at_ms),
+        call_pause_ended_at_ms: None,
+    };
+    let ask_a = make_ask(&"a".repeat(32), 10_000);
+    let ask_b = make_ask(&"b".repeat(32), 20_000);
+    let summary_a = ConversationSummary::after_asking(None, ask_a.clone()).answering(
+        Some(&ask_a.ask_id),
+        "Plan B",
+        Settlement::decided(DecisionActor::Pill),
+        12_000,
+    );
+    let summary_b = ConversationSummary::after_asking(None, ask_b.clone()).answering(
+        Some(&ask_b.ask_id),
+        "Plan A",
+        Settlement::decided(DecisionActor::Pill),
+        22_000,
+    );
+    ConversationSummaries::record(&store, &chat_a, summary_a, "proj-1", Some("owner"))
+        .await
+        .unwrap();
+    ConversationSummaries::record(&store, &chat_b, summary_b, "proj-2", Some("owner"))
+        .await
+        .unwrap();
+
+    let waiting_ask = make_ask(&"c".repeat(32), 30_000);
+    let waiting_chat = new_id();
+    store.create(owned(&waiting_chat)).await.unwrap();
+    ConversationSummaries::record(
+        &store,
+        &waiting_chat,
+        ConversationSummary::after_asking(None, waiting_ask.clone()),
+        "proj-1",
+        None,
+    )
+    .await
+    .unwrap();
+    let org = OrganizationId::new("org").unwrap();
+    let owner_id = PrincipalId::new("owner").unwrap();
+    store
+        .record_deletion(&waiting_chat, deletion("delete-waiting"))
+        .await
+        .unwrap();
+    ConversationSummaries::erase(&store, &waiting_chat)
+        .await
+        .unwrap();
+    let paused = ConversationSummaries::stamp_call_pause_ended(&store, &org, &owner_id, 50_000)
+        .await
+        .unwrap();
+    assert!(!paused.contains(&waiting_chat));
+
+    ConversationSummaries::erase(&store, &chat_a).await.unwrap();
+
+    let kept = ConversationSummaries::decision_by_ask(&store, Some(&chat_a), &ask_a.ask_id)
+        .await
+        .unwrap()
+        .expect("chat deletion keeps project decision log row");
+    assert_eq!(kept.project_id, "proj-1");
+    assert_eq!(kept.settled_by_principal.as_deref(), Some("owner"));
+    assert_eq!(kept.settled_at_ms, Some(12_000));
+
+    let removed = ConversationSummaries::delete_project_decisions(&store, &org, "proj-1")
+        .await
+        .unwrap();
+    assert_eq!(removed, 2);
+    assert!(
+        ConversationSummaries::decision_by_ask(&store, None, &ask_a.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        ConversationSummaries::decision_by_ask(&store, None, &ask_b.ask_id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    let deleted_one =
+        ConversationSummaries::delete_decision(&store, &org, &owner_id, &ask_b.ask_id)
+            .await
+            .unwrap();
+    assert!(deleted_one);
+    assert!(
+        ConversationSummaries::decision_by_ask(&store, None, &ask_b.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_of() {
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
+    };
+    let Opened {
+        _directory, store, ..
+    } = opened();
+    let chat = new_id();
+    store.create(owned(&chat)).await.unwrap();
+    let make_ask = |index: u32, asked_of: &str| OwnerAsk {
+        ask_id: format!("{index:032x}"),
+        question: format!("Question {index}?"),
+        summary: None,
+        background: None,
+        steps: Vec::new(),
+        assumptions: Vec::new(),
+        choices: vec![
+            OwnerAskChoice {
+                label: "Yes".into(),
+                consequence: "Proceed".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "No".into(),
+                consequence: "Stop".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "Default".into(),
+        auto_pick: None,
+        access: None,
+        asked_of: Some(asked_of.to_owned()),
+        asked_at_ms: u64::from(index) * 1_000,
+        shown_at_ms: Some(u64::from(index) * 1_000),
+        call_pause_ended_at_ms: None,
+    };
+
+    for index in 1..=5 {
+        let asked_of = if index % 2 == 0 { "teammate" } else { "owner" };
+        let ask = make_ask(index, asked_of);
+        let summary = ConversationSummary::after_asking(None, ask.clone()).answering(
+            Some(&ask.ask_id),
+            "Yes",
+            Settlement::decided(DecisionActor::Pill),
+            u64::from(index) * 1_000 + 500,
+        );
+        ConversationSummaries::record(&store, &chat, summary, "proj-group", Some(asked_of))
+            .await
+            .unwrap();
+    }
+
+    let org = OrganizationId::new("org").unwrap();
+    let owner_id = PrincipalId::new("owner").unwrap();
+    let teammate_id = PrincipalId::new("teammate").unwrap();
+
+    let first = ConversationSummaries::decision_log_page(
+        &store,
+        &org,
+        &owner_id,
+        Some("proj-group"),
+        None,
+        2,
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.rows.len(), 2);
+    assert_eq!(first.rows[0].ask.ask_id, format!("{:032x}", 5));
+    assert_eq!(first.rows[1].ask.ask_id, format!("{:032x}", 3));
+    assert!(first.next_cursor_rowid.is_some());
+
+    let second = ConversationSummaries::decision_log_page(
+        &store,
+        &org,
+        &owner_id,
+        Some("proj-group"),
+        first.next_cursor_rowid,
+        2,
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.rows.len(), 1);
+    assert_eq!(second.rows[0].ask.ask_id, format!("{:032x}", 1));
+    assert!(second.next_cursor_rowid.is_none());
+
+    let teammate_page = ConversationSummaries::decision_log_page(
+        &store,
+        &org,
+        &teammate_id,
+        Some("proj-group"),
+        None,
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(teammate_page.rows.len(), 2);
+    assert_eq!(teammate_page.rows[0].ask.ask_id, format!("{:032x}", 4));
+    assert_eq!(teammate_page.rows[1].ask.ask_id, format!("{:032x}", 2));
 }

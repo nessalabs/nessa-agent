@@ -23,7 +23,10 @@ pub use export::{
 
 use super::catalogue_changes::CatalogueChanges;
 
-use crate::application::{AnswerAttempt, DecisionsRead, WaitingAutoPick};
+use crate::application::{
+    AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead, StoredDecisionLogRow,
+    WaitingAutoPick,
+};
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
     CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
@@ -52,7 +55,7 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
     ConversationId, ConversationModelId, ConversationPreview, ConversationSummary,
-    ConversationTitle,
+    ConversationTitle, LATEST_TIME_MS,
 };
 use nessa_protocol::conversation::view::{
     DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement,
@@ -261,7 +264,9 @@ impl LocalConversationStore {
         model_changes::validate_shape(&connection)?;
         agent_switches::validate_shape(&connection)?;
         connection
-            .prepare("SELECT answer_attempt, call_pause_ended_at_ms FROM owner_decisions LIMIT 0")
+            .prepare(
+                "SELECT answer_attempt, call_pause_ended_at_ms, organization_id, project_id, asked_of, shown_at_ms, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, prediction_json FROM owner_decisions LIMIT 0",
+            )
             .map_err(|error| {
                 OpenError::Damaged(format!(
                     "conversation metadata lacks decision columns: {error}"
@@ -1921,40 +1926,100 @@ fn to_json(value: &impl serde::Serialize) -> Result<String, ConversationError> {
     serde_json::to_string(value).map_err(|_| ConversationError::InvalidInput)
 }
 
+fn decision_asked_of<'a>(conversation: &'a Conversation, ask: &'a OwnerAsk) -> Option<&'a str> {
+    if let Some(asked_of) = ask.asked_of.as_deref() {
+        return Some(asked_of);
+    }
+    (conversation.owner().subject().kind() == "person").then(|| conversation.owner().subject().id())
+}
+
+fn outcome_at_ms(outcome: &OwnerDecisionOutcome) -> u64 {
+    match outcome {
+        OwnerDecisionOutcome::Decided { at_ms, .. }
+        | OwnerDecisionOutcome::Returned { at_ms, .. }
+        | OwnerDecisionOutcome::Replaced { at_ms, .. }
+        | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
+    }
+}
+
+fn settler_for_outcome<'a>(
+    outcome: &OwnerDecisionOutcome,
+    settled_by_principal: Option<&'a str>,
+) -> Option<&'a str> {
+    match outcome {
+        OwnerDecisionOutcome::Decided { settled_by, .. }
+        | OwnerDecisionOutcome::Returned { settled_by, .. }
+            if matches!(
+                settled_by,
+                nessa_protocol::conversation::view::DecisionActor::Chat
+                    | nessa_protocol::conversation::view::DecisionActor::Pill
+                    | nessa_protocol::conversation::view::DecisionActor::Voice
+            ) =>
+        {
+            settled_by_principal
+        }
+        _ => None,
+    }
+}
+
 fn record_decisions(
     transaction: &rusqlite::Transaction<'_>,
-    id: &ConversationId,
+    conversation: &Conversation,
     summary: &ConversationSummary,
+    project_id: &str,
+    settled_by_principal: Option<&str>,
 ) -> Result<(), ConversationError> {
+    let id = conversation.id();
+    let organization_id = conversation.organization().as_str();
     if let Some(settled) = summary.settled() {
-        // The ask is written with it, so an ask asked before decisions were
-        // kept is settled too.
+        let asked_of = decision_asked_of(conversation, &settled.ask);
+        let shown_at_ms = settled.ask.shown_at_ms.map(stored_time).transpose()?;
+        let settled_at_ms = stored_time(outcome_at_ms(&settled.outcome))?;
+        let settler = settler_for_outcome(&settled.outcome, settled_by_principal);
         transaction
             .cached_execute(
-                "INSERT INTO owner_decisions (conversation_id, ask_id, asked_at_ms, ask, outcome)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (conversation_id, ask_id) DO UPDATE SET outcome = excluded.outcome, answer_attempt = NULL
+                "INSERT INTO owner_decisions
+                    (conversation_id, ask_id, organization_id, project_id, asked_of, asked_at_ms, shown_at_ms, ask, outcome, settled_by_principal, settled_at_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT (conversation_id, ask_id) DO UPDATE SET
+                    outcome = excluded.outcome,
+                    settled_by_principal = excluded.settled_by_principal,
+                    settled_at_ms = excluded.settled_at_ms,
+                    answer_attempt = NULL
                  WHERE outcome IS NULL",
                 params![
                     id.to_string(),
                     settled.ask.ask_id,
+                    organization_id,
+                    project_id,
+                    asked_of,
                     stored_time(settled.ask.asked_at_ms)?,
+                    shown_at_ms,
                     to_json(&settled.ask)?,
                     to_json(&settled.outcome)?,
+                    settler,
+                    settled_at_ms,
                 ],
             )
             .map_err(failed)?;
     }
     if let Some(ask) = summary.ask() {
+        let asked_of = decision_asked_of(conversation, ask);
+        let shown_at_ms = ask.shown_at_ms.map(stored_time).transpose()?;
         transaction
             .cached_execute(
-                "INSERT INTO owner_decisions (conversation_id, ask_id, asked_at_ms, ask, outcome)
-                 VALUES (?1, ?2, ?3, ?4, NULL)
+                "INSERT INTO owner_decisions
+                    (conversation_id, ask_id, organization_id, project_id, asked_of, asked_at_ms, shown_at_ms, ask, outcome)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)
                  ON CONFLICT (conversation_id, ask_id) DO NOTHING",
                 params![
                     id.to_string(),
                     ask.ask_id,
+                    organization_id,
+                    project_id,
+                    asked_of,
                     stored_time(ask.asked_at_ms)?,
+                    shown_at_ms,
                     to_json(ask)?,
                 ],
             )
@@ -2066,8 +2131,12 @@ impl ConversationSummaries for LocalConversationStore {
         &self,
         id: &ConversationId,
         summary: ConversationSummary,
+        project_id: &str,
+        settled_by_principal: Option<&str>,
     ) -> ConversationFuture<'_, ()> {
         let id = id.clone();
+        let project_id = project_id.to_owned();
+        let settled_by_principal = settled_by_principal.map(ToOwned::to_owned);
         let changes = self.changes.clone();
         self.run(move |connection| {
             let ask = summary
@@ -2075,7 +2144,9 @@ impl ConversationSummaries for LocalConversationStore {
                 .map(serde_json::to_string)
                 .transpose()
                 .map_err(|_| ConversationError::InvalidInput)?;
-            let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
             let conversation = read(&transaction, &id)?.ok_or(ConversationError::Metadata)?;
             if conversation.deletion().is_some() {
                 return Err(ConversationError::Deleted);
@@ -2101,11 +2172,19 @@ impl ConversationSummaries for LocalConversationStore {
                     ],
                 )
                 .map_err(failed)?;
-            record_decisions(&transaction, &id, &summary)?;
-            transaction.cached_execute(
-                "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
-                params![revision, id.to_string()],
-            ).map_err(failed)?;
+            record_decisions(
+                &transaction,
+                &conversation,
+                &summary,
+                &project_id,
+                settled_by_principal.as_deref(),
+            )?;
+            transaction
+                .cached_execute(
+                    "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
+                    params![revision, id.to_string()],
+                )
+                .map_err(failed)?;
             transaction.commit().map_err(failed)?;
             changes.publish(conversation.owner());
             Ok(())
@@ -2146,10 +2225,11 @@ impl ConversationSummaries for LocalConversationStore {
                     unreadable("owner_decisions", &id.to_string());
                     continue;
                 };
-                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
-                    ask.call_pause_ended_at_ms =
-                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
-                }
+                ask.call_pause_ended_at_ms =
+                    nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                        ask.call_pause_ended_at_ms,
+                        call_pause_ended.and_then(|value| u64::try_from(value).ok()),
+                    );
                 if ask.check().is_err() {
                     unreadable("owner_decisions", &id.to_string());
                     continue;
@@ -2181,9 +2261,12 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT conversation_id, json_extract(ask, '$.askedOf')
-                     FROM owner_decisions
-                     WHERE outcome IS NULL AND json_extract(ask, '$.askedOf') IS NOT NULL",
+                    "SELECT d.conversation_id, json_extract(d.ask, '$.askedOf')
+                     FROM owner_decisions d
+                     LEFT JOIN deletions del ON del.conversation_id = d.conversation_id
+                     WHERE d.outcome IS NULL
+                       AND del.conversation_id IS NULL
+                       AND json_extract(d.ask, '$.askedOf') IS NOT NULL",
                 )
                 .map_err(failed)?;
             let rows = statement
@@ -2217,7 +2300,10 @@ impl ConversationSummaries for LocalConversationStore {
                                json_extract(d.ask, '$.askedOf') AS person
                            FROM owner_decisions d
                            JOIN conversations c ON c.id = d.conversation_id
-                           WHERE d.outcome IS NULL AND d.auto_pick_paused_at_ms IS NULL) w
+                           LEFT JOIN deletions del ON del.conversation_id = d.conversation_id
+                           WHERE d.outcome IS NULL
+                             AND del.conversation_id IS NULL
+                             AND d.auto_pick_paused_at_ms IS NULL) w
                      LEFT JOIN decision_settings s
                          ON s.organization = w.organization_id AND s.owner = w.person
                      WHERE w.person IS NOT NULL",
@@ -2252,10 +2338,11 @@ impl ConversationSummaries for LocalConversationStore {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
                 };
-                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
-                    ask.call_pause_ended_at_ms =
-                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
-                }
+                ask.call_pause_ended_at_ms =
+                    nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                        ask.call_pause_ended_at_ms,
+                        call_pause_ended.and_then(|value| u64::try_from(value).ok()),
+                    );
                 if ask.check().is_err() {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
@@ -2312,7 +2399,9 @@ impl ConversationSummaries for LocalConversationStore {
                     "SELECT DISTINCT d.conversation_id
                      FROM owner_decisions d
                      JOIN conversations c ON c.id = d.conversation_id
+                     LEFT JOIN deletions del ON del.conversation_id = d.conversation_id
                      WHERE d.outcome IS NULL
+                       AND del.conversation_id IS NULL
                        AND c.organization_id = ?1
                        AND (json_extract(d.ask, '$.askedOf') = ?2
                             OR (json_extract(d.ask, '$.askedOf') IS NULL
@@ -2329,6 +2418,10 @@ impl ConversationSummaries for LocalConversationStore {
                     "UPDATE owner_decisions
                      SET call_pause_ended_at_ms = MAX(COALESCE(call_pause_ended_at_ms, 0), ?3)
                      WHERE outcome IS NULL
+                       AND NOT EXISTS (
+                           SELECT 1 FROM deletions del
+                           WHERE del.conversation_id = owner_decisions.conversation_id
+                       )
                        AND conversation_id IN (
                            SELECT c.id FROM conversations c
                            WHERE c.organization_id = ?1
@@ -2400,10 +2493,11 @@ impl ConversationSummaries for LocalConversationStore {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
                 };
-                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
-                    ask.call_pause_ended_at_ms =
-                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
-                }
+                ask.call_pause_ended_at_ms =
+                    nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+                        ask.call_pause_ended_at_ms,
+                        call_pause_ended.and_then(|value| u64::try_from(value).ok()),
+                    );
                 if ask.check().is_err() {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
@@ -2486,12 +2580,6 @@ impl ConversationSummaries for LocalConversationStore {
                     [id.to_string()],
                 )
                 .map_err(failed)?;
-            transaction
-                .cached_execute(
-                    "DELETE FROM owner_decisions WHERE conversation_id = ?1",
-                    [id.to_string()],
-                )
-                .map_err(failed)?;
             let changed_owner = if let Some(conversation) =
                 conversation.filter(|conversation| removed > 0 && conversation.deletion().is_none())
             {
@@ -2513,6 +2601,303 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(())
         })
     }
+    fn decision_by_ask(
+        &self,
+        conversation_id: Option<&ConversationId>,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<StoredDecisionLogRow>> {
+        let conversation_id = conversation_id.map(ToString::to_string);
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(&format!(
+                    "SELECT {DECISION_LOG_COLUMNS}
+                     FROM owner_decisions
+                     WHERE ask_id = ?1
+                       AND (?2 IS NULL OR conversation_id = ?2)
+                     ORDER BY rowid DESC
+                     LIMIT 1"
+                ))
+                .map_err(failed)?;
+            let mut rows = statement
+                .query(params![ask_id, conversation_id])
+                .map_err(failed)?;
+            let Some(row) = rows.next().map_err(failed)? else {
+                return Ok(None);
+            };
+            decode_decision_log_row(row)
+        })
+    }
+    fn explain_decision(
+        &self,
+        conversation_id: &ConversationId,
+        ask_id: &str,
+        reason: &str,
+        explained_at_ms: u64,
+    ) -> ConversationFuture<'_, bool> {
+        let id = conversation_id.clone();
+        let ask_id = ask_id.to_owned();
+        let reason = reason.to_owned();
+        let changes = self.changes.clone();
+        self.run(move |connection| {
+            let explained_at_ms = stored_time(explained_at_ms)?;
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
+            let changed = transaction
+                .cached_execute(
+                    "UPDATE owner_decisions
+                     SET reason = ?3, explained_at_ms = ?4
+                     WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NOT NULL",
+                    params![id.to_string(), ask_id, reason, explained_at_ms],
+                )
+                .map_err(failed)?;
+            let changed_owner = if changed > 0 {
+                let conversation = read(&transaction, &id)?;
+                if let Some(conversation) =
+                    conversation.filter(|conversation| conversation.deletion().is_none())
+                {
+                    let current_updated: Option<i64> = transaction
+                        .cached_row(
+                            "SELECT updated_at_ms FROM summaries WHERE conversation_id = ?1",
+                            [id.to_string()],
+                            |row| row.get(0),
+                        )
+                        .optional()
+                        .map_err(failed)?;
+                    if let Some(current_updated) = current_updated {
+                        let max_updated = i64::try_from(LATEST_TIME_MS).unwrap_or(i64::MAX);
+                        let next_updated = current_updated
+                            .max(explained_at_ms)
+                            .max(current_updated.saturating_add(1))
+                            .min(max_updated);
+                        transaction
+                            .cached_execute(
+                                "UPDATE summaries SET updated_at_ms = ?2 WHERE conversation_id = ?1",
+                                params![id.to_string(), next_updated],
+                            )
+                            .map_err(failed)?;
+                    }
+                    let revision = next_revision(&transaction, conversation.owner(), false)?;
+                    transaction
+                        .cached_execute(
+                            "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
+                            params![revision, id.to_string()],
+                        )
+                        .map_err(failed)?;
+                    Some(conversation.owner().clone())
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            transaction.commit().map_err(failed)?;
+            if let Some(owner) = changed_owner {
+                changes.publish(&owner);
+            }
+            Ok(changed > 0)
+        })
+    }
+    fn decision_log_page(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        project_id: Option<&str>,
+        cursor_rowid: Option<i64>,
+        limit: usize,
+    ) -> ConversationFuture<'_, DecisionLogPage> {
+        let organization = organization.as_str().to_owned();
+        let principal = principal.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            let fetch = limit
+                .checked_add(1)
+                .and_then(|value| i64::try_from(value).ok())
+                .ok_or(ConversationError::InvalidInput)?;
+            let mut statement = connection
+                .prepare_cached(&format!(
+                    "SELECT {DECISION_LOG_COLUMNS}
+                     FROM owner_decisions
+                     WHERE organization_id = ?1
+                       AND asked_of = ?2
+                       AND (?3 IS NULL OR project_id = ?3)
+                       AND (?4 IS NULL OR rowid < ?4)
+                     ORDER BY rowid DESC
+                     LIMIT ?5"
+                ))
+                .map_err(failed)?;
+            let mut query_rows = statement
+                .query(params![
+                    organization,
+                    principal,
+                    project_id,
+                    cursor_rowid,
+                    fetch
+                ])
+                .map_err(failed)?;
+            let mut collected = Vec::new();
+            let mut raw_seen = 0_usize;
+            let mut last_rowid = None;
+            let mut has_more = false;
+            while let Some(row) = query_rows.next().map_err(failed)? {
+                if raw_seen == limit {
+                    has_more = true;
+                    break;
+                }
+                raw_seen += 1;
+                last_rowid = row.get::<_, i64>(0).ok();
+                if let Some(decoded) = decode_decision_log_row(row)? {
+                    collected.push(decoded);
+                }
+            }
+            let next_cursor_rowid = has_more.then_some(last_rowid).flatten();
+            Ok(DecisionLogPage {
+                rows: collected,
+                next_cursor_rowid,
+            })
+        })
+    }
+    fn decision_log_all(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        project_id: Option<&str>,
+    ) -> ConversationFuture<'_, Vec<StoredDecisionLogRow>> {
+        let organization = organization.as_str().to_owned();
+        let principal = principal.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(&format!(
+                    "SELECT {DECISION_LOG_COLUMNS}
+                     FROM owner_decisions
+                     WHERE organization_id = ?1
+                       AND asked_of = ?2
+                       AND (?3 IS NULL OR project_id = ?3)
+                     ORDER BY rowid DESC"
+                ))
+                .map_err(failed)?;
+            let mut query_rows = statement
+                .query(params![organization, principal, project_id])
+                .map_err(failed)?;
+            let mut rows = Vec::new();
+            while let Some(row) = query_rows.next().map_err(failed)? {
+                if let Some(decoded) = decode_decision_log_row(row)? {
+                    rows.push(decoded);
+                }
+            }
+            Ok(rows)
+        })
+    }
+    fn delete_project_decisions(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+    ) -> ConversationFuture<'_, usize> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        self.run(move |connection| {
+            let removed = connection
+                .prepare_cached(
+                    "DELETE FROM owner_decisions
+                     WHERE organization_id = ?1 AND project_id = ?2",
+                )
+                .map_err(failed)?
+                .execute(params![organization, project_id])
+                .map_err(failed)?;
+            Ok(removed)
+        })
+    }
+    fn delete_decision(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        let organization = organization.as_str().to_owned();
+        let principal = principal.as_str().to_owned();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            let removed = connection
+                .prepare_cached(
+                    "DELETE FROM owner_decisions
+                     WHERE organization_id = ?1 AND asked_of = ?2 AND ask_id = ?3",
+                )
+                .map_err(failed)?
+                .execute(params![organization, principal, ask_id])
+                .map_err(failed)?;
+            Ok(removed > 0)
+        })
+    }
+}
+
+const DECISION_LOG_COLUMNS: &str = "rowid, conversation_id, organization_id, project_id, asked_of, ask, outcome, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, asked_at_ms, shown_at_ms, call_pause_ended_at_ms";
+
+fn decode_decision_log_row(
+    row: &Row<'_>,
+) -> Result<Option<StoredDecisionLogRow>, ConversationError> {
+    let rowid: i64 = row.get(0).map_err(failed)?;
+    let conversation_str: String = row.get(1).map_err(failed)?;
+    let organization_id: String = row.get(2).map_err(failed)?;
+    let project_id: String = row.get(3).map_err(failed)?;
+    let asked_of: Option<String> = row.get(4).map_err(failed)?;
+    let ask_json: String = row.get(5).map_err(failed)?;
+    let outcome_json: Option<String> = row.get(6).map_err(failed)?;
+    let settled_by_principal: Option<String> = row.get(7).map_err(failed)?;
+    let settled_at_ms: Option<i64> = row.get(8).map_err(failed)?;
+    let reason: Option<String> = row.get(9).map_err(failed)?;
+    let explained_at_ms: Option<i64> = row.get(10).map_err(failed)?;
+    let changes_json: String = row.get(11).map_err(failed)?;
+    let asked_at_ms: i64 = row.get(12).map_err(failed)?;
+    let shown_at_ms: Option<i64> = row.get(13).map_err(failed)?;
+    let call_pause_ended_at_ms: Option<i64> = row.get(14).map_err(failed)?;
+
+    let Ok(conversation_id) = ConversationId::new(&conversation_str) else {
+        unreadable("owner_decisions", &conversation_str);
+        return Ok(None);
+    };
+    let Ok(mut ask) = serde_json::from_str::<OwnerAsk>(&ask_json) else {
+        unreadable("owner_decisions", &conversation_str);
+        return Ok(None);
+    };
+    ask.call_pause_ended_at_ms =
+        nessa_conversation_core::decision_voice_lease::effective_pause_end_ms(
+            ask.call_pause_ended_at_ms,
+            call_pause_ended_at_ms.and_then(|value| u64::try_from(value).ok()),
+        );
+    if ask.check().is_err() {
+        unreadable("owner_decisions", &conversation_str);
+        return Ok(None);
+    }
+    let outcome = match outcome_json
+        .map(|raw| serde_json::from_str::<OwnerDecisionOutcome>(&raw))
+        .transpose()
+    {
+        Ok(outcome) => outcome,
+        Err(_) => {
+            unreadable("owner_decisions", &conversation_str);
+            return Ok(None);
+        }
+    };
+    let changes =
+        serde_json::from_str::<Vec<DecisionChangeRecord>>(&changes_json).unwrap_or_default();
+    Ok(Some(StoredDecisionLogRow {
+        rowid,
+        conversation_id,
+        organization_id,
+        project_id,
+        asked_of,
+        ask,
+        outcome,
+        settled_by_principal,
+        settled_at_ms: settled_at_ms.and_then(|value| u64::try_from(value).ok()),
+        reason,
+        explained_at_ms: explained_at_ms.and_then(|value| u64::try_from(value).ok()),
+        changes,
+        asked_at_ms: u64::try_from(asked_at_ms).unwrap_or(0),
+        shown_at_ms: shown_at_ms.and_then(|value| u64::try_from(value).ok()),
+    }))
 }
 
 impl ConversationListing for LocalConversationStore {
@@ -3229,5 +3614,394 @@ impl ConversationCatalogue for LocalConversationStore {
 impl WatchCatalogue for LocalConversationStore {
     fn watch(&self, owner: &Owner) -> CatalogueChangeWatch {
         self.changes.watch(owner.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use crate::application::{
+        ChangePage, ConversationCaller, ConversationDependencies, ConversationLimits,
+        ConversationService, ListChange, ListScope, Reader,
+    };
+    use crate::conversation_test_support::{
+        access_policy, claude_erasers, in_process_environment, only, runtime_message_commit_clock,
+        AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, InMemoryStorage,
+        Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+        DELETION_BUDGETS,
+    };
+    use crate::domain::{Conversation, Creation};
+    use nessa_auth::application::ports::Clock;
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{
+        ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    };
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, SettleKind, Settlement,
+    };
+
+    #[tokio::test]
+    async fn explain_decision_publishes_catalogue_and_live_change_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = Arc::new(
+            LocalConversationStore::open(&private.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(access_policy()),
+        );
+        let provider = Arc::new(ProviderFactory::default());
+        let clock = Arc::new(TestClock);
+        let now_ms = clock.unix_milliseconds();
+        let service = ConversationService::new(
+            ConversationDependencies {
+                input_files: None,
+                access_policy: access_policy(),
+                agents: only(Arc::new(Provider::new(provider))),
+                storage: Arc::new(InMemoryStorage::new()),
+                metadata: store.clone(),
+                mode_audit: Arc::new(AcceptingModeAudit),
+                creation_audit: Arc::new(AcceptingCreationAudit),
+                file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                attachments: None,
+                summaries: store.clone(),
+                listing: store.clone(),
+                deletion_audit: Arc::new(AcceptingDeletionAudit),
+                provider_sessions: claude_erasers(),
+                deletion_budgets: DELETION_BUDGETS,
+                message_commit_clock: runtime_message_commit_clock(),
+                clock,
+                environment: in_process_environment(),
+            },
+            ConversationLimits::default(),
+            Some("/workspace".into()),
+        )
+        .unwrap();
+
+        let organization = OrganizationId::new("org").unwrap();
+        let principal = PrincipalId::new("owner").unwrap();
+        let owner = Owner::person(organization.clone(), principal.clone());
+        let conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000011").unwrap();
+        let creation = Creation::new(
+            owner.clone(),
+            principal.clone(),
+            "desktop".into(),
+            "create-1".into(),
+            now_ms.saturating_sub(1_000),
+        )
+        .unwrap();
+        let conversation = Conversation::new(
+            conversation_id.clone(),
+            creation,
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("claude-sonnet-4").unwrap(),
+            ConversationApprovalMode::Auto,
+        );
+        ConversationRepository::create(store.as_ref(), conversation)
+            .await
+            .unwrap();
+
+        let ask_id = "b".repeat(32);
+        let ask = OwnerAsk {
+            ask_id: ask_id.clone(),
+            question: "Pick a plan?".into(),
+            summary: None,
+            background: None,
+            steps: Vec::new(),
+            assumptions: Vec::new(),
+            choices: vec![
+                OwnerAskChoice {
+                    label: "Plan A".into(),
+                    consequence: "Fast".into(),
+                    undo: Some(AskUndo::Easy),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+                OwnerAskChoice {
+                    label: "Plan B".into(),
+                    consequence: "Safe".into(),
+                    undo: Some(AskUndo::Costly),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+            ],
+            recommended: 0,
+            reason: "Recommended".into(),
+            auto_pick: None,
+            access: None,
+            asked_of: Some(principal.as_str().to_owned()),
+            asked_at_ms: now_ms.saturating_sub(500),
+            shown_at_ms: Some(now_ms.saturating_sub(500)),
+            call_pause_ended_at_ms: None,
+        };
+        let asked_summary = ConversationSummary::after_asking(None, ask);
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            asked_summary.clone(),
+            "default",
+            None,
+        )
+        .await
+        .unwrap();
+        let settled_summary = asked_summary.answering(
+            Some(&ask_id),
+            "Plan B",
+            Settlement {
+                by: DecisionActor::Pill,
+                kind: SettleKind::Decided,
+            },
+            now_ms,
+        );
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            settled_summary,
+            "default",
+            Some(principal.as_str()),
+        )
+        .await
+        .unwrap();
+
+        let caller = ConversationCaller {
+            organization_id: organization,
+            principal_id: principal.clone(),
+            surface_id: "desktop".into(),
+            action_id: "explain-notify-test".into(),
+            person: None,
+        };
+        let scope = ListScope {
+            reader: &Reader::Owner,
+            owner: &principal,
+            policy: None,
+        };
+        let before = service
+            .list_changes(
+                caller.clone(),
+                false,
+                &scope,
+                &owner,
+                ChangePage {
+                    since: 0,
+                    after: None,
+                    limit: 16,
+                },
+            )
+            .await
+            .unwrap();
+        let before_updated_at_ms = before
+            .rows
+            .iter()
+            .find_map(|(_, row)| match row {
+                ListChange::Listed(entry)
+                    if entry.conversation_id == conversation_id.to_string() =>
+                {
+                    Some(entry.updated_at_ms)
+                }
+                _ => None,
+            })
+            .unwrap();
+
+        let mut catalogue_watch = store.watch(&owner);
+        let mut live_watch = service.live_changes(&conversation_id);
+        let _ = live_watch.borrow_and_update();
+
+        let outcome = service
+            .explain_decision(
+                caller.clone(),
+                Some(conversation_id.clone()),
+                ask_id.clone(),
+                "Keep Fridays quiet".into(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.reason, "Keep Fridays quiet");
+
+        let watch_state =
+            crate::timer::clock::timeout(Duration::from_secs(1), catalogue_watch.changed())
+                .await
+                .expect("explain_decision must wake catalogue watcher");
+        assert_eq!(watch_state, crate::application::CatalogueWatchState::Dirty);
+        assert!(live_watch.has_changed().unwrap());
+
+        let after = service
+            .list_changes(
+                caller,
+                false,
+                &scope,
+                &owner,
+                ChangePage {
+                    since: before.head.revision,
+                    after: None,
+                    limit: 16,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(after.head.revision > before.head.revision);
+        let after_updated_at_ms = after
+            .rows
+            .iter()
+            .find_map(|(_, row)| match row {
+                ListChange::Listed(entry)
+                    if entry.conversation_id == conversation_id.to_string() =>
+                {
+                    Some(entry.updated_at_ms)
+                }
+                _ => None,
+            })
+            .expect("explained conversation must appear in list_changes");
+        assert!(after_updated_at_ms > before_updated_at_ms);
+    }
+
+    #[tokio::test]
+    async fn explain_decision_clamps_summary_updated_at_to_latest_time_ms() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = Arc::new(
+            LocalConversationStore::open(&private.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(access_policy()),
+        );
+
+        let organization = OrganizationId::new("org").unwrap();
+        let principal = PrincipalId::new("owner").unwrap();
+        let owner = Owner::person(organization, principal.clone());
+        let conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000012").unwrap();
+        let creation = Creation::new(
+            owner,
+            principal.clone(),
+            "desktop".into(),
+            "create-boundary".into(),
+            LATEST_TIME_MS.saturating_sub(1_000),
+        )
+        .unwrap();
+        let conversation = Conversation::new(
+            conversation_id.clone(),
+            creation,
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("claude-sonnet-4").unwrap(),
+            ConversationApprovalMode::Auto,
+        );
+        ConversationRepository::create(store.as_ref(), conversation)
+            .await
+            .unwrap();
+
+        let ask_id = "c".repeat(32);
+        let ask = OwnerAsk {
+            ask_id: ask_id.clone(),
+            question: "Pick a boundary?".into(),
+            summary: None,
+            background: None,
+            steps: Vec::new(),
+            assumptions: Vec::new(),
+            choices: vec![
+                OwnerAskChoice {
+                    label: "Plan A".into(),
+                    consequence: "Fast".into(),
+                    undo: Some(AskUndo::Easy),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+                OwnerAskChoice {
+                    label: "Plan B".into(),
+                    consequence: "Safe".into(),
+                    undo: Some(AskUndo::Costly),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+            ],
+            recommended: 0,
+            reason: "Recommended".into(),
+            auto_pick: None,
+            access: None,
+            asked_of: Some(principal.as_str().to_owned()),
+            asked_at_ms: LATEST_TIME_MS.saturating_sub(500),
+            shown_at_ms: Some(LATEST_TIME_MS.saturating_sub(500)),
+            call_pause_ended_at_ms: None,
+        };
+        let asked_summary = ConversationSummary::after_asking(None, ask);
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            asked_summary.clone(),
+            "default",
+            None,
+        )
+        .await
+        .unwrap();
+        let settled_summary = asked_summary.answering(
+            Some(&ask_id),
+            "Plan B",
+            Settlement {
+                by: DecisionActor::Pill,
+                kind: SettleKind::Decided,
+            },
+            LATEST_TIME_MS,
+        );
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            settled_summary,
+            "default",
+            Some(principal.as_str()),
+        )
+        .await
+        .unwrap();
+
+        let initial = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial.updated_at_ms(), LATEST_TIME_MS);
+
+        assert!(ConversationSummaries::explain_decision(
+            store.as_ref(),
+            &conversation_id,
+            &ask_id,
+            "At boundary",
+            LATEST_TIME_MS,
+        )
+        .await
+        .unwrap());
+        let at_boundary = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(at_boundary.updated_at_ms(), LATEST_TIME_MS);
+
+        assert!(ConversationSummaries::explain_decision(
+            store.as_ref(),
+            &conversation_id,
+            &ask_id,
+            "Past boundary",
+            LATEST_TIME_MS.saturating_add(500),
+        )
+        .await
+        .unwrap());
+        let past_boundary = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(past_boundary.updated_at_ms(), LATEST_TIME_MS);
+        let row =
+            ConversationSummaries::decision_by_ask(store.as_ref(), Some(&conversation_id), &ask_id)
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(row.reason.as_deref(), Some("Past boundary"));
     }
 }

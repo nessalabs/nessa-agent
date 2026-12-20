@@ -135,6 +135,8 @@ async fn summary(metadata: &LocalConversationStore, id: &ConversationId, at: u64
         .record(
             id,
             ConversationSummary::new(None, None, at, archived).unwrap(),
+            "default",
+            None,
         )
         .await
         .unwrap();

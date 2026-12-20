@@ -660,3 +660,70 @@ fn only_an_active_credential_admin(action: &str) {
         "{action}: another organization's gateway"
     );
 }
+
+#[test]
+fn owner_surface_refuses_device_pairing_and_allows_active_non_paired_actors() {
+    use crate::{
+        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
+        domain::{Initiator, IssuanceCause},
+    };
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let (context, _, resource, mut snapshot) = request_values();
+    let action = Action::new("owner.surface").unwrap();
+    for cause in [
+        IssuanceCause::Bootstrap,
+        IssuanceCause::AdminIssue,
+        IssuanceCause::DevicePairing,
+        IssuanceCause::SurfaceProvision,
+        IssuanceCause::OwnerRecovery,
+        IssuanceCause::WindowIssue,
+        IssuanceCause::ExternalSignIn,
+    ] {
+        let issued = snapshot
+            .credential
+            .issued(
+                cause,
+                Initiator::Principal(PrincipalId::new("owner").unwrap()),
+            )
+            .unwrap();
+        snapshot.origin = CredentialOrigin::restore(
+            CredentialTransitionDto::record(&issued, 1, 1, Some("request".into())),
+            &snapshot.credential,
+        )
+        .unwrap();
+        let expected = if cause == IssuanceCause::DevicePairing {
+            Decision::Deny
+        } else {
+            Decision::Allow
+        };
+        assert_eq!(
+            evaluator.evaluate(&context, &action, &resource, &snapshot),
+            Ok(expected),
+            "{cause:?}"
+        );
+    }
+    let issued = snapshot
+        .credential
+        .issued(
+            IssuanceCause::Bootstrap,
+            Initiator::Principal(PrincipalId::new("owner").unwrap()),
+        )
+        .unwrap();
+    snapshot.origin = CredentialOrigin::restore(
+        CredentialTransitionDto::record(&issued, 1, 1, Some("request".into())),
+        &snapshot.credential,
+    )
+    .unwrap();
+    snapshot.membership = Membership::new(
+        snapshot.membership.id().clone(),
+        snapshot.membership.principal_id().clone(),
+        snapshot.membership.organization_id().clone(),
+        MembershipRole::Member,
+        MembershipStatus::Disabled,
+    );
+    assert_eq!(
+        evaluator.evaluate(&context, &action, &resource, &snapshot),
+        Ok(Decision::Deny),
+        "disabled membership is refused on owner.surface"
+    );
+}

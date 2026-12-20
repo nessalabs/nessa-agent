@@ -277,6 +277,10 @@ pub enum ConversationErrorCode {
     AgentExited,
     #[serde(rename = "selection_changed")]
     SelectionChanged,
+    #[serde(rename = "explain_window_expired")]
+    ExplainWindowExpired,
+    #[serde(rename = "ask_not_settled")]
+    AskNotSettled,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -374,6 +378,8 @@ impl ConversationErrorCode {
             Self::ContextNotRestored => "context_not_restored",
             Self::AgentExited => "agent_exited",
             Self::SelectionChanged => "selection_changed",
+            Self::ExplainWindowExpired => "explain_window_expired",
+            Self::AskNotSettled => "ask_not_settled",
         }
     }
 }
