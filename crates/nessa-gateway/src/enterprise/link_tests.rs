@@ -784,6 +784,7 @@ async fn spec_entorg_019_leave_records_who_asked() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let asked = linked
         .leave(LeaveRequest {
@@ -827,6 +828,7 @@ async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let request = || LeaveRequest {
         organization: org("o1"),
@@ -978,6 +980,7 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (token, raw) = sample_invite_token("ent-dest", signer_key);
     let inspected = linked.inspect_invite(&raw).unwrap();
@@ -997,6 +1000,7 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     assert_eq!(
         no_codec.inspect_invite(&raw),
@@ -1093,6 +1097,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (token, raw) = sample_invite_token("ent-e", dest_key);
     assert_eq!(
@@ -1254,6 +1259,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (_token, raw) = sample_invite_token("ent-e", dest_key);
     let outcome = linked.join(&raw).await;
@@ -1389,6 +1395,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let outcome = linked.join(&raw).await;
     assert!(
@@ -1424,6 +1431,7 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (_other, raw_other) = sample_invite_token("ent-other", signer_key);
     assert_eq!(
@@ -1540,6 +1548,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(Arc::new(in_process_admin))),
+        policy: None,
     };
     let prepared_solo = linked_of_one.prepare_admin(&change).unwrap();
     assert!(prepared_solo.nonce.is_none());
@@ -1559,6 +1568,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(relay)),
+        policy: None,
     };
     let prepared_served = linked_served.prepare_admin(&change).unwrap();
     assert!(prepared_served.nonce.is_some());

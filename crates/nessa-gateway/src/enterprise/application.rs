@@ -1306,6 +1306,7 @@ pub struct LinkedOrganization {
     pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
     pub connector: Option<Arc<dyn AuthorityConnector>>,
     pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
+    pub policy: Option<Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -748,11 +748,10 @@ pub(super) async fn invites(
         let Some(person) = linked.local_person(session.context().principal_id()).await else {
             return failure(&frame.id, "forbidden");
         };
-        if !view.admins().contains(&person)
-            || !view
-                .person(&person)
-                .is_some_and(|entry| entry.standing() == Standing::Active)
-        {
+        let Some(policy) = &linked.policy else {
+            return failure(&frame.id, "forbidden");
+        };
+        if !policy.may_list_invites(&person, &view) {
             return failure(&frame.id, "forbidden");
         }
     } else {
@@ -1236,6 +1235,9 @@ pub(super) async fn people(
                 nessa_enterprise::application::MAX_ADMIN_PEOPLE_PAGE,
                 FRAME_ROOM.saturating_sub(256),
             );
+            if !whole && people.is_empty() {
+                return failure(&frame.id, "response_too_large");
+            }
             let after = if whole {
                 page.after.map(|id| id.as_str().to_owned())
             } else {

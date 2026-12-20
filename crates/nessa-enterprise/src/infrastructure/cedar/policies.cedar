@@ -12,7 +12,8 @@ permit (
         NessaEnterprise::Action::"suspend",
         NessaEnterprise::Action::"restore",
         NessaEnterprise::Action::"remove",
-        NessaEnterprise::Action::"listPeople"
+        NessaEnterprise::Action::"listPeople",
+        NessaEnterprise::Action::"listInvites"
     ],
     resource is NessaEnterprise::Enterprise
 )

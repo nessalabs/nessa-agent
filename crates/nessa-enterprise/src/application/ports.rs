@@ -21,6 +21,7 @@ pub trait EnterprisePolicyEvaluator: Send + Sync {
         record: &EnterpriseRecord,
     ) -> bool;
     fn may_list_people(&self, actor: &Actor, record: &EnterpriseRecord) -> bool;
+    fn may_list_invites(&self, person: &PersonId, view: &EnterpriseView) -> bool;
 }
 
 pub trait EnterpriseIdSource: Send + Sync {
