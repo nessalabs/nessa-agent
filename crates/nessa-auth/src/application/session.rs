@@ -130,7 +130,7 @@ impl AuthenticatedSession {
                 credential_id,
                 audience_id,
             ),
-            expires_at: Some(statement.until_ms() / 1000).into(),
+            expires_at: Some(statement.until_ms().div_ceil(1000)).into(),
             auth_revision: view_revision,
             kind: SessionKind::Visitor,
         })

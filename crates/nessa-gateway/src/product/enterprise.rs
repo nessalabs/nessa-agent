@@ -254,7 +254,12 @@ pub(super) async fn set_rule(
         at: state.clock.unix_seconds(),
     };
     match rules.set_rule(request).await {
-        Ok(revision) => success(&frame.id, &OrgPolicySetResult { revision }),
+        Ok(revision) => {
+            if let Some(visitor) = state.accounts.visitor.as_ref() {
+                visitor.roster.wake_sweep();
+            }
+            success(&frame.id, &OrgPolicySetResult { revision })
+        }
         Err(RuleChangeError::RevisionConflict { revision }) => failure_with_details(
             &frame.id,
             "revision_conflict",

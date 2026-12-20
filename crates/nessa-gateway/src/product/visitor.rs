@@ -1,7 +1,8 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::enterprise::visitor::{
-    verify_dial_proof, OfferLedger, VisitorAdmitError, VisitorGate, VisitorRoster, VisitorSession,
+    sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
+    VisitorGate, VisitorRoster, VisitorSession,
 };
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -17,6 +18,7 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
+use nessa_protocol::product::generated::{VisitorStatementParams, VisitorStatementResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -31,21 +33,6 @@ pub struct VisitorRuntime {
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct VouchParams {
-    pub toward: String,
-    pub window_key: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VouchResult {
-    pub statement: String,
-    pub until_ms: u64,
-    pub origin: String,
 }
 
 #[derive(Deserialize)]
@@ -108,7 +95,7 @@ pub async fn handle_vouch(
     has_grant: bool,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<VouchParams>(frame.params) else {
+    let Ok(params) = serde_json::from_value::<VisitorStatementParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
     let Some(toward) = OrganizationId::new(params.toward).ok() else {
@@ -123,41 +110,67 @@ pub async fn handle_vouch(
     ) else {
         return failure(&frame.id, "unavailable");
     };
-    let Some(view) = enterprise.link.cache().held() else {
-        return failure(&frame.id, "view_too_old");
-    };
 
     let caller_principal = session.context().principal_id();
-    let resolved_person = enterprise.local_person(caller_principal).await;
     let now_ms = state.clock.unix_milliseconds();
-    let (vouch_check, person_id) = match resolved_person {
-        Some(person_id) => (
-            vouch_facts(&view, &person_id, &toward, now_ms),
-            Some(person_id),
-        ),
-        None => (
-            nessa_enterprise::domain::VouchFacts {
-                target_joined: toward != *view.organization() && view.is_joined(&toward),
-                active_member_here: false,
-                view_fresh: nessa_enterprise::domain::fresh(&view, now_ms),
-            },
-            None,
-        ),
-    };
+    let view = enterprise.link.cache().held();
+    let resolved_person = enterprise.local_person(caller_principal).await;
     let snapshot = enterprise
         .registry
         .snapshot(enterprise.link.organization())
         .await
         .ok();
-    let effective_sharing_in = snapshot
-        .as_ref()
-        .and_then(|snap| snap.rule.as_ref())
-        .map(|rule| rule.sharing_in)
-        .unwrap_or_else(|| view.policy().sharing_in == Sharing::On);
-    let target_origin = view
-        .org(&toward)
-        .and_then(|entry| entry.origin.as_ref())
-        .map(|origin| origin.as_str().to_owned());
+    let registry_revision = snapshot.as_ref().map_or(0, |snap| snap.revision);
+
+    let (vouch_check, person_id, target_origin, effective_sharing_in, view_ent, view_rev) =
+        match view.as_ref() {
+            Some(view) => {
+                let (check, pid) = match resolved_person {
+                    Some(person_id) => (
+                        vouch_facts(view, &person_id, &toward, now_ms),
+                        Some(person_id),
+                    ),
+                    None => (
+                        nessa_enterprise::domain::VouchFacts {
+                            target_joined: toward != *view.organization()
+                                && view.is_joined(&toward),
+                            active_member_here: false,
+                            view_fresh: nessa_enterprise::domain::fresh(view, now_ms),
+                        },
+                        None,
+                    ),
+                };
+                let sharing_in = snapshot
+                    .as_ref()
+                    .and_then(|snap| snap.rule.as_ref())
+                    .map(|rule| rule.sharing_in)
+                    .unwrap_or_else(|| view.policy().sharing_in == Sharing::On);
+                let origin = view
+                    .org(&toward)
+                    .and_then(|entry| entry.origin.as_ref())
+                    .map(|origin| origin.as_str().to_owned());
+                (
+                    check,
+                    pid,
+                    origin,
+                    sharing_in,
+                    view.enterprise().as_str().to_owned(),
+                    view.revision().get(),
+                )
+            }
+            None => (
+                nessa_enterprise::domain::VouchFacts {
+                    target_joined: false,
+                    active_member_here: false,
+                    view_fresh: false,
+                },
+                resolved_person,
+                None,
+                false,
+                String::new(),
+                0,
+            ),
+        };
 
     let facts = VisitorVouchFacts {
         is_person_session: session.kind() == SessionKind::Person,
@@ -170,9 +183,14 @@ pub async fn handle_vouch(
     };
     if let VisitorDecision::Deny(code) = visitor_rt.policy.evaluate_vouch(&facts) {
         if let Some(journal) = state.accounts.sessions.as_ref() {
+            let static_code = vouch_code(&code);
+            let person_principal = person_id
+                .as_ref()
+                .and_then(|pid| PrincipalId::new(pid.as_str()).ok())
+                .unwrap_or_else(|| caller_principal.clone());
             let _ = journal
                 .record(SessionRecord {
-                    event: SessionEvent::VouchRefused(vouch_code(&code)),
+                    event: SessionEvent::VouchRefused(static_code),
                     kind: session.kind(),
                     session: session.context().credential_id().as_str().to_owned(),
                     credential: Some(session.context().credential_id().clone()),
@@ -181,7 +199,19 @@ pub async fn handle_vouch(
                     initiator: None,
                     method: Some("visitor.statement".to_owned()),
                     guest: None,
-                    visitor: None,
+                    visitor: Some(VisitorRecordFacts {
+                        signer: enterprise.link.organization().clone(),
+                        person: person_principal,
+                        window_key,
+                        enterprise: view_ent,
+                        statement_view_revision: view_rev,
+                        registry_revision,
+                        b_view_revision: 0,
+                        subject: format!("org:{}", toward.as_str()),
+                        dialed_revision: 0,
+                        rule: Some(static_code),
+                        until_ms: 0,
+                    }),
                     bridge: None,
                 })
                 .await;
@@ -189,10 +219,9 @@ pub async fn handle_vouch(
         return failure(&frame.id, &code);
     }
 
-    let (Some(person_id), Some(origin)) = (person_id, target_origin) else {
+    let (Some(view), Some(person_id), Some(origin)) = (view, person_id, target_origin) else {
         return failure(&frame.id, "unavailable");
     };
-    let registry_revision = snapshot.as_ref().map_or(0, |snap| snap.revision);
     let groups: Vec<GroupId> = snapshot
         .as_ref()
         .map(|snap| {
@@ -229,6 +258,10 @@ pub async fn handle_vouch(
         return failure(&frame.id, "unavailable");
     };
 
+    let Ok(sealed) = seal(&stmt, visitor_rt.statement_signer.as_ref()) else {
+        return failure(&frame.id, "unavailable");
+    };
+
     if let Some(journal) = state.accounts.sessions.as_ref() {
         let record = SessionRecord {
             event: SessionEvent::Vouched,
@@ -260,12 +293,9 @@ pub async fn handle_vouch(
         }
     }
 
-    let Ok(sealed) = seal(&stmt, visitor_rt.statement_signer.as_ref()) else {
-        return failure(&frame.id, "unavailable");
-    };
     success(
         &frame.id,
-        &VouchResult {
+        &VisitorStatementResult {
             statement: sealed,
             until_ms,
             origin,
@@ -475,7 +505,7 @@ async fn read_prove_and_auth(
     if !verify_dial_proof(
         &window_key,
         &visitor_rt.origin,
-        &nonce,
+        nonce,
         &subject,
         prove.offer_revision,
         &sig_bytes,
@@ -546,20 +576,7 @@ async fn sharing_out_now(state: &ProductRouteState) -> bool {
     let Some(enterprise) = state.accounts.enterprise.as_ref() else {
         return false;
     };
-    if let Ok(snapshot) = enterprise
-        .registry
-        .snapshot(enterprise.link.organization())
-        .await
-    {
-        if let Some(rule) = snapshot.rule {
-            return rule.sharing_out;
-        }
-    }
-    enterprise
-        .link
-        .cache()
-        .held()
-        .is_some_and(|view| view.policy().sharing_out == Sharing::On)
+    linked_sharing_out(enterprise).await
 }
 
 async fn send_response(socket: &mut WebSocket, response: &OutgoingMessage) -> Result<(), ()> {
@@ -584,7 +601,7 @@ fn decode_hex_64(hex: &str) -> Option<[u8; 64]> {
         return None;
     }
     let mut out = [0u8; 64];
-    for (idx, chunk) in hex.as_bytes().chunks_exact(2).enumerate() {
+    for (idx, chunk) in hex.as_bytes().as_chunks::<2>().0.iter().enumerate() {
         let s = std::str::from_utf8(chunk).ok()?;
         out[idx] = u8::from_str_radix(s, 16).ok()?;
     }

@@ -117,19 +117,21 @@ impl OfferState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct StatementStamp {
-    pub issued_ms: u64,
-    pub until_ms: u64,
+    pub registry_revision: u64,
+    pub issued_at_ms: u64,
 }
 
 impl StatementStamp {
     pub const fn is_older_than(self, held: Self) -> bool {
-        self.issued_ms < held.issued_ms
-            || (self.issued_ms == held.issued_ms && self.until_ms < held.until_ms)
+        self.registry_revision < held.registry_revision
+            || (self.registry_revision == held.registry_revision
+                && self.issued_at_ms < held.issued_at_ms)
     }
 
     pub const fn is_strictly_newer_than(self, current: Self) -> bool {
-        self.issued_ms > current.issued_ms
-            || (self.issued_ms == current.issued_ms && self.until_ms > current.until_ms)
+        self.registry_revision > current.registry_revision
+            || (self.registry_revision == current.registry_revision
+                && self.issued_at_ms > current.issued_at_ms)
     }
 }
 

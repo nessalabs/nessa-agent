@@ -1,5 +1,5 @@
 use super::offers::OfferLedger;
-use crate::enterprise::application::ViewCache;
+use crate::enterprise::application::{LinkedOrganization, ViewCache};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{
     AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
@@ -13,9 +13,9 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    fresh, keys_of, sibling_facts, subject_reaches, visitor_facts, visitor_session_deadline_ms,
-    EnterpriseView, GateFastPath, HeldStatements, ShareSubject, Sharing, VisitorAdmitFacts,
-    VisitorCallFacts, VisitorClaim, VisitorGateState,
+    fresh, is_visitor_past_age, keys_of, sibling_facts, subject_reaches, visitor_facts,
+    visitor_session_deadline_ms, EnterpriseView, GateFastPath, HeldStatements, ShareSubject,
+    Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim, VisitorEndSlot, VisitorGateState,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,6 +60,7 @@ pub struct VisitorSession {
     pub subject: ShareSubject,
     pub dialed_revision: u64,
     pub b_view_revision: u64,
+    end_slot: VisitorEndSlot,
     end_tx: watch::Sender<Option<SessionEnd>>,
     end_rx: watch::Receiver<Option<SessionEnd>>,
 }
@@ -70,7 +71,7 @@ impl VisitorSession {
     }
 
     pub fn is_ended(&self) -> bool {
-        self.end_rx.borrow().is_some()
+        !self.end_slot.can_call() || self.end_rx.borrow().is_some()
     }
 }
 
@@ -161,17 +162,19 @@ impl VisitorRoster {
             .saturating_add(CLOCK_SKEW_MS)
     }
 
-    pub fn combined_generation(&self) -> u64 {
+    pub fn combined_generation(&self, b_sharing_out: bool) -> u64 {
         let view_rev = self
             .view_cache
             .held()
             .map_or(0, |view| view.revision().get());
         let offer_gen = self.offers.generation();
         let roster_gen = self.roster_gen.load(Ordering::Acquire);
+        let sharing_bit = u64::from(b_sharing_out);
         view_rev
             .wrapping_mul(1_000_003)
             .wrapping_add(offer_gen.wrapping_mul(1_009))
-            .wrapping_add(roster_gen)
+            .wrapping_add(roster_gen.wrapping_mul(2))
+            .wrapping_add(sharing_bit)
     }
 
     pub fn subscribe_wake(&self) -> watch::Receiver<u64> {
@@ -329,6 +332,7 @@ impl VisitorRoster {
             subject,
             dialed_revision,
             b_view_revision: view.revision().get(),
+            end_slot: VisitorEndSlot::admitted(),
             end_tx,
             end_rx,
         };
@@ -425,9 +429,27 @@ impl VisitorRoster {
             same_key: claim.window_key == existing.claim.window_key,
             same_person: claim.person == existing.claim.person
                 && claim.signer == existing.claim.signer,
-            newer_in_window: claim.window_order() > existing.claim.window_order(),
+            newer_in_window: claim.stamp().is_strictly_newer_than(existing.claim.stamp()),
         };
         if let VisitorDecision::Deny(code) = self.policy.evaluate_refresh(&facts) {
+            if let Some(journal) = self.journal.as_ref() {
+                let static_code = static_rule_code(&code);
+                let record = build_visitor_record(VisitorRecordInput {
+                    event: SessionEvent::Denied,
+                    session_id: existing.identity.context().credential_id().as_str(),
+                    credential: Some(existing.identity.context().credential_id().clone()),
+                    principal: Some(existing.identity.context().principal_id().clone()),
+                    organization: &self.organization,
+                    initiator: None,
+                    method: Some("visitor.refresh".to_owned()),
+                    claim: &claim,
+                    b_view_revision: view.revision().get(),
+                    subject: &existing.subject,
+                    dialed_revision: existing.dialed_revision,
+                    rule: Some(static_code),
+                });
+                let _ = journal.record(record).await;
+            }
             return Err(VisitorAdmitError::Refused(code));
         }
 
@@ -470,6 +492,7 @@ impl VisitorRoster {
             subject: existing.subject,
             dialed_revision: existing.dialed_revision,
             b_view_revision: view.revision().get(),
+            end_slot: existing.end_slot,
             end_tx: existing.end_tx,
             end_rx: existing.end_rx,
         };
@@ -487,10 +510,13 @@ impl VisitorRoster {
         initiator: Option<PrincipalId>,
         rule: Option<&'static str>,
     ) -> Option<ReleasedVisitor> {
-        let removed = {
+        let mut removed = {
             let mut guard = self.inner.lock().await;
             guard.sessions.remove(slot)
         }?;
+        if !removed.end_slot.end_once() {
+            return None;
+        }
         let _ = removed.end_tx.send(Some(cause));
         let released = ReleasedVisitor {
             session: removed,
@@ -506,7 +532,7 @@ impl VisitorRoster {
         let now_ms = self.clock.unix_milliseconds();
         let view = self.view_cache.held();
         let mut released = Vec::new();
-        let mut earliest_session_until: Option<u64> = None;
+        let mut earliest_deadline: Option<u64> = None;
 
         {
             let mut guard = self.inner.lock().await;
@@ -527,7 +553,18 @@ impl VisitorRoster {
                             b_sharing_out,
                         );
                         match self.policy.evaluate_call(&facts) {
-                            VisitorDecision::Allow => None,
+                            VisitorDecision::Allow => {
+                                if is_visitor_past_age(
+                                    now_ms,
+                                    session.claim.until_ms,
+                                    view.issued_at_ms(),
+                                    view.max_age_ms(),
+                                ) {
+                                    Some("view_too_old".to_owned())
+                                } else {
+                                    None
+                                }
+                            }
                             VisitorDecision::Deny(code) => Some(code),
                         }
                     }
@@ -535,19 +572,26 @@ impl VisitorRoster {
                 if let Some(code) = deny_code {
                     let cause = end_cause_for_rule(&code);
                     let static_code = static_rule_code(&code);
-                    if let Some(removed) = guard.sessions.remove(&slot) {
-                        let _ = removed.end_tx.send(Some(cause));
-                        released.push(ReleasedVisitor {
-                            session: removed,
-                            cause,
-                            initiator: None,
-                            rule: Some(static_code),
-                        });
+                    if let Some(mut removed) = guard.sessions.remove(&slot) {
+                        if removed.end_slot.end_once() {
+                            let _ = removed.end_tx.send(Some(cause));
+                            released.push(ReleasedVisitor {
+                                session: removed,
+                                cause,
+                                initiator: None,
+                                rule: Some(static_code),
+                            });
+                        }
                     }
-                } else {
-                    earliest_session_until = Some(match earliest_session_until {
-                        Some(prev) => prev.min(session.claim.until_ms),
-                        None => session.claim.until_ms,
+                } else if let Some(view) = view.as_ref() {
+                    let deadline = visitor_session_deadline_ms(
+                        session.claim.until_ms,
+                        view.issued_at_ms(),
+                        view.max_age_ms(),
+                    );
+                    earliest_deadline = Some(match earliest_deadline {
+                        Some(prev) => prev.min(deadline),
+                        None => deadline,
                     });
                 }
             }
@@ -557,19 +601,9 @@ impl VisitorRoster {
             self.journal_release(item).await;
         }
 
-        let view_deadline = view
-            .as_ref()
-            .map(|v| v.issued_at_ms().saturating_add(v.max_age_ms()));
-        let next_deadline_ms = match (view_deadline, earliest_session_until) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        };
-
         SweepResult {
             released,
-            next_deadline_ms,
+            next_deadline_ms: earliest_deadline,
         }
     }
 
@@ -581,15 +615,41 @@ impl VisitorRoster {
         b_sharing_out: bool,
     ) -> Result<(), String> {
         let now_ms = self.clock.unix_milliseconds();
-        let gen_before = self.combined_generation();
+        let gen_before = self.combined_generation(b_sharing_out);
         if gate.decide_fast_path(gen_before, now_ms) == GateFastPath::AllowCached {
-            let live = self.inner.lock().await.sessions.contains_key(slot);
+            let live = self
+                .inner
+                .lock()
+                .await
+                .sessions
+                .get(slot)
+                .is_some_and(|session| session.end_slot.can_call());
             if live {
                 return Ok(());
             }
         }
 
         let Some(view) = self.view_cache.held() else {
+            if gate.record_deny(gen_before) {
+                let maybe_session = self.inner.lock().await.sessions.get(slot).cloned();
+                if let (Some(journal), Some(session)) = (self.journal.as_ref(), maybe_session) {
+                    let record = build_visitor_record(VisitorRecordInput {
+                        event: SessionEvent::Denied,
+                        session_id: session.identity.context().credential_id().as_str(),
+                        credential: Some(session.identity.context().credential_id().clone()),
+                        principal: Some(session.identity.context().principal_id().clone()),
+                        organization: &self.organization,
+                        initiator: None,
+                        method: Some(method.to_owned()),
+                        claim: &session.claim,
+                        b_view_revision: 0,
+                        subject: &session.subject,
+                        dialed_revision: session.dialed_revision,
+                        rule: Some("view_too_old"),
+                    });
+                    let _ = journal.record(record).await;
+                }
+            }
             self.wake_sweep();
             return Err("view_too_old".to_owned());
         };
@@ -598,6 +658,9 @@ impl VisitorRoster {
             let Some(session) = guard.sessions.get(slot).cloned() else {
                 return Err("session_closed".to_owned());
             };
+            if !session.end_slot.can_call() {
+                return Err("session_closed".to_owned());
+            }
             let facts = self.call_facts_locked(&view, &guard.held, &session, now_ms, b_sharing_out);
             (session, facts)
         };
@@ -873,4 +936,17 @@ pub async fn run_age_timer<F, Fut>(
             }
         }
     }
+}
+
+pub async fn sharing_out_now(linked: &LinkedOrganization) -> bool {
+    if let Ok(snapshot) = linked.registry.snapshot(linked.link.organization()).await {
+        if let Some(rule) = snapshot.rule {
+            return rule.sharing_out;
+        }
+    }
+    linked
+        .link
+        .cache()
+        .held()
+        .is_some_and(|view| view.policy().sharing_out == Sharing::On)
 }

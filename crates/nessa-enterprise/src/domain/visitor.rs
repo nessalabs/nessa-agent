@@ -55,8 +55,24 @@ impl VisitorClaim {
         })
     }
 
+    pub const fn stamp(&self) -> StatementStamp {
+        StatementStamp {
+            registry_revision: self.registry_revision,
+            issued_at_ms: self.issued_at_ms,
+        }
+    }
+
     pub const fn window_order(&self) -> (u64, u64) {
         (self.registry_revision, self.issued_at_ms)
+    }
+}
+
+impl HeldStatement {
+    pub const fn stamp(&self) -> StatementStamp {
+        StatementStamp {
+            registry_revision: self.registry_revision,
+            issued_at_ms: self.issued_at_ms,
+        }
     }
 }
 
@@ -78,11 +94,9 @@ impl HeldStatements {
     pub fn keep(&self, claim: &VisitorClaim) -> Self {
         let mut next = self.0.clone();
         let key = (claim.signer.clone(), claim.person.clone());
-        let replace = next.get(&key).is_none_or(|held| {
-            claim.registry_revision > held.registry_revision
-                || (claim.registry_revision == held.registry_revision
-                    && claim.issued_at_ms >= held.issued_at_ms)
-        });
+        let replace = next
+            .get(&key)
+            .is_none_or(|held| !claim.stamp().is_older_than(held.stamp()));
         if replace {
             next.insert(
                 key,

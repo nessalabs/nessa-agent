@@ -1259,30 +1259,16 @@ pub(super) async fn product_state(
             started_at_ms: product.clock.unix_milliseconds(),
         },
     ));
-    let sweep_registry = org_registry.clone();
-    let sweep_org = organization.clone();
-    let sweep_cache = enterprise.link.cache().clone();
+    let sweep_linked = linked.clone();
     leader.scheduler().spawn(
         "visitor_age_timer",
         Box::pin(nessa_gateway::enterprise::visitor::run_age_timer(
             visitor_roster.clone(),
-            sweep_cache.clone(),
+            enterprise.link.cache().clone(),
             product.clock.clone(),
             move || {
-                let registry = sweep_registry.clone();
-                let org = sweep_org.clone();
-                let cache = sweep_cache.clone();
-                async move {
-                    use nessa_auth::application::org_publication::OrganizationRegistry as _;
-                    if let Ok(snapshot) = registry.snapshot(&org).await {
-                        if let Some(rule) = snapshot.rule {
-                            return rule.sharing_out;
-                        }
-                    }
-                    cache.held().is_some_and(|view| {
-                        view.policy().sharing_out == nessa_enterprise::domain::Sharing::On
-                    })
-                }
+                let linked = sweep_linked.clone();
+                async move { nessa_gateway::enterprise::visitor::sharing_out_now(&linked).await }
             },
         )),
     );

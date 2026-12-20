@@ -138,7 +138,7 @@ impl CedarVisitorPolicy {
     fn evaluate(
         &self,
         action: &str,
-        context: Result<Context, cedar_policy::ContextCreationError>,
+        context: Result<Context, impl std::fmt::Display>,
     ) -> VisitorDecision {
         let Ok(context) = context else {
             return VisitorDecision::Deny("unavailable".to_owned());
@@ -197,7 +197,7 @@ impl CedarVisitorPolicy {
     fn fired_ids(
         &self,
         action: &str,
-        context: Result<Context, cedar_policy::ContextCreationError>,
+        context: Result<Context, impl std::fmt::Display>,
     ) -> Vec<String> {
         let Ok(context) = context else {
             return Vec::new();
@@ -239,7 +239,7 @@ impl CedarVisitorPolicy {
     }
 }
 
-fn admit_context(facts: &VisitorAdmitFacts) -> Result<Context, cedar_policy::ContextCreationError> {
+fn admit_context(facts: &VisitorAdmitFacts) -> Result<Context, String> {
     Context::from_pairs([
         (
             "sameEnterprise".to_owned(),
@@ -310,6 +310,7 @@ fn admit_context(facts: &VisitorAdmitFacts) -> Result<Context, cedar_policy::Con
             RestrictedExpression::new_bool(facts.newer_in_window),
         ),
     ])
+    .map_err(|error| error.to_string())
 }
 
 impl VisitorPolicyEvaluator for CedarVisitorPolicy {
