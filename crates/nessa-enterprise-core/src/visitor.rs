@@ -112,6 +112,90 @@ impl OfferState {
             self
         }
     }
+
+    pub const fn seed_from_view(current: Option<Self>, view_rev: u64) -> Option<Self> {
+        if view_rev == 0 {
+            return current;
+        }
+        match current {
+            None => Some(Self {
+                revision: view_rev,
+                live: true,
+                mark: view_rev.saturating_sub(1),
+            }),
+            Some(existing) if existing.revision < view_rev => {
+                let floor_mark = view_rev.saturating_sub(1);
+                let mark = if existing.live || existing.mark >= floor_mark {
+                    existing.mark
+                } else {
+                    floor_mark
+                };
+                Some(Self {
+                    revision: view_rev,
+                    live: true,
+                    mark,
+                })
+            }
+            Some(existing) => Some(existing),
+        }
+    }
+
+    pub const fn restore_live(current: Option<Self>, floor: u64) -> (Self, bool) {
+        let min_rev = if floor == 0 { 1 } else { floor };
+        match current {
+            Some(entry) if entry.live => (entry, false),
+            Some(entry) => {
+                let base = if entry.revision >= min_rev {
+                    entry.revision
+                } else {
+                    min_rev
+                };
+                (
+                    Self {
+                        revision: base.saturating_add(1),
+                        live: true,
+                        mark: entry.mark,
+                    },
+                    true,
+                )
+            }
+            None => (
+                Self {
+                    revision: min_rev,
+                    live: true,
+                    mark: min_rev.saturating_sub(1),
+                },
+                true,
+            ),
+        }
+    }
+
+    pub const fn seed_withdrawn_floor(current: Option<Self>, floor: u64) -> Option<Self> {
+        if floor == 0 {
+            return current;
+        }
+        match current {
+            None => Some(Self {
+                revision: floor,
+                live: false,
+                mark: floor,
+            }),
+            Some(entry) if entry.live => Some(entry),
+            Some(entry) if entry.revision < floor => {
+                let mark = if entry.mark >= floor {
+                    entry.mark
+                } else {
+                    floor
+                };
+                Some(Self {
+                    revision: floor,
+                    live: false,
+                    mark,
+                })
+            }
+            Some(entry) => Some(entry),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -222,6 +306,57 @@ mod tests {
         assert!(!w1.live && w1.mark == 1 && !w1.admits(1));
         let o2 = OfferState::apply_offer(Some(w1));
         assert!(o2.live && o2.revision == 2 && !o2.admits(1) && o2.admits(2));
+    }
+
+    #[test]
+    fn offer_state_restore_helpers_preserve_live_mark_and_withdrawn_floor() {
+        let seeded = OfferState::seed_from_view(None, 1).unwrap();
+        assert_eq!(
+            seeded,
+            OfferState {
+                revision: 1,
+                live: true,
+                mark: 0
+            }
+        );
+        let (restored, should_publish) = OfferState::restore_live(Some(seeded), 3);
+        assert_eq!(restored, seeded);
+        assert!(!should_publish);
+        assert!(restored.admits(1));
+
+        let raised_view = OfferState::seed_from_view(Some(seeded), 5).unwrap();
+        assert_eq!(
+            raised_view,
+            OfferState {
+                revision: 5,
+                live: true,
+                mark: 0
+            }
+        );
+        assert!(raised_view.admits(1));
+        assert!(raised_view.admits(5));
+
+        let withdrawn_floor = OfferState::seed_withdrawn_floor(None, 2).unwrap();
+        assert_eq!(
+            withdrawn_floor,
+            OfferState {
+                revision: 2,
+                live: false,
+                mark: 2
+            }
+        );
+        let reoffered = OfferState::apply_offer(Some(withdrawn_floor));
+        assert_eq!(
+            reoffered,
+            OfferState {
+                revision: 3,
+                live: true,
+                mark: 2
+            }
+        );
+        assert!(!reoffered.admits(1));
+        assert!(!reoffered.admits(2));
+        assert!(reoffered.admits(3));
     }
 
     #[test]

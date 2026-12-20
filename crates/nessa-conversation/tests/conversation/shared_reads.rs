@@ -175,7 +175,7 @@ impl ResourceShares for CountedShares {
         &'a self,
         _: &'a OrganizationId,
         _: u64,
-    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>> {
+    ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }

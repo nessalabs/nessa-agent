@@ -34,6 +34,7 @@ impl OfferLedger {
         &self,
         view_offers: impl IntoIterator<Item = (ShareSubject, u64)>,
         live_shares: &BTreeMap<ShareSubject, u64>,
+        withdrawn_floors: &BTreeMap<ShareSubject, u64>,
     ) -> StartupOfferReconcile {
         let mut to_publish = Vec::new();
         let mut to_withdraw = Vec::new();
@@ -41,60 +42,24 @@ impl OfferLedger {
         {
             let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
             for (subject, view_rev) in view_offers {
-                if view_rev == 0 {
-                    continue;
-                }
-                if entries
-                    .get(&subject)
-                    .is_none_or(|prev| prev.revision < view_rev)
-                {
-                    entries.insert(
-                        subject,
-                        OfferState {
-                            revision: view_rev,
-                            live: true,
-                            mark: view_rev.saturating_sub(1),
-                        },
-                    );
-                    changed = true;
+                let prev = entries.get(&subject).copied();
+                if let Some(next) = OfferState::seed_from_view(prev, view_rev) {
+                    if Some(next) != prev {
+                        entries.insert(subject, next);
+                        changed = true;
+                    }
                 }
             }
 
-            for (subject, &min_rev) in live_shares {
-                let floor = min_rev.max(1);
-                match entries.get(subject).copied() {
-                    Some(entry) if entry.live && entry.revision >= floor => {}
-                    Some(entry) if entry.live => {
-                        let next = OfferState {
-                            revision: floor,
-                            live: true,
-                            mark: entry.mark.max(floor.saturating_sub(1)),
-                        };
-                        entries.insert(subject.clone(), next);
-                        to_publish.push((subject.clone(), floor));
-                        changed = true;
-                    }
-                    Some(entry) => {
-                        let rev = entry.revision.saturating_add(1).max(floor);
-                        let next = OfferState {
-                            revision: rev,
-                            live: true,
-                            mark: entry.mark.max(rev.saturating_sub(1)),
-                        };
-                        entries.insert(subject.clone(), next);
-                        to_publish.push((subject.clone(), rev));
-                        changed = true;
-                    }
-                    None => {
-                        let next = OfferState {
-                            revision: floor,
-                            live: true,
-                            mark: floor.saturating_sub(1),
-                        };
-                        entries.insert(subject.clone(), next);
-                        to_publish.push((subject.clone(), floor));
-                        changed = true;
-                    }
+            for (subject, &floor) in live_shares {
+                let prev = entries.get(subject).copied();
+                let (next, should_publish) = OfferState::restore_live(prev, floor);
+                if Some(next) != prev {
+                    entries.insert(subject.clone(), next);
+                    changed = true;
+                }
+                if should_publish {
+                    to_publish.push((subject.clone(), next.revision));
                 }
             }
 
@@ -103,6 +68,16 @@ impl OfferLedger {
                     if let Some(next) = OfferState::apply_withdraw(Some(*entry)) {
                         *entry = next;
                         to_withdraw.push((subject.clone(), next.revision));
+                        changed = true;
+                    }
+                }
+            }
+
+            for (subject, &floor) in withdrawn_floors {
+                let prev = entries.get(subject).copied();
+                if let Some(next) = OfferState::seed_withdrawn_floor(prev, floor) {
+                    if Some(next) != prev {
+                        entries.insert(subject.clone(), next);
                         changed = true;
                     }
                 }

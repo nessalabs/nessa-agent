@@ -1424,6 +1424,7 @@ pub(super) async fn product_state(
             product.accounts.enterprise.as_ref(),
             product.accounts.visitor.as_ref(),
         ) {
+            let mut views = enterprise.link.cache().subscribe_views();
             nessa_gateway::product::restore_enterprise_offers(
                 service,
                 &organization,
@@ -1432,6 +1433,26 @@ pub(super) async fn product_state(
                 product.clock.unix_milliseconds(),
             )
             .await;
+            let service = service.clone();
+            let organization = organization.clone();
+            let enterprise = enterprise.clone();
+            let visitor_rt = visitor_rt.clone();
+            let clock = product.clock.clone();
+            leader.scheduler().spawn(
+                "enterprise_offer_reconcile",
+                Box::pin(async move {
+                    while views.changed().await.is_ok() {
+                        nessa_gateway::product::restore_enterprise_offers(
+                            &service,
+                            &organization,
+                            &enterprise,
+                            &visitor_rt,
+                            clock.unix_milliseconds(),
+                        )
+                        .await;
+                    }
+                }),
+            );
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);

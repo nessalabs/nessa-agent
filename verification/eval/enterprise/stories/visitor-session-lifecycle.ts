@@ -262,7 +262,7 @@ export default story(
         maxVersion: 1,
         nonce: ownerNonce,
         credential: readFileSync(world.gateway.ownerTokenFile, "utf8").trim(),
-        client: { id: "eval-visitor-vouch", version: "0.1.0", platform: "node" },
+        client: { id: "eval-visitor-vouch" },
         surface: { kind: "panel", instance: "eval-visitor-vouch" },
       })
       assert.equal(ownerAuth.ok, true, "org A owner authenticates for visitor.statement")
@@ -335,7 +335,10 @@ export default story(
       const sendRes = await visitorSocket.request("conversation.send", {
         conversationId,
         requestId: `${conversationId}-visitor-send`,
+        executionId: randomUUID(),
         text: "hello from visitor",
+        attachments: [],
+        files: [],
       })
       assert.equal(sendRes.ok, true, "visitor sends message in shared conversation")
 

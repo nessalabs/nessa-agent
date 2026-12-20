@@ -79,6 +79,13 @@ pub struct ReceivedCursor {
     pub subject: OwnerRef,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrgQualifiedShareSubject {
+    pub subject: OwnerRef,
+    pub max_sequence: u64,
+    pub live: bool,
+}
+
 pub trait ResourceShares: Send + Sync {
     fn change_share(
         &self,
@@ -110,7 +117,7 @@ pub trait ResourceShares: Send + Sync {
         &'a self,
         organization: &'a OrganizationId,
         now_ms: u64,
-    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>>;
+    ) -> ConversationFuture<'a, Vec<OrgQualifiedShareSubject>>;
 }
 
 pub trait IssueShareAdmission: Send + Sync {

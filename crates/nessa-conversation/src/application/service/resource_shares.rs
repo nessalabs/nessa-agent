@@ -276,7 +276,7 @@ impl ConversationService {
         &self,
         organization: &nessa_auth::domain::OrganizationId,
         now_ms: u64,
-    ) -> Result<Vec<(OwnerRef, u64)>, ConversationError> {
+    ) -> Result<Vec<crate::application::OrgQualifiedShareSubject>, ConversationError> {
         self.resource_shares()?
             .live_org_qualified_subjects(organization, now_ms)
             .await

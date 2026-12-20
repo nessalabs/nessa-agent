@@ -369,25 +369,29 @@ impl ResourceShares for LocalConversationStore {
         &'a self,
         organization: &'a OrganizationId,
         now_ms: u64,
-    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>> {
+    ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
         let organization = organization.clone();
         self.run(move |connection| {
             let now = stored_time(now_ms)?;
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT rs.subject_kind, rs.subject_id, \
-                            MAX(COALESCE(( \
-                                SELECT MAX(c.sequence) FROM grants.resource_share_changes c \
-                                WHERE c.organization_id = rs.organization_id \
-                                  AND c.subject_kind = rs.subject_kind \
-                                  AND c.subject_id = rs.subject_id \
-                            ), rs.revision)) \
-                     FROM grants.resource_shares rs \
-                     WHERE rs.organization_id = ?1 \
-                       AND rs.subject_id LIKE 'org:%' \
-                       AND (rs.ends_at_ms IS NULL OR rs.ends_at_ms > ?2) \
-                     GROUP BY rs.subject_kind, rs.subject_id \
-                     ORDER BY rs.subject_kind, rs.subject_id",
+                    "SELECT subject_kind, subject_id, \
+                            MAX(seq) AS max_seq, \
+                            MAX(is_live) AS has_live \
+                     FROM ( \
+                         SELECT rs.subject_kind, rs.subject_id, rs.revision AS seq, 1 AS is_live \
+                         FROM grants.resource_shares rs \
+                         WHERE rs.organization_id = ?1 \
+                           AND rs.subject_id LIKE 'org:%' \
+                           AND (rs.ends_at_ms IS NULL OR rs.ends_at_ms > ?2) \
+                         UNION ALL \
+                         SELECT c.subject_kind, c.subject_id, c.sequence AS seq, 0 AS is_live \
+                         FROM grants.resource_share_changes c \
+                         WHERE c.organization_id = ?1 \
+                           AND c.subject_id LIKE 'org:%' \
+                     ) \
+                     GROUP BY subject_kind, subject_id \
+                     ORDER BY subject_kind, subject_id",
                 )
                 .map_err(failed)?;
             let rows = statement
@@ -395,17 +399,22 @@ impl ResourceShares for LocalConversationStore {
                     let kind: String = row.get(0)?;
                     let id: String = row.get(1)?;
                     let rev: i64 = row.get(2)?;
-                    Ok((kind, id, rev))
+                    let live: i64 = row.get(3)?;
+                    Ok((kind, id, rev, live != 0))
                 })
                 .map_err(failed)?;
             let mut out = Vec::new();
             for row in rows {
-                let (kind, id, rev) = row.map_err(failed)?;
+                let (kind, id, rev, live) = row.map_err(failed)?;
                 let subject = OwnerRef::parse(&kind, &id)
                     .ok_or_else(|| unreadable("grants.resource_shares", &id))?;
-                let revision =
+                let max_sequence =
                     time(rev).ok_or_else(|| unreadable("grants.resource_shares", &id))?;
-                out.push((subject, revision));
+                out.push(crate::application::OrgQualifiedShareSubject {
+                    subject,
+                    max_sequence,
+                    live,
+                });
             }
             Ok(out)
         })
