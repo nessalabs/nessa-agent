@@ -18,15 +18,15 @@ sources:
   - crates/nessa-conversation/src/infrastructure/store.rs
   - design/features/agents/decision-settlement.md
   - design/features/desktop/decision-overview.md
-sourceRevision: "d6a207a394ead3ad9c822bbdea23d37cbb4b6ffa"
+sourceRevision: "00c0b3c039948a19bb3019faa1810256f3934284"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionExplain.tla
   config: tla/services/gateway/DecisionExplain.cfg
 modelCheck:
-  sourceRevision: "d6a207a394ead3ad9c822bbdea23d37cbb4b6ffa"
+  sourceRevision: "00c0b3c039948a19bb3019faa1810256f3934284"
   checker: tlc-1.7.4
-  date: 2026-12-20T12:10:30.161Z
+  date: 2026-12-20T13:22:22.898Z
   config: tla/services/gateway/DecisionExplain.cfg
   modelDigest: 9f13c8a7318824839a839e4c8b20cb41ec9f47ce153e03412e3404d6fc3e245a
   states: 96
