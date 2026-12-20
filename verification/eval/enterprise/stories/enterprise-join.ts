@@ -23,13 +23,23 @@ export default story(
         assert.equal(beforeA.ofOne, true, "org A starts as an enterprise of one")
         assert.equal(beforeB.ofOne, true, "org B starts as an enterprise of one")
 
-        const ownBeforeA = beforeA.organizations.find((org) => org.yours)
-        const ownBeforeB = beforeB.organizations.find((org) => org.yours)
-        assert.ok(ownBeforeA, "org A identifies itself before join")
-        assert.ok(ownBeforeB, "org B identifies itself before join")
+        const keysA = await ownerA.org.keys()
+        const keysB = await ownerB.org.keys()
+        const keyA = keysA.keys[0]
+        const keyB = keysB.keys[0]
+        assert.ok(keyA, "org A exposes a signing key")
+        assert.ok(keyB, "org B exposes a signing key")
 
-        const inviteA = await harness.invite(ownBeforeA.name)
-        const inviteB = await harness.invite(ownBeforeB.name)
+        const inviteA = await harness.invite(keysA.organizationName, {
+          organization: keysA.organizationId,
+          key: keyA,
+          ofOne: beforeA.enterpriseId,
+        })
+        const inviteB = await harness.invite(keysB.organizationName, {
+          organization: keysB.organizationId,
+          key: keyB,
+          ofOne: beforeB.enterpriseId,
+        })
 
         const inspectedA = await ownerA.enterprise.inspectInvite({
           token: inviteA.token,

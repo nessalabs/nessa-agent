@@ -15,7 +15,7 @@ export default story(
     scenario: "authority-down",
     needs: ["world.local", "enterprise.authority", "enterprise.link", "clock.warp.wall"],
     world: {
-      gateway: enterprise({ joined: true, secondOrg: true }),
+      gateway: enterprise({ joined: false, secondOrg: true }),
       people: { owner: person({ role: "owner" }), ada: person() },
     },
   },
@@ -27,9 +27,32 @@ export default story(
       const ada = await people.ada.client()
       const ownerB = await harness.secondOrg.owner()
       try {
+        const beforeA = await ownerA.enterprise.status()
+        const beforeB = await ownerB.enterprise.status()
+        const keysA = await ownerA.org.keys()
+        const keysB = await ownerB.org.keys()
+        const keyA = keysA.keys[0]
+        const keyB = keysB.keys[0]
+        assert.ok(keyA, "org A exposes a signing key")
+        assert.ok(keyB, "org B exposes a signing key")
+
+        const inviteA = await harness.invite(keysA.organizationName, {
+          organization: keysA.organizationId,
+          key: keyA,
+          ofOne: beforeA.enterpriseId,
+        })
+        const inviteB = await harness.invite(keysB.organizationName, {
+          organization: keysB.organizationId,
+          key: keyB,
+          ofOne: beforeB.enterpriseId,
+        })
+        await ownerA.enterprise.join({ token: inviteA.token })
+        await ownerB.enterprise.join({ token: inviteB.token })
+
         const statusA = await waitFor(
           () => ownerA.enterprise.status(),
           (status) =>
+            status.ofOne === false &&
             status.view.fresh &&
             status.organizations.filter((org) => org.state === "joined").length >= 2,
           abort,
