@@ -1314,7 +1314,7 @@ export interface ArtifactLibraryResult {
   next?: ArtifactLibraryCursor
   /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
   whole: boolean
-  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
+  /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
 }
 /** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */

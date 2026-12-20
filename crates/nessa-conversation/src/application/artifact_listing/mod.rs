@@ -93,6 +93,12 @@ pub struct ChatMediaTypes {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KindsBound {
+    pub chats: usize,
+    pub artifacts: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListingPlace {
     pub at: u64,
     pub seq: i64,
@@ -151,8 +157,8 @@ pub trait ArtifactListingStore: Send + Sync {
     fn chat_media_types(
         &self,
         name_holds: Option<String>,
-        chats: usize,
-    ) -> ConversationFuture<'_, Vec<ChatMediaTypes>>;
+        bound: KindsBound,
+    ) -> ConversationFuture<'_, Option<Vec<ChatMediaTypes>>>;
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked>;
 }
 

@@ -164,7 +164,7 @@ pub use artifact_comments::{
     RepliesRead,
 };
 pub use artifact_listing::{
-    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatMediaTypes, ListedActor,
+    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatMediaTypes, KindsBound, ListedActor,
     ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
     WalkOrder, WalkedRow,
 };
@@ -393,8 +393,9 @@ pub use service::{
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_CHATS,
-    LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ, SHARE_READ,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_ARTIFACTS,
+    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

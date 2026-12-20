@@ -1,7 +1,7 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     artifact_kind, fold_name, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
-    ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
+    KindsBound, ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
 };
 use crate::domain::ChannelId;
 use nessa_auth::domain::OwnerRef;
@@ -18,6 +18,8 @@ const WALK_BATCH: usize = 256;
 pub const LIBRARY_SCAN_BUDGET: usize = 4096;
 
 pub const LIBRARY_KINDS_CHATS: usize = 4096;
+
+pub const LIBRARY_KINDS_ARTIFACTS: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryReach {
@@ -273,13 +275,19 @@ impl ConversationService {
             .get()
             .cloned()
             .ok_or(ConversationError::MethodUnavailable)?;
-        let chats = index
+        let Some(chats) = index
             .store()
-            .chat_media_types(name_holds, LIBRARY_KINDS_CHATS + 1)
-            .await?;
-        if chats.len() > LIBRARY_KINDS_CHATS {
+            .chat_media_types(
+                name_holds,
+                KindsBound {
+                    chats: LIBRARY_KINDS_CHATS,
+                    artifacts: LIBRARY_KINDS_ARTIFACTS,
+                },
+            )
+            .await?
+        else {
             return Ok(None);
-        }
+        };
         let mut met = [false; ArtifactKind::ALL.len()];
         for chunk in chats.chunks(WALK_BATCH) {
             let asked = admissions.undecided(chunk.iter().map(|chat| chat.conversation.as_str()));

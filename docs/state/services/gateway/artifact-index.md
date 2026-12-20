@@ -235,7 +235,8 @@ page's walk: the listing gives each chat's distinct media types (the name
 query applied), each chat is admitted as the walk admits it, and the reach
 and project filters apply per chat. So the answer stays whole however many
 artifacts a chat holds, and the page's walk still stops at a full page. A
-gateway with more than 4,096 chats holding a listed artifact that matches
+gateway listing more than 65,536 artifacts in all, whatever the query
+matches, or with more than 4,096 chats holding a listed artifact that matches
 the query (readable or not), or with one among them the policy could not
 decide, names none rather than a part. Counting them changes neither
 `whole` nor the rows. Later pages name none.
@@ -243,7 +244,9 @@ decide, names none rather than a part. Counting them changes neither
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as
 `next`), and at most 4,096 listing rows read; a first page also reads the
-media types of at most 4,096 chats and admits them, to name `kinds`. A page that reaches the read
+at most 65,536 listed artifacts and admits at most 4,096 chats, to name
+`kinds`; it first counts the listing up to that bound, so a query that
+matches nothing never reads past it. A page that reaches the read
 bound before it fills may be short, or empty, with `next` set: the reader
 asks again from `next`. So a person who can read few of very many chats
 still gets each page in bounded time. The cost is that the cursor's `seq`,

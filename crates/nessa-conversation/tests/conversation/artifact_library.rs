@@ -570,7 +570,7 @@ async fn spec_library_011_kinds_at_the_chat_limit_answer_within_the_page_budget(
         Some(vec![crate::application::ArtifactKind::Document]),
         "chats the caller may not read name no kind"
     );
-    library.others(LIBRARY_KINDS_CHATS + 1);
+    library.others(1);
     assert_eq!(
         library.page(OWNER, ask(50)).await.unwrap().kinds,
         None,
@@ -641,11 +641,70 @@ async fn spec_library_006_a_gateway_with_no_listing_answers_the_method_unavailab
     ));
 }
 
+#[tokio::test]
+async fn spec_library_011_kinds_past_the_artifact_limit_are_absent_even_when_nothing_matches() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[("a", "Plan.md", "text/markdown")])
+        .await;
+    library.rows_in_one_chat(LIBRARY_KINDS_ARTIFACTS - 1);
+    let mut nothing = ask(50);
+    nothing.query = Some("no-such-name".into());
+    assert_eq!(
+        library.page(OWNER, ask(50)).await.unwrap().kinds,
+        Some(vec![crate::application::ArtifactKind::Document]),
+        "at the artifact limit kinds are still named"
+    );
+    library.rows_in_one_chat(1);
+    assert_eq!(
+        library.page(OWNER, nothing).await.unwrap().kinds,
+        None,
+        "past the artifact limit no kinds are named, whatever the query matches"
+    );
+}
+
 const OTHER_CHATS: usize = 5_000;
 
 const PAGE_BUDGET: Duration = Duration::from_secs(5);
 
 impl Library {
+    fn rows_in_one_chat(&self, count: usize) {
+        let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
+        let transaction = connection.transaction().unwrap();
+        let last: i64 = transaction
+            .query_row("SELECT last_seq FROM listing_identity", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        let conversation = uuid::Uuid::new_v4().to_string();
+        for index in 0..count {
+            transaction
+                .execute(
+                    "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
+                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
+                     recent_ms) \
+                     VALUES (?1, ?2, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?3, 7, \
+                     'agent', NULL, ?4, 7)",
+                    nessa_local_database::rusqlite::params![
+                        conversation,
+                        format!("{index:032x}"),
+                        format!("sha256:{}", "b".repeat(64)),
+                        last + 1 + index as i64
+                    ],
+                )
+                .unwrap();
+        }
+        transaction
+            .execute(
+                "UPDATE listing_identity SET last_seq = ?1",
+                [last + count as i64],
+            )
+            .unwrap();
+        transaction.commit().unwrap();
+    }
+
     fn others(&self, count: usize) {
         let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
         let transaction = connection.transaction().unwrap();
