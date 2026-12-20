@@ -169,7 +169,7 @@ fn spec_bcookie_002_cold_cache_reload_once() {
         desk.navigate("tab", "https://sso.example.com/login", 150),
         Navigated::Waiting
     );
-    assert_eq!(desk.applied(run, 100), Some(vec!["tab"]));
+    assert_eq!(desk.applied(run, 100), Some(vec!["tab", "popup"]));
     assert_eq!(desk.applied(run, 100), None);
     assert_eq!(
         desk.navigate("tab", "https://sso.example.com/login", 200),
@@ -398,6 +398,27 @@ fn spec_bcookie_002_lost_apply_report_ends() {
 }
 
 #[test]
+fn spec_bcookie_002_lost_apply_keeps_its_first_waiters() {
+    let mut desk = desk_for(&["sso.example.com"]);
+    let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
+    assert!(matches!(
+        desk.finished(run, Ok(LINE.as_bytes()), 10),
+        Finished::Inject(_)
+    ));
+    let next = started(desk.navigate("popup", "https://sso.example.com/", 10 + APPLY_LIMIT_MS));
+    let Finished::Inject(injection) =
+        desk.finished(next, Ok(LINE.as_bytes()), 10 + APPLY_LIMIT_MS + 1)
+    else {
+        panic!("expected an injection");
+    };
+    assert_eq!(injection.waiting, vec!["tab", "popup"]);
+    assert_eq!(
+        desk.applied(next, 10 + APPLY_LIMIT_MS + 2),
+        Some(vec!["tab", "popup"])
+    );
+}
+
+#[test]
 fn spec_bcookie_002_replace_during_apply_reloads_nothing() {
     let mut desk = desk_for(&["sso.example.com"]);
     let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
@@ -489,8 +510,9 @@ fn prop_bcookie_002_desk_follows_the_model() {
                         Finished::Inject(injection) => {
                             assert!(ok);
                             assert_eq!(Some(run), held);
-                            assert_eq!(desk.applied(run, now), Some(Vec::new()));
-                            for view in injection.waiting {
+                            let views = desk.applied(run, now).expect("applied");
+                            assert_eq!(views, injection.waiting);
+                            for view in views {
                                 let index =
                                     names.iter().position(|name| *name == view).expect("view");
                                 if on[index] {

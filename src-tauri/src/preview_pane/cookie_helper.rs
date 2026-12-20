@@ -181,20 +181,12 @@ impl CookieHelperSession {
             }
             Finished::Inject(injection) => match apply(root.as_deref(), &injection, with_jar) {
                 Ok(()) => {
-                    let later = match self.desk.try_borrow_mut() {
+                    let views = match self.desk.try_borrow_mut() {
                         Ok(mut desk) => desk.applied(injection.run, self.now()),
                         Err(_) => None,
                     };
-                    if let Some(later) = later {
-                        let mut views = injection.waiting.clone();
-                        views.extend(
-                            later
-                                .into_iter()
-                                .filter(|view| !injection.waiting.contains(view)),
-                        );
-                        for view in &views {
-                            reload(view, &injection.hosts);
-                        }
+                    for view in views.iter().flatten() {
+                        reload(view, &injection.hosts);
                     }
                 }
                 Err(fault) => {

@@ -323,7 +323,7 @@ impl<S: Clone + Eq> HelperDesk<S> {
             Ok(cookies) => {
                 slot.phase = Phase::Applying {
                     run,
-                    waiting: Vec::new(),
+                    waiting: waiting.clone(),
                     since: now,
                 };
                 Finished::Inject(Injection {
@@ -353,8 +353,8 @@ impl<S: Clone + Eq> HelperDesk<S> {
     }
 
     /// The host kept every cookie of `run` at `now`. The token is fresh for
-    /// the cache time. Returns the views that navigated during the apply,
-    /// to reload with the injection's own, or `None` when the helper list
+    /// the cache time. Returns every view to reload: the injection's own and
+    /// those that navigated during the apply, or `None` when the helper list
     /// changed during the apply: then nothing is reloaded.
     pub fn applied(&mut self, run: RunId, now: u64) -> Option<Vec<S>> {
         let index = self.applying(run)?;
