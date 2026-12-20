@@ -1,5 +1,6 @@
+use nessa_enterprise::application::VisitorDecision;
 use nessa_enterprise::domain::{VisitorAdmitFacts, VisitorCallFacts, VisitorVouchFacts};
-use nessa_enterprise::infrastructure::cedar::{CedarVisitorPolicy, VisitorDecision};
+use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
 
 #[test]
 fn prop_visit005_one_rule_fires() {

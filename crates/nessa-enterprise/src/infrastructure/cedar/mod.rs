@@ -2,4 +2,4 @@ mod evaluator;
 mod visitor;
 
 pub use evaluator::CedarEnterprisePolicy;
-pub use visitor::{CedarVisitorPolicy, VisitorDecision};
+pub use visitor::CedarVisitorPolicy;

@@ -1,3 +1,4 @@
+use crate::application::{VisitorDecision, VisitorPolicyEvaluator};
 use crate::domain::{VisitorAdmitFacts, VisitorCallFacts, VisitorVouchFacts};
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
@@ -8,12 +9,6 @@ use std::str::FromStr;
 
 const VISITOR_SCHEMA: &str = include_str!("visitor_schema.json");
 const VISITOR_POLICIES: &str = include_str!("visitor_policies.cedar");
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum VisitorDecision {
-    Allow,
-    Deny(String),
-}
 
 pub struct CedarVisitorPolicy {
     schema: Schema,
@@ -315,6 +310,24 @@ fn admit_context(facts: &VisitorAdmitFacts) -> Result<Context, cedar_policy::Con
             RestrictedExpression::new_bool(facts.newer_in_window),
         ),
     ])
+}
+
+impl VisitorPolicyEvaluator for CedarVisitorPolicy {
+    fn evaluate_vouch(&self, facts: &VisitorVouchFacts) -> VisitorDecision {
+        CedarVisitorPolicy::evaluate_vouch(self, facts)
+    }
+
+    fn evaluate_admit(&self, facts: &VisitorAdmitFacts) -> VisitorDecision {
+        CedarVisitorPolicy::evaluate_admit(self, facts)
+    }
+
+    fn evaluate_refresh(&self, facts: &VisitorAdmitFacts) -> VisitorDecision {
+        CedarVisitorPolicy::evaluate_refresh(self, facts)
+    }
+
+    fn evaluate_call(&self, facts: &VisitorCallFacts) -> VisitorDecision {
+        CedarVisitorPolicy::evaluate_call(self, facts)
+    }
 }
 
 fn uid(entity_type: &str, id: &str) -> Result<EntityUid, String> {
