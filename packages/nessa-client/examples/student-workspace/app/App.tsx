@@ -19,9 +19,10 @@ import {
   Link2,
   NotebookPen,
   Pause,
-  Play,
+  Plus,
   Presentation,
   type LucideIcon,
+  Timer,
 } from "lucide-react"
 
 import {
@@ -229,10 +230,6 @@ function Workspace() {
           <TodayView
             items={items}
             {...rowActions}
-            onAdd={(added) => {
-              setItems([...items, ...added])
-              say(added.length === 1 ? "Added" : `Added ${added.length}`)
-            }}
             onCourse={(id) => setView({ name: "course", id })}
           />
         )}
@@ -258,13 +255,14 @@ function Workspace() {
         )}
       </main>
 
-      {focusItem && (
-        <FocusBar
-          key={focusItem.id}
-          item={focusItem}
-          onDone={() => toggleDone(focusItem.id)}
-        />
-      )}
+      <Dock
+        item={focusItem}
+        onDone={toggleDone}
+        onAdd={(added) => {
+          setItems([...items, ...added])
+          say(added.length === 1 ? "Added" : `Added ${added.length}`)
+        }}
+      />
 
       {toast && (
         <div className="sw-toast" role="status" key={toast.id}>
@@ -294,7 +292,6 @@ interface RowActions {
 function TodayView(
   props: RowActions & {
     items: readonly WorkspaceItem[]
-    onAdd: (items: readonly WorkspaceItem[]) => void
     onCourse: (id: CourseId) => void
   },
 ) {
@@ -330,7 +327,6 @@ function TodayView(
 
       <div className="sw-grid">
         <div className="sw-days">
-          <QuickAdd onAdd={props.onAdd} />
           {groups.map((group) => {
             const rows = group.items
             return (
@@ -420,11 +416,41 @@ function TodayView(
   )
 }
 
-function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void }) {
+function Dock({
+  item,
+  onDone,
+  onAdd,
+}: {
+  item: WorkspaceItem | null
+  onDone: (id: string) => void
+  onAdd: (items: readonly WorkspaceItem[]) => void
+}) {
   const clock = useClock()
   const [text, setText] = React.useState("")
+  const [tucked, setTucked] = React.useState(false)
+  const [running, setRunning] = React.useState(false)
+  const [left, setLeft] = React.useState(FOCUS_SECONDS)
+  const [focusId, setFocusId] = React.useState<string | null>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const parsed = text.trim() ? splitBrainDump(text, { defaultPlannedFor: TODAY }) : []
+
+  if (item && focusId !== item.id) {
+    setFocusId(item.id)
+    setRunning(false)
+    setLeft(FOCUS_SECONDS)
+  }
+
+  React.useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(
+      () => setLeft((value) => Math.max(0, value - 1)),
+      1000,
+    )
+    return () => window.clearInterval(timer)
+  }, [running])
+  React.useEffect(() => {
+    if (left === 0) setRunning(false)
+  }, [left])
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -432,7 +458,8 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
       if (target && /INPUT|TEXTAREA/.test(target.tagName)) return
       if (event.key === "n" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
-        inputRef.current?.focus()
+        setTucked(false)
+        window.requestAnimationFrame(() => inputRef.current?.focus())
       }
     }
     window.addEventListener("keydown", onKey)
@@ -456,32 +483,31 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
     setText("")
   }
 
-  return (
-    <form
-      className="sw-capture"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-    >
-      <div className="sw-capture-field">
-        <input
-          ref={inputRef}
-          className="sw-capture-input"
-          value={text}
-          placeholder="Add something… try “CS 220 pset 6, email Dr. Patel”"
-          aria-label="Add to today"
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => event.key === "Escape" && setText("")}
-        />
-        {parsed.length > 0 ? (
-          <button type="submit" className="sw-capture-go" aria-label="Add">
-            <CornerDownLeft size={14} strokeWidth={2} aria-hidden />
-          </button>
+  const started = running || left < FOCUS_SECONDS
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+
+  if (tucked) {
+    return (
+      <button
+        type="button"
+        className="sw-dock-tab"
+        aria-label="Show the add and focus bar"
+        onClick={() => setTucked(false)}
+      >
+        <ChevronLeft size={14} strokeWidth={2} aria-hidden />
+        {started ? (
+          <span className="sw-focus-time" data-running={running || undefined}>
+            {time}
+          </span>
         ) : (
-          <kbd className="sw-kbd">N</kbd>
+          <Plus size={15} strokeWidth={2} aria-hidden />
         )}
-      </div>
+      </button>
+    )
+  }
+
+  return (
+    <section className="sw-dock" aria-label="Add and focus">
       {parsed.length > 0 && (
         <ul className="sw-capture-preview">
           {parsed.map((entry, index) => (
@@ -493,89 +519,79 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
           ))}
         </ul>
       )}
-    </form>
-  )
-}
-
-function FocusBar({ item, onDone }: { item: WorkspaceItem; onDone: () => void }) {
-  const [running, setRunning] = React.useState(false)
-  const [left, setLeft] = React.useState(FOCUS_SECONDS)
-  const [tucked, setTucked] = React.useState(false)
-  React.useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(
-      () => setLeft((value) => Math.max(0, value - 1)),
-      1000,
-    )
-    return () => window.clearInterval(timer)
-  }, [running])
-  React.useEffect(() => {
-    if (left === 0) setRunning(false)
-  }, [left])
-  const started = running || left < FOCUS_SECONDS
-  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
-  const course = courseById(item.courseId)
-  if (tucked) {
-    return (
-      <button
-        type="button"
-        className="sw-focus-tab"
-        style={hueStyle(item.courseId)}
-        aria-label={`Show focus bar: ${item.title}`}
-        onClick={() => setTucked(false)}
-      >
-        <ChevronLeft size={14} strokeWidth={2} aria-hidden />
-        {started ? (
-          <span className="sw-focus-time" data-running={running || undefined}>
-            {time}
+      {item && started && (
+        <div className="sw-dock-focus" style={hueStyle(item.courseId)}>
+          <SubjectIcon course={courseById(item.courseId)} size={14} />
+          <span className="sw-focus-label">
+            {left === 0 ? "Time for a break" : "Focusing on"}
           </span>
-        ) : (
-          <SubjectIcon course={course} size={15} />
-        )}
-      </button>
-    )
-  }
-  return (
-    <section
-      className="sw-focus"
-      style={hueStyle(item.courseId)}
-      aria-label="Focus"
-      data-running={running || undefined}
-    >
-      <SubjectIcon course={course} size={16} />
-      <div className="sw-focus-text">
-        <span className="sw-focus-label">
-          {started ? (left === 0 ? "Time for a break" : "Focusing on") : "Start with"}
-        </span>
-        <span className="sw-focus-title">{item.title}</span>
-      </div>
-      <button
-        type="button"
-        className="sw-focus-btn sw-focus-main"
-        onClick={() => {
-          if (left === 0) setLeft(FOCUS_SECONDS)
-          setRunning(!running)
+          <span className="sw-focus-title">{item.title}</span>
+          <button type="button" className="sw-dock-link" onClick={() => onDone(item.id)}>
+            <Check size={13} strokeWidth={2.25} aria-hidden />
+            Done
+          </button>
+        </div>
+      )}
+      <form
+        className="sw-dock-row"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
         }}
       >
-        {running ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
-        <span className="sw-focus-time">{started ? time : "25:00"}</span>
-      </button>
-      <button
-        type="button"
-        className="sw-focus-btn"
-        aria-label="Mark done"
-        onClick={onDone}
-      >
-        <Check size={14} strokeWidth={2.25} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className="sw-focus-btn"
-        aria-label="Tuck to the side"
-        onClick={() => setTucked(true)}
-      >
-        <ChevronRight size={14} strokeWidth={2} aria-hidden />
-      </button>
+        <Plus size={16} strokeWidth={1.75} className="sw-dock-plus" aria-hidden />
+        <input
+          ref={inputRef}
+          className="sw-capture-input"
+          value={text}
+          placeholder="Add something… “CS 220 pset 6, email Dr. Patel”"
+          aria-label="Add to today"
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              if (text) setText("")
+              else inputRef.current?.blur()
+            }
+          }}
+        />
+        {parsed.length > 0 ? (
+          <button type="submit" className="sw-focus-btn sw-focus-main" aria-label="Add">
+            <CornerDownLeft size={14} strokeWidth={2} aria-hidden />
+          </button>
+        ) : (
+          <kbd className="sw-kbd">N</kbd>
+        )}
+        <span className="sw-dock-sep" aria-hidden />
+        {item && (
+          <button
+            type="button"
+            className="sw-focus-btn sw-dock-timer"
+            data-running={running || undefined}
+            data-started={started || undefined}
+            aria-label={running ? "Pause focus" : `Focus 25 minutes on ${item.title}`}
+            title={running ? "Pause" : `Focus 25 min on ${item.title}`}
+            onClick={() => {
+              if (left === 0) setLeft(FOCUS_SECONDS)
+              setRunning(!running)
+            }}
+          >
+            {running ? (
+              <Pause size={14} strokeWidth={2} aria-hidden />
+            ) : (
+              <Timer size={16} strokeWidth={1.75} aria-hidden />
+            )}
+            {started && <span className="sw-focus-time">{time}</span>}
+          </button>
+        )}
+        <button
+          type="button"
+          className="sw-focus-btn"
+          aria-label="Tuck to the side"
+          onClick={() => setTucked(true)}
+        >
+          <ChevronRight size={14} strokeWidth={2} aria-hidden />
+        </button>
+      </form>
     </section>
   )
 }
