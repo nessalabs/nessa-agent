@@ -31,6 +31,7 @@ import {
   createSampleWeakSpots,
   DEFAULT_QUIZ_QUESTIONS,
   isFixedTimeEvent,
+  isPlannedPastDue,
   markMastered,
   moveDoDate,
   recordWeakSpot,
@@ -42,6 +43,7 @@ import {
   type CourseId,
   type QuizQuestion,
   type WeakSpot,
+  localIsoDate,
   type WorkspaceItem,
 } from "../workspace"
 import { SubjectIcon } from "./subject"
@@ -49,13 +51,13 @@ import {
   calendarItems,
   countdowns,
   courseById,
+  courseName,
   COURSES,
   courseSummary,
   dueNote,
   dueTime,
   groupByDay,
   heroSentence,
-  localIsoDate,
   longDate,
   lookFor,
   minutesLabel,
@@ -98,6 +100,13 @@ function codeOf(courseId: CourseId): string {
   return course.isLifeHub ? "Life" : course.code
 }
 
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)
+  )
+}
+
 function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -116,11 +125,24 @@ function useClock(): () => number {
   return React.useContext(ClockContext)
 }
 
-let TODAY = ""
+const TodayContext = React.createContext("")
+
+function useToday(): string {
+  return React.useContext(TodayContext)
+}
+
+function useTodayFrom(clock: () => number): string {
+  const [today, setToday] = React.useState(() => localIsoDate(clock()))
+  React.useEffect(() => {
+    const timer = window.setInterval(() => setToday(localIsoDate(clock())), 60_000)
+    return () => window.clearInterval(timer)
+  }, [clock])
+  return today
+}
 
 function Workspace() {
   const clock = useClock()
-  TODAY = localIsoDate(new Date(clock()))
+  const TODAY = useTodayFrom(clock)
   const [items, setItems] = React.useState<readonly WorkspaceItem[]>(() =>
     sampleItems(TODAY),
   )
@@ -150,10 +172,16 @@ function Workspace() {
 
   const toggleDone = React.useCallback(
     (id: string) => {
-      const before = items
       const item = items.find((entry) => entry.id === id)
-      setItems(toggleItemCompleted(items, id))
-      if (item && !item.completed) say("Done", () => setItems(before))
+      setItems((current) => toggleItemCompleted(current, id))
+      if (item && !item.completed)
+        say("Done", () =>
+          setItems((current) =>
+            current.map((entry) =>
+              entry.id === id ? { ...entry, completed: false } : entry,
+            ),
+          ),
+        )
     },
     [items, say],
   )
@@ -171,11 +199,17 @@ function Workspace() {
         }
         return
       }
-      const before = items
+      const previous = items.find((entry) => entry.id === id)?.plannedFor
       setItems(result.items)
-      say(`Moved to ${relativeDay(day, TODAY)}`, () => setItems(before))
+      say(`Moved to ${relativeDay(day, TODAY)}`, () =>
+        setItems((current) => {
+          if (previous === undefined) return current
+          const undone = moveDoDate(current, id, previous)
+          return undone.ok ? undone.items : current
+        }),
+      )
     },
-    [items, say],
+    [items, say, TODAY],
   )
 
   const tabs = [
@@ -188,99 +222,101 @@ function Workspace() {
   const focusItem = upNext(items, TODAY)
 
   return (
-    <div className="sw-app">
-      <style>{HUE_CLASSES}</style>
-      <header className="sw-top">
-        {view.name === "course" ? (
-          <button
-            type="button"
-            className="sw-back"
-            onClick={() => setView({ name: "today" })}
-          >
-            <ArrowLeft size={15} strokeWidth={1.75} aria-hidden />
-            Today
-          </button>
-        ) : (
-          <nav className="sw-tabs" aria-label="Views">
-            {tabs.map((tab) => (
-              <button
-                key={tab.name}
-                type="button"
-                className="sw-tab"
-                aria-current={view.name === tab.name ? "page" : undefined}
-                onClick={() =>
-                  setView(
-                    tab.name === "study"
-                      ? { name: "study", courseId: null }
-                      : tab.name === "week"
-                        ? { name: "week" }
-                        : { name: "today" },
-                  )
-                }
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-        )}
-      </header>
-
-      <main className="sw-main" ref={mainRef}>
-        {view.name === "today" && (
-          <TodayView
-            items={items}
-            {...rowActions}
-            onCourse={(id) => setView({ name: "course", id })}
-          />
-        )}
-        {view.name === "week" && <WeekView items={items} onMove={moveTo} />}
-        {view.name === "study" && (
-          <StudyView
-            key={view.courseId ?? "all"}
-            courseId={view.courseId}
-            weakSpots={weakSpots}
-            onWeakSpots={setWeakSpots}
-            onCourse={(courseId) => setView({ name: "study", courseId })}
-          />
-        )}
-        {view.name === "course" && (
-          <CourseView
-            course={courseById(view.id)}
-            items={items}
-            weakSpots={weakSpots}
-            {...rowActions}
-            onStudy={() => setView({ name: "study", courseId: view.id })}
-            onOpenResource={(entry) => say(`Opening ${entry.title}`)}
-          />
-        )}
-      </main>
-
-      <Dock
-        item={focusItem}
-        onDone={toggleDone}
-        onAdd={(added) => {
-          setItems([...items, ...added])
-          say(added.length === 1 ? "Added" : `Added ${added.length}`)
-        }}
-      />
-
-      {toast && (
-        <div className="sw-toast" role="status" key={toast.id}>
-          <span>{toast.text}</span>
-          {toast.undo && (
+    <TodayContext.Provider value={TODAY}>
+      <div className="sw-app">
+        <style>{HUE_CLASSES}</style>
+        <header className="sw-top">
+          {view.name === "course" ? (
             <button
               type="button"
-              onClick={() => {
-                toast.undo?.()
-                setToast(null)
-              }}
+              className="sw-back"
+              onClick={() => setView({ name: "today" })}
             >
-              Undo
+              <ArrowLeft size={15} strokeWidth={1.75} aria-hidden />
+              Today
             </button>
+          ) : (
+            <nav className="sw-tabs" aria-label="Views">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.name}
+                  type="button"
+                  className="sw-tab"
+                  aria-current={view.name === tab.name ? "page" : undefined}
+                  onClick={() =>
+                    setView(
+                      tab.name === "study"
+                        ? { name: "study", courseId: null }
+                        : tab.name === "week"
+                          ? { name: "week" }
+                          : { name: "today" },
+                    )
+                  }
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
           )}
-        </div>
-      )}
-    </div>
+        </header>
+
+        <main className="sw-main" ref={mainRef}>
+          {view.name === "today" && (
+            <TodayView
+              items={items}
+              {...rowActions}
+              onCourse={(id) => setView({ name: "course", id })}
+            />
+          )}
+          {view.name === "week" && <WeekView items={items} onMove={moveTo} />}
+          {view.name === "study" && (
+            <StudyView
+              key={view.courseId ?? "all"}
+              courseId={view.courseId}
+              weakSpots={weakSpots}
+              onWeakSpots={setWeakSpots}
+              onCourse={(courseId) => setView({ name: "study", courseId })}
+            />
+          )}
+          {view.name === "course" && (
+            <CourseView
+              course={courseById(view.id)}
+              items={items}
+              weakSpots={weakSpots}
+              {...rowActions}
+              onStudy={() => setView({ name: "study", courseId: view.id })}
+            />
+          )}
+        </main>
+
+        <Dock
+          items={items}
+          next={focusItem}
+          onDone={toggleDone}
+          onAdd={(added) => {
+            setItems([...items, ...added])
+            say(added.length === 1 ? "Added" : `Added ${added.length}`)
+          }}
+        />
+
+        {toast && (
+          <div className="sw-toast" role="status" key={toast.id}>
+            <span>{toast.text}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.undo?.()
+                  setToast(null)
+                }}
+              >
+                Undo
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </TodayContext.Provider>
   )
 }
 
@@ -295,6 +331,7 @@ function TodayView(
     onCourse: (id: CourseId) => void
   },
 ) {
+  const TODAY = useToday()
   const { items } = props
   const [showDone, setShowDone] = React.useState(false)
   const groups = groupByDay(items, TODAY)
@@ -416,46 +453,65 @@ function TodayView(
   )
 }
 
+type FocusSession =
+  | { readonly phase: "idle" }
+  | { readonly phase: "running"; readonly itemId: string; readonly endsAt: number }
+  | { readonly phase: "paused"; readonly itemId: string; readonly leftMs: number }
+  | { readonly phase: "finished"; readonly itemId: string }
+
+const IDLE: FocusSession = { phase: "idle" }
+
+function remainingMs(session: FocusSession, now: number): number {
+  if (session.phase === "running") return Math.max(0, session.endsAt - now)
+  if (session.phase === "paused") return session.leftMs
+  if (session.phase === "finished") return 0
+  return FOCUS_SECONDS * 1000
+}
+
 function Dock({
-  item,
+  items,
+  next,
   onDone,
   onAdd,
 }: {
-  item: WorkspaceItem | null
+  items: readonly WorkspaceItem[]
+  next: WorkspaceItem | null
   onDone: (id: string) => void
   onAdd: (items: readonly WorkspaceItem[]) => void
 }) {
+  const TODAY = useToday()
   const clock = useClock()
   const [text, setText] = React.useState("")
   const [tucked, setTucked] = React.useState(false)
-  const [running, setRunning] = React.useState(false)
-  const [left, setLeft] = React.useState(FOCUS_SECONDS)
-  const [focusId, setFocusId] = React.useState<string | null>(null)
+  const [session, setSession] = React.useState<FocusSession>(IDLE)
+  const [, setTick] = React.useState(0)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const parsed = text.trim() ? splitBrainDump(text, { defaultPlannedFor: TODAY }) : []
 
-  if (item && focusId !== item.id) {
-    setFocusId(item.id)
-    setRunning(false)
-    setLeft(FOCUS_SECONDS)
-  }
+  const sessionItem =
+    session.phase === "idle"
+      ? null
+      : (items.find((entry) => entry.id === session.itemId && !entry.completed) ?? null)
+  if (session.phase !== "idle" && sessionItem === null) setSession(IDLE)
+  const item = sessionItem ?? next
+  const now = clock()
+  const left = Math.ceil(remainingMs(session, now) / 1000)
 
   React.useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(
-      () => setLeft((value) => Math.max(0, value - 1)),
-      1000,
-    )
+    if (session.phase !== "running") return
+    const timer = window.setInterval(() => {
+      if (session.endsAt - clock() <= 0) {
+        setSession({ phase: "finished", itemId: session.itemId })
+      } else {
+        setTick((value) => value + 1)
+      }
+    }, 250)
     return () => window.clearInterval(timer)
-  }, [running])
-  React.useEffect(() => {
-    if (left === 0) setRunning(false)
-  }, [left])
+  }, [session, clock])
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target && /INPUT|TEXTAREA/.test(target.tagName)) return
+      if (isTyping(event.target)) return
       if (event.key === "n" && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
         setTucked(false)
@@ -465,6 +521,22 @@ function Dock({
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [])
+
+  const toggleTimer = () => {
+    if (!item) return
+    const at = clock()
+    if (session.phase === "running") {
+      setSession({ phase: "paused", itemId: session.itemId, leftMs: session.endsAt - at })
+    } else if (session.phase === "paused") {
+      setSession({
+        phase: "running",
+        itemId: session.itemId,
+        endsAt: at + session.leftMs,
+      })
+    } else {
+      setSession({ phase: "running", itemId: item.id, endsAt: at + FOCUS_SECONDS * 1000 })
+    }
+  }
 
   const submit = () => {
     if (parsed.length === 0) return
@@ -483,7 +555,8 @@ function Dock({
     setText("")
   }
 
-  const started = running || left < FOCUS_SECONDS
+  const running = session.phase === "running"
+  const started = session.phase !== "idle"
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
 
   if (tucked) {
@@ -491,7 +564,7 @@ function Dock({
       <button
         type="button"
         className="sw-dock-tab"
-        aria-label="Show the add and focus bar"
+        aria-label={started ? `Show the bar, ${time} left` : "Show the add and focus bar"}
         onClick={() => setTucked(false)}
       >
         <ChevronLeft size={14} strokeWidth={2} aria-hidden />
@@ -519,26 +592,27 @@ function Dock({
           ))}
         </ul>
       )}
-      {item && started && (
-        <div className="sw-dock-focus" style={hueStyle(item.courseId)}>
-          <SubjectIcon course={courseById(item.courseId)} size={14} />
+      {sessionItem && (
+        <div className="sw-dock-focus" style={hueStyle(sessionItem.courseId)}>
+          <SubjectIcon course={courseById(sessionItem.courseId)} size={14} />
           <span className="sw-focus-label">
-            {left === 0 ? "Time for a break" : "Focusing on"}
+            {session.phase === "finished" ? "Time for a break" : "Focusing on"}
           </span>
-          <span className="sw-focus-title">{item.title}</span>
-          <button type="button" className="sw-dock-link" onClick={() => onDone(item.id)}>
+          <span className="sw-focus-title">{sessionItem.title}</span>
+          <button
+            type="button"
+            className="sw-dock-link"
+            onClick={() => {
+              setSession(IDLE)
+              onDone(sessionItem.id)
+            }}
+          >
             <Check size={13} strokeWidth={2.25} aria-hidden />
             Done
           </button>
         </div>
       )}
-      <form
-        className="sw-dock-row"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
+      <div className="sw-dock-row">
         <Plus size={16} strokeWidth={1.75} className="sw-dock-plus" aria-hidden />
         <input
           ref={inputRef}
@@ -548,14 +622,22 @@ function Dock({
           aria-label="Add to today"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              submit()
+            } else if (event.key === "Escape") {
               if (text) setText("")
               else inputRef.current?.blur()
             }
           }}
         />
         {parsed.length > 0 ? (
-          <button type="submit" className="sw-focus-btn sw-focus-main" aria-label="Add">
+          <button
+            type="button"
+            className="sw-focus-btn sw-focus-main"
+            aria-label="Add"
+            onClick={submit}
+          >
             <CornerDownLeft size={14} strokeWidth={2} aria-hidden />
           </button>
         ) : (
@@ -568,11 +650,17 @@ function Dock({
             className="sw-focus-btn sw-dock-timer"
             data-running={running || undefined}
             data-started={started || undefined}
-            aria-label={running ? "Pause focus" : `Focus 25 minutes on ${item.title}`}
+            aria-label={
+              running
+                ? `Pause focus, ${time} left`
+                : session.phase === "paused"
+                  ? `Resume focus, ${time} left`
+                  : `Focus 25 minutes on ${item.title}`
+            }
             title={running ? "Pause" : `Focus 25 min on ${item.title}`}
             onClick={() => {
-              if (left === 0) setLeft(FOCUS_SECONDS)
-              setRunning(!running)
+              if (session.phase === "finished") setSession(IDLE)
+              else toggleTimer()
             }}
           >
             {running ? (
@@ -591,7 +679,7 @@ function Dock({
         >
           <ChevronRight size={14} strokeWidth={2} aria-hidden />
         </button>
-      </form>
+      </div>
     </section>
   )
 }
@@ -602,6 +690,7 @@ function TaskRow({
   onToggle,
   onMove,
 }: RowActions & { item: WorkspaceItem; showCourse: boolean }) {
+  const TODAY = useToday()
   const [open, setOpen] = React.useState(false)
   const fixed = isFixedTimeEvent(item.kind)
   const note = dueNote(item, TODAY)
@@ -614,6 +703,7 @@ function TaskRow({
     if (range?.place) meta.push(range.place)
   } else {
     if (carried) meta.push(`From ${relativeDay(item.plannedFor, TODAY)}`)
+    if (isPlannedPastDue(item)) meta.push("Planned after it's due")
     const minutes = minutesLabel(item.estimatedMinutes)
     if (minutes) meta.push(minutes)
   }
@@ -719,6 +809,7 @@ function CourseRow({
   items: readonly WorkspaceItem[]
   onOpen: () => void
 }) {
+  const TODAY = useToday()
   const summary = courseSummary(course.id, items, TODAY)
   return (
     <li>
@@ -729,9 +820,7 @@ function CourseRow({
         onClick={onOpen}
       >
         <SubjectIcon course={course} size={16} />
-        <span className="sw-course-name">
-          {course.isLifeHub ? "Life & admin" : course.title}
-        </span>
+        <span className="sw-course-name">{courseName(course)}</span>
         <span className="sw-course-next">{summary.open > 0 ? summary.open : ""}</span>
         <ArrowRight
           size={14}
@@ -751,9 +840,10 @@ function WeekView({
   items: readonly WorkspaceItem[]
   onMove: (id: string, day: string) => void
 }) {
+  const TODAY = useToday()
   const clock = useClock()
   const now = new Date(clock())
-  const entries = React.useMemo(() => calendarItems(items, TODAY), [items])
+  const entries = React.useMemo(() => calendarItems(items, TODAY), [items, TODAY])
   const byId = React.useMemo(
     () => new Map(entries.map((entry) => [entry.id, entry])),
     [entries],
@@ -799,9 +889,11 @@ function WeekView({
               <span className="sw-ev-inner">
                 <span className="sw-ev-title">
                   <SubjectIcon course={courseById(entry.courseId)} size={12} />
-                  {entry.kind === "task"
-                    ? `${codeOf(entry.courseId)} · ${entry.title}`
-                    : entry.title}
+                  <span className="sw-ev-text">
+                    {entry.kind === "task"
+                      ? `${codeOf(entry.courseId)} · ${entry.title}`
+                      : entry.title}
+                  </span>
                 </span>
                 {entry.location && <span className="sw-ev-meta">{entry.location}</span>}
               </span>
@@ -809,7 +901,7 @@ function WeekView({
           }}
           onEventMove={(event) => {
             const entry = byId.get(event.id)
-            if (entry?.itemId) onMove(entry.itemId, localIsoDate(event.start))
+            if (entry?.itemId) onMove(entry.itemId, localIsoDate(event.start.getTime()))
           }}
         >
           <EventCalendarToolbar />
@@ -818,6 +910,10 @@ function WeekView({
       </div>
     </div>
   )
+}
+
+function revealActions(node: HTMLDivElement | null) {
+  node?.scrollIntoView({ block: "nearest" })
 }
 
 type Card =
@@ -908,6 +1004,7 @@ function StudyView({
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!card || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isTyping(event.target)) return
       const target = event.target as HTMLElement | null
       if (
         target &&
@@ -1005,11 +1102,10 @@ function StudyView({
                 <>
                   <p className="sw-card-a">{card.spot.answer}</p>
                   <p className="sw-card-src">{card.spot.sourceCitation}</p>
-                  <div className="sw-card-actions">
+                  <div className="sw-card-actions" ref={revealActions}>
                     <Button
                       variant="tinted"
                       size="30"
-
                       press="scale"
                       onClick={() => grade(false)}
                     >
@@ -1018,7 +1114,6 @@ function StudyView({
                     <Button
                       variant="inverse"
                       size="30"
-
                       press="scale"
                       onClick={() => grade(true)}
                     >
@@ -1027,11 +1122,10 @@ function StudyView({
                   </div>
                 </>
               ) : (
-                <div className="sw-card-actions">
+                <div className="sw-card-actions" ref={revealActions}>
                   <Button
                     variant="inverse"
                     size="30"
-
                     press="scale"
                     onClick={() => setRevealed(true)}
                   >
@@ -1081,14 +1175,8 @@ function StudyView({
                     <p>{card.question.explanation}</p>
                     <p className="sw-card-src">{card.question.citedSource.label}</p>
                   </div>
-                  <div className="sw-card-actions">
-                    <Button
-                      variant="inverse"
-                      size="30"
-
-                      press="scale"
-                      onClick={next}
-                    >
+                  <div className="sw-card-actions" ref={revealActions}>
+                    <Button variant="inverse" size="30" press="scale" onClick={next}>
                       Next <kbd className="sw-kbd sw-kbd-inverse">Enter</kbd>
                     </Button>
                   </div>
@@ -1108,21 +1196,15 @@ function CourseView(
     items: readonly WorkspaceItem[]
     weakSpots: readonly WeakSpot[]
     onStudy: () => void
-    onOpenResource: (entry: Resource) => void
   },
 ) {
+  const TODAY = useToday()
   const { course, items, weakSpots } = props
   const resources = resourcesFor(course.id)
   const mine = items.filter((item) => item.courseId === course.id)
   const groups = groupByDay(mine, TODAY, 14).filter((group) => group.items.length > 0)
   const summary = courseSummary(course.id, items, TODAY)
-  const toReview = weakSpots.filter(
-    (spot) => spot.courseId === course.id && !spot.mastered,
-  ).length
-  const quizCount = DEFAULT_QUIZ_QUESTIONS.filter(
-    (question) => question.courseId === course.id,
-  ).length
-  const cards = toReview + quizCount
+  const cards = buildDeck(course.id, weakSpots).length
   const lecture = nextLecture(course.id)
   return (
     <div className="sw-page" style={hueStyle(course.id)}>
@@ -1131,7 +1213,7 @@ function CourseView(
           <SubjectIcon course={course} size={15} />
           {course.isLifeHub ? "Everything else" : course.code}
         </p>
-        <h1 className="sw-date">{course.isLifeHub ? "Life & admin" : course.title}</h1>
+        <h1 className="sw-date">{courseName(course)}</h1>
         <p className="sw-lede">
           {[course.professor, lecture].filter(Boolean).join(" · ") ||
             "Errands, work shifts and the rest of life."}
@@ -1164,16 +1246,12 @@ function CourseView(
               <h2 className="sw-side-title">Working on</h2>
               <ResourceList
                 entries={resources.filter((entry) => entry.kind === "draft")}
-                onOpen={props.onOpenResource}
               />
             </section>
           )}
           <section>
             <h2 className="sw-side-title">Materials</h2>
-            <ResourceList
-              entries={resources.filter((entry) => entry.kind !== "draft")}
-              onOpen={props.onOpenResource}
-            />
+            <ResourceList entries={resources.filter((entry) => entry.kind !== "draft")} />
           </section>
           {cards > 0 && (
             <button type="button" className="sw-practice" onClick={props.onStudy}>
@@ -1198,28 +1276,20 @@ const RESOURCE_ICONS: Readonly<Record<Resource["kind"], LucideIcon>> = {
   link: Link2,
 }
 
-function ResourceList({
-  entries,
-  onOpen,
-}: {
-  entries: readonly Resource[]
-  onOpen: (entry: Resource) => void
-}) {
+function ResourceList({ entries }: { entries: readonly Resource[] }) {
   return (
     <ul className="sw-resources">
       {entries.map((entry) => {
         const Icon = RESOURCE_ICONS[entry.kind]
         return (
-          <li key={entry.id}>
-            <button type="button" className="sw-resource" onClick={() => onOpen(entry)}>
-              <span className="sw-resource-icon">
-                <Icon size={15} strokeWidth={1.6} aria-hidden />
-              </span>
-              <span className="sw-resource-text">
-                <span className="sw-resource-title">{entry.title}</span>
-                <span className="sw-resource-meta">{entry.meta}</span>
-              </span>
-            </button>
+          <li key={entry.id} className="sw-resource">
+            <span className="sw-resource-icon">
+              <Icon size={15} strokeWidth={1.6} aria-hidden />
+            </span>
+            <span className="sw-resource-text">
+              <span className="sw-resource-title">{entry.title}</span>
+              <span className="sw-resource-meta">{entry.meta}</span>
+            </span>
           </li>
         )
       })}

@@ -41,7 +41,8 @@ const SUBJECTS: readonly Subject[] = [
   {
     icon: Code,
     codes: ["CS", "CSC", "CPSC", "COMP", "CSE", "ECE", "SE"],
-    words: /\b(comput|algorithm|programm|software|data struct)/i,
+    words:
+      /\b(comput|algorithm|programm|software|data struct|artificial intel|machine learn)/i,
   },
   {
     icon: Sigma,
@@ -88,7 +89,7 @@ const SUBJECTS: readonly Subject[] = [
   {
     icon: Palette,
     codes: ["ART", "ARTS", "DES", "ARCH"],
-    words: /\b(art|design|architect|drawing)/i,
+    words: /\b(arts?\b|design|architect|drawing)/i,
   },
   { icon: Music, codes: ["MUS", "MUSC"], words: /\bmusic/i },
   {

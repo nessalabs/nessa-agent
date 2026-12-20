@@ -4,6 +4,7 @@ import {
   DEFAULT_COURSES,
   extractDatePart,
   isFixedTimeEvent,
+  isOnTodayList,
   LIFE_ADMIN_COURSE_ID,
   type Course,
   type CourseId,
@@ -70,20 +71,21 @@ export const COURSE_LOOKS: Readonly<Record<CourseId, CourseLook>> = {
 export const COURSES: readonly Course[] = DEFAULT_COURSES
 
 export function courseById(id: CourseId): Course {
-  return COURSES.find((course) => course.id === id) ?? COURSES[COURSES.length - 1]
+  return (
+    COURSES.find((course) => course.id === id) ??
+    COURSES.find((course) => course.isLifeHub) ??
+    COURSES[0]
+  )
+}
+
+export function courseName(course: Course): string {
+  return course.isLifeHub ? "Life & admin" : course.title
 }
 
 export function lookFor(id: CourseId): CourseLook {
   return Object.hasOwn(COURSE_LOOKS, id)
     ? COURSE_LOOKS[id]
     : COURSE_LOOKS[LIFE_ADMIN_COURSE_ID]
-}
-
-export function localIsoDate(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
 }
 
 export function sampleItems(today: string): readonly WorkspaceItem[] {
@@ -242,7 +244,7 @@ export function minutesLabel(minutes: number | undefined): string | null {
   if (minutes < 60) return `${minutes} min`
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  return m === 0 ? `${h} hr` : `${h} hr ${m}`
+  return m === 0 ? `${h} hr` : `${h} hr ${m} min`
 }
 
 export interface DayGroup {
@@ -266,7 +268,9 @@ export function groupByDay(
 ): readonly DayGroup[] {
   const open = items.filter((item) => !item.completed)
   const groups: DayGroup[] = []
-  const behind = open.filter((item) => item.plannedFor < today).sort(sortWithinDay)
+  const behind = open
+    .filter((item) => isOnTodayList(item, today) && item.plannedFor < today)
+    .sort(sortWithinDay)
   for (let offset = 0; offset <= horizonDays; offset += 1) {
     const day = addDaysIsoDate(today, offset)
     const planned = open.filter((item) => item.plannedFor === day).sort(sortWithinDay)
@@ -307,10 +311,9 @@ function countWords(n: number, noun: string): string {
 }
 
 export function heroSentence(items: readonly WorkspaceItem[], today: string): string {
-  const todays = items.filter((item) => !item.completed && item.plannedFor <= today)
-  const tasks = todays.filter((item) => !isFixedTimeEvent(item.kind))
-  const fixed = todays.filter(
-    (item) => isFixedTimeEvent(item.kind) && item.plannedFor === today,
+  const tasks = items.filter((item) => isOnTodayList(item, today))
+  const fixed = items.filter(
+    (item) => !item.completed && isFixedTimeEvent(item.kind) && item.plannedFor === today,
   )
   let first =
     tasks.length === 0
@@ -457,9 +460,7 @@ export function upNext(
   items: readonly WorkspaceItem[],
   today: string,
 ): WorkspaceItem | null {
-  const open = items.filter(
-    (item) => !item.completed && !isFixedTimeEvent(item.kind) && item.plannedFor <= today,
-  )
+  const open = items.filter((item) => isOnTodayList(item, today))
   open.sort((a, b) => (a.dueAt ?? "9999").localeCompare(b.dueAt ?? "9999"))
   return open[0] ?? null
 }
@@ -470,8 +471,8 @@ export function todayProgress(
 ): { done: number; total: number } {
   const mine = items.filter(
     (item) =>
-      !isFixedTimeEvent(item.kind) &&
-      (item.plannedFor === today || (item.plannedFor < today && !item.completed)),
+      isOnTodayList(item, today) ||
+      (item.completed && !isFixedTimeEvent(item.kind) && item.plannedFor === today),
   )
   return { done: mine.filter((item) => item.completed).length, total: mine.length }
 }

@@ -67,7 +67,7 @@ export async function mountedAppSidebar(
   await course.first().waitFor()
 
   const sandboxCheck = await innerFrame.locator("body").evaluate(() => {
-    const styles = getComputedStyle(document.documentElement)
+    const hostTokens = document.getElementById("nessa-host-tokens")?.textContent ?? ""
     let parentBlocked = false
     try {
       void window.parent.document.title
@@ -75,8 +75,8 @@ export async function mountedAppSidebar(
       parentBlocked = true
     }
     return {
-      hasBgToken: styles.getPropertyValue("--background").trim().length > 0,
-      hasFgToken: styles.getPropertyValue("--foreground").trim().length > 0,
+      hasBgToken: /--background:[^;]+;/.test(hostTokens),
+      hasFgToken: /--foreground:[^;]+;/.test(hostTokens),
       parentBlocked,
     }
   })

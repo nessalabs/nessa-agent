@@ -221,6 +221,16 @@ export function isoDateFromMs(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+export function localIsoDate(ms: number): string {
+  if (!Number.isFinite(ms)) {
+    throw new RangeError("Timestamp must be a finite number")
+  }
+  const date = new Date(ms)
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
 export function isValidIsoDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value)
   if (!match) return false
@@ -294,19 +304,21 @@ export function toggleItemCompleted(
   )
 }
 
+export function isOnTodayList(item: WorkspaceItem, today: string): boolean {
+  return !item.completed && !isFixedTimeEvent(item.kind) && item.plannedFor <= today
+}
+
 export function itemsPlannedForToday(
   items: readonly WorkspaceItem[],
-  nowMs: number,
+  today: string,
 ): readonly WorkspaceItem[] {
-  const today = isoDateFromMs(nowMs)
   return items.filter((item) => item.plannedFor === today)
 }
 
 export function itemsForThisWeek(
   items: readonly WorkspaceItem[],
-  nowMs: number,
+  today: string,
 ): readonly WorkspaceItem[] {
-  const today = isoDateFromMs(nowMs)
   const horizon = addDaysIsoDate(today, 6)
   return items.filter((item) => {
     const inPlannedWindow = item.plannedFor >= today && item.plannedFor <= horizon
@@ -350,8 +362,6 @@ function professorSurname(course: Course): string | null {
 }
 
 function inferBrainDumpKind(segment: string, isLifeHub: boolean): ItemKind {
-  if (/\b(exam|midterm|final)\b/i.test(segment)) return "exam"
-  if (/\bshift\b/i.test(segment)) return "shift"
   if (/\b(lab|experiment)\b/i.test(segment)) return "lab"
   if (/\b(read|reading|chapter|slides?|textbook)\b/i.test(segment)) return "reading"
   return isLifeHub ? "admin" : "assignment"
@@ -373,7 +383,7 @@ export function splitBrainDump(
     options.defaultPlannedFor && isValidIsoDate(options.defaultPlannedFor)
       ? options.defaultPlannedFor
       : options.nowMs !== undefined
-        ? isoDateFromMs(options.nowMs)
+        ? localIsoDate(options.nowMs)
         : ""
 
   const segments = input

@@ -1,8 +1,8 @@
 :root {
   --sw-bg: var(--background);
   --sw-ink: var(--foreground);
-  --sw-soft: color-mix(in oklab, var(--foreground) 64%, transparent);
-  --sw-faint: color-mix(in oklab, var(--foreground) 44%, transparent);
+  --sw-soft: color-mix(in oklab, var(--foreground) 74%, transparent);
+  --sw-faint: var(--muted-foreground);
   --sw-line: color-mix(in oklab, var(--foreground) 8%, transparent);
   --sw-fill: color-mix(in oklab, var(--foreground) 3.5%, transparent);
   --sw-fill-strong: color-mix(in oklab, var(--foreground) 6.5%, transparent);
@@ -16,8 +16,7 @@
 .dark {
   --sw-bg: color-mix(in oklab, var(--background) 88%, #2a2826);
   --sw-ink: color-mix(in oklab, var(--foreground) 90%, transparent);
-  --sw-soft: color-mix(in oklab, var(--foreground) 60%, transparent);
-  --sw-faint: color-mix(in oklab, var(--foreground) 40%, transparent);
+  --sw-soft: color-mix(in oklab, var(--foreground) 72%, transparent);
   --sw-line: color-mix(in oklab, var(--foreground) 7%, transparent);
   --sw-surface: color-mix(in oklab, var(--foreground) 4%, var(--sw-bg));
   --sw-warm: #d9a074;
@@ -262,14 +261,18 @@ body {
 .sw-capture-preview li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
+  gap: 10px;
+  padding: 4px 0 4px 14px;
   font-size: 13.5px;
   color: var(--sw-soft);
 }
 
+.sw-capture-preview .sw-subject {
+  width: 16px;
+}
+
 .sw-capture-code {
-  width: 64px;
+  width: 76px;
   flex-shrink: 0;
   font-size: 12.5px;
   color: var(--sw-faint);
@@ -321,7 +324,10 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  padding: 13px 0;
+  margin: 0 -10px;
+  padding: 13px 10px;
+  border-radius: 8px;
+  transition: background-color 160ms ease;
 }
 
 .sw-check {
@@ -371,11 +377,11 @@ body {
 
 .sw-row-body {
   flex: 1;
+  padding: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -450,7 +456,7 @@ body {
   gap: 1px;
   padding: 6px 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--sw-fill);
   color: var(--sw-soft);
   font: inherit;
@@ -576,7 +582,7 @@ body {
   height: 38px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -618,9 +624,14 @@ body {
   transform: none;
 }
 
-.sw-calendar {
-  height: min(700px, calc(100vh - 230px));
-  min-height: 480px;
+.sw-calendar [data-slot="event-calendar"] {
+  height: auto;
+  overflow: clip;
+}
+
+.sw-calendar [data-slot="event-calendar-time-scroll"] {
+  flex: none;
+  overflow: visible;
 }
 
 [data-slot="event-calendar"] {
@@ -665,6 +676,8 @@ body {
 .sw-ev-inner {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
+  width: 100%;
   min-width: 0;
   gap: 2px;
   padding: 3px 2px 0;
@@ -828,7 +841,7 @@ body {
   gap: 14px;
   padding: 13px 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--sw-fill);
   color: inherit;
   font: inherit;
@@ -859,7 +872,7 @@ body {
 }
 
 .sw-choice[data-state="right"] {
-  background: color-mix(in oklab, #4d9a6a 16%, transparent);
+  background: color-mix(in oklab, var(--hue, var(--sw-ink)) 18%, transparent);
 }
 
 .sw-choice[data-state="wrong"] {
@@ -906,7 +919,7 @@ body {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -977,7 +990,7 @@ body {
   align-items: center;
   gap: 14px;
   padding: 9px 10px 9px 16px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--sw-ink);
   color: var(--sw-bg);
   font-size: 13.5px;
@@ -1014,10 +1027,8 @@ body {
   flex-direction: column;
   width: min(600px, calc(100vw - 32px));
   padding: 4px;
-  border-radius: 18px;
-  background: color-mix(in oklab, var(--sw-bg) 82%, transparent);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border-radius: 14px;
+  background: var(--sw-bg);
   box-shadow:
     0 0 0 1px var(--sw-line),
     0 10px 30px color-mix(in oklab, black 14%, transparent);
@@ -1043,15 +1054,20 @@ body {
 .sw-dock-focus {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   padding: 8px 8px 8px 14px;
   border-bottom: 1px solid var(--sw-line);
   font-size: 13px;
 }
 
+.sw-dock-focus .sw-subject {
+  width: 16px;
+}
+
 .sw-dock-focus .sw-focus-label {
   flex-shrink: 0;
+  width: 76px;
   font-size: 13px;
 }
 
@@ -1147,7 +1163,7 @@ body {
   height: 36px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--sw-fill);
   color: var(--sw-soft);
   font: inherit;
@@ -1195,10 +1211,8 @@ body {
   height: 40px;
   padding: 0 12px 0 8px;
   border: 0;
-  border-radius: 12px 0 0 12px;
-  background: color-mix(in oklab, var(--sw-bg) 82%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border-radius: 8px 0 0 8px;
+  background: var(--sw-bg);
   box-shadow:
     0 0 0 1px var(--sw-line),
     0 6px 20px color-mix(in oklab, black 12%, transparent);
@@ -1257,4 +1271,28 @@ body {
   .sw-progress-fill {
     transition: none;
   }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sw-row-line:has(.sw-row-body:hover) {
+    background: var(--sw-fill);
+  }
+}
+
+.sw-ev-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-soon-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal !important;
+}
+
+.sw-main {
+  scroll-padding-bottom: 150px;
 }
