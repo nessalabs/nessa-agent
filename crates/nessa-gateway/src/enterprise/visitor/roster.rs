@@ -1,0 +1,820 @@
+use super::offers::OfferLedger;
+use crate::enterprise::application::ViewCache;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::application::session::{
+    AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
+    VisitorRecordFacts, VISITOR_CREDENTIAL_PREFIX,
+};
+use nessa_auth::domain::org_statement::{
+    open_visitor, statement_current, StatementRefusal, VerifiedStatement, CLOCK_SKEW_MS,
+    MAX_SESSION_LIFE_MS,
+};
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
+use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
+use nessa_enterprise::domain::{
+    fresh, keys_of, sibling_facts, subject_reaches, visitor_facts, EnterpriseView, HeldStatements,
+    ShareSubject, Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim,
+};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use tokio::sync::{watch, Mutex};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VisitorSlot {
+    pub window_key: DeviceKey,
+    pub generation: u64,
+}
+
+impl Ord for VisitorSlot {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (self.window_key.bytes(), self.generation).cmp(&(other.window_key.bytes(), other.generation))
+    }
+}
+
+impl PartialOrd for VisitorSlot {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl VisitorSlot {
+    pub fn credential_id(&self) -> Result<CredentialId, &'static str> {
+        CredentialId::new(format!(
+            "{VISITOR_CREDENTIAL_PREFIX}{}.{}",
+            self.window_key.hex(),
+            self.generation
+        ))
+        .map_err(|_| "invalid_credential")
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct VisitorSession {
+    pub slot: VisitorSlot,
+    pub identity: AuthenticatedSession,
+    pub claim: VisitorClaim,
+    pub subject: ShareSubject,
+    pub dialed_revision: u64,
+    pub b_view_revision: u64,
+    end_tx: watch::Sender<Option<SessionEnd>>,
+    end_rx: watch::Receiver<Option<SessionEnd>>,
+}
+
+impl VisitorSession {
+    pub fn end_watch(&self) -> watch::Receiver<Option<SessionEnd>> {
+        self.end_rx.clone()
+    }
+
+    pub fn is_ended(&self) -> bool {
+        self.end_rx.borrow().is_some()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ReleasedVisitor {
+    pub session: VisitorSession,
+    pub cause: SessionEnd,
+    pub initiator: Option<PrincipalId>,
+    pub rule: Option<&'static str>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct VisitorGate {
+    cached_gen: Option<u64>,
+    cached_until_ms: u64,
+    denied_gen: Option<u64>,
+    denied_count: u64,
+}
+
+impl VisitorGate {
+    pub const fn denied_count(&self) -> u64 {
+        self.denied_count
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AdmittedVisitor {
+    pub session: VisitorSession,
+    pub gate: VisitorGate,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum VisitorAdmitError {
+    Refused(String),
+    Unavailable,
+}
+
+#[derive(Clone, Debug)]
+pub struct SweepResult {
+    pub released: Vec<ReleasedVisitor>,
+    pub next_deadline_ms: Option<u64>,
+}
+
+struct RosterInner {
+    sessions: BTreeMap<VisitorSlot, VisitorSession>,
+    held: HeldStatements,
+    next_generation: u64,
+}
+
+pub struct VisitorRoster {
+    view_cache: Arc<ViewCache>,
+    offers: Arc<OfferLedger>,
+    policy: Arc<dyn VisitorPolicyEvaluator>,
+    journal: Option<Arc<dyn SessionJournal>>,
+    clock: Arc<dyn Clock>,
+    audience: AudienceId,
+    organization: OrganizationId,
+    started_at_ms: u64,
+    inner: Mutex<RosterInner>,
+    roster_gen: AtomicU64,
+    sweep_wake: watch::Sender<u64>,
+}
+
+pub struct VisitorRosterConfig {
+    pub view_cache: Arc<ViewCache>,
+    pub offers: Arc<OfferLedger>,
+    pub policy: Arc<dyn VisitorPolicyEvaluator>,
+    pub journal: Option<Arc<dyn SessionJournal>>,
+    pub clock: Arc<dyn Clock>,
+    pub audience: AudienceId,
+    pub organization: OrganizationId,
+    pub started_at_ms: u64,
+}
+
+impl VisitorRoster {
+    pub fn new(config: VisitorRosterConfig) -> Self {
+        let (sweep_wake, _) = watch::channel(0u64);
+        Self {
+            view_cache: config.view_cache,
+            offers: config.offers,
+            policy: config.policy,
+            journal: config.journal,
+            clock: config.clock,
+            audience: config.audience,
+            organization: config.organization,
+            started_at_ms: config.started_at_ms,
+            inner: Mutex::new(RosterInner {
+                sessions: BTreeMap::new(),
+                held: HeldStatements::default(),
+                next_generation: 1,
+            }),
+            roster_gen: AtomicU64::new(0),
+            sweep_wake,
+        }
+    }
+
+    pub fn warm_up_until_ms(&self) -> u64 {
+        self.started_at_ms
+            .saturating_add(MAX_SESSION_LIFE_MS)
+            .saturating_add(CLOCK_SKEW_MS)
+    }
+
+    pub fn combined_generation(&self) -> u64 {
+        let view_rev = self
+            .view_cache
+            .held()
+            .map_or(0, |view| view.revision().get());
+        let offer_gen = self.offers.generation();
+        let roster_gen = self.roster_gen.load(Ordering::Acquire);
+        view_rev
+            .wrapping_mul(1_000_003)
+            .wrapping_add(offer_gen.wrapping_mul(1_009))
+            .wrapping_add(roster_gen)
+    }
+
+    pub fn subscribe_wake(&self) -> watch::Receiver<u64> {
+        self.sweep_wake.subscribe()
+    }
+
+    pub fn wake_sweep(&self) {
+        self.sweep_wake
+            .send_modify(|gen| *gen = gen.saturating_add(1));
+    }
+
+    pub async fn mark_started(&self) {
+        let Some(journal) = self.journal.as_ref() else {
+            return;
+        };
+        let record = SessionRecord {
+            event: SessionEvent::RosterStarted,
+            kind: SessionKind::Visitor,
+            session: format!("roster:{}", self.started_at_ms),
+            credential: None,
+            principal: None,
+            organization: Some(self.organization.clone()),
+            initiator: None,
+            method: None,
+            guest: None,
+            visitor: None,
+            bridge: None,
+        };
+        let _ = journal.record(record).await;
+    }
+
+    pub async fn admit(
+        &self,
+        verified: &VerifiedStatement,
+        proved_key: &DeviceKey,
+        subject: ShareSubject,
+        dialed_revision: u64,
+        b_sharing_out: bool,
+    ) -> Result<AdmittedVisitor, VisitorAdmitError> {
+        let now_ms = self.clock.unix_milliseconds();
+        let Some(view) = self.view_cache.held() else {
+            return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
+        };
+        let signer = verified.statement().organization();
+        let keys = keys_of(&view, signer);
+        let proof = match open_visitor(verified, &keys, proved_key) {
+            Ok(proof) => proof,
+            Err(refusal) => {
+                return Err(VisitorAdmitError::Refused(
+                    statement_refusal_code(refusal).to_owned(),
+                ));
+            }
+        };
+        let Ok(claim) = VisitorClaim::from_proof(&proof) else {
+            return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
+        };
+
+        let mut guard = self.inner.lock().await;
+        guard.held = guard.held.prune(now_ms);
+        let offer = self.offers.get(&subject);
+        let vf = visitor_facts(&view, &guard.held, &claim, now_ms);
+        let groups = guard
+            .held
+            .newest(&claim.signer, &claim.person)
+            .filter(|held| held.registry_revision > claim.registry_revision)
+            .map(|held| held.groups.as_slice())
+            .unwrap_or(claim.groups.as_slice());
+        let facts = VisitorAdmitFacts {
+            same_enterprise: vf.same_enterprise,
+            signer_joined: vf.signer_joined,
+            active_member_of_signer: vf.active_member_of_signer,
+            toward_here: vf.toward_here,
+            current: vf.current,
+            view_fresh: vf.view_fresh,
+            signer_sharing_in: vf.signer_sharing_in,
+            sharing_out: b_sharing_out,
+            offer_live: offer.is_some_and(|entry| entry.live),
+            not_withdrawn_since_dial: offer.is_some_and(|entry| entry.mark < dialed_revision),
+            not_dial_ahead: offer.is_some_and(|entry| dialed_revision <= entry.revision),
+            subject_reaches: subject_reaches(&subject, &claim.signer, &claim.person, groups),
+            not_older_statement: vf.newest,
+            roster_ready: now_ms >= self.warm_up_until_ms(),
+            same_key: true,
+            same_person: true,
+            newer_in_window: true,
+        };
+        if let VisitorDecision::Deny(code) = self.policy.evaluate_admit(&facts) {
+            let static_code = static_rule_code(&code);
+            let session_id = format!("visitor:{}", proved_key.hex());
+            let record = build_visitor_record(VisitorRecordInput {
+                event: SessionEvent::Refused(static_code),
+                session_id: &session_id,
+                credential: None,
+                principal: None,
+                organization: &self.organization,
+                initiator: None,
+                method: None,
+                claim: &claim,
+                b_view_revision: view.revision().get(),
+                subject: &subject,
+                dialed_revision,
+                rule: Some(static_code),
+            });
+            drop(guard);
+            if let Some(journal) = self.journal.as_ref() {
+                let _ = journal.record(record).await;
+            }
+            return Err(VisitorAdmitError::Refused(code));
+        }
+
+        let generation = guard.next_generation;
+        let slot = VisitorSlot {
+            window_key: *proved_key,
+            generation,
+        };
+        let credential_id = slot
+            .credential_id()
+            .map_err(|_| VisitorAdmitError::Unavailable)?;
+        let identity = AuthenticatedSession::visitor(
+            verified,
+            self.organization.clone(),
+            self.audience.clone(),
+            credential_id.clone(),
+            view.revision().get(),
+        )
+        .map_err(|_| VisitorAdmitError::Refused("statement_malformed".to_owned()))?;
+
+        let entered_record = build_visitor_record(VisitorRecordInput {
+            event: SessionEvent::Entered,
+            session_id: credential_id.as_str(),
+            credential: Some(credential_id.clone()),
+            principal: Some(identity.context().principal_id().clone()),
+            organization: &self.organization,
+            initiator: None,
+            method: None,
+            claim: &claim,
+            b_view_revision: view.revision().get(),
+            subject: &subject,
+            dialed_revision,
+            rule: None,
+        });
+        if let Some(journal) = self.journal.as_ref() {
+            if journal.record(entered_record).await.is_err() {
+                return Err(VisitorAdmitError::Unavailable);
+            }
+        }
+
+        guard.next_generation = generation.saturating_add(1);
+        guard.held = guard.held.keep(&claim);
+        let (end_tx, end_rx) = watch::channel(None);
+        let session = VisitorSession {
+            slot,
+            identity,
+            claim,
+            subject,
+            dialed_revision,
+            b_view_revision: view.revision().get(),
+            end_tx,
+            end_rx,
+        };
+        guard.sessions.insert(slot, session.clone());
+        drop(guard);
+        self.roster_gen.fetch_add(1, Ordering::AcqRel);
+        self.wake_sweep();
+        Ok(AdmittedVisitor {
+            session,
+            gate: VisitorGate::default(),
+        })
+    }
+
+    pub async fn refresh(
+        &self,
+        slot: &VisitorSlot,
+        verified: &VerifiedStatement,
+        proved_key: &DeviceKey,
+        b_sharing_out: bool,
+    ) -> Result<VisitorSession, VisitorAdmitError> {
+        let now_ms = self.clock.unix_milliseconds();
+        let Some(view) = self.view_cache.held() else {
+            return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
+        };
+
+        let mut guard = self.inner.lock().await;
+        guard.held = guard.held.prune(now_ms);
+        let Some(existing) = guard.sessions.get(slot).cloned() else {
+            return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
+        };
+
+        let current_call_facts = self.call_facts_locked(&view, &guard.held, &existing, now_ms, b_sharing_out);
+        if let VisitorDecision::Deny(code) = self.policy.evaluate_call(&current_call_facts) {
+            let cause = end_cause_for_rule(&code);
+            let static_code = static_rule_code(&code);
+            if let Some(removed) = guard.sessions.remove(slot) {
+                let _ = removed.end_tx.send(Some(cause));
+                drop(guard);
+                self.journal_release(&ReleasedVisitor {
+                    session: removed,
+                    cause,
+                    initiator: None,
+                    rule: Some(static_code),
+                })
+                .await;
+            }
+            return Err(VisitorAdmitError::Refused(code));
+        }
+
+        let signer = verified.statement().organization();
+        let keys = keys_of(&view, signer);
+        let proof = match open_visitor(verified, &keys, proved_key) {
+            Ok(proof) => proof,
+            Err(refusal) => {
+                return Err(VisitorAdmitError::Refused(
+                    statement_refusal_code(refusal).to_owned(),
+                ));
+            }
+        };
+        let Ok(claim) = VisitorClaim::from_proof(&proof) else {
+            return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
+        };
+
+        let offer = self.offers.get(&existing.subject);
+        let vf = visitor_facts(&view, &guard.held, &claim, now_ms);
+        let groups = guard
+            .held
+            .newest(&claim.signer, &claim.person)
+            .filter(|held| held.registry_revision > claim.registry_revision)
+            .map(|held| held.groups.as_slice())
+            .unwrap_or(claim.groups.as_slice());
+        let facts = VisitorAdmitFacts {
+            same_enterprise: vf.same_enterprise,
+            signer_joined: vf.signer_joined,
+            active_member_of_signer: vf.active_member_of_signer,
+            toward_here: vf.toward_here,
+            current: vf.current,
+            view_fresh: vf.view_fresh,
+            signer_sharing_in: vf.signer_sharing_in,
+            sharing_out: b_sharing_out,
+            offer_live: offer.is_some_and(|entry| entry.live),
+            not_withdrawn_since_dial: offer
+                .is_some_and(|entry| entry.mark < existing.dialed_revision),
+            not_dial_ahead: offer
+                .is_some_and(|entry| existing.dialed_revision <= entry.revision),
+            subject_reaches: subject_reaches(
+                &existing.subject,
+                &claim.signer,
+                &claim.person,
+                groups,
+            ),
+            not_older_statement: vf.newest,
+            roster_ready: now_ms >= self.warm_up_until_ms(),
+            same_key: claim.window_key == existing.claim.window_key,
+            same_person: claim.person == existing.claim.person
+                && claim.signer == existing.claim.signer,
+            newer_in_window: claim.window_order() > existing.claim.window_order(),
+        };
+        if let VisitorDecision::Deny(code) = self.policy.evaluate_refresh(&facts) {
+            return Err(VisitorAdmitError::Refused(code));
+        }
+
+        let credential_id = slot
+            .credential_id()
+            .map_err(|_| VisitorAdmitError::Unavailable)?;
+        let identity = AuthenticatedSession::visitor(
+            verified,
+            self.organization.clone(),
+            self.audience.clone(),
+            credential_id.clone(),
+            view.revision().get(),
+        )
+        .map_err(|_| VisitorAdmitError::Refused("statement_malformed".to_owned()))?;
+        let refreshed_record = build_visitor_record(VisitorRecordInput {
+            event: SessionEvent::Refreshed,
+            session_id: credential_id.as_str(),
+            credential: Some(credential_id.clone()),
+            principal: Some(identity.context().principal_id().clone()),
+            organization: &self.organization,
+            initiator: None,
+            method: None,
+            claim: &claim,
+            b_view_revision: view.revision().get(),
+            subject: &existing.subject,
+            dialed_revision: existing.dialed_revision,
+            rule: None,
+        });
+        if let Some(journal) = self.journal.as_ref() {
+            if journal.record(refreshed_record).await.is_err() {
+                return Err(VisitorAdmitError::Unavailable);
+            }
+        }
+
+        guard.held = guard.held.keep(&claim);
+        let updated = VisitorSession {
+            slot: existing.slot,
+            identity,
+            claim,
+            subject: existing.subject,
+            dialed_revision: existing.dialed_revision,
+            b_view_revision: view.revision().get(),
+            end_tx: existing.end_tx,
+            end_rx: existing.end_rx,
+        };
+        guard.sessions.insert(*slot, updated.clone());
+        drop(guard);
+        self.roster_gen.fetch_add(1, Ordering::AcqRel);
+        self.wake_sweep();
+        Ok(updated)
+    }
+
+    pub async fn release(
+        &self,
+        slot: &VisitorSlot,
+        cause: SessionEnd,
+        initiator: Option<PrincipalId>,
+        rule: Option<&'static str>,
+    ) -> Option<ReleasedVisitor> {
+        let removed = {
+            let mut guard = self.inner.lock().await;
+            guard.sessions.remove(slot)
+        }?;
+        let _ = removed.end_tx.send(Some(cause));
+        let released = ReleasedVisitor {
+            session: removed,
+            cause,
+            initiator,
+            rule,
+        };
+        self.journal_release(&released).await;
+        Some(released)
+    }
+
+    pub async fn sweep(&self, b_sharing_out: bool) -> SweepResult {
+        let now_ms = self.clock.unix_milliseconds();
+        let view = self.view_cache.held();
+        let mut released = Vec::new();
+        let mut earliest_session_until: Option<u64> = None;
+
+        {
+            let mut guard = self.inner.lock().await;
+            guard.held = guard.held.prune(now_ms);
+            let slots: Vec<VisitorSlot> = guard.sessions.keys().copied().collect();
+            for slot in slots {
+                let Some(session) = guard.sessions.get(&slot).cloned() else {
+                    continue;
+                };
+                let deny_code = match view.as_ref() {
+                    None => Some("view_too_old".to_owned()),
+                    Some(view) => {
+                        let facts =
+                            self.call_facts_locked(view, &guard.held, &session, now_ms, b_sharing_out);
+                        match self.policy.evaluate_call(&facts) {
+                            VisitorDecision::Allow => None,
+                            VisitorDecision::Deny(code) => Some(code),
+                        }
+                    }
+                };
+                if let Some(code) = deny_code {
+                    let cause = end_cause_for_rule(&code);
+                    let static_code = static_rule_code(&code);
+                    if let Some(removed) = guard.sessions.remove(&slot) {
+                        let _ = removed.end_tx.send(Some(cause));
+                        released.push(ReleasedVisitor {
+                            session: removed,
+                            cause,
+                            initiator: None,
+                            rule: Some(static_code),
+                        });
+                    }
+                } else {
+                    earliest_session_until = Some(match earliest_session_until {
+                        Some(prev) => prev.min(session.claim.until_ms),
+                        None => session.claim.until_ms,
+                    });
+                }
+            }
+        }
+
+        for item in &released {
+            self.journal_release(item).await;
+        }
+
+        let view_deadline = view
+            .as_ref()
+            .map(|v| v.issued_at_ms().saturating_add(v.max_age_ms()));
+        let next_deadline_ms = match (view_deadline, earliest_session_until) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+
+        SweepResult {
+            released,
+            next_deadline_ms,
+        }
+    }
+
+    pub async fn check_call(
+        &self,
+        slot: &VisitorSlot,
+        gate: &mut VisitorGate,
+        method: &str,
+        b_sharing_out: bool,
+    ) -> Result<(), String> {
+        let now_ms = self.clock.unix_milliseconds();
+        let gen_before = self.combined_generation();
+        if gate.cached_gen == Some(gen_before) && now_ms < gate.cached_until_ms {
+            let live = self.inner.lock().await.sessions.contains_key(slot);
+            if live {
+                return Ok(());
+            }
+        }
+
+        let Some(view) = self.view_cache.held() else {
+            self.wake_sweep();
+            return Err("view_too_old".to_owned());
+        };
+        let (session, facts) = {
+            let guard = self.inner.lock().await;
+            let Some(session) = guard.sessions.get(slot).cloned() else {
+                return Err("session_closed".to_owned());
+            };
+            let facts = self.call_facts_locked(&view, &guard.held, &session, now_ms, b_sharing_out);
+            (session, facts)
+        };
+        match self.policy.evaluate_call(&facts) {
+            VisitorDecision::Allow => {
+                let view_deadline = view.issued_at_ms().saturating_add(view.max_age_ms());
+                gate.cached_gen = Some(gen_before);
+                gate.cached_until_ms = view_deadline.min(session.claim.until_ms);
+                Ok(())
+            }
+            VisitorDecision::Deny(code) => {
+                gate.cached_gen = None;
+                gate.denied_count = gate.denied_count.saturating_add(1);
+                if gate.denied_gen != Some(gen_before) {
+                    gate.denied_gen = Some(gen_before);
+                    let static_code = static_rule_code(&code);
+                    if let Some(journal) = self.journal.as_ref() {
+                        let record = build_visitor_record(VisitorRecordInput {
+                            event: SessionEvent::Denied,
+                            session_id: session.identity.context().credential_id().as_str(),
+                            credential: Some(session.identity.context().credential_id().clone()),
+                            principal: Some(session.identity.context().principal_id().clone()),
+                            organization: &self.organization,
+                            initiator: None,
+                            method: Some(method.to_owned()),
+                            claim: &session.claim,
+                            b_view_revision: view.revision().get(),
+                            subject: &session.subject,
+                            dialed_revision: session.dialed_revision,
+                            rule: Some(static_code),
+                        });
+                        let _ = journal.record(record).await;
+                    }
+                }
+                self.wake_sweep();
+                Err(code)
+            }
+        }
+    }
+
+    pub async fn live_count(&self) -> usize {
+        self.inner.lock().await.sessions.len()
+    }
+
+    fn call_facts_locked(
+        &self,
+        view: &EnterpriseView,
+        held: &HeldStatements,
+        session: &VisitorSession,
+        now_ms: u64,
+        b_sharing_out: bool,
+    ) -> VisitorCallFacts {
+        let sibling = sibling_facts(view, &session.claim.signer, &session.claim.person, now_ms);
+        let signer_entry = view.org(&session.claim.signer);
+        let offer = self.offers.get(&session.subject);
+        let groups = held
+            .newest(&session.claim.signer, &session.claim.person)
+            .map(|entry| entry.groups.as_slice())
+            .unwrap_or(session.claim.groups.as_slice());
+        VisitorCallFacts {
+            same_enterprise: session.claim.enterprise == *view.enterprise(),
+            signer_joined: sibling.signer_joined,
+            active_member_of_signer: sibling.active_member_of_signer,
+            current: statement_current(
+                session.claim.issued_at_ms,
+                session.claim.until_ms,
+                now_ms,
+            )
+            .is_ok(),
+            view_fresh: fresh(view, now_ms),
+            signer_sharing_in: signer_entry
+                .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),
+            sharing_out: b_sharing_out,
+            offer_live: offer.is_some_and(|entry| entry.live),
+            not_withdrawn_since_dial: offer
+                .is_some_and(|entry| entry.mark < session.dialed_revision),
+            subject_reaches: subject_reaches(
+                &session.subject,
+                &session.claim.signer,
+                &session.claim.person,
+                groups,
+            ),
+        }
+    }
+
+    async fn journal_release(&self, released: &ReleasedVisitor) {
+        let Some(journal) = self.journal.as_ref() else {
+            return;
+        };
+        let b_view_rev = self
+            .view_cache
+            .held()
+            .map_or(released.session.b_view_revision, |v| v.revision().get());
+        let record = build_visitor_record(VisitorRecordInput {
+            event: SessionEvent::Ended(released.cause),
+            session_id: released.session.identity.context().credential_id().as_str(),
+            credential: Some(released.session.identity.context().credential_id().clone()),
+            principal: Some(released.session.identity.context().principal_id().clone()),
+            organization: &self.organization,
+            initiator: released.initiator.clone(),
+            method: None,
+            claim: &released.session.claim,
+            b_view_revision: b_view_rev,
+            subject: &released.session.subject,
+            dialed_revision: released.session.dialed_revision,
+            rule: released.rule,
+        });
+        if journal.record(record).await.is_err() {
+            tracing::error!(
+                cause = released.cause.as_str(),
+                "visitor session end was not journaled"
+            );
+        }
+    }
+}
+
+struct VisitorRecordInput<'a> {
+    event: SessionEvent,
+    session_id: &'a str,
+    credential: Option<CredentialId>,
+    principal: Option<PrincipalId>,
+    organization: &'a OrganizationId,
+    initiator: Option<PrincipalId>,
+    method: Option<String>,
+    claim: &'a VisitorClaim,
+    b_view_revision: u64,
+    subject: &'a ShareSubject,
+    dialed_revision: u64,
+    rule: Option<&'static str>,
+}
+
+fn build_visitor_record(input: VisitorRecordInput<'_>) -> SessionRecord {
+    let person = PrincipalId::new(input.claim.person.as_str())
+        .unwrap_or_else(|_| PrincipalId::new("unknown").expect("static principal is valid"));
+    SessionRecord {
+        event: input.event,
+        kind: SessionKind::Visitor,
+        session: input.session_id.to_owned(),
+        credential: input.credential,
+        principal: input.principal,
+        organization: Some(input.organization.clone()),
+        initiator: input.initiator,
+        method: input.method,
+        guest: None,
+        visitor: Some(VisitorRecordFacts {
+            signer: input.claim.signer.clone(),
+            person,
+            window_key: input.claim.window_key,
+            enterprise: input.claim.enterprise.as_str().to_owned(),
+            statement_view_revision: input.claim.view_revision.get(),
+            registry_revision: input.claim.registry_revision,
+            b_view_revision: input.b_view_revision,
+            subject: format_subject(input.subject),
+            dialed_revision: input.dialed_revision,
+            rule: input.rule,
+            until_ms: input.claim.until_ms,
+        }),
+        bridge: None,
+    }
+}
+
+fn format_subject(subject: &ShareSubject) -> String {
+    match subject {
+        ShareSubject::Person(person) => format!("person:{}", person.as_str()),
+        ShareSubject::Team {
+            organization,
+            group,
+        } => format!("team:{}/{}", organization.as_str(), group.as_str()),
+    }
+}
+
+fn statement_refusal_code(refusal: StatementRefusal) -> &'static str {
+    refusal.as_str()
+}
+
+fn end_cause_for_rule(rule: &str) -> SessionEnd {
+    match rule {
+        "expired" => SessionEnd::Expired,
+        "view_too_old" => SessionEnd::ViewAged,
+        "no_offer" | "withdrawn_since_dial" => SessionEnd::OfferWithdrawn,
+        "not_sibling" | "other_enterprise" | "not_member_of_signer" => SessionEnd::HomeLeft,
+        "signer_sharing_in_off" | "sharing_out_off" => SessionEnd::SharingOff,
+        "subject_not_reaching" => SessionEnd::SubjectGone,
+        _ => SessionEnd::Closed,
+    }
+}
+
+fn static_rule_code(code: &str) -> &'static str {
+    match code {
+        "other_enterprise" => "other_enterprise",
+        "not_sibling" => "not_sibling",
+        "not_member_of_signer" => "not_member_of_signer",
+        "not_toward_here" => "not_toward_here",
+        "expired" => "expired",
+        "view_too_old" => "view_too_old",
+        "signer_sharing_in_off" => "signer_sharing_in_off",
+        "sharing_out_off" => "sharing_out_off",
+        "no_offer" => "no_offer",
+        "withdrawn_since_dial" => "withdrawn_since_dial",
+        "dial_ahead" => "dial_ahead",
+        "subject_not_reaching" => "subject_not_reaching",
+        "older_statement" => "older_statement",
+        "roster_warming" => "roster_warming",
+        "other_key" => "other_key",
+        "other_person" => "other_person",
+        "not_newer_in_window" => "not_newer_in_window",
+        "not_person_session" => "not_person_session",
+        "grant_missing" => "grant_missing",
+        "target_not_joined" => "target_not_joined",
+        "not_active_member" => "not_active_member",
+        "sharing_in_off" => "sharing_in_off",
+        "target_has_no_origin" => "target_has_no_origin",
+        _ => "denied",
+    }
+}

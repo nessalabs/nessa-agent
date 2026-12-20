@@ -640,12 +640,23 @@ fn guest_current(
         .roster
         .current_by_credential(credential)
         .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
-            Some(SessionEnd::Unlinked | SessionEnd::Replaced | SessionEnd::HungUp) => {
-                AccessError::InactiveMembership
-            }
-            Some(SessionEnd::Closed | SessionEnd::Expired | SessionEnd::RefreshRefused) | None => {
-                AccessError::CredentialExpired
-            }
+            Some(
+                SessionEnd::Unlinked
+                | SessionEnd::Replaced
+                | SessionEnd::HungUp
+                | SessionEnd::OfferWithdrawn
+                | SessionEnd::HomeLeft
+                | SessionEnd::SharingOff
+                | SessionEnd::SubjectGone,
+            ) => AccessError::InactiveMembership,
+            Some(
+                SessionEnd::Closed
+                | SessionEnd::Expired
+                | SessionEnd::RefreshRefused
+                | SessionEnd::ViewAged
+                | SessionEnd::Restart,
+            )
+            | None => AccessError::CredentialExpired,
         })?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);

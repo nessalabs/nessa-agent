@@ -72,7 +72,7 @@ mod tests {
             NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([2u8; 32]))).unwrap();
         let origin = "https://org-b.example.com";
         let nonce = [7u8; 32];
-        let person = ShareSubject::Person(PersonId::new("person_1").unwrap());
+        let person = ShareSubject::Person(PersonId::new("pe_1").unwrap());
         let team = ShareSubject::Team {
             organization: OrganizationId::new("org-a").unwrap(),
             group: GroupId::new("eng").unwrap(),

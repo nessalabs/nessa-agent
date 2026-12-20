@@ -150,6 +150,7 @@ impl NativeIdentity {
         Ok(bytes)
     }
 
+    /// Sign a visitor dial proof `message` with this key.
     pub fn sign_visitor_dial(&self, message: &[u8]) -> Result<[u8; 64], PairingCryptoError> {
         let pair = Ed25519KeyPair::from_seed_unchecked(self.seed.expose_bytes())
             .map_err(|_| PairingCryptoError::Unavailable)?;
@@ -296,6 +297,7 @@ pub fn verify_org_statement(
         .is_ok()
 }
 
+/// Verify a visitor dial proof signature for `key` over `message`.
 pub fn verify_visitor_dial(key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> bool {
     UnparsedPublicKey::new(&ED25519, key)
         .verify(message, signature)
