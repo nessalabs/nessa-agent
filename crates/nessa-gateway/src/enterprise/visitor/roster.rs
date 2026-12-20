@@ -20,7 +20,7 @@ use nessa_enterprise::domain::{
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{oneshot, watch, Mutex};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -365,6 +365,7 @@ impl VisitorRoster {
             rule: None,
         });
         guard.next_generation = generation.saturating_add(1);
+        let mut admit_committed_tx = None;
         if let Some(journal) = self.journal.as_ref() {
             let cancel_end_record = build_visitor_record(VisitorRecordInput {
                 event: SessionEvent::Ended(SessionEnd::Closed),
@@ -380,13 +381,23 @@ impl VisitorRoster {
                 dialed_revision,
                 rule: None,
             });
-            let mut cancel_guard = PendingAdmitJournalGuard {
-                journal: journal.clone(),
-                end_record: Some(cancel_end_record),
-            };
-            let recorded = journal.record(entered_record).await;
-            cancel_guard.disarm();
-            if recorded.is_err() {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let (result_tx, result_rx) = oneshot::channel();
+                let (committed_tx, committed_rx) = oneshot::channel::<()>();
+                let journal_owned = journal.clone();
+                handle.spawn(async move {
+                    let recorded = journal_owned.record(entered_record).await.is_ok();
+                    let _ = result_tx.send(recorded);
+                    if recorded && committed_rx.await.is_err() {
+                        let _ = journal_owned.record(cancel_end_record).await;
+                    }
+                });
+                admit_committed_tx = Some(committed_tx);
+                match result_rx.await {
+                    Ok(true) => {}
+                    Ok(false) | Err(_) => return Err(VisitorAdmitError::Unavailable),
+                }
+            } else if journal.record(entered_record).await.is_err() {
                 return Err(VisitorAdmitError::Unavailable);
             }
         }
@@ -405,6 +416,9 @@ impl VisitorRoster {
             end_rx,
         };
         guard.sessions.insert(slot, session.clone());
+        if let Some(committed_tx) = admit_committed_tx {
+            let _ = committed_tx.send(());
+        }
         drop(guard);
         self.roster_gen.fetch_add(1, Ordering::AcqRel);
         self.wake_sweep();
@@ -994,30 +1008,6 @@ struct ValidationRefusalInput<'a> {
     dialed_revision: u64,
     b_view_revision: u64,
     rule: &'static str,
-}
-
-struct PendingAdmitJournalGuard {
-    journal: Arc<dyn SessionJournal>,
-    end_record: Option<SessionRecord>,
-}
-
-impl PendingAdmitJournalGuard {
-    fn disarm(&mut self) {
-        self.end_record = None;
-    }
-}
-
-impl Drop for PendingAdmitJournalGuard {
-    fn drop(&mut self) {
-        if let Some(record) = self.end_record.take() {
-            let journal = self.journal.clone();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = journal.record(record).await;
-                });
-            }
-        }
-    }
 }
 
 struct VisitorRecordInput<'a> {

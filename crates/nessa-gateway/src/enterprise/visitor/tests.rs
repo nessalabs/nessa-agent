@@ -1011,3 +1011,173 @@ async fn spec_visit007_reconnecting_same_window_key_across_roster_restarts_uses_
     assert_ne!(entered[0].session, entered[1].session);
     assert_ne!(entered[0].credential, entered[1].credential);
 }
+
+struct CancelTrackingJournal {
+    fail_entered: bool,
+    entered_in_flight: AtomicBool,
+    ended_saw_entered_in_flight: AtomicBool,
+    entered_started: tokio::sync::Notify,
+    release_entered: tokio::sync::Notify,
+    entered_done: tokio::sync::Notify,
+    ended_done: tokio::sync::Notify,
+    attempted: Mutex<Vec<SessionEvent>>,
+    committed: Mutex<Vec<SessionRecord>>,
+}
+
+impl CancelTrackingJournal {
+    fn new(fail_entered: bool) -> Self {
+        Self {
+            fail_entered,
+            entered_in_flight: AtomicBool::new(false),
+            ended_saw_entered_in_flight: AtomicBool::new(false),
+            entered_started: tokio::sync::Notify::new(),
+            release_entered: tokio::sync::Notify::new(),
+            entered_done: tokio::sync::Notify::new(),
+            ended_done: tokio::sync::Notify::new(),
+            attempted: Mutex::new(Vec::new()),
+            committed: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn attempted_events(&self) -> Vec<SessionEvent> {
+        self.attempted.lock().unwrap().clone()
+    }
+
+    fn committed_records(&self) -> Vec<SessionRecord> {
+        self.committed.lock().unwrap().clone()
+    }
+
+    fn ended_saw_entered_in_flight(&self) -> bool {
+        self.ended_saw_entered_in_flight.load(Ordering::Acquire)
+    }
+}
+
+impl SessionJournal for CancelTrackingJournal {
+    fn record(&self, record: SessionRecord) -> PortFuture<'_, ()> {
+        self.attempted.lock().unwrap().push(record.event);
+        Box::pin(async move {
+            match record.event {
+                SessionEvent::Entered => {
+                    self.entered_in_flight.store(true, Ordering::Release);
+                    self.entered_started.notify_one();
+                    self.release_entered.notified().await;
+                    let result = if self.fail_entered {
+                        Err(AccessError::Unavailable)
+                    } else {
+                        self.committed.lock().unwrap().push(record);
+                        Ok(())
+                    };
+                    self.entered_in_flight.store(false, Ordering::Release);
+                    self.entered_done.notify_one();
+                    result
+                }
+                SessionEvent::Ended(_) => {
+                    if self.entered_in_flight.load(Ordering::Acquire) {
+                        self.ended_saw_entered_in_flight
+                            .store(true, Ordering::Release);
+                    }
+                    self.committed.lock().unwrap().push(record);
+                    self.ended_done.notify_one();
+                    Ok(())
+                }
+                _ => {
+                    self.committed.lock().unwrap().push(record);
+                    Ok(())
+                }
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_visit007_cancelled_admit_serializes_ended_after_committed_entered() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let journal = Arc::new(CancelTrackingJournal::new(false));
+    let started_at_ms = now.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+    let roster = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms,
+    }));
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(39).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let roster_for_admit = roster.clone();
+    let admit_task = tokio::spawn(async move {
+        roster_for_admit
+            .admit(&stmt, &win_key, subject, offer.revision, true)
+            .await
+    });
+    journal.entered_started.notified().await;
+
+    admit_task.abort();
+    assert!(admit_task.await.unwrap_err().is_cancelled());
+    tokio::task::yield_now().await;
+    assert_eq!(journal.attempted_events(), vec![SessionEvent::Entered]);
+
+    journal.release_entered.notify_one();
+    journal.ended_done.notified().await;
+
+    assert!(!journal.ended_saw_entered_in_flight());
+    assert_eq!(roster.live_count().await, 0);
+    let committed = journal.committed_records();
+    assert_eq!(committed.len(), 2);
+    assert_eq!(committed[0].event, SessionEvent::Entered);
+    assert_eq!(committed[1].event, SessionEvent::Ended(SessionEnd::Closed));
+    assert_eq!(committed[0].session, committed[1].session);
+    assert_eq!(committed[0].credential, committed[1].credential);
+    assert!(committed[1].initiator.is_none());
+}
+
+#[tokio::test]
+async fn spec_visit007_cancelled_admit_omits_ended_when_entered_fails() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let journal = Arc::new(CancelTrackingJournal::new(true));
+    let started_at_ms = now.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+    let roster = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms,
+    }));
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(40).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let roster_for_admit = roster.clone();
+    let admit_task = tokio::spawn(async move {
+        roster_for_admit
+            .admit(&stmt, &win_key, subject, offer.revision, true)
+            .await
+    });
+    journal.entered_started.notified().await;
+
+    admit_task.abort();
+    assert!(admit_task.await.unwrap_err().is_cancelled());
+
+    journal.release_entered.notify_one();
+    journal.entered_done.notified().await;
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(roster.live_count().await, 0);
+    assert!(journal.committed_records().is_empty());
+    assert_eq!(journal.attempted_events(), vec![SessionEvent::Entered]);
+}
