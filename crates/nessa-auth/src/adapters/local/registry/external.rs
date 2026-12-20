@@ -675,6 +675,22 @@ fn first_name(
         .or_else(|| valid_name(person.and_then(|person| person.display_name.as_deref())))
 }
 
+fn enterprise_standing_active(
+    standings: Option<&dyn crate::application::ports::PersonStandings>,
+    principal_id: &str,
+) -> bool {
+    let Some(standings) = standings else {
+        return true;
+    };
+    let Ok(principal) = PrincipalId::new(principal_id) else {
+        return false;
+    };
+    matches!(
+        standings.standing(&principal).0,
+        crate::application::ports::PersonStanding::Active
+    )
+}
+
 impl LocalCredentialStore {
     fn commit_external(
         &self,
@@ -862,10 +878,15 @@ impl LocalCredentialStore {
                         if member.role == MembershipRoleDto::Admin
                             && next_role != MembershipRoleDto::Admin
                         {
+                            let standings = self.current_standings();
                             let other_admin = current.memberships.iter().any(|other| {
                                 other.principal_id != principal_id
                                     && other.state == MembershipStateDto::Active
                                     && other.role == MembershipRoleDto::Admin
+                                    && enterprise_standing_active(
+                                        standings.as_deref(),
+                                        &other.principal_id,
+                                    )
                             });
                             if other_admin {
                                 next_role
@@ -1083,6 +1104,7 @@ impl LocalCredentialStore {
         if !fenced(&mut next, epoch) {
             return Err(AccessError::Unavailable);
         }
+        let standings = self.current_standings();
         let mut applied = 0usize;
         for (principal_id, desired, before, after) in pending {
             if desired == MembershipRoleDto::Member
@@ -1093,6 +1115,10 @@ impl LocalCredentialStore {
                         member.state == MembershipStateDto::Active
                             && member.role == MembershipRoleDto::Admin
                             && member.principal_id != principal_id
+                            && enterprise_standing_active(
+                                standings.as_deref(),
+                                &member.principal_id,
+                            )
                     })
                     .count()
                     == 0
