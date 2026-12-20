@@ -833,6 +833,11 @@ export function createDesktopDependencies(
       ? decisionInsightsGateway({
           connected: async (gatewayId) =>
             asDecisionInsightsClient(await clientOf(gatewayId)),
+          activeWorkspaceId: () =>
+            activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
+          subscribeWorkspace: activeWorkspace
+            ? (listener) => activeWorkspace.subscribe(() => listener())
+            : undefined,
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,

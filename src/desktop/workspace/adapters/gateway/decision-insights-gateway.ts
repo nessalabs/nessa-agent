@@ -41,19 +41,31 @@ const phase4Defaults: HelperSettings = {
 
 export function decisionInsightsGateway({
   connected,
+  activeWorkspaceId = () => LOCAL_GATEWAY_ID,
+  subscribeWorkspace,
 }: {
   connected: (gatewayId: string) => Promise<DecisionInsightsClient>
+  activeWorkspaceId?: () => string
+  subscribeWorkspace?: (listener: () => void) => () => void
 }): DecisionInsightsSource {
   const listeners = new Set<() => void>()
   const notify = () => {
     listeners.forEach((listener) => listener())
+  }
+  let lastWorkspaceId = activeWorkspaceId()
+  let unsubscribeWorkspace: (() => void) | undefined
+  const onWorkspaceChange = () => {
+    const next = activeWorkspaceId()
+    if (next === lastWorkspaceId) return
+    lastWorkspaceId = next
+    notify()
   }
 
   return {
     async read(projectId: string | null): Promise<DecisionInsights> {
       const target =
         projectId === null
-          ? { gatewayId: LOCAL_GATEWAY_ID, rawId: undefined }
+          ? { gatewayId: activeWorkspaceId(), rawId: undefined }
           : parseQualifiedId(projectId)
       const { conversation } = await connected(target.gatewayId)
       const overview = await conversation.decisionOverview(target.rawId)
@@ -133,8 +145,16 @@ export function decisionInsightsGateway({
 
     subscribe(listener) {
       listeners.add(listener)
+      if (listeners.size === 1 && subscribeWorkspace) {
+        lastWorkspaceId = activeWorkspaceId()
+        unsubscribeWorkspace = subscribeWorkspace(onWorkspaceChange)
+      }
       return () => {
         listeners.delete(listener)
+        if (listeners.size === 0) {
+          unsubscribeWorkspace?.()
+          unsubscribeWorkspace = undefined
+        }
       }
     },
   }
