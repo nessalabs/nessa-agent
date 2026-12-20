@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
-import { Quote, Trash2 } from "lucide-react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip } from "../model/tooltip-placement"
 import type { QuotedPassage, QuotedSelection } from "../workspace/model/quoted-selections"
@@ -18,34 +17,27 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
   const shown = quotes.quotes.find((quote) => quote.id === open)
   const chips = useRef(new Map<string, HTMLButtonElement>())
   const close = useCallback(() => setOpen(null), [])
-  if (quotes.quotes.length === 0) return null
-  return (
-    <>
-      <ul className="desktop-composer-quotes" aria-label="Quotes to send">
-        {quotes.quotes.map((quote) => (
-          <li key={quote.id} className="desktop-composer-quote">
-            <QuoteChip
-              passage={quote}
-              open={quote.id === open}
-              chipRef={(node) => {
-                if (node) chips.current.set(quote.id, node)
-                else chips.current.delete(quote.id)
-              }}
-              onOpen={() => setOpen((now) => (now === quote.id ? null : quote.id))}
-            />
-            <button
-              type="button"
-              className="desktop-composer-image-remove"
-              aria-label={`Remove quote “${excerpt(quote.quote)}”`}
-              {...tooltip("Remove quote", { side: "above" })}
-              onClick={() => quotes.onRemove(quote.id)}
-            >
-              <DesktopIcon name="close" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {shown ? (
+  return quotes.quotes.map((quote) => (
+    <li key={quote.id} className="desktop-composer-image desktop-composer-quote">
+      <QuoteChip
+        passage={quote}
+        open={quote.id === open}
+        chipRef={(node) => {
+          if (node) chips.current.set(quote.id, node)
+          else chips.current.delete(quote.id)
+        }}
+        onOpen={() => setOpen((now) => (now === quote.id ? null : quote.id))}
+      />
+      <button
+        type="button"
+        className="desktop-composer-image-remove"
+        aria-label={`Remove quote “${excerpt(quote.quote)}”`}
+        {...tooltip("Remove quote", { side: "above" })}
+        onClick={() => quotes.onRemove(quote.id)}
+      >
+        <DesktopIcon name="close" />
+      </button>
+      {shown?.id === quote.id ? (
         <QuoteCard
           key={shown.id}
           passage={shown}
@@ -58,8 +50,8 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
           }}
         />
       ) : null}
-    </>
-  )
+    </li>
+  ))
 }
 
 export function SentQuoteChips({ passages }: { passages: readonly QuotedPassage[] }) {
@@ -129,11 +121,11 @@ function QuoteChip({
       }
       onClick={onOpen}
     >
-      <span className="desktop-quote-chip-said">{comment || passage.quote}</span>
       <span className="desktop-quote-chip-passage">
-        <Quote aria-hidden="true" />
+        <DesktopIcon name="quote" aria-hidden="true" />
         <span>{comment ? passage.quote : "Quote"}</span>
       </span>
+      <span className="desktop-quote-chip-said">{comment || passage.quote}</span>
     </button>
   )
 }
@@ -251,7 +243,7 @@ function QuoteCard({
                   ?.focus()
               }}
             >
-              <Trash2 aria-hidden="true" />
+              <DesktopIcon name="delete" aria-hidden="true" />
             </button>
           ) : null}
         </div>

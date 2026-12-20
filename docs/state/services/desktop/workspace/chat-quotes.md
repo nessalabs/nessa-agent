@@ -70,8 +70,8 @@ stateDiagram-v2
 ```
 
 The card edits the stored comment on every keystroke; the comment is clipped
-at once to the room the message has left and trimmed only when the message is
-written. Send captures the quote
+to 2,000 bytes; an edit that would take the written quotes past 8,192 bytes
+is not taken. The comment is trimmed only when the message is written. Send captures the quote
 ids the composer rendered. The store admits the Send only when those ids match
 the live quotes and the message text equals the text the format writes from
 them, so a stale render cannot send a quote twice or drop one.

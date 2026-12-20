@@ -64,7 +64,7 @@ export const QuoteASelection = flow(
       await type('textarea[aria-label="Message"]', "Please explain.")
       await key("Enter", 'textarea[aria-label="Message"]')
       await find(".desktop-sent-quotes .desktop-quote-chip")
-      check("The composer lets the quote go", !has(".desktop-composer-quotes"))
+      check("The composer lets the quote go", !has(".desktop-composer-quote"))
     },
   },
   { tags: ["QUOTE-004/pill-chip-card"] },

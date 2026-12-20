@@ -56,7 +56,7 @@ export default story(
     await field.fill("Is that safe?")
     await field.press("Enter")
 
-    const chip = pane.locator(".desktop-composer-quotes .desktop-quote-chip")
+    const chip = pane.locator(".desktop-composer-quote .desktop-quote-chip")
     await waitFor(
       async () => (await chip.count()) === 1 && (await pill.count()) === 0,
       (ready) => ready,

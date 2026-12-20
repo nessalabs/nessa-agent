@@ -39,3 +39,9 @@
   color: var(--muted-foreground);
   font-size: var(--desktop-text-footnote);
 }
+
+::highlight(workspace-quote-selection) {
+  background-color: color-mix(in oklab, var(--nessa-attention) 34%, transparent);
+  text-decoration: underline 2px var(--nessa-attention);
+  text-underline-offset: 4px;
+}

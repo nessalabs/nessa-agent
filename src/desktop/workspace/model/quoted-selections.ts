@@ -48,7 +48,6 @@ export function quotedComment(
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
 ): string {
   const existing = held.find((quote) => quote.id === id)?.comment ?? ""
-  const kept = bytesOf(existing)
   const written = (said: string) =>
     bytesOf(
       quotedMessageText(
@@ -56,13 +55,10 @@ export function quotedComment(
         "",
       ),
     )
-  let most = limits.commentBytes
-  let next = clipped(lines(comment), most)
-  while (most > kept && written(next) > limits.messageBytes) {
-    most = Math.max(kept, most - (written(next) - limits.messageBytes))
-    next = clipped(lines(comment), most)
-  }
-  return written(next) > limits.messageBytes && next !== lines(comment) ? existing : next
+  const next = clipped(lines(comment), limits.commentBytes)
+  return written(next) <= Math.max(limits.messageBytes, written(existing))
+    ? next
+    : existing
 }
 
 function clipped(text: string, most: number): string {

@@ -274,9 +274,9 @@ export function Composer({
             textareaRef.current?.focus()
           }}
         >
-          {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
-          {images.length ? (
+          {images.length || quotes?.quotes.length ? (
             <ul className="desktop-composer-images" aria-label="Attachments to send">
+              {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
               {images.map((image) => (
                 <li
                   key={image.id}

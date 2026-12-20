@@ -141,40 +141,43 @@ describe("a quoted passage", () => {
     expect(quotedSelectionRefusal([], null, limits)).toBe("empty")
   })
 
-  it("[QUOTE-003|test|composer-quote-states] keeps an edited comment within what the message has room for", () => {
+  it("[QUOTE-003|test|composer-quote-states] takes an edit only while the message stays within its bound, and never cuts what was written", () => {
     const held = [
       { id: "1", quote: "a", comment: "" },
       { id: "2", quote: "b", comment: "" },
     ]
     const room = { ...limits, commentBytes: 100, messageBytes: 80 }
-    const comment = quotedComment(held, "1", "x".repeat(100), room)
-    const written = quotedMessageText(
-      held.map((quote) => (quote.id === "1" ? { ...quote, comment } : quote)),
-      "",
-    )
-    expect(new TextEncoder().encode(written).length).toBeLessThanOrEqual(80)
-    expect(comment.endsWith("…")).toBe(true)
-    expect(quotedComment(held, "1", " keep spaces ", room)).toBe(" keep spaces ")
-
-    const escapes = quotedComment(held, "1", "</chat-quote>\n".repeat(10), room)
-    expect(
+    const bytes = (comment: string, quotes = held) =>
       new TextEncoder().encode(
         quotedMessageText(
-          held.map((quote) =>
-            quote.id === "1" ? { ...quote, comment: escapes } : quote,
-          ),
+          quotes.map((quote) => (quote.id === "1" ? { ...quote, comment } : quote)),
           "",
         ),
-      ).length,
-    ).toBeLessThanOrEqual(80)
+      ).length
+    expect(quotedComment(held, "1", " keep spaces ", room)).toBe(" keep spaces ")
+    expect(quotedComment(held, "1", "x".repeat(100), room)).toBe("")
+    expect(quotedComment(held, "1", "</chat-quote>\n".repeat(10), room)).toBe("")
+    const fits = "y".repeat(80 - bytes("") - 2)
+    expect(quotedComment(held, "1", fits, room)).toBe(fits)
+    const atLimit = held.map((quote) =>
+      quote.id === "1" ? { ...quote, comment: fits } : quote,
+    )
+    expect(bytes(fits)).toBe(80)
+    expect(quotedComment(atLimit, "1", `${fits}!`, room)).toBe(fits)
+    expect(quotedComment(atLimit, "1", fits.slice(1), room)).toBe(fits.slice(1))
 
     const over = [
       { id: "1", quote: "a", comment: "already long comment" },
       { id: "2", quote: "b", comment: "" },
     ]
-    expect(
-      quotedComment(over, "1", "already long comment!", { ...room, messageBytes: 40 }),
-    ).toBe("already long comment")
+    const tight = { ...room, messageBytes: 40 }
+    expect(quotedComment(over, "1", "already long comment!", tight)).toBe(
+      "already long comment",
+    )
+    expect(quotedComment(over, "1", "already long commenT", tight)).toBe(
+      "already long commenT",
+    )
+    expect(quotedComment(over, "1", "shorter", tight)).toBe("shorter")
   })
 })
 

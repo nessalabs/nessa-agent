@@ -271,6 +271,13 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
+  quote: drawn(
+    <>
+      <path d="M8.5 6.5H6.25c-.69 0-1.25.56-1.25 1.25v2c0 .69.56 1.25 1.25 1.25H8.5v1c0 1.1-.9 2-2 2" />
+      <path d="M15 6.5h-2.25c-.69 0-1.25.56-1.25 1.25v2c0 .69.56 1.25 1.25 1.25H15v1c0 1.1-.9 2-2 2" />
+    </>,
+  ),
+
   // On send's filled disc a slightly firmer line keeps the arrow from thinning out.
   send: drawn(<path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" />, 1.6),
   // Filled, as a running turn's Stop sits on the same disc as send.

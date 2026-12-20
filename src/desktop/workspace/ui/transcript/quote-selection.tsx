@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
-import { MessageSquare, Quote } from "lucide-react"
+import { DesktopIcon } from "../../../ui/icons"
 import {
   SelectionTooltip,
   SelectionTooltipAction,
@@ -20,9 +20,11 @@ import { selectionPlace } from "../../../ui/selection-place"
 import "./quote-selection.css"
 
 const PILL = { roomAbove: 56, halfWidth: 120 }
+const QUOTING = "workspace-quote-selection"
 
 interface Place {
   readonly quote: string
+  readonly range: Range
   readonly left: number
   readonly top: number
   readonly below: boolean
@@ -45,6 +47,7 @@ function placeOf(surface: HTMLElement): Place | undefined {
   if (!quotedPassageOf(quote, "")) return undefined
   return {
     quote,
+    range: selection.getRangeAt(0).cloneRange(),
     ...selectionPlace(
       selection.getRangeAt(0).getBoundingClientRect(),
       surface.getBoundingClientRect(),
@@ -115,6 +118,14 @@ export function QuoteSelection({
       document.removeEventListener("selectionchange", changed)
     }
   }, [surface, dismiss])
+  const marked = composing ? place?.range : undefined
+  useEffect(() => {
+    if (!marked || typeof CSS === "undefined" || !("highlights" in CSS)) return
+    CSS.highlights.set(QUOTING, new Highlight(marked))
+    return () => {
+      CSS.highlights.delete(QUOTING)
+    }
+  }, [marked])
   if (!place) return null
   const add = (comment: string) => {
     const refusal = dispatch(addComposerQuote({ sessionId, quote: place.quote, comment }))
@@ -143,12 +154,12 @@ export function QuoteSelection({
       }}
     >
       <SelectionTooltipComposeTrigger aria-label="Comment">
-        <MessageSquare aria-hidden="true" />
+        <DesktopIcon name="ownWords" aria-hidden="true" />
         <SelectionTooltipLabel>Comment</SelectionTooltipLabel>
       </SelectionTooltipComposeTrigger>
       <SelectionTooltipSeparator />
       <SelectionTooltipAction aria-label="Quote" onClick={() => add("")}>
-        <Quote aria-hidden="true" />
+        <DesktopIcon name="quote" aria-hidden="true" />
         <SelectionTooltipLabel>Quote</SelectionTooltipLabel>
       </SelectionTooltipAction>
       <SelectionTooltipCompose

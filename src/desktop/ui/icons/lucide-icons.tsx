@@ -1,4 +1,5 @@
 import {
+  Quote,
   RotateCcw,
   CircleAlert,
   Library,
@@ -171,6 +172,7 @@ export const lucideIcons: DesktopIconFamily = {
   failed: lucide(CircleAlert),
   archive: lucide(Archive),
   delete: lucide(Trash2),
+  quote: lucide(Quote),
 
   send: lucide(ArrowUp),
   stop: lucide(Square),

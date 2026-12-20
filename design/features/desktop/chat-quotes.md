@@ -65,10 +65,11 @@ its comment before the message; the sent bubble shows the same chips.
 The gateway takes at most 8,192 UTF-8 bytes of message text. The pill adds a
 quote only while fewer than 8 are held and the quotes written together stay
 within those 8,192 bytes; a quote is clipped at 4,000 bytes and a comment at
-2,000, and an edit is clipped to the room the message has left. Words typed
+2,000, and an edit that would take the written quotes past that bound is not taken,
+so what was written is never cut. Words typed
 beside them are bounded by the gateway, as any message is. Writing and reading
 a block is O(n) in its length. Adding, editing or removing a quote is O(q·n)
-in the quotes held, since the room is measured over the written text.
+in the quotes held, since the bound is measured over the written text.
 
 ## Checks
 
