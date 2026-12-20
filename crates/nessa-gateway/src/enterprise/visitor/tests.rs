@@ -1,0 +1,500 @@
+use super::*;
+use crate::enterprise::application::ViewCache;
+use nessa_auth::adapters::org_statement::{seal, StatementSigner};
+use nessa_auth::adapters::pairing::NativeIdentity;
+use nessa_auth::application::pairing::PrivateKeyMaterial;
+use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
+use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal, SessionRecord};
+use nessa_auth::domain::org_statement::{
+    OrgStatement, StatementBody, StatementKind, CLOCK_SKEW_MS, MAX_SESSION_LIFE_MS,
+};
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::{AudienceId, GroupId, OrganizationId, PersonName, PrincipalId};
+use nessa_enterprise::application::SignedView;
+use nessa_enterprise::domain::{
+    AuthorityTlsRoots, Binding, ClientId, EnterpriseId, EnterpriseName, EnterpriseView,
+    IdentitySource, Issuer, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy,
+    OrgState, PersonId, PinnedKeys, Revision, ShareSubject, Sharing, Standing, Subject, ViewParts,
+    ViewPerson, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
+};
+use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use zeroize::Zeroizing;
+
+struct FakeClock(AtomicU64);
+
+impl FakeClock {
+    fn new(now_ms: u64) -> Self {
+        Self(AtomicU64::new(now_ms))
+    }
+    fn set(&self, now_ms: u64) {
+        self.0.store(now_ms, Ordering::Release);
+    }
+}
+
+impl Clock for FakeClock {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+struct RecordingJournal {
+    records: Mutex<Vec<SessionRecord>>,
+    fail: AtomicBool,
+}
+
+impl RecordingJournal {
+    fn new() -> Self {
+        Self {
+            records: Mutex::new(Vec::new()),
+            fail: AtomicBool::new(false),
+        }
+    }
+    fn records(&self) -> Vec<SessionRecord> {
+        self.records.lock().unwrap().clone()
+    }
+    fn set_fail(&self, fail: bool) {
+        self.fail.store(fail, Ordering::Release);
+    }
+}
+
+impl SessionJournal for RecordingJournal {
+    fn record(&self, record: SessionRecord) -> PortFuture<'_, ()> {
+        let fail = self.fail.load(Ordering::Acquire);
+        if !fail {
+            self.records.lock().unwrap().push(record);
+        }
+        Box::pin(async move {
+            if fail {
+                Err(AccessError::Unavailable)
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+struct IdentitySigner(NativeIdentity);
+
+impl StatementSigner for IdentitySigner {
+    fn public_key(&self) -> DeviceKey {
+        StatementSigner::public_key(&self.0)
+    }
+    fn sign(
+        &self,
+        kind: StatementKind,
+        body: &[u8],
+    ) -> Result<[u8; 64], nessa_auth::adapters::org_statement::SignerError> {
+        StatementSigner::sign(&self.0, kind, body)
+    }
+}
+
+fn id_from_seed(seed: u8) -> NativeIdentity {
+    NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([seed; 32]))).unwrap()
+}
+
+fn org(name: &str) -> OrganizationId {
+    OrganizationId::new(name).unwrap()
+}
+
+fn person(id: &str) -> PersonId {
+    PersonId::new(id).unwrap()
+}
+
+fn group(id: &str) -> GroupId {
+    GroupId::new(id).unwrap()
+}
+
+struct Fixture {
+    roster: VisitorRoster,
+    view_cache: Arc<ViewCache>,
+    offers: Arc<OfferLedger>,
+    journal: Arc<RecordingJournal>,
+    clock: Arc<FakeClock>,
+    signer_a: IdentitySigner,
+    authority_signer: AuthoritySigner,
+    enterprise_id: EnterpriseId,
+    org_a: OrganizationId,
+    org_b: OrganizationId,
+    person_id: PersonId,
+}
+
+impl Fixture {
+    async fn new(now_ms: u64) -> Self {
+        let authority_signer = AuthoritySigner::ephemeral("org-b").unwrap();
+        let signer_a = IdentitySigner(id_from_seed(11));
+        let signer_b = IdentitySigner(id_from_seed(12));
+        let enterprise_id = EnterpriseId::new("ent_test").unwrap();
+        let org_a = org("org-a");
+        let org_b = org("org-b");
+        let person_id = person("pe_1");
+
+        let pinned = PinnedKeys::new(enterprise_id.clone(), org_b.clone(), authority_signer.key());
+        let view_cache = Arc::new(ViewCache::new(pinned, Arc::new(Ed25519ViewCheck)));
+        let offers = Arc::new(OfferLedger::new());
+        let journal = Arc::new(RecordingJournal::new());
+        let clock = Arc::new(FakeClock::new(now_ms));
+        let policy = Arc::new(CedarVisitorPolicy::new().unwrap());
+
+        let started_at_ms = now_ms.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+        let roster = VisitorRoster::new(VisitorRosterConfig {
+            view_cache: view_cache.clone(),
+            offers: offers.clone(),
+            policy,
+            journal: Some(journal.clone()),
+            clock: clock.clone(),
+            audience: AudienceId::new("org-b").unwrap(),
+            organization: org_b.clone(),
+            started_at_ms,
+        });
+
+        let fixture = Self {
+            roster,
+            view_cache,
+            offers,
+            journal,
+            clock,
+            signer_a,
+            authority_signer,
+            enterprise_id,
+            org_a,
+            org_b,
+            person_id,
+        };
+        fixture.push_view(1, now_ms, true, Sharing::On, signer_b.public_key());
+        fixture
+    }
+
+    fn push_view(
+        &self,
+        rev: u64,
+        issued_at_ms: u64,
+        org_a_joined: bool,
+        org_a_sharing_in: Sharing,
+        key_b: DeviceKey,
+    ) {
+        let mut orgs = vec![OrgEntry {
+            organization: self.org_b.clone(),
+            name: OrgName::new("Org B").unwrap(),
+            keys: OrgKeys::new(vec![key_b]).unwrap(),
+            origin: None,
+            state: OrgState::Joined,
+            effective_policy: OrgPolicy::OPEN,
+        }];
+        let mut people = Vec::new();
+        let mut memberships = BTreeSet::new();
+        if org_a_joined {
+            let mut policy_a = OrgPolicy::OPEN;
+            policy_a.sharing_in = org_a_sharing_in;
+            orgs.push(OrgEntry {
+                organization: self.org_a.clone(),
+                name: OrgName::new("Org A").unwrap(),
+                keys: OrgKeys::new(vec![self.signer_a.public_key()]).unwrap(),
+                origin: None,
+                state: OrgState::Joined,
+                effective_policy: policy_a,
+            });
+            people.push(ViewPerson::from_parts(
+                self.person_id.clone(),
+                BTreeSet::from([Binding {
+                    issuer: Issuer::new("https://idp.example.com").unwrap(),
+                    client: ClientId::new("client-1").unwrap(),
+                    subject: Subject::new("sub-1").unwrap(),
+                }]),
+                None,
+                PersonName::new("Ada").unwrap(),
+                Standing::Active,
+                None,
+                Revision::FIRST,
+            ));
+            memberships.insert(Membership {
+                person: self.person_id.clone(),
+                organization: self.org_a.clone(),
+            });
+        }
+        let view = EnterpriseView::new(ViewParts {
+            enterprise: self.enterprise_id.clone(),
+            name: EnterpriseName::new("Acme").unwrap(),
+            of_one: false,
+            organization: self.org_b.clone(),
+            revision: Revision::new(rev).unwrap(),
+            issued_at_ms,
+            max_age_ms: DEFAULT_MAX_AGE_MS,
+            identity: IdentitySource {
+                issuer: Issuer::new("https://idp.example.com").unwrap(),
+                client: ClientId::new("client-1").unwrap(),
+                membership: MembershipSource::TokenClaim,
+            },
+            directory_caught_up: true,
+            policy: OrgPolicy::OPEN,
+            orgs,
+            people,
+            memberships,
+            carried: BTreeSet::new(),
+            admins: BTreeSet::new(),
+            teams: Vec::new(),
+            team_members: Vec::new(),
+            offers: BTreeSet::new(),
+            recovery: None,
+            authority_tls_roots: AuthorityTlsRoots::single([0u8; DIGEST_BYTES]),
+            invites: Vec::new(),
+        });
+        let signed: SignedView = self.authority_signer.sign_view(view).unwrap();
+        let _ = self.view_cache.offer(&signed);
+    }
+
+    fn sign_statement(
+        &self,
+        window_key: DeviceKey,
+        registry_revision: u64,
+        issued_at_ms: u64,
+        until_ms: u64,
+        groups: Vec<GroupId>,
+    ) -> nessa_auth::domain::org_statement::VerifiedStatement {
+        let stmt = OrgStatement::new(
+            self.org_a.clone(),
+            self.signer_a.public_key(),
+            issued_at_ms,
+            until_ms,
+            StatementBody::VisitorSession {
+                person: PrincipalId::new(self.person_id.as_str()).unwrap(),
+                window_key,
+                toward: self.org_b.clone(),
+                enterprise: self.enterprise_id.as_str().to_owned(),
+                view_revision: 1,
+                registry_revision,
+                groups,
+            },
+        )
+        .unwrap();
+        let sealed = seal(&stmt, &self.signer_a).unwrap();
+        nessa_auth::adapters::org_statement::open(&sealed).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(20).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let mut admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(fx.roster.live_count().await, 1);
+    assert!(fx
+        .roster
+        .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+        .await
+        .is_ok());
+
+    fx.offers.withdraw(&subject);
+    assert_eq!(
+        fx.roster
+            .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+            .await,
+        Err("no_offer".to_owned())
+    );
+    let sweep = fx.roster.sweep(true).await;
+    assert_eq!(sweep.released.len(), 1);
+    assert_eq!(sweep.released[0].cause, SessionEnd::OfferWithdrawn);
+    assert!(admitted.session.is_ended());
+    assert_eq!(fx.roster.live_count().await, 0);
+}
+
+#[tokio::test]
+async fn spec_visit006_two_windows_and_replayed_older_statement_refused() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+
+    let win1 = id_from_seed(21).device_key();
+    let win2 = id_from_seed(22).device_key();
+    let stmt1 = fx.sign_statement(win1, 5, now, now + 60_000, vec![]);
+    let stmt2 = fx.sign_statement(win2, 5, now + 100, now + 60_100, vec![]);
+
+    let a1 = fx
+        .roster
+        .admit(&stmt1, &win1, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    let a2 = fx
+        .roster
+        .admit(&stmt2, &win2, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(fx.roster.live_count().await, 2);
+    assert_ne!(a1.session.slot, a2.session.slot);
+
+    let older_stmt = fx.sign_statement(id_from_seed(23).device_key(), 4, now + 200, now + 60_200, vec![]);
+    let err = fx
+        .roster
+        .admit(
+            &older_stmt,
+            &id_from_seed(23).device_key(),
+            subject.clone(),
+            offer.revision,
+            true,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, VisitorAdmitError::Refused("older_statement".to_owned()));
+}
+
+#[tokio::test]
+async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let team_subject = ShareSubject::Team {
+        organization: fx.org_a.clone(),
+        group: group("eng"),
+    };
+    let offer = fx.offers.offer(team_subject.clone());
+    let win_key = id_from_seed(24).device_key();
+    let stmt1 = fx.sign_statement(win_key, 1, now, now + 60_000, vec![group("eng")]);
+    let mut admitted = fx
+        .roster
+        .admit(&stmt1, &win_key, team_subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+
+    let stmt2 = fx.sign_statement(win_key, 2, now + 30_000, now + 90_000, vec![group("eng")]);
+    fx.clock.set(now + 30_000);
+    let refreshed = fx
+        .roster
+        .refresh(&admitted.session.slot, &stmt2, &win_key, true)
+        .await
+        .unwrap();
+    assert_eq!(refreshed.claim.until_ms, now + 90_000);
+
+    let win2 = id_from_seed(25).device_key();
+    let stmt_dropped_group = fx.sign_statement(win2, 3, now + 35_000, now + 95_000, vec![]);
+    let _ = fx
+        .roster
+        .admit(&stmt_dropped_group, &win2, team_subject, offer.revision, true)
+        .await;
+    let sweep = fx.roster.sweep(true).await;
+    assert!(sweep.released.is_empty());
+
+    let stmt3 = fx.sign_statement(win_key, 3, now + 35_000, now + 95_000, vec![]);
+    let err = fx
+        .roster
+        .refresh(&admitted.session.slot, &stmt3, &win_key, true)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        VisitorAdmitError::Refused("subject_not_reaching".to_owned())
+    );
+    assert!(fx
+        .roster
+        .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn spec_visit006_home_leaves_sharing_off_and_view_ages_closes() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(26).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let _admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    let sweep = fx.roster.sweep(false).await;
+    assert_eq!(sweep.released.len(), 1);
+    assert_eq!(sweep.released[0].cause, SessionEnd::SharingOff);
+
+    let win_key2 = id_from_seed(27).device_key();
+    let stmt2 = fx.sign_statement(win_key2, 1, now, now + 60_000, vec![]);
+    let _admitted2 = fx
+        .roster
+        .admit(&stmt2, &win_key2, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    fx.clock.set(now + DEFAULT_MAX_AGE_MS + 1);
+    let sweep_aged = fx.roster.sweep(true).await;
+    assert_eq!(sweep_aged.released.len(), 1);
+    assert_eq!(sweep_aged.released[0].cause, SessionEnd::ViewAged);
+}
+
+#[tokio::test]
+async fn spec_visit006_restart_warms_up() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let warming_roster = VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(fx.journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms: now,
+    });
+    warming_roster.mark_started().await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(28).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let err = warming_roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap_err();
+    assert_eq!(err, VisitorAdmitError::Refused("roster_warming".to_owned()));
+    assert!(fx
+        .journal
+        .records()
+        .iter()
+        .any(|r| r.event == SessionEvent::RosterStarted));
+}
+
+#[tokio::test]
+async fn spec_visit007_journal_down_on_admission_and_sweep() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(29).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    fx.journal.set_fail(true);
+    let err = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap_err();
+    assert_eq!(err, VisitorAdmitError::Unavailable);
+    assert_eq!(fx.roster.live_count().await, 0);
+
+    fx.journal.set_fail(false);
+    let admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(fx.roster.live_count().await, 1);
+
+    fx.journal.set_fail(true);
+    fx.offers.withdraw(&subject);
+    let sweep = fx.roster.sweep(true).await;
+    assert_eq!(sweep.released.len(), 1);
+    assert!(admitted.session.is_ended());
+    assert_eq!(fx.roster.live_count().await, 0);
+}

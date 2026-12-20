@@ -8,3 +8,6 @@ pub use roster::{
     AdmittedVisitor, ReleasedVisitor, SweepResult, VisitorAdmitError, VisitorGate, VisitorRoster,
     VisitorRosterConfig, VisitorSession, VisitorSlot,
 };
+
+#[cfg(test)]
+mod tests;
