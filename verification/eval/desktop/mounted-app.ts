@@ -50,7 +50,7 @@ export async function mountedAppSidebar(
 
   const sidebarRow = page
     .locator(".sidebar-mounted-app")
-    .filter({ hasText: "student-workspace" })
+    .filter({ hasText: "Student workspace" })
   await sidebarRow.waitFor()
   await sidebarRow.click()
 
@@ -61,8 +61,10 @@ export async function mountedAppSidebar(
     'iframe[data-mounted-app-frame="student-workspace"]',
   )
   const innerFrame = outerFrame.frameLocator("iframe")
-  await innerFrame.getByText("Fall 2026").waitFor()
-  await innerFrame.getByText("CS 301").first().waitFor()
+  const course = innerFrame.getByRole("button", { name: /Systems & Algorithms/ })
+  const backToToday = innerFrame.getByRole("button", { name: "Today", exact: true })
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
+  await course.first().waitFor()
 
   const sandboxCheck = await innerFrame.locator("body").evaluate(() => {
     const styles = getComputedStyle(document.documentElement)
@@ -94,19 +96,20 @@ export async function mountedAppSidebar(
     `${engine}: nested iframe isolated from parent`,
   )
 
-  await innerFrame.getByText("CS 301").first().click()
-  await innerFrame.getByText("All courses").waitFor()
+  await course.first().click()
+  await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
+  await backToToday.waitFor()
 
   await page.locator(".sidebar-row").filter({ hasText: "Library" }).first().click()
   await page.locator('[data-cover="place-view"][data-place="library"]').waitFor()
   await sidebarRow.click()
   await page.locator('[data-cover="place-view"][data-place="app"]').waitFor()
-  await innerFrame.getByText("All courses").waitFor()
+  await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
 
-  await innerFrame.getByText("All courses").click()
-  await innerFrame.getByText("Fall 2026").waitFor()
+  await backToToday.click()
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
 
-  await page.locator('[aria-label="Unpin student-workspace"]').click()
+  await page.locator('[aria-label="Unpin Student workspace"]').click()
   await waitFor(
     () => sidebarRow.count(),
     (count) => count === 0,

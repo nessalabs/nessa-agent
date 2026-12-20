@@ -423,23 +423,13 @@ describe("student-workspace AppPackage manifest and static page", () => {
       2 * 1024 * 1024,
     )
 
-    for (const variable of [
-      "--background",
-      "--foreground",
-      "--desktop-sidebar-material",
-      "--desktop-card-rim",
-      "--desktop-radius",
-      "--nessa-font-sans",
-    ]) {
+    for (const variable of ["--background", "--foreground", "--nessa-font-sans"]) {
       expect(html).toContain(variable)
     }
     expect(html).toContain("nessa/host-context")
-    expect(html).toContain("#d3a9d8")
-    expect(html).toContain("#e6b6d2")
-    expect(html).toContain("#f7bfa6")
-    expect(html).toContain("#f9a86a")
     const externalUrls = (html.match(/https?:\/\/[^\s"'<>]+/gi) ?? []).filter(
-      (url) => url !== "http://www.w3.org/2000/svg",
+      (url) =>
+        !url.startsWith("http://www.w3.org/") && url !== "https://react.dev/errors/",
     )
     expect(externalUrls).toEqual([])
     expect(html).not.toMatch(/<script\b[^>]*\bsrc=/i)

@@ -25,8 +25,6 @@ export default defineConfig({
   },
   server: { fs: { allow: [repo, dirname(nessaUi)] } },
   build: {
-    outDir: resolve(here, "dist"),
-    emptyOutDir: true,
     assetsInlineLimit: 100_000_000,
     cssCodeSplit: false,
     modulePreload: false,
