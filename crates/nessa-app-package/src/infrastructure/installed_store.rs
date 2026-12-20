@@ -34,6 +34,7 @@ PRAGMA user_version = 2;",
         2,
         "CREATE TABLE installed_app_setup (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    install_id TEXT NOT NULL,
     step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 4),
     generation INTEGER NOT NULL CHECK (generation >= 0),
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
@@ -101,6 +102,7 @@ impl InstalledApp {
 /// Where one installed app's setup stands, and its install generation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppSetup {
+    pub install_id: String,
     pub step: SetupStep,
     pub generation: Generation,
     pub trust: VersionTrust,
@@ -156,7 +158,12 @@ impl InstalledAppStore {
     ///
     /// Refuses an existing app identity or returns the database failure.
     pub fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreError> {
-        self.install_with(package, VersionTrust::Local)
+        let install_id = format!(
+            "{}:{}",
+            package.manifest().app_id().as_str(),
+            package.digest()
+        );
+        self.install_with(package, VersionTrust::Local, &install_id)
     }
 
     /// Install as [`Self::install`] does, recording the setup's first step
@@ -170,6 +177,7 @@ impl InstalledAppStore {
         &mut self,
         package: &VerifiedPackage,
         trust: VersionTrust,
+        install_id: &str,
     ) -> Result<(), StoreError> {
         let Some(trust) = trust_code(trust) else {
             return Err(StoreError::StepOutOfOrder);
@@ -193,9 +201,9 @@ impl InstalledAppStore {
             }
         }
         transaction.execute(
-            "INSERT INTO installed_app_setup (app_id, step, generation, trust)
-             VALUES (?1, ?2, 0, ?3)",
-            params![app_id, SetupStep::Row.code(), trust],
+            "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
+             VALUES (?1, ?2, ?3, 0, ?4)",
+            params![app_id, install_id, SetupStep::Row.code(), trust],
         )?;
         transaction.commit()?;
         Ok(())
@@ -210,7 +218,7 @@ impl InstalledAppStore {
         let row = self
             .connection
             .query_row(
-                "SELECT step, generation, trust, project_id, conversation_id
+                "SELECT step, generation, trust, project_id, conversation_id, install_id
                  FROM installed_app_setup WHERE app_id = ?1",
                 [app.as_str()],
                 |row| {
@@ -220,11 +228,12 @@ impl InstalledAppStore {
                         row.get::<_, String>(2)?,
                         row.get::<_, Option<String>>(3)?,
                         row.get::<_, Option<String>>(4)?,
+                        row.get::<_, String>(5)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((step, generation, trust, project_id, conversation_id)) = row else {
+        let Some((step, generation, trust, project_id, conversation_id, install_id)) = row else {
             return Ok(None);
         };
         let step = u8::try_from(step)
@@ -236,6 +245,7 @@ impl InstalledAppStore {
             .map_err(|_| StoreError::GenerationExhausted)?;
         let trust = trust_from_code(&trust).ok_or(StoreError::StepOutOfOrder)?;
         Ok(Some(AppSetup {
+            install_id,
             step,
             generation,
             trust,

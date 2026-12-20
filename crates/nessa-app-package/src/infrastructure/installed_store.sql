@@ -17,6 +17,7 @@ CREATE TABLE installed_app_mounts (
 
 CREATE TABLE installed_app_setup (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    install_id TEXT NOT NULL,
     step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 4),
     generation INTEGER NOT NULL CHECK (generation >= 0),
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),

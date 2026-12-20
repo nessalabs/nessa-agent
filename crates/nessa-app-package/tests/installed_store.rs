@@ -546,7 +546,7 @@ fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store
-        .install_with(&notes, VersionTrust::MadeByNessa)
+        .install_with(&notes, VersionTrust::MadeByNessa, "install-1")
         .unwrap();
     let started = store.setup(&id).unwrap().unwrap();
     assert_eq!(started.step, SetupStep::Row);
@@ -602,8 +602,15 @@ fn spec_plugin_011_removal_leaves_no_setup() {
     assert_eq!(store.bump_generation(&id).unwrap().get(), 1);
     store.remove(&id).unwrap();
     assert!(store.setup(&id).unwrap().is_none());
-    store.install(&notes).unwrap();
+    store
+        .install_with(
+            &notes,
+            nessa_apps_core::update::VersionTrust::Local,
+            "install-2",
+        )
+        .unwrap();
     let fresh = store.setup(&id).unwrap().unwrap();
+    assert_eq!(fresh.install_id, "install-2");
     assert_eq!(fresh.step, SetupStep::Row);
     assert_eq!(fresh.project_id, None);
     assert_eq!(fresh.generation.get(), 0);

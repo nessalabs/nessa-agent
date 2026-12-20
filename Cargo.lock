@@ -4353,6 +4353,7 @@ dependencies = [
  "nessa-agent-credentials",
  "nessa-agent-launch",
  "nessa-app-package",
+ "nessa-apps-core",
  "nessa-attachments",
  "nessa-auth",
  "nessa-aws-setup",

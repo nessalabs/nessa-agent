@@ -2,7 +2,10 @@
 //! verifies every package it loads; this only maps its refusals.
 use std::path::Path;
 
-use nessa_app_package::{InstalledAppStore, StoreError, VerifiedPackage};
+use nessa_app_package::{AppSetup, InstalledAppStore, StoreError, VerifiedPackage};
+use nessa_apps_core::generation::Generation;
+use nessa_apps_core::setup::SetupStep;
+use nessa_apps_core::update::VersionTrust;
 use nessa_types::app_identity::ExtensionAppId;
 
 use crate::installed_apps::application::{AppStore, Installed, StoreRefusal};
@@ -35,8 +38,34 @@ fn refusal(error: StoreError) -> StoreRefusal {
 }
 
 impl AppStore for SqliteAppStore {
-    fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreRefusal> {
-        self.store.install(package).map_err(refusal)
+    fn install(
+        &mut self,
+        package: &VerifiedPackage,
+        trust: VersionTrust,
+        install_id: &str,
+    ) -> Result<(), StoreRefusal> {
+        self.store
+            .install_with(package, trust, install_id)
+            .map_err(refusal)
+    }
+
+    fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal> {
+        self.store.setup(app).map_err(refusal)
+    }
+
+    fn record_step(
+        &mut self,
+        app: &ExtensionAppId,
+        step: SetupStep,
+        made: Option<String>,
+    ) -> Result<AppSetup, StoreRefusal> {
+        self.store
+            .record_step(app, step, made.as_deref())
+            .map_err(refusal)
+    }
+
+    fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal> {
+        self.store.bump_generation(app).map_err(refusal)
     }
 
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal> {

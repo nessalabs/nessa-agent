@@ -50,6 +50,12 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             json!({ "packageVersion": package_version, "before": "installed" }),
         ),
         AppsEvent::Uninstalled => ("uninstalled", "app_uninstall", json!({ "after": "absent" })),
+        AppsEvent::SetupStepped { step } => {
+            ("setup_stepped", "app_setup", json!({ "after": step }))
+        }
+        AppsEvent::SetupFailed { reason } => {
+            ("setup_failed", "app_setup", json!({ "reason": reason }))
+        }
         AppsEvent::UninstallFailed { reason } => (
             "failed",
             "app_uninstall",

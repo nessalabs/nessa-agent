@@ -2,11 +2,15 @@
 //! ports. No method here reads a path, a socket or the clock itself.
 use std::sync::{Arc, Mutex};
 
+use nessa_app_package::AppSetup;
 use nessa_app_package::{
     encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
     verify_inline_package, InlinePackage, InlineRefusal, RequestedCapability, ServerRuntime,
     VerifiedPackage,
 };
+use nessa_apps_core::generation::Generation;
+use nessa_apps_core::setup::{next_effect, recorded_after, SetupEffect, SetupFacts, SetupStep};
+use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -237,6 +241,26 @@ pub trait AppConversations: Send + Sync {
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
+/// The project and the conversation an app's setup makes, each found again
+/// by its request id when a step runs twice.
+pub trait AppProjects: Send + Sync {
+    /// The owner's project for `app`, named `name`.
+    fn make_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        request_id: String,
+        name: String,
+    ) -> PortFuture<'a, String, ConversationsUnavailable>;
+
+    /// The app's own conversation in `project`.
+    fn make_conversation<'a>(
+        &'a self,
+        app: &'a AppActor,
+        request_id: String,
+        project: String,
+    ) -> PortFuture<'a, String, ConversationsUnavailable>;
+}
+
 /// One installed app, as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
@@ -255,7 +279,20 @@ pub enum StoreRefusal {
 
 /// The private store of installed packages. Every load verifies the bytes.
 pub trait AppStore: Send {
-    fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreRefusal>;
+    fn install(
+        &mut self,
+        package: &VerifiedPackage,
+        trust: VersionTrust,
+        install_id: &str,
+    ) -> Result<(), StoreRefusal>;
+    fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
+    fn record_step(
+        &mut self,
+        app: &ExtensionAppId,
+        step: SetupStep,
+        made: Option<String>,
+    ) -> Result<AppSetup, StoreRefusal>;
+    fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
     fn set_mounted(
         &mut self,
@@ -284,6 +321,14 @@ pub enum AppsEvent {
     },
     Uninstalled,
     UninstallFailed {
+        reason: &'static str,
+    },
+    /// Setup recorded a step.
+    SetupStepped {
+        step: &'static str,
+    },
+    /// Setup stopped before its next step; a retry resumes there.
+    SetupFailed {
         reason: &'static str,
     },
     /// A credential was issued to the app, holding these capabilities.
@@ -339,6 +384,8 @@ pub struct InstalledApps {
     audit: Arc<dyn AppsAudit>,
     /// The credential store, when this gateway issues app credentials.
     credentials: Option<Arc<dyn AppCredentialAuthority>>,
+    /// Where setup makes the app's project and conversation.
+    projects: Option<Arc<dyn AppProjects>>,
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
@@ -358,6 +405,7 @@ impl InstalledApps {
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
+            projects: None,
             changes: tokio::sync::Mutex::new(()),
             transfer_room: Arc::default(),
         }
@@ -366,6 +414,119 @@ impl InstalledApps {
     /// The transfers of one new connection, in the gateway's shared room.
     pub fn connection_transfers(&self) -> super::transfer::Transfers {
         super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
+    }
+
+    /// Make each app's project and own conversation through `projects`.
+    pub fn with_projects(mut self, projects: Arc<dyn AppProjects>) -> Self {
+        self.projects = Some(projects);
+        self
+    }
+
+    /// Run `app`'s setup from its recorded step to live. Each step is
+    /// recorded before the next starts, and the project and conversation
+    /// are made under request ids derived from the install, so a retry
+    /// after any failure resumes and finds what the first attempt made.
+    pub async fn set_up(
+        &self,
+        caller: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<AppSetup, AppsError> {
+        let operation_id = Uuid::new_v4().to_string();
+        let mut setup = self.read_setup(app).await?;
+        for _ in SetupStep::ALL {
+            let facts = SetupFacts {
+                recorded: setup.step,
+                blocked: setup.trust == VersionTrust::Blocked,
+                ended: false,
+            };
+            let effect = next_effect(facts).map_err(|_| AppsError::NotInstalled)?;
+            let made = match effect {
+                SetupEffect::Done => return Ok(setup),
+                SetupEffect::GoLive => None,
+                SetupEffect::MakeProject => {
+                    let projects = self
+                        .projects
+                        .as_ref()
+                        .ok_or(AppsError::ConversationsUnavailable)?;
+                    let request_id = format!("{}:project", setup.install_id);
+                    match projects
+                        .make_project(caller, request_id, app.as_str().to_owned())
+                        .await
+                    {
+                        Ok(project) => Some(project),
+                        Err(ConversationsUnavailable) => {
+                            self.record_or_log(
+                                &operation_id,
+                                &setup.install_id,
+                                app.as_str(),
+                                caller,
+                                AppsEvent::SetupFailed {
+                                    reason: "project_unavailable",
+                                },
+                            );
+                            return Err(AppsError::ConversationsUnavailable);
+                        }
+                    }
+                }
+                SetupEffect::MakeOwnConversation => {
+                    let projects = self
+                        .projects
+                        .as_ref()
+                        .ok_or(AppsError::ConversationsUnavailable)?;
+                    let actor = self
+                        .actor(caller, app)?
+                        .ok_or(AppsError::CredentialsUnavailable)?;
+                    let project = setup
+                        .project_id
+                        .clone()
+                        .ok_or(AppsError::StorageUnavailable)?;
+                    let request_id = format!("{}:conversation", setup.install_id);
+                    match projects
+                        .make_conversation(&actor, request_id, project)
+                        .await
+                    {
+                        Ok(conversation) => Some(conversation),
+                        Err(ConversationsUnavailable) => {
+                            self.record_or_log(
+                                &operation_id,
+                                &setup.install_id,
+                                app.as_str(),
+                                caller,
+                                AppsEvent::SetupFailed {
+                                    reason: "conversation_unavailable",
+                                },
+                            );
+                            return Err(AppsError::ConversationsUnavailable);
+                        }
+                    }
+                }
+            };
+            let step = recorded_after(effect);
+            let held = app.clone();
+            setup = self
+                .with_store(move |store| store.record_step(&held, step, made))
+                .await?
+                .map_err(store_error)?;
+            self.record_or_log(
+                &operation_id,
+                &setup.install_id,
+                app.as_str(),
+                caller,
+                AppsEvent::SetupStepped {
+                    step: step_name(step),
+                },
+            );
+        }
+        Ok(setup)
+    }
+
+    /// Where `app`'s setup stands.
+    pub async fn read_setup(&self, app: &ExtensionAppId) -> Result<AppSetup, AppsError> {
+        let held = app.clone();
+        self.with_store(move |store| store.setup(&held))
+            .await?
+            .map_err(store_error)?
+            .ok_or(AppsError::NotInstalled)
     }
 
     /// Issue and revoke app credentials through `credentials`. Without it,
@@ -792,7 +953,10 @@ impl InstalledApps {
             },
         )?;
         let outcome = self
-            .with_store(move |store| store.install(&verified))
+            .with_store({
+                let install_id = operation_id.clone();
+                move |store| store.install(&verified, VersionTrust::Local, &install_id)
+            })
             .await
             .and_then(|outcome| {
                 outcome.map_err(|refusal| match refusal {
@@ -1009,6 +1173,24 @@ fn credential_error(refusal: CredentialRefusal) -> AppsError {
     match refusal {
         CredentialRefusal::Conflict => AppsError::CredentialConflict,
         CredentialRefusal::Unavailable => AppsError::CredentialsUnavailable,
+    }
+}
+
+fn store_error(refusal: StoreRefusal) -> AppsError {
+    match refusal {
+        StoreRefusal::AlreadyInstalled => AppsError::AlreadyInstalled,
+        StoreRefusal::NotInstalled => AppsError::NotInstalled,
+        StoreRefusal::Unavailable => AppsError::StorageUnavailable,
+    }
+}
+
+/// A setup step's name, as the audit records it.
+pub fn step_name(step: SetupStep) -> &'static str {
+    match step {
+        SetupStep::Row => "row",
+        SetupStep::Project => "project",
+        SetupStep::Own => "own",
+        SetupStep::Live => "live",
     }
 }
 
