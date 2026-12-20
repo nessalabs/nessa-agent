@@ -5,7 +5,9 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
 };
-use nessa_enterprise::application::{Answer, ErrorCode};
+use nessa_enterprise::application::{
+    Answer, ErrorCode, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,
+};
 use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
     Refusal, DIGEST_BYTES, MAX_AUTHORITY_TLS_ROOTS, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES,
@@ -381,6 +383,14 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         (
             "/$defs/Result/oneOf/0/properties/rotations/maxItems",
             count(MAX_KEPT_ROTATIONS),
+        ),
+        (
+            "/$defs/Request/oneOf/8/properties/params/properties/query/maxLength",
+            count(MAX_ADMIN_PEOPLE_QUERY_BYTES),
+        ),
+        (
+            "/$defs/Result/oneOf/6/properties/people/maxItems",
+            count(MAX_ADMIN_PEOPLE_PAGE),
         ),
     ]
     .into_iter()

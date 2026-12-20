@@ -1227,6 +1227,11 @@ pub(super) async fn product_state(
             product.clock.clone(),
         )
     });
+    let enterprise_policy: Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator> =
+        Arc::new(
+            nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy::new()
+                .map_err(setup_error)?,
+        );
     let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
         link: enterprise.link,
         registry: org_registry.clone(),
@@ -1236,6 +1241,7 @@ pub(super) async fn product_state(
         )),
         connector,
         admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
+        policy: Some(enterprise_policy),
     });
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(

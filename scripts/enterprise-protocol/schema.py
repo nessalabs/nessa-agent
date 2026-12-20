@@ -77,9 +77,12 @@ def build(codes, transport):
      req("enterprise.offer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
      req("enterprise.withdrawOffer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
      req("enterprise.admin",obj({"session":{"type":"string","minLength":1,"maxLength":8192},"expectedRevision":ref("Revision"),"change":ref("AdminChange")})),
+     req("enterprise.admin.people",obj({"person":ref("PersonId"),"query":{"type":"string","maxLength":256},"after":ref("PersonId"),"standing":ref("Standing")},["person"])),
     ]}
     defs["ProviderRole"]={"enum":["admin","member"]}
     defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"providerRole":{"oneOf":[ref("ProviderRole"),{"type":"null"}]},"changedAt":ref("Revision")})
+    defs["AdminPersonOrg"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName")})
+    defs["AdminPerson"]=obj({"person":ref("PersonId"),"name":ref("PersonName"),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"standing":ref("Standing"),"organizations":arr(ref("AdminPersonOrg"),None,None,True)})
     defs["OrgEntry"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName"),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"state":ref("OrgState"),"effectivePolicy":ref("OrgPolicy")})
     defs["Membership"]=obj({"person":ref("PersonId"),"organization":ref("OrganizationId")})
     defs["ViewTeam"]=obj({"organization":ref("OrganizationId"),"group":ref("GroupId"),"name":ref("TeamName")})
@@ -99,7 +102,8 @@ def build(codes, transport):
      obj({"kind":{"const":"committed"},"revision":ref("Revision")}),
      obj({"kind":{"const":"invited"},"revision":ref("Revision"),"invite":ref("InviteRef"),"token":ref("InviteToken")}),
      obj({"kind":{"const":"unchanged"}}),
-     obj({"kind":{"const":"bound"},"person":ref("PersonId"),"revision":ref("Revision")})]}
+     obj({"kind":{"const":"bound"},"person":ref("PersonId"),"revision":ref("Revision")}),
+     obj({"kind":{"const":"people"},"people":arr(ref("AdminPerson"),32),"after":{"oneOf":[ref("PersonId"),{"type":"null"}]}})]}
     defs["Response"]={"oneOf":[
      obj({"id":ref("RequestId"),"result":ref("Result")}),
      obj({"id":ref("RequestId"),"error":obj({"code":ref("ErrorCode"),"message":{"type":"string","maxLength":1024}})})]}

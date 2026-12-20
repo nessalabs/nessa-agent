@@ -1306,6 +1306,7 @@ pub struct LinkedOrganization {
     pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
     pub connector: Option<Arc<dyn AuthorityConnector>>,
     pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
+    pub policy: Option<Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1615,6 +1616,23 @@ impl LinkedOrganization {
         token: &nessa_enterprise::domain::InviteToken,
     ) -> Option<String> {
         self.codec.as_ref()?.encode_invite_token(token)
+    }
+
+    pub async fn admin_people(
+        &self,
+        caller: &PrincipalId,
+        query: Option<&str>,
+        after: Option<&PersonId>,
+        standing: Option<nessa_enterprise::domain::Standing>,
+    ) -> nessa_enterprise::application::AdminPeopleAnswer {
+        use nessa_enterprise::application::AdminPeopleAnswer;
+        let Some(person) = self.local_person(caller).await else {
+            return AdminPeopleAnswer::Refused(Refusal::NotPermitted);
+        };
+        let Some(relay) = self.current_admin_relay() else {
+            return AdminPeopleAnswer::Unavailable;
+        };
+        relay.admin_people(&person, query, after, standing).await
     }
 
     pub async fn leave(&self, request: LeaveRequest) -> Asked {

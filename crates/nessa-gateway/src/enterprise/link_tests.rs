@@ -784,6 +784,7 @@ async fn spec_entorg_019_leave_records_who_asked() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let asked = linked
         .leave(LeaveRequest {
@@ -827,6 +828,7 @@ async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let request = || LeaveRequest {
         organization: org("o1"),
@@ -926,6 +928,16 @@ impl nessa_enterprise::application::AuthorityAdmin for FakeAdminRelay {
         self.answer.lock().unwrap().clone()
     }
 
+    async fn admin_people(
+        &self,
+        _person: &PersonId,
+        _query: Option<&str>,
+        _after: Option<&PersonId>,
+        _standing: Option<nessa_enterprise::domain::Standing>,
+    ) -> nessa_enterprise::application::AdminPeopleAnswer {
+        nessa_enterprise::application::AdminPeopleAnswer::Unavailable
+    }
+
     fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
         self.origin.clone()
     }
@@ -968,6 +980,7 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (token, raw) = sample_invite_token("ent-dest", signer_key);
     let inspected = linked.inspect_invite(&raw).unwrap();
@@ -987,6 +1000,7 @@ async fn spec_entorg_028_inspect_invite_decodes_without_network() {
         codec: None,
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     assert_eq!(
         no_codec.inspect_invite(&raw),
@@ -1083,6 +1097,7 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (token, raw) = sample_invite_token("ent-e", dest_key);
     assert_eq!(
@@ -1244,6 +1259,7 @@ async fn spec_entorg_028_join_reconciles_lost_response_against_destination_feed(
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (_token, raw) = sample_invite_token("ent-e", dest_key);
     let outcome = linked.join(&raw).await;
@@ -1379,6 +1395,7 @@ async fn spec_entorg_028_join_through_real_authority_calls_commits_and_switches(
         )),
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let outcome = linked.join(&raw).await;
     assert!(
@@ -1414,6 +1431,7 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(None),
+        policy: None,
     };
     let (_other, raw_other) = sample_invite_token("ent-other", signer_key);
     assert_eq!(
@@ -1530,6 +1548,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(Arc::new(in_process_admin))),
+        policy: None,
     };
     let prepared_solo = linked_of_one.prepare_admin(&change).unwrap();
     assert!(prepared_solo.nonce.is_none());
@@ -1549,6 +1568,7 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
         )),
         connector: None,
         admin_relay: std::sync::RwLock::new(Some(relay)),
+        policy: None,
     };
     let prepared_served = linked_served.prepare_admin(&change).unwrap();
     assert!(prepared_served.nonce.is_some());
@@ -1928,4 +1948,238 @@ async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
         sign_in.sign_in(&ext, "nessa").await.unwrap(),
         EnterpriseSignInOutcome::Refused
     );
+}
+
+#[tokio::test]
+async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
+    use super::application::Refreshed;
+    use super::infrastructure::{InProcessAdmin, RandomIds};
+    use nessa_enterprise::application::{
+        AdminCaller, AdminChange, AdminRelayAnswer, AuthorityAdmin, AuthorityCalls,
+    };
+    use nessa_enterprise::domain::{Refusal, Standing};
+    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(setup.publish().await, Passed::Published);
+    let view = setup.held();
+    let founder = view.admins().iter().next().unwrap().clone();
+    let other = setup.person_of(&view, "sub-6").unwrap();
+
+    let calls = Arc::new(AuthorityCalls::in_process(
+        setup.store.clone(),
+        setup.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(Arc::new(AuthoritySigner::ephemeral("o1").unwrap())),
+    ));
+    let admin = InProcessAdmin::new(calls, org("o1"), setup.clock.clone());
+
+    assert_eq!(
+        admin
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(founder.clone()),
+                view.revision(),
+                AdminChange::Suspend {
+                    person: founder.clone()
+                },
+            )
+            .await,
+        AdminRelayAnswer::Refused(Refusal::LastEnterpriseAdmin)
+    );
+    assert_eq!(
+        admin
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(founder.clone()),
+                view.revision(),
+                AdminChange::Remove {
+                    person: founder.clone()
+                },
+            )
+            .await,
+        AdminRelayAnswer::Refused(Refusal::LastEnterpriseAdmin)
+    );
+
+    let rev1 = match admin
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Local(founder.clone()),
+            view.revision(),
+            AdminChange::Suspend {
+                person: other.clone(),
+            },
+        )
+        .await
+    {
+        AdminRelayAnswer::Committed(rev) => rev,
+        other => panic!("expected Committed, got {other:?}"),
+    };
+    assert_eq!(setup.link.refresh().await, Refreshed::Applied);
+    assert_eq!(
+        setup.held().person(&other).unwrap().standing(),
+        Standing::Suspended
+    );
+
+    let rev2 = match admin
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Local(founder.clone()),
+            rev1,
+            AdminChange::Restore {
+                person: other.clone(),
+            },
+        )
+        .await
+    {
+        AdminRelayAnswer::Committed(rev) => rev,
+        other => panic!("expected Committed, got {other:?}"),
+    };
+    assert_eq!(setup.link.refresh().await, Refreshed::Applied);
+    assert_eq!(
+        setup.held().person(&other).unwrap().standing(),
+        Standing::Active
+    );
+
+    assert!(matches!(
+        admin
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(founder),
+                rev2,
+                AdminChange::Remove {
+                    person: other.clone(),
+                },
+            )
+            .await,
+        AdminRelayAnswer::Committed(_)
+    ));
+    assert_eq!(setup.link.refresh().await, Refreshed::Applied);
+    assert_eq!(
+        setup.held().person(&other).unwrap().standing(),
+        Standing::Removed
+    );
+}
+
+#[tokio::test]
+async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin() {
+    use super::infrastructure::{InProcessAdmin, RandomIds};
+    use nessa_enterprise::application::{
+        AdminCaller, AdminChange, AdminPeopleAnswer, AdminRelayAnswer, AuthorityAdmin,
+        AuthorityCalls,
+    };
+    use nessa_enterprise::domain::{Refusal, Standing};
+    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6, 7]).await;
+    assert_eq!(setup.publish().await, Passed::Published);
+    let view = setup.held();
+    let founder = view.admins().iter().next().unwrap().clone();
+    let p5 = setup.person_of(&view, "sub-5").unwrap();
+    let p6 = setup.person_of(&view, "sub-6").unwrap();
+    let p7 = setup.person_of(&view, "sub-7").unwrap();
+
+    let calls = Arc::new(AuthorityCalls::in_process(
+        setup.store.clone(),
+        setup.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(Arc::new(AuthoritySigner::ephemeral("o1").unwrap())),
+    ));
+    let admin = InProcessAdmin::new(calls, org("o1"), setup.clock.clone());
+
+    assert_eq!(
+        admin
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(p5.clone()),
+                view.revision(),
+                AdminChange::Suspend { person: p6.clone() },
+            )
+            .await,
+        AdminRelayAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        admin.admin_people(&p5, None, None, None).await,
+        AdminPeopleAnswer::Refused(Refusal::NotPermitted)
+    );
+
+    let rev1 = match admin
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Local(founder.clone()),
+            view.revision(),
+            AdminChange::Suspend { person: p6.clone() },
+        )
+        .await
+    {
+        AdminRelayAnswer::Committed(rev) => rev,
+        other => panic!("expected Committed, got {other:?}"),
+    };
+    let rev2 = match admin
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Local(founder.clone()),
+            rev1,
+            AdminChange::Remove { person: p7.clone() },
+        )
+        .await
+    {
+        AdminRelayAnswer::Committed(rev) => rev,
+        other => panic!("expected Committed, got {other:?}"),
+    };
+
+    assert_eq!(
+        admin.admin_people(&founder, None, None, None).await,
+        AdminPeopleAnswer::Refused(Refusal::NotPermitted)
+    );
+
+    let admins = nessa_enterprise::domain::AdminSet::new(std::collections::BTreeSet::from([
+        founder.clone(),
+        p5.clone(),
+    ]))
+    .unwrap();
+    assert!(matches!(
+        admin
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(founder),
+                rev2,
+                AdminChange::SetAdmins { admins },
+            )
+            .await,
+        AdminRelayAnswer::Committed(_)
+    ));
+
+    let all = match admin.admin_people(&p5, None, None, None).await {
+        AdminPeopleAnswer::Page(page) => page,
+        other => panic!("expected Page, got {other:?}"),
+    };
+    assert!(all
+        .people
+        .iter()
+        .any(|p| p.person == p6 && p.standing == Standing::Suspended));
+    assert!(all
+        .people
+        .iter()
+        .any(|p| p.person == p7 && p.standing == Standing::Removed));
+    assert!(all.after.is_none());
+
+    let suspended = match admin
+        .admin_people(&p5, None, None, Some(Standing::Suspended))
+        .await
+    {
+        AdminPeopleAnswer::Page(page) => page,
+        other => panic!("expected Page, got {other:?}"),
+    };
+    assert_eq!(suspended.people.len(), 1);
+    assert_eq!(suspended.people[0].person, p6);
+
+    let by_query = match admin.admin_people(&p5, Some("Person 7"), None, None).await {
+        AdminPeopleAnswer::Page(page) => page,
+        other => panic!("expected Page, got {other:?}"),
+    };
+    assert_eq!(by_query.people.len(), 1);
+    assert_eq!(by_query.people[0].person, p7);
 }

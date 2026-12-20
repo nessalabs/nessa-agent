@@ -464,6 +464,36 @@
             "additionalAttributes": false
           }
         }
+      },
+      "listPeople": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Enterprise"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "listInvites": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person"
+          ],
+          "resourceTypes": [
+            "Enterprise"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
       }
     }
   }

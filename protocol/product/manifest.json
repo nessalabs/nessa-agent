@@ -1873,6 +1873,30 @@
       "lane": "requests",
       "result": "EnterpriseRevisionResult"
     },
+    "enterprise.person.suspend": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.person.remove": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.person.restore": {
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.people": {
+      "params": "EnterprisePeopleParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "EnterprisePeopleResult"
+    },
     "org.policy.get": {
       "params": null,
       "grant": "conversation.write",

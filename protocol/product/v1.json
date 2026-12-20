@@ -597,7 +597,10 @@
             "enterprise.setPolicy",
             "enterprise.setIdentity",
             "enterprise.admins.set",
-            "enterprise.person.rename"
+            "enterprise.person.rename",
+            "enterprise.person.suspend",
+            "enterprise.person.remove",
+            "enterprise.person.restore"
           ],
           "description": "The enterprise admin method to prepare."
         },
@@ -893,6 +896,139 @@
           "x-utf8MaxBytes": 8192,
           "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
           "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterprisePersonStandingParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "expectedRevision"],
+      "description": "Suspend, remove, or restore a person at the enterprise.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise person id."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterprisePeopleParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "description": "List every person the enterprise holds (including suspended and removed), in pages of 32.",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-enterprise/src/application/calls.rs#MAX_ADMIN_PEOPLE_QUERY_BYTES",
+          "description": "Optional case-insensitive filter matching display name or verified email."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "Optional person id cursor from the previous page."
+        },
+        "standing": {
+          "type": "string",
+          "enum": ["active", "suspended", "removed"],
+          "description": "Optional standing filter."
+        }
+      }
+    },
+    "EnterprisePeopleOrg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization", "name"],
+      "description": "An organization a person belongs to in an enterprise admin people listing.",
+      "properties": {
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS"
+        }
+      }
+    },
+    "EnterprisePeoplePerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "name", "email", "standing", "organizations"],
+      "description": "One person entry returned by enterprise.people.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS"
+        },
+        "email": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 254,
+          "x-utf8MaxBytes": 254,
+          "x-whole": "crates/nessa-auth/src/domain/email.rs#MAX_EMAIL_BYTES"
+        },
+        "standing": { "type": "string", "enum": ["active", "suspended", "removed"] },
+        "organizations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EnterprisePeopleOrg" }
+        }
+      }
+    },
+    "EnterprisePeopleResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["people", "after"],
+      "description": "A page of enterprise people returned by enterprise.people.",
+      "properties": {
+        "people": {
+          "type": "array",
+          "maxItems": 32,
+          "x-whole": "crates/nessa-enterprise/src/application/calls.rs#MAX_ADMIN_PEOPLE_PAGE",
+          "items": { "$ref": "#/$defs/EnterprisePeoplePerson" }
+        },
+        "after": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
         }
       }
     },
@@ -1461,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 345,
+          "maxItems": 349,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

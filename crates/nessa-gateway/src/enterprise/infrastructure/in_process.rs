@@ -143,6 +143,30 @@ impl nessa_enterprise::application::AuthorityAdmin for InProcessAdmin {
         )
     }
 
+    async fn admin_people(
+        &self,
+        person: &PersonId,
+        query: Option<&str>,
+        after: Option<&PersonId>,
+        standing: Option<nessa_enterprise::domain::Standing>,
+    ) -> nessa_enterprise::application::AdminPeopleAnswer {
+        let now_ms = self.clock.unix_milliseconds();
+        nessa_enterprise::application::admin_people_answer(
+            self.calls
+                .answer(
+                    &Caller::Organization(self.organization.clone()),
+                    Call::AdminPeople {
+                        person: person.clone(),
+                        query: query.map(str::to_owned),
+                        after: after.cloned(),
+                        standing,
+                    },
+                    now_ms,
+                )
+                .await,
+        )
+    }
+
     fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
         None
     }

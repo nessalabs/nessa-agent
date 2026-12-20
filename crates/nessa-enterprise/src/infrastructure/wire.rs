@@ -1,5 +1,6 @@
 use crate::application::{
-    AdminChange, Answer, Call, CheckedFrame, ErrorCode, FrameProof, SignedView,
+    AdminChange, AdminPeoplePage, AdminPerson, AdminPersonOrg, Answer, Call, CheckedFrame,
+    ErrorCode, FrameProof, SignedView, MAX_ADMIN_PEOPLE_PAGE, MAX_ADMIN_PEOPLE_QUERY_BYTES,
 };
 use crate::domain::{
     Acceptance, AdminSet, AuthorityAddress, AuthorityTlsRoots, Binding, ClientId, Digest,
@@ -298,6 +299,33 @@ struct AdminParams {
     change: WireAdminChange,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AdminPeopleParams {
+    person: String,
+    query: Option<String>,
+    after: Option<String>,
+    standing: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireAdminPersonOrg {
+    organization: String,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireAdminPerson {
+    person: String,
+    name: String,
+    #[serde(deserialize_with = "nullable")]
+    email: Option<String>,
+    standing: String,
+    organizations: Vec<WireAdminPersonOrg>,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WirePerson {
@@ -450,6 +478,11 @@ enum WireResult {
     Bound {
         person: String,
         revision: u64,
+    },
+    People {
+        people: Vec<WireAdminPerson>,
+        #[serde(deserialize_with = "nullable")]
+        after: Option<String>,
     },
 }
 
@@ -1129,6 +1162,31 @@ pub fn unproven_request(id: &str, call: &Call) -> Value {
                 "change": wire_admin_change(change),
             }),
         ),
+        Call::AdminPeople {
+            person,
+            query,
+            after,
+            standing,
+        } => {
+            let mut params = Map::new();
+            params.insert(
+                "person".to_owned(),
+                Value::String(person.as_str().to_owned()),
+            );
+            if let Some(query) = query {
+                params.insert("query".to_owned(), Value::String(query.clone()));
+            }
+            if let Some(after) = after {
+                params.insert("after".to_owned(), Value::String(after.as_str().to_owned()));
+            }
+            if let Some(standing) = standing {
+                params.insert(
+                    "standing".to_owned(),
+                    Value::String(standing.as_str().to_owned()),
+                );
+            }
+            ("enterprise.admin.people", Value::Object(params))
+        }
     };
     serde_json::json!({
         "id": id,
@@ -1225,6 +1283,23 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
                 session: params.session,
                 expected: revision(params.expected_revision)?,
                 change: admin_change(params.change)?,
+            }
+        }
+        "enterprise.admin.people" => {
+            let params: AdminPeopleParams = value(params)?;
+            if let Some(query) = &params.query {
+                if query.len() > MAX_ADMIN_PEOPLE_QUERY_BYTES {
+                    return Err(malformed("query"));
+                }
+            }
+            Call::AdminPeople {
+                person: person_id(params.person)?,
+                query: params.query,
+                after: params.after.map(person_id).transpose()?,
+                standing: params
+                    .standing
+                    .map(|raw| parse_enum(&Standing::ALL, &raw, Standing::as_str))
+                    .transpose()?,
             }
         }
         other => return Err(malformed(format!("unknown method {other}"))),
@@ -1660,6 +1735,28 @@ fn frame_of(response: &Response) -> Result<Value, WireError> {
             "person": person.as_str(),
             "revision": revision.get(),
         })),
+        Answer::People(page) => result(serde_json::json!({
+            "kind": "people",
+            "people": page
+                .people
+                .iter()
+                .map(|entry| WireAdminPerson {
+                    person: entry.person.as_str().to_owned(),
+                    name: entry.name.as_str().to_owned(),
+                    email: entry.email.as_ref().map(|email| email.as_str().to_owned()),
+                    standing: entry.standing.as_str().to_owned(),
+                    organizations: entry
+                        .organizations
+                        .iter()
+                        .map(|org| WireAdminPersonOrg {
+                            organization: org.organization.as_str().to_owned(),
+                            name: org.name.as_str().to_owned(),
+                        })
+                        .collect(),
+                })
+                .collect::<Vec<_>>(),
+            "after": page.after.as_ref().map(|after| after.as_str().to_owned()),
+        })),
         Answer::Error { code, message } => (
             "error",
             serde_json::json!({"code": code.as_str(), "message": message}),
@@ -1718,6 +1815,44 @@ pub fn decode_response(text: &str) -> Result<Response, WireError> {
                 person: person_id(person)?,
                 revision: revision(bound_at)?,
             },
+            WireResult::People { people, after } => {
+                if people.len() > MAX_ADMIN_PEOPLE_PAGE {
+                    return Err(malformed("people"));
+                }
+                distinct(&people, |entry| entry.person.clone(), "people")?;
+                let mut rows = Vec::with_capacity(people.len());
+                for entry in people {
+                    distinct(
+                        &entry.organizations,
+                        |org| org.organization.clone(),
+                        "organizations",
+                    )?;
+                    let organizations = entry
+                        .organizations
+                        .into_iter()
+                        .map(|org| {
+                            Ok(AdminPersonOrg {
+                                organization: organization(org.organization)?,
+                                name: domain(OrgName::new(org.name))?,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, WireError>>()?;
+                    rows.push(AdminPerson {
+                        person: person_id(entry.person)?,
+                        name: domain(PersonName::new(entry.name))?,
+                        email: entry
+                            .email
+                            .map(|email| domain(VerifiedEmail::parse(&email)))
+                            .transpose()?,
+                        standing: parse_enum(&Standing::ALL, &entry.standing, Standing::as_str)?,
+                        organizations,
+                    });
+                }
+                Answer::People(AdminPeoplePage {
+                    people: rows,
+                    after: after.map(person_id).transpose()?,
+                })
+            }
         },
         (None, Some(error)) => {
             let body: WireErrorBody = value(error)?;

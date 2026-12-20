@@ -2013,6 +2013,34 @@
       "destructive": false
     },
     {
+      "name": "enterprise.person.suspend",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.person.remove",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.person.restore",
+      "params": "EnterprisePersonStandingParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.people",
+      "params": "EnterprisePeopleParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "org.policy.get",
       "params": null,
       "grant": "conversation.write",

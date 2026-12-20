@@ -5267,6 +5267,317 @@
       "decoder": false
     },
     {
+      "name": "admin lists people",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin.people",
+        "params": {
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "query": "alice",
+          "after": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "standing": "suspended"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin lists people with query over 256 bytes is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin.people",
+        "params": {
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "admin people page",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "people",
+          "people": [
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": "alice@example.com",
+              "standing": "suspended",
+              "organizations": [
+                {
+                  "organization": "o1",
+                  "name": "Acme"
+                }
+              ]
+            }
+          ],
+          "after": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin people page with thirty-three rows is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "people",
+          "people": [
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            },
+            {
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "Alice",
+              "email": null,
+              "standing": "active",
+              "organizations": []
+            }
+          ],
+          "after": null
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
       "name": "an unknown result kind is refused",
       "def": "Response",
       "value": {

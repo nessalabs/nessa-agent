@@ -14,6 +14,7 @@ const AUTHORITY: &str = "authority";
 const NO_STATE: &str = "none";
 const UNKNOWN_STANDING: &str = "unknown";
 const VIEW: &str = "view";
+const LIST_PEOPLE: &str = "listPeople";
 
 pub struct CedarEnterprisePolicy {
     schema: Schema,
@@ -161,6 +162,15 @@ impl CedarEnterprisePolicy {
             Resource::Enterprise => Self::enterprise(record)?,
             Resource::Organization(organization) => Self::organization(record, organization)?,
         };
+        self.decide_with_entities(principal, action, resource)
+    }
+
+    fn decide_with_entities(
+        &self,
+        principal: Entity,
+        action: &str,
+        resource: Entity,
+    ) -> Result<bool, Unavailable> {
         let request = Request::new(
             principal.uid(),
             uid("NessaEnterprise::Action", action)?,
@@ -194,6 +204,46 @@ impl CedarEnterprisePolicy {
             tracing::info!(action, ?policies, "an enterprise call was not permitted");
         }
         Ok(allowed)
+    }
+
+    fn decide_view_invite_list(
+        &self,
+        person: &crate::domain::PersonId,
+        view: &crate::domain::EnterpriseView,
+    ) -> Result<bool, Unavailable> {
+        let standing = view
+            .person(person)
+            .map_or(UNKNOWN_STANDING, |entry| entry.standing().as_str());
+        let principal = Entity::new(
+            uid("NessaEnterprise::Person", person.as_str())?,
+            HashMap::from([(
+                "standing".to_owned(),
+                RestrictedExpression::new_string(standing.to_owned()),
+            )]),
+            HashSet::new(),
+        )
+        .map_err(|error| Unavailable::at("the person", error))?;
+        let admins = view
+            .admins()
+            .iter()
+            .map(|admin| {
+                uid("NessaEnterprise::Person", admin.as_str())
+                    .map(RestrictedExpression::new_entity_uid)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let resource = Entity::new(
+            uid("NessaEnterprise::Enterprise", view.enterprise().as_str())?,
+            HashMap::from([
+                ("admins".to_owned(), RestrictedExpression::new_set(admins)),
+                (
+                    "ofOne".to_owned(),
+                    RestrictedExpression::new_bool(view.of_one()),
+                ),
+            ]),
+            HashSet::new(),
+        )
+        .map_err(|error| Unavailable::at("the enterprise", error))?;
+        self.decide_with_entities(principal, "listInvites", resource)
     }
 }
 
@@ -229,6 +279,26 @@ impl EnterprisePolicyEvaluator for CedarEnterprisePolicy {
         record: &EnterpriseRecord,
     ) -> bool {
         self.answer(actor, VIEW, Resource::Organization(organization), record)
+    }
+
+    fn may_list_people(&self, actor: &Actor, record: &EnterpriseRecord) -> bool {
+        self.answer(actor, LIST_PEOPLE, Resource::Enterprise, record)
+    }
+
+    fn may_list_invites(
+        &self,
+        person: &crate::domain::PersonId,
+        view: &crate::domain::EnterpriseView,
+    ) -> bool {
+        self.decide_view_invite_list(person, view)
+            .unwrap_or_else(|Unavailable(error)| {
+                tracing::error!(
+                    %error,
+                    action = "listInvites",
+                    "the enterprise policy could not decide; the call is refused"
+                );
+                false
+            })
     }
 }
 
