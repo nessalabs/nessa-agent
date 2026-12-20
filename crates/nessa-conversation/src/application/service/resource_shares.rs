@@ -239,7 +239,7 @@ impl ConversationService {
 
     pub async fn has_live_share_for_subject(
         &self,
-        organization: &OrganizationId,
+        organization: &nessa_auth::domain::OrganizationId,
         subject: &OwnerRef,
     ) -> Result<bool, ConversationError> {
         let rows = self

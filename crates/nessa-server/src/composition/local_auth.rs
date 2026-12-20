@@ -491,8 +491,11 @@ pub(super) async fn product_state(
         live_closure(&store),
         Arc::new(SystemClock),
     ));
+    let visitor_closures = Arc::new(
+        nessa_gateway::enterprise::visitor::VisitorGroupClosures::new(guest_roster.clone()),
+    );
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
-        guest_roster.clone();
+        visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
@@ -1259,6 +1262,7 @@ pub(super) async fn product_state(
             started_at_ms: product.clock.unix_milliseconds(),
         },
     ));
+    visitor_closures.attach(visitor_roster.clone());
     let sweep_linked = linked.clone();
     leader.scheduler().spawn(
         "visitor_age_timer",

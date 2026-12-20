@@ -298,7 +298,31 @@ pub async fn visitor_session_upgrade(
 pub fn dispatch_visitor_method(method: &str) -> bool {
     matches!(
         method,
-        "visitor.refresh" | "visitor.hangUp" | "visitor.status"
+        "visitor.refresh"
+            | "visitor.hangUp"
+            | "visitor.status"
+            | "conversation.read"
+            | "conversation.observe"
+            | "conversation.readEarlier"
+            | "conversation.peek"
+            | "conversation.receipt"
+            | "conversation.messageStatus"
+            | "conversation.decisions"
+            | "conversation.message"
+            | "conversation.send"
+            | "conversation.steer"
+            | "conversation.stop"
+            | "conversation.answer"
+            | "artifact.read"
+            | "artifact.get"
+            | "artifact.versions"
+            | "artifact.comments"
+            | "artifact.replies"
+            | "artifact.comment"
+            | "artifact.reply"
+            | "artifact.resolve"
+            | "share.received"
+            | "share.chats"
     )
 }
 
@@ -463,7 +487,25 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             }
                         }
                     }
-                    _ => {}
+                    "share.received" | "share.chats" => {
+                        let resp = super::shares::dispatch(&state, &session.identity, frame).await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
+                    _ => {
+                        let resp = super::conversation::dispatch_from(
+                            &state,
+                            &session.identity,
+                            frame,
+                            nessa_conversation::application::Initiation::owner(),
+                            None,
+                        )
+                        .await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         }

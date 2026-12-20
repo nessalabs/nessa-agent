@@ -1177,6 +1177,56 @@ impl EnterpriseLink {
             ApplyAnswer::Unreachable => Passed::Unreachable,
         }
     }
+
+    pub async fn offer(
+        &self,
+        subject: nessa_enterprise::domain::ShareSubject,
+        offer_revision: u64,
+    ) -> ApplyAnswer {
+        let Some(revision) = Revision::new(offer_revision) else {
+            return ApplyAnswer::Refused(Refusal::Malformed);
+        };
+        let answer = self
+            .apply()
+            .apply(
+                &self.organization,
+                Change::Offer {
+                    resource_org: self.organization.clone(),
+                    subject,
+                    offer_revision: revision,
+                },
+            )
+            .await;
+        if matches!(answer, ApplyAnswer::Committed | ApplyAnswer::Refused(_)) {
+            self.refresh().await;
+        }
+        answer
+    }
+
+    pub async fn withdraw_offer(
+        &self,
+        subject: nessa_enterprise::domain::ShareSubject,
+        offer_revision: u64,
+    ) -> ApplyAnswer {
+        let Some(revision) = Revision::new(offer_revision) else {
+            return ApplyAnswer::Refused(Refusal::Malformed);
+        };
+        let answer = self
+            .apply()
+            .apply(
+                &self.organization,
+                Change::WithdrawOffer {
+                    resource_org: self.organization.clone(),
+                    subject,
+                    offer_revision: revision,
+                },
+            )
+            .await;
+        if matches!(answer, ApplyAnswer::Committed | ApplyAnswer::Refused(_)) {
+            self.refresh().await;
+        }
+        answer
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1730,6 +1780,7 @@ pub async fn keep_fresh(
 ) {
     let wake = Arc::new(tokio::sync::Notify::new());
     follow(registry.revisions.as_ref(), Arc::downgrade(&wake));
+    let mut views = link.cache.subscribe_views();
     let mut refreshed_at = None;
     let mut passed = None;
     loop {
@@ -1760,7 +1811,15 @@ pub async fn keep_fresh(
                 }
             }
         }
-        let _ = nessa_timer::clock::timeout(wait, wake.notified()).await;
+        let _ = nessa_timer::clock::timeout(wait, async {
+            tokio::select! {
+                _ = wake.notified() => {}
+                changed = views.changed() => {
+                    let _ = changed;
+                }
+            }
+        })
+        .await;
     }
 }
 

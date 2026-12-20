@@ -110,6 +110,13 @@ pub struct SweepResult {
     pub next_deadline_ms: Option<u64>,
 }
 
+#[derive(Clone, Debug)]
+struct VisitorClosureSnapshot {
+    revision: u64,
+    until_ms: u64,
+    groups: Vec<nessa_auth::domain::GroupId>,
+}
+
 struct RosterInner {
     sessions: BTreeMap<VisitorSlot, VisitorSession>,
     held: HeldStatements,
@@ -130,6 +137,7 @@ pub struct VisitorRoster {
     started_at_ms: u64,
     journal_wait: std::time::Duration,
     inner: Mutex<RosterInner>,
+    closures: std::sync::RwLock<BTreeMap<PrincipalId, VisitorClosureSnapshot>>,
     roster_gen: AtomicU64,
     sweep_wake: watch::Sender<u64>,
 }
@@ -164,6 +172,7 @@ impl VisitorRoster {
                 held: HeldStatements::default(),
                 next_generation: 1,
             }),
+            closures: std::sync::RwLock::new(BTreeMap::new()),
             roster_gen: AtomicU64::new(0),
             sweep_wake,
         }
@@ -442,6 +451,7 @@ impl VisitorRoster {
             end_rx,
         };
         guard.sessions.insert(slot, session.clone());
+        self.sync_closures_locked(&guard);
         if let Some(committed_tx) = admit_committed_tx {
             let _ = committed_tx.send(());
         }
@@ -731,6 +741,7 @@ impl VisitorRoster {
             end_rx: existing.end_rx,
         };
         guard.sessions.insert(*slot, updated.clone());
+        self.sync_closures_locked(&guard);
         drop(guard);
         self.roster_gen.fetch_add(1, Ordering::AcqRel);
         self.wake_sweep();
@@ -746,7 +757,11 @@ impl VisitorRoster {
     ) -> Option<ReleasedVisitor> {
         let mut removed = {
             let mut guard = self.inner.lock().await;
-            guard.sessions.remove(slot)
+            let removed = guard.sessions.remove(slot);
+            if removed.is_some() {
+                self.sync_closures_locked(&guard);
+            }
+            removed
         }?;
         if !removed.end_slot.end_once() {
             return None;
@@ -830,6 +845,9 @@ impl VisitorRoster {
                         None => deadline,
                     });
                 }
+            }
+            if !released.is_empty() {
+                self.sync_closures_locked(&guard);
             }
         }
 
@@ -1355,4 +1373,117 @@ pub async fn sharing_out_now(linked: &LinkedOrganization) -> bool {
         .cache()
         .held()
         .is_some_and(|view| view.policy().sharing_out == Sharing::On)
+}
+
+impl VisitorRoster {
+    fn sync_closures_locked(&self, guard: &RosterInner) {
+        let mut next: BTreeMap<PrincipalId, VisitorClosureSnapshot> = BTreeMap::new();
+        for session in guard.sessions.values() {
+            if !session.end_slot.can_call() {
+                continue;
+            }
+            let principal = session.identity.context().principal_id().clone();
+            let raw_groups = guard
+                .held
+                .newest(&session.claim.signer, &session.claim.person)
+                .map(|held| held.groups.as_slice())
+                .unwrap_or(session.claim.groups.as_slice());
+            let groups: Vec<nessa_auth::domain::GroupId> = raw_groups
+                .iter()
+                .filter_map(|g| {
+                    nessa_auth::domain::org_statement::org_qualified(
+                        &session.claim.signer,
+                        g.as_str(),
+                    )
+                    .and_then(|q| nessa_auth::domain::GroupId::new(q).ok())
+                })
+                .collect();
+            let entry = VisitorClosureSnapshot {
+                revision: session.claim.registry_revision,
+                until_ms: session.claim.until_ms,
+                groups,
+            };
+            match next.get_mut(&principal) {
+                Some(existing) => {
+                    if entry.until_ms > existing.until_ms {
+                        existing.until_ms = entry.until_ms;
+                    }
+                    if entry.revision >= existing.revision {
+                        existing.revision = entry.revision;
+                        existing.groups = entry.groups;
+                    }
+                }
+                None => {
+                    next.insert(principal, entry);
+                }
+            }
+        }
+        let mut closures = self.closures.write().unwrap_or_else(|e| e.into_inner());
+        *closures = next;
+    }
+
+    pub fn visitor_closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Option<
+        Result<
+            nessa_auth::application::group_admin::GroupClosure,
+            nessa_auth::application::ports::AccessError,
+        >,
+    > {
+        if organization != &self.organization {
+            return None;
+        }
+        let now = self.clock.unix_milliseconds();
+        let closures = self.closures.read().unwrap_or_else(|e| e.into_inner());
+        let snap = closures.get(principal)?;
+        if now >= snap.until_ms {
+            return Some(Err(
+                nessa_auth::application::ports::AccessError::InactiveMembership,
+            ));
+        }
+        Some(Ok(nessa_auth::application::group_admin::GroupClosure {
+            revision: snap.revision,
+            groups: snap.groups.clone(),
+        }))
+    }
+}
+
+pub struct VisitorGroupClosures {
+    inner: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>,
+    roster: std::sync::OnceLock<Arc<VisitorRoster>>,
+}
+
+impl VisitorGroupClosures {
+    pub fn new(inner: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>) -> Self {
+        Self {
+            inner,
+            roster: std::sync::OnceLock::new(),
+        }
+    }
+
+    pub fn attach(&self, roster: Arc<VisitorRoster>) {
+        let _ = self.roster.set(roster);
+    }
+}
+
+impl nessa_auth::application::group_admin::GroupClosureReader for VisitorGroupClosures {
+    fn closure(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+    ) -> Result<
+        nessa_auth::application::group_admin::GroupClosure,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if nessa_auth::domain::org_statement::is_org_qualified(principal.as_str()) {
+            if let Some(roster) = self.roster.get() {
+                if let Some(result) = roster.visitor_closure(organization, principal) {
+                    return result;
+                }
+            }
+        }
+        self.inner.closure(organization, principal)
+    }
 }

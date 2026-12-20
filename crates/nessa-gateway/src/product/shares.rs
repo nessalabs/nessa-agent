@@ -91,6 +91,7 @@ async fn grant(
             ends_at_ms: params.ends_at_ms,
         },
         expected_revision: params.expected_revision,
+        enterprise_subject: false,
     };
     change(state, session, frame, params.request_id, ask).await
 }
@@ -109,6 +110,7 @@ async fn revoke(
         subject: subject(&params.subject)?,
         transition: ResourceShareTransition::Revoke,
         expected_revision: params.expected_revision,
+        enterprise_subject: false,
     };
     change(state, session, frame, params.request_id, ask).await
 }
@@ -118,7 +120,7 @@ async fn change(
     session: &AuthenticatedSession,
     frame: &RequestFrame,
     request_id: String,
-    ask: ShareAsk,
+    mut ask: ShareAsk,
 ) -> Answer {
     let _hold = state
         .admission_hold(session.context().credential_id())
@@ -132,8 +134,33 @@ async fn change(
     let caller = super::conversation::caller(session, request_id.clone());
     let subject = ask.subject.clone();
     let organization = caller.organization_id.clone();
+    let granting = matches!(ask.transition, ResourceShareTransition::Grant { .. });
+    let now_ms = state.clock.unix_milliseconds();
+
+    let enterprise_share_subject = if let Some(linked_org) = org_of_qualified(subject.id()) {
+        let is_track_g_link = service
+            .org_link()
+            .await
+            .map_err(code)?
+            .is_some_and(|link| link.organization().as_str() == linked_org);
+        if is_track_g_link {
+            None
+        } else {
+            resolve_enterprise_share_subject(state, &subject, linked_org, now_ms).await
+        }
+    } else {
+        None
+    };
+
+    if enterprise_share_subject.is_some() {
+        ask.enterprise_subject = true;
+    }
+
     let eligible = async {
         if let Some(linked) = org_of_qualified(subject.id()) {
+            if enterprise_share_subject.is_some() {
+                return Ok(true);
+            }
             return Ok(service
                 .org_link()
                 .await?
@@ -159,13 +186,43 @@ async fn change(
         }
     };
     let receipt = match service
-        .share_change(&caller, ask, state.clock.unix_milliseconds(), eligible)
+        .share_change(&caller, ask, now_ms, eligible)
         .await
         .map_err(code)?
     {
         ShareAnswer::Done(receipt) => receipt,
         ShareAnswer::SubjectNotFound => return Err(ShareErrorCode::ShareSubjectNotFound),
     };
+
+    if let (Some(share_subject), Some(enterprise), Some(visitor_rt)) = (
+        enterprise_share_subject.or_else(|| {
+            if !granting {
+                parse_enterprise_share_subject(&subject)
+            } else {
+                None
+            }
+        }),
+        state.accounts.enterprise.as_ref(),
+        state.accounts.visitor.as_ref(),
+    ) {
+        if granting {
+            let entry = visitor_rt.offers.offer(share_subject.clone());
+            let _ = enterprise.link.offer(share_subject, entry.revision).await;
+        } else if matches!(
+            service
+                .has_live_share_for_subject(&organization, &subject)
+                .await,
+            Ok(false)
+        ) {
+            if let Some(entry) = visitor_rt.offers.withdraw(&share_subject) {
+                let _ = enterprise
+                    .link
+                    .withdraw_offer(share_subject, entry.revision)
+                    .await;
+            }
+        }
+    }
+
     Ok(success(
         &frame.id,
         &ShareChangeResult {
@@ -174,6 +231,81 @@ async fn change(
             revision: receipt.revision,
         },
     ))
+}
+
+fn parse_enterprise_share_subject(
+    subject: &OwnerRef,
+) -> Option<nessa_enterprise::domain::ShareSubject> {
+    let raw = subject.id();
+    let rest = raw.strip_prefix("org:")?;
+    let (org_str, local) = rest.split_once('/')?;
+    match subject {
+        OwnerRef::Person(_) => {
+            let person = nessa_enterprise::domain::PersonId::new(local).ok()?;
+            Some(nessa_enterprise::domain::ShareSubject::Person(person))
+        }
+        OwnerRef::Group(_) => {
+            let organization = OrganizationId::new(org_str).ok()?;
+            let group = GroupId::new(local).ok()?;
+            Some(nessa_enterprise::domain::ShareSubject::Team {
+                organization,
+                group,
+            })
+        }
+    }
+}
+
+async fn resolve_enterprise_share_subject(
+    state: &ProductRouteState,
+    subject: &OwnerRef,
+    sibling_org_str: &str,
+    now_ms: u64,
+) -> Option<nessa_enterprise::domain::ShareSubject> {
+    let enterprise = state.accounts.enterprise.as_ref()?;
+    let view = enterprise.link.cache().held()?;
+    if !nessa_enterprise::domain::fresh(&view, now_ms) {
+        return None;
+    }
+    if !crate::enterprise::visitor::sharing_out_now(enterprise).await {
+        return None;
+    }
+    let sibling_org = OrganizationId::new(sibling_org_str).ok()?;
+    if sibling_org == *view.organization() || !view.is_joined(&sibling_org) {
+        return None;
+    }
+    let sibling_entry = view.org(&sibling_org)?;
+    if sibling_entry.effective_policy.sharing_in != nessa_enterprise::domain::Sharing::On {
+        return None;
+    }
+    let share_subject = parse_enterprise_share_subject(subject)?;
+    match &share_subject {
+        nessa_enterprise::domain::ShareSubject::Person(person) => {
+            let facts =
+                nessa_enterprise::domain::sibling_facts(&view, &sibling_org, person, now_ms);
+            if facts.active_member_of_signer {
+                Some(share_subject)
+            } else {
+                None
+            }
+        }
+        nessa_enterprise::domain::ShareSubject::Team {
+            organization,
+            group,
+        } => {
+            if organization != &sibling_org {
+                return None;
+            }
+            if view
+                .teams()
+                .iter()
+                .any(|team| team.organization == sibling_org && team.group == *group)
+            {
+                Some(share_subject)
+            } else {
+                None
+            }
+        }
+    }
 }
 
 async fn list(

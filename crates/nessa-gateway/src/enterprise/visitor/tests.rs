@@ -1450,3 +1450,64 @@ async fn spec_visit007_stalled_refresh_journal_bounds_lock_hold_and_allows_sweep
     assert_eq!(session1_records[2].credential.as_ref(), Some(cred1));
     assert_eq!(session1_records[2].initiator, None);
 }
+
+#[tokio::test]
+async fn spec_visit006_visitor_opens_shared_chat() {
+    use super::roster::VisitorGroupClosures;
+    use crate::product::visitor::dispatch_visitor_method;
+    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+    use nessa_auth::application::ports::AccessError;
+
+    struct DenyInner;
+    impl GroupClosureReader for DenyInner {
+        fn closure(
+            &self,
+            _organization: &OrganizationId,
+            _principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            Err(AccessError::Denied)
+        }
+    }
+
+    assert!(dispatch_visitor_method("conversation.read"));
+    assert!(dispatch_visitor_method("conversation.send"));
+    assert!(dispatch_visitor_method("share.received"));
+    assert!(dispatch_visitor_method("share.chats"));
+    assert!(!dispatch_visitor_method("conversation.list"));
+    assert!(!dispatch_visitor_method("terminal.open"));
+
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
+    closures.attach(fx.roster.clone());
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(35).device_key();
+    let team_g = GroupId::new("eng").unwrap();
+    let stmt = fx.sign_statement(win_key, 2, now, now + 60_000, vec![team_g]);
+
+    let admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+
+    let visitor_principal = admitted.session.identity.context().principal_id();
+    let closure = closures
+        .closure(&fx.org_b, visitor_principal)
+        .expect("live visitor has group closure for Cedar shares.cedar");
+    assert_eq!(closure.revision, 2);
+    assert_eq!(
+        closure.groups,
+        vec![GroupId::new(format!("org:{}/eng", fx.org_a.as_str())).unwrap()]
+    );
+
+    fx.roster
+        .release(&admitted.session.slot, SessionEnd::HungUp, None, None)
+        .await;
+    assert_eq!(
+        closures.closure(&fx.org_b, visitor_principal),
+        Err(AccessError::Denied)
+    );
+}

@@ -26,11 +26,11 @@ Today's link between a personal gateway and one organization is unchanged.
 - **VISIT-004** [model]: A visitor connection is open only on a live offer from B, for the key the statement names, held by a window of that person, resting on an unexpired statement; a dial for an older offer revision opens nothing; a closed connection needs a new dial.
   Model rules: enterprise-visitor-connection#SessionNeedsLiveOffer, enterprise-visitor-connection#KeyBoundToPerson, enterprise-visitor-connection#StaleDialDropped, enterprise-visitor-connection#NoConnectionPastStatement, enterprise-visitor-connection#ClosedStaysClosed
 - **VISIT-005** [property]: B's admission rule answers by its stated order (other enterprise, not sibling, not member of signer, not toward here, expired, view too old, signer sharing-in off, sharing-out off, no offer, withdrawn since dial, dial ahead, subject not reaching, older statement, roster warming, admitted) with exactly one rule firing for every statement over a small domain of signers, people, targets and views.
-- **VISIT-006**: A person of A visits B on a live offer; the window gets a statement from A, dials B, and calls visitor methods; the session ends when B withdraws the offer, A leaves, the person or team leaves the subject, the view ages out, or either rule turns off; older statements are refused and a restarted roster warms up before admitting.
-  Required scenarios: visitor-opens-session, offer-withdrawn-closes, new-share-keeps-session, home-leaves-closes, sharing-in-off-closes, sharing-out-off-closes, view-ages-closes, subject-gone-closes, statement-refreshed-before-expiry, two-windows, replayed-older-statement-refused, restart-warms-up
+- **VISIT-006**: A person of A visits B on a live offer; the window gets a statement from A, dials B, and calls visitor and shared-chat methods; the session ends when B withdraws the offer, A leaves, the person or team leaves the subject, the view ages out, or either rule turns off; older statements are refused and a restarted roster warms up before admitting.
+  Required scenarios: visitor-opens-session, visitor-opens-shared-chat, offer-withdrawn-closes, new-share-keeps-session, home-leaves-closes, sharing-in-off-closes, sharing-out-off-closes, view-ages-closes, subject-gone-closes, statement-refreshed-before-expiry, two-windows, replayed-older-statement-refused, restart-warms-up
 - **VISIT-007**: Every visitor admission, refusal, denial, vouch, and end is recorded in the session journal with the signer, the person, the statement's view revision and the cause; journal unavailability refuses admission while sweep still ends sessions.
   Required scenarios: admission-journaled, refusal-journaled, denied-journaled, end-journaled, journal-down-on-admission, journal-down-on-sweep, vouch-journaled
-- **VISIT-008**: Today's guest link between a personal gateway and one organization keeps working unchanged; unlinking a guest leaves enterprise visitors running; a visitor reaches only visitor methods and receives forbidden on every other product method.
+- **VISIT-008**: Today's guest link between a personal gateway and one organization keeps working unchanged; unlinking a guest leaves enterprise visitors running; a visitor reaches only visitor and shared-chat methods and receives forbidden on every other product method.
   Required scenarios: guest-share-unchanged, unlink-leaves-visitors, visitor-reaches-only-visitor-methods
 - **VISIT-009** [property]: Every visitor dial proof is bound to the exact challenge nonce, target organization, window key, share subject, and offer revision under the `nessa-visitor-dial/v1` domain.
 - **VISIT-010** [model]: Every admitted visitor session ends with at most one journaled end record under concurrent sweep, refresh, hang-up, and shutdown.
@@ -49,7 +49,7 @@ Today's link between a personal gateway and one organization is unchanged.
 - [x] `model` VisitorSession, VisitorConnection, VisitorEndRace, VisitorWindows, VisitorAgeTimer, and VisitorGateCache with negative controls.
 - [x] `trust` sibling trust from the view, the statement fields, Cedar visitor policy, B's admission rule (ENT-4 PR 1).
 - [x] `connection` window key, direct dial `/visitor/session`, offer ledger, visitor roster, age timer (ENT-4 PR 1).
-- [ ] `shares` cross-org shares, Cedar conversation permits, `visitor-opens-shared-chat`, and `verification/eval/` stress steps (ENT-4 PR 2).
+- [x] `shares` cross-org shares, Cedar conversation permits (`VisitorGroupClosures`), `visitor-opens-shared-chat`, immediate team publication on offer, and `verification/eval/` story (ENT-4 PR 2).
 
 ## Adversarial review
 
