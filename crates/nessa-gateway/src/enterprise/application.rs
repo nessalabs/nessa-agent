@@ -579,24 +579,24 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                 });
             let organization = self.link.organization();
             let held = self.link.cache().held();
-            let listed_id = held.as_ref().and_then(|view| {
+            let bound = held.as_ref().and_then(|view| {
                 let person = view.people().iter().find(|person| {
                     Self::is_admissible_for_org(view, organization, person.id())
                         && person.bindings().any(|each| each == &binding)
                 })?;
-                if !view.identity().membership.has_follower() {
+                let needs_profile_sync = if !view.identity().membership.has_follower() {
                     let email_changed = email
                         .as_ref()
                         .is_some_and(|next| person.email() != Some(next));
                     let name_changed = person.display_name() != &display_name
                         && (email.is_some() || person.email().is_none());
-                    if email_changed || name_changed {
-                        return None;
-                    }
-                }
-                Some(person.id().clone())
+                    email_changed || name_changed
+                } else {
+                    false
+                };
+                Some((person.id().clone(), needs_profile_sync))
             });
-            if let Some(person_id) = listed_id {
+            if let Some((person_id, false)) = bound.as_ref() {
                 match self.link.refresh().await {
                     Refreshed::Applied
                     | Refreshed::Kept
@@ -607,13 +607,13 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                         if !view.directory_caught_up() {
                             return Ok(EnterpriseSignInOutcome::Unavailable);
                         }
-                        return Ok(Self::admit_from_view(&view, organization, &person_id));
+                        return Ok(Self::admit_from_view(&view, organization, person_id));
                     }
                     Refreshed::Unreachable => {
                         let Some(view) = held else {
                             return Ok(EnterpriseSignInOutcome::Unavailable);
                         };
-                        return Ok(Self::admit_from_view(&view, organization, &person_id));
+                        return Ok(Self::admit_from_view(&view, organization, person_id));
                     }
                     Refreshed::NotHeld | Refreshed::Dropped(_) | Refreshed::PersistFailed => {
                         return Ok(EnterpriseSignInOutcome::Unavailable);
@@ -639,9 +639,13 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                 OrgBindAnswer::Refused(Refusal::PersonRemoved) => {
                     Ok(EnterpriseSignInOutcome::Refused)
                 }
-                OrgBindAnswer::Refused(_) | OrgBindAnswer::Busy | OrgBindAnswer::Unreachable => {
+                OrgBindAnswer::Busy | OrgBindAnswer::Unreachable => {
+                    if let (Some(view), Some((person_id, _))) = (held, bound) {
+                        return Ok(Self::admit_from_view(&view, organization, &person_id));
+                    }
                     Ok(EnterpriseSignInOutcome::Unavailable)
                 }
+                OrgBindAnswer::Refused(_) => Ok(EnterpriseSignInOutcome::Unavailable),
             }
         })
     }
@@ -733,17 +737,49 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
         BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
         nessa_auth::application::people_admin::PersonAdminError,
     > {
+        Box::pin(async move { Ok(self.names_with_revision(organization, principals).await?.0) })
+    }
+
+    fn names_with_revision<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principals: &'a [PrincipalId],
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        (
+            BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+            Option<u64>,
+        ),
+        nessa_auth::application::people_admin::PersonAdminError,
+    > {
         Box::pin(async move {
             let mut found = BTreeMap::new();
             let mut missing = Vec::new();
+            let mut revision = None;
             if let Some(view) = self.linked.link.cache().held() {
+                revision = Some(view.revision().get());
+                let local_issuer = self
+                    .linked
+                    .link
+                    .own()
+                    .local_issuer
+                    .as_ref()
+                    .map(|issuer| issuer.as_str());
                 for principal in principals {
-                    if let Some(name) = PersonId::new(principal.as_str())
+                    let person = PersonId::new(principal.as_str())
                         .ok()
                         .and_then(|id| view.person(&id))
-                        .map(|person| person.display_name().clone())
-                    {
-                        found.insert(principal.clone(), name);
+                        .or_else(|| {
+                            let issuer = local_issuer?;
+                            view.people().iter().find(|each| {
+                                each.bindings().any(|binding| {
+                                    binding.issuer.as_str() == issuer
+                                        && binding.subject.as_str() == principal.as_str()
+                                })
+                            })
+                        });
+                    if let Some(person) = person {
+                        found.insert(principal.clone(), person.display_name().clone());
                     } else {
                         missing.push(principal.clone());
                     }
@@ -755,7 +791,7 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                 let fallback_names = self.fallback.names(organization, &missing).await?;
                 found.extend(fallback_names);
             }
-            Ok(found)
+            Ok((found, revision))
         })
     }
 }

@@ -69,7 +69,12 @@ pub(super) async fn dispatch(
                             })
                             .collect();
                         if !principals.is_empty() {
-                            if let Ok(names) = people.names(&organization, &principals).await {
+                            if let Ok((names, name_revision)) =
+                                people.names_with_revision(&organization, &principals).await
+                            {
+                                if let Some(rev) = name_revision {
+                                    result.revision = rev;
+                                }
                                 for member in &mut result.members {
                                     if let Ok(id) = nessa_auth::domain::PrincipalId::new(
                                         member.principal_id.clone(),

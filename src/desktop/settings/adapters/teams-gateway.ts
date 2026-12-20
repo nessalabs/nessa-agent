@@ -107,22 +107,20 @@ export function teamsGateway({
     },
     async people(teamId) {
       const client = await connected()
-      const [{ revision, members }, reaching, enterprise] = await Promise.all([
+      const [{ revision, members }, reaching] = await Promise.all([
         client.groups.members(teamId),
         client.channels
           .ownerPeople?.({ kind: "group", id: teamId })
           .catch(() => undefined),
-        client.enterprise?.status().catch(() => undefined),
       ])
       const you = reaching?.people.find((person) => person.you)?.principalId
-      const personRevision = enterprise?.revision ?? revision
       return members.map(({ principalId, membershipId, displayName }) => ({
         principalId,
         membershipId,
         name: personName({ displayName }),
         ...(displayName ? { displayName } : {}),
         ...(principalId === you ? { you: true } : {}),
-        revision: personRevision,
+        revision,
       }))
     },
     async create(revision, parentId, name) {
