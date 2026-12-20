@@ -756,6 +756,7 @@ export {
   type GuestReachView,
 } from "./application/guest-reach.js"
 export {
+  DirectoryErrorCode,
   EnterpriseErrorCode,
   EnterpriseLeaveErrorCode,
   OrgPolicyErrorCode,

@@ -1,5 +1,13 @@
 import assert from "node:assert/strict"
+import { DirectoryErrorCode, NessaRpcError } from "@nessa/client"
 import { enterprise, enterpriseOf, person, story, waitFor } from "../../src/index.ts"
+
+function isDirectoryViewTooOld(error: unknown): boolean {
+  return (
+    error instanceof NessaRpcError &&
+    error.code === DirectoryErrorCode.DirectoryViewTooOld
+  )
+}
 
 export default story(
   {
@@ -55,13 +63,13 @@ export default story(
 
         await assert.rejects(
           ownerA.enterprise.searchPeople({ query: "" }),
-          (error: unknown) => /enterprise_view_too_old/.test(String(error)),
-          "cross-organization people search is refused with enterprise_view_too_old",
+          isDirectoryViewTooOld,
+          "cross-organization people search is refused with directory_view_too_old",
         )
         await assert.rejects(
           ownerA.enterprise.teams({ organization: orgB.organizationId }),
-          (error: unknown) => /enterprise_view_too_old/.test(String(error)),
-          "cross-organization team listing is refused with enterprise_view_too_old",
+          isDirectoryViewTooOld,
+          "cross-organization team listing is refused with directory_view_too_old",
         )
 
         await harness.authorityUp()

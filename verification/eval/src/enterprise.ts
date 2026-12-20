@@ -1169,18 +1169,25 @@ export function enterpriseOf(world: World): EnterpriseHarness {
         },
       }),
     async invite(organizationName) {
-      const inviteResult = authority.run(
-        authority.executable,
-        [
-          "enterprise",
-          "invite",
-          "--enterprise",
-          current().enterprise,
-          "--organization-name",
-          organizationName,
-        ],
-        authority.baseEnv,
-      )
+      await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
+      let inviteResult
+      try {
+        inviteResult = authority.run(
+          authority.executable,
+          [
+            "enterprise",
+            "invite",
+            "--enterprise",
+            current().enterprise,
+            "--organization-name",
+            organizationName,
+          ],
+          authority.baseEnv,
+        )
+      } finally {
+        await world.faults.restart(AUTHORITY_PROCESS)
+        authority.paused = false
+      }
       if (inviteResult.status !== 0)
         throw new Error(
           `nessa enterprise invite ${organizationName} failed: ${inviteResult.stderr}`,
