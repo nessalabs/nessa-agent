@@ -126,6 +126,7 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
             "r1".into(),
             &starter.package,
             &starter.review.digest,
+            &[],
         )
         .await
         .unwrap();
@@ -160,7 +161,8 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
             owner(),
             "r1".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            &[]
         )
         .await
         .unwrap(),
@@ -182,7 +184,7 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
     let swapped = edited(&starter.package, b"<!doctype html><p>not what you saw</p>");
     assert_ne!(apps.review(&swapped).unwrap().digest, starter.review.digest);
     assert_eq!(
-        apps.install(owner(), "r1".into(), &swapped, &starter.review.digest)
+        apps.install(owner(), "r1".into(), &swapped, &starter.review.digest, &[])
             .await,
         Err(AppsError::ReviewStale)
     );
@@ -190,7 +192,7 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
     let mut tampered = starter.package.clone();
     tampered.assets[0].bytes_base64 = STANDARD.encode(b"<p>tampered</p>");
     assert_eq!(
-        apps.install(owner(), "r2".into(), &tampered, &starter.review.digest)
+        apps.install(owner(), "r2".into(), &tampered, &starter.review.digest, &[])
             .await,
         Err(AppsError::PackageInvalid)
     );
@@ -207,13 +209,15 @@ async fn another_package_under_an_installed_identity_is_refused() {
         "r1".into(),
         &starter.package,
         &starter.review.digest,
+        &[],
     )
     .await
     .unwrap();
     let other = edited(&starter.package, b"<!doctype html><p>v2</p>");
     let digest = apps.review(&other).unwrap().digest;
     assert_eq!(
-        apps.install(owner(), "r2".into(), &other, &digest).await,
+        apps.install(owner(), "r2".into(), &other, &digest, &[])
+            .await,
         Err(AppsError::AlreadyInstalled)
     );
     assert_eq!(
@@ -233,6 +237,7 @@ async fn uninstall_removes_one_app_and_leaves_the_other() {
             name.into(),
             &starter.package,
             &starter.review.digest,
+            &[],
         )
         .await
         .unwrap();
@@ -279,7 +284,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r1".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            &[]
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -292,7 +298,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r2".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            &[]
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -304,7 +311,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r2".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            &[]
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -316,6 +324,7 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         "r2".into(),
         &starter.package,
         &starter.review.digest,
+        &[],
     )
     .await
     .unwrap();
@@ -333,7 +342,7 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     let apps = Arc::new(apps);
     let one = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
     let two = apps.starter("notes".into(), "2.0.0".into(), None).unwrap();
-    apps.install(owner(), "r1".into(), &one.package, &one.review.digest)
+    apps.install(owner(), "r1".into(), &one.package, &one.review.digest, &[])
         .await
         .unwrap();
     // An uninstall, and an uninstall then reinstall of version 2, at once.
@@ -350,7 +359,7 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
             let _ = apps
                 .uninstall(owner(), None, "u2".into(), id("notes"))
                 .await;
-            apps.install(owner(), "r2".into(), &two.package, &two.review.digest)
+            apps.install(owner(), "r2".into(), &two.package, &two.review.digest, &[])
                 .await
         })
     };
@@ -405,6 +414,7 @@ async fn no_more_apps_install_than_the_list_can_hold() {
             format!("r{index}"),
             &starter.package,
             &starter.review.digest,
+            &[],
         )
         .await
         .unwrap();
@@ -418,7 +428,8 @@ async fn no_more_apps_install_than_the_list_can_hold() {
             owner(),
             "past".into(),
             &one_more.package,
-            &one_more.review.digest
+            &one_more.review.digest,
+            &[]
         )
         .await,
         Err(AppsError::LimitReached)
@@ -435,7 +446,13 @@ async fn no_more_apps_install_than_the_list_can_hold() {
     // A retry of an installed app's own bytes is still answered.
     let first = apps.starter("app-0".into(), "1.0.0".into(), None).unwrap();
     assert!(apps
-        .install(owner(), "r0".into(), &first.package, &first.review.digest)
+        .install(
+            owner(),
+            "r0".into(),
+            &first.package,
+            &first.review.digest,
+            &[]
+        )
         .await
         .is_ok());
 }
@@ -635,6 +652,7 @@ async fn install(apps: &InstalledApps, name: &str) {
         format!("install-{name}"),
         &starter.package,
         &starter.review.digest,
+        &[],
     )
     .await
     .unwrap();
@@ -924,7 +942,8 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
             owner(),
             "r".into(),
             &checked.package,
-            &checked.review.digest
+            &checked.review.digest,
+            &[]
         )
         .await
         .map(|app| app.app_id),
@@ -955,6 +974,7 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
         "r1".into(),
         &starter.package,
         &starter.review.digest,
+        &[],
     )
     .await
     .unwrap();
@@ -1000,6 +1020,7 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
             "r1-retry".into(),
             &starter.package,
             &starter.review.digest,
+            &[],
         )
         .await
         .unwrap();

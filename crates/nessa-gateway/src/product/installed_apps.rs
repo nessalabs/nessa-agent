@@ -39,15 +39,15 @@ use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage,
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
-    AppServerRuntime, AppSetupView, AppTransfer, AppsErrorCode, AppsInstallParams,
-    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
-    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
-    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
-    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, InstalledApp,
+    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppProjectDefaults, AppReview,
+    AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode,
+    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
+    AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
+    AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
+    AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
+    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
+    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
+    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -127,12 +127,19 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
+            let turned_off: Vec<GrantedCapability> = params
+                .turned_off
+                .iter()
+                .flatten()
+                .map(granted_capability)
+                .collect();
             let installed = match apps
                 .install(
                     caller_of(session),
                     params.request_id.clone(),
                     &package,
                     &params.reviewed_digest,
+                    &turned_off,
                 )
                 .await
             {
@@ -142,7 +149,7 @@ pub(super) async fn dispatch(
             let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
                 return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
             };
-            if let Some(defaults) = params.project {
+            if let Some(defaults) = params.project.or_else(|| project_defaults(state)) {
                 let Some(projects) = super::app_conversations::projects(state, defaults) else {
                     return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str());
                 };
@@ -627,6 +634,7 @@ fn wire_review(review: Review) -> AppReview {
             })
             .collect(),
         place: review.place.map(str::to_owned),
+        trust: wire_trust(review.trust),
     }
 }
 
@@ -646,17 +654,34 @@ fn wire_app(
 }
 
 fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {
-    use nessa_apps_core::update::VersionTrust;
     AppSetupView {
         step: crate::installed_apps::application::step_name(setup.step).to_owned(),
         project_id: setup.project_id,
-        trust: match setup.trust {
-            VersionTrust::MadeByNessa => "nessa",
-            VersionTrust::ApprovedByTeam => "team",
-            VersionTrust::Local | VersionTrust::Blocked => "local",
-        }
-        .to_owned(),
+        trust: wire_trust(setup.trust),
     }
+}
+
+fn wire_trust(trust: nessa_apps_core::update::VersionTrust) -> AppTrust {
+    use nessa_apps_core::update::VersionTrust;
+    match trust {
+        VersionTrust::MadeByNessa => AppTrust::Nessa,
+        VersionTrust::ApprovedByTeam => AppTrust::Team,
+        VersionTrust::Local => AppTrust::Local,
+        VersionTrust::Blocked => AppTrust::Blocked,
+    }
+}
+
+fn project_defaults(state: &ProductRouteState) -> Option<AppProjectDefaults> {
+    let catalog = state.agents_catalog_now()?;
+    let default_agent = catalog.get("defaultAgent")?.as_str()?;
+    let agent =
+        catalog.get("agents")?.as_array()?.iter().find(|entry| {
+            entry.get("agent").and_then(|agent| agent.as_str()) == Some(default_agent)
+        })?;
+    Some(AppProjectDefaults {
+        agent: default_agent.to_owned(),
+        model: agent.get("defaultModel")?.as_str()?.to_owned(),
+    })
 }
 
 fn code(error: AppsError) -> AppsErrorCode {

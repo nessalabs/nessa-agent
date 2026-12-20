@@ -60,6 +60,7 @@ pub enum StoreError {
     NotInstalled,
     StepOutOfOrder,
     GenerationExhausted,
+    Blocked,
     /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
     /// The stored manifest and asset bytes failed package validation.
@@ -162,7 +163,7 @@ impl InstalledAppStore {
             package.manifest().app_id().as_str(),
             package.digest()
         );
-        self.install_with(package, VersionTrust::Local, &install_id)
+        self.install_with(package, VersionTrust::Local, &install_id, &[])
     }
 
     pub fn install_with(
@@ -170,10 +171,16 @@ impl InstalledAppStore {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
+        turned_off: &[&str],
     ) -> Result<(), StoreError> {
         let Some(trust) = trust_code(trust) else {
-            return Err(StoreError::StepOutOfOrder);
+            return Err(StoreError::Blocked);
         };
+        let mut turned_off: Vec<&str> = turned_off.to_vec();
+        turned_off.sort_unstable();
+        turned_off.dedup();
+        let turned_off =
+            serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
         let transaction = self.connection.transaction()?;
         let app_id = package.manifest().app_id().as_str();
         let inserted = transaction.execute(
@@ -193,9 +200,10 @@ impl InstalledAppStore {
             }
         }
         transaction.execute(
-            "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
-             VALUES (?1, ?2, ?3, 0, ?4)",
-            params![app_id, install_id, SetupStep::Row.code(), trust],
+            "INSERT INTO installed_app_setup
+                 (app_id, install_id, step, generation, trust, turned_off)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+            params![app_id, install_id, SetupStep::Row.code(), trust, turned_off],
         )?;
         transaction.commit()?;
         Ok(())

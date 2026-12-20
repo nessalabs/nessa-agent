@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+import type { AppCapability, AppDesktopRequest, AppTrust } from "@nessa/client"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
@@ -6,8 +7,11 @@ import {
   setupAnswer,
   sheetLayout,
   sheetReducer,
+  type ComputerAsk,
+  type GatewayAsk,
   type SheetEvent,
   type SheetState,
+  type Trust,
 } from "./setup-sheet"
 
 const opens: readonly SheetEvent[] = [
@@ -15,7 +19,8 @@ const opens: readonly SheetEvent[] = [
     type: "open",
     appId: "notes",
     digest: "d",
-    asks: ["list", "notifications", "localCode"],
+    capabilities: ["list"],
+    desktop: ["notifications", "localCode"],
     place: "sidebar",
     trust: "local",
   },
@@ -23,19 +28,29 @@ const opens: readonly SheetEvent[] = [
     type: "open",
     appId: "notes",
     digest: "d",
-    asks: ["issues", "readOthers"],
+    capabilities: ["issues", "readOthers"],
+    desktop: [],
     place: undefined,
     trust: "blocked",
+  },
+  {
+    type: "open",
+    appId: "notes",
+    digest: "d",
+    capabilities: ["send", "camera"],
+    desktop: ["localCode"],
+    place: undefined,
+    trust: "local",
   },
 ]
 const events: readonly SheetEvent[] = [
   ...opens,
-  ...["list", "notifications", "localCode", "issues", "readOthers", "camera"].flatMap(
-    (name) => [
-      { type: "turn" as const, name, on: false },
-      { type: "turn" as const, name, on: true },
-    ],
-  ),
+  ...(
+    ["list", "notifications", "localCode", "issues", "readOthers", "send"] as const
+  ).flatMap((name) => [
+    { type: "turn" as const, name, on: false },
+    { type: "turn" as const, name, on: true },
+  ]),
   { type: "turnPlace", on: false },
   { type: "turnPlace", on: true },
   { type: "setUp" },
@@ -43,6 +58,12 @@ const events: readonly SheetEvent[] = [
 ]
 
 describe("setup sheet", () => {
+  it("[PLUGIN-004|unit|asks-match-protocol] names every ask and trust the protocol names, and no other", () => {
+    expectTypeOf<GatewayAsk>().toEqualTypeOf<AppCapability>()
+    expectTypeOf<ComputerAsk>().toEqualTypeOf<AppDesktopRequest>()
+    expectTypeOf<Trust>().toEqualTypeOf<AppTrust>()
+  })
+
   it("[PLUGIN-004|property|sheet-every-step] holds its rules from every reachable state", () => {
     const result = checkReachable<SheetState, SheetEvent>({
       initial: closedSheet,
@@ -59,6 +80,13 @@ describe("setup sheet", () => {
           name: "a place is on only when asked for",
           check: (state) =>
             state.kind !== "open" || state.place !== undefined || !state.placeOn,
+        },
+        {
+          name: "an ask Nessa does not know gives no answer",
+          check: (state) =>
+            state.kind !== "open" ||
+            state.unknown.length === 0 ||
+            setupAnswer(state) === undefined,
         },
         {
           name: "a blocked app gives no answer",
@@ -164,5 +192,13 @@ describe("setup sheet", () => {
     state = sheetReducer(state, { type: "turnPlace", on: false })
     expect(setupAnswer(state)?.pin).toBe(false)
     expect(sheetReducer(state, { type: "setUp" })).toEqual({ kind: "closed", seq: 1 })
+  })
+
+  it("[PLUGIN-004|unit|unknown-ask-refused] names an ask it does not know and will not set the app up", () => {
+    const state = sheetReducer(closedSheet, opens[2])
+    expect(state.kind === "open" && state.asks).toEqual(["send", "localCode"])
+    expect(state.kind === "open" && state.unknown).toEqual(["camera"])
+    expect(setupAnswer(state)).toBeUndefined()
+    expect(sheetReducer(state, { type: "setUp" })).toBe(state)
   })
 })

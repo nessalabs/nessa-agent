@@ -103,6 +103,7 @@ const review = {
   digest,
   requestedCapabilities: ["list", "create"],
   desktop: [],
+  trust: "local",
 }
 const pkg = { manifest: "e30=", assets: [{ path: "index.html", bytes: "PHA+" }] }
 
@@ -132,7 +133,12 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
     ["apps.review", { transfer: expect.any(String) }],
     [
       "apps.install",
-      { requestId: "r1", transfer: expect.any(String), reviewedDigest: digest },
+      {
+        requestId: "r1",
+        transfer: expect.any(String),
+        reviewedDigest: digest,
+        turnedOff: [],
+      },
     ],
     ["apps.installed", {}],
     ["apps.read", { appId: "notes" }],

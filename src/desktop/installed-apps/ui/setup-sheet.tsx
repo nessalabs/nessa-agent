@@ -1,9 +1,11 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
-import { useId } from "react"
+import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
 import {
+  canSetUp,
   sheetLayout,
   trustWords,
   type AskLine,
@@ -22,10 +24,24 @@ export function SetupSheet({
   if (state.kind !== "open") return null
   const layout = sheetLayout(state.asks)
   const blocked = state.trust === "blocked"
+  const settable = canSetUp(state)
   const name = appName(state.appId)
-  const on = (line: AskLine) => !state.off.includes(line.name)
-  const turn = (line: AskLine, next: boolean) =>
-    dispatch({ type: "turn", name: line.name, on: next })
+  const row = (line: AskLine, detail?: string) => (
+    <SettingsRow
+      key={line.name}
+      label={line.facts.label}
+      detail={detail}
+      data-setup-ask={line.name}
+      control={
+        <Switch
+          checked={!state.off.includes(line.name)}
+          onCheckedChange={(next) =>
+            dispatch({ type: "turn", name: line.name, on: next })
+          }
+        />
+      }
+    />
+  )
   return (
     <Dialog
       open
@@ -53,7 +69,7 @@ export function SetupSheet({
             variant="inverse"
             size="30"
             shape="pill"
-            disabled={blocked}
+            disabled={!settable}
             onClick={() => dispatch({ type: "setUp" })}
             data-setup-accept=""
           >
@@ -63,97 +79,62 @@ export function SetupSheet({
       }
     >
       <div className="setup-sheet-body">
-        {state.place === "sidebar" && (
-          <AskRow
-            label="Show in the sidebar"
-            detail="Beside Library and Projects. You can move it later."
-            checked={state.placeOn}
-            disabled={blocked}
-            onChange={(next) => dispatch({ type: "turnPlace", on: next })}
-            data={{ "data-setup-place": "sidebar" }}
-          />
+        {blocked && (
+          <DialogAlert data-setup-refused="blocked">
+            Your team blocked this app, so it can’t be set up here.
+          </DialogAlert>
         )}
-        {layout.normal.kind === "flat"
-          ? layout.normal.lines.length > 0 && (
-              <section className="setup-sheet-group">
-                {layout.normal.lines.map((line) => (
-                  <AskRow
-                    key={line.name}
-                    label={line.facts.label}
-                    checked={on(line)}
-                    disabled={blocked}
-                    onChange={(next) => turn(line, next)}
-                    data={{ "data-setup-ask": line.name }}
+        {!blocked && state.unknown.length > 0 && (
+          <DialogAlert data-setup-refused="unknown">
+            {name} asks for something this version of Nessa doesn’t know. Update Nessa to
+            set it up.
+          </DialogAlert>
+        )}
+        <fieldset className="setup-sheet-asks" disabled={!settable}>
+          {state.place === "sidebar" && (
+            <SettingsGroup>
+              <SettingsRow
+                label="Show in the sidebar"
+                detail="Beside Library and Projects"
+                data-setup-place="sidebar"
+                control={
+                  <Switch
+                    checked={state.placeOn}
+                    onCheckedChange={(next) => dispatch({ type: "turnPlace", on: next })}
                   />
-                ))}
-              </section>
-            )
-          : layout.normal.groups.map((group) => (
-              <section key={group.name} className="setup-sheet-group">
-                <h3 className="setup-sheet-group-name">{group.name}</h3>
-                {group.lines.map((line) => (
-                  <AskRow
-                    key={line.name}
-                    label={line.facts.label}
-                    checked={on(line)}
-                    disabled={blocked}
-                    onChange={(next) => turn(line, next)}
-                    data={{ "data-setup-ask": line.name }}
-                  />
-                ))}
-              </section>
-            ))}
-        {layout.critical.map((line) => (
-          <div
-            key={line.name}
-            className="setup-sheet-critical"
-            data-setup-critical={line.name}
-          >
-            <AskRow
-              label={line.facts.label}
-              detail="Only allow this if you trust where the app came from."
-              checked={on(line)}
-              disabled={blocked}
-              onChange={(next) => turn(line, next)}
-              data={{ "data-setup-ask": line.name }}
-            />
-          </div>
-        ))}
+                }
+              />
+            </SettingsGroup>
+          )}
+          {layout.critical.length > 0 && (
+            <SettingsGroup
+              title="Only if you trust where it came from"
+              className="setup-sheet-critical"
+            >
+              {layout.critical.map((line) => (
+                <div
+                  key={line.name}
+                  className="setup-sheet-critical-row"
+                  data-setup-critical={line.name}
+                >
+                  {row(line)}
+                </div>
+              ))}
+            </SettingsGroup>
+          )}
+          {layout.normal.kind === "flat"
+            ? layout.normal.lines.length > 0 && (
+                <SettingsGroup title="It can">
+                  {layout.normal.lines.map((line) => row(line))}
+                </SettingsGroup>
+              )
+            : layout.normal.groups.map((group) => (
+                <SettingsGroup key={group.name} title={group.name}>
+                  {group.lines.map((line) => row(line))}
+                </SettingsGroup>
+              ))}
+        </fieldset>
       </div>
     </Dialog>
-  )
-}
-
-function AskRow({
-  label,
-  detail,
-  checked,
-  disabled,
-  onChange,
-  data,
-}: {
-  label: string
-  detail?: string
-  checked: boolean
-  disabled: boolean
-  onChange: (next: boolean) => void
-  data: Readonly<Record<string, string>>
-}) {
-  const labelId = useId()
-  return (
-    <div className="setup-sheet-row" {...data}>
-      <span className="setup-sheet-row-text">
-        <span id={labelId} className="setup-sheet-row-label">
-          {label}
-        </span>
-        {detail && <span className="setup-sheet-row-detail">{detail}</span>}
-      </span>
-      <Switch
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onChange}
-        aria-labelledby={labelId}
-      />
-    </div>
   )
 }

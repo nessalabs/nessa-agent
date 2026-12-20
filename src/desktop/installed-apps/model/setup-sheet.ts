@@ -1,104 +1,88 @@
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
-export type AskOwner = "gateway" | "computer"
+export type GatewayAsk =
+  | "list"
+  | "read"
+  | "create"
+  | "subscribe"
+  | "stop"
+  | "send"
+  | "issues"
+  | "artifacts"
+  | "tabs"
+  | "readOthers"
+  | "github"
+
+export type ComputerAsk = "localCode" | "notifications" | "tray"
+
+export type AskName = GatewayAsk | ComputerAsk
 
 export interface AskFacts {
   readonly label: string
   readonly group: string
   readonly critical: boolean
-  readonly owner: AskOwner
 }
 
-const ASKS: Readonly<Record<string, AskFacts>> = {
-  list: {
-    label: "See its own chats",
-    group: "Its chats",
-    critical: false,
-    owner: "gateway",
-  },
-  read: {
-    label: "Read its own chats",
-    group: "Its chats",
-    critical: false,
-    owner: "gateway",
-  },
-  create: { label: "Start chats", group: "Its chats", critical: false, owner: "gateway" },
-  subscribe: {
-    label: "Follow its chats live",
-    group: "Its chats",
-    critical: false,
-    owner: "gateway",
-  },
-  stop: {
-    label: "Stop its chats",
-    group: "Its chats",
-    critical: false,
-    owner: "gateway",
-  },
-  send: {
-    label: "Send messages in its chats",
-    group: "Its chats",
-    critical: false,
-    owner: "gateway",
-  },
-  tabs: {
-    label: "Open tabs in its project",
-    group: "Its project",
-    critical: false,
-    owner: "gateway",
-  },
+const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
+  list: { label: "See its own chats", group: "Its chats", critical: false },
+  read: { label: "Read its own chats", group: "Its chats", critical: false },
+  create: { label: "Start chats", group: "Its chats", critical: false },
+  subscribe: { label: "Follow its chats live", group: "Its chats", critical: false },
+  stop: { label: "Stop its chats", group: "Its chats", critical: false },
+  send: { label: "Send messages in its chats", group: "Its chats", critical: false },
+  tabs: { label: "Open tabs in its project", group: "Its project", critical: false },
   issues: {
     label: "Open issues an agent picks up",
     group: "Its project",
     critical: false,
-    owner: "gateway",
   },
   artifacts: {
     label: "Save artifacts under its name",
     group: "Its project",
     critical: false,
-    owner: "gateway",
-  },
-  notifications: {
-    label: "Show notifications",
-    group: "This computer",
-    critical: false,
-    owner: "computer",
-  },
-  tray: {
-    label: "Keep an item in the menu bar",
-    group: "This computer",
-    critical: false,
-    owner: "computer",
   },
   readOthers: {
     label: "Read your other projects and chats",
     group: "Critical",
     critical: true,
-    owner: "gateway",
   },
-  github: {
-    label: "Use your GitHub sign-in",
-    group: "Critical",
-    critical: true,
-    owner: "gateway",
+  github: { label: "Use your GitHub sign-in", group: "Critical", critical: true },
+}
+
+const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
+  notifications: {
+    label: "Show notifications",
+    group: "This computer",
+    critical: false,
+  },
+  tray: {
+    label: "Keep an item in the menu bar",
+    group: "This computer",
+    critical: false,
   },
   localCode: {
     label: "Run programs on this computer",
     group: "Critical",
     critical: true,
-    owner: "computer",
   },
+}
+
+function gatewayAsk(name: string): name is GatewayAsk {
+  return Object.hasOwn(GATEWAY_ASKS, name)
+}
+
+function computerAsk(name: string): name is ComputerAsk {
+  return Object.hasOwn(COMPUTER_ASKS, name)
 }
 
 export const FOLD_AFTER = 5
 
-export function askFacts(name: string): AskFacts | undefined {
-  return Object.hasOwn(ASKS, name) ? ASKS[name] : undefined
+export function askFacts(name: AskName): AskFacts {
+  return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
 }
 
 export interface AskLine {
-  readonly name: string
+  readonly name: AskName
   readonly facts: AskFacts
 }
 
@@ -115,12 +99,8 @@ export interface SheetLayout {
       }
 }
 
-export function sheetLayout(asks: readonly string[]): SheetLayout {
-  const lines: AskLine[] = []
-  for (const name of asks) {
-    const facts = askFacts(name)
-    if (facts) lines.push({ name, facts })
-  }
+export function sheetLayout(asks: readonly AskName[]): SheetLayout {
+  const lines: AskLine[] = asks.map((name) => ({ name, facts: askFacts(name) }))
   const critical = lines.filter((line) => line.facts.critical)
   const normal = lines.filter((line) => !line.facts.critical)
   if (normal.length <= FOLD_AFTER)
@@ -141,8 +121,9 @@ export type SheetState =
       readonly seq: number
       readonly appId: string
       readonly digest: string
-      readonly asks: readonly string[]
-      readonly off: readonly string[]
+      readonly asks: readonly AskName[]
+      readonly unknown: readonly string[]
+      readonly off: readonly AskName[]
       readonly place: "sidebar" | undefined
       readonly placeOn: boolean
       readonly trust: Trust
@@ -153,11 +134,12 @@ export type SheetEvent =
       readonly type: "open"
       readonly appId: string
       readonly digest: string
-      readonly asks: readonly string[]
+      readonly capabilities: readonly string[]
+      readonly desktop: readonly string[]
       readonly place: "sidebar" | undefined
       readonly trust: Trust
     }
-  | { readonly type: "turn"; readonly name: string; readonly on: boolean }
+  | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
   | { readonly type: "turnPlace"; readonly on: boolean }
   | { readonly type: "setUp" }
   | { readonly type: "cancel" }
@@ -167,34 +149,49 @@ export const closedSheet: SheetState = { kind: "closed", seq: 0 }
 export interface SetupAnswer {
   readonly seq: number
   readonly appId: string
-  readonly computer: readonly string[]
-  readonly turnedOff: readonly string[]
+  readonly computer: readonly ComputerAsk[]
+  readonly turnedOff: readonly GatewayAsk[]
   readonly pin: boolean
 }
 
 export function setupAnswer(state: SheetState): SetupAnswer | undefined {
-  if (state.kind !== "open" || state.trust === "blocked") return undefined
-  const on = (name: string) => !state.off.includes(name)
-  const owned = (name: string, owner: AskOwner) => askFacts(name)?.owner === owner
+  if (state.kind !== "open" || !canSetUp(state)) return undefined
+  const on = (name: AskName) => !state.off.includes(name)
   return {
     seq: state.seq,
     appId: state.appId,
-    computer: state.asks.filter((name) => owned(name, "computer") && on(name)),
-    turnedOff: state.asks.filter((name) => owned(name, "gateway") && !on(name)),
+    computer: state.asks.filter(computerAsk).filter(on),
+    turnedOff: state.asks.filter(gatewayAsk).filter((name) => !on(name)),
     pin: state.place === "sidebar" && state.placeOn,
   }
+}
+
+export function canSetUp(state: Extract<SheetState, { kind: "open" }>): boolean {
+  return state.trust !== "blocked" && state.unknown.length === 0
+}
+
+function unique<T>(names: readonly T[]): T[] {
+  return [...new Set(names)]
 }
 
 export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
     case "open": {
-      const asks = [...new Set(event.asks.filter((name) => askFacts(name) !== undefined))]
+      const asks: AskName[] = [
+        ...unique(event.capabilities.filter(gatewayAsk)),
+        ...unique(event.desktop.filter(computerAsk)),
+      ]
+      const unknown = unique([
+        ...event.capabilities.filter((name) => !gatewayAsk(name)),
+        ...event.desktop.filter((name) => !computerAsk(name)),
+      ])
       return {
         kind: "open",
         seq: state.seq + 1,
         appId: event.appId,
         digest: event.digest,
         asks,
+        unknown,
         off: [],
         place: event.place,
         placeOn: event.place !== undefined,

@@ -3762,6 +3762,7 @@ pub struct AppReview {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServer>,
     pub desktop: Vec<AppDesktopRequest>,
+    pub trust: AppTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
@@ -3770,6 +3771,27 @@ pub struct AppReview {
 pub struct AppServer {
     pub entry: String,
     pub runtime: AppServerRuntime,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppTrust {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "team")]
+    Team,
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "blocked")]
+    Blocked,
+}
+impl AppTrust {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Team => "team",
+            Self::Local => "local",
+            Self::Blocked => "blocked",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppDesktopRequest {
@@ -3886,6 +3908,8 @@ pub struct AppsInstallParams {
     pub reviewed_digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<AppProjectDefaults>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3899,7 +3923,7 @@ pub struct AppSetupView {
     pub step: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
-    pub trust: String,
+    pub trust: AppTrust,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

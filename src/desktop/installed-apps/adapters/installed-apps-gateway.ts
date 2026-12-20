@@ -7,10 +7,8 @@ import {
   NessaRpcError,
   type AppCapability,
   type AppPackage,
-  type AppProjectDefaults,
   type AppReview,
   type AppServerRuntime,
-  type AgentsListResult,
   type AppsApi,
   type AppsIssueCredentialResult,
   type CheckedAppPackage,
@@ -52,7 +50,7 @@ export interface InstalledAppsGateway {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
-    project?: AppProjectDefaults,
+    turnedOff: readonly AppCapability[],
   ): Promise<InstalledApp>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
@@ -69,12 +67,10 @@ export interface InstalledAppsGateway {
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
   stop(appId: string, requestId: string): Promise<number>
-  projectDefaults(): Promise<AppProjectDefaults | undefined>
 }
 
 export function installedAppsGateway(
   connected: () => Promise<InstalledAppsClient>,
-  agents: () => Promise<AgentsListResult>,
 ): InstalledAppsGateway {
   return {
     starter: async (appId, version, server) =>
@@ -82,8 +78,8 @@ export function installedAppsGateway(
     pageStarter: async (appId, version, page) =>
       (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId, project) =>
-      (await connected()).apps.install(pkg, digest, requestId, project),
+    install: async (pkg, digest, requestId, turnedOff) =>
+      (await connected()).apps.install(pkg, digest, requestId, turnedOff),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>
@@ -97,11 +93,6 @@ export function installedAppsGateway(
     revokeCredentials: async (appId, requestId) =>
       (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
-    projectDefaults: async () => {
-      const catalog = await agents()
-      const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
-      return agent && { agent: agent.agent, model: agent.defaultModel }
-    },
   }
 }
 

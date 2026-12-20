@@ -346,6 +346,7 @@ export {
   type AppProjectDefaults,
   type AppReview,
   type AppDesktopRequest,
+  type AppTrust,
   type AppSetupView,
   AppServerRuntime,
   type AppServer,

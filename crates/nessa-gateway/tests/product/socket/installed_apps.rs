@@ -756,6 +756,10 @@ mod credentials {
 
         /// Install the starter for `app`, its manifest asking `requested`.
         async fn install(&self, app: &str, requested: &[&str]) -> Value {
+            self.install_off(app, requested, &[]).await
+        }
+
+        async fn install_off(&self, app: &str, requested: &[&str], off: &[&str]) -> Value {
             let made = payload(
                 self.call(
                     "apps.starter",
@@ -777,7 +781,7 @@ mod credentials {
             payload(
                 self.call(
                     "apps.install",
-                    json!({ "requestId": format!("i-{app}"), "package": package, "reviewedDigest": review["digest"] }),
+                    json!({ "requestId": format!("i-{app}"), "package": package, "reviewedDigest": review["digest"], "turnedOff": off }),
                 )
                 .await,
             );
@@ -794,6 +798,24 @@ mod credentials {
                 "{method}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
+        let fixture = fixture().await;
+        fixture
+            .install_off("notes", &["list", "send"], &["send", "read"])
+            .await;
+        let issued = payload(
+            fixture
+                .call(
+                    "apps.issueCredential",
+                    json!({ "requestId": "c1", "appId": "notes" }),
+                )
+                .await,
+        );
+        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

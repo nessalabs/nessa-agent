@@ -4,7 +4,6 @@ import {
   ProductMethod,
   type AppCapability,
   type AppPackage,
-  type AppProjectDefaults,
   type AppReview,
   type AppServerRuntime,
   type AppsInstallResult,
@@ -74,7 +73,7 @@ export type AppsApi = {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
-    project?: AppProjectDefaults,
+    turnedOff?: readonly AppCapability[],
   ): Promise<InstalledApp>
   /**
    * Every installed app, in identity order, with how many conversations it
@@ -172,14 +171,14 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       (await session.request(ProductMethod.AppsReview, {
         transfer: await sendTransfer(session, packageBytes(pkg)),
       })) as AppReview,
-    install: async (pkg, reviewedDigest, requestId, project) =>
+    install: async (pkg, reviewedDigest, requestId, turnedOff = []) =>
       installedApp(
         echoed(
           (await session.request(ProductMethod.AppsInstall, {
             requestId,
             transfer: await sendTransfer(session, packageBytes(pkg)),
             reviewedDigest,
-            ...(project === undefined ? {} : { project }),
+            turnedOff: [...turnedOff],
           })) as AppsInstallResult,
           requestId,
           undefined,

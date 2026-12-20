@@ -1345,6 +1345,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
       digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
       requestedCapabilities: [],
       desktop: [],
+      trust: "local",
     },
   })
   const unpack = (pkg: Checked["package"]): Checked => {

@@ -1,12 +1,5 @@
-.setup-sheet {
-  --setup-line: color-mix(in oklab, var(--foreground) 9%, transparent);
-  --setup-muted: color-mix(in oklab, var(--foreground) 60%, transparent);
-  color: var(--foreground);
-  font-size: var(--desktop-text-body, 13px);
-}
-
 .setup-sheet [data-setup-trust] {
-  color: var(--setup-muted);
+  color: var(--muted-foreground);
 }
 
 .setup-sheet [data-setup-trust="blocked"] {
@@ -16,55 +9,28 @@
 .setup-sheet-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-
-.setup-sheet-group {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--setup-line);
-}
-
-.setup-sheet-group-name {
-  margin: 10px 0 2px;
-  color: var(--setup-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.setup-sheet-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 16px;
-  min-height: 40px;
-  padding: 6px 0;
 }
 
-.setup-sheet-group .setup-sheet-row + .setup-sheet-row {
-  border-top: 1px solid var(--setup-line);
-}
-
-.setup-sheet-row-text {
+.setup-sheet-asks {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 16px;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.setup-sheet-row-detail {
-  color: var(--setup-muted);
-  font-size: 12px;
+.setup-sheet-asks:disabled {
+  opacity: 0.5;
 }
 
-.setup-sheet-critical {
-  padding: 4px 12px;
-  border: 1px solid color-mix(in oklab, var(--destructive) 35%, transparent);
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--destructive) 6%, transparent);
+.setup-sheet-critical [data-slot="settings-group-card"] {
+  border-color: color-mix(in oklab, var(--destructive) 32%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
 }
 
-.setup-sheet-critical .setup-sheet-row-label {
-  color: var(--destructive);
-  font-weight: 500;
+.setup-sheet-critical-row + .setup-sheet-critical-row {
+  border-top: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
 }

@@ -546,7 +546,7 @@ fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store
-        .install_with(&notes, VersionTrust::MadeByNessa, "install-1")
+        .install_with(&notes, VersionTrust::MadeByNessa, "install-1", &[])
         .unwrap();
     let started = store.setup(&id).unwrap().unwrap();
     assert_eq!(started.step, SetupStep::Row);
@@ -607,10 +607,16 @@ fn spec_plugin_011_removal_leaves_no_setup() {
             &notes,
             nessa_apps_core::update::VersionTrust::Local,
             "install-2",
+            &["send"],
         )
         .unwrap();
     let fresh = store.setup(&id).unwrap().unwrap();
     assert_eq!(fresh.install_id, "install-2");
+    assert_eq!(
+        fresh.turned_off,
+        ["send"],
+        "what setup turned off is kept with the row"
+    );
     assert_eq!(fresh.step, SetupStep::Row);
     assert_eq!(fresh.project_id, None);
     assert_eq!(fresh.generation.get(), 0);

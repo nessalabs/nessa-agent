@@ -96,6 +96,7 @@ pub struct Review {
     pub server: Option<(String, ServerRuntime)>,
     pub desktop: Vec<DesktopRequest>,
     pub place: Option<&'static str>,
+    pub trust: VersionTrust,
 }
 
 impl Review {
@@ -116,6 +117,7 @@ impl Review {
                 .filter(|request| manifest.desktop().contains(request))
                 .collect(),
             place: manifest.place().map(AppPlace::as_str),
+            trust: trust_of(package),
         }
     }
 }
@@ -288,6 +290,7 @@ pub trait AppStore: Send {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
+        turned_off: &[AppCapability],
     ) -> Result<(), StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
@@ -936,12 +939,19 @@ impl InstalledApps {
         request_id: String,
         package: &InlinePackage,
         reviewed_digest: &str,
+        turned_off: &[AppCapability],
     ) -> Result<Installed, AppsError> {
         let verified = verify_inline_package(package)?;
         let review = Review::of(&verified);
         if review.digest != reviewed_digest {
             return Err(AppsError::ReviewStale);
         }
+        let turned_off: Vec<AppCapability> = review
+            .requested_capabilities
+            .iter()
+            .copied()
+            .filter(|capability| turned_off.contains(capability))
+            .collect();
         let app = verified.manifest().app_id().clone();
         let _change = self.changes.lock().await;
         let installed = Installed {
@@ -1007,7 +1017,7 @@ impl InstalledApps {
         let outcome = self
             .with_store({
                 let install_id = operation_id.clone();
-                move |store| store.install(&verified, VersionTrust::Local, &install_id)
+                move |store| store.install(&verified, trust_of(&verified), &install_id, &turned_off)
             })
             .await
             .and_then(|outcome| {
@@ -1234,6 +1244,10 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
         StoreRefusal::NotInstalled => AppsError::NotInstalled,
         StoreRefusal::Unavailable => AppsError::StorageUnavailable,
     }
+}
+
+pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {
+    VersionTrust::Local
 }
 
 pub fn step_name(step: SetupStep) -> &'static str {

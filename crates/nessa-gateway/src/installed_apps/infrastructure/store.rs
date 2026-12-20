@@ -44,9 +44,11 @@ impl AppStore for SqliteAppStore {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
+        turned_off: &[AppCapability],
     ) -> Result<(), StoreRefusal> {
+        let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
         self.store
-            .install_with(package, trust, install_id)
+            .install_with(package, trust, install_id, &names)
             .map_err(refusal)
     }
 

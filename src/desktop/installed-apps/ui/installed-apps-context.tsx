@@ -8,12 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import {
-  AppCapability,
-  type AppPackage,
-  type AppReview,
-  type InstalledApp,
-} from "@nessa/client"
+import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
 import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
 import {
   closedSheet,
@@ -64,12 +59,6 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   setMounted: async () => undefined,
   setUp: async () => false,
 })
-
-const CAPABILITIES: readonly string[] = Object.values(AppCapability)
-
-function isCapability(name: string): name is AppCapability {
-  return CAPABILITIES.includes(name)
-}
 
 export function InstalledAppsProvider({
   gateway,
@@ -215,9 +204,10 @@ export function InstalledAppsProvider({
           type: "open",
           appId: review.appId,
           digest: review.digest,
-          asks: [...review.requestedCapabilities, ...review.desktop],
+          capabilities: review.requestedCapabilities,
+          desktop: review.desktop,
           place: review.place,
-          trust: "local",
+          trust: review.trust,
         })
       }),
     [settle],
@@ -232,16 +222,8 @@ export function InstalledAppsProvider({
       if (!answer) return false
       changes.current += 1
       await acceptAppSetup(review, pkg, answer.computer)
-      const project = await targetGateway.projectDefaults()
       try {
-        await targetGateway.install(pkg, review.digest, makeRequestId(), project)
-        for (const permission of answer.turnedOff.filter(isCapability))
-          await targetGateway.setPermission(
-            review.appId,
-            permission,
-            false,
-            makeRequestId(),
-          )
+        await targetGateway.install(pkg, review.digest, makeRequestId(), answer.turnedOff)
       } finally {
         refresh()
       }

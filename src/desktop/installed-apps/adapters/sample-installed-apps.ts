@@ -39,6 +39,7 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
       digest,
       requestedCapabilities: [],
       desktop: [],
+      trust: "local",
     },
   }
 }
@@ -107,6 +108,5 @@ export function sampleInstalledApps(): InstalledAppsGateway {
     },
     revokeCredentials: async () => 0,
     stop: async () => 0,
-    projectDefaults: async () => ({ agent: "claude", model: "claude-sonnet-5-5" }),
   }
 }

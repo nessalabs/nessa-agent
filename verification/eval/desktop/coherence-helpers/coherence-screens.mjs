@@ -2134,6 +2134,42 @@ export const screens = [
     ],
   },
   {
+    name: "app-setup-sheet-small-app",
+    page: "/__lightbox/?state=apps-setup-sheet--small-app",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-big-app",
+    page: "/__lightbox/?state=apps-setup-sheet--big-app",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-blocked",
+    page: "/__lightbox/?state=apps-setup-sheet--blocked",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
     name: "browser-card-read",
     page: "/__lightbox/?state=transcript-approval-card--browser-read",
     ready: ".workspace-approval-head",

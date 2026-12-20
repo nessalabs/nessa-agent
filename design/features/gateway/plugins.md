@@ -162,8 +162,9 @@ Checks that have landed:
   states) with ten caught probes; `nessa-apps-core` Kani proofs
   (`setup_proofs.rs`, `update_proofs.rs`, `generation_proofs.rs`).
 - PLUGIN-002: `spec_plugin_002_*` in `crates/nessa-app-package/tests/installed_store.rs`
-  and `tests/product/socket/installed_apps.rs` (turned off, credentials
-  revoked, next credential holds only what is on).
+  and `tests/product/socket/installed_apps.rs` (turned off on the sheet is
+  written with the install row and never issued; turned off later revokes
+  and the next credential holds only what is on).
 - PLUGIN-004: `setup-sheet.test.ts` (every reachable sheet state, fold past
   five, critical never folded), `installed-apps-tab.test.tsx`
   (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
@@ -179,3 +180,9 @@ Not built yet: the frame bridge a static app's page needs to call its own
 methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and
 domain blocks (PLUGIN-006 beyond the model), updates asking again
 (PLUGIN-005 beyond the model), and the Library's by-app filter.
+Uninstall does not yet remove the app's project (PLUGIN-011 beyond the
+model), so a project keeps `madeFor` after its app is gone and a reinstall
+under the same app id can start conversations there again, as it can
+already read the conversations that id started. Trust is decided in one
+place, `trust_of` in the gateway, and is `local` for every version until a
+shipped list and team approval exist.

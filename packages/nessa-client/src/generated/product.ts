@@ -3584,6 +3584,8 @@ export interface AppReview {
   server?: AppServer
   /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
   desktop: AppDesktopRequest[]
+  /** Who vouches for this version, as the gateway decides it. A blocked version can't be set up. */
+  trust: AppTrust
   /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
   place?: "sidebar"
 }
@@ -3594,6 +3596,14 @@ export interface AppServer {
   /** The runtime that starts it. */
   runtime: AppServerRuntime
 }
+/** Who vouches for an app version: made by Nessa, approved by the person's team, a local app nobody checked, or blocked by the team. */
+export const AppTrust = {
+  Nessa: "nessa",
+  Team: "team",
+  Local: "local",
+  Blocked: "blocked",
+} as const
+export type AppTrust = (typeof AppTrust)[keyof typeof AppTrust]
 /** Something an app asks for on this computer: running its own program, notifications, or a tray item. */
 export const AppDesktopRequest = {
   LocalCode: "localCode",
@@ -3653,8 +3663,10 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
-  /** What the app's own project starts on. Given, setup runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. Absent, the app is installed and its setup waits at its first step. */
+  /** What the app's own project starts on. Absent, it starts on the gateway's default agent and that agent's default model. Setup runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. A gateway that runs no agent installs the app and its setup waits at its first step. */
   project?: AppProjectDefaults
+  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
+  turnedOff?: AppCapability[]
 }
 /** The agent and model an installed app's own project starts on, as the person picked them on the setup sheet. */
 export interface AppProjectDefaults {
@@ -3669,8 +3681,8 @@ export interface AppSetupView {
   step: "row" | "project" | "own" | "live"
   /** The app's own project, once made. */
   projectId?: string
-  /** Who vouches for the installed version: made by Nessa, approved by the person's team, or a local app. */
-  trust: "nessa" | "team" | "local"
+  /** Who vouches for the installed version. */
+  trust: AppTrust
 }
 /** One installed app. */
 export interface InstalledApp {

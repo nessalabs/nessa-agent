@@ -90,6 +90,7 @@ function checked(
       digest: "a".repeat(64),
       requestedCapabilities: server ? ["list", "read", "create", "send"] : [],
       desktop: [],
+      trust: "local",
       ...(server ? { server: { entry: "server/main.mjs", runtime: server } } : {}),
     },
   }
@@ -127,7 +128,6 @@ function keeping() {
       return updated
     }),
     setPermission: vi.fn(async () => [] as AppCapability[]),
-    projectDefaults: vi.fn(async () => ({ agent: "claude", model: "sonnet" })),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,
@@ -320,10 +320,12 @@ it("hands a new app with a server its credential, and only that app", async () =
     expect.anything(),
     [],
   )
-  expect(gateway.install).toHaveBeenCalledWith(expect.anything(), "a".repeat(64), "req", {
-    agent: "claude",
-    model: "sonnet",
-  })
+  expect(gateway.install).toHaveBeenCalledWith(
+    expect.anything(),
+    "a".repeat(64),
+    "req",
+    [],
+  )
   // Placed first, so the credential has its launcher to go in.
   expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
@@ -658,7 +660,12 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
     expect.anything(),
     ["notifications"],
   )
-  expect(gateway.setPermission).toHaveBeenCalledWith("notes", "list", false, "req")
-  expect(gateway.setPermission).toHaveBeenCalledTimes(1)
+  expect(gateway.install).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.any(String),
+    "req",
+    ["list"],
+  )
+  expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).toHaveBeenCalledWith("notes", true, "req")
 })

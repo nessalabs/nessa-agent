@@ -47,6 +47,7 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
       digest: "a".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      trust: "local",
       server: { entry: "server.mjs", runtime: "node" },
     },
   }
@@ -73,6 +74,7 @@ function makeTamperedPackage(): CheckedAppPackage {
       digest: "f".repeat(64),
       requestedCapabilities: [],
       desktop: [],
+      trust: "local",
     },
   }
 }

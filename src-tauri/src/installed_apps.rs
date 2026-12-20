@@ -1,6 +1,3 @@
-//! Installed static apps on the desktop: the system's Install/Cancel before an
-//! install, and each installed app as an app of its own.
-//!
 //! ```text
 //! desktop page ──installed_app_place (package, digest)──▶ verify again
 //!     ──▶ launcher (app_launchers.rs): its own .app / folder, icon, menu entry
@@ -398,10 +395,6 @@ impl InstalledApps {
         Ok(())
     }
 
-    /// The grants `package`'s launcher holds once it is placed. Bytes the
-    /// person pressed Install for are granted what the dialog said they ask
-    /// for; any other bytes keep what was granted for them, and grants made
-    /// for other bytes are taken back.
     fn settle_grants(&self, package: &VerifiedPackage) -> Result<(), String> {
         let app = package.manifest().app_id().as_str();
         let digest = package.digest();

@@ -103,6 +103,7 @@ async function buildStaticPackage(
       digest,
       requestedCapabilities: [],
       desktop: [],
+      trust: "local",
       ...(server ? { server } : {}),
     },
   }

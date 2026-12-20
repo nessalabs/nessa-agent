@@ -6,28 +6,40 @@ export const probes = [
     name: "Load a page before setup is live",
     expectedRules: ["SetupNeverHalfMade"],
     mutate: (spec) =>
-      spec.replace("/\\ Live /\\ ~ended /\\ running = \"none\" /\\ disk = approved", "/\\ ~ended /\\ running = \"none\" /\\ disk = approved"),
+      spec.replace(
+        '/\\ Live /\\ ~ended /\\ running = "none" /\\ disk = approved',
+        '/\\ ~ended /\\ running = "none" /\\ disk = approved',
+      ),
   },
   {
     document,
     name: "Load whatever bytes are on disk",
     expectedRules: ["ApprovedBytesOnly"],
     mutate: (spec) =>
-      spec.replace("/\\ Live /\\ ~ended /\\ running = \"none\" /\\ disk = approved", "/\\ Live /\\ ~ended /\\ running = \"none\""),
+      spec.replace(
+        '/\\ Live /\\ ~ended /\\ running = "none" /\\ disk = approved',
+        '/\\ Live /\\ ~ended /\\ running = "none"',
+      ),
   },
   {
     document,
     name: "Admit a call sent with an older credential",
     expectedRules: ["AdmittedUnderCurrentGrant"],
     mutate: (spec) =>
-      spec.replace("/\\ pc = \"sent\" /\\ ~holder /\\ ~ended /\\ granted /\\ sentGen = gen", "/\\ pc = \"sent\" /\\ ~holder /\\ ~ended /\\ granted"),
+      spec.replace(
+        '/\\ pc = "sent" /\\ ~holder /\\ ~ended /\\ granted /\\ sentGen = gen',
+        '/\\ pc = "sent" /\\ ~holder /\\ ~ended /\\ granted',
+      ),
   },
   {
     document,
     name: "Admit a call the current grant does not allow",
     expectedRules: ["AdmittedUnderCurrentGrant"],
     mutate: (spec) =>
-      spec.replace("/\\ pc = \"sent\" /\\ ~holder /\\ ~ended /\\ granted /\\ sentGen = gen", "/\\ pc = \"sent\" /\\ ~holder /\\ ~ended /\\ sentGen = gen"),
+      spec.replace(
+        '/\\ pc = "sent" /\\ ~holder /\\ ~ended /\\ granted /\\ sentGen = gen',
+        '/\\ pc = "sent" /\\ ~holder /\\ ~ended /\\ sentGen = gen',
+      ),
   },
   {
     document,
@@ -54,14 +66,20 @@ export const probes = [
     name: "Install a version the team never approved on its check",
     expectedRules: ["LocalUpdateAskedPerson"],
     mutate: (spec) =>
-      spec.replace('/\\ byPerson \\/ (pendTrust \\in {"nessa", "team"} /\\ ~pendWide)', '/\\ byPerson \\/ (trust \\in {"nessa", "team"} /\\ ~pendWide)'),
+      spec.replace(
+        '/\\ byPerson \\/ (pendTrust \\in {"nessa", "team"} /\\ ~pendWide)',
+        '/\\ byPerson \\/ (trust \\in {"nessa", "team"} /\\ ~pendWide)',
+      ),
   },
   {
     document,
     name: "Install a version asking for more permissions on its check",
     expectedRules: ["NoSilentWidening"],
     mutate: (spec) =>
-      spec.replace('/\\ byPerson \\/ (pendTrust \\in {"nessa", "team"} /\\ ~pendWide)', '/\\ byPerson \\/ pendTrust \\in {"nessa", "team"}'),
+      spec.replace(
+        '/\\ byPerson \\/ (pendTrust \\in {"nessa", "team"} /\\ ~pendWide)',
+        '/\\ byPerson \\/ pendTrust \\in {"nessa", "team"}',
+      ),
   },
   {
     document,
@@ -84,7 +102,10 @@ export const probes = [
     expectedRules: ["BlockedLeavesNothing"],
     mutate: (spec) =>
       spec
-        .replace("/\\ trust' = \"blocked\" /\\ ended' = TRUE /\\ running' = \"none\"", "/\\ trust' = \"blocked\" /\\ ended' = TRUE")
+        .replace(
+          '/\\ trust\' = "blocked" /\\ ended\' = TRUE /\\ running\' = "none"',
+          "/\\ trust' = \"blocked\" /\\ ended' = TRUE",
+        )
         .replace(
           "/\\ UNCHANGED <<step, gen, granted, approved, disk, pendWide, pendTrust, pc, sentGen, admGen, holder, lastBy, lastWide, lastTrust>>",
           "/\\ UNCHANGED <<step, gen, granted, approved, disk, pendWide, pendTrust, pc, sentGen, admGen, holder, lastBy, lastWide, lastTrust, running>>",
