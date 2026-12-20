@@ -26,16 +26,38 @@ export default story(
       const target = catalogue.agents
         .flatMap((entry) => entry.models.map((model) => ({ agent: entry.agent, model })))
         .find(({ agent, model }) => agent !== made.agent || model.modelId !== made.model)
-      assert.ok(target !== undefined, "the catalogue lists another agent or model to pick")
+      assert.ok(
+        target !== undefined,
+        "the catalogue lists another agent or model to pick",
+      )
 
-      await page.locator(SIDEBAR_NAV).getByText(PROJECT_NAME, { exact: true }).first().hover()
+      await page
+        .locator(SIDEBAR_NAV)
+        .getByText(PROJECT_NAME, { exact: true })
+        .first()
+        .hover()
       const open = page.locator(`[data-channel-settings-open="${made.channelId}"]`)
-      await waitFor(() => open.count(), (count) => count === 1, abort, "project settings button")
+      await waitFor(
+        () => open.count(),
+        (count) => count === 1,
+        abort,
+        "project settings button",
+      )
       await open.click()
       const sheet = page.locator("[data-channel-settings]")
-      await waitFor(() => sheet.count(), (count) => count === 1, abort, "project settings")
+      await waitFor(
+        () => sheet.count(),
+        (count) => count === 1,
+        abort,
+        "project settings",
+      )
       const control = sheet.locator(`[data-channel-model="${made.channelId}"]`)
-      await waitFor(() => control.count(), (count) => count === 1, abort, "the Model row")
+      await waitFor(
+        () => control.count(),
+        (count) => count === 1,
+        abort,
+        "the Model row",
+      )
 
       await pickModel(page, control, target.model.displayName)
       await waitFor(

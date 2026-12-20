@@ -26,6 +26,7 @@ import {
   testIndex,
 } from "../../testing"
 import { inMemoryChannels } from "../in-memory/in-memory-channels"
+import { workspaceActions } from "./slice"
 import {
   addChannelResources,
   chooseChannelFolder,
@@ -37,6 +38,7 @@ import {
   readChannelOwners,
   removeChannelResource,
   setChannelCoordinator,
+  setChannelDefaults,
   showContent,
   watchChannelDrops,
 } from "./commands"
@@ -517,5 +519,49 @@ describe("switching the coordinator", () => {
     await expect(
       store.dispatch(setChannelCoordinator({ channelId: "any", on: false })),
     ).resolves.toBe(false)
+  })
+})
+
+describe("choosing a project's model", () => {
+  it("PROJDEF-004: the index takes the model the source saved, and keeps it when read again", async () => {
+    const kept = channels()
+    const source: ChannelSource = {
+      ...kept,
+      setDefaults: async (channelId, model, requestId) => {
+        const changed = await kept.setDefaults!(channelId, model, requestId)
+        const at = listed.findIndex((each) => each.id === changed.id)
+        if (at >= 0) listed[at] = { ...listed[at]!, ...changed }
+        return changed
+      },
+    }
+    const { store } = await storeWith({ channels: source })
+    store.dispatch(openChannelCreation())
+    store.dispatch(draftChannel({ change: { name: "defaults" } }))
+    const id = await store.dispatch(createChannel())
+    if (!id) throw new Error("no channel made")
+    await settle()
+    const read = () => store.getState().workspace.channels.find((each) => each.id === id)
+    const before = read()?.defaults
+    if (!before) throw new Error("no defaults")
+    const model = { provider: "anthropic", modelId: "claude-sonnet-5" }
+    expect(before.model).not.toEqual(model)
+    const saving = store.dispatch(setChannelDefaults({ channelId: id, model }))
+    await expect(saving).resolves.toBe(true)
+    expect(read()?.defaults?.model).toEqual(model)
+    await settle()
+    expect(read()?.defaults?.model).toEqual(model)
+  })
+
+  it("PROJDEF-004: a placed channel's saved model replaces the one the index held", async () => {
+    const { store } = await storeWith()
+    const held = store.getState().workspace.channels[0]
+    if (!held) throw new Error("no channel")
+    const defaults = {
+      model: { provider: "openai", modelId: "gpt-5" },
+      access: "auto" as const,
+    }
+    store.dispatch(workspaceActions.channelPlaced({ channel: { ...held, defaults } }))
+    const placed = store.getState().workspace.channels.find((each) => each.id === held.id)
+    expect(placed?.defaults).toEqual(defaults)
   })
 })
