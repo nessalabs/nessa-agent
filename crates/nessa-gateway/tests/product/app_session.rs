@@ -49,6 +49,15 @@ fn an_app_is_routed_only_conversation_and_own_project_issue_methods() {
     }
 }
 
+#[test]
+fn spec_projdef_003_an_app_cannot_set_a_projects_agent_and_model() {
+    assert!(!APP_METHODS.contains(&"channel.setDefaults"));
+    assert_eq!(
+        action_for_method("channel.setDefaults"),
+        Some("conversation.write")
+    );
+}
+
 /// A request's asks are named for policy (`app_call.shape`, which refuses
 /// each of them, is tested in `nessa-auth`); only decoding and the `auto`
 /// default are decided here.

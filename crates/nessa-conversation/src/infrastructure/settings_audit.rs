@@ -66,6 +66,18 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
             }),
             json!({ "before": { "on": before }, "requested": { "on": after } }),
         ),
+        SettingsChange::ChannelDefaults {
+            channel,
+            before,
+            after,
+        } => (
+            "channel_defaults",
+            json!({ "channelId": channel.as_str() }),
+            json!({
+                "before": { "agent": before.agent.name(), "model": before.model.as_str() },
+                "requested": { "agent": after.agent.name(), "model": after.model.as_str() },
+            }),
+        ),
         SettingsChange::ReplyStyle {
             channel,
             role,

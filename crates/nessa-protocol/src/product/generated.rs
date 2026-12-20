@@ -7005,6 +7005,19 @@ pub struct ChannelSetCoordinatorResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetDefaultsParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub agent: String,
+    pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetDefaultsResult {
+    pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelSetHomeParams {
     pub request_id: String,
     pub channel_id: String,
@@ -11407,6 +11420,7 @@ pub mod product_method {
     pub const OWNER_PEOPLE: &str = "owner.people";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const CHANNEL_SET_DEFAULTS: &str = "channel.setDefaults";
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
     pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
     pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
@@ -11789,7 +11803,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 351
+                items.len() <= 352
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11995,6 +12009,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "owner.people",
     "channel.list",
     "channel.setCoordinator",
+    "channel.setDefaults",
     "channel.setHome",
     "channel.folderPack",
     "channel.folderRead",
@@ -12414,6 +12429,7 @@ pub enum ProductMethod {
     OwnerPeople,
     ChannelList,
     ChannelSetCoordinator,
+    ChannelSetDefaults,
     ChannelSetHome,
     ChannelFolderPack,
     ChannelFolderRead,
@@ -12771,6 +12787,7 @@ impl ProductMethod {
         ProductMethod::OwnerPeople,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
+        ProductMethod::ChannelSetDefaults,
         ProductMethod::ChannelSetHome,
         ProductMethod::ChannelFolderPack,
         ProductMethod::ChannelFolderRead,
@@ -13135,6 +13152,7 @@ impl ProductMethod {
             "owner.people" => Some(ProductMethod::OwnerPeople),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
+            "channel.setDefaults" => Some(ProductMethod::ChannelSetDefaults),
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
             "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
             "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
@@ -13498,6 +13516,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => "owner.people",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
+            ProductMethod::ChannelSetDefaults => "channel.setDefaults",
             ProductMethod::ChannelSetHome => "channel.setHome",
             ProductMethod::ChannelFolderPack => "channel.folderPack",
             ProductMethod::ChannelFolderRead => "channel.folderRead",
@@ -13857,6 +13876,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
+            ProductMethod::ChannelSetDefaults => Some("conversation.write"),
             ProductMethod::ChannelSetHome => Some("conversation.write"),
             ProductMethod::ChannelFolderPack => Some("conversation.write"),
             ProductMethod::ChannelFolderRead => Some("conversation.write"),
@@ -14217,6 +14237,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => false,
             ProductMethod::ChannelList => false,
             ProductMethod::ChannelSetCoordinator => false,
+            ProductMethod::ChannelSetDefaults => false,
             ProductMethod::ChannelSetHome => false,
             ProductMethod::ChannelFolderPack => false,
             ProductMethod::ChannelFolderRead => false,
@@ -14575,6 +14596,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
+            ProductMethod::ChannelSetDefaults => ProductLane::Requests,
             ProductMethod::ChannelSetHome => ProductLane::Requests,
             ProductMethod::ChannelFolderPack => ProductLane::Requests,
             ProductMethod::ChannelFolderRead => ProductLane::Requests,
@@ -14952,6 +14974,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => Some(&["OwnerPeopleResult"]),
             ProductMethod::ChannelList => Some(&["ChannelListResult"]),
             ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
+            ProductMethod::ChannelSetDefaults => Some(&["ChannelSetDefaultsResult"]),
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
             ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
             ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
@@ -15719,6 +15742,9 @@ impl ProductMethod {
             ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChannelSetDefaults => ProductParams::ChannelSetDefaults(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16464,6 +16490,7 @@ pub enum ProductParams {
     OwnerPeople(OwnerPeopleParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
+    ChannelSetDefaults(ChannelSetDefaultsParams),
     ChannelSetHome(ChannelSetHomeParams),
     ChannelFolderPack(ChannelFolderPackParams),
     ChannelFolderRead(ChannelFolderReadParams),
@@ -16844,6 +16871,7 @@ impl ProductParams {
             ProductParams::OwnerPeople(_) => ProductMethod::OwnerPeople,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
+            ProductParams::ChannelSetDefaults(_) => ProductMethod::ChannelSetDefaults,
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
             ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
             ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,

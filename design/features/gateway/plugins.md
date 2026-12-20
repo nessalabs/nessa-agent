@@ -76,6 +76,10 @@ Sources:
   under Projects, so "seen in projects" needs no slot.
 - The project and the person's first conversation in it take ids derived from the
   install id, so a retried step finds them and a reinstall gets new ones.
+- The gateway picks the app project's agent and model when it makes the
+  project; the app can't choose them. The person changes both later in
+  Project settings › General, like any project's
+  ([project-defaults.md](project-defaults.md), PROJDEF-001..004).
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for

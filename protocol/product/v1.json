@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 351,
+          "maxItems": 352,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -17023,6 +17023,49 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The channel as channel.setCoordinator left it.",
+      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "required": ["channel"]
+    },
+    "ChannelSetDefaultsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose the agent and model a made channel's new conversations start on (channel.setDefaults). Conversations already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A channel the caller may not change, and the default channel, are refused forbidden.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made channel to change."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent a new conversation in the channel starts on."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model a new conversation in the channel starts on."
+        }
+      },
+      "required": ["requestId", "channelId", "agent", "model"]
+    },
+    "ChannelSetDefaultsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The channel as channel.setDefaults left it.",
       "properties": { "channel": { "$ref": "#/$defs/Channel" } },
       "required": ["channel"]
     },

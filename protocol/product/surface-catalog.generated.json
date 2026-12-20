@@ -1278,6 +1278,13 @@
       "destructive": false
     },
     {
+      "name": "channel.setDefaults",
+      "params": "ChannelSetDefaultsParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "channel.setHome",
       "params": "ChannelSetHomeParams",
       "grant": "conversation.write",

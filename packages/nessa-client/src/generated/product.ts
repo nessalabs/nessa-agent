@@ -6569,6 +6569,21 @@ export interface ChannelSetCoordinatorParams {
 export interface ChannelSetCoordinatorResult {
   channel: Channel
 }
+/** Choose the agent and model a made channel's new conversations start on (channel.setDefaults). Conversations already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A channel the caller may not change, and the default channel, are refused forbidden. */
+export interface ChannelSetDefaultsParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The made channel to change. */
+  channelId: string
+  /** The agent a new conversation in the channel starts on. */
+  agent: string
+  /** The model a new conversation in the channel starts on. */
+  model: string
+}
+/** The channel as channel.setDefaults left it. */
+export interface ChannelSetDefaultsResult {
+  channel: Channel
+}
 /** Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden. */
 export interface ChannelSetHomeParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -9978,7 +9993,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 351,
+  maxReadyMethods: 352,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10398,6 +10413,7 @@ export const ProductMethod = {
   OwnerPeople: "owner.people",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
+  ChannelSetDefaults: "channel.setDefaults",
   ChannelSetHome: "channel.setHome",
   ChannelFolderPack: "channel.folderPack",
   ChannelFolderRead: "channel.folderRead",
@@ -10774,6 +10790,7 @@ export const productReadyMethods = [
   "owner.people",
   "channel.list",
   "channel.setCoordinator",
+  "channel.setDefaults",
   "channel.setHome",
   "channel.folderPack",
   "channel.folderRead",
@@ -11129,6 +11146,7 @@ export const productMethodGrants = {
   "owner.people": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
+  "channel.setDefaults": "conversation.write",
   "channel.setHome": "conversation.write",
   "channel.folderPack": "conversation.write",
   "channel.folderRead": "conversation.write",

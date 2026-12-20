@@ -3177,6 +3177,7 @@ async fn dispatch_authorized(
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
+        | ProductMethod::ChannelSetDefaults
         | ProductMethod::ChannelSetHome
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead

@@ -619,6 +619,37 @@ impl ChannelStore for LocalChannelStore {
         })
     }
 
+    fn set_defaults(
+        &self,
+        id: &ChannelId,
+        agent: AgentId,
+        model: ConversationModelId,
+    ) -> ConversationFuture<'_, Option<Channel>> {
+        let id = id.as_str().to_owned();
+        let (agent, model) = (agent.name().to_owned(), model.as_str().to_owned());
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            transaction
+                .execute(
+                    "UPDATE channels SET agent = ?2, model = ?3 WHERE channel = ?1",
+                    params![id, agent, model],
+                )
+                .map_err(failed)?;
+            let changed = transaction
+                .query_row(
+                    &format!("SELECT {COLUMNS} FROM channels WHERE channel = ?1"),
+                    [&id],
+                    stored,
+                )
+                .optional()
+                .map_err(failed)?
+                .map(channel)
+                .transpose()?;
+            transaction.commit().map_err(failed)?;
+            Ok(changed)
+        })
+    }
+
     fn default_coordinator(
         &self,
         organization: &OrganizationId,

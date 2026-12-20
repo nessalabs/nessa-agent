@@ -171,6 +171,7 @@ export {
   readOwnerPeople,
   removeChannelResource,
   setChannelCoordinator,
+  setChannelDefaults,
   transferChannelOwner,
   watchChannelDrops,
 } from "./channel-commands"

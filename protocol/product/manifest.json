@@ -1105,6 +1105,12 @@
       "lane": "requests",
       "result": "ChannelSetCoordinatorResult"
     },
+    "channel.setDefaults": {
+      "params": "ChannelSetDefaultsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ChannelSetDefaultsResult"
+    },
     "channel.setHome": {
       "params": "ChannelSetHomeParams",
       "grant": "conversation.write",
