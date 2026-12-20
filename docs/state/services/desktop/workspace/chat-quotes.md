@@ -8,7 +8,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   with the comment, onto the composer as a chip. The chip opens a card that
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips.
-sourceRevision: "d10ea8493c5d62a7a246c50a4a26c251a7512ad8"
+sourceRevision: "cd92bec22ea681f23ff63fea5a6ffb98bff3cf89"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/desktop/workspace/model/quoted-selections.ts
