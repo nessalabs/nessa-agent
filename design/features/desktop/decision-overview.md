@@ -42,8 +42,10 @@ Sources:
   Required scenarios: log-pages-newest-first, group-project-filters-asked-of
 - **DOVR-002**: `decision.overview(projectId?)` computes totals (`decided`,
   `byYou`, `byHelper`, `against`, `sentBack`, `guessed`, `predicted`, `rules`),
-  the 14-day per-day series, the per-project table, and recent decisions directly
-  from the project decision log on read, so every number equals a fold over the log.
+  the 14-day per-day series, and per-project summary totals over the same 14-day
+  UTC reporting window directly from the project decision log on read (while
+  `recent` lists the newest settled and returned rows from the project log), so
+  every count equals a fold over the log and the daily buckets sum to `totals`.
   Required scenarios: overview-equals-log-fold, overview-filters-by-project
 - **DOVR-003**: After a pick against the agent's recommendation settles, the
   pill asks "Why <letter>?" (optional, dictation-ready, skippable, at most 3

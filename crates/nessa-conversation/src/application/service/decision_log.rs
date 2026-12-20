@@ -129,13 +129,31 @@ fn is_person_actor(actor: DecisionActor) -> bool {
     )
 }
 
-fn fold_totals(rows: &[&StoredDecisionLogRow]) -> DecisionOverviewTotals {
+fn overview_window_bounds(now_ms: u64) -> (u64, u64) {
+    let today_start = day_bucket_start(now_ms, DAY_MS);
+    let window_start = today_start.saturating_sub(((OVERVIEW_DAYS - 1) as u64) * DAY_MS);
+    (window_start, today_start)
+}
+
+fn in_overview_window(at_ms: u64, window_start: u64, today_start: u64) -> bool {
+    let bucket_ms = day_bucket_start(at_ms, DAY_MS);
+    bucket_ms >= window_start && bucket_ms <= today_start
+}
+
+fn fold_totals(
+    rows: &[&StoredDecisionLogRow],
+    window_start: u64,
+    today_start: u64,
+) -> DecisionOverviewTotals {
     let mut totals = DecisionOverviewTotals::default();
     for row in rows {
         match &row.outcome {
             Some(OwnerDecisionOutcome::Decided {
-                settled_by, choice, ..
-            }) => {
+                at_ms,
+                settled_by,
+                choice,
+                ..
+            }) if in_overview_window(*at_ms, window_start, today_start) => {
                 totals.decided += 1;
                 if is_person_actor(*settled_by) {
                     totals.by_you += 1;
@@ -146,11 +164,16 @@ fn fold_totals(rows: &[&StoredDecisionLogRow]) -> DecisionOverviewTotals {
                     totals.against += 1;
                 }
             }
-            Some(OwnerDecisionOutcome::Returned { .. }) => {
+            Some(OwnerDecisionOutcome::Returned { at_ms, .. })
+                if in_overview_window(*at_ms, window_start, today_start) =>
+            {
                 totals.sent_back += 1;
             }
             Some(
-                OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. },
+                OwnerDecisionOutcome::Decided { .. }
+                | OwnerDecisionOutcome::Returned { .. }
+                | OwnerDecisionOutcome::Replaced { .. }
+                | OwnerDecisionOutcome::Withdrawn { .. },
             )
             | None => {}
         }
@@ -158,8 +181,11 @@ fn fold_totals(rows: &[&StoredDecisionLogRow]) -> DecisionOverviewTotals {
     totals
 }
 
-fn fold_days(rows: &[&StoredDecisionLogRow], now_ms: u64) -> Vec<DecisionDayBucket> {
-    let today_start = day_bucket_start(now_ms, DAY_MS);
+fn fold_days(
+    rows: &[&StoredDecisionLogRow],
+    window_start: u64,
+    today_start: u64,
+) -> Vec<DecisionDayBucket> {
     let mut buckets = Vec::with_capacity(OVERVIEW_DAYS);
     for offset in (0..OVERVIEW_DAYS).rev() {
         let day_ms = today_start.saturating_sub((offset as u64) * DAY_MS);
@@ -176,6 +202,9 @@ fn fold_days(rows: &[&StoredDecisionLogRow], now_ms: u64) -> Vec<DecisionDayBuck
         else {
             continue;
         };
+        if !in_overview_window(*at_ms, window_start, today_start) {
+            continue;
+        }
         let bucket_ms = day_bucket_start(*at_ms, DAY_MS);
         if let Some(bucket) = buckets.iter_mut().find(|bucket| bucket.day_ms == bucket_ms) {
             if is_person_actor(*settled_by) {
@@ -316,6 +345,7 @@ pub fn fold_overview(
             (name, false)
         });
     }
+    let (window_start, today_start) = overview_window_bounds(now_ms);
     let mut projects: Vec<DecisionProjectSummary> = grouped
         .into_iter()
         .map(|(project_id, project_rows)| {
@@ -326,7 +356,7 @@ pub fn fold_overview(
             DecisionProjectSummary {
                 project_id: project_id.to_owned(),
                 name,
-                totals: fold_totals(&project_rows),
+                totals: fold_totals(&project_rows, window_start, today_start),
                 vision,
             }
         })
@@ -359,8 +389,8 @@ pub fn fold_overview(
         .iter()
         .filter(|row| active_filter.is_none_or(|target| row.project_id == target))
         .collect();
-    let totals = fold_totals(&scoped);
-    let days = fold_days(&scoped, now_ms);
+    let totals = fold_totals(&scoped, window_start, today_start);
+    let days = fold_days(&scoped, window_start, today_start);
     let mut recent_candidates: Vec<RecentCandidate<'_>> = scoped
         .iter()
         .copied()
@@ -777,6 +807,13 @@ mod tests {
                     .filter(|row| filter.is_none_or(|target| row.project_id == target))
                     .collect();
 
+                let window_start =
+                    today_start.saturating_sub(((OVERVIEW_DAYS - 1) as u64) * DAY_MS);
+                let in_window = |at_ms: u64| {
+                    let bucket = (at_ms / DAY_MS) * DAY_MS;
+                    bucket >= window_start && bucket <= today_start
+                };
+
                 let mut exp_decided = 0_u64;
                 let mut exp_by_you = 0_u64;
                 let mut exp_by_helper = 0_u64;
@@ -785,8 +822,11 @@ mod tests {
                 for row in &scoped {
                     match &row.outcome {
                         Some(OwnerDecisionOutcome::Decided {
-                            settled_by, choice, ..
-                        }) => {
+                            at_ms,
+                            settled_by,
+                            choice,
+                            ..
+                        }) if in_window(*at_ms) => {
                             exp_decided += 1;
                             if matches!(
                                 settled_by,
@@ -800,7 +840,7 @@ mod tests {
                                 exp_against += 1;
                             }
                         }
-                        Some(OwnerDecisionOutcome::Returned { .. }) => {
+                        Some(OwnerDecisionOutcome::Returned { at_ms, .. }) if in_window(*at_ms) => {
                             exp_sent_back += 1;
                         }
                         _ => {}
@@ -815,12 +855,13 @@ mod tests {
                 );
                 assert_eq!(overview.totals.against, exp_against);
                 assert_eq!(overview.totals.sent_back, exp_sent_back);
-                let exp_recent_total = (exp_decided + exp_sent_back) as usize;
-                assert_eq!(
-                    overview.recent.len(),
-                    exp_recent_total.min(MAX_OVERVIEW_RECENT)
-                );
-                assert_eq!(overview.truncated, exp_recent_total > MAX_OVERVIEW_RECENT);
+
+                let days_by_you: u64 = overview.days.iter().map(|bucket| bucket.by_you).sum();
+                let days_by_helper: u64 = overview.days.iter().map(|bucket| bucket.by_helper).sum();
+                assert_eq!(days_by_you, overview.totals.by_you);
+                assert_eq!(days_by_helper, overview.totals.by_helper);
+                assert_eq!(days_by_you + days_by_helper, overview.totals.decided);
+
                 let mut exp_recent: Vec<(u64, i64, &str)> = scoped
                     .iter()
                     .filter_map(|row| match &row.outcome {
@@ -831,6 +872,12 @@ mod tests {
                         _ => None,
                     })
                     .collect();
+                let exp_recent_total = exp_recent.len();
+                assert_eq!(
+                    overview.recent.len(),
+                    exp_recent_total.min(MAX_OVERVIEW_RECENT)
+                );
+                assert_eq!(overview.truncated, exp_recent_total > MAX_OVERVIEW_RECENT);
                 exp_recent
                     .sort_by(|left, right| right.0.cmp(&left.0).then_with(|| right.1.cmp(&left.1)));
                 let exp_recent_ids: Vec<&str> = exp_recent
@@ -847,11 +894,16 @@ mod tests {
 
                 let sum_projects_decided: u64 =
                     overview.projects.iter().map(|p| p.totals.decided).sum();
-                let all_decided = rows
+                let all_windowed_decided = rows
                     .iter()
-                    .filter(|row| matches!(row.outcome, Some(OwnerDecisionOutcome::Decided { .. })))
+                    .filter(|row| {
+                        matches!(
+                            row.outcome,
+                            Some(OwnerDecisionOutcome::Decided { at_ms, .. }) if in_window(at_ms)
+                        )
+                    })
                     .count() as u64;
-                assert_eq!(sum_projects_decided, all_decided);
+                assert_eq!(sum_projects_decided, all_windowed_decided);
 
                 for bucket in &overview.days {
                     let expected_you = scoped
@@ -887,6 +939,225 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn spec_dovr_002_overview_totals_and_projects_match_14_day_window() {
+        let now_ms = 40 * DAY_MS + 12_345;
+        let today_start = day_bucket_start(now_ms, DAY_MS);
+        let window_start = today_start - 13 * DAY_MS;
+
+        let row_in_project =
+            |rowid: i64, project_id: &str, ask_id: &str, outcome: OwnerDecisionOutcome| {
+                let at_ms = match &outcome {
+                    OwnerDecisionOutcome::Decided { at_ms, .. }
+                    | OwnerDecisionOutcome::Returned { at_ms, .. }
+                    | OwnerDecisionOutcome::Replaced { at_ms, .. }
+                    | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
+                };
+                let mut row = stored_row(rowid, ask_id, Some(outcome), Some(at_ms), None);
+                row.project_id = project_id.to_owned();
+                row
+            };
+
+        let legacy_rows = vec![
+            row_in_project(
+                1,
+                "legacy",
+                "legacy-14d",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms: today_start - 14 * DAY_MS + 1_000,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                2,
+                "legacy",
+                "legacy-30d",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan B".into(),
+                    choice: Some(1),
+                    at_ms: today_start - 30 * DAY_MS,
+                    settled_by: DecisionActor::AutoPick,
+                },
+            ),
+            row_in_project(
+                3,
+                "legacy",
+                "legacy-ret-20d",
+                OwnerDecisionOutcome::Returned {
+                    reason: "Missing detail".into(),
+                    at_ms: today_start - 20 * DAY_MS,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+        ];
+        let legacy_overview = fold_overview(&legacy_rows, &[], None, now_ms);
+        assert_eq!(legacy_overview.totals, DecisionOverviewTotals::default());
+        assert!(legacy_overview
+            .days
+            .iter()
+            .all(|day| day.by_you == 0 && day.by_helper == 0));
+        assert_eq!(legacy_overview.projects.len(), 1);
+        assert_eq!(legacy_overview.projects[0].project_id, "legacy");
+        assert_eq!(legacy_overview.projects[0].totals.decided, 0);
+        assert_eq!(legacy_overview.projects[0].totals.sent_back, 0);
+        assert_eq!(legacy_overview.recent.len(), 3);
+        assert_eq!(legacy_overview.recent[0].ask_id, "legacy-14d");
+
+        let boundary_rows = vec![
+            row_in_project(
+                10,
+                "bounds",
+                "before-start",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan B".into(),
+                    choice: Some(1),
+                    at_ms: window_start - 1,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                11,
+                "bounds",
+                "at-start",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan B".into(),
+                    choice: Some(1),
+                    at_ms: window_start,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                12,
+                "bounds",
+                "end-of-today",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms: today_start + DAY_MS - 1,
+                    settled_by: DecisionActor::AutoPick,
+                },
+            ),
+            row_in_project(
+                13,
+                "bounds",
+                "tomorrow-skew",
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms: today_start + DAY_MS,
+                    settled_by: DecisionActor::Chat,
+                },
+            ),
+            row_in_project(
+                14,
+                "bounds",
+                "ret-before-start",
+                OwnerDecisionOutcome::Returned {
+                    reason: "Too old".into(),
+                    at_ms: window_start - 1,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                15,
+                "bounds",
+                "ret-at-start",
+                OwnerDecisionOutcome::Returned {
+                    reason: "In window start".into(),
+                    at_ms: window_start,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                16,
+                "bounds",
+                "ret-end-of-today",
+                OwnerDecisionOutcome::Returned {
+                    reason: "In window end".into(),
+                    at_ms: today_start + DAY_MS - 1,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+            row_in_project(
+                17,
+                "bounds",
+                "ret-tomorrow",
+                OwnerDecisionOutcome::Returned {
+                    reason: "Future skew".into(),
+                    at_ms: today_start + DAY_MS,
+                    settled_by: DecisionActor::Pill,
+                },
+            ),
+        ];
+
+        let mut combined_rows = legacy_rows;
+        combined_rows.extend(boundary_rows);
+
+        let all_overview = fold_overview(&combined_rows, &[], None, now_ms);
+        assert_eq!(all_overview.totals.decided, 2);
+        assert_eq!(all_overview.totals.by_you, 1);
+        assert_eq!(all_overview.totals.by_helper, 1);
+        assert_eq!(all_overview.totals.against, 1);
+        assert_eq!(all_overview.totals.sent_back, 2);
+        assert_eq!(all_overview.days[0].day_ms, window_start);
+        assert_eq!(all_overview.days[0].by_you, 1);
+        assert_eq!(all_overview.days[0].by_helper, 0);
+        assert_eq!(all_overview.days[OVERVIEW_DAYS - 1].day_ms, today_start);
+        assert_eq!(all_overview.days[OVERVIEW_DAYS - 1].by_you, 0);
+        assert_eq!(all_overview.days[OVERVIEW_DAYS - 1].by_helper, 1);
+        assert_eq!(
+            all_overview.days.iter().map(|d| d.by_you).sum::<u64>(),
+            all_overview.totals.by_you
+        );
+        assert_eq!(
+            all_overview.days.iter().map(|d| d.by_helper).sum::<u64>(),
+            all_overview.totals.by_helper
+        );
+        assert_eq!(
+            all_overview
+                .days
+                .iter()
+                .map(|d| d.by_you + d.by_helper)
+                .sum::<u64>(),
+            all_overview.totals.decided
+        );
+
+        let bounds_project = all_overview
+            .projects
+            .iter()
+            .find(|project| project.project_id == "bounds")
+            .expect("bounds project present");
+        let legacy_project = all_overview
+            .projects
+            .iter()
+            .find(|project| project.project_id == "legacy")
+            .expect("legacy project present");
+        assert_eq!(bounds_project.totals, all_overview.totals);
+        assert_eq!(legacy_project.totals, DecisionOverviewTotals::default());
+        assert_eq!(
+            all_overview
+                .projects
+                .iter()
+                .map(|p| p.totals.decided)
+                .sum::<u64>(),
+            all_overview.totals.decided
+        );
+
+        let filtered_legacy = fold_overview(&combined_rows, &[], Some("legacy"), now_ms);
+        assert_eq!(filtered_legacy.totals, DecisionOverviewTotals::default());
+        assert_eq!(
+            filtered_legacy
+                .days
+                .iter()
+                .map(|d| d.by_you + d.by_helper)
+                .sum::<u64>(),
+            0
+        );
+        assert_eq!(filtered_legacy.recent.len(), 3);
     }
 
     fn stored_row(

@@ -5237,7 +5237,7 @@ async fn decision_overview_propagates_channel_store_failure_without_dropping_pro
         Some(&billing_ask.ask_id),
         "Ship",
         Settlement::decided(DecisionActor::Pill),
-        200_000,
+        service.inner.clock.unix_milliseconds(),
     );
     service
         .record_summary(&billing_chat, settled_summary, Some("person"))
