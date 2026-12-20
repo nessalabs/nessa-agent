@@ -155,6 +155,26 @@ describe("a quoted passage", () => {
     expect(new TextEncoder().encode(written).length).toBeLessThanOrEqual(80)
     expect(comment.endsWith("…")).toBe(true)
     expect(quotedComment(held, "1", " keep spaces ", room)).toBe(" keep spaces ")
+
+    const escapes = quotedComment(held, "1", "</chat-quote>\n".repeat(10), room)
+    expect(
+      new TextEncoder().encode(
+        quotedMessageText(
+          held.map((quote) =>
+            quote.id === "1" ? { ...quote, comment: escapes } : quote,
+          ),
+          "",
+        ),
+      ).length,
+    ).toBeLessThanOrEqual(80)
+
+    const over = [
+      { id: "1", quote: "a", comment: "already long comment" },
+      { id: "2", quote: "b", comment: "" },
+    ]
+    expect(
+      quotedComment(over, "1", "already long comment!", { ...room, messageBytes: 40 }),
+    ).toBe("already long comment")
   })
 })
 

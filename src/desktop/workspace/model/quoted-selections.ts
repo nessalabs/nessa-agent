@@ -29,7 +29,7 @@ const CLIPPED = "…"
 const encoder = new TextEncoder()
 const bytesOf = (text: string) => encoder.encode(text).length
 
-const lines = (text: string) => text.replace(/\r\n?/g, "\n")
+const lines = (text: string) => text.replace(/\r\n?|\u2028|\u2029/g, "\n")
 
 export function quotedPassageOf(
   quote: string,
@@ -47,12 +47,22 @@ export function quotedComment(
   comment: string,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
 ): string {
-  const others = held.map((quote) =>
-    quote.id === id ? { ...quote, comment: "" } : quote,
-  )
-  const room =
-    limits.messageBytes - bytesOf(quotedMessageText(others, "")) - bytesOf("\n\n")
-  return clipped(lines(comment), Math.max(0, Math.min(limits.commentBytes, room)))
+  const existing = held.find((quote) => quote.id === id)?.comment ?? ""
+  const kept = bytesOf(existing)
+  const written = (said: string) =>
+    bytesOf(
+      quotedMessageText(
+        held.map((quote) => (quote.id === id ? { ...quote, comment: said } : quote)),
+        "",
+      ),
+    )
+  let most = limits.commentBytes
+  let next = clipped(lines(comment), most)
+  while (most > kept && written(next) > limits.messageBytes) {
+    most = Math.max(kept, most - (written(next) - limits.messageBytes))
+    next = clipped(lines(comment), most)
+  }
+  return written(next) > limits.messageBytes && next !== lines(comment) ? existing : next
 }
 
 function clipped(text: string, most: number): string {
@@ -118,7 +128,7 @@ export interface QuotedMessage {
   readonly text: string
 }
 
-const quoteLine = /^>(?: (.*))?$/
+const quoteLine = /^>(?: ([^]*))?$/
 
 export function quotedMessageOf(message: string): QuotedMessage | null {
   const all = message.split("\n")

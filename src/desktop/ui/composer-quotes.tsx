@@ -36,7 +36,7 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
             <button
               type="button"
               className="desktop-composer-image-remove"
-              aria-label="Remove quote"
+              aria-label={`Remove quote “${excerpt(quote.quote)}”`}
               {...tooltip("Remove quote", { side: "above" })}
               onClick={() => quotes.onRemove(quote.id)}
             >
@@ -95,6 +95,14 @@ export function SentQuoteChips({ passages }: { passages: readonly QuotedPassage[
   )
 }
 
+const EXCERPT = 60
+
+function excerpt(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim()
+  const chars = [...line]
+  return chars.length <= EXCERPT ? line : `${chars.slice(0, EXCERPT - 1).join("")}…`
+}
+
 function QuoteChip({
   passage,
   open,
@@ -114,7 +122,11 @@ function QuoteChip({
       className="desktop-quote-chip"
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={comment ? `Quote: ${comment}` : "Quote"}
+      aria-label={
+        comment
+          ? `${comment}, on “${excerpt(passage.quote)}”`
+          : `Quote “${excerpt(passage.quote)}”`
+      }
       onClick={onOpen}
     >
       <span className="desktop-quote-chip-said">{comment || passage.quote}</span>
@@ -185,7 +197,15 @@ function QuoteCard({
       className="desktop-quote-card"
       data-quote-card=""
       onToggle={(event) => {
-        if (event.newState === "closed") onClose()
+        if (event.newState !== "closed") return
+        const active = event.currentTarget.ownerDocument.activeElement
+        if (
+          !active ||
+          active === event.currentTarget.ownerDocument.body ||
+          event.currentTarget.contains(active)
+        )
+          anchor?.focus({ preventScroll: true })
+        onClose()
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
@@ -219,11 +239,16 @@ function QuoteCard({
             <button
               type="button"
               className="desktop-quote-card-remove"
-              aria-label="Remove quote"
+              aria-label={`Remove quote “${excerpt(passage.quote)}”`}
               {...tooltip("Remove quote", { side: "above" })}
               onClick={() => {
                 onRemove()
-                anchor?.closest("form")?.querySelector("textarea")?.focus()
+                anchor
+                  ?.closest("form")
+                  ?.querySelector<HTMLTextAreaElement>(
+                    "textarea:not([data-quote-card] textarea)",
+                  )
+                  ?.focus()
               }}
             >
               <Trash2 aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { MessageSquare, Quote } from "lucide-react"
 import {
   SelectionTooltip,
@@ -64,6 +64,8 @@ export function QuoteSelection({
   const dispatch = useWorkspaceDispatch()
   const [place, setPlace] = useState<Place>()
   const [composing, setComposing] = useState(false)
+  const composingNow = useRef(false)
+  composingNow.current = composing
   const [refused, setRefused] = useState<QuotedSelectionRefusal | null>(null)
   const dismiss = useCallback(() => {
     setPlace(undefined)
@@ -91,8 +93,18 @@ export function QuoteSelection({
         dismiss()
         return
       }
-      if (event.shiftKey || event.key.startsWith("Arrow")) locate(event)
+      if (event.key !== "Tab") locate(event)
     }
+    const changed = () => {
+      const active = document.activeElement
+      if (active?.closest("[data-quote-selection]")) return
+      if (!composingNow.current && !placeOf(root)) {
+        setPlace(undefined)
+        setRefused(null)
+      }
+    }
+    const document = root.ownerDocument
+    document.addEventListener("selectionchange", changed)
     root.addEventListener("pointerup", locate)
     root.addEventListener("keyup", key)
     root.addEventListener("pointerdown", press)
@@ -100,6 +112,7 @@ export function QuoteSelection({
       root.removeEventListener("pointerup", locate)
       root.removeEventListener("keyup", key)
       root.removeEventListener("pointerdown", press)
+      document.removeEventListener("selectionchange", changed)
     }
   }, [surface, dismiss])
   if (!place) return null

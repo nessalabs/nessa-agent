@@ -78,6 +78,56 @@
       "passages": null,
       "words": null,
       "line": "<chat-quote>\n> x\n</chat-quote>\nno blank line"
+    },
+    {
+      "text": "<chat-quote>\n> a b\r\n> c\n\nd e\n</chat-quote>\n\nhi",
+      "passages": [
+        {
+          "quote": "a b\r\nc",
+          "comment": "d e"
+        }
+      ],
+      "words": "hi",
+      "line": "hi"
+    },
+    {
+      "text": "<chat-quote>\n> a b\n</chat-quote>\n\nhi",
+      "passages": [
+        {
+          "quote": "a b",
+          "comment": ""
+        }
+      ],
+      "words": "hi",
+      "line": "hi"
+    },
+    {
+      "text": "<chat-quote>\n> a\r\n\ncomment\r\n</chat-quote>",
+      "passages": [
+        {
+          "quote": "a\r",
+          "comment": "comment\r"
+        }
+      ],
+      "words": "",
+      "line": "comment\r"
+    },
+    {
+      "text": "<chat-quote>\n>no space\n</chat-quote>",
+      "passages": null,
+      "words": null,
+      "line": "<chat-quote>\n>no space\n</chat-quote>"
+    },
+    {
+      "text": "<chat-quote>\n> é😀\n</chat-quote>\n\n",
+      "passages": [
+        {
+          "quote": "é😀",
+          "comment": ""
+        }
+      ],
+      "words": "",
+      "line": "é😀"
     }
   ]
 }
