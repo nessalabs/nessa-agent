@@ -194,6 +194,8 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   approval_mode_uncertain: "approval-mode-uncertain",
   // A model-control refusal never answers submit; that is a different command.
   model_change_not_applied: "invalid-request",
+  explain_window_expired: "invalid-request",
+  ask_not_settled: "invalid-request",
   approval_request_conflict: "approval-request-conflict",
   turn_running: "turn-running",
   conversations_not_configured: "conversations-not-configured",
