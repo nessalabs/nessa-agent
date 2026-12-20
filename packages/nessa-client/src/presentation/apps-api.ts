@@ -31,6 +31,11 @@ import { fromBase64, readTransfer, sha256 } from "./transfers.js"
  * review until it is untrusted here. Trust is kept gateway-wide, so only the
  * owner's own surfaces may read or change it.
  */
+export type AppSetupChoice = {
+  readonly turnedOff?: readonly AppCapability[]
+  readonly mountedSidebar?: boolean
+}
+
 export type AppsApi = {
   /** The servers whose apps are always allowed, in name order. */
   trusted(): Promise<readonly string[]>
@@ -73,7 +78,7 @@ export type AppsApi = {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
-    turnedOff?: readonly AppCapability[],
+    setup?: AppSetupChoice,
   ): Promise<InstalledApp>
   /**
    * Every installed app, in identity order, with how many conversations it
@@ -171,14 +176,15 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       (await session.request(ProductMethod.AppsReview, {
         transfer: await sendTransfer(session, packageBytes(pkg)),
       })) as AppReview,
-    install: async (pkg, reviewedDigest, requestId, turnedOff = []) =>
+    install: async (pkg, reviewedDigest, requestId, setup = {}) =>
       installedApp(
         echoed(
           (await session.request(ProductMethod.AppsInstall, {
             requestId,
             transfer: await sendTransfer(session, packageBytes(pkg)),
             reviewedDigest,
-            turnedOff: [...turnedOff],
+            turnedOff: [...(setup.turnedOff ?? [])],
+            mountedSidebar: setup.mountedSidebar ?? false,
           })) as AppsInstallResult,
           requestId,
           undefined,

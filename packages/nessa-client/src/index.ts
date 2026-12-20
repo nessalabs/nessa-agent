@@ -337,7 +337,7 @@ export {
   type GithubUnreactCommentParams,
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
-export { type CheckedAppPackage } from "./presentation/apps-api.js"
+export { type AppSetupChoice, type CheckedAppPackage } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
   AppCapability,

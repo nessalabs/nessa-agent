@@ -2,35 +2,17 @@
   color: var(--muted-foreground);
 }
 
-.setup-sheet [data-setup-trust="blocked"] {
-  color: var(--destructive);
-}
-
 .setup-sheet-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: calc(var(--spacing) * 4);
 }
 
-.setup-sheet-asks {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.setup-sheet-asks:disabled {
-  opacity: 0.5;
+.setup-sheet-critical [data-slot="settings-group-card"],
+.setup-sheet-critical [data-slot="settings-group-card"] > [data-slot="settings-row"] {
+  border-color: color-mix(in oklab, var(--destructive) 32%, transparent);
 }
 
 .setup-sheet-critical [data-slot="settings-group-card"] {
-  border-color: color-mix(in oklab, var(--destructive) 32%, transparent);
   background: color-mix(in oklab, var(--destructive) 10%, transparent);
-}
-
-.setup-sheet-critical-row + .setup-sheet-critical-row {
-  border-top: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
 }

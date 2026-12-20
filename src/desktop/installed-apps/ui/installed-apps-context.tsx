@@ -223,14 +223,16 @@ export function InstalledAppsProvider({
       changes.current += 1
       await acceptAppSetup(review, pkg, answer.computer)
       try {
-        await targetGateway.install(pkg, review.digest, makeRequestId(), answer.turnedOff)
+        await targetGateway.install(pkg, review.digest, makeRequestId(), {
+          turnedOff: answer.turnedOff,
+          mountedSidebar: answer.pin,
+        })
       } finally {
         refresh()
       }
-      if (answer.pin) await setMounted(review.appId, true)
       return true
     },
-    [ask, canInstall, makeRequestId, refresh, setMounted],
+    [ask, canInstall, makeRequestId, refresh],
   )
 
   const mountedApps = useMemo(

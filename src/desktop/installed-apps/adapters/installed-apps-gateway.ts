@@ -7,6 +7,7 @@ import {
   NessaRpcError,
   type AppCapability,
   type AppPackage,
+  type AppSetupChoice,
   type AppReview,
   type AppServerRuntime,
   type AppsApi,
@@ -50,7 +51,7 @@ export interface InstalledAppsGateway {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
-    turnedOff: readonly AppCapability[],
+    setup: AppSetupChoice,
   ): Promise<InstalledApp>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
@@ -78,8 +79,8 @@ export function installedAppsGateway(
     pageStarter: async (appId, version, page) =>
       (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId, turnedOff) =>
-      (await connected()).apps.install(pkg, digest, requestId, turnedOff),
+    install: async (pkg, digest, requestId, setup) =>
+      (await connected()).apps.install(pkg, digest, requestId, setup),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>

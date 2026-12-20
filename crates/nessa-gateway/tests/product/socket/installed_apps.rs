@@ -816,6 +816,10 @@ mod credentials {
         );
         assert_eq!(issued["capabilities"], json!(["list"]));
         assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
+            &record.event,
+            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["send"]
+        )));
     }
 
     #[tokio::test]
@@ -834,10 +838,29 @@ mod credentials {
             json!({ "requestId": "p1", "turnedOff": ["send"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
-        assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
-            &record.event,
-            AppsEvent::PermissionChanged { permission: "send", on: false, .. }
-        )));
+        let kept: Vec<AppsEvent> = fixture
+            .kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event.clone())
+            .collect();
+        let asked = kept.iter().position(|event| {
+            *event
+                == AppsEvent::PermissionChangeRequested {
+                    permission: "send",
+                    before: true,
+                    on: false,
+                }
+        });
+        let changed = kept.iter().position(|event| {
+            matches!(
+                event,
+                AppsEvent::PermissionChanged { permission: "send", before: true, on: false, generation: 1 }
+            )
+        });
+        assert!(asked.is_some() && asked < changed, "{kept:?}");
         let issued = payload(
             fixture
                 .call(

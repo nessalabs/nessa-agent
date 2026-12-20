@@ -9,7 +9,7 @@ use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
 
-use crate::installed_apps::application::{AppStore, Installed, StoreRefusal};
+use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
 
 pub struct SqliteAppStore {
     store: InstalledAppStore,
@@ -44,11 +44,11 @@ impl AppStore for SqliteAppStore {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
-        turned_off: &[AppCapability],
+        choice: &SetupChoice,
     ) -> Result<(), StoreRefusal> {
-        let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
+        let names: Vec<&str> = choice.turned_off.iter().map(|each| each.as_str()).collect();
         self.store
-            .install_with(package, trust, install_id, &names)
+            .install_with(package, trust, install_id, &names, choice.sidebar)
             .map_err(refusal)
     }
 

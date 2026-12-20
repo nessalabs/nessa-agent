@@ -267,6 +267,12 @@ pub trait AppProjects: Send + Sync {
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SetupChoice {
+    pub turned_off: Vec<AppCapability>,
+    pub sidebar: bool,
+}
+
 /// One installed app, as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
@@ -290,7 +296,7 @@ pub trait AppStore: Send {
         package: &VerifiedPackage,
         trust: VersionTrust,
         install_id: &str,
-        turned_off: &[AppCapability],
+        choice: &SetupChoice,
     ) -> Result<(), StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
@@ -322,6 +328,9 @@ pub enum AppsEvent {
     InstallRequested {
         digest: String,
         package_version: String,
+        trust: &'static str,
+        turned_off: Vec<&'static str>,
+        sidebar: bool,
     },
     Installed {
         digest: String,
@@ -336,8 +345,14 @@ pub enum AppsEvent {
     UninstallFailed {
         reason: &'static str,
     },
+    PermissionChangeRequested {
+        permission: &'static str,
+        before: bool,
+        on: bool,
+    },
     PermissionChanged {
         permission: &'static str,
+        before: bool,
         on: bool,
         generation: u64,
     },
@@ -351,6 +366,7 @@ pub enum AppsEvent {
     CredentialIssued {
         credential_id: String,
         capabilities: Vec<&'static str>,
+        generation: u64,
     },
     /// The app's live credentials were revoked.
     CredentialsRevoked {
@@ -569,6 +585,7 @@ impl InstalledApps {
             self.with_store(move |store| store.setup(&app)).await?
         }
         .map_err(store_error)?;
+        let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
         let accepted: Vec<AppCapability> = requested(&package)
             .into_iter()
@@ -596,6 +613,7 @@ impl InstalledApps {
                     .iter()
                     .map(|capability| capability_name(*capability))
                     .collect(),
+                generation,
             },
         );
         if let Err(error) = recorded {
@@ -628,12 +646,10 @@ impl InstalledApps {
         Ok(issued)
     }
 
-    /// Revoke every credential `app` holds, then stop what it left
-    /// running: nothing it started goes on once it cannot sign in. How many
-    /// credentials were live.
     pub async fn set_permission(
         &self,
         caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
         permission: AppCapability,
@@ -641,41 +657,46 @@ impl InstalledApps {
     ) -> Result<AppSetup, AppsError> {
         let _change = self.changes.lock().await;
         let held = app.clone();
+        let before = self
+            .with_store(move |store| store.setup(&held))
+            .await?
+            .map_err(store_error)?
+            .ok_or(AppsError::NotInstalled)?;
+        let before = !before
+            .turned_off
+            .iter()
+            .any(|name| name == permission.as_str());
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            app.as_str(),
+            &caller,
+            AppsEvent::PermissionChangeRequested {
+                permission: permission.as_str(),
+                before,
+                on,
+            },
+        )?;
+        let held = app.clone();
         let setup = self
             .with_store(move |store| store.set_permission(&held, permission, on))
             .await?
             .map_err(store_error)?;
+        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+            .await?;
         self.record(
-            &Uuid::new_v4().to_string(),
+            &operation_id,
             &request_id,
             app.as_str(),
             &caller,
             AppsEvent::PermissionChanged {
                 permission: permission.as_str(),
+                before,
                 on,
                 generation: setup.generation.get(),
             },
         )?;
-        if let Some(credentials) = self.credentials.as_ref() {
-            let revoked = credentials
-                .revoke_all(
-                    caller.organization_id.clone(),
-                    caller.principal_id.clone(),
-                    request_id.clone(),
-                    app.clone(),
-                )
-                .await
-                .map_err(credential_error)?;
-            if revoked > 0 {
-                self.record_or_log(
-                    &Uuid::new_v4().to_string(),
-                    &request_id,
-                    app.as_str(),
-                    &caller,
-                    AppsEvent::CredentialsRevoked { revoked },
-                );
-            }
-        }
         Ok(setup)
     }
 
@@ -939,25 +960,28 @@ impl InstalledApps {
         request_id: String,
         package: &InlinePackage,
         reviewed_digest: &str,
-        turned_off: &[AppCapability],
+        choice: SetupChoice,
     ) -> Result<Installed, AppsError> {
         let verified = verify_inline_package(package)?;
         let review = Review::of(&verified);
         if review.digest != reviewed_digest {
             return Err(AppsError::ReviewStale);
         }
-        let turned_off: Vec<AppCapability> = review
-            .requested_capabilities
-            .iter()
-            .copied()
-            .filter(|capability| turned_off.contains(capability))
-            .collect();
+        let choice = SetupChoice {
+            turned_off: review
+                .requested_capabilities
+                .iter()
+                .copied()
+                .filter(|capability| choice.turned_off.contains(capability))
+                .collect(),
+            sidebar: choice.sidebar && review.place == Some(AppPlace::Sidebar.as_str()),
+        };
         let app = verified.manifest().app_id().clone();
         let _change = self.changes.lock().await;
         let installed = Installed {
             app_id: review.app_id.clone(),
             package_version: review.package_version.clone(),
-            mounted_sidebar: false,
+            mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
         let held = {
@@ -1012,12 +1036,19 @@ impl InstalledApps {
             AppsEvent::InstallRequested {
                 digest: review.digest.clone(),
                 package_version: review.package_version.clone(),
+                trust: trust_name(review.trust),
+                turned_off: choice
+                    .turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect(),
+                sidebar: choice.sidebar,
             },
         )?;
         let outcome = self
             .with_store({
                 let install_id = operation_id.clone();
-                move |store| store.install(&verified, trust_of(&verified), &install_id, &turned_off)
+                move |store| store.install(&verified, trust_of(&verified), &install_id, &choice)
             })
             .await
             .and_then(|outcome| {
@@ -1248,6 +1279,15 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
 
 pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {
     VersionTrust::Local
+}
+
+pub fn trust_name(trust: VersionTrust) -> &'static str {
+    match trust {
+        VersionTrust::MadeByNessa => "nessa",
+        VersionTrust::ApprovedByTeam => "team",
+        VersionTrust::Local => "local",
+        VersionTrust::Blocked => "blocked",
+    }
 }
 
 pub fn step_name(step: SetupStep) -> &'static str {

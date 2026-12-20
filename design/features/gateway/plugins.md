@@ -185,4 +185,7 @@ model), so a project keeps `madeFor` after its app is gone and a reinstall
 under the same app id can start conversations there again, as it can
 already read the conversations that id started. Trust is decided in one
 place, `trust_of` in the gateway, and is `local` for every version until a
-shipped list and team approval exist.
+shipped list and team approval exist. Refusing a blocked version is meant
+to be a Cedar decision in the gateway before anything is audited
+(PLUGIN-006); until it exists the store's refusal of a blocked trust is only
+a guard, and it can't be reached.

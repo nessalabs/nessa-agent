@@ -140,6 +140,11 @@ export type SheetEvent =
       readonly trust: Trust
     }
   | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
+  | {
+      readonly type: "turnGroup"
+      readonly names: readonly AskName[]
+      readonly on: boolean
+    }
   | { readonly type: "turnPlace"; readonly on: boolean }
   | { readonly type: "setUp" }
   | { readonly type: "cancel" }
@@ -203,6 +208,11 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
       const off = state.off.filter((name) => name !== event.name)
       return { ...state, off: event.on ? off : [...off, event.name] }
     }
+    case "turnGroup":
+      return event.names.reduce(
+        (next, name) => sheetReducer(next, { type: "turn", name, on: event.on }),
+        state,
+      )
     case "turnPlace":
       if (state.kind !== "open" || state.place === undefined) return state
       return { ...state, placeOn: event.on }

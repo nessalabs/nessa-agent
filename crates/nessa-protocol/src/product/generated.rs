@@ -3910,6 +3910,8 @@ pub struct AppsInstallParams {
     pub project: Option<AppProjectDefaults>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_off: Option<Vec<AppCapability>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mounted_sidebar: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

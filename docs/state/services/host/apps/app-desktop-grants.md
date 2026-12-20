@@ -74,6 +74,17 @@ allows nothing.
 A launcher rebuilt for a new Nessa (same bytes, new host binary) keeps its
 grants file, as it keeps a dynamic app's credential.
 
+What the setup sheet accepted reaches the host as `installed_app_accept`
+(app, package, digest, accepted). The host verifies the bytes itself and
+keeps only accepted ∩ what the manifest asks for, keyed by the app and that
+digest; the sheet can narrow, never widen. Placing those exact bytes
+consumes it and writes the grants with cause `setupSheet`. Placing other
+bytes keeps what was granted for them, and grants made for older bytes are
+taken back. An acceptance whose gateway install then fails stays keyed by
+its digest, so it can only ever grant what the person accepted for those
+bytes. Running the app's own program, turned on later from Settings, asks
+in its own system dialog first.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Denied

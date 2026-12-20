@@ -30,7 +30,7 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
     caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
-    Review,
+    Review, SetupChoice,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
@@ -127,19 +127,22 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
-            let turned_off: Vec<GrantedCapability> = params
-                .turned_off
-                .iter()
-                .flatten()
-                .map(granted_capability)
-                .collect();
+            let choice = SetupChoice {
+                turned_off: params
+                    .turned_off
+                    .iter()
+                    .flatten()
+                    .map(granted_capability)
+                    .collect(),
+                sidebar: params.mounted_sidebar.unwrap_or(false),
+            };
             let installed = match apps
                 .install(
                     caller_of(session),
                     params.request_id.clone(),
                     &package,
                     &params.reviewed_digest,
-                    &turned_off,
+                    choice,
                 )
                 .await
             {
@@ -149,8 +152,12 @@ pub(super) async fn dispatch(
             let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
                 return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
             };
-            if let Some(defaults) = params.project.or_else(|| project_defaults(state)) {
-                let Some(projects) = super::app_conversations::projects(state, defaults) else {
+            if state.conversation.service.is_some() {
+                let Some(projects) = params
+                    .project
+                    .or_else(|| project_defaults(state))
+                    .and_then(|defaults| super::app_conversations::projects(state, defaults))
+                else {
                     return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str());
                 };
                 if let Err(error) = apps.set_up(&caller_of(session), &projects, &app_id).await {
@@ -278,6 +285,7 @@ pub(super) async fn dispatch(
             match apps
                 .set_permission(
                     caller_of(session),
+                    conversations,
                     params.request_id.clone(),
                     app,
                     permission,
@@ -672,15 +680,17 @@ fn wire_trust(trust: nessa_apps_core::update::VersionTrust) -> AppTrust {
 }
 
 fn project_defaults(state: &ProductRouteState) -> Option<AppProjectDefaults> {
-    let catalog = state.agents_catalog_now()?;
-    let default_agent = catalog.get("defaultAgent")?.as_str()?;
-    let agent =
-        catalog.get("agents")?.as_array()?.iter().find(|entry| {
-            entry.get("agent").and_then(|agent| agent.as_str()) == Some(default_agent)
-        })?;
+    let listing = state.agents_listing()?;
+    let agent = listing
+        .agents
+        .iter()
+        .find(|entry| entry.agent == listing.default_agent)?;
+    let model = std::iter::once(&agent.default_model)
+        .chain(agent.models.iter().map(|model| &model.model_id))
+        .find(|id| agent.models.iter().any(|model| &model.model_id == *id))?;
     Some(AppProjectDefaults {
-        agent: default_agent.to_owned(),
-        model: agent.get("defaultModel")?.as_str()?.to_owned(),
+        agent: agent.agent.clone(),
+        model: model.clone(),
     })
 }
 

@@ -138,6 +138,7 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
         transfer: expect.any(String),
         reviewedDigest: digest,
         turnedOff: [],
+        mountedSidebar: false,
       },
     ],
     ["apps.installed", {}],

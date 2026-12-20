@@ -23,16 +23,27 @@ impl DurableAppsAudit {
     }
 }
 
+fn switch(on: bool) -> &'static str {
+    if on {
+        "on"
+    } else {
+        "off"
+    }
+}
+
 /// The record's phase in its file name, and what it holds.
 fn stored(record: &AppsRecord) -> (&'static str, Value) {
     let (phase, kind, details) = match &record.event {
         AppsEvent::InstallRequested {
             digest,
             package_version,
+            trust,
+            turned_off,
+            sidebar,
         } => (
             "requested",
             "app_install",
-            json!({ "digest": digest, "packageVersion": package_version, "before": "absent" }),
+            json!({ "digest": digest, "packageVersion": package_version, "trust": trust, "turnedOff": turned_off, "sidebar": sidebar, "before": "absent" }),
         ),
         AppsEvent::Installed { digest } => (
             "installed",
@@ -50,14 +61,24 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             json!({ "packageVersion": package_version, "before": "installed" }),
         ),
         AppsEvent::Uninstalled => ("uninstalled", "app_uninstall", json!({ "after": "absent" })),
+        AppsEvent::PermissionChangeRequested {
+            permission,
+            before,
+            on,
+        } => (
+            "requested",
+            "app_permission",
+            json!({ "permission": permission, "before": switch(*before), "after": switch(*on) }),
+        ),
         AppsEvent::PermissionChanged {
             permission,
+            before,
             on,
             generation,
         } => (
             "permission_changed",
             "app_permission",
-            json!({ "permission": permission, "after": if *on { "on" } else { "off" }, "generation": generation }),
+            json!({ "permission": permission, "before": switch(*before), "after": switch(*on), "generation": generation }),
         ),
         AppsEvent::SetupStepped { step } => {
             ("setup_stepped", "app_setup", json!({ "after": step }))
@@ -73,10 +94,11 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         AppsEvent::CredentialIssued {
             credential_id,
             capabilities,
+            generation,
         } => (
             "issued",
             "app_credential",
-            json!({ "credentialId": credential_id, "capabilities": capabilities }),
+            json!({ "credentialId": credential_id, "capabilities": capabilities, "generation": generation }),
         ),
         AppsEvent::CredentialsRevoked { revoked } => {
             ("revoked", "app_credential", json!({ "revoked": revoked }))

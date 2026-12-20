@@ -546,7 +546,7 @@ fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store
-        .install_with(&notes, VersionTrust::MadeByNessa, "install-1", &[])
+        .install_with(&notes, VersionTrust::MadeByNessa, "install-1", &[], false)
         .unwrap();
     let started = store.setup(&id).unwrap().unwrap();
     assert_eq!(started.step, SetupStep::Row);
@@ -608,8 +608,13 @@ fn spec_plugin_011_removal_leaves_no_setup() {
             nessa_apps_core::update::VersionTrust::Local,
             "install-2",
             &["send"],
+            true,
         )
         .unwrap();
+    assert!(
+        store.inventory().unwrap()[0].mounted_sidebar(),
+        "the sheet's pin is kept with the row"
+    );
     let fresh = store.setup(&id).unwrap().unwrap();
     assert_eq!(fresh.install_id, "install-2");
     assert_eq!(

@@ -51,6 +51,8 @@ const events: readonly SheetEvent[] = [
     { type: "turn" as const, name, on: false },
     { type: "turn" as const, name, on: true },
   ]),
+  { type: "turnGroup", names: ["list", "send", "notifications"], on: false },
+  { type: "turnGroup", names: ["list", "send", "notifications"], on: true },
   { type: "turnPlace", on: false },
   { type: "turnPlace", on: true },
   { type: "setUp" },

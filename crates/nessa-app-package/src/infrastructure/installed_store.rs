@@ -163,7 +163,7 @@ impl InstalledAppStore {
             package.manifest().app_id().as_str(),
             package.digest()
         );
-        self.install_with(package, VersionTrust::Local, &install_id, &[])
+        self.install_with(package, VersionTrust::Local, &install_id, &[], false)
     }
 
     pub fn install_with(
@@ -172,6 +172,7 @@ impl InstalledAppStore {
         trust: VersionTrust,
         install_id: &str,
         turned_off: &[&str],
+        sidebar: bool,
     ) -> Result<(), StoreError> {
         let Some(trust) = trust_code(trust) else {
             return Err(StoreError::Blocked);
@@ -205,6 +206,12 @@ impl InstalledAppStore {
              VALUES (?1, ?2, ?3, 0, ?4, ?5)",
             params![app_id, install_id, SetupStep::Row.code(), trust, turned_off],
         )?;
+        if sidebar {
+            transaction.execute(
+                "INSERT INTO installed_app_mounts (app_id, sidebar) VALUES (?1, 1)",
+                params![app_id],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
     }

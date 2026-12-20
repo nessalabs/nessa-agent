@@ -3667,6 +3667,8 @@ export interface AppsInstallParams {
   project?: AppProjectDefaults
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
   turnedOff?: AppCapability[]
+  /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing. */
+  mountedSidebar?: boolean
 }
 /** The agent and model an installed app's own project starts on, as the person picked them on the setup sheet. */
 export interface AppProjectDefaults {
