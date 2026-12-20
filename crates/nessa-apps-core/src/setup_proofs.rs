@@ -10,8 +10,14 @@ fn any_step() -> SetupStep {
 fn proof_plugin_013_codes_round_trip() {
     let code: u8 = kani::any();
     match SetupStep::from_code(code) {
-        Some(step) => assert_eq!(step.code(), code),
-        None => assert!(code == 0 || code > 4),
+        Some(step) => {
+            kani::cover!(true);
+            assert_eq!(step.code(), code);
+        }
+        None => {
+            kani::cover!(true);
+            assert!(code == 0 || code > 4);
+        }
     }
 }
 

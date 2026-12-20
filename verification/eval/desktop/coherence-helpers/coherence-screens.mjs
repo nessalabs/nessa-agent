@@ -1323,6 +1323,19 @@ export const screens = [
     page: "/__lightbox/?state=apps-mounted-app--ready",
     ready: "[data-mounted-app-frame]",
     size: { width: 1280, height: 800 },
+    open: async (page) => {
+      for (let tries = 0; tries < 100; tries += 1) {
+        for (const frame of page.frames()) {
+          if (frame === page.mainFrame()) continue
+          const shown = await frame
+            .evaluate(() => (document.body?.innerText ?? "").trim().length)
+            .catch(() => 0)
+          if (shown > 0) return
+        }
+        await page.waitForTimeout(100)
+      }
+      throw new Error("the mounted app drew nothing")
+    },
     sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
   },
   {

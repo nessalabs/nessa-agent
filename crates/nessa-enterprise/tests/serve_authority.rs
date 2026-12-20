@@ -899,6 +899,8 @@ async fn leadership_lost_mid_view_returns_unavailable() {
         calls,
         clock: clock.clone(),
         leading: Arc::new(move || leading_flag.load(Ordering::SeqCst)),
+        #[cfg(feature = "eval")]
+        eval_boot: None,
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

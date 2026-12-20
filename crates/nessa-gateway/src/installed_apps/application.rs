@@ -1326,7 +1326,7 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
 }
 
 pub fn admits_use(setup: Option<&AppSetup>, setup_runs: bool) -> bool {
-    !setup_runs || setup.is_none_or(|setup| setup.step == SetupStep::Live)
+    !setup_runs || setup.is_some_and(|setup| setup.step == SetupStep::Live)
 }
 
 pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {
