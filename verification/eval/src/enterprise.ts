@@ -1090,6 +1090,11 @@ export type EnterpriseHarness = {
     after?: { readonly revision: number; readonly issuedAtMs: number },
   ): Promise<Answer>
   publish(organization: string, revision: number): Promise<Answer>
+  invite(organizationName: string): Promise<{
+    readonly revision: number
+    readonly invite: string
+    readonly token: string
+  }>
   leave(organization: string): Promise<Answer>
   revision(): Promise<number>
   rows(): Promise<readonly EnterpriseRow[]>
@@ -1163,6 +1168,42 @@ export function enterpriseOf(world: World): EnterpriseHarness {
           origin: null,
         },
       }),
+    async invite(organizationName) {
+      const inviteResult = authority.run(
+        authority.executable,
+        [
+          "enterprise",
+          "invite",
+          "--enterprise",
+          current().enterprise,
+          "--organization-name",
+          organizationName,
+        ],
+        authority.baseEnv,
+      )
+      if (inviteResult.status !== 0)
+        throw new Error(
+          `nessa enterprise invite ${organizationName} failed: ${inviteResult.stderr}`,
+        )
+      const invited = JSON.parse(inviteResult.stdout) as Record<string, unknown>
+      const revision = field(invited, "revision")
+      if (typeof revision !== "number")
+        throw new Error(`invite returned no revision: ${inviteResult.stdout}`)
+      const inviteRef = text(invited, "invite")
+      const token = text(invited, "token")
+      const decoded = decodeInviteToken(token)
+      const expectedRoot = certSpkiSha256(authority.serverCaPem).toString("base64url")
+      if (decoded.tlsRootSha256 !== expectedRoot)
+        throw new Error("invite token TLS root hash does not match authority CA")
+      authority.seq += 1
+      authority.answers.push({
+        seq: authority.seq,
+        boot: authority.boot ?? null,
+        method: "enterprise.admin",
+        answer: { kind: "invited", revision, invite: inviteRef, token },
+      })
+      return { revision, invite: inviteRef, token }
+    },
     leave: (organization) =>
       send(authority, organization, "enterprise.leave", { organization }),
     async revision() {

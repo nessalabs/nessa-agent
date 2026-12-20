@@ -1,21 +1,87 @@
-import { enterprise, enterpriseOf, story } from "../../src/index.ts"
-
-export const placeholder =
-  "ENT-2d fills the assertions: with the authority paused and the held view past its maximum age, own members keep working and cross-organization work is refused with enterprise_view_too_old, then a fresh view restores it"
+import assert from "node:assert/strict"
+import { enterprise, enterpriseOf, person, story, waitFor } from "../../src/index.ts"
 
 export default story(
   {
     rule: "ENTORG-010",
     scenario: "authority-down",
-    needs: ["world.local", "enterprise.authority", "enterprise.link"],
-    world: { gateway: enterprise({ secondOrg: true }) },
+    needs: ["world.local", "enterprise.authority", "enterprise.link", "clock.warp.wall"],
+    world: {
+      gateway: enterprise({ joined: true, secondOrg: true }),
+      people: { owner: person({ role: "owner" }), ada: person() },
+    },
   },
-  async ({ world }) => {
+  async ({ world, people, abort }) => {
     const harness = enterpriseOf(world)
     try {
-      await harness.issueStaleViews()
-      await harness.authorityDown()
-      throw new Error(placeholder)
+      assert.ok(harness.secondOrg, "enterprise world includes a second organization")
+      const ownerA = await people.owner.client()
+      const ada = await people.ada.client()
+      const ownerB = await harness.secondOrg.owner()
+      try {
+        const statusA = await waitFor(
+          () => ownerA.enterprise.status(),
+          (status) =>
+            status.view.fresh &&
+            status.organizations.filter((org) => org.state === "joined").length >= 2,
+          abort,
+          "org A holds a fresh view with both joined organizations",
+        )
+        const orgB = statusA.organizations.find((org) => !org.yours)
+        assert.ok(orgB, "org A sees sibling organization B")
+
+        const freshSearch = await ownerA.enterprise.searchPeople({ query: "" })
+        assert.ok(
+          freshSearch.people.length > 0,
+          "directory search works while the enterprise view is fresh",
+        )
+
+        await harness.authorityDown()
+        await harness.issueStaleViews()
+
+        const staleStatus = await waitFor(
+          () => ownerA.enterprise.status(),
+          (status) => status.view.fresh === false,
+          abort,
+          "held enterprise view ages past maxAgeMs while authority is paused",
+        )
+        assert.ok(staleStatus.view.ageMs > staleStatus.view.maxAgeMs)
+
+        const ownChoices = await ada.channels.ownerChoices()
+        assert.ok(
+          ownChoices.owners.length > 0,
+          "own members keep working while the authority is unreachable",
+        )
+
+        await assert.rejects(
+          ownerA.enterprise.searchPeople({ query: "" }),
+          (error: unknown) => /enterprise_view_too_old/.test(String(error)),
+          "cross-organization people search is refused with enterprise_view_too_old",
+        )
+        await assert.rejects(
+          ownerA.enterprise.teams({ organization: orgB.organizationId }),
+          (error: unknown) => /enterprise_view_too_old/.test(String(error)),
+          "cross-organization team listing is refused with enterprise_view_too_old",
+        )
+
+        await harness.authorityUp()
+        await harness.issueFreshViews()
+
+        await waitFor(
+          () => ownerA.enterprise.status(),
+          (status) => status.view.fresh === true,
+          abort,
+          "org A recovers a fresh signed view once the authority returns",
+        )
+
+        const recovered = await ownerA.enterprise.searchPeople({ query: "" })
+        assert.ok(
+          recovered.people.length > 0,
+          "cross-organization directory search recovers on the next signed view",
+        )
+      } finally {
+        ownerB.close()
+      }
     } finally {
       await harness.calm()
     }
