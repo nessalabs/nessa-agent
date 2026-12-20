@@ -217,6 +217,18 @@ impl VisitorRoster {
     ) -> Result<AdmittedVisitor, VisitorAdmitError> {
         let now_ms = self.clock.unix_milliseconds();
         let Some(view) = self.view_cache.held() else {
+            self.journal_validation_refusal(ValidationRefusalInput {
+                event: SessionEvent::Refused("view_too_old"),
+                existing: None,
+                method: None,
+                verified,
+                proved_key,
+                subject: &subject,
+                dialed_revision,
+                b_view_revision: 0,
+                rule: "view_too_old",
+            })
+            .await;
             return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
         };
         let signer = verified.statement().organization();
@@ -224,12 +236,35 @@ impl VisitorRoster {
         let proof = match open_visitor(verified, &keys, proved_key) {
             Ok(proof) => proof,
             Err(refusal) => {
-                return Err(VisitorAdmitError::Refused(
-                    statement_refusal_code(refusal).to_owned(),
-                ));
+                let code = statement_refusal_code(refusal);
+                self.journal_validation_refusal(ValidationRefusalInput {
+                    event: SessionEvent::Refused(code),
+                    existing: None,
+                    method: None,
+                    verified,
+                    proved_key,
+                    subject: &subject,
+                    dialed_revision,
+                    b_view_revision: view.revision().get(),
+                    rule: code,
+                })
+                .await;
+                return Err(VisitorAdmitError::Refused(code.to_owned()));
             }
         };
         let Ok(claim) = VisitorClaim::from_proof(&proof) else {
+            self.journal_validation_refusal(ValidationRefusalInput {
+                event: SessionEvent::Refused("statement_malformed"),
+                existing: None,
+                method: None,
+                verified,
+                proved_key,
+                subject: &subject,
+                dialed_revision,
+                b_view_revision: view.revision().get(),
+                rule: "statement_malformed",
+            })
+            .await;
             return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
         };
 
@@ -356,6 +391,21 @@ impl VisitorRoster {
     ) -> Result<VisitorSession, VisitorAdmitError> {
         let now_ms = self.clock.unix_milliseconds();
         let Some(view) = self.view_cache.held() else {
+            let existing = self.inner.lock().await.sessions.get(slot).cloned();
+            if let Some(existing) = existing {
+                self.journal_validation_refusal(ValidationRefusalInput {
+                    event: SessionEvent::Denied,
+                    existing: Some(&existing),
+                    method: Some("visitor.refresh"),
+                    verified,
+                    proved_key,
+                    subject: &existing.subject,
+                    dialed_revision: existing.dialed_revision,
+                    b_view_revision: 0,
+                    rule: "view_too_old",
+                })
+                .await;
+            }
             return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
         };
 
@@ -393,12 +443,37 @@ impl VisitorRoster {
         let proof = match open_visitor(verified, &keys, proved_key) {
             Ok(proof) => proof,
             Err(refusal) => {
-                return Err(VisitorAdmitError::Refused(
-                    statement_refusal_code(refusal).to_owned(),
-                ));
+                let code = statement_refusal_code(refusal);
+                drop(guard);
+                self.journal_validation_refusal(ValidationRefusalInput {
+                    event: SessionEvent::Denied,
+                    existing: Some(&existing),
+                    method: Some("visitor.refresh"),
+                    verified,
+                    proved_key,
+                    subject: &existing.subject,
+                    dialed_revision: existing.dialed_revision,
+                    b_view_revision: view.revision().get(),
+                    rule: code,
+                })
+                .await;
+                return Err(VisitorAdmitError::Refused(code.to_owned()));
             }
         };
         let Ok(claim) = VisitorClaim::from_proof(&proof) else {
+            drop(guard);
+            self.journal_validation_refusal(ValidationRefusalInput {
+                event: SessionEvent::Denied,
+                existing: Some(&existing),
+                method: Some("visitor.refresh"),
+                verified,
+                proved_key,
+                subject: &existing.subject,
+                dialed_revision: existing.dialed_revision,
+                b_view_revision: view.revision().get(),
+                rule: "statement_malformed",
+            })
+            .await;
             return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
         };
 
@@ -781,6 +856,92 @@ impl VisitorRoster {
         }
         true
     }
+
+    async fn journal_validation_refusal(&self, input: ValidationRefusalInput<'_>) {
+        let Some(journal) = self.journal.as_ref() else {
+            return;
+        };
+        let statement = input.verified.statement();
+        let (person, enterprise, statement_view_revision, registry_revision) = match statement
+            .body()
+        {
+            nessa_auth::domain::org_statement::StatementBody::VisitorSession {
+                person,
+                enterprise,
+                view_revision,
+                registry_revision,
+                ..
+            } => (
+                person.clone(),
+                enterprise.clone(),
+                *view_revision,
+                *registry_revision,
+            ),
+            _ => {
+                let fallback = input
+                    .existing
+                    .map(|s| s.identity.context().principal_id().clone())
+                    .or_else(|| PrincipalId::new("unknown").ok())
+                    .unwrap_or_else(|| PrincipalId::new("visitor").expect("static principal id"));
+                (fallback, String::new(), 0, 0)
+            }
+        };
+        let (session_id, credential, principal) = match input.existing {
+            Some(existing) => (
+                existing
+                    .identity
+                    .context()
+                    .credential_id()
+                    .as_str()
+                    .to_owned(),
+                Some(existing.identity.context().credential_id().clone()),
+                Some(existing.identity.context().principal_id().clone()),
+            ),
+            None => (
+                format!("{VISITOR_CREDENTIAL_PREFIX}{}", input.proved_key.hex()),
+                None,
+                None,
+            ),
+        };
+        let record = SessionRecord {
+            event: input.event,
+            kind: SessionKind::Visitor,
+            session: session_id,
+            credential,
+            principal,
+            organization: Some(self.organization.clone()),
+            initiator: None,
+            method: input.method.map(str::to_owned),
+            guest: None,
+            visitor: Some(VisitorRecordFacts {
+                signer: statement.organization().clone(),
+                person,
+                window_key: *input.proved_key,
+                enterprise,
+                statement_view_revision,
+                registry_revision,
+                b_view_revision: input.b_view_revision,
+                subject: format_subject(input.subject),
+                dialed_revision: input.dialed_revision,
+                rule: Some(input.rule),
+                until_ms: statement.until_ms(),
+            }),
+            bridge: None,
+        };
+        let _ = journal.record(record).await;
+    }
+}
+
+struct ValidationRefusalInput<'a> {
+    event: SessionEvent,
+    existing: Option<&'a VisitorSession>,
+    method: Option<&'static str>,
+    verified: &'a VerifiedStatement,
+    proved_key: &'a DeviceKey,
+    subject: &'a ShareSubject,
+    dialed_revision: u64,
+    b_view_revision: u64,
+    rule: &'static str,
 }
 
 struct VisitorRecordInput<'a> {

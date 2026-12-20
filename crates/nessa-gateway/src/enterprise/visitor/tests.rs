@@ -680,3 +680,55 @@ async fn spec_visit013_kind_sites_exhaustive() {
     };
     assert_eq!(label, "visitor");
 }
+
+#[tokio::test]
+async fn spec_visit007_pre_policy_validation_refusals_journaled() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(33).device_key();
+    let other_key = id_from_seed(34).device_key();
+    let stmt_other = fx.sign_statement(other_key, 1, now, now + 60_000, vec![]);
+
+    let err = fx
+        .roster
+        .admit(&stmt_other, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        VisitorAdmitError::Refused("statement_other_key".to_owned())
+    );
+    let records = fx.journal.records();
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Refused("statement_other_key")
+            && r.visitor
+                .as_ref()
+                .is_some_and(|v| v.rule == Some("statement_other_key") && v.signer == fx.org_a)
+    }));
+
+    let stmt_ok = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+    let admitted = fx
+        .roster
+        .admit(&stmt_ok, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+    let refresh_err = fx
+        .roster
+        .refresh(&admitted.session.slot, &stmt_other, &win_key, true)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refresh_err,
+        VisitorAdmitError::Refused("statement_other_key".to_owned())
+    );
+    let records = fx.journal.records();
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Denied
+            && r.method.as_deref() == Some("visitor.refresh")
+            && r.visitor
+                .as_ref()
+                .is_some_and(|v| v.rule == Some("statement_other_key"))
+    }));
+}
