@@ -504,7 +504,9 @@
         background: var(--sw-fg);
         color: var(--sw-bg);
         font-weight: 520;
-        transition: transform 160ms var(--sw-ease), opacity 120ms ease;
+        transition:
+          transform 160ms var(--sw-ease),
+          opacity 120ms ease;
       }
 
       .sw-capture-btn:hover {
@@ -3490,22 +3492,23 @@
 
           var dueText = null
           if (!item.completed && dueDate) {
-            var dueNoun = item.kind === "exam" ? "Exam" : item.kind === "shift" ? "Shift" : "Due"
+            var dueNoun =
+              item.kind === "exam" ? "Exam" : item.kind === "shift" ? "Shift" : "Due"
             var dueDays = diffDays(TODAY, dueDate)
             dueText =
               isFixedTime(item.kind) && dueDate === item.plannedFor
                 ? dueNoun
                 : dueDays < 0
-                ? "Overdue"
-                : dueNoun +
-                  " " +
-                  (dueDays === 0
-                    ? "today"
-                    : dueDays === 1
-                      ? "tomorrow"
-                      : dueDays < 7
-                        ? WEEKDAYS_SHORT[parseIsoDate(dueDate).getUTCDay()]
-                        : formatShortDate(dueDate))
+                  ? "Overdue"
+                  : dueNoun +
+                    " " +
+                    (dueDays === 0
+                      ? "today"
+                      : dueDays === 1
+                        ? "tomorrow"
+                        : dueDays < 7
+                          ? WEEKDAYS_SHORT[parseIsoDate(dueDate).getUTCDay()]
+                          : formatShortDate(dueDate))
           }
 
           var hoverAction =
@@ -3585,7 +3588,8 @@
                             ? undefined
                             : dueUrgency,
                       },
-                      title: dueDate + " " + (item.dueAt.slice(11, 16) || "23:59") + " UTC",
+                      title:
+                        dueDate + " " + (item.dueAt.slice(11, 16) || "23:59") + " UTC",
                       text: dueText,
                     })
                   : null,
@@ -3597,7 +3601,10 @@
             ? h("div", { className: "sw-drawer" }, [
                 h("div", { className: "sw-drawer-grid" }, [
                   h("div", {}, [
-                    h("div", { className: "sw-field-label", text: fixed ? "When" : "Work on it" }),
+                    h("div", {
+                      className: "sw-field-label",
+                      text: fixed ? "When" : "Work on it",
+                    }),
                     h("div", { className: "sw-field-row" }, [
                       h("input", {
                         type: "date",
@@ -3858,8 +3865,16 @@
               className: "sw-course-card",
               style: "--card-dot:" + course.dot + ";",
               "aria-label":
-                course.code + ", " + course.title + ". " + stats.badgeText + ". " +
-                stats.summaryLine + ". " + stats.readiness + "% ready",
+                course.code +
+                ", " +
+                course.title +
+                ". " +
+                stats.badgeText +
+                ". " +
+                stats.summaryLine +
+                ". " +
+                stats.readiness +
+                "% ready",
               onClick: function () {
                 openCourse(course.id, "tasks")
               },
@@ -3901,7 +3916,11 @@
         function renderDayGroups(items, opts) {
           var groups = []
           items.forEach(function (item) {
-            var key = item.completed ? "done" : item.plannedFor < TODAY ? "overdue" : item.plannedFor
+            var key = item.completed
+              ? "done"
+              : item.plannedFor < TODAY
+                ? "overdue"
+                : item.plannedFor
             var last = groups[groups.length - 1]
             if (last && last.key === key) last.items.push(item)
             else groups.push({ key: key, items: [item] })
@@ -3931,7 +3950,10 @@
                   h("div", { className: "sw-day-head" }, [
                     h("span", { className: "sw-day-label", text: label }),
                     sub ? h("span", { className: "sw-day-sub", text: sub }) : null,
-                    h("span", { className: "sw-day-count", text: String(group.items.length) }),
+                    h("span", {
+                      className: "sw-day-count",
+                      text: String(group.items.length),
+                    }),
                   ]),
                   h(
                     "div",
@@ -3962,7 +3984,8 @@
           })
           shown.sort(function (a, b) {
             if (a.completed !== b.completed) return a.completed ? 1 : -1
-            if (a.plannedFor !== b.plannedFor) return a.plannedFor.localeCompare(b.plannedFor)
+            if (a.plannedFor !== b.plannedFor)
+              return a.plannedFor.localeCompare(b.plannedFor)
             return (a.dueAt || "9999").localeCompare(b.dueAt || "9999")
           })
 
@@ -3984,14 +4007,19 @@
           var summary = [
             todayCount === 0
               ? "Nothing left for today"
-              : todayCount + (todayCount === 1 ? " thing to do today" : " things to do today"),
+              : todayCount +
+                (todayCount === 1 ? " thing to do today" : " things to do today"),
           ]
           if (nextExam) {
             var examDays = diffDays(TODAY, nextExam.dueAt.slice(0, 10))
             summary.push(
               courseById(nextExam.courseId).code +
                 " exam " +
-                (examDays === 0 ? "today" : examDays === 1 ? "tomorrow" : "in " + examDays + " days"),
+                (examDays === 0
+                  ? "today"
+                  : examDays === 1
+                    ? "tomorrow"
+                    : "in " + examDays + " days"),
             )
           }
 
@@ -4008,7 +4036,9 @@
                     type: "button",
                     className: "sw-chip-btn",
                     "aria-pressed": state.showCompleted ? "true" : "false",
-                    text: state.showCompleted ? "Hide done" : "Show done (" + completedCount + ")",
+                    text: state.showCompleted
+                      ? "Hide done"
+                      : "Show done (" + completedCount + ")",
                     onClick: function () {
                       state.showCompleted = !state.showCompleted
                       render()
@@ -4023,7 +4053,11 @@
                   "Nothing due this week. Add a task below when something comes up.",
                 ),
             h("div", { className: "sw-list-card sw-capture-card" }, [
-              renderInlineCaptureRow(null, "Add a task, e.g. read ch. 5 for BIO 104 by Friday", TODAY),
+              renderInlineCaptureRow(
+                null,
+                "Add a task, e.g. read ch. 5 for BIO 104 by Friday",
+                TODAY,
+              ),
             ]),
           ])
 
@@ -4031,7 +4065,11 @@
             h("div", { className: "sw-section-head" }, [
               h("h2", { className: "sw-section-heading-lg", text: "Courses" }),
             ]),
-            h("div", { className: "sw-courses-grid" }, academicCourses.map(renderCourseCard)),
+            h(
+              "div",
+              { className: "sw-courses-grid" },
+              academicCourses.map(renderCourseCard),
+            ),
             lifeCourse
               ? h(
                   "button",
@@ -4828,7 +4866,7 @@
           if (entries.length === 0) {
             return h("div", {
               className: "sw-preview-empty",
-              text: "Type or paste a few things at once, like \"pset 3 for CS 220 due Monday and read ch. 5 for Patel\". Each one lands in the right course.",
+              text: 'Type or paste a few things at once, like "pset 3 for CS 220 due Monday and read ch. 5 for Patel". Each one lands in the right course.',
             })
           }
           return h(
