@@ -225,10 +225,11 @@ fn deny(name: &str, ask: Ask) -> Row<Ask> {
     Row::new(name, ask, Table::Deny)
 }
 
-const GRANTED: [(&str, &[MembershipRole], &str); 11] = [
+const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("server.read", &[Member, Admin], "server.read"),
     ("conversation.read", &[Member, Admin], "conversation.read"),
     ("conversation.write", &[Member, Admin], "conversation.write"),
+    ("visitor.statement", &[Member, Admin], "visitor.statement"),
     ("environment.serve", &[Member], "environment.serve"),
     ("credential.manage", &[Admin], "credential.manage"),
     ("group.manage", &[Admin], "credential.manage"),
@@ -239,10 +240,11 @@ const GRANTED: [(&str, &[MembershipRole], &str); 11] = [
     ("runtime.manage", &[Admin], "credential.manage"),
 ];
 
-const GRANTS: [&str; 6] = [
+const GRANTS: [&str; 7] = [
     "server.read",
     "conversation.read",
     "conversation.write",
+    "visitor.statement",
     "environment.serve",
     "credential.manage",
     "app.identity",
@@ -709,6 +711,30 @@ fn standing_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
+fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
+    let surface = |issuance, active| Actor {
+        issuance,
+        active,
+        ..actor(Member, &[])
+    };
+    for issuance in PRODUCT_ORIGINS {
+        let ask = Ask::Actor(surface(issuance, true), "owner.surface", gateway());
+        if issuance == IssuanceCause::DevicePairing {
+            rows.push(deny("paired-device-refused-owner-surface", ask));
+        } else {
+            rows.push(allow("owner-surface-allowed", ask));
+        }
+    }
+    rows.push(deny(
+        "owner-surface-inactive-refused",
+        Ask::Actor(
+            surface(IssuanceCause::AdminIssue, false),
+            "owner.surface",
+            gateway(),
+        ),
+    ));
+}
+
 fn table() -> Vec<Row<Ask>> {
     let mut rows = Vec::new();
     granted_rows(&mut rows);
@@ -719,6 +745,7 @@ fn table() -> Vec<Row<Ask>> {
     app_call_rows(&mut rows);
     app_use_rows(&mut rows);
     standing_rows(&mut rows);
+    owner_surface_rows(&mut rows);
     rows
 }
 
@@ -888,6 +915,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         ("server.read", dropped(either_role), ROLE_CLOSED),
         ("conversation.read", dropped(either_role), ROLE_CLOSED),
         ("conversation.write", dropped(either_role), ROLE_CLOSED),
+        ("visitor.statement", dropped(either_role), ROLE_CLOSED),
         (
             "issue.admin",
             dropped(r#"principal.role == "admin""#),

@@ -39,11 +39,9 @@ async fn bridge_admission(
             SessionCloseReason::AuthorizationLost
         }
     };
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return Err(SessionCloseReason::AuthorizationLost),
-        Err(code) => return Err(refused(code)),
-    }
+    super::socket::admit_grant(state, session, "owner.surface")
+        .await
+        .map_err(refused)?;
     super::socket::admit_now(state, session, ProductMethod::GuestDial.as_str())
         .await
         .map(|_| ())
@@ -56,10 +54,8 @@ pub(super) async fn dispatch(
     method: ProductMethod,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if let Err(code) = super::socket::admit_grant(state, session, "owner.surface").await {
+        return failure(&frame.id, code);
     }
     let answer = match method {
         ProductMethod::GuestKey => key(state, session, &frame).await,

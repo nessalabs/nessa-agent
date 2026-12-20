@@ -42,7 +42,7 @@ it. Seeing a person never shows their work.
 - [x] `model` DirectoryRenames with negative controls (E5, after Codex found renames move the sort key).
 - [x] `search` `directory.search` and `directory.teams` (E5).
 - [x] `eval` `enterprise-directory-search.ts` and `enterprise-directory-teams.ts` in an enterprise of one (E5).
-- [ ] `eval` searching a sibling organization through a served authority, and hiding it mid-run, once a gateway can join one (ENT-1c-v, ENT-2d); until then the domain tests in `crates/nessa-enterprise/tests/view.rs` cover it over real enterprise records.
+- [x] `eval` searching a sibling organization through a served authority, and hiding it mid-run, once a gateway can join one (`verification/eval/enterprise/stories/enterprise-directory-cross-org.ts`).
 - [x] `contracts` §5 and §7 say what the directory reads and answers (agreed with the contracts owner).
 
 ## Adversarial review
@@ -61,8 +61,12 @@ rows without any share; needs are now tied to live offers.
   `crates/nessa-enterprise/tests/view.rs` (every reachable view of a three
   organization enterprise against the contract's reading);
   `verification/eval/enterprise/stories/enterprise-directory-search.ts`
-  (search-in-enterprise-of-one).
-- ENTDIR-005: `spec_entdir_005_*` in `crates/nessa-enterprise/tests/view.rs`.
+  (search-in-enterprise-of-one);
+  `verification/eval/enterprise/stories/enterprise-directory-cross-org.ts`
+  (finds-sibling-person, hidden-org-not-found).
+- ENTDIR-005: `spec_entdir_005_*` in `crates/nessa-enterprise/tests/view.rs`;
+  `verification/eval/enterprise/stories/enterprise-directory-cross-org.ts`
+  (hide-removes-from-search, list-again).
 - ENTDIR-006: ENTORG-018's checks.
 - ENTDIR-007: models `docs/state/services/enterprise/directory-paging.md`
   and `docs/state/services/enterprise/directory-renames.md`, controls in
@@ -76,7 +80,9 @@ rows without any share; needs are now tied to live offers.
   `crates/nessa-enterprise/tests/view.rs`;
   `spec_entdir_008_own_teams_from_registry` in
   `crates/nessa-gateway/src/enterprise/link_tests.rs`;
-  `verification/eval/enterprise/stories/enterprise-directory-teams.ts`.
+  `verification/eval/enterprise/stories/enterprise-directory-teams.ts`;
+  `verification/eval/enterprise/stories/enterprise-directory-cross-org.ts`
+  (sibling-teams-only-while-listed).
 
 Model: `docs/state/services/enterprise/org-publication.md`, controls in
 `scripts/state-docs/probes/org-publication.mjs`; offers out of order:
