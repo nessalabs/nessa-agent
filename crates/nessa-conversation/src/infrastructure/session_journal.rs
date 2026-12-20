@@ -40,6 +40,19 @@ pub fn stored(record: &SessionRecord) -> Value {
             "registryRevision": guest.registry_revision,
             "untilMs": guest.until_ms,
         })),
+        "visitor": record.visitor.as_ref().map(|visitor| json!({
+            "signer": visitor.signer.as_str(),
+            "personId": visitor.person.as_str(),
+            "windowKey": visitor.window_key.hex(),
+            "enterprise": visitor.enterprise,
+            "statementViewRevision": visitor.statement_view_revision,
+            "registryRevision": visitor.registry_revision,
+            "bViewRevision": visitor.b_view_revision,
+            "subject": visitor.subject,
+            "dialedRevision": visitor.dialed_revision,
+            "rule": visitor.rule,
+            "untilMs": visitor.until_ms,
+        })),
         "bridgeGatewayKey": record.bridge.as_ref().map(DeviceKey::hex),
     })
 }
@@ -96,6 +109,7 @@ mod tests {
                 registry_revision: 3,
                 until_ms: 60_000,
             }),
+            visitor: None,
             bridge: None,
         }
     }
@@ -126,6 +140,7 @@ mod tests {
                 initiator: None,
                 method: Some("credential.issue".to_owned()),
                 guest: None,
+                visitor: None,
                 bridge: None,
             })
             .await

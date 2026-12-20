@@ -2748,6 +2748,7 @@ fn validate_principal_kind(
 /// A terminal Stage keeps its identity until an explicit history-removal contract exists.
 fn reserved_credential_id(credential: &str) -> bool {
     credential.starts_with(crate::application::session::GUEST_CREDENTIAL_PREFIX)
+        || credential.starts_with(crate::application::session::VISITOR_CREDENTIAL_PREFIX)
 }
 
 fn credential_identity_available(
