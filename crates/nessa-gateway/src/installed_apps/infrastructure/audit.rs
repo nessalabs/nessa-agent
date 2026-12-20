@@ -9,7 +9,11 @@ use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use serde_json::{json, Value};
 
-use crate::installed_apps::application::{AppsAudit, AppsEvent, AppsRecord, AuditUnavailable};
+use nessa_apps_core::setup::SetupStep;
+
+use crate::installed_apps::application::{
+    step_name, AppsAudit, AppsEvent, AppsRecord, AuditUnavailable,
+};
 
 pub struct DurableAppsAudit {
     directory: PathBuf,
@@ -91,9 +95,16 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_permission",
             json!({ "permission": permission, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
         ),
-        AppsEvent::SetupStepped { step } => {
-            ("setup_stepped", "app_setup", json!({ "after": step }))
-        }
+        AppsEvent::SetupStepped { step, made } => (
+            match step {
+                SetupStep::Row => "setup_row",
+                SetupStep::Project => "setup_project",
+                SetupStep::Own => "setup_own",
+                SetupStep::Live => "setup_live",
+            },
+            "app_setup",
+            json!({ "after": step_name(*step), "made": made }),
+        ),
         AppsEvent::SetupFailed { reason } => {
             ("setup_failed", "app_setup", json!({ "reason": reason }))
         }
@@ -171,9 +182,28 @@ impl AppsAudit for DurableAppsAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| AuditUnavailable)?;
-        // One operation, one record of each phase: a name taken is a fault.
-        file.publish(&self.directory.join(format!("{id}.json")))
-            .map_err(|_| AuditUnavailable)?;
+        let path = self.directory.join(format!("{id}.json"));
+        match file.publish(&path) {
+            Ok(()) => {}
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AlreadyExists
+                    && same_record(&path, &value) => {}
+            Err(_) => return Err(AuditUnavailable),
+        }
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)
     }
+}
+
+/// A retry of a step finds its record kept: the same operation, phase and
+/// details, whoever retried it and whenever.
+fn same_record(path: &std::path::Path, value: &Value) -> bool {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(kept) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    ["kind", "operationId", "appId", "phase", "details"]
+        .iter()
+        .all(|field| kept.get(field) == value.get(field))
 }

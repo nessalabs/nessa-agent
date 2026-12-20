@@ -844,11 +844,53 @@ mod credentials {
             .collect();
         assert!(kept.iter().any(|event| matches!(
             event,
-            AppsEvent::PermissionChangeFailed { permission: "send", before: true, on: false, stored: true, .. }
+            AppsEvent::PermissionChangeFailed { permission: "send", before: true, on: false, stored: false, .. }
         )), "{kept:?}");
         assert!(!kept
             .iter()
             .any(|event| matches!(event, AppsEvent::PermissionChanged { .. })));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
+        let fixture = fixture().await;
+        let review = fixture
+            .install_off("notes", &["list", "send"], &["send"])
+            .await;
+        let starter = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let engine = base64::engine::general_purpose::STANDARD;
+        let mut manifest: Value = serde_json::from_slice(
+            &engine
+                .decode(starter["package"]["manifest"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        manifest["requestedCapabilities"] = json!(["list", "send"]);
+        let mut package = starter["package"].clone();
+        package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+        let other = fixture
+            .call(
+                "apps.install",
+                json!({ "requestId": "i-again", "package": package, "reviewedDigest": review["digest"], "turnedOff": [] }),
+            )
+            .await;
+        assert_eq!(code_of(other), "app_already_installed");
+        let same = payload(
+            fixture
+                .call(
+                    "apps.install",
+                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["send"] }),
+                )
+                .await,
+        );
+        assert_eq!(same["app"]["appId"], json!("notes"));
     }
 
     #[tokio::test]

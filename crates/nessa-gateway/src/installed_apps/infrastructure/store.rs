@@ -59,11 +59,12 @@ impl AppStore for SqliteAppStore {
     fn record_step(
         &mut self,
         app: &ExtensionAppId,
+        install_id: &str,
         step: SetupStep,
         made: Option<String>,
     ) -> Result<AppSetup, StoreRefusal> {
         self.store
-            .record_step(app, step, made.as_deref())
+            .record_step(app, install_id, step, made.as_deref())
             .map_err(refusal)
     }
 

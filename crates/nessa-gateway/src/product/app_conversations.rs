@@ -205,13 +205,12 @@ impl AppProjects for ServiceAppProjects {
 
     fn make_conversation<'a>(
         &'a self,
-        app: &'a AppActor,
+        owner: &'a AppsCaller,
         request_id: String,
         project: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable> {
         Box::pin(async move {
-            let mut caller = caller(app, "setup")?;
-            caller.action_id = request_id.clone();
+            let caller = owner_caller(owner, &request_id)?;
             let id = conversation_for(&request_id)?;
             let store = self.service.commands().ok_or(ConversationsUnavailable)?;
             let requested = RequestedConversation {

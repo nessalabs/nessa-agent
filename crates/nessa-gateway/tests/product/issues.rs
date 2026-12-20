@@ -520,3 +520,12 @@ fn a_guest_calls_only_the_methods_listed_here() {
     sorted.sort_unstable();
     assert_eq!(sorted, listed);
 }
+
+#[test]
+fn spec_plugin_009_an_app_reaches_only_its_own_project() {
+    let own = ProjectId::new("ch_aaaaaaaaaa").unwrap();
+    let other = ProjectId::new("default").unwrap();
+    assert!(within(Some(&own), &own).is_ok());
+    assert!(matches!(within(Some(&own), &other), Err(Refused::Project)));
+    assert!(within(None, &other).is_ok());
+}

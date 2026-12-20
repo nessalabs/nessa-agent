@@ -290,6 +290,26 @@ impl ConversationService {
             .fenced = true;
     }
 
+    /// Run `work` for `caller`'s principal while its gate is held, or refuse
+    /// it when the principal is fenced. A fence waits for `work` to finish,
+    /// so nothing it makes can land after the fence answers.
+    pub async fn while_unfenced<T>(
+        &self,
+        caller: &ConversationCaller,
+        work: impl std::future::Future<Output = T>,
+    ) -> Result<T, ConversationError> {
+        let gate = self
+            .principal_gate(&caller.organization_id, &caller.principal_id)
+            .lock_owned()
+            .await;
+        if gate.fenced {
+            return Err(ConversationError::PrincipalFenced);
+        }
+        let answer = work.await;
+        drop(gate);
+        Ok(answer)
+    }
+
     /// Admit `caller`'s principal's work again: it holds a credential anew.
     pub async fn unfence_principal(&self, caller: &ConversationCaller) {
         self.principal_gate(&caller.organization_id, &caller.principal_id)

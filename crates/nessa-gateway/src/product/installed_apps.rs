@@ -69,6 +69,7 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let setup_runs = state.conversation.service.is_some();
     let Some(apps) = state.accounts.apps.as_ref() else {
         return failure(&frame.id, AppsErrorCode::AppsNotConfigured.as_str());
     };
@@ -173,7 +174,7 @@ pub(super) async fn dispatch(
                 &id,
                 &AppsInstallResult {
                     request_id: params.request_id,
-                    app: wire_app(installed, None, setup),
+                    app: wire_app(installed, None, setup, setup_runs),
                 },
             )
         }
@@ -201,7 +202,9 @@ pub(super) async fn dispatch(
                                 .into_iter()
                                 .zip(activity)
                                 .zip(setups)
-                                .map(|((app, activity), setup)| wire_app(app, activity, setup))
+                                .map(|((app, activity), setup)| {
+                                    wire_app(app, activity, setup, setup_runs)
+                                })
                                 .collect(),
                         },
                     )
@@ -269,7 +272,7 @@ pub(super) async fn dispatch(
                     &id,
                     &AppsSetMountedResult {
                         request_id: params.request_id,
-                        app: wire_app(updated, None, None),
+                        app: wire_app(updated, None, None, setup_runs),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -654,13 +657,18 @@ fn wire_app(
     app: Installed,
     activity: Option<AppActivity>,
     setup: Option<nessa_app_package::AppSetup>,
+    setup_runs: bool,
 ) -> InstalledApp {
+    let unfinished = setup_runs
+        && setup
+            .as_ref()
+            .is_some_and(|setup| setup.step != nessa_apps_core::setup::SetupStep::Live);
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
-        mounted_sidebar: app.mounted_sidebar.then_some(true),
+        mounted_sidebar: (app.mounted_sidebar && !unfinished).then_some(true),
         setup: setup.map(wire_setup),
     }
 }

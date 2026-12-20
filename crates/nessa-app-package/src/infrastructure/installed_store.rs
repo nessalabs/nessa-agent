@@ -266,20 +266,24 @@ impl InstalledAppStore {
     pub fn record_step(
         &mut self,
         app: &ExtensionAppId,
+        install_id: &str,
         step: SetupStep,
         made: Option<&str>,
     ) -> Result<AppSetup, StoreError> {
         let transaction = self.connection.transaction()?;
-        let current: Option<i64> = transaction
+        let current: Option<(i64, String)> = transaction
             .query_row(
-                "SELECT step FROM installed_app_setup WHERE app_id = ?1",
+                "SELECT step, install_id FROM installed_app_setup WHERE app_id = ?1",
                 [app.as_str()],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let Some(current) = current else {
+        let Some((current, held)) = current else {
             return Err(StoreError::NotInstalled);
         };
+        if held != install_id {
+            return Err(StoreError::NotInstalled);
+        }
         let code = i64::from(step.code());
         if code != current && code != current + 1 {
             return Err(StoreError::StepOutOfOrder);

@@ -113,6 +113,7 @@ pub(super) async fn dispatch(
         author: Actor::Person(context.principal_id().clone()),
         owner,
         access,
+        scope: None,
         frame: &frame,
     };
     if access == BoardAccess::Owner {
@@ -162,7 +163,7 @@ pub(super) async fn dispatch_for_app(
     let Some(conversations) = state.conversation.service.as_ref() else {
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
     };
-    let Ok(channel) = ChannelId::new(project) else {
+    let (Ok(channel), Ok(scope)) = (ChannelId::new(project), ProjectId::new(project)) else {
         return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
     };
     let owner = match conversations.channel_owner(&channel).await {
@@ -178,17 +179,22 @@ pub(super) async fn dispatch_for_app(
         author: Actor::Person(app.context().principal_id().clone()),
         owner,
         access: BoardAccess::Owner,
+        scope: Some(scope),
         frame: &frame,
     };
-    let answer = match frame.method.as_str() {
-        "issue.create" => call.create().await,
-        "issue.list" => call.list().await,
-        "issue.read" => call.read().await,
-        _ => Err(Refused::Invalid),
+    let work = async {
+        match frame.method.as_str() {
+            "issue.create" => call.create().await,
+            "issue.list" => call.list().await,
+            "issue.read" => call.read().await,
+            _ => Err(Refused::Invalid),
+        }
     };
-    match answer {
-        Ok(value) => success(&frame.id, &value),
-        Err(refused) => failure(&frame.id, code(&refused).as_str()),
+    let app_caller = super::conversation::caller(app, frame.id.clone());
+    match conversations.while_unfenced(&app_caller, work).await {
+        Ok(Ok(value)) => success(&frame.id, &value),
+        Ok(Err(refused)) => failure(&frame.id, code(&refused).as_str()),
+        Err(_) => failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str()),
     }
 }
 
@@ -199,6 +205,7 @@ struct Call<'a> {
     owner: Owner,
     author: Actor,
     access: BoardAccess,
+    scope: Option<ProjectId>,
     frame: &'a RequestFrame,
 }
 
@@ -332,6 +339,7 @@ impl Call<'_> {
     }
 
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
+        within(self.scope.as_ref(), project)?;
         reached(
             self.state,
             self.session,
@@ -355,6 +363,7 @@ impl Call<'_> {
             }
             found => found?,
         };
+        within(self.scope.as_ref(), &found.project)?;
         reached(
             self.state,
             self.session,
@@ -508,7 +517,11 @@ impl Call<'_> {
             .as_deref()
             .map(ProjectId::new)
             .transpose()
-            .map_err(|_| Refused::Invalid)?;
+            .map_err(|_| Refused::Invalid)?
+            .or_else(|| self.scope.clone());
+        if let Some(project) = &project {
+            within(self.scope.as_ref(), project)?;
+        }
         match (&project, self.access) {
             (Some(project), _) => self.project_allowed(project).await?,
             (None, BoardAccess::Owner) => {}
@@ -1351,6 +1364,14 @@ pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueRea
     kept.reverse();
     page.entries = kept;
     page
+}
+
+/// A call scoped to one project reaches only that project.
+fn within(scope: Option<&ProjectId>, project: &ProjectId) -> Result<(), Refused> {
+    match scope {
+        Some(scope) if scope != project => Err(Refused::Project),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

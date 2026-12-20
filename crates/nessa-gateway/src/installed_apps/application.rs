@@ -259,9 +259,12 @@ pub trait AppProjects: Send + Sync {
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
 
+    /// The person's first conversation in the app's project, made as the
+    /// owner: the app has no credential yet, and its own conversations are
+    /// the ones it makes once it signs in.
     fn make_conversation<'a>(
         &'a self,
-        app: &'a AppActor,
+        owner: &'a AppsCaller,
         request_id: String,
         project: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
@@ -302,6 +305,7 @@ pub trait AppStore: Send {
     fn record_step(
         &mut self,
         app: &ExtensionAppId,
+        install_id: &str,
         step: SetupStep,
         made: Option<String>,
     ) -> Result<AppSetup, StoreRefusal>;
@@ -363,8 +367,12 @@ pub enum AppsEvent {
         reason: &'static str,
         stored: bool,
     },
+    /// One setup step, recorded before the store keeps it; `made` is what
+    /// the step created. Its operation is the install, so a retry of the
+    /// same step finds the record it already kept.
     SetupStepped {
-        step: &'static str,
+        step: SetupStep,
+        made: Option<String>,
     },
     SetupFailed {
         reason: &'static str,
@@ -458,8 +466,9 @@ impl InstalledApps {
         projects: &dyn AppProjects,
         app: &ExtensionAppId,
     ) -> Result<AppSetup, AppsError> {
-        let operation_id = Uuid::new_v4().to_string();
+        let _change = self.changes.lock().await;
         let mut setup = self.read_setup(app).await?;
+        let install_id = setup.install_id.clone();
         for _ in SetupStep::ALL {
             let facts = SetupFacts {
                 recorded: setup.step,
@@ -469,75 +478,64 @@ impl InstalledApps {
             let effect = next_effect(facts).map_err(|_| AppsError::NotInstalled)?;
             let made = match effect {
                 SetupEffect::Done => return Ok(setup),
-                SetupEffect::GoLive => None,
+                SetupEffect::GoLive => Ok(None),
                 SetupEffect::MakeProject => {
                     let actor = self
                         .actor(caller, app)?
                         .ok_or(AppsError::CredentialsUnavailable)?;
-                    let request_id = format!("{}:project", setup.install_id);
-                    match projects
-                        .make_project(caller, &actor, request_id, app.as_str().to_owned())
+                    projects
+                        .make_project(
+                            caller,
+                            &actor,
+                            format!("{install_id}:project"),
+                            app.as_str().to_owned(),
+                        )
                         .await
-                    {
-                        Ok(project) => Some(project),
-                        Err(ConversationsUnavailable) => {
-                            self.record_or_log(
-                                &operation_id,
-                                &setup.install_id,
-                                app.as_str(),
-                                caller,
-                                AppsEvent::SetupFailed {
-                                    reason: "project_unavailable",
-                                },
-                            );
-                            return Err(AppsError::ConversationsUnavailable);
-                        }
-                    }
+                        .map(Some)
+                        .map_err(|ConversationsUnavailable| "project_unavailable")
                 }
                 SetupEffect::MakeOwnConversation => {
-                    let actor = self
-                        .actor(caller, app)?
-                        .ok_or(AppsError::CredentialsUnavailable)?;
                     let project = setup
                         .project_id
                         .clone()
                         .ok_or(AppsError::StorageUnavailable)?;
-                    let request_id = format!("{}:conversation", setup.install_id);
-                    match projects
-                        .make_conversation(&actor, request_id, project)
+                    projects
+                        .make_conversation(caller, format!("{install_id}:conversation"), project)
                         .await
-                    {
-                        Ok(conversation) => Some(conversation),
-                        Err(ConversationsUnavailable) => {
-                            self.record_or_log(
-                                &operation_id,
-                                &setup.install_id,
-                                app.as_str(),
-                                caller,
-                                AppsEvent::SetupFailed {
-                                    reason: "conversation_unavailable",
-                                },
-                            );
-                            return Err(AppsError::ConversationsUnavailable);
-                        }
-                    }
+                        .map(Some)
+                        .map_err(|ConversationsUnavailable| "conversation_unavailable")
+                }
+            };
+            let made = match made {
+                Ok(made) => made,
+                Err(failed) => {
+                    self.record_or_log(
+                        &Uuid::new_v4().to_string(),
+                        &install_id,
+                        app.as_str(),
+                        caller,
+                        AppsEvent::SetupFailed { reason: failed },
+                    );
+                    return Err(AppsError::ConversationsUnavailable);
                 }
             };
             let step = recorded_after(effect);
-            let held = app.clone();
-            setup = self
-                .with_store(move |store| store.record_step(&held, step, made))
-                .await?
-                .map_err(store_error)?;
-            self.record_or_log(
-                &operation_id,
-                &setup.install_id,
+            self.record(
+                &install_id,
+                &install_id,
                 app.as_str(),
                 caller,
                 AppsEvent::SetupStepped {
-                    step: step_name(step),
+                    step,
+                    made: made.clone(),
                 },
-            );
+            )?;
+            let held = app.clone();
+            let id = install_id.clone();
+            setup = self
+                .with_store(move |store| store.record_step(&held, &id, step, made))
+                .await?
+                .map_err(store_error)?;
         }
         Ok(setup)
     }
@@ -592,6 +590,13 @@ impl InstalledApps {
             self.with_store(move |store| store.setup(&app)).await?
         }
         .map_err(store_error)?;
+        if conversations.is_some()
+            && setup
+                .as_ref()
+                .is_some_and(|setup| setup.step != SetupStep::Live)
+        {
+            return Err(AppsError::NotInstalled);
+        }
         let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
         let accepted: Vec<AppCapability> = requested(&package)
@@ -685,19 +690,20 @@ impl InstalledApps {
                 on,
             },
         )?;
-        let held = app.clone();
-        let changed = self
-            .with_store(move |store| store.set_permission(&held, permission, on))
-            .await
-            .and_then(|outcome| outcome.map_err(store_error));
-        let ended = match &changed {
-            Ok(_) => self
-                .revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
-                .await
-                .map(|_| ()),
-            Err(error) => Err(*error),
+        let ended = self
+            .revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+            .await;
+        let changed = match ended {
+            Ok(_) => {
+                let held = app.clone();
+                self.with_store(move |store| store.set_permission(&held, permission, on))
+                    .await
+                    .and_then(|outcome| outcome.map_err(store_error))
+            }
+            Err(error) => Err(error),
         };
-        if let Err(error) = ended {
+        if let Err(error) = &changed {
+            let error = *error;
             self.record_or_log(
                 &operation_id,
                 &request_id,
@@ -708,7 +714,7 @@ impl InstalledApps {
                     before,
                     on,
                     reason: reason(error),
-                    stored: changed.is_ok(),
+                    stored: false,
                 },
             );
             return Err(error);
@@ -1027,6 +1033,24 @@ impl InstalledApps {
                     .find(|entry| entry.app_id == review.app_id)
                     .map(|entry| entry.mounted_sidebar)
                     .unwrap_or(false);
+                let turned_off = {
+                    let app = app.clone();
+                    self.with_store(move |store| store.setup(&app)).await?
+                }
+                .map_err(store_error)?
+                .map(|setup| setup.turned_off)
+                .unwrap_or_default();
+                let mut asked: Vec<&str> = choice
+                    .turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect();
+                asked.sort_unstable();
+                let mut held: Vec<&str> = turned_off.iter().map(String::as_str).collect();
+                held.sort_unstable();
+                if asked != held {
+                    return Err(AppsError::AlreadyInstalled);
+                }
                 // The bytes match, but only a record says the operation
                 // ended: this retry's own outcome record says so.
                 self.record(
