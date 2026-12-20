@@ -80,8 +80,10 @@ fn window_grants(
     let mut grants = source.metadata.grants.clone();
     let vouch_grant = CredentialGrantDto {
         action: "visitor.statement".to_owned(),
-        resource_id: source.metadata.audience_id.clone(),
-        organization_id: membership.organization_id.clone(),
+        resource: crate::application::dto::ResourceDto {
+            organization_id: membership.organization_id.clone(),
+            id: source.metadata.audience_id.clone(),
+        },
     };
     if !grants.contains(&vouch_grant) {
         grants.push(vouch_grant);

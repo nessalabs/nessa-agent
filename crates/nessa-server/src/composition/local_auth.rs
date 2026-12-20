@@ -961,7 +961,7 @@ pub(super) async fn product_state(
             .map_err(setup_error)?;
         product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
     }
-    product = product.with_session_journal(session_journal);
+    product = product.with_session_journal(session_journal.clone());
     if let Some(ledger) = ledger {
         product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
@@ -1233,7 +1233,7 @@ pub(super) async fn product_state(
                 .map_err(setup_error)?,
         );
     let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
-        link: enterprise.link,
+        link: enterprise.link.clone(),
         registry: org_registry.clone(),
         fence: org_registry.clone(),
         codec: Some(Arc::new(
@@ -1243,6 +1243,62 @@ pub(super) async fn product_state(
         admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
         policy: Some(enterprise_policy),
     });
+    let visitor_offers = Arc::new(nessa_gateway::enterprise::visitor::OfferLedger::new());
+    let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
+        nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
+    );
+    let visitor_roster = Arc::new(nessa_gateway::enterprise::visitor::VisitorRoster::new(
+        nessa_gateway::enterprise::visitor::VisitorRosterConfig {
+            view_cache: enterprise.link.cache().clone(),
+            offers: visitor_offers.clone(),
+            policy: visitor_policy.clone(),
+            journal: Some(session_journal),
+            clock: product.clock.clone(),
+            audience: product.audience.clone(),
+            organization: organization.clone(),
+            started_at_ms: product.clock.unix_milliseconds(),
+        },
+    ));
+    let sweep_registry = org_registry.clone();
+    let sweep_org = organization.clone();
+    let sweep_cache = enterprise.link.cache().clone();
+    leader.scheduler().spawn(
+        "visitor_age_timer",
+        Box::pin(nessa_gateway::enterprise::visitor::run_age_timer(
+            visitor_roster.clone(),
+            sweep_cache.clone(),
+            product.clock.clone(),
+            move || {
+                let registry = sweep_registry.clone();
+                let org = sweep_org.clone();
+                let cache = sweep_cache.clone();
+                async move {
+                    use nessa_auth::application::org_publication::OrganizationRegistry as _;
+                    if let Ok(snapshot) = registry.snapshot(&org).await {
+                        if let Some(rule) = snapshot.rule {
+                            return rule.sharing_out;
+                        }
+                    }
+                    cache.held().is_some_and(|view| {
+                        view.policy().sharing_out == nessa_enterprise::domain::Sharing::On
+                    })
+                }
+            },
+        )),
+    );
+    let visitor_origin = match config.served_origin() {
+        crate::core::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
+        crate::core::served_origin::ServedOrigin::Loopback => String::new(),
+    };
+    product = product.with_visitor(Arc::new(
+        nessa_gateway::product::visitor::VisitorRuntime {
+            roster: visitor_roster,
+            offers: visitor_offers,
+            policy: visitor_policy,
+            origin: visitor_origin,
+            statement_signer,
+        },
+    ));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
             linked.clone(),

@@ -1,5 +1,5 @@
+use super::socket::{failure, success};
 use super::state::ProductRouteState;
-use super::wire::{failure, success, RequestFrame, ResponseFrame};
 use crate::enterprise::visitor::{
     verify_dial_proof, OfferLedger, VisitorAdmitError, VisitorGate, VisitorRoster, VisitorSession,
 };
@@ -7,16 +7,15 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use nessa_auth::adapters::org_statement::{open, seal, StatementSigner};
-use nessa_auth::application::ports::Clock;
 use nessa_auth::application::session::{
-    AuthenticatedSession, SessionEnd, SessionEvent, SessionJournal, SessionKind, SessionRecord,
-    VisitorRecordFacts,
+    AuthenticatedSession, SessionEnd, SessionEvent, SessionKind, SessionRecord, VisitorRecordFacts,
 };
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
     vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts,
@@ -110,7 +109,7 @@ pub async fn handle_vouch(
     session: &AuthenticatedSession,
     has_grant: bool,
     frame: RequestFrame,
-) -> ResponseFrame {
+) -> OutgoingMessage {
     let Ok(params) = serde_json::from_value::<VouchParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
@@ -155,7 +154,7 @@ pub async fn handle_vouch(
     let effective_sharing_in = snapshot
         .as_ref()
         .and_then(|snap| snap.rule.as_ref())
-        .map(|rule| rule.sharing_in == nessa_auth::domain::Sharing::On)
+        .map(|rule| rule.sharing_in)
         .unwrap_or_else(|| view.policy().sharing_in == Sharing::On);
     let target_origin = view
         .org(&toward)
@@ -552,7 +551,7 @@ async fn sharing_out_now(state: &ProductRouteState) -> bool {
         .await
     {
         if let Some(rule) = snapshot.rule {
-            return rule.sharing_out == nessa_auth::domain::Sharing::On;
+            return rule.sharing_out;
         }
     }
     enterprise
@@ -562,7 +561,7 @@ async fn sharing_out_now(state: &ProductRouteState) -> bool {
         .is_some_and(|view| view.policy().sharing_out == Sharing::On)
 }
 
-async fn send_response(socket: &mut WebSocket, response: &ResponseFrame) -> Result<(), ()> {
+async fn send_response(socket: &mut WebSocket, response: &OutgoingMessage) -> Result<(), ()> {
     let text = serde_json::to_string(response).map_err(|_| ())?;
     socket
         .send(Message::Text(text.into()))

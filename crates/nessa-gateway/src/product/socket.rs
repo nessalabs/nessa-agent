@@ -3252,6 +3252,9 @@ async fn dispatch_authorized(
         ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
             super::guest_dial::dispatch(state, session, method, frame).await
         }
+        ProductMethod::VisitorStatement => {
+            super::visitor::handle_vouch(state, session, true, frame).await
+        }
         ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
         ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
         ProductMethod::EnterpriseInspectInvite => {

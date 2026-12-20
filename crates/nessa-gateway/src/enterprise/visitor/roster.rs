@@ -818,3 +818,68 @@ fn static_rule_code(code: &str) -> &'static str {
         _ => "denied",
     }
 }
+
+pub async fn run_age_timer<F, Fut>(
+    roster: Arc<VisitorRoster>,
+    view_cache: Arc<ViewCache>,
+    clock: Arc<dyn Clock>,
+    sharing_out: F,
+) where
+    F: Fn() -> Fut + Send + Sync,
+    Fut: std::future::Future<Output = bool> + Send,
+{
+    let mut wake_rx = roster.subscribe_wake();
+    let mut view_rx = view_cache.subscribe_views();
+    let mut offer_rx = roster.offers.subscribe();
+    roster.mark_started().await;
+    loop {
+        let b_sharing_out = sharing_out().await;
+        let result = roster.sweep(b_sharing_out).await;
+        let now_ms = clock.unix_milliseconds();
+        let sleep_dur = result.next_deadline_ms.map(|deadline| {
+            let remaining = deadline.saturating_sub(now_ms);
+            std::time::Duration::from_millis(remaining.max(1))
+        });
+        match sleep_dur {
+            Some(dur) => {
+                tokio::select! {
+                    _ = tokio::time::sleep(dur) => {}
+                    changed = wake_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                    changed = view_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                    changed = offer_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+            None => {
+                tokio::select! {
+                    changed = wake_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                    changed = view_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                    changed = offer_rx.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
