@@ -1214,10 +1214,11 @@ describe("VoiceController", () => {
       expect(await controller.startDecisions(session)).toBe("started")
       expect(startDecisionsCall).toHaveBeenCalledOnce()
       expect(controller.snapshot()).toMatchObject({
-        phase: "listening",
+        phase: "speaking",
         sessionId: null,
         decisionsCall: true,
       })
+      expect(connection.sent.some((event) => event.type === "response.create")).toBe(true)
       expect(connection.told()).toEqual([])
       expect(conversation.listeners.size).toBe(0)
     })
@@ -1433,7 +1434,8 @@ describe("VoiceController", () => {
       expect(renewCall).toHaveBeenCalledTimes(2)
       finishConnect(connection)
       expect(await started).toBe("started")
-      expect(controller.snapshot().phase).toBe("listening")
+      expect(controller.snapshot().phase).toBe("speaking")
+      expect(connection.sent.some((event) => event.type === "response.create")).toBe(true)
     })
   })
 })

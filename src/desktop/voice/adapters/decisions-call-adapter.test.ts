@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { VoiceCall } from "@nessa/client"
 import type { CallCheck, RealtimeConnection, RealtimeEvent } from "../application/ports"
 import { VoiceController } from "../application/voice-controller"
+import { voiceDecisionBrief } from "../../workspace/model/decisions-call"
 import { voiceDecisionsCallAdapter } from "./decisions-call-adapter"
 
 const grant: VoiceCall = {
@@ -99,7 +100,7 @@ describe("voiceDecisionsCallAdapter", () => {
     expect(source.read()).toEqual({ phase: "idle", lines: [] })
     expect(await source.start()).toBe("started")
     expect(source.read()).toEqual({
-      phase: "listening",
+      phase: "speaking",
       startedAtMs: 5_000,
       lines: [],
     })
@@ -123,14 +124,33 @@ describe("voiceDecisionsCallAdapter", () => {
     })
     expect(seen).toEqual([{ kind: "open", askId }])
 
+    const brief = voiceDecisionBrief({
+      title: "Payments migration",
+      ask: {
+        askId,
+        question: "Drop legacy table now?",
+        recommended: 0,
+        reason: "Keeps rollback safe",
+        choices: [
+          { label: "Keep for a week", consequence: "Extra storage", undo: "easy" },
+          { label: "Drop now", consequence: "Permanent data loss", undo: "no" },
+        ],
+        assumptions: [{ text: "No readers left", basis: "guess" }],
+      },
+    })
     source.tell({ kind: "showing", askId, question: "Pick a queue?" })
-    source.tell({ kind: "added", askId, question: "New question?" })
+    source.tell({ kind: "added", askId, question: "Drop legacy table now?", brief })
     source.tell({ kind: "answered-elsewhere", askId, question: "Pick a queue?" })
     expect(connection.told()).toEqual([
       `Now showing: Pick a queue? [askId: ${askId}]`,
-      `New decision: New question? [askId: ${askId}]`,
+      `New decision [askId: ${askId}]:\n${brief}`,
       `Answered elsewhere: Pick a queue? [askId: ${askId}]`,
     ])
+    expect(brief).toContain(
+      "1. Keep for a week [recommended, undo: easy] — Extra storage",
+    )
+    expect(brief).toContain("2. Drop now [undo: no] — Permanent data loss")
+    expect(brief).toContain("[guess] No readers left")
 
     source.end()
     expect(source.read()).toEqual({ phase: "idle", lines: [] })

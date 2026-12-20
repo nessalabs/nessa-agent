@@ -387,6 +387,7 @@ export class VoiceController {
     }
     this.update(call)
     this.scheduleHearingCheck(call)
+    if (call.decisions) this.respond(call)
     if (resumed) this.replied(call)
     return "started"
   }

@@ -43,7 +43,9 @@ function noticeLine(notice: CallNotice): string | null {
     case "showing":
       return `Now showing: ${notice.question} [askId: ${notice.askId}]`
     case "added":
-      return `New decision: ${notice.question} [askId: ${notice.askId}]`
+      return notice.brief
+        ? `New decision [askId: ${notice.askId}]:\n${notice.brief}`
+        : `New decision: ${notice.question} [askId: ${notice.askId}]`
     case "answered-elsewhere":
       return `Answered elsewhere: ${notice.question} [askId: ${notice.askId}]`
     case "held":

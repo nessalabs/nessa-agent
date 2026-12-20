@@ -97,7 +97,12 @@ export type CallNotice =
       readonly kind: "queue"
       readonly asks: readonly { readonly askId: string; readonly question: string }[]
     }
-  | { readonly kind: "added"; readonly askId: string; readonly question: string }
+  | {
+      readonly kind: "added"
+      readonly askId: string
+      readonly question: string
+      readonly brief?: string
+    }
   | {
       readonly kind: "answered-elsewhere"
       readonly askId: string
@@ -107,6 +112,34 @@ export type CallNotice =
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string }
   | { readonly kind: "undone"; readonly askId: string }
+
+export function voiceDecisionBrief(
+  decision: Pick<WaitingDecision, "title" | "ask">,
+): string {
+  const { ask } = decision
+  const lines: string[] = [`${ask.question} (in ${decision.title})`]
+  if (ask.summary) lines.push(`Summary: ${ask.summary}`)
+  if (ask.background) lines.push(`Background: ${ask.background}`)
+  lines.push("Choices:")
+  ask.choices.forEach((choice, index) => {
+    const number = index + 1
+    const tags: string[] = []
+    if (index === ask.recommended) tags.push("recommended")
+    if (choice.undo) tags.push(`undo: ${choice.undo}`)
+    const suffix = tags.length > 0 ? ` [${tags.join(", ")}]` : ""
+    lines.push(
+      `  ${number}. ${choice.label}${suffix}${choice.consequence ? ` — ${choice.consequence}` : ""}`,
+    )
+  })
+  if (ask.reason) lines.push(`Reason for recommendation: ${ask.reason}`)
+  if (ask.assumptions && ask.assumptions.length > 0) {
+    lines.push("Assumptions:")
+    for (const assumption of ask.assumptions) {
+      lines.push(`  - [${assumption.basis}] ${assumption.text}`)
+    }
+  }
+  return lines.join("\n")
+}
 
 export function byVoice(decision: Pick<WaitingDecision, "page" | "ask">): boolean {
   return decision.page === undefined && decision.ask.access === undefined

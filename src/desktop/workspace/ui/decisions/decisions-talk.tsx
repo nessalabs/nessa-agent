@@ -12,6 +12,7 @@ import {
   callClock,
   callLive,
   callOn,
+  voiceDecisionBrief,
   voiceFillable,
   voiceIntro,
   voiceMaySend,
@@ -279,15 +280,20 @@ export function useTalkBridge({
       return
     }
     const current = new Map<string, string>()
+    const briefs = new Map<string, string>()
     for (const each of listed) {
-      if (!each.page) current.set(each.ask.askId, voiceIntro(each))
+      if (!each.page) {
+        current.set(each.ask.askId, voiceIntro(each))
+        briefs.set(each.ask.askId, voiceDecisionBrief(each))
+      }
     }
     const previous = knownAsks.current
     knownAsks.current = current
     if (previous === null) return
     for (const [askId, question] of current) {
       if (!previous.has(askId)) {
-        source.tell({ kind: "added", askId, question })
+        const brief = briefs.get(askId)
+        source.tell({ kind: "added", askId, question, ...(brief ? { brief } : {}) })
       }
     }
     for (const [askId, question] of previous) {
