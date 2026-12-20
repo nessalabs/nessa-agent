@@ -1478,15 +1478,15 @@ async fn spec_visit006_visitor_opens_shared_chat() {
 
     let now = 1_000_000;
     let fx = Fixture::new(now).await;
-    let roster = Arc::new(fx.roster);
-    let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
-    closures.attach(roster.clone());
-
     let subject = ShareSubject::Person(fx.person_id.clone());
     let offer = fx.offers.offer(subject.clone());
     let win_key = id_from_seed(35).device_key();
     let team_g = GroupId::new("eng").unwrap();
     let stmt = fx.sign_statement(win_key, 2, now, now + 60_000, vec![team_g]);
+
+    let roster = Arc::new(fx.roster);
+    let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
+    closures.attach(roster.clone());
 
     let admitted = roster
         .admit(&stmt, &win_key, subject, offer.revision, true)
