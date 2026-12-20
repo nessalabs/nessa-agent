@@ -269,13 +269,19 @@ impl<S: Clone + Eq> HelperDesk<S> {
                 Navigated::Waiting
             }
             Phase::Fresh { until } | Phase::Failed { until } if now < *until => Navigated::Nothing,
-            _ => {
+            phase => {
+                // Views that waited on an apply that never reported wait on
+                // the new run instead.
+                let mut waiting = match phase {
+                    Phase::Applying { waiting, .. } => std::mem::take(waiting),
+                    _ => Vec::new(),
+                };
+                if !waiting.contains(&surface) {
+                    waiting.push(surface);
+                }
                 let run = RunId(self.next_run);
                 self.next_run += 1;
-                slot.phase = Phase::Running {
-                    run,
-                    waiting: vec![surface],
-                };
+                slot.phase = Phase::Running { run, waiting };
                 let helper = &self.helpers.helpers()[index];
                 Navigated::Start(HelperRun {
                     run,

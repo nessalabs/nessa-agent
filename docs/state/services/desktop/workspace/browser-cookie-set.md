@@ -19,9 +19,9 @@ model:
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-20T00:08:45.536Z
+  date: 2026-12-20T00:13:11.938Z
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
-  modelDigest: 4b5b391ad00fb18846a53e34cd6126413f9348bb3d83160e02f387f8a5ff425b
+  modelDigest: a1089880af0b4f3a9f604906d436e629f17ed679d837d746d45f6af71e1a20dd
   states: 130
   held:
     - TypeOK

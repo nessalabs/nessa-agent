@@ -11,7 +11,9 @@
 \* cookie only when the value matches (WebKitGTK), and a read can fail.
 \* Assumed, and checked on real stores: a store that keeps a cookie keeps it
 \* under the host it was given. A store that widened one to a domain cookie
-\* is outside this model; through wry such a cookie cannot be deleted.
+\* is outside this model; through wry such a cookie cannot be deleted. So is
+\* a store that refuses the same cookie every time and cannot be read: the
+\* overwrite in Cleared is taken to succeed.
 \* The flags below are the probes' seams. Each is TRUE here.
 EXTENDS Naturals
 

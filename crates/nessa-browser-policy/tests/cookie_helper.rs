@@ -386,9 +386,15 @@ fn spec_bcookie_002_lost_apply_report_ends() {
         desk.navigate("tab", "https://sso.example.com/", 10 + APPLY_LIMIT_MS - 1),
         Navigated::Waiting
     );
-    let next = started(desk.navigate("tab", "https://sso.example.com/", 10 + APPLY_LIMIT_MS));
+    let next = started(desk.navigate("popup", "https://sso.example.com/", 10 + APPLY_LIMIT_MS));
     assert_ne!(next, run);
     assert_eq!(desk.applied(run, 10 + APPLY_LIMIT_MS + 1), None);
+    let Finished::Inject(injection) =
+        desk.finished(next, Ok(LINE.as_bytes()), 10 + APPLY_LIMIT_MS + 2)
+    else {
+        panic!("expected an injection");
+    };
+    assert_eq!(injection.waiting, vec!["tab", "popup"]);
 }
 
 #[test]

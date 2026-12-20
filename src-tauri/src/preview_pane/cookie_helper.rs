@@ -281,15 +281,24 @@ fn apply(
     let built: Vec<_> = pairs(injection)
         .map(|(host, each)| (host.clone(), cookie(host, each, injection.max_age)))
         .collect();
-    let stored = with_jar(&injection.waiting, &|jar| put_all(jar, injection, &built));
+    // The result lines are written while the store is still lent, so a line
+    // that cannot be written undoes the cookies like any other failure.
+    let stored = with_jar(&injection.waiting, &|jar| {
+        put_all(jar, injection, &built)?;
+        let recorded = pairs(injection)
+            .take_while(|(host, each)| write_audit(root, host, &each.name, CookieAudit::Set))
+            .count();
+        if recorded < total {
+            clear(jar, injection, &built);
+            return Err(ApplyFault::NotSet);
+        }
+        Ok(())
+    });
     if let Err(fault) = stored {
         for (host, each) in pairs(injection) {
             write_audit(root, host, &each.name, CookieAudit::Failed(fault.code()));
         }
         return Err(fault);
-    }
-    for (host, each) in pairs(injection) {
-        write_audit(root, host, &each.name, CookieAudit::Set);
     }
     Ok(())
 }
@@ -745,6 +754,70 @@ mod tests {
     }
 
     #[test]
+    fn spec_bcookie_007_store_that_keeps_refusing_and_cannot_be_read() {
+        // The documented limit: a store that refuses one cookie every time
+        // and cannot be read keeps that name's older value, since the
+        // overwrite before the delete is refused too.
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        expire(&session, dir.path());
+        let stubborn = FakeJar {
+            kept: Cell::new(jar.kept.borrow().clone()),
+            refuse: Some("device_posture"),
+            blind: true,
+            ..FakeJar::default()
+        };
+        let later = "session=s-51\n__Host-session=h-52\ndevice_posture=p-53\n";
+        assert!(settle_into(&session, &stubborn, Ok(later)).is_empty());
+        let left: Vec<_> = stubborn
+            .kept
+            .borrow()
+            .iter()
+            .map(|each| (each.name().to_owned(), each.value().to_owned()))
+            .collect();
+        assert_eq!(
+            left,
+            vec![
+                ("device_posture".to_owned(), TOKEN.to_owned()),
+                ("device_posture".to_owned(), TOKEN.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_004_unwritten_result_line_undoes_the_cookies() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let audit_file = dir.path().join(AUDIT_FILE);
+        let lines_before_set = Rc::new(Cell::new(0usize));
+        let watch = Rc::clone(&lines_before_set);
+        // Once every `setting` line is written and the first cookie is
+        // being set, the audit file becomes unwritable.
+        let path = audit_file.clone();
+        let jar = FakeJar {
+            during: Some(Box::new(move || {
+                if *watch.borrow() == 0 {
+                    *watch.borrow_mut() = std::fs::read_to_string(&path)
+                        .map(|text| text.lines().count())
+                        .unwrap_or(0);
+                    let _ = std::fs::remove_file(&path);
+                    let _ = std::fs::create_dir(&path);
+                }
+            })),
+            ..FakeJar::default()
+        };
+        assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
+        assert_eq!(*lines_before_set.borrow(), 6);
+        assert!(jar.kept.borrow().is_empty());
+        assert_eq!(
+            session.desk.borrow().status()[0].last_fault,
+            Some(RunFault::NotSet)
+        );
+    }
+
+    #[test]
     fn spec_bcookie_007_silent_drop_removes_all() {
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(dir.path());
@@ -753,7 +826,11 @@ mod tests {
             ..FakeJar::default()
         };
         assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
-        assert_eq!(*jar.sets.borrow(), 12, "six sets, then six overwrites before deleting");
+        assert_eq!(
+            *jar.sets.borrow(),
+            12,
+            "six sets, then six overwrites before deleting"
+        );
         assert!(jar.kept.borrow().is_empty());
         assert_eq!(results(&audit(dir.path()), "notStored"), 6);
     }
