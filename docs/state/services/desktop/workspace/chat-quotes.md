@@ -4,8 +4,8 @@ title: Quote and comment on a selection
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: Selecting words in a chat shows a pill that quotes them, with or
-  without a comment, onto the composer as a chip. The chip opens a card that
+summary: Selecting words in a chat shows a Comment pill that puts them,
+  with the comment, onto the composer as a chip. The chip opens a card that
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips.
 sourceRevision: "d10ea8493c5d62a7a246c50a4a26c251a7512ad8"
@@ -28,8 +28,8 @@ diagramLinks: {}
 ---
 # Quote and comment on a selection
 
-The person selects words in a chat they own. A pill offers Comment and Quote.
-Either adds one quote to that session's composer, shown as a chip beside any
+The person selects words in a chat they own. A pill offers Comment, which
+adds one quote to that session's composer, shown as a chip beside any
 pasted images. The workspace store owns the composer's quotes, as it owns its
 images; the pill and the chips only dispatch.
 
@@ -57,7 +57,6 @@ stateDiagram-v2
     Selected --> [*]: Click elsewhere, Escape, or empty selection
     Selected --> Composing: Comment
     Composing --> Held: Add to message / quote with comment
-    Selected --> Held: Quote / quote without comment
     Selected --> Refused: Eight quotes held or no room in 8,192 bytes / show the limit
     Held --> Held: Edit comment in the card
     Held --> [*]: Remove quote

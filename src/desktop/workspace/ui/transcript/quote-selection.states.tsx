@@ -4,7 +4,7 @@ import { desktop } from "../../../lightbox/window"
 export default {
   title: "Transcript/Quote a selection",
   about:
-    "Selecting words in a chat offers Comment and Quote; each quote rides the next message as a chip that opens to edit.",
+    "Selecting words in a chat offers Comment; each commented quote rides the next message as a chip that opens to edit.",
   widths: [1280],
 } satisfies Feature
 

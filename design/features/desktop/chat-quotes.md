@@ -42,7 +42,7 @@ its comment before the message; the sent bubble shows the same chips.
   and preview are its words, else its first comment, else its first quote,
   never the tags.
   Required scenarios: format-round-trip
-- **QUOTE-002**: Selecting words in a reply offers Comment and Quote; a
+- **QUOTE-002**: Selecting words in a reply offers Comment; a
   comment puts one chip on the composer; the chip opens a card that shows the
   quote and edits the comment; Send gives the agent the quote, its comment,
   then the words, clears the chips, and the sent bubble shows the chip and

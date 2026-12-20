@@ -2,12 +2,10 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   SelectionTooltip,
-  SelectionTooltipAction,
   SelectionTooltipCompose,
   SelectionTooltipComposeTrigger,
   SelectionTooltipLabel,
   SelectionTooltipPanel,
-  SelectionTooltipSeparator,
 } from "@nessa-ui/react/selection-tooltip"
 import { addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
@@ -144,7 +142,7 @@ export function QuoteSelection({
       data-below={place.below || undefined}
       side={place.below ? "bottom" : "top"}
       style={{ left: place.left, top: place.top }}
-      aria-label="Quote the selection"
+      aria-label="Selected words"
       composing={composing}
       onComposingChange={setComposing}
       onKeyDown={(event) => {
@@ -154,14 +152,9 @@ export function QuoteSelection({
       }}
     >
       <SelectionTooltipComposeTrigger aria-label="Comment">
-        <DesktopIcon name="ownWords" aria-hidden="true" />
+        <DesktopIcon name="comment" aria-hidden="true" />
         <SelectionTooltipLabel>Comment</SelectionTooltipLabel>
       </SelectionTooltipComposeTrigger>
-      <SelectionTooltipSeparator />
-      <SelectionTooltipAction aria-label="Quote" onClick={() => add("")}>
-        <DesktopIcon name="quote" aria-hidden="true" />
-        <SelectionTooltipLabel>Quote</SelectionTooltipLabel>
-      </SelectionTooltipAction>
       <SelectionTooltipCompose
         aria-label="Comment on the selection"
         placeholder="Add a comment…"
