@@ -47,4 +47,4 @@ pub use infrastructure::server::{
 pub use infrastructure::server_process::SystemServerProcesses;
 
 #[cfg(feature = "disposable-store")]
-pub use infrastructure::installed_store::{InstalledApp, InstalledAppStore, StoreError};
+pub use infrastructure::installed_store::{AppSetup, InstalledApp, InstalledAppStore, StoreError};

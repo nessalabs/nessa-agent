@@ -3593,7 +3593,7 @@ export interface AppServer {
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). An app sees only conversations it created, never the owner's. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's, unless granted readOthers. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -3601,6 +3601,11 @@ export const AppCapability = {
   Subscribe: "subscribe",
   Stop: "stop",
   Send: "send",
+  Issues: "issues",
+  Artifacts: "artifacts",
+  Tabs: "tabs",
+  ReadOthers: "readOthers",
+  Github: "github",
 } as const
 export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
 /** Make the starter app package for a new app (apps.starter): static, or dynamic with a server. Nothing is installed or kept. */

@@ -25,6 +25,16 @@ pub enum AppCapability {
     Stop,
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
+    /// Open an issue in the app's own project, with an agent lead, and read its issues.
+    Issues,
+    /// Save an artifact listed under the app's name.
+    Artifacts,
+    /// Open tabs and chats in the app's own project.
+    Tabs,
+    /// Read the person's other projects and chats.
+    ReadOthers,
+    /// Have Nessa make GitHub calls with the person's sign-in; the token never reaches the app.
+    Github,
 }
 
 impl AppCapability {
@@ -37,6 +47,11 @@ impl AppCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 }

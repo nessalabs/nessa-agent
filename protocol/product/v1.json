@@ -9540,7 +9540,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 6,
+          "maxItems": 11,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -9584,8 +9584,8 @@
     },
     "AppCapability": {
       "type": "string",
-      "enum": ["list", "read", "create", "subscribe", "stop", "send"],
-      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). An app sees only conversations it created, never the owner's."
+      "enum": ["list", "read", "create", "subscribe", "stop", "send", "issues", "artifacts", "tabs", "readOthers", "github"],
+      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's, unless granted readOthers."
     },
     "AppsStarterParams": {
       "type": "object",
@@ -9925,7 +9925,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 11,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

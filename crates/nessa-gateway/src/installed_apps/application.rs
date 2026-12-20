@@ -123,6 +123,11 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
             RequestedCapability::Subscribe => AppCapability::Subscribe,
             RequestedCapability::Stop => AppCapability::Stop,
             RequestedCapability::Send => AppCapability::Send,
+            RequestedCapability::Issues => AppCapability::Issues,
+            RequestedCapability::Artifacts => AppCapability::Artifacts,
+            RequestedCapability::Tabs => AppCapability::Tabs,
+            RequestedCapability::ReadOthers => AppCapability::ReadOthers,
+            RequestedCapability::Github => AppCapability::Github,
         })
         .collect()
 }
@@ -1009,14 +1014,7 @@ fn credential_error(refusal: CredentialRefusal) -> AppsError {
 
 /// A capability's wire name.
 pub fn capability_name(capability: AppCapability) -> &'static str {
-    match capability {
-        AppCapability::List => "list",
-        AppCapability::Read => "read",
-        AppCapability::Create => "create",
-        AppCapability::Subscribe => "subscribe",
-        AppCapability::Stop => "stop",
-        AppCapability::Send => "send",
-    }
+    capability.as_str()
 }
 
 /// The key the gateway revokes a credential under when its issued record was

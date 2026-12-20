@@ -483,6 +483,11 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
         GrantedCapability::Subscribe => AppCapability::Subscribe,
         GrantedCapability::Stop => AppCapability::Stop,
         GrantedCapability::Send => AppCapability::Send,
+        GrantedCapability::Issues => AppCapability::Issues,
+        GrantedCapability::Artifacts => AppCapability::Artifacts,
+        GrantedCapability::Tabs => AppCapability::Tabs,
+        GrantedCapability::ReadOthers => AppCapability::ReadOthers,
+        GrantedCapability::Github => AppCapability::Github,
     }
 }
 

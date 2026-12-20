@@ -3797,6 +3797,16 @@ pub enum AppCapability {
     Stop,
     #[serde(rename = "send")]
     Send,
+    #[serde(rename = "issues")]
+    Issues,
+    #[serde(rename = "artifacts")]
+    Artifacts,
+    #[serde(rename = "tabs")]
+    Tabs,
+    #[serde(rename = "readOthers")]
+    ReadOthers,
+    #[serde(rename = "github")]
+    Github,
 }
 impl AppCapability {
     pub fn as_str(self) -> &'static str {
@@ -3807,6 +3817,11 @@ impl AppCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 }

@@ -13,7 +13,7 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 5;
+const MAX_REQUESTED_CAPABILITIES: usize = 11;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
@@ -51,6 +51,16 @@ pub enum RequestedCapability {
     Stop,
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
+    /// Open an issue in the app's own project, with an agent lead, and read its issues.
+    Issues,
+    /// Save an artifact listed under the app's name.
+    Artifacts,
+    /// Open tabs and chats in the app's own project.
+    Tabs,
+    /// Read the person's other projects and chats.
+    ReadOthers,
+    /// Have Nessa make GitHub calls with the person's sign-in; the token never reaches the app.
+    Github,
 }
 
 impl RequestedCapability {
@@ -63,6 +73,11 @@ impl RequestedCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 
@@ -74,6 +89,11 @@ impl RequestedCapability {
             "subscribe" => Some(Self::Subscribe),
             "stop" => Some(Self::Stop),
             "send" => Some(Self::Send),
+            "issues" => Some(Self::Issues),
+            "artifacts" => Some(Self::Artifacts),
+            "tabs" => Some(Self::Tabs),
+            "readOthers" => Some(Self::ReadOthers),
+            "github" => Some(Self::Github),
             _ => None,
         }
     }

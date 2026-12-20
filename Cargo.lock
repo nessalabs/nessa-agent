@@ -3858,6 +3858,7 @@ dependencies = [
  "cedar-policy",
  "getrandom 0.3.4",
  "hex",
+ "nessa-apps-core",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-policy-table",

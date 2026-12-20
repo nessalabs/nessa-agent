@@ -1,5 +1,8 @@
 use std::{collections::BTreeMap, path::Path};
 
+use nessa_apps_core::generation::Generation;
+use nessa_apps_core::setup::SetupStep;
+use nessa_apps_core::update::VersionTrust;
 use nessa_local_database::{
     rusqlite::{
         self, params,
@@ -17,15 +20,30 @@ use crate::{
 
 const SCHEMA: &str = include_str!("installed_store.sql");
 
-const UPGRADES: &[Upgrade] = &[Upgrade::new(
-    1,
-    "CREATE TABLE installed_app_mounts (
+const UPGRADES: &[Upgrade] = &[
+    Upgrade::new(
+        1,
+        "CREATE TABLE installed_app_mounts (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
     sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))
 ) STRICT;
 
 PRAGMA user_version = 2;",
-)];
+    ),
+    Upgrade::new(
+        2,
+        "CREATE TABLE installed_app_setup (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 4),
+    generation INTEGER NOT NULL CHECK (generation >= 0),
+    trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
+    project_id TEXT,
+    conversation_id TEXT
+) STRICT;
+
+PRAGMA user_version = 3;",
+    ),
+];
 
 /// A private database operation or revalidation failed.
 #[derive(Debug)]
@@ -38,6 +56,10 @@ pub enum StoreError {
     AlreadyInstalled,
     /// The exact app identity has no installed record to remove.
     NotInstalled,
+    /// A setup step was recorded out of order, or for a blocked trust.
+    StepOutOfOrder,
+    /// The install generation cannot move any further.
+    GenerationExhausted,
     /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
     /// The stored manifest and asset bytes failed package validation.
@@ -76,6 +98,34 @@ impl InstalledApp {
     }
 }
 
+/// Where one installed app's setup stands, and its install generation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppSetup {
+    pub step: SetupStep,
+    pub generation: Generation,
+    pub trust: VersionTrust,
+    pub project_id: Option<String>,
+    pub conversation_id: Option<String>,
+}
+
+fn trust_code(trust: VersionTrust) -> Option<&'static str> {
+    match trust {
+        VersionTrust::MadeByNessa => Some("nessa"),
+        VersionTrust::ApprovedByTeam => Some("team"),
+        VersionTrust::Local => Some("local"),
+        VersionTrust::Blocked => None,
+    }
+}
+
+fn trust_from_code(code: &str) -> Option<VersionTrust> {
+    match code {
+        "nessa" => Some(VersionTrust::MadeByNessa),
+        "team" => Some(VersionTrust::ApprovedByTeam),
+        "local" => Some(VersionTrust::Local),
+        _ => None,
+    }
+}
+
 /// Private static package storage for a disposable local database.
 ///
 /// The caller supplies a database path inside its private
@@ -106,6 +156,24 @@ impl InstalledAppStore {
     ///
     /// Refuses an existing app identity or returns the database failure.
     pub fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreError> {
+        self.install_with(package, VersionTrust::Local)
+    }
+
+    /// Install as [`Self::install`] does, recording the setup's first step
+    /// and the version's trust in the same transaction.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a blocked version or an existing app identity, or returns the
+    /// database failure.
+    pub fn install_with(
+        &mut self,
+        package: &VerifiedPackage,
+        trust: VersionTrust,
+    ) -> Result<(), StoreError> {
+        let Some(trust) = trust_code(trust) else {
+            return Err(StoreError::StepOutOfOrder);
+        };
         let transaction = self.connection.transaction()?;
         let app_id = package.manifest().app_id().as_str();
         let inserted = transaction.execute(
@@ -124,8 +192,128 @@ impl InstalledAppStore {
                 insert.execute(params![app_id, path, bytes])?;
             }
         }
+        transaction.execute(
+            "INSERT INTO installed_app_setup (app_id, step, generation, trust)
+             VALUES (?1, ?2, 0, ?3)",
+            params![app_id, SetupStep::Row.code(), trust],
+        )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    /// Where `app`'s setup stands, or nothing when it is not installed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database failure or a damaged row.
+    pub fn setup(&self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreError> {
+        let row = self
+            .connection
+            .query_row(
+                "SELECT step, generation, trust, project_id, conversation_id
+                 FROM installed_app_setup WHERE app_id = ?1",
+                [app.as_str()],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((step, generation, trust, project_id, conversation_id)) = row else {
+            return Ok(None);
+        };
+        let step = u8::try_from(step)
+            .ok()
+            .and_then(SetupStep::from_code)
+            .ok_or(StoreError::StepOutOfOrder)?;
+        let generation = u64::try_from(generation)
+            .map(Generation::new)
+            .map_err(|_| StoreError::GenerationExhausted)?;
+        let trust = trust_from_code(&trust).ok_or(StoreError::StepOutOfOrder)?;
+        Ok(Some(AppSetup {
+            step,
+            generation,
+            trust,
+            project_id,
+            conversation_id,
+        }))
+    }
+
+    /// Record that `app`'s setup reached `step`, with the project or the
+    /// conversation that step made. A step is recorded only once, in order:
+    /// recording the step already recorded with the same ids is a no-op.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a step out of order, a missing app, or returns the database
+    /// failure.
+    pub fn record_step(
+        &mut self,
+        app: &ExtensionAppId,
+        step: SetupStep,
+        made: Option<&str>,
+    ) -> Result<AppSetup, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let current: Option<i64> = transaction
+            .query_row(
+                "SELECT step FROM installed_app_setup WHERE app_id = ?1",
+                [app.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(current) = current else {
+            return Err(StoreError::NotInstalled);
+        };
+        let code = i64::from(step.code());
+        if code != current && code != current + 1 {
+            return Err(StoreError::StepOutOfOrder);
+        }
+        match step {
+            SetupStep::Project => transaction.execute(
+                "UPDATE installed_app_setup SET step = ?2,
+                     project_id = COALESCE(project_id, ?3) WHERE app_id = ?1",
+                params![app.as_str(), code, made],
+            )?,
+            SetupStep::Own => transaction.execute(
+                "UPDATE installed_app_setup SET step = ?2,
+                     conversation_id = COALESCE(conversation_id, ?3) WHERE app_id = ?1",
+                params![app.as_str(), code, made],
+            )?,
+            SetupStep::Row | SetupStep::Live => transaction.execute(
+                "UPDATE installed_app_setup SET step = ?2 WHERE app_id = ?1",
+                params![app.as_str(), code],
+            )?,
+        };
+        transaction.commit()?;
+        self.setup(app)?.ok_or(StoreError::NotInstalled)
+    }
+
+    /// Move `app`'s install generation on by one, as a permission change or
+    /// an approved update does.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a missing app or an exhausted generation, or returns the
+    /// database failure.
+    pub fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreError> {
+        let Some(setup) = self.setup(app)? else {
+            return Err(StoreError::NotInstalled);
+        };
+        let next = setup
+            .generation
+            .next()
+            .ok_or(StoreError::GenerationExhausted)?;
+        let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
+        self.connection.execute(
+            "UPDATE installed_app_setup SET generation = ?2 WHERE app_id = ?1",
+            params![app.as_str(), stored],
+        )?;
+        Ok(next)
     }
 
     /// Read installed app metadata in app ID order from one database snapshot.
@@ -217,6 +405,10 @@ impl InstalledAppStore {
         let app_id = app.as_str();
         transaction.execute(
             "DELETE FROM installed_app_mounts WHERE app_id = ?1",
+            [app_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM installed_app_setup WHERE app_id = ?1",
             [app_id],
         )?;
         transaction.execute(
