@@ -417,7 +417,7 @@ describe("a live world", { skip: noGateway }, () => {
   })
 
   test(
-    "a window under the desktop host installs an app through the system's dialog; the served window and an undeclared host cannot",
+    "a window under the desktop host installs an app through its setup sheet; the served window and an undeclared host cannot",
     { skip: noWindow },
     async () => {
       const plain = await startWorld(
