@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nessa_browser_policy::{
-    encode_cookie_audit, CookieHelpers, Finished, HelperDesk, HelperHost, Injection, Navigated,
-    RunFault, RunId, SameSite,
+    encode_cookie_audit, ApplyFault, CookieAudit, CookieHelpers, Finished, HelperDesk, HelperHost,
+    InjectedCookie, Injection, Navigated, RunFault, RunId, SameSite,
 };
 use nessa_timer::clock;
 use serde::Serialize;
@@ -18,6 +18,40 @@ use super::{BrowserCommands, Request};
 
 const AUDIT_FILE: &str = "enterprise-cookie-audit.jsonl";
 pub(super) const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub(super) trait CookieJar {
+    fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool;
+    fn delete(&self, cookie: &wry::cookie::Cookie<'static>);
+    fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>>;
+}
+
+pub(super) struct WryJar<'a>(pub(super) &'a wry::WebView);
+
+impl CookieJar for WryJar<'_> {
+    fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool {
+        self.0.set_cookie(cookie).is_ok()
+    }
+
+    fn delete(&self, cookie: &wry::cookie::Cookie<'static>) {
+        let _ = self.0.delete_cookie(cookie);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
+        self.0.cookies_for_url(url).ok()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
+        let host = tauri::Url::parse(url).ok()?.host_str()?.to_owned();
+        let all = self.0.cookies().ok()?;
+        Some(
+            all.into_iter()
+                .filter(|each| each.domain() == Some(host.as_str()))
+                .collect(),
+        )
+    }
+}
 
 pub(super) trait HelperRunner: Send + Sync {
     fn run(&self, command: &str, args: &[String]) -> Result<Zeroizing<Vec<u8>>, RunFault>;
@@ -116,8 +150,11 @@ impl CookieHelperSession {
         &self,
         run: RunId,
         output: Result<Zeroizing<Vec<u8>>, RunFault>,
-        set: impl FnOnce(&[wry::cookie::Cookie<'static>], &[HelperSurface]) -> bool,
-        reload: impl FnMut(&HelperSurface, &[HelperHost]),
+        with_jar: impl FnOnce(
+            &[HelperSurface],
+            &dyn Fn(&dyn CookieJar) -> Result<(), ApplyFault>,
+        ) -> Result<(), ApplyFault>,
+        mut reload: impl FnMut(&HelperSurface, &[HelperHost]),
     ) {
         let now = self.now();
         let finished = match self.desk.try_borrow_mut() {
@@ -131,18 +168,33 @@ impl CookieHelperSession {
         let root = self.root.borrow().clone();
         match finished {
             Finished::Stale => {}
-            Finished::Failed { hosts, name, fault } => {
+            Finished::Failed {
+                hosts,
+                names,
+                fault,
+            } => {
                 for host in &hosts {
-                    write_audit(root.as_deref(), host, &name, Err(fault));
-                }
-            }
-            Finished::Inject(injection) => {
-                if !apply(root.as_deref(), &injection, set, reload) {
-                    if let Ok(mut desk) = self.desk.try_borrow_mut() {
-                        desk.not_set(injection.run, self.now());
+                    for name in &names {
+                        write_audit(root.as_deref(), host, name, CookieAudit::Failed(fault));
                     }
                 }
             }
+            Finished::Inject(injection) => match apply(root.as_deref(), &injection, with_jar) {
+                Ok(()) => {
+                    let views = match self.desk.try_borrow_mut() {
+                        Ok(mut desk) => desk.applied(injection.run, self.now()),
+                        Err(_) => None,
+                    };
+                    for view in views.iter().flatten() {
+                        reload(view, &injection.hosts);
+                    }
+                }
+                Err(fault) => {
+                    if let Ok(mut desk) = self.desk.try_borrow_mut() {
+                        desk.not_applied(injection.run, fault, self.now());
+                    }
+                }
+            },
         }
     }
 
@@ -166,58 +218,160 @@ impl CookieHelperSession {
     }
 }
 
+fn pairs(
+    injection: &Injection<HelperSurface>,
+) -> impl Iterator<Item = (&HelperHost, &InjectedCookie)> {
+    injection
+        .hosts
+        .iter()
+        .flat_map(|host| injection.cookies.iter().map(move |each| (host, each)))
+}
+
 fn apply(
     root: Option<&Path>,
     injection: &Injection<HelperSurface>,
-    set: impl FnOnce(&[wry::cookie::Cookie<'static>], &[HelperSurface]) -> bool,
-    mut reload: impl FnMut(&HelperSurface, &[HelperHost]),
-) -> bool {
-    let written = injection
-        .hosts
-        .iter()
-        .take_while(|host| write_audit(root, host, &injection.name, Ok(())))
+    with_jar: impl FnOnce(
+        &[HelperSurface],
+        &dyn Fn(&dyn CookieJar) -> Result<(), ApplyFault>,
+    ) -> Result<(), ApplyFault>,
+) -> Result<(), ApplyFault> {
+    let total = injection.hosts.len() * injection.cookies.len();
+    let written = pairs(injection)
+        .take_while(|(host, each)| write_audit(root, host, &each.name, CookieAudit::Setting))
         .count();
-    if written < injection.hosts.len() {
-        for host in &injection.hosts[..written] {
-            write_audit(root, host, &injection.name, Err(RunFault::NotSet));
+    if written < total {
+        for (host, each) in pairs(injection).take(written) {
+            write_audit(
+                root,
+                host,
+                &each.name,
+                CookieAudit::Failed(RunFault::NotSet),
+            );
         }
-        return false;
+        return Err(ApplyFault::NotSet);
     }
-    let cookies: Vec<_> = injection
-        .hosts
-        .iter()
-        .map(|host| cookie(injection, host))
+    let built: Vec<_> = pairs(injection)
+        .map(|(host, each)| (host.clone(), cookie(host, each, injection.max_age)))
         .collect();
-    if !set(&cookies, &injection.waiting) {
-        for host in &injection.hosts {
-            write_audit(root, host, &injection.name, Err(RunFault::NotSet));
+    let stored = with_jar(&injection.waiting, &|jar| {
+        put_all(jar, injection, &built)?;
+        let recorded = pairs(injection)
+            .take_while(|(host, each)| write_audit(root, host, &each.name, CookieAudit::Set))
+            .count();
+        if recorded < total {
+            clear(jar, injection, &built);
+            return Err(ApplyFault::NotSet);
         }
-        return false;
+        Ok(())
+    });
+    if let Err(fault) = stored {
+        for (host, each) in pairs(injection) {
+            write_audit(root, host, &each.name, CookieAudit::Failed(fault.code()));
+        }
+        return Err(fault);
     }
-    for surface in &injection.waiting {
-        reload(surface, &injection.hosts);
-    }
-    true
+    Ok(())
 }
 
-pub(super) fn cookie(
+type Built = (HelperHost, wry::cookie::Cookie<'static>);
+
+fn put_all(
+    jar: &dyn CookieJar,
     injection: &Injection<HelperSurface>,
-    host: &HelperHost,
-) -> wry::cookie::Cookie<'static> {
-    let same_site = match injection.same_site {
+    built: &[Built],
+) -> Result<(), ApplyFault> {
+    let outcome = if !built.iter().all(|(_, each)| jar.set(each)) {
+        Err(ApplyFault::NotSet)
+    } else if !injection
+        .hosts
+        .iter()
+        .all(|host| read_back(jar, host, built))
+    {
+        Err(ApplyFault::NotStored)
+    } else {
+        Ok(())
+    };
+    if outcome.is_err() {
+        clear(jar, injection, built);
+    }
+    outcome
+}
+
+fn clear(jar: &dyn CookieJar, injection: &Injection<HelperSurface>, built: &[Built]) {
+    for (_, each) in built {
+        jar.set(each);
+        jar.delete(each);
+    }
+    for host in &injection.hosts {
+        let Some(stored) = jar.read(&host_url(host)) else {
+            continue;
+        };
+        for kept in stored.iter().filter(|kept| {
+            kept.domain() == Some(host.as_str())
+                && kept.path() == Some("/")
+                && injection
+                    .cookies
+                    .iter()
+                    .any(|each| kept.name() == each.name)
+        }) {
+            jar.delete(kept);
+        }
+    }
+}
+
+fn host_url(host: &HelperHost) -> String {
+    format!("https://{}/", host.as_str())
+}
+
+const SUBDOMAIN_PROBE: &str = "nessa-host-only-check";
+
+fn read_back(jar: &dyn CookieJar, host: &HelperHost, built: &[Built]) -> bool {
+    let mine: Vec<_> = built
+        .iter()
+        .filter(|(at, _)| at == host)
+        .map(|(_, each)| each)
+        .collect();
+    let Some(stored) = jar.read(&host_url(host)) else {
+        return false;
+    };
+    let all_here = mine.iter().all(|each| {
+        stored.iter().any(|kept| {
+            kept.name() == each.name()
+                && kept.value() == each.value()
+                && kept.domain() == each.domain()
+                && kept.path() == each.path()
+                && kept.secure() == each.secure()
+        })
+    });
+    if !all_here {
+        return false;
+    }
+    if host.is_ipv4() {
+        return true;
+    }
+    let below = [SUBDOMAIN_PROBE, ".", host.as_str()].concat();
+    match jar.read(&format!("https://{below}/")) {
+        Some(below) => !below.iter().any(|kept| {
+            mine.iter()
+                .any(|each| kept.name() == each.name() && kept.value() == each.value())
+        }),
+        None => false,
+    }
+}
+
+fn cookie(host: &HelperHost, each: &InjectedCookie, max_age: u32) -> wry::cookie::Cookie<'static> {
+    let same_site = match each.same_site {
         SameSite::None => wry::cookie::SameSite::None,
         SameSite::Lax => wry::cookie::SameSite::Lax,
         SameSite::Strict => wry::cookie::SameSite::Strict,
     };
-    wry::cookie::Cookie::build((injection.name.clone(), injection.value.clone()))
+    wry::cookie::Cookie::build((each.name.clone(), each.value.clone()))
         .domain(host.as_str().to_owned())
         .path("/")
         .secure(true)
-        .http_only(injection.http_only)
+        .http_only(each.http_only)
         .same_site(same_site)
-        .max_age(wry::cookie::time::Duration::seconds(i64::from(
-            injection.max_age,
-        )))
+        .max_age(wry::cookie::time::Duration::seconds(i64::from(max_age)))
         .build()
 }
 
@@ -232,21 +386,21 @@ pub(super) fn on_host(url: Option<String>, hosts: &[HelperHost]) -> bool {
         })
 }
 
-fn write_audit(
-    root: Option<&Path>,
-    host: &HelperHost,
-    name: &str,
-    result: Result<(), RunFault>,
-) -> bool {
+fn write_audit(root: Option<&Path>, host: &HelperHost, name: &str, result: CookieAudit) -> bool {
     append_audit_line(root, AUDIT_FILE, &encode_cookie_audit(host, name, result))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell as Cell;
+    use std::rc::Rc;
     use std::sync::Mutex;
 
     const TOKEN: &str = "tok-5b1d0e";
+    const OUTPUT: &str = "session=s-41\n__Host-session=h-42\ndevice_posture=tok-5b1d0e\n";
+    const NAMES: [&str; 3] = ["session", "__Host-session", "device_posture"];
+    const HOSTS: [&str; 2] = ["sso.example.com", "login.example.com"];
 
     struct Scripted(Mutex<Vec<Result<Vec<u8>, RunFault>>>);
 
@@ -260,16 +414,104 @@ mod tests {
         }
     }
 
-    fn session(root: &Path) -> CookieHelperSession {
+    #[derive(Default)]
+    struct FakeJar {
+        kept: Cell<Vec<wry::cookie::Cookie<'static>>>,
+        refuse: Option<&'static str>,
+        refuse_once: Cell<Option<&'static str>>,
+        blind: bool,
+        drop: Option<&'static str>,
+        widen: Option<&'static str>,
+        widened: Cell<Vec<String>>,
+        sets: Cell<usize>,
+        during: Option<Box<dyn Fn()>>,
+    }
+
+    fn same_key(a: &wry::cookie::Cookie<'static>, b: &wry::cookie::Cookie<'static>) -> bool {
+        a.name() == b.name() && a.path() == b.path() && a.domain() == b.domain()
+    }
+
+    impl FakeJar {
+        fn names_on(&self, host: &str) -> Vec<String> {
+            self.kept
+                .borrow()
+                .iter()
+                .filter(|each| each.domain() == Some(host))
+                .map(|each| each.name().to_owned())
+                .collect()
+        }
+    }
+
+    impl CookieJar for FakeJar {
+        fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool {
+            *self.sets.borrow_mut() += 1;
+            if let Some(during) = &self.during {
+                during();
+            }
+            if self.refuse == Some(cookie.name()) {
+                return false;
+            }
+            if *self.refuse_once.borrow() == Some(cookie.name()) {
+                *self.refuse_once.borrow_mut() = None;
+                return false;
+            }
+            if self.drop == Some(cookie.name()) {
+                return true;
+            }
+            self.kept
+                .borrow_mut()
+                .retain(|each| !same_key(each, cookie));
+            if self.widen == Some(cookie.name()) {
+                self.widened.borrow_mut().push(cookie.name().to_owned());
+            }
+            self.kept.borrow_mut().push(cookie.clone());
+            true
+        }
+
+        fn delete(&self, cookie: &wry::cookie::Cookie<'static>) {
+            let widened = self.widened.borrow().contains(&cookie.name().to_owned());
+            self.kept.borrow_mut().retain(|each| {
+                widened || !(same_key(each, cookie) && each.value() == cookie.value())
+            });
+        }
+
+        fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
+            if self.blind {
+                return None;
+            }
+            let host = tauri::Url::parse(url).ok()?.host_str()?.to_owned();
+            let domain_of = |each: &&wry::cookie::Cookie<'static>| {
+                self.widened.borrow().contains(&each.name().to_owned())
+            };
+            Some(
+                self.kept
+                    .borrow()
+                    .iter()
+                    .filter(|each| {
+                        let base = each.domain().unwrap_or_default();
+                        host == base || (domain_of(each) && host.ends_with(&format!(".{base}")))
+                    })
+                    .cloned()
+                    .collect(),
+            )
+        }
+    }
+
+    fn new_session(root: &Path) -> CookieHelperSession {
         let text = serde_json::json!({ "cookieHelpers": [{
-            "hosts": ["sso.example.com"],
-            "command": "/usr/local/bin/posture-helper",
-            "args": ["token"],
-            "cookie": { "name": "device_posture", "sameSite": "none", "httpOnly": true },
+            "hosts": HOSTS,
+            "command": "/usr/local/bin/sso-cookie-helper",
+            "args": ["cookies"],
+            "cookies": [
+                { "name": "session", "sameSite": "none", "httpOnly": true },
+                { "name": "__Host-session", "sameSite": "none", "httpOnly": true },
+                { "name": "device_posture", "sameSite": "lax", "httpOnly": false }
+            ],
             "cacheSeconds": 900
         }] })
         .to_string();
         let decoded = nessa_browser_policy::decode_enterprise_auth(&text);
+        assert!(decoded.faults().is_empty());
         let session = CookieHelperSession::new(Arc::new(Scripted(Mutex::new(Vec::new()))));
         session.reload(root, decoded.cookie_helpers().clone());
         session
@@ -287,51 +529,139 @@ mod tests {
         }
     }
 
-    #[test]
-    fn spec_bcookie_004_audit_without_value() {
-        let dir = tempfile::tempdir().expect("dir");
-        let session = session(dir.path());
-        let run = start(&session, HelperSurface::Tab("web:1".to_owned()));
-        let mut set = Vec::new();
+    fn settle_into(
+        session: &CookieHelperSession,
+        jar: &FakeJar,
+        output: Result<&str, RunFault>,
+    ) -> Vec<HelperSurface> {
+        let run = start(session, HelperSurface::Tab("web:1".to_owned()));
         let mut reloaded = Vec::new();
         session.settle(
             run,
-            Ok(Zeroizing::new(format!("{TOKEN}\n").into_bytes())),
-            |cookies, _| {
-                set.extend(cookies.iter().map(ToString::to_string));
-                true
-            },
+            output.map(|text| Zeroizing::new(text.as_bytes().to_vec())),
+            |_, apply| apply(jar),
             |surface, _| reloaded.push(surface.clone()),
         );
-        assert_eq!(set.len(), 1);
-        assert!(set[0].contains("device_posture=tok-5b1d0e"));
-        assert!(set[0].contains("Domain=sso.example.com"));
-        assert!(set[0].contains("Secure"));
-        assert!(set[0].contains("HttpOnly"));
+        reloaded
+    }
+
+    fn audit(dir: &Path) -> Vec<serde_json::Value> {
+        std::fs::read_to_string(dir.join(AUDIT_FILE))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| {
+                let wrapped: serde_json::Value = serde_json::from_str(line).expect("json");
+                wrapped["record"].clone()
+            })
+            .collect()
+    }
+
+    fn results(lines: &[serde_json::Value], result: &str) -> usize {
+        lines.iter().filter(|line| line["result"] == result).count()
+    }
+
+    fn expire(session: &CookieHelperSession, root: &Path) {
+        let fresh = new_session(root);
+        let helpers = fresh.desk.borrow().clone();
+        *session.desk.borrow_mut() = helpers;
+    }
+
+    #[test]
+    fn spec_bcookie_004_audit_without_value() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        let reloaded = settle_into(&session, &jar, Ok(OUTPUT));
         assert_eq!(reloaded, vec![HelperSurface::Tab("web:1".to_owned())]);
-        let audit = std::fs::read_to_string(dir.path().join(AUDIT_FILE)).expect("audit");
-        assert!(audit.contains("\"result\":\"set\""));
-        assert!(audit.contains("sso.example.com"));
-        assert!(!audit.contains(TOKEN));
+        let lines = audit(dir.path());
+        assert_eq!(lines.len(), 2 * HOSTS.len() * NAMES.len());
+        assert_eq!(results(&lines, "setting"), 6);
+        assert_eq!(results(&lines, "set"), 6);
+        assert!(lines[..6].iter().all(|line| line["result"] == "setting"));
+        for host in HOSTS {
+            for name in NAMES {
+                assert!(lines
+                    .iter()
+                    .any(|line| line["host"] == host && line["cookie"] == name));
+            }
+        }
+        let raw = std::fs::read_to_string(dir.path().join(AUDIT_FILE)).expect("audit");
+        for value in ["s-41", "h-42", TOKEN] {
+            assert!(!raw.contains(value));
+        }
         assert_eq!(session.rows()[0].state, HelperState::Missing);
     }
 
     #[test]
-    fn spec_bcookie_004_unwritten_audit_stops_the_cookie() {
+    fn spec_bcookie_008_host_only_read_back() {
         let dir = tempfile::tempdir().expect("dir");
-        let session = session(&dir.path().join("absent"));
-        let run = start(&session, HelperSurface::Popup("web:2".to_owned()));
-        let touched = std::cell::Cell::new(false);
-        session.settle(
-            run,
-            Ok(Zeroizing::new(TOKEN.as_bytes().to_vec())),
-            |_, _| {
-                touched.set(true);
-                true
-            },
-            |_, _| touched.set(true),
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        for host in HOSTS {
+            let kept = jar.read(&format!("https://{host}/")).expect("read");
+            assert_eq!(kept.len(), 3);
+            for each in &kept {
+                assert_eq!(each.domain(), Some(host));
+                assert_eq!(each.path(), Some("/"));
+                assert_eq!(each.secure(), Some(true));
+            }
+            let host_session = kept
+                .iter()
+                .find(|each| each.name() == "__Host-session")
+                .expect("__Host-");
+            assert_eq!(host_session.value(), "h-42");
+            assert_eq!(host_session.http_only(), Some(true));
+            let posture = kept
+                .iter()
+                .find(|each| each.name() == "device_posture")
+                .expect("posture");
+            assert_eq!(posture.http_only(), Some(false));
+            assert_eq!(posture.same_site(), Some(wry::cookie::SameSite::Lax));
+        }
+
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar {
+            widen: Some("__Host-session"),
+            ..FakeJar::default()
+        };
+        assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
+        let left: Vec<_> = jar
+            .kept
+            .borrow()
+            .iter()
+            .map(|each| each.name().to_owned())
+            .collect();
+        assert_eq!(left, vec!["__Host-session", "__Host-session"]);
+        let lines = audit(dir.path());
+        assert_eq!(results(&lines, "notStored"), 6);
+        assert_eq!(
+            session.desk.borrow().status()[0].last_fault,
+            Some(RunFault::NotStored)
         );
-        assert!(!touched.get());
+    }
+
+    #[test]
+    fn spec_bcookie_007_partial_set_removes_all() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        assert_eq!(jar.kept.borrow().len(), 6);
+
+        expire(&session, dir.path());
+        let refusing = FakeJar {
+            kept: Cell::new(jar.kept.borrow().clone()),
+            refuse: Some("device_posture"),
+            ..FakeJar::default()
+        };
+        let later = "session=s-51\n__Host-session=h-52\ndevice_posture=p-53\n";
+        assert!(settle_into(&session, &refusing, Ok(later)).is_empty());
+        for host in HOSTS {
+            assert!(refusing.names_on(host).is_empty(), "{host}");
+        }
+        assert_eq!(results(&audit(dir.path()), "notSet"), 6);
         assert_eq!(
             session.desk.borrow().status()[0].last_fault,
             Some(RunFault::NotSet)
@@ -339,41 +669,209 @@ mod tests {
     }
 
     #[test]
-    fn spec_bcookie_004_refused_cookie_reloads_nothing() {
+    fn spec_bcookie_007_unreadable_store_still_clears_old_values() {
         let dir = tempfile::tempdir().expect("dir");
-        let session = session(dir.path());
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        expire(&session, dir.path());
+        let flaky = FakeJar {
+            kept: Cell::new(jar.kept.borrow().clone()),
+            refuse_once: Cell::new(Some("device_posture")),
+            blind: true,
+            ..FakeJar::default()
+        };
+        let later = "session=s-51\n__Host-session=h-52\ndevice_posture=p-53\n";
+        assert!(settle_into(&session, &flaky, Ok(later)).is_empty());
+        assert!(flaky.kept.borrow().is_empty(), "{:?}", flaky.kept.borrow());
+        assert_eq!(results(&audit(dir.path()), "notSet"), 6);
+    }
+
+    #[test]
+    fn spec_bcookie_007_store_that_keeps_refusing_and_cannot_be_read() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        expire(&session, dir.path());
+        let stubborn = FakeJar {
+            kept: Cell::new(jar.kept.borrow().clone()),
+            refuse: Some("device_posture"),
+            blind: true,
+            ..FakeJar::default()
+        };
+        let later = "session=s-51\n__Host-session=h-52\ndevice_posture=p-53\n";
+        assert!(settle_into(&session, &stubborn, Ok(later)).is_empty());
+        let left: Vec<_> = stubborn
+            .kept
+            .borrow()
+            .iter()
+            .map(|each| (each.name().to_owned(), each.value().to_owned()))
+            .collect();
+        assert_eq!(
+            left,
+            vec![
+                ("device_posture".to_owned(), TOKEN.to_owned()),
+                ("device_posture".to_owned(), TOKEN.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_004_unwritten_result_line_undoes_the_cookies() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let audit_file = dir.path().join(AUDIT_FILE);
+        let lines_before_set = Rc::new(Cell::new(0usize));
+        let watch = Rc::clone(&lines_before_set);
+        let path = audit_file.clone();
+        let jar = FakeJar {
+            during: Some(Box::new(move || {
+                if *watch.borrow() == 0 {
+                    *watch.borrow_mut() = std::fs::read_to_string(&path)
+                        .map(|text| text.lines().count())
+                        .unwrap_or(0);
+                    let _ = std::fs::remove_file(&path);
+                    let _ = std::fs::create_dir(&path);
+                }
+            })),
+            ..FakeJar::default()
+        };
+        assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
+        assert_eq!(*lines_before_set.borrow(), 6);
+        assert!(jar.kept.borrow().is_empty());
+        assert_eq!(
+            session.desk.borrow().status()[0].last_fault,
+            Some(RunFault::NotSet)
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_007_silent_drop_removes_all() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar {
+            drop: Some("session"),
+            ..FakeJar::default()
+        };
+        assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
+        assert_eq!(
+            *jar.sets.borrow(),
+            12,
+            "six sets, then six overwrites before deleting"
+        );
+        assert!(jar.kept.borrow().is_empty());
+        assert_eq!(results(&audit(dir.path()), "notStored"), 6);
+    }
+
+    #[test]
+    fn spec_bcookie_002_navigation_during_apply_reloads_after() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = Rc::new(new_session(dir.path()));
+        let inner = Rc::clone(&session);
+        let answers = Rc::new(Cell::new(Vec::new()));
+        let seen = Rc::clone(&answers);
+        let jar = FakeJar {
+            during: Some(Box::new(move || {
+                let now = inner.now();
+                if let Ok(mut desk) = inner.desk.try_borrow_mut() {
+                    let answer = desk.navigate(
+                        HelperSurface::Popup("web:9".to_owned()),
+                        "https://login.example.com/",
+                        now,
+                    );
+                    seen.borrow_mut().push(answer);
+                }
+            })),
+            ..FakeJar::default()
+        };
+        let reloaded = settle_into(&session, &jar, Ok(OUTPUT));
+        assert!(answers
+            .borrow()
+            .iter()
+            .all(|answer| *answer == Navigated::Waiting));
+        assert_eq!(
+            reloaded,
+            vec![
+                HelperSurface::Tab("web:1".to_owned()),
+                HelperSurface::Popup("web:9".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_008_ipv4_host_needs_no_subdomain_read() {
+        let dir = tempfile::tempdir().expect("dir");
+        let text = serde_json::json!({ "cookieHelpers": [{
+            "hosts": ["10.0.0.7"],
+            "command": "/usr/local/bin/sso-cookie-helper",
+            "cookies": [{ "name": "__Host-session", "sameSite": "lax", "httpOnly": true }],
+            "cacheSeconds": 60
+        }] })
+        .to_string();
+        let decoded = nessa_browser_policy::decode_enterprise_auth(&text);
+        assert!(decoded.faults().is_empty());
+        let session = CookieHelperSession::new(Arc::new(Scripted(Mutex::new(Vec::new()))));
+        session.reload(dir.path(), decoded.cookie_helpers().clone());
+        let now = session.now();
+        let Navigated::Start(run) = session.desk.borrow_mut().navigate(
+            HelperSurface::Tab("web:5".to_owned()),
+            "https://10.0.0.7/",
+            now,
+        ) else {
+            panic!("expected a start");
+        };
+        let jar = FakeJar::default();
+        let mut reloaded = 0;
+        session.settle(
+            run.run,
+            Ok(Zeroizing::new(b"__Host-session=ip-1".to_vec())),
+            |_, apply| apply(&jar),
+            |_, _| reloaded += 1,
+        );
+        assert_eq!(reloaded, 1);
+        assert_eq!(jar.names_on("10.0.0.7"), vec!["__Host-session"]);
+    }
+
+    #[test]
+    fn spec_bcookie_004_unwritten_audit_stops_the_cookie() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(&dir.path().join("absent"));
+        let jar = FakeJar::default();
+        assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
+        assert_eq!(*jar.sets.borrow(), 0);
+        assert_eq!(
+            session.desk.borrow().status()[0].last_fault,
+            Some(RunFault::NotSet)
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_004_no_kept_view_sets_nothing() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
         let run = start(&session, HelperSurface::Tab("web:3".to_owned()));
         let mut reloaded = false;
         session.settle(
             run,
-            Ok(Zeroizing::new(TOKEN.as_bytes().to_vec())),
-            |_, _| false,
+            Ok(Zeroizing::new(OUTPUT.as_bytes().to_vec())),
+            |_, _| Err(ApplyFault::NotSet),
             |_, _| reloaded = true,
         );
         assert!(!reloaded);
-        let audit = std::fs::read_to_string(dir.path().join(AUDIT_FILE)).expect("audit");
-        assert!(audit.contains("\"result\":\"notSet\""));
-        assert!(!audit.contains(TOKEN));
+        let lines = audit(dir.path());
+        assert_eq!(results(&lines, "notSet"), 6);
     }
 
     #[test]
     fn spec_bcookie_004_failed_run_is_audited() {
         let dir = tempfile::tempdir().expect("dir");
-        let session = session(dir.path());
-        let run = start(&session, HelperSurface::Tab("web:4".to_owned()));
-        let touched = std::cell::Cell::new(false);
-        session.settle(
-            run,
-            Err(RunFault::Timeout),
-            |_, _| {
-                touched.set(true);
-                true
-            },
-            |_, _| touched.set(true),
-        );
-        assert!(!touched.get());
-        let audit = std::fs::read_to_string(dir.path().join(AUDIT_FILE)).expect("audit");
-        assert!(audit.contains("\"result\":\"timeout\""));
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        assert!(settle_into(&session, &jar, Err(RunFault::Timeout)).is_empty());
+        assert_eq!(*jar.sets.borrow(), 0);
+        let lines = audit(dir.path());
+        assert_eq!(results(&lines, "timeout"), 6);
         assert_eq!(session.rows()[0].state, HelperState::Missing);
     }
 

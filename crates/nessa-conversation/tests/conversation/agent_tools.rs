@@ -2415,6 +2415,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: None,
@@ -2465,6 +2466,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                     client: "nessa-browser".into(),
                     spoken,
                 }),
+                voice_grant_id: None,
                 ..message(text)
             },
             SubmissionMode::Queue,
@@ -2563,6 +2565,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: None,
@@ -2598,6 +2601,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
                     client: "nessa-browser".into(),
                     spoken,
                 }),
+                voice_grant_id: None,
                 ..message("  the branch name is fixed by CI. ")
             },
             SubmissionMode::Queue,
@@ -2637,8 +2641,9 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
 #[cfg(unix)]
 #[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
-    use crate::application::VoiceReadFailure;
+    use crate::application::{VoiceLeaseAuthority, VoiceRead, VoiceReadFailure};
     use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use std::sync::atomic::{AtomicBool, Ordering};
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let provider = Arc::new(ProviderFactory::default());
@@ -2664,6 +2669,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -2671,12 +2677,41 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         steps: Vec::new(),
         asked_of: Some("person".into()),
     };
+    struct StubLease {
+        live: AtomicBool,
+    }
+    impl VoiceLeaseAuthority for StubLease {
+        fn grant_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+            _grant_id: &str,
+        ) -> bool {
+            self.live.load(Ordering::Relaxed)
+        }
+        fn lease_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+        ) -> bool {
+            self.live.load(Ordering::Relaxed)
+        }
+        fn expired_lease_end_ms(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &nessa_auth::domain::PrincipalId,
+        ) -> Option<u64> {
+            None
+        }
+    }
+    let lease = Arc::new(StubLease {
+        live: AtomicBool::new(true),
+    });
+    service.bind_voice_lease_authority(lease.clone());
     record_ask(&service, metadata.as_ref(), &source, &ask).await;
-    let call = service
-        .decision_for_call(&caller("call"), &source, &ask.ask_id)
-        .await
-        .unwrap();
-    assert_eq!(call.ask.ask_id, ask.ask_id);
+    let calls = service.decisions_for_call(&caller("call")).await.unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].ask.ask_id, ask.ask_id);
     let held = service
         .decisions(source.clone(), caller("decisions"))
         .await
@@ -2696,11 +2731,71 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
             .outcome,
         None
     );
+    lease.live.store(false, Ordering::Relaxed);
+    let now_ms = nessa_timer::clock::wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let owner = caller("person");
+    service
+        .record_call_pause_ended(&owner.organization_id, &owner.principal_id, now_ms)
+        .await
+        .unwrap();
+    let restarted = service
+        .decisions(source.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .decisions
+        .remove(0);
+    assert!(!restarted.auto_pick_paused);
+    assert_eq!(restarted.ask.call_pause_ended_at_ms, Some(now_ms));
+    assert_eq!(restarted.auto_pick_due_at_ms, Some(now_ms + 5 * 60 * 1_000));
+    service.pick_due().await;
     assert_eq!(
         service
-            .decision_for_call(&caller("call"), &source, "f".repeat(32).as_str())
+            .decisions(source.clone(), caller("decisions"))
             .await
-            .map(|found| found.ask.ask_id),
+            .unwrap()
+            .decisions
+            .remove(0)
+            .outcome,
+        None
+    );
+    let source_elapsed = id();
+    opened(&service, &provider, &source_elapsed).await;
+    settled_send(&service, &source_elapsed, "first-turn", "first ask").await;
+    let ask_elapsed = OwnerAsk {
+        ask_id: "1123456789abcdef0123456789abcdef".into(),
+        ..ask.clone()
+    };
+    record_ask(&service, metadata.as_ref(), &source_elapsed, &ask_elapsed).await;
+    service
+        .record_call_pause_ended(&owner.organization_id, &owner.principal_id, 2_000)
+        .await
+        .unwrap();
+    service.pick_due().await;
+    assert!(service
+        .decisions(source_elapsed.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .decisions
+        .remove(0)
+        .outcome
+        .is_some());
+    assert_eq!(
+        service
+            .decisions(source.clone(), caller("decisions"))
+            .await
+            .unwrap()
+            .decisions
+            .remove(0)
+            .outcome,
+        None
+    );
+    assert_eq!(
+        service
+            .voice_read_ask(&caller("call"), "f".repeat(32).as_str(), VoiceRead::Changes,)
+            .await,
         Err(VoiceReadFailure::NotWaiting)
     );
 }
@@ -2745,6 +2840,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -2845,6 +2941,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ask_id: "fedcba9876543210fedcba9876543210".into(),
         asked_at_ms: 2_000,
         shown_at_ms: Some(2_000),
+        call_pause_ended_at_ms: None,
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &later).await;
@@ -2888,6 +2985,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ask_id: "abababababababababababababababab".into(),
         asked_at_ms: 5_000,
         shown_at_ms: Some(5_000),
+        call_pause_ended_at_ms: None,
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &fifth).await;
@@ -2912,6 +3010,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ask_id: "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd".into(),
         asked_at_ms: 6_000,
         shown_at_ms: Some(7_000),
+        call_pause_ended_at_ms: None,
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &sixth).await;
@@ -2975,6 +3074,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: None,
@@ -3996,6 +4096,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         // Not yet due, so nothing answers it during the test.
         asked_at_ms: u64::MAX / 2,
         shown_at_ms: Some(4_000_000_000_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),

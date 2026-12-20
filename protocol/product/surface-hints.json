@@ -869,6 +869,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "voice.renewCall": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "voice.endCall": {
+    "readOnly": false,
+    "destructive": false
+  },
   "replyStyle.read": {
     "readOnly": true,
     "destructive": false

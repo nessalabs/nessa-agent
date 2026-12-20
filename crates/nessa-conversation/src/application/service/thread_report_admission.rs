@@ -213,6 +213,7 @@ impl ConversationService {
                 returns_ask: false,
                 expected_selection: None,
                 sent_from: None,
+                voice_grant_id: None,
                 text: record.request.user_message.text_str().into(),
                 images: record
                     .request

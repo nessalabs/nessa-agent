@@ -29,9 +29,11 @@ it("answers a decision call's read, or says why it was refused", async () => {
     voiceGateway(async () => ({
       voice: { read: () => answer() } as unknown as VoiceApi,
     }))
+  const askId = "a".repeat(32)
   expect(
     await reading(async () => ({ text: "notes.md", next: 16_000 })).read(
       "g",
+      askId,
       "list_files",
       {},
     ),
@@ -44,6 +46,6 @@ it("answers a decision call's read, or says why it was refused", async () => {
           new NessaRpcError("voice_grant_unknown", "voice_grant_unknown"),
         ),
       ),
-    ).read("g", "list_files", {}),
+    ).read("g", askId, "list_files", {}),
   ).toEqual({ kind: "refused", sentence: "This call can’t read anymore." })
 })

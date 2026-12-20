@@ -43,7 +43,8 @@ mod artifact_library;
 mod artifact_opened;
 pub use artifact_library::{
     LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
-    LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
+    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
@@ -1275,6 +1276,7 @@ struct Inner {
     clock: Arc<dyn Clock>,
     /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
+    voice_lease: OnceLock<Arc<dyn super::VoiceLeaseAuthority>>,
     connector_use_audit: OnceLock<Arc<dyn crate::application::ConnectorUseAudit>>,
     /// Records each change made from Settings before it is reported.
     /// Unbound refuses those changes.
@@ -2000,6 +2002,7 @@ impl ConversationService {
                 environment,
                 clock,
                 agent_tool_audit: OnceLock::new(),
+                voice_lease: OnceLock::new(),
                 connector_use_audit: OnceLock::new(),
                 before_open: OnceLock::new(),
                 settings_audit: OnceLock::new(),
@@ -4967,6 +4970,8 @@ impl ConversationService {
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
             let returns_ask = message.returns_ask;
+            let voice_grant_id = message.voice_grant_id.clone();
+            let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
@@ -5587,10 +5592,14 @@ impl ConversationService {
                 Some(settler) => match service
                     .settle_waiting_ask(
                         &id,
-                        settler,
-                        &caller,
-                        initiation.initiator(),
-                        expected_ask_id.as_deref(),
+                        settle::SettleAttempt {
+                            settlement: settler,
+                            caller: &caller,
+                            initiator: initiation.initiator(),
+                            expected: expected_ask_id.as_deref(),
+                            text: &settle_text,
+                            voice_grant_id: voice_grant_id.as_deref(),
+                        },
                     )
                     .await
                 {

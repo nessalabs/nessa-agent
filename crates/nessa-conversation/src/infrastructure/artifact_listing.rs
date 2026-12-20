@@ -1,6 +1,7 @@
 use crate::application::{
-    ArtifactListingStore, ConversationError, ConversationFuture, ListedActor, ListedArtifact,
-    Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder, WalkedRow,
+    ArtifactListingStore, ChatMediaTypes, ConversationError, ConversationFuture, KindsBound,
+    ListedActor, ListedArtifact, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
+    WalkedRow,
 };
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
@@ -360,6 +361,54 @@ impl ArtifactListingStore for LocalArtifactListing {
         })
     }
 
+    fn chat_media_types(
+        &self,
+        name_holds: Option<String>,
+        bound: KindsBound,
+    ) -> ConversationFuture<'_, Option<Vec<ChatMediaTypes>>> {
+        self.run(move |connection| {
+            let past = i64::try_from(bound.artifacts)
+                .ok()
+                .and_then(|artifacts| artifacts.checked_add(1))
+                .ok_or(ConversationError::Metadata)?;
+            let transaction = connection.transaction().map_err(failed)?;
+            let listed: i64 = transaction
+                .prepare_cached(LISTED_UP_TO)
+                .map_err(failed)?
+                .query_row([past], |row| row.get(0))
+                .map_err(failed)?;
+            if listed >= past {
+                return Ok(None);
+            }
+            let pairs = transaction
+                .prepare_cached(CHAT_MEDIA_TYPES)
+                .map_err(failed)?
+                .query_map([name_holds], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            let mut grouped: Vec<ChatMediaTypes> = Vec::new();
+            for (conversation, media_type) in pairs {
+                if let Some(last) = grouped.last_mut() {
+                    if last.conversation == conversation {
+                        last.media_types.push(media_type);
+                        continue;
+                    }
+                }
+                if grouped.len() == bound.chats {
+                    return Ok(None);
+                }
+                grouped.push(ChatMediaTypes {
+                    conversation,
+                    media_types: vec![media_type],
+                });
+            }
+            Ok(Some(grouped))
+        })
+    }
+
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked> {
         self.run(move |connection| {
             let at = sql_u64(mark.at_ms)?;
@@ -433,6 +482,14 @@ macro_rules! recent {
         )
     };
 }
+
+const LISTED_UP_TO: &str = "SELECT count(*) FROM (SELECT 1 FROM artifact_listing LIMIT ?1)";
+
+const CHAT_MEDIA_TYPES: &str = concat!(
+    "SELECT conversation, media_type FROM artifact_listing ",
+    "WHERE ?1 IS NULL OR instr(name_folded, ?1) > 0 ",
+    "GROUP BY conversation, media_type ORDER BY conversation, media_type",
+);
 
 const NEWEST_FIRST: &str = newest!("");
 const NEWEST_BELOW: &str = newest!("WHERE l.seq < ?3 ");

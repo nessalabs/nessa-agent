@@ -9,6 +9,7 @@ import {
   type LibraryFeedEvent,
 } from "./library-feed"
 import type { LibraryWireRow } from "./library-row"
+import { libraryKinds, type LibraryKind } from "../../workspace/model/artifact-library"
 
 const gateways = ["a", "b"] as const
 
@@ -51,6 +52,20 @@ const lists: Readonly<
     a: [row("r1", 10, 60), row("r2", 35, 35)],
     b: [row("s1", 50, 50), row("s2", 5, 20)],
   },
+}
+
+const kindsBy: Readonly<
+  Record<string, Readonly<Record<string, readonly LibraryKind[] | undefined>>>
+> = {
+  "": { a: ["document"], b: ["image", "document"] },
+  plan: { a: ["code"], b: undefined },
+  recent: { a: ["video"], b: ["page"] },
+}
+
+function kindsOf(question: LibraryQuestion): readonly LibraryKind[] | null {
+  const each = gateways.map((id) => kindsBy[question.query]?.[id])
+  if (each.some((kinds) => kinds === undefined)) return null
+  return libraryKinds.filter((kind) => each.some((kinds) => kinds?.includes(kind)))
 }
 
 function listOf(question: LibraryQuestion, gatewayId: string) {
@@ -131,6 +146,8 @@ function moves(world: World): readonly World[] {
   world.flights.forEach((flight, index) => {
     const list = listOf(flight.question, flight.gatewayId)
     const page = list.slice(flight.from, flight.from + 1)
+    const kinds =
+      flight.from === 0 ? kindsBy[flight.question.query]?.[flight.gatewayId] : undefined
     const answer: LibraryFeedEvent = {
       type: "answered",
       asked: flight.asked,
@@ -139,6 +156,7 @@ function moves(world: World): readonly World[] {
         rows: page,
         ...(flight.from + 1 < list.length ? { next: cursorAt(flight.from + 1) } : {}),
         whole: true,
+        ...(kinds ? { kinds } : {}),
       },
     }
     out.push({
@@ -215,6 +233,15 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
       const first = feed.gateways.some((gateway) => gateway.next === "first")
       if (feed.held !== null) expect(first).toBe(true)
       if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
+    })
+  })
+
+  it("[LIBRARY-026|property|the-menu-offers-the-union-once-every-computer-answered] offers the current question's kinds once every computer answered its first page, and only some asked question's kinds before", () => {
+    const known = new Set(questions.map((question) => JSON.stringify(kindsOf(question))))
+    explore(({ feed }) => {
+      expect(known.has(JSON.stringify(feed.kinds)) || feed.kinds?.length === 0).toBe(true)
+      if (feed.gateways.every((gateway) => gateway.next !== "first"))
+        expect(feed.kinds).toEqual(kindsOf(feed.question))
     })
   })
 })

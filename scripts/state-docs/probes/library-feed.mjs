@@ -15,8 +15,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "ELSE UNCHANGED <<buf, loaded, more, loading>>",
-        'ELSE buf\' = [buf EXCEPT ![m.g] = Append(@, [id |-> "x", t |-> 9, p |-> 9, asks |-> m.asks])] /\\ UNCHANGED <<loaded, more, loading>>',
+        "ELSE UNCHANGED <<buf, loaded, more, loading, heard, menu>>",
+        'ELSE buf\' = [buf EXCEPT ![m.g] = Append(@, [id |-> "x", t |-> 9, p |-> 9, asks |-> m.asks])] /\\ UNCHANGED <<loaded, more, loading, heard, menu>>',
       ),
   },
   {
@@ -59,8 +59,8 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "  /\\ shown' = <<>>\n  /\\ UNCHANGED inflight",
-        "  /\\ UNCHANGED <<shown, inflight>>",
+        "  /\\ shown' = <<>>\n  /\\ heard' = [g \\in Gateways |-> Pending]\n  /\\ UNCHANGED <<inflight, menu>>",
+        "  /\\ heard' = [g \\in Gateways |-> Pending]\n  /\\ UNCHANGED <<shown, inflight, menu>>",
       ),
   },
   {
@@ -72,6 +72,28 @@ export const probes = [
         spec,
         "buf' = [buf EXCEPT ![g] = Tail(@)]",
         "buf' = IF shown = <<>> THEN buf ELSE [buf EXCEPT ![g] = Tail(@)]",
+      ),
+  },
+  {
+    document,
+    name: "The menu offers the kinds of the first computer to answer",
+    expectedRules: ["MenuFresh"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "/\\ menu' = IF Heard(heard') = Pending THEN menu ELSE Heard(heard')",
+        "/\\ menu' = IF m.from = 0 THEN Kinds[m.a][m.g] ELSE menu",
+      ),
+  },
+  {
+    document,
+    name: "An answer to an older question sets the menu",
+    expectedRules: ["MenuFresh"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "ELSE UNCHANGED <<buf, loaded, more, loading, heard, menu>>",
+        "ELSE /\\ menu' = IF m.from = 0 THEN MenuFor(m.a) ELSE menu\n            /\\ UNCHANGED <<buf, loaded, more, loading, heard>>",
       ),
   },
 ]

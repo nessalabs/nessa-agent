@@ -129,6 +129,7 @@ async fn conversation() -> Fixture {
 fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
     SubmittedMessage {
         returns_ask: false,
+        voice_grant_id: None,
         expected_ask_id: None,
         expected_selection: None,
         sent_from,

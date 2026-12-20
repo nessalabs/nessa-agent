@@ -1542,6 +1542,9 @@ function ownerAsk(value: unknown): OwnerAsk {
     reason: text(ask, "reason", 200, false),
     askedAtMs: time(ask, "askedAtMs"),
     ...(ask.shownAtMs === undefined ? {} : { shownAtMs: time(ask, "shownAtMs") }),
+    ...(ask.callPauseEndedAtMs === undefined
+      ? {}
+      : { callPauseEndedAtMs: time(ask, "callPauseEndedAtMs") }),
     ...(ask.access === undefined ? {} : { access: askAccess(ask.access) }),
     ...(Object.hasOwn(ask, "summary")
       ? { summary: text(ask, "summary", 200, false) }

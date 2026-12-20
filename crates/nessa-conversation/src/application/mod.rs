@@ -164,9 +164,9 @@ pub use artifact_comments::{
     RepliesRead,
 };
 pub use artifact_listing::{
-    fold_name, ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact,
-    ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
-    WalkedRow,
+    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatMediaTypes, KindsBound, ListedActor,
+    ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
+    WalkOrder, WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -258,6 +258,7 @@ pub use access_policy::{
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
     EgressAsk, GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal,
     ProfileFact, RequestShape, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
+    VoiceSettleFact,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -339,7 +340,7 @@ pub use ports::{
     HeldRangeError, ListedConversation, ListedConversations, ObservationCursor,
     ObservedConversations, OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact,
     SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -393,8 +394,9 @@ pub use service::{
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET,
-    OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ, SHARE_READ,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_ARTIFACTS,
+    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

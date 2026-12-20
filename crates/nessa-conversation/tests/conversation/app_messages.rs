@@ -2569,6 +2569,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
+                voice_grant_id: None,
                 uploads: Vec::new(),
                 text: "look".into(),
                 images: vec![SubmittedImage {

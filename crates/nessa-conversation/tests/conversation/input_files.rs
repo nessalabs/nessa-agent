@@ -155,6 +155,7 @@ impl Fixture {
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
+                    voice_grant_id: None,
                     text: String::new(),
                     images: vec![],
                     files: vec![],

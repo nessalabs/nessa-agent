@@ -144,6 +144,9 @@ fn fitted(
         rows: rows.into_iter().map(|(_, row)| row).collect(),
         next,
         whole: page.whole,
+        kinds: page
+            .kinds
+            .map(|kinds| kinds.into_iter().map(wire_kind).collect()),
     })
 }
 

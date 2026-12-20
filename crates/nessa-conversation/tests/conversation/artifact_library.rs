@@ -426,6 +426,159 @@ async fn spec_library_005_pages_follow_the_cursor_and_filters_narrow_them() {
 }
 
 #[tokio::test]
+async fn spec_library_011_a_first_page_names_the_kinds_every_filter_but_kind_keeps() {
+    use crate::application::ArtifactKind;
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(
+            &own,
+            &[
+                ("a", "Plan.md", "text/markdown"),
+                ("b", "Deck.html", "text/html"),
+                ("c", "Shot.png", "image/png"),
+                ("d", "Plan.png", "image/png"),
+            ],
+        )
+        .await;
+
+    let first = library.page(OWNER, ask(1)).await.unwrap();
+    assert_eq!(first.rows.len(), 1, "a full page still counts every kind");
+    assert_eq!(
+        first.kinds,
+        Some(vec![
+            ArtifactKind::Document,
+            ArtifactKind::Page,
+            ArtifactKind::Image
+        ]),
+        "in ArtifactKind order, each once"
+    );
+
+    let images = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                kind: Some(ArtifactKind::Image),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(images.rows.len(), 2);
+    assert_eq!(
+        images.kinds, first.kinds,
+        "the kind filter narrows the rows, never the kinds offered"
+    );
+
+    let planned = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                query: Some("plan".into()),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        planned.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
+        "every other filter narrows the kinds"
+    );
+    assert_eq!(
+        library
+            .page(
+                OWNER,
+                LibraryAsk {
+                    reach: Some(LibraryReach::Share),
+                    ..ask(10)
+                },
+            )
+            .await
+            .unwrap()
+            .kinds,
+        Some(vec![]),
+        "nothing shared names no kind"
+    );
+
+    let next = first.next.expect("more rows remain");
+    let second = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                cursor: Some(LibraryCursor {
+                    incarnation: first.incarnation.clone(),
+                    seq: next.seq,
+                    at: None,
+                }),
+                ..ask(1)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.kinds, None, "only a first page names kinds");
+    let two = library.page(OWNER, ask(2)).await.unwrap();
+    assert_eq!(
+        second.rows[0].artifact.name, two.rows[1].artifact.name,
+        "counting kinds past a full page leaves its next where the page ended"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_011_kinds_stay_whole_past_the_read_bound_of_rows() {
+    use crate::application::ArtifactKind;
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    let names: Vec<(String, String)> = (0..LIBRARY_SCAN_BUDGET + 10)
+        .map(|index| (format!("{index:032x}"), format!("note-{index}.md")))
+        .collect();
+    let shot = "f".repeat(32);
+    let mut heads: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|(artifact, name)| (artifact.as_str(), name.as_str(), "text/markdown"))
+        .collect();
+    heads.push((shot.as_str(), "shot.png", "image/png"));
+    library.publish(&own, &heads).await;
+    let first = library.page(OWNER, ask(1)).await.unwrap();
+    assert_eq!(
+        first.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
+        "kinds are counted per chat, not by walking every row"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_011_kinds_at_the_chat_limit_answer_within_the_page_budget() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[("a", "Plan.md", "text/markdown")])
+        .await;
+    library.others(LIBRARY_KINDS_CHATS - 1);
+    let started = std::time::Instant::now();
+    let first = library.page(OWNER, ask(50)).await.unwrap();
+    assert!(
+        started.elapsed() < PAGE_BUDGET,
+        "a first page admitting {LIBRARY_KINDS_CHATS} chats for kinds took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        first.kinds,
+        Some(vec![crate::application::ArtifactKind::Document]),
+        "chats the caller may not read name no kind"
+    );
+    library.others(1);
+    assert_eq!(
+        library.page(OWNER, ask(50)).await.unwrap().kinds,
+        None,
+        "past the chat limit no kinds are named"
+    );
+}
+
+#[tokio::test]
 async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
     let library = library(true);
     let refused = library
@@ -488,11 +641,70 @@ async fn spec_library_006_a_gateway_with_no_listing_answers_the_method_unavailab
     ));
 }
 
+#[tokio::test]
+async fn spec_library_011_kinds_past_the_artifact_limit_are_absent_even_when_nothing_matches() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[("a", "Plan.md", "text/markdown")])
+        .await;
+    library.rows_in_one_chat(LIBRARY_KINDS_ARTIFACTS - 1);
+    let mut nothing = ask(50);
+    nothing.query = Some("no-such-name".into());
+    assert_eq!(
+        library.page(OWNER, ask(50)).await.unwrap().kinds,
+        Some(vec![crate::application::ArtifactKind::Document]),
+        "at the artifact limit kinds are still named"
+    );
+    library.rows_in_one_chat(1);
+    assert_eq!(
+        library.page(OWNER, nothing).await.unwrap().kinds,
+        None,
+        "past the artifact limit no kinds are named, whatever the query matches"
+    );
+}
+
 const OTHER_CHATS: usize = 5_000;
 
 const PAGE_BUDGET: Duration = Duration::from_secs(5);
 
 impl Library {
+    fn rows_in_one_chat(&self, count: usize) {
+        let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
+        let transaction = connection.transaction().unwrap();
+        let last: i64 = transaction
+            .query_row("SELECT last_seq FROM listing_identity", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        let conversation = uuid::Uuid::new_v4().to_string();
+        for index in 0..count {
+            transaction
+                .execute(
+                    "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
+                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
+                     recent_ms) \
+                     VALUES (?1, ?2, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?3, 7, \
+                     'agent', NULL, ?4, 7)",
+                    nessa_local_database::rusqlite::params![
+                        conversation,
+                        format!("{index:032x}"),
+                        format!("sha256:{}", "b".repeat(64)),
+                        last + 1 + index as i64
+                    ],
+                )
+                .unwrap();
+        }
+        transaction
+            .execute(
+                "UPDATE listing_identity SET last_seq = ?1",
+                [last + count as i64],
+            )
+            .unwrap();
+        transaction.commit().unwrap();
+    }
+
     fn others(&self, count: usize) {
         let mut connection = nessa_local_database::rusqlite::Connection::open(&self.file).unwrap();
         let transaction = connection.transaction().unwrap();
@@ -572,6 +784,12 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
             "a page over {OTHER_CHATS} unreadable chats took {:?}",
             started.elapsed()
         );
+        if pages == 0 {
+            assert_eq!(
+                page.kinds, None,
+                "a first page the scan budget cut names no kinds rather than a part of them"
+            );
+        }
         pages += 1;
         walked.extend(page.rows.into_iter().map(|row| row.conversation));
         match page.next {
