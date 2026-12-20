@@ -479,7 +479,7 @@ when {
 @id("paired_device.refused")
 forbid (
     principal is Nessa::Actor,
-    action == Nessa::Action::"owner.surface",
+    action in [Nessa::Action::"owner.surface", Nessa::Action::"visitor.statement"],
     resource is Nessa::Resource
 )
 when { principal.issuance == "device_pairing" };

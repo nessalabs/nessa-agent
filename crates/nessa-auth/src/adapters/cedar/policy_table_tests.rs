@@ -732,6 +732,14 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
             gateway(),
         ),
     ));
+    let paired_visitor = Actor {
+        issuance: IssuanceCause::DevicePairing,
+        ..actor(Member, &["server.read"])
+    };
+    rows.push(deny(
+        "paired-device-refused-visitor-statement",
+        Ask::Actor(paired_visitor, "visitor.statement", gateway()),
+    ));
 }
 
 fn table() -> Vec<Row<Ask>> {
