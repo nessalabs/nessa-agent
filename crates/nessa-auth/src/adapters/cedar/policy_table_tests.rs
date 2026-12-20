@@ -631,6 +631,20 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         ));
     }
     rows.push(deny("app-asks-refused", call(app_actor(), gateway())));
+    rows.push(allow(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create", "tabs"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create"], &["ownProject"]),
+        ),
+    ));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {

@@ -234,7 +234,8 @@ pub(super) async fn serve<S>(
             journal.denied(session.app_identity(), &frame.method);
             failure(&frame.id, "forbidden")
         } else {
-            match asks(&mut frame) {
+            let project = own_project(&state, &session).await;
+            match asks(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
                     Ok(true) => answer(&state, &session, frame, &client).await,
@@ -253,6 +254,14 @@ pub(super) async fn serve<S>(
     if let Some(reason) = close {
         close_session(write_timeout, &mut socket, reason).await;
     }
+}
+
+/// The project the app's setup made, as the installed-app store records it
+/// now: `None` before its setup made one, or when it cannot be read.
+async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
+    let apps = state.accounts.apps.as_ref()?;
+    let app = session.binding().app().clone();
+    apps.read_setup(&app).await.ok()?.project_id
 }
 
 /// One admitted request's answer, as the app's own principal.
@@ -276,7 +285,10 @@ async fn answer(
 /// (`app_call.shape`), or `invalid_request` when its params do not decode.
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asks(frame: &mut RequestFrame) -> Result<Vec<AppCallAsk>, &'static str> {
+fn asks(
+    frame: &mut RequestFrame,
+    own_project: Option<&str>,
+) -> Result<Vec<AppCallAsk>, &'static str> {
     let mut asks = Vec::new();
     match frame.method.as_str() {
         "conversation.create" => {
@@ -285,8 +297,10 @@ fn asks(frame: &mut RequestFrame) -> Result<Vec<AppCallAsk>, &'static str> {
             else {
                 return Err("invalid_request");
             };
-            if params.channel_id.is_some() {
-                asks.push(AppCallAsk::Channel);
+            match params.channel_id.as_deref() {
+                None => {}
+                Some(channel) if Some(channel) == own_project => asks.push(AppCallAsk::OwnProject),
+                Some(_) => asks.push(AppCallAsk::Channel),
             }
             if params.environment.is_some() {
                 asks.push(AppCallAsk::Environment);

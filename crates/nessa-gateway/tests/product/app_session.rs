@@ -48,14 +48,14 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r" }),
     );
-    assert_eq!(asks(&mut asked), Ok(vec![]));
+    assert_eq!(asks(&mut asked, None), Ok(vec![]));
     assert_eq!(asked.params["approvalMode"], "auto");
 
     let mut ask = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r", "approvalMode": "ask" }),
     );
-    assert_eq!(asks(&mut ask), Ok(vec![]));
+    assert_eq!(asks(&mut ask, None), Ok(vec![]));
     assert_eq!(ask.params["approvalMode"], "ask");
 
     for (params, named) in [
@@ -73,11 +73,28 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
         ),
     ] {
         let mut asked = frame("conversation.create", params.clone());
-        assert_eq!(asks(&mut asked), Ok(named), "{params}");
+        assert_eq!(asks(&mut asked, None), Ok(named), "{params}");
     }
+    let mut own = frame(
+        "conversation.create",
+        json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_aaaaaaaaaa" }),
+    );
+    assert_eq!(
+        asks(&mut own, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject]),
+        "PLUGIN-009: a chat in the app's own project is named as such"
+    );
+    let mut other = frame(
+        "conversation.create",
+        json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_bbbbbbbbbb" }),
+    );
+    assert_eq!(
+        asks(&mut other, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::Channel])
+    );
     // Params that do not decode are not the policy's to judge.
     let mut broken = frame("conversation.create", json!({ "approvalMode": 7 }));
-    assert_eq!(asks(&mut broken), Err("invalid_request"));
+    assert_eq!(asks(&mut broken, None), Err("invalid_request"));
 }
 
 #[test]
@@ -87,19 +104,19 @@ fn a_message_that_links_files_says_so() {
         "text": "hi", "attachments": [], "files": [],
     });
     assert_eq!(
-        asks(&mut frame("conversation.send", base.clone())),
+        asks(&mut frame("conversation.send", base.clone()), None),
         Ok(vec![])
     );
     let mut linked = base.clone();
     linked["files"] = json!([{ "path": "/etc/passwd" }]);
     assert_eq!(
-        asks(&mut frame("conversation.send", linked)),
+        asks(&mut frame("conversation.send", linked), None),
         Ok(vec![AppCallAsk::LinkedFiles])
     );
     let mut uploaded = base;
     uploaded["uploads"] = json!([{ "uploadId": "u" }]);
     assert_eq!(
-        asks(&mut frame("conversation.steer", uploaded)),
+        asks(&mut frame("conversation.steer", uploaded), None),
         Ok(vec![AppCallAsk::LinkedFiles])
     );
 }

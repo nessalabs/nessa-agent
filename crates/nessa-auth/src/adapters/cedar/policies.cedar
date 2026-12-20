@@ -340,10 +340,14 @@ forbid (
     action == Nessa::Action::"appCredential.call",
     resource is Nessa::Resource
 )
-// A call that names no asks at all is refused too.
+// A call that names no asks at all is refused too. A conversation in the
+// app's own project, made at its setup, is the app's to start when the
+// person granted it tabs on the setup sheet.
 unless {
     resource has appAsks &&
-    !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"])
+    !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"]) &&
+    (!resource.appAsks.contains("ownProject") ||
+        (resource has appCapabilities && resource.appCapabilities.contains("tabs")))
 };
 
 // What an app session may call. The owner approved the app's operations at
