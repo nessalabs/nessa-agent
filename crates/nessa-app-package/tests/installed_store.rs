@@ -615,3 +615,18 @@ fn spec_plugin_011_removal_leaves_no_setup() {
     assert_eq!(fresh.project_id, None);
     assert_eq!(fresh.generation.get(), 0);
 }
+
+#[test]
+fn spec_plugin_002_a_permission_change_moves_the_generation() {
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&notes).unwrap();
+    let off = store.set_permission(&id, "issues", false).unwrap();
+    assert_eq!(off.turned_off, vec!["issues".to_owned()]);
+    assert_eq!(off.generation.get(), 1);
+    let on = store.set_permission(&id, "issues", true).unwrap();
+    assert!(on.turned_off.is_empty());
+    assert_eq!(on.generation.get(), 2);
+}

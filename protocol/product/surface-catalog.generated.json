@@ -928,6 +928,13 @@
       "destructive": false
     },
     {
+      "name": "apps.setPermission",
+      "params": "AppsSetPermissionParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "phone.endpoint",
       "params": "PhoneEndpointParams",
       "grant": "server.read",

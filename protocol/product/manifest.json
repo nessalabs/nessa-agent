@@ -719,6 +719,12 @@
       "lane": "requests",
       "result": "AppsSetMountedResult"
     },
+    "apps.setPermission": {
+      "params": "AppsSetPermissionParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsSetPermissionResult"
+    },
     "apps.issueCredential": {
       "params": "AppsIssueCredentialParams",
       "grant": "credential.manage",

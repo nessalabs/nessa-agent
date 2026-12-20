@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 349,
+          "maxItems": 350,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -9584,7 +9584,19 @@
     },
     "AppCapability": {
       "type": "string",
-      "enum": ["list", "read", "create", "subscribe", "stop", "send", "issues", "artifacts", "tabs", "readOthers", "github"],
+      "enum": [
+        "list",
+        "read",
+        "create",
+        "subscribe",
+        "stop",
+        "send",
+        "issues",
+        "artifacts",
+        "tabs",
+        "readOthers",
+        "github"
+      ],
       "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's, unless granted readOthers."
     },
     "AppsStarterParams": {
@@ -9803,6 +9815,58 @@
         }
       },
       "required": ["requestId", "appId", "sidebar"]
+    },
+    "AppsSetPermissionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app."
+        },
+        "permission": {
+          "$ref": "#/$defs/AppCapability",
+          "description": "The permission to turn off or on."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "true turns it back on; false turns it off."
+        }
+      },
+      "required": ["requestId", "appId", "permission", "on"]
+    },
+    "AppsSetPermissionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the app's setup stands after apps.setPermission.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "turnedOff": {
+          "type": "array",
+          "maxItems": 11,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "Every permission now turned off."
+        }
+      },
+      "required": ["requestId", "turnedOff"]
     },
     "AppsSetMountedResult": {
       "type": "object",

@@ -22,7 +22,8 @@ CREATE TABLE installed_app_setup (
     generation INTEGER NOT NULL CHECK (generation >= 0),
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
     project_id TEXT,
-    conversation_id TEXT
+    conversation_id TEXT,
+    turned_off TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
 
 PRAGMA user_version = 3;

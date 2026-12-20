@@ -11,6 +11,8 @@
 //! apps.uninstall {requestId, appId}    ──▶ revoke its credentials ──▶ audited remove ──▶ { appId }
 //! apps.issueCredential {requestId, appId}
 //!     ──▶ installed? ──▶ revoke the old ──▶ issue exactly its requested capabilities
+//! apps.setPermission {requestId, appId, permission, on}
+//!     ──▶ store turns it off/on, generation +1 ──▶ revoke every credential ──▶ { turnedOff }
 //! apps.revokeCredentials {requestId, appId} ──▶ { revoked }  then stops its running chats
 //! apps.stop {requestId, appId}         ──▶ { stopped }  its running chats, nothing else
 //! apps.transferBegin / transferWrite   ──▶ bytes past one frame, held for this connection
@@ -43,10 +45,11 @@ use nessa_protocol::product::generated::{
     AppSetupView, AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult,
     AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult,
     AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
-    AppsSetMountedParams, AppsSetMountedResult, AppsStarterParams, AppsStopParams, AppsStopResult,
-    AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, InstalledApp,
+    AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
+    AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
+    AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
+    AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
+    InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -251,6 +254,42 @@ pub(super) async fn dispatch(
                     &AppsSetMountedResult {
                         request_id: params.request_id,
                         app: wire_app(updated, None, None),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.setPermission" => {
+            let Some((params, app)) = decode::<AppsSetPermissionParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 {
+                    return None;
+                }
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            let permission = granted_capability(&params.permission);
+            match apps
+                .set_permission(
+                    caller_of(session),
+                    params.request_id.clone(),
+                    app,
+                    permission,
+                    params.on,
+                )
+                .await
+            {
+                Ok(setup) => success(
+                    &id,
+                    &AppsSetPermissionResult {
+                        request_id: params.request_id,
+                        turned_off: setup
+                            .turned_off
+                            .iter()
+                            .filter_map(|name| GrantedCapability::named(name))
+                            .map(wire_capability)
+                            .collect(),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -510,6 +549,22 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
         GrantedCapability::Tabs => AppCapability::Tabs,
         GrantedCapability::ReadOthers => AppCapability::ReadOthers,
         GrantedCapability::Github => AppCapability::Github,
+    }
+}
+
+fn granted_capability(capability: &AppCapability) -> GrantedCapability {
+    match capability {
+        AppCapability::List => GrantedCapability::List,
+        AppCapability::Read => GrantedCapability::Read,
+        AppCapability::Create => GrantedCapability::Create,
+        AppCapability::Subscribe => GrantedCapability::Subscribe,
+        AppCapability::Stop => GrantedCapability::Stop,
+        AppCapability::Send => GrantedCapability::Send,
+        AppCapability::Issues => GrantedCapability::Issues,
+        AppCapability::Artifacts => GrantedCapability::Artifacts,
+        AppCapability::Tabs => GrantedCapability::Tabs,
+        AppCapability::ReadOthers => GrantedCapability::ReadOthers,
+        AppCapability::Github => GrantedCapability::Github,
     }
 }
 

@@ -50,6 +50,15 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             json!({ "packageVersion": package_version, "before": "installed" }),
         ),
         AppsEvent::Uninstalled => ("uninstalled", "app_uninstall", json!({ "after": "absent" })),
+        AppsEvent::PermissionChanged {
+            permission,
+            on,
+            generation,
+        } => (
+            "permission_changed",
+            "app_permission",
+            json!({ "permission": permission, "after": if *on { "on" } else { "off" }, "generation": generation }),
+        ),
         AppsEvent::SetupStepped { step } => {
             ("setup_stepped", "app_setup", json!({ "after": step }))
         }

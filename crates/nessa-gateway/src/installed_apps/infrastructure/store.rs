@@ -6,6 +6,7 @@ use nessa_app_package::{AppSetup, InstalledAppStore, StoreError, VerifiedPackage
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::update::VersionTrust;
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
 
 use crate::installed_apps::application::{AppStore, Installed, StoreRefusal};
@@ -66,6 +67,17 @@ impl AppStore for SqliteAppStore {
 
     fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal> {
         self.store.bump_generation(app).map_err(refusal)
+    }
+
+    fn set_permission(
+        &mut self,
+        app: &ExtensionAppId,
+        permission: AppCapability,
+        on: bool,
+    ) -> Result<AppSetup, StoreRefusal> {
+        self.store
+            .set_permission(app, permission.as_str(), on)
+            .map_err(refusal)
     }
 
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal> {

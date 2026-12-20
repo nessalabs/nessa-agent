@@ -39,7 +39,8 @@ PRAGMA user_version = 2;",
     generation INTEGER NOT NULL CHECK (generation >= 0),
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
     project_id TEXT,
-    conversation_id TEXT
+    conversation_id TEXT,
+    turned_off TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
 
 PRAGMA user_version = 3;",
@@ -108,6 +109,8 @@ pub struct AppSetup {
     pub trust: VersionTrust,
     pub project_id: Option<String>,
     pub conversation_id: Option<String>,
+    /// The permissions the person turned off after setup, by name.
+    pub turned_off: Vec<String>,
 }
 
 fn trust_code(trust: VersionTrust) -> Option<&'static str> {
@@ -218,7 +221,8 @@ impl InstalledAppStore {
         let row = self
             .connection
             .query_row(
-                "SELECT step, generation, trust, project_id, conversation_id, install_id
+                "SELECT step, generation, trust, project_id, conversation_id, install_id,
+                        turned_off
                  FROM installed_app_setup WHERE app_id = ?1",
                 [app.as_str()],
                 |row| {
@@ -229,11 +233,14 @@ impl InstalledAppStore {
                         row.get::<_, Option<String>>(3)?,
                         row.get::<_, Option<String>>(4)?,
                         row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((step, generation, trust, project_id, conversation_id, install_id)) = row else {
+        let Some((step, generation, trust, project_id, conversation_id, install_id, turned_off)) =
+            row
+        else {
             return Ok(None);
         };
         let step = u8::try_from(step)
@@ -244,7 +251,10 @@ impl InstalledAppStore {
             .map(Generation::new)
             .map_err(|_| StoreError::GenerationExhausted)?;
         let trust = trust_from_code(&trust).ok_or(StoreError::StepOutOfOrder)?;
+        let turned_off: Vec<String> =
+            serde_json::from_str(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
         Ok(Some(AppSetup {
+            turned_off,
             install_id,
             step,
             generation,
@@ -300,6 +310,46 @@ impl InstalledAppStore {
             )?,
         };
         transaction.commit()?;
+        self.setup(app)?.ok_or(StoreError::NotInstalled)
+    }
+
+    /// Turn `permission` off, or back on, for `app`, and move its install
+    /// generation on in the same transaction: the credential issued under
+    /// the old generation is revoked by the caller before the next is
+    /// issued.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a missing app or an exhausted generation, or returns the
+    /// database failure.
+    pub fn set_permission(
+        &mut self,
+        app: &ExtensionAppId,
+        permission: &str,
+        on: bool,
+    ) -> Result<AppSetup, StoreError> {
+        let Some(setup) = self.setup(app)? else {
+            return Err(StoreError::NotInstalled);
+        };
+        let mut turned_off: Vec<String> = setup
+            .turned_off
+            .into_iter()
+            .filter(|name| name != permission)
+            .collect();
+        if !on {
+            turned_off.push(permission.to_owned());
+            turned_off.sort();
+        }
+        let next = setup
+            .generation
+            .next()
+            .ok_or(StoreError::GenerationExhausted)?;
+        let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
+        let text = serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        self.connection.execute(
+            "UPDATE installed_app_setup SET turned_off = ?2, generation = ?3 WHERE app_id = ?1",
+            params![app.as_str(), text, stored],
+        )?;
         self.setup(app)?.ok_or(StoreError::NotInstalled)
     }
 

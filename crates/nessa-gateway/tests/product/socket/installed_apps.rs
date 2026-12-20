@@ -347,7 +347,11 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         installed,
-        json!({ "requestId": "r1", "app": { "appId": "notes", "packageVersion": "1.0.0" } })
+        json!({ "requestId": "r1", "app": {
+            "appId": "notes",
+            "packageVersion": "1.0.0",
+            "setup": { "step": "row", "trust": "local" },
+        } })
     );
     assert_eq!(
         payload(dispatch(&state, &session, request("5", "apps.installed")).await),
@@ -356,6 +360,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "conversations": 0,
             "running": 0,
+            "setup": { "step": "row", "trust": "local" },
         }] })
     );
     let read = payload(
@@ -792,6 +797,48 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list", "send"]).await;
+        assert_eq!(
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+                    )
+                    .await
+            ),
+            json!({ "requestId": "p1", "turnedOff": ["send"] })
+        );
+        assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
+        assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
+            &record.event,
+            AppsEvent::PermissionChanged { permission: "send", on: false, .. }
+        )));
+        let issued = payload(
+            fixture
+                .call(
+                    "apps.issueCredential",
+                    json!({ "requestId": "c1", "appId": "notes" }),
+                )
+                .await,
+        );
+        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert_eq!(
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": "p2", "appId": "notes", "permission": "send", "on": true }),
+                    )
+                    .await
+            ),
+            json!({ "requestId": "p2", "turnedOff": [] })
+        );
+    }
+
+    #[tokio::test]
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
         let review = fixture.install("notes", &["send", "list", "create"]).await;
@@ -918,6 +965,7 @@ mod credentials {
             "packageVersion": "1.0.0",
             "conversations": 0,
             "running": 0,
+            "setup": { "step": "row", "trust": "local" },
         }] }),
             "an app that could still sign in is not removed"
         );

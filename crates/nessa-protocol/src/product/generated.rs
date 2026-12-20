@@ -3903,6 +3903,20 @@ pub struct AppsSetMountedParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsSetPermissionParams {
+    pub request_id: String,
+    pub app_id: String,
+    pub permission: AppCapability,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsSetPermissionResult {
+    pub request_id: String,
+    pub turned_off: Vec<AppCapability>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsSetMountedResult {
     pub request_id: String,
     pub app: InstalledApp,
@@ -11277,6 +11291,7 @@ pub mod product_method {
     pub const APPS_READ: &str = "apps.read";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
+    pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const APPS_STOP: &str = "apps.stop";
@@ -11721,7 +11736,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 349
+                items.len() <= 350
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11863,6 +11878,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.read",
     "apps.uninstall",
     "apps.setMounted",
+    "apps.setPermission",
     "apps.issueCredential",
     "apps.revokeCredentials",
     "apps.stop",
@@ -12280,6 +12296,7 @@ pub enum ProductMethod {
     AppsRead,
     AppsUninstall,
     AppsSetMounted,
+    AppsSetPermission,
     AppsIssueCredential,
     AppsRevokeCredentials,
     AppsStop,
@@ -12635,6 +12652,7 @@ impl ProductMethod {
         ProductMethod::AppsRead,
         ProductMethod::AppsUninstall,
         ProductMethod::AppsSetMounted,
+        ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
         ProductMethod::AppsStop,
@@ -12995,6 +13013,7 @@ impl ProductMethod {
             "apps.read" => Some(ProductMethod::AppsRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
+            "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "apps.stop" => Some(ProductMethod::AppsStop),
@@ -13358,6 +13377,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => "apps.read",
             ProductMethod::AppsUninstall => "apps.uninstall",
             ProductMethod::AppsSetMounted => "apps.setMounted",
+            ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::AppsStop => "apps.stop",
@@ -13715,6 +13735,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
+            ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::AppsStop => Some("credential.manage"),
@@ -14073,6 +14094,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => false,
             ProductMethod::AppsUninstall => false,
             ProductMethod::AppsSetMounted => false,
+            ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
             ProductMethod::AppsRevokeCredentials => false,
             ProductMethod::AppsStop => false,
@@ -14429,6 +14451,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
+            ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::AppsStop => ProductLane::Requests,
@@ -14800,6 +14823,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
+            ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
             ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
             ProductMethod::AppsStop => Some(&["AppsStopResult"]),
@@ -15424,6 +15448,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsSetPermission => ProductParams::AppsSetPermission(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsIssueCredential => ProductParams::AppsIssueCredential(
@@ -16308,6 +16335,7 @@ pub enum ProductParams {
     AppsRead(AppsReadParams),
     AppsUninstall(AppsUninstallParams),
     AppsSetMounted(AppsSetMountedParams),
+    AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
     AppsStop(AppsStopParams),
@@ -16682,6 +16710,7 @@ impl ProductParams {
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
+            ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::AppsStop(_) => ProductMethod::AppsStop,

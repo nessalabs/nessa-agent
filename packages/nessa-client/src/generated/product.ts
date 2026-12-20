@@ -3685,6 +3685,24 @@ export interface AppsSetMountedParams {
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
 }
+/** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
+export interface AppsSetPermissionParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The installed app. */
+  appId: string
+  /** The permission to turn off or on. */
+  permission: AppCapability
+  /** true turns it back on; false turns it off. */
+  on: boolean
+}
+/** Where the app's setup stands after apps.setPermission. */
+export interface AppsSetPermissionResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Every permission now turned off. */
+  turnedOff: AppCapability[]
+}
 /** The updated installed app after apps.setMounted. */
 export interface AppsSetMountedResult {
   /** Stable action identifier retained for retries of one logical command. */
@@ -9928,7 +9946,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 349,
+  maxReadyMethods: 350,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10284,6 +10302,7 @@ export const ProductMethod = {
   AppsRead: "apps.read",
   AppsUninstall: "apps.uninstall",
   AppsSetMounted: "apps.setMounted",
+  AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
   AppsStop: "apps.stop",
@@ -10658,6 +10677,7 @@ export const productReadyMethods = [
   "apps.read",
   "apps.uninstall",
   "apps.setMounted",
+  "apps.setPermission",
   "apps.issueCredential",
   "apps.revokeCredentials",
   "apps.stop",
@@ -11011,6 +11031,7 @@ export const productMethodGrants = {
   "apps.read": "credential.manage",
   "apps.uninstall": "credential.manage",
   "apps.setMounted": "credential.manage",
+  "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",
   "apps.stop": "credential.manage",

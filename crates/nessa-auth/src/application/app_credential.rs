@@ -38,6 +38,25 @@ pub enum AppCapability {
 }
 
 impl AppCapability {
+    pub const ALL: [Self; 11] = [
+        Self::List,
+        Self::Read,
+        Self::Create,
+        Self::Subscribe,
+        Self::Stop,
+        Self::Send,
+        Self::Issues,
+        Self::Artifacts,
+        Self::Tabs,
+        Self::ReadOthers,
+        Self::Github,
+    ];
+
+    /// The operation named as the owner approved it, if any.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|each| each.as_str() == name)
+    }
+
     /// The operation's name, as the owner approved it and policy reads it.
     pub fn as_str(self) -> &'static str {
         match self {

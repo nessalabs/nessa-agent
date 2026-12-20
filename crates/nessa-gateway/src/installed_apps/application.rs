@@ -295,6 +295,12 @@ pub trait AppStore: Send {
         made: Option<String>,
     ) -> Result<AppSetup, StoreRefusal>;
     fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal>;
+    fn set_permission(
+        &mut self,
+        app: &ExtensionAppId,
+        permission: AppCapability,
+        on: bool,
+    ) -> Result<AppSetup, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
     fn set_mounted(
         &mut self,
@@ -324,6 +330,12 @@ pub enum AppsEvent {
     Uninstalled,
     UninstallFailed {
         reason: &'static str,
+    },
+    /// The person turned a permission off or on; the generation moved.
+    PermissionChanged {
+        permission: &'static str,
+        on: bool,
+        generation: u64,
     },
     /// Setup recorded a step.
     SetupStepped {
@@ -555,8 +567,17 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
-        let requested = requested(&package);
-        let [first, rest @ ..] = requested.as_slice() else {
+        let setup = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app)).await?
+        }
+        .map_err(store_error)?;
+        let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
+        let accepted: Vec<AppCapability> = requested(&package)
+            .into_iter()
+            .filter(|capability| !turned_off.iter().any(|name| name == capability.as_str()))
+            .collect();
+        let [first, rest @ ..] = accepted.as_slice() else {
             return Err(AppsError::RequestsNothing);
         };
         let capabilities = AppCapabilities::new(*first, rest);
@@ -613,6 +634,57 @@ impl InstalledApps {
     /// Revoke every credential `app` holds, then stop what it left
     /// running: nothing it started goes on once it cannot sign in. How many
     /// credentials were live.
+    /// Turn one of `app`'s permissions off, or back on, from its settings.
+    /// The store moves the generation with the change, then every live
+    /// credential is revoked, so the next one issued holds only what is on.
+    pub async fn set_permission(
+        &self,
+        caller: AppsCaller,
+        request_id: String,
+        app: ExtensionAppId,
+        permission: AppCapability,
+        on: bool,
+    ) -> Result<AppSetup, AppsError> {
+        let _change = self.changes.lock().await;
+        let held = app.clone();
+        let setup = self
+            .with_store(move |store| store.set_permission(&held, permission, on))
+            .await?
+            .map_err(store_error)?;
+        self.record(
+            &Uuid::new_v4().to_string(),
+            &request_id,
+            app.as_str(),
+            &caller,
+            AppsEvent::PermissionChanged {
+                permission: permission.as_str(),
+                on,
+                generation: setup.generation.get(),
+            },
+        )?;
+        if let Some(credentials) = self.credentials.as_ref() {
+            let revoked = credentials
+                .revoke_all(
+                    caller.organization_id.clone(),
+                    caller.principal_id.clone(),
+                    request_id.clone(),
+                    app.clone(),
+                )
+                .await
+                .map_err(credential_error)?;
+            if revoked > 0 {
+                self.record_or_log(
+                    &Uuid::new_v4().to_string(),
+                    &request_id,
+                    app.as_str(),
+                    &caller,
+                    AppsEvent::CredentialsRevoked { revoked },
+                );
+            }
+        }
+        Ok(setup)
+    }
+
     pub async fn revoke_credentials(
         &self,
         caller: AppsCaller,
