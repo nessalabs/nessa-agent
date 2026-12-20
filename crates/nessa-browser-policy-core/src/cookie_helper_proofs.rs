@@ -1,7 +1,7 @@
 use crate::cookie_helper::{
-    cookie_octet, desk_finished, desk_not_set, desk_reset, slot_navigate, validate_cookie_value,
-    FixedWaiting, HelperSlot, RunFault, RunId, SlotFinished, SlotNavigated, SlotPhase, WaitingList,
-    HELPER_RETRY_MS, MAX_CACHE_SECONDS, MIN_CACHE_SECONDS,
+    cookie_octet, desk_applied, desk_finished, desk_not_applied, desk_reset, slot_navigate,
+    validate_cookie_value, ApplyFault, FixedWaiting, HelperSlot, RunFault, RunId, SlotFinished,
+    SlotNavigated, SlotPhase, WaitingList, HELPER_RETRY_MS, MAX_CACHE_SECONDS, MIN_CACHE_SECONDS,
 };
 
 #[kani::proof]
@@ -36,7 +36,6 @@ fn proof_cookie_helper_stale_result_rejected_after_duplicate_and_replace() {
         &mut slots,
         RunId::from_raw(foreign_raw),
         foreign_outcome,
-        |_| cache_seconds,
         t1,
     );
     assert_eq!(foreign, SlotFinished::Stale);
@@ -44,16 +43,17 @@ fn proof_cookie_helper_stale_result_rejected_after_duplicate_and_replace() {
 
     let first_ok: bool = kani::any();
     let first_outcome = if first_ok { Ok(()) } else { Err(kani::any()) };
-    let res1 = desk_finished(&mut slots, r1, first_outcome, |_| cache_seconds, t1);
+    let res1 = desk_finished(&mut slots, r1, first_outcome, t1);
     if first_ok {
         assert!(
             matches!(res1, SlotFinished::Inject { index, run, .. } if index == slot_idx && run == r1)
         );
+        assert!(slots[slot_idx].is_applying(r1));
     } else {
         assert!(matches!(res1, SlotFinished::Failed { index, .. } if index == slot_idx));
     }
 
-    let dup = desk_finished(&mut slots, r1, Ok(()), |_| cache_seconds, t2);
+    let dup = desk_finished(&mut slots, r1, Ok(()), t2);
     assert_eq!(dup, SlotFinished::Stale);
 
     desk_reset(&mut slots);
@@ -63,8 +63,9 @@ fn proof_cookie_helper_stale_result_rejected_after_duplicate_and_replace() {
     };
     assert!(r2 > r1);
     desk_reset(&mut slots);
-    let after_reset = desk_finished(&mut slots, r2, Ok(()), |_| cache_seconds, t2);
+    let after_reset = desk_finished(&mut slots, r2, Ok(()), t2);
     assert_eq!(after_reset, SlotFinished::Stale);
+    assert_eq!(desk_applied(&mut slots, r2, |_| cache_seconds, t2), None);
 
     kani::cover!(first_ok);
     kani::cover!(!first_ok);
@@ -97,7 +98,7 @@ fn proof_cookie_helper_single_reload_and_freshness_backoff() {
         SlotNavigated::Waiting
     );
 
-    let finished = desk_finished(&mut slots, r1, Ok(()), |_| cache_seconds, t_finish);
+    let finished = desk_finished(&mut slots, r1, Ok(()), t_finish);
     let SlotFinished::Inject { waiting, .. } = finished else {
         panic!("active run with Ok outcome must inject");
     };
@@ -110,32 +111,43 @@ fn proof_cookie_helper_single_reload_and_freshness_backoff() {
         assert_eq!(waiting.len(), 2);
     }
 
-    let until = t_finish.saturating_add(u64::from(cache_seconds) * 1000);
-    let nav_after = slot_navigate(&mut slots[0], s1, t_probe, &mut next_run);
-    if t_probe < until {
-        assert_eq!(nav_after, SlotNavigated::Nothing);
-        assert!(matches!(slots[0].phase(), SlotPhase::Fresh { run, .. } if *run == r1));
+    let apply_ok: bool = kani::any();
+    if apply_ok {
+        let reloaded = desk_applied(&mut slots, r1, |_| cache_seconds, t_finish)
+            .expect("applying run must complete");
+        assert_eq!(reloaded.count(&s1), 1);
+        assert_eq!(reloaded.count(&s2), 1);
 
-        assert!(desk_not_set(&mut slots, r1, t_probe));
-        assert_eq!(slots[0].last_fault(), Some(RunFault::NotSet));
-        let retry_until = t_probe.saturating_add(HELPER_RETRY_MS);
-        if t_probe < retry_until {
+        let until = t_finish.saturating_add(u64::from(cache_seconds) * 1000);
+        let nav_after = slot_navigate(&mut slots[0], s1, t_probe, &mut next_run);
+        if t_probe < until {
+            assert_eq!(nav_after, SlotNavigated::Nothing);
+            assert!(matches!(slots[0].phase(), SlotPhase::Fresh { run, .. } if *run == r1));
+        } else {
+            let SlotNavigated::Start(r2) = nav_after else {
+                panic!("expired fresh slot must start a new run");
+            };
+            assert!(r2 > r1);
+        }
+        kani::cover!(t_probe < until);
+        kani::cover!(t_probe >= until);
+    } else {
+        let fault: ApplyFault = kani::any();
+        assert!(desk_not_applied(&mut slots, r1, fault, t_finish));
+        assert_eq!(slots[0].last_fault(), Some(fault.code()));
+        let retry_until = t_finish.saturating_add(HELPER_RETRY_MS);
+        if t_finish < retry_until {
             assert_eq!(
-                slot_navigate(&mut slots[0], s1, t_probe, &mut next_run),
+                slot_navigate(&mut slots[0], s1, t_finish, &mut next_run),
                 SlotNavigated::Nothing
             );
         }
-    } else {
-        let SlotNavigated::Start(r2) = nav_after else {
-            panic!("expired fresh slot must start a new run");
-        };
-        assert!(r2 > r1);
     }
 
     kani::cover!(s1 == s2);
     kani::cover!(s1 != s2);
-    kani::cover!(t_probe < until);
-    kani::cover!(t_probe >= until);
+    kani::cover!(apply_ok);
+    kani::cover!(!apply_ok);
 }
 
 #[kani::proof]

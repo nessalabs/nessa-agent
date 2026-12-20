@@ -87,6 +87,16 @@ export const kindNames: Readonly<Record<LibraryKind, string>> = {
 
 export const typeChoices = Object.keys(typeNames) as readonly LibraryType[]
 
+export function typeOffers(
+  kinds: readonly LibraryKind[] | null,
+  chosen: LibraryType,
+): readonly LibraryType[] {
+  if (kinds === null) return typeChoices
+  return typeChoices.filter(
+    (choice) => choice === "any" || choice === chosen || kinds.includes(choice),
+  )
+}
+
 export const fromChoices = Object.keys(fromNames) as readonly LibraryFrom[]
 
 export function queryOf(typed: string, queryCharacters: number): string {

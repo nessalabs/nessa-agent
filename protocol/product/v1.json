@@ -3207,11 +3207,20 @@
         },
         "next": {
           "$ref": "#/$defs/ArtifactLibraryCursor",
-          "description": "Present when later rows may remain: pass it as cursor for the next page."
+          "description": "Present when later rows may remain: pass it as cursor for the next page.",
+          "x-continues": "rows"
         },
         "whole": {
           "type": "boolean",
           "description": "False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way."
+        },
+        "kinds": {
+          "type": "array",
+          "maxItems": 15,
+          "uniqueItems": true,
+          "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
+          "items": { "$ref": "#/$defs/ArtifactKind" },
+          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
         }
       },
       "required": ["rows", "whole"]

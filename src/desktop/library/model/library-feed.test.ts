@@ -140,3 +140,102 @@ describe("asking a new question", () => {
     expect(toFetch(feed).map((each) => each.gatewayId)).toEqual(["b"])
   })
 })
+
+describe("the kinds the Type menu offers", () => {
+  const answer = (
+    gatewayId: string,
+    kinds: LibraryFeed["kinds"] | undefined,
+    asked = 1,
+  ): LibraryFeedEvent => ({
+    type: "answered",
+    asked,
+    gatewayId,
+    page: { rows: [], whole: true, ...(kinds ? { kinds } : {}) },
+  })
+  const fetching = (gatewayId: string, asked = 1): LibraryFeedEvent => ({
+    type: "fetching",
+    asked,
+    gatewayId,
+  })
+
+  it("[LIBRARY-026|test|the-menu-offers-the-union-once-every-computer-answered] offers nothing until every computer's first page, then the union in catalog order", () => {
+    const half = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      answer("a", ["image", "document"]),
+    ])
+    expect(half.kinds).toEqual([])
+    const both = stepLibraryFeed(half, answer("b", ["page", "image"]))
+    expect(both.kinds).toEqual(["document", "page", "image"])
+  })
+
+  it("[LIBRARY-026|test|a-computer-that-does-not-know-offers-every-kind] offers every kind when one computer answers without kinds, and nothing for one that refused", () => {
+    const unknown = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      answer("a", ["image"]),
+      answer("b", undefined),
+    ])
+    expect(unknown.kinds).toBeNull()
+    const refused = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      answer("a", ["image"]),
+      { type: "refused", asked: 1, gatewayId: "b", refusal: "forbidden" },
+    ])
+    expect(refused.kinds).toEqual(["image"])
+  })
+
+  it("[LIBRARY-026|test|a-new-question-keeps-the-last-kinds-until-answered] keeps the last question's kinds until every computer answers the new one, and drops a late answer", () => {
+    const first = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      answer("a", ["image"]),
+      answer("b", ["code"]),
+    ])
+    const again = stepLibraryFeed(first, {
+      ...asked,
+      question: { ...everything, type: "image" },
+    })
+    expect(again.kinds).toEqual(["image", "code"])
+    const late = stepLibraryFeed(
+      stepLibraryFeed(again, fetching("a", 2)),
+      answer("a", ["pdf"], 1),
+    )
+    expect(late.kinds).toEqual(["image", "code"])
+    const answered = [
+      fetching("b", 2),
+      answer("a", ["pdf"], 2),
+      answer("b", [], 2),
+    ].reduce(stepLibraryFeed, late)
+    expect(answered.kinds).toEqual(["pdf"])
+  })
+
+  it("[LIBRARY-026|test|only-a-first-page-names-kinds] keeps a computer's first-page kinds when its later pages say nothing", () => {
+    const paged = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      {
+        type: "answered",
+        asked: 1,
+        gatewayId: "a",
+        page: {
+          rows: [row("x", 9)],
+          next: { incarnation: "i", seq: 1 },
+          whole: true,
+          kinds: ["document", "video"],
+        },
+      },
+      answer("b", []),
+      { type: "wantMore", rows: 5 },
+      fetching("a"),
+      answer("a", undefined),
+    ])
+    expect(paged.kinds).toEqual(["document", "video"])
+  })
+})

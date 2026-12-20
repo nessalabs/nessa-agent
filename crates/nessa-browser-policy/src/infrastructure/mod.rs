@@ -12,7 +12,7 @@ mod error;
 mod json;
 mod publish;
 
-pub use cookie_helper::encode_cookie_audit;
+pub use cookie_helper::{encode_cookie_audit, CookieAudit};
 pub use document::{
     decode_policy, encode_policy, CertificateFault, DecodedPolicy, DroppedCertificate,
     DroppedPattern, PatternFault,

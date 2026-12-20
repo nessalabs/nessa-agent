@@ -4,9 +4,10 @@ title: Run a sign-in cookie helper and reload the waiting page once
 kind: statechart
 status: proposed
 summary: A navigation to a host a cookie helper lists starts at most one helper
-  run. Its token becomes that host's cookie, and the views that waited for it
-  are reloaded once. A failed or stale run sets nothing and reloads nothing.
+  run. Its output becomes the helper's cookies on its hosts, and the views
+  that waited for them are reloaded once. A failed or stale run sets nothing and reloads nothing.
 parent: desktop-workspace
+sourceRevision: "e96eaa17e3784fc5e26ec806f20ce55812797700"
 sources:
   - design/features/desktop/browser-cookie-helper.md
   - docs/state/tla/services/desktop/workspace/BrowserCookieHelper.tla
@@ -58,8 +59,13 @@ stateDiagram-v2
     [*] --> Cold
     Cold --> Running: a view navigates to a listed host
     Running --> Running: another view navigates there and waits
-    Running --> Fresh: this run's token is set, waiting views on the host reload
+    Running --> Applying: this run's output is valid, the host puts its cookies in
+    Applying --> Applying: another view navigates there and waits
+    Applying --> Fresh: every cookie is kept, waiting views on the host reload
+    Applying --> Failed: a cookie was not kept, all are deleted
     Running --> Failed: this run failed, nothing is set
+    Applying --> Cold: the helper list changes
+    Applying --> Running: no end reported for five minutes, a navigation starts a new run and the waiting views wait on it
     Fresh --> Cold: the cache time passes
     Failed --> Cold: the retry time passes
     Running --> Cold: the helper list changes
@@ -79,9 +85,11 @@ stateDiagram-v2
 
 ## What this model leaves out
 
-The token's value, the host list beyond one host, private views (they never
-ask the desk), the process timeout and output checks (the adapter's tests),
-and the audit line. Settings reads the desk's status and the command's
+The cookie values, the hosts and cookies beyond one, private views (they
+never ask the desk), the process timeout and output checks (the adapter's
+tests), and the audit line. How an accepted result is put in the store, all
+cookies or none, is [its own chart](browser-cookie-set.md); here the
+Applying phase is one step, the `Ok` action. Settings reads the desk's status and the command's
 presence; that is not a state here.
 
 ## Negative controls

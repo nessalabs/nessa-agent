@@ -64,6 +64,7 @@ export interface LibraryPage {
   readonly rows: readonly LibraryWireRow[]
   readonly next?: LibraryCursor
   readonly whole: boolean
+  readonly kinds?: readonly LibraryKind[]
 }
 
 export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"

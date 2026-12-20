@@ -2,9 +2,10 @@ use std::fmt;
 
 use nessa_browser_policy_core::absolute_command;
 pub use nessa_browser_policy_core::{
-    cookie_value, HelperCookie, SameSite, MAX_CACHE_SECONDS, MAX_COOKIE_HELPERS,
+    cookie_values, HelperCookie, SameSite, MAX_CACHE_SECONDS, MAX_COOKIE_HELPERS,
     MAX_COOKIE_NAME_BYTES, MAX_COOKIE_VALUE_BYTES, MAX_HELPER_ARGS, MAX_HELPER_ARG_BYTES,
-    MAX_HELPER_COMMAND_BYTES, MAX_HELPER_HOSTS, MIN_CACHE_SECONDS,
+    MAX_HELPER_COMMAND_BYTES, MAX_HELPER_COOKIES, MAX_HELPER_HOSTS, MAX_HELPER_OUTPUT_BYTES,
+    MIN_CACHE_SECONDS,
 };
 
 /// One host a helper serves, matched exactly and lowercase.
@@ -39,6 +40,12 @@ impl HelperHost {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether this is an IPv4 address rather than a name. An address has no
+    /// subdomains, so its cookies are host cookies by construction.
+    pub fn is_ipv4(&self) -> bool {
+        self.0.parse::<std::net::Ipv4Addr>().is_ok()
+    }
 }
 
 /// One helper the person configured.
@@ -47,7 +54,7 @@ pub struct CookieHelper {
     hosts: Vec<HelperHost>,
     command: String,
     args: Vec<String>,
-    cookie: HelperCookie,
+    cookies: Vec<HelperCookie>,
     cache_seconds: u32,
 }
 
@@ -58,7 +65,14 @@ impl fmt::Debug for CookieHelper {
             .field("hosts", &self.hosts)
             .field("command", &self.command)
             .field("args", &self.args.len())
-            .field("cookie", &self.cookie.name())
+            .field(
+                "cookies",
+                &self
+                    .cookies
+                    .iter()
+                    .map(HelperCookie::name)
+                    .collect::<Vec<_>>(),
+            )
             .field("cache_seconds", &self.cache_seconds)
             .finish()
     }
@@ -66,13 +80,14 @@ impl fmt::Debug for CookieHelper {
 
 impl CookieHelper {
     /// A helper with 1 to [`MAX_HELPER_HOSTS`] distinct hosts, an absolute
-    /// command, at most [`MAX_HELPER_ARGS`] arguments, and a cache within
+    /// command, at most [`MAX_HELPER_ARGS`] arguments, 1 to
+    /// [`MAX_HELPER_COOKIES`] cookies with distinct names, and a cache within
     /// [`MIN_CACHE_SECONDS`]..=[`MAX_CACHE_SECONDS`].
     pub fn new(
         hosts: Vec<HelperHost>,
         command: &str,
         args: Vec<String>,
-        cookie: HelperCookie,
+        cookies: Vec<HelperCookie>,
         cache_seconds: u32,
     ) -> Option<Self> {
         let distinct = hosts
@@ -80,6 +95,14 @@ impl CookieHelper {
             .enumerate()
             .all(|(index, host)| !hosts[..index].contains(host));
         if hosts.is_empty() || hosts.len() > MAX_HELPER_HOSTS || !distinct {
+            return None;
+        }
+        let distinct_names = cookies.iter().enumerate().all(|(index, cookie)| {
+            !cookies[..index]
+                .iter()
+                .any(|earlier| earlier.name() == cookie.name())
+        });
+        if cookies.is_empty() || cookies.len() > MAX_HELPER_COOKIES || !distinct_names {
             return None;
         }
         if !absolute_command(command) {
@@ -99,7 +122,7 @@ impl CookieHelper {
             hosts,
             command: command.to_owned(),
             args,
-            cookie,
+            cookies,
             cache_seconds,
         })
     }
@@ -124,9 +147,9 @@ impl CookieHelper {
         &self.args
     }
 
-    /// The cookie the output becomes.
-    pub fn cookie(&self) -> &HelperCookie {
-        &self.cookie
+    /// The declared cookies, in file order.
+    pub fn cookies(&self) -> &[HelperCookie] {
+        &self.cookies
     }
 
     /// How long a token is used before the helper runs again.

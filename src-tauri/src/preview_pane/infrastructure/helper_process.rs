@@ -4,14 +4,14 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use nessa_browser_policy::{RunFault, MAX_COOKIE_VALUE_BYTES};
+use nessa_browser_policy::{RunFault, MAX_HELPER_OUTPUT_BYTES};
 use nessa_timer::clock;
 use zeroize::Zeroizing;
 
 use super::super::cookie_helper::HelperRunner;
 
 const POLL: Duration = Duration::from_millis(10);
-const OUTPUT_CAP: usize = MAX_COOKIE_VALUE_BYTES + 2;
+const OUTPUT_CAP: usize = MAX_HELPER_OUTPUT_BYTES;
 
 pub(in crate::preview_pane) struct ProcessHelpers {
     pub(in crate::preview_pane) timeout: Duration,
@@ -121,10 +121,10 @@ mod tests {
         let ok = script(
             dir.path(),
             "ok",
-            "read -t 1 line && exit 3; echo \"tok-$1\"",
+            "read -t 1 line && exit 3; echo \"session=tok-$1\"; echo \"__Host-session=h-$1\"",
         );
         let bytes = runner(5_000).run(&ok, &["abc".to_owned()]).expect("token");
-        assert_eq!(bytes.as_slice(), b"tok-abc\n");
+        assert_eq!(bytes.as_slice(), b"session=tok-abc\n__Host-session=h-abc\n");
     }
 
     #[test]
@@ -165,7 +165,14 @@ mod tests {
         let dir = tempfile::tempdir().expect("dir");
         let failing = script(dir.path(), "failing", "echo tok; exit 2");
         assert_eq!(runner(5_000).run(&failing, &[]).err(), Some(RunFault::Exit));
-        let flood = script(dir.path(), "flood", "head -c 20000 /dev/zero | tr '\\0' a");
+        let flood = script(
+            dir.path(),
+            "flood",
+            &format!(
+                "head -c {} /dev/zero | tr '\\0' a",
+                MAX_HELPER_OUTPUT_BYTES + 1
+            ),
+        );
         assert_eq!(runner(5_000).run(&flood, &[]).err(), Some(RunFault::Output));
         let missing = dir.path().join("absent").to_string_lossy().into_owned();
         assert_eq!(

@@ -10,14 +10,21 @@ pub const MAX_HELPER_ARG_BYTES: usize = 256;
 pub const MAX_HELPER_COMMAND_BYTES: usize = 1024;
 /// Longest cookie name, in bytes.
 pub const MAX_COOKIE_NAME_BYTES: usize = 128;
-/// Longest token a helper may print, in bytes.
+/// Longest cookie value a helper may print, in bytes.
 pub const MAX_COOKIE_VALUE_BYTES: usize = 4096;
+/// Most cookies one helper may declare.
+pub const MAX_HELPER_COOKIES: usize = 8;
+/// Longest output a helper may print.
+pub const MAX_HELPER_OUTPUT_BYTES: usize =
+    MAX_HELPER_COOKIES * (MAX_COOKIE_NAME_BYTES + 1 + MAX_COOKIE_VALUE_BYTES + 2);
 /// Shortest cache a helper may ask for, in seconds.
 pub const MIN_CACHE_SECONDS: u32 = 30;
 /// Longest cache a helper may ask for, in seconds.
 pub const MAX_CACHE_SECONDS: u32 = 86_400;
 /// How long a failed helper waits before a navigation may run it again.
 pub const HELPER_RETRY_MS: u64 = 30_000;
+/// How long the desk waits for apply completion before starting a new run.
+pub const APPLY_LIMIT_MS: u64 = 300_000;
 
 /// How the cookie is sent across sites.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -106,6 +113,39 @@ pub fn cookie_value(output: &[u8]) -> Option<String> {
     String::from_utf8(trimmed.to_vec()).ok()
 }
 
+/// The helper's stdout as one value per declared cookie, in declared order.
+pub fn cookie_values<'a>(
+    declared: &'a [HelperCookie],
+    output: &[u8],
+) -> Option<Vec<(&'a HelperCookie, String)>> {
+    if output.len() > MAX_HELPER_OUTPUT_BYTES {
+        return None;
+    }
+    let body = output.strip_suffix(b"\n").unwrap_or(output);
+    let mut values: Vec<Option<String>> = vec![None; declared.len()];
+    for line in body.split(|byte| *byte == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let split = line.iter().position(|byte| *byte == b'=')?;
+        let (name, value) = (&line[..split], &line[split + 1..]);
+        let index = declared
+            .iter()
+            .position(|cookie| cookie.name().as_bytes() == name)?;
+        if values[index].is_some()
+            || value.is_empty()
+            || value.len() > MAX_COOKIE_VALUE_BYTES
+            || !value.iter().copied().all(cookie_octet)
+        {
+            return None;
+        }
+        values[index] = Some(String::from_utf8(value.to_vec()).ok()?);
+    }
+    declared
+        .iter()
+        .zip(values)
+        .map(|(cookie, value)| value.map(|value| (cookie, value)))
+        .collect()
+}
+
 /// Whether `command` is an absolute Unix or Windows command path without NUL bytes.
 pub fn absolute_command(command: &str) -> bool {
     if command.is_empty() || command.len() > MAX_HELPER_COMMAND_BYTES || command.contains('\0') {
@@ -162,10 +202,12 @@ pub enum RunFault {
     Timeout,
     /// The process exited with a failure status.
     Exit,
-    /// The output was empty, too long, or not cookie characters.
+    /// The output was not one valid `name=value` line per declared cookie.
     Output,
-    /// The audit line or the cookie store refused the token.
+    /// See [`ApplyFault::NotSet`].
     NotSet,
+    /// See [`ApplyFault::NotStored`].
+    NotStored,
 }
 
 impl RunFault {
@@ -178,6 +220,27 @@ impl RunFault {
             Self::Exit => "exit",
             Self::Output => "output",
             Self::NotSet => "notSet",
+            Self::NotStored => "notStored",
+        }
+    }
+}
+
+/// Why the host could not keep an accepted run's cookies.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum ApplyFault {
+    /// The audit line or cookie store refused the cookie.
+    NotSet,
+    /// Read-back verification failed.
+    NotStored,
+}
+
+impl ApplyFault {
+    /// The run fault Settings and the audit line show.
+    pub const fn code(self) -> RunFault {
+        match self {
+            Self::NotSet => RunFault::NotSet,
+            Self::NotStored => RunFault::NotStored,
         }
     }
 }
@@ -301,7 +364,16 @@ pub enum SlotPhase<W> {
         /// Views waiting for this run's cookie.
         waiting: W,
     },
-    /// A valid cookie was injected and stays fresh until `until` (milliseconds).
+    /// The host is applying this run's cookies to the store.
+    Applying {
+        /// The active run identifier.
+        run: RunId,
+        /// Views waiting for this apply to finish.
+        waiting: W,
+        /// Timestamp in milliseconds when apply started.
+        since: u64,
+    },
+    /// A valid cookie was applied and stays fresh until `until` (milliseconds).
     Fresh {
         /// The run that produced the fresh cookie.
         run: RunId,
@@ -336,7 +408,7 @@ impl<W> HelperSlot<W> {
         &self.phase
     }
 
-    /// Last run fault, cleared on a successful finish.
+    /// Last run fault, cleared on a successful apply.
     pub const fn last_fault(&self) -> Option<RunFault> {
         self.last_fault
     }
@@ -351,6 +423,11 @@ impl<W> HelperSlot<W> {
     pub fn is_running(&self, run: RunId) -> bool {
         matches!(&self.phase, SlotPhase::Running { run: held, .. } if *held == run)
     }
+
+    /// Whether this slot is currently applying `run`.
+    pub fn is_applying(&self, run: RunId) -> bool {
+        matches!(&self.phase, SlotPhase::Applying { run: held, .. } if *held == run)
+    }
 }
 
 /// Outcome of navigating to a slot's host.
@@ -358,7 +435,7 @@ impl<W> HelperSlot<W> {
 pub enum SlotNavigated {
     /// Token is still fresh or in failure backoff; no run starts.
     Nothing,
-    /// A run is already in flight; this surface was recorded to reload with it.
+    /// A run or apply is already in flight; this surface was recorded to reload with it.
     Waiting,
     /// Start a new run with this id.
     Start(RunId),
@@ -369,7 +446,7 @@ pub enum SlotNavigated {
 pub enum SlotFinished<T, W> {
     /// The run id does not match any active run. Nothing is set or reloaded.
     Stale,
-    /// The run succeeded; inject `value` and reload each view in `waiting` once.
+    /// The run succeeded; inject `value` and report applied/not_applied.
     Inject {
         /// Index of the slot that finished.
         index: usize,
@@ -377,7 +454,7 @@ pub enum SlotFinished<T, W> {
         run: RunId,
         /// The validated cookie value payload.
         value: T,
-        /// The deduplicated views to reload once.
+        /// The deduplicated views waiting so far.
         waiting: W,
     },
     /// The run failed; record `fault` and wait before retrying.
@@ -396,22 +473,29 @@ pub fn slot_navigate<S, W: WaitingList<S>>(
     now: u64,
     next_run: &mut u64,
 ) -> SlotNavigated {
+    let lost = matches!(
+        slot.phase,
+        SlotPhase::Applying { since, .. } if now >= since.saturating_add(APPLY_LIMIT_MS)
+    );
     match &mut slot.phase {
-        SlotPhase::Running { waiting, .. } => {
+        SlotPhase::Running { waiting, .. } | SlotPhase::Applying { waiting, .. } if !lost => {
             waiting.push_unique(surface);
             SlotNavigated::Waiting
         }
         SlotPhase::Fresh { until, .. } | SlotPhase::Failed { until } if now < *until => {
             SlotNavigated::Nothing
         }
-        _ => {
+        phase => {
             let Some(after) = next_run.checked_add(1) else {
                 return SlotNavigated::Nothing;
             };
+            let mut waiting = match phase {
+                SlotPhase::Applying { waiting, .. } => core::mem::take(waiting),
+                _ => W::default(),
+            };
+            waiting.push_unique(surface);
             let run = RunId(*next_run);
             *next_run = after;
-            let mut waiting = W::default();
-            waiting.push_unique(surface);
             slot.phase = SlotPhase::Running { run, waiting };
             SlotNavigated::Start(run)
         }
@@ -422,11 +506,10 @@ pub fn slot_navigate<S, W: WaitingList<S>>(
 ///
 /// If `run` is not currently active in any slot, returns [`SlotFinished::Stale`]
 /// without mutating any slot.
-pub fn desk_finished<W, T>(
+pub fn desk_finished<W: Clone, T>(
     slots: &mut [HelperSlot<W>],
     run: RunId,
     outcome: Result<T, RunFault>,
-    cache_seconds_for: impl FnOnce(usize) -> u32,
     now: u64,
 ) -> SlotFinished<T, W> {
     let Some(index) = slots.iter().position(|slot| slot.is_running(run)) else {
@@ -439,12 +522,11 @@ pub fn desk_finished<W, T>(
     };
     match outcome {
         Ok(value) => {
-            let cache_ms = u64::from(cache_seconds_for(index)) * 1000;
-            slot.phase = SlotPhase::Fresh {
+            slot.phase = SlotPhase::Applying {
                 run,
-                until: now.saturating_add(cache_ms),
+                waiting: waiting.clone(),
+                since: now,
             };
-            slot.last_fault = None;
             SlotFinished::Inject {
                 index,
                 run,
@@ -462,21 +544,46 @@ pub fn desk_finished<W, T>(
     }
 }
 
-/// Mark a freshly-finished `run` as failed with [`RunFault::NotSet`] at `now` (ms).
-///
-/// Returns `true` if a matching fresh slot was transitioned to failed.
-pub fn desk_not_set<W>(slots: &mut [HelperSlot<W>], run: RunId, now: u64) -> bool {
-    let mut updated = false;
-    for slot in slots {
-        if matches!(slot.phase, SlotPhase::Fresh { run: held, .. } if held == run) {
-            slot.phase = SlotPhase::Failed {
-                until: now.saturating_add(HELPER_RETRY_MS),
-            };
-            slot.last_fault = Some(RunFault::NotSet);
-            updated = true;
-        }
-    }
-    updated
+/// Complete an in-flight apply for `run` at `now` (ms), marking the slot fresh
+/// and returning all waiting views to reload.
+pub fn desk_applied<W>(
+    slots: &mut [HelperSlot<W>],
+    run: RunId,
+    cache_seconds_for: impl FnOnce(usize) -> u32,
+    now: u64,
+) -> Option<W> {
+    let index = slots.iter().position(|slot| slot.is_applying(run))?;
+    let cache_ms = u64::from(cache_seconds_for(index)) * 1000;
+    let slot = &mut slots[index];
+    let SlotPhase::Applying { waiting, .. } = core::mem::replace(
+        &mut slot.phase,
+        SlotPhase::Fresh {
+            run,
+            until: now.saturating_add(cache_ms),
+        },
+    ) else {
+        return None;
+    };
+    slot.last_fault = None;
+    Some(waiting)
+}
+
+/// Fail an in-flight apply for `run` at `now` (ms) with `fault`.
+pub fn desk_not_applied<W>(
+    slots: &mut [HelperSlot<W>],
+    run: RunId,
+    fault: ApplyFault,
+    now: u64,
+) -> bool {
+    let Some(index) = slots.iter().position(|slot| slot.is_applying(run)) else {
+        return false;
+    };
+    let slot = &mut slots[index];
+    slot.phase = SlotPhase::Failed {
+        until: now.saturating_add(HELPER_RETRY_MS),
+    };
+    slot.last_fault = Some(fault.code());
+    true
 }
 
 /// Reset every slot to cold without rewinding `next_run`, rendering all in-flight runs stale.
@@ -489,8 +596,9 @@ pub fn desk_reset<W>(slots: &mut [HelperSlot<W>]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        cookie_value, desk_finished, desk_not_set, desk_reset, slot_navigate, FixedWaiting,
-        HelperSlot, RunFault, RunId, SlotFinished, SlotNavigated, HELPER_RETRY_MS,
+        cookie_value, desk_applied, desk_finished, desk_not_applied, desk_reset, slot_navigate,
+        ApplyFault, FixedWaiting, HelperSlot, RunFault, RunId, SlotFinished, SlotNavigated,
+        HELPER_RETRY_MS,
     };
 
     #[test]
@@ -505,19 +613,18 @@ mod tests {
             slot_navigate(&mut slots[0], 7, 105, &mut next_run),
             SlotNavigated::Waiting
         );
-        let SlotFinished::Inject { waiting, .. } =
-            desk_finished(&mut slots, r1, Ok(()), |_| 60, 200)
+        let SlotFinished::Inject { waiting, .. } = desk_finished(&mut slots, r1, Ok(()), 200)
         else {
             panic!("expected inject");
         };
         assert_eq!(waiting.count(&7), 1);
 
         assert_eq!(
-            desk_finished(&mut slots, r1, Ok(()), |_| 60, 250),
+            desk_finished(&mut slots, r1, Ok(()), 250),
             SlotFinished::Stale
         );
 
-        assert!(desk_not_set(&mut slots, r1, 300));
+        assert!(desk_not_applied(&mut slots, r1, ApplyFault::NotSet, 300));
         assert_eq!(
             slot_navigate(&mut slots[0], 7, 300 + HELPER_RETRY_MS - 1, &mut next_run),
             SlotNavigated::Nothing
@@ -531,15 +638,15 @@ mod tests {
         assert_ne!(r1, r2);
         desk_reset(&mut slots);
         assert_eq!(
-            desk_finished(&mut slots, r2, Ok(()), |_| 60, 40_000),
+            desk_finished(&mut slots, r2, Ok(()), 40_000),
             SlotFinished::Stale
         );
+        assert_eq!(desk_applied(&mut slots, r2, |_| 60, 40_000), None);
         assert_eq!(
             desk_finished(
                 &mut slots,
                 RunId::from_raw(999),
                 Err::<(), _>(RunFault::Exit),
-                |_| 60,
                 40_000
             ),
             SlotFinished::Stale

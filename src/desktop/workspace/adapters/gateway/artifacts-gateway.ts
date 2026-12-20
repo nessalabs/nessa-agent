@@ -241,6 +241,7 @@ export function artifactsGateway(
           })),
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,
+          ...(page.kinds ? { kinds: page.kinds.map(libraryKindOf) } : {}),
         }
       } catch (error) {
         throw new LibraryRefused(libraryRefusalOf(error, ask))
