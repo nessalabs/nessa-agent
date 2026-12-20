@@ -164,11 +164,20 @@ async function openRpcSocket(url: string, abort: AbortSignal): Promise<RpcSocket
   }
 }
 
+const ROSTER_WARM_UP_ADVANCE_MS = 335_000
+
 export default story(
   {
     rule: "VISIT-006",
     scenario: "visitor-opens-shared-chat",
-    needs: ["world.local", "enterprise.authority", "enterprise.link", "agent.mock"],
+    needs: [
+      "world.local",
+      "enterprise.authority",
+      "enterprise.link",
+      "agent.mock",
+      "clock.warp.wall",
+      "clock.warp.monotonic",
+    ],
     world: {
       gateway: enterprise({ joined: true, secondOrg: true }),
       people: { owner: person({ role: "owner" }) },
@@ -243,6 +252,22 @@ export default story(
             share.subject.organizationId === subject.organizationId,
         ),
         "cross-org share appears in resource share list",
+      )
+
+      await world.clock.warp("wall", ROSTER_WARM_UP_ADVANCE_MS)
+      await world.clock.warp("monotonic", ROSTER_WARM_UP_ADVANCE_MS)
+
+      await waitFor(
+        () => ownerA.enterprise.status(),
+        (status) => status.view.fresh && status.view.issuedAtMs > statusA.view.issuedAtMs,
+        abort,
+        "org A refreshes enterprise view past warm-up",
+      )
+      await waitFor(
+        () => ownerB.enterprise.status(),
+        (status) => status.view.fresh && status.view.issuedAtMs > statusB.view.issuedAtMs,
+        abort,
+        "org B refreshes enterprise view past warm-up",
       )
 
       const { publicKey, privateKey } = generateKeyPairSync("ed25519")
