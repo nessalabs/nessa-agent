@@ -668,7 +668,11 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                     None => return Err(PersonAdminError::NotFound),
                 },
             };
-            let expected = view.revision();
+            let Ok(expected) = Revision::new(request.base_revision) else {
+                return Err(PersonAdminError::RevisionConflict {
+                    revision: view.revision().get(),
+                });
+            };
             match self
                 .linked
                 .relay_admin(
@@ -685,9 +689,16 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
                 AdminRelayAnswer::Refused(Refusal::UnknownPerson) => {
                     Err(PersonAdminError::NotFound)
                 }
-                AdminRelayAnswer::Conflict => Err(PersonAdminError::RevisionConflict {
-                    revision: expected.get(),
-                }),
+                AdminRelayAnswer::Conflict => {
+                    let current = self
+                        .linked
+                        .link
+                        .cache()
+                        .held()
+                        .map(|held| held.revision().get())
+                        .unwrap_or_else(|| view.revision().get());
+                    Err(PersonAdminError::RevisionConflict { revision: current })
+                }
                 _ => Err(PersonAdminError::Unavailable),
             }
         })

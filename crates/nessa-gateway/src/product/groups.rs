@@ -58,7 +58,32 @@ pub(super) async fn dispatch(
         };
         return match groups.groups(&organization).await {
             Ok(view) => match members(view, group) {
-                Some(members) => success(&frame.id, &members),
+                Some(mut result) => {
+                    if let Some(people) = state.accounts.people.as_ref() {
+                        let principals: Vec<nessa_auth::domain::PrincipalId> = result
+                            .members
+                            .iter()
+                            .filter_map(|member| {
+                                nessa_auth::domain::PrincipalId::new(member.principal_id.clone())
+                                    .ok()
+                            })
+                            .collect();
+                        if !principals.is_empty() {
+                            if let Ok(names) = people.names(&organization, &principals).await {
+                                for member in &mut result.members {
+                                    if let Ok(id) = nessa_auth::domain::PrincipalId::new(
+                                        member.principal_id.clone(),
+                                    ) {
+                                        if let Some(name) = names.get(&id) {
+                                            member.display_name = Some(name.as_str().to_owned());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    success(&frame.id, &result)
+                }
                 None => failure(&frame.id, "group_not_found"),
             },
             Err(error) => refusal(&frame.id, error),
