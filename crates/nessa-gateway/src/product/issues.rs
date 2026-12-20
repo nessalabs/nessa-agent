@@ -6,7 +6,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     CommentFrom, CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef,
@@ -113,7 +113,7 @@ pub(super) async fn dispatch(
         author: Actor::Person(context.principal_id().clone()),
         owner,
         access,
-        scope: None,
+        app: None,
         frame: &frame,
     };
     if access == BoardAccess::Owner {
@@ -153,10 +153,11 @@ pub(super) async fn dispatch(
 
 pub(super) async fn dispatch_for_app(
     state: &ProductRouteState,
-    app: &AuthenticatedSession,
+    app_session: &ScopedAppSession,
     project: &str,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let app = app_session.app_identity();
     let Some(service) = state.issues.clone() else {
         return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
     };
@@ -179,7 +180,10 @@ pub(super) async fn dispatch_for_app(
         author: Actor::Person(app.context().principal_id().clone()),
         owner,
         access: BoardAccess::Owner,
-        scope: Some(scope),
+        app: Some(AppReach {
+            session: app_session,
+            own: scope,
+        }),
         frame: &frame,
     };
     let work = async {
@@ -205,8 +209,13 @@ struct Call<'a> {
     owner: Owner,
     author: Actor,
     access: BoardAccess,
-    scope: Option<ProjectId>,
+    app: Option<AppReach<'a>>,
     frame: &'a RequestFrame,
+}
+
+struct AppReach<'a> {
+    session: &'a ScopedAppSession,
+    own: ProjectId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,8 +347,23 @@ impl Call<'_> {
         }
     }
 
+    async fn app_reaches(&self, project: &ProjectId) -> Result<(), Refused> {
+        let Some(app) = &self.app else {
+            return Ok(());
+        };
+        let ask = if *project == app.own {
+            AppCallAsk::OwnProject
+        } else {
+            AppCallAsk::Channel
+        };
+        match super::app_session::admit(self.state, app.session, &self.frame.method, &[ask]).await {
+            Ok(true) => Ok(()),
+            Ok(false) | Err(_) => Err(Refused::Project),
+        }
+    }
+
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
-        within(self.scope.as_ref(), project)?;
+        self.app_reaches(project).await?;
         reached(
             self.state,
             self.session,
@@ -363,7 +387,7 @@ impl Call<'_> {
             }
             found => found?,
         };
-        within(self.scope.as_ref(), &found.project)?;
+        self.app_reaches(&found.project).await?;
         reached(
             self.state,
             self.session,
@@ -518,10 +542,7 @@ impl Call<'_> {
             .map(ProjectId::new)
             .transpose()
             .map_err(|_| Refused::Invalid)?
-            .or_else(|| self.scope.clone());
-        if let Some(project) = &project {
-            within(self.scope.as_ref(), project)?;
-        }
+            .or_else(|| self.app.as_ref().map(|app| app.own.clone()));
         match (&project, self.access) {
             (Some(project), _) => self.project_allowed(project).await?,
             (None, BoardAccess::Owner) => {}
@@ -1364,13 +1385,6 @@ pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueRea
     kept.reverse();
     page.entries = kept;
     page
-}
-
-fn within(scope: Option<&ProjectId>, project: &ProjectId) -> Result<(), Refused> {
-    match scope {
-        Some(scope) if scope != project => Err(Refused::Project),
-        _ => Ok(()),
-    }
 }
 
 #[cfg(test)]

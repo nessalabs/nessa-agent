@@ -186,9 +186,10 @@ Checks that have landed:
   `crates/nessa-conversation/tests/conversation/principals.rs` (app issue
   calls run under the app's fence).
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
-  (`app.channel_use`), `tests/product/issues.rs` (an app's issue list and
-  read stay in its own project), and the `app_call` policy table rows for
-  `ownProject` and `issues`.
+  (`app.channel_use`), and the `app_call` policy table rows for
+  `ownProject` and `issues`. An app's `issue.read` and `issue.list` ask
+  Cedar again (`ownProject` or `channel`) once the issue's or the list's
+  project is known.
 
 Not built yet: the frame bridge a static app's page needs to call its own
 methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and
@@ -203,8 +204,9 @@ shipped list and team approval exist. Refusing a blocked version is meant
 to be a Cedar decision in the gateway before anything is audited
 (PLUGIN-006); until it exists the store's refusal of a blocked trust is only
 a guard, and it can't be reached. An install of the same bytes is a retry
-only when it turns off the same permissions as the stored install; with
-other choices it is refused as already installed. Setup runs under the
+only when it makes the same choices the install stored (`chosen_off`,
+`chosen_sidebar`, kept apart from later permission and sidebar changes);
+with other choices it is refused as already installed. Setup runs under the
 install lock; each step is kept only for the install id that started it and
 its audit record (`app-<install id>-setup_<step>`) is written first, so a
 record that cannot be kept stops the step. Until setup is live the app gets

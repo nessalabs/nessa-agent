@@ -112,7 +112,7 @@ async fn current(
 
 /// Policy's answer to the app calling `method`, asking for `asks`, now:
 /// `Ok(false)` refuses this one call, `Err` ends the session.
-async fn admit(
+pub(super) async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
@@ -277,8 +277,7 @@ async fn answer(
         let Some(project) = own_project else {
             return failure(&frame.id, "forbidden");
         };
-        return super::issues::dispatch_for_app(state, session.app_identity(), project, frame)
-            .await;
+        return super::issues::dispatch_for_app(state, session, project, frame).await;
     }
     super::conversation::dispatch_from(
         state,

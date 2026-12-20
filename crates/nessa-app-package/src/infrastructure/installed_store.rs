@@ -40,7 +40,9 @@ PRAGMA user_version = 2;",
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
     project_id TEXT,
     conversation_id TEXT,
-    turned_off TEXT NOT NULL DEFAULT '[]'
+    turned_off TEXT NOT NULL DEFAULT '[]',
+    chosen_off TEXT NOT NULL DEFAULT '[]',
+    chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
 ) STRICT;
 
 PRAGMA user_version = 3;",
@@ -108,6 +110,8 @@ pub struct AppSetup {
     pub project_id: Option<String>,
     pub conversation_id: Option<String>,
     pub turned_off: Vec<String>,
+    pub chosen_off: Vec<String>,
+    pub chosen_sidebar: bool,
 }
 
 fn trust_code(trust: VersionTrust) -> Option<&'static str> {
@@ -202,9 +206,17 @@ impl InstalledAppStore {
         }
         transaction.execute(
             "INSERT INTO installed_app_setup
-                 (app_id, install_id, step, generation, trust, turned_off)
-             VALUES (?1, ?2, ?3, 0, ?4, ?5)",
-            params![app_id, install_id, SetupStep::Row.code(), trust, turned_off],
+                 (app_id, install_id, step, generation, trust, turned_off, chosen_off,
+                  chosen_sidebar)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5, ?5, ?6)",
+            params![
+                app_id,
+                install_id,
+                SetupStep::Row.code(),
+                trust,
+                turned_off,
+                sidebar
+            ],
         )?;
         if sidebar {
             transaction.execute(
@@ -221,7 +233,7 @@ impl InstalledAppStore {
             .connection
             .query_row(
                 "SELECT step, generation, trust, project_id, conversation_id, install_id,
-                        turned_off
+                        turned_off, chosen_off, chosen_sidebar
                  FROM installed_app_setup WHERE app_id = ?1",
                 [app.as_str()],
                 |row| {
@@ -233,12 +245,23 @@ impl InstalledAppStore {
                         row.get::<_, Option<String>>(4)?,
                         row.get::<_, String>(5)?,
                         row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                        row.get::<_, bool>(8)?,
                     ))
                 },
             )
             .optional()?;
-        let Some((step, generation, trust, project_id, conversation_id, install_id, turned_off)) =
-            row
+        let Some((
+            step,
+            generation,
+            trust,
+            project_id,
+            conversation_id,
+            install_id,
+            turned_off,
+            chosen_off,
+            chosen_sidebar,
+        )) = row
         else {
             return Ok(None);
         };
@@ -252,8 +275,12 @@ impl InstalledAppStore {
         let trust = trust_from_code(&trust).ok_or(StoreError::StepOutOfOrder)?;
         let turned_off: Vec<String> =
             serde_json::from_str(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        let chosen_off: Vec<String> =
+            serde_json::from_str(&chosen_off).map_err(|_| StoreError::StepOutOfOrder)?;
         Ok(Some(AppSetup {
             turned_off,
+            chosen_off,
+            chosen_sidebar,
             install_id,
             step,
             generation,

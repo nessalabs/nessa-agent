@@ -1231,3 +1231,62 @@ async fn spec_plugin_013_a_failed_conversation_keeps_the_project_and_the_retry_r
         1
     );
 }
+
+struct Ticks(Mutex<u64>);
+
+impl nessa_auth::application::ports::Clock for Ticks {
+    fn unix_milliseconds(&self) -> u64 {
+        let mut now = self.0.lock().unwrap();
+        *now += 1;
+        *now
+    }
+}
+
+#[test]
+fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does() {
+    use nessa_apps_core::setup::SetupStep;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("private");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let audit = super::infrastructure::DurableAppsAudit::new(
+        root.join("audit"),
+        Arc::new(Ticks(Mutex::new(0))),
+    );
+    let step = |caller: AppsCaller, made: &str| AppsRecord {
+        operation_id: "install-1".into(),
+        request_id: "install-1".into(),
+        app_id: "notes".into(),
+        caller,
+        event: AppsEvent::SetupStepped {
+            step: SetupStep::Project,
+            made: Some(made.into()),
+        },
+    };
+    audit.record(&step(owner(), "ch_aaaaaaaaaa")).unwrap();
+    let other_window = AppsCaller {
+        credential_id: "phone".into(),
+        ..owner()
+    };
+    audit.record(&step(other_window, "ch_aaaaaaaaaa")).unwrap();
+    assert_eq!(
+        audit.record(&step(owner(), "ch_bbbbbbbbbb")),
+        Err(AuditUnavailable)
+    );
+    let someone_else = AppsCaller {
+        principal_id: "someone".into(),
+        ..owner()
+    };
+    assert_eq!(
+        audit.record(&step(someone_else, "ch_aaaaaaaaaa")),
+        Err(AuditUnavailable)
+    );
+    let installed = AppsRecord {
+        operation_id: "op".into(),
+        request_id: "r".into(),
+        app_id: "notes".into(),
+        caller: owner(),
+        event: AppsEvent::Installed { digest: "d".into() },
+    };
+    audit.record(&installed).unwrap();
+    assert_eq!(audit.record(&installed), Err(AuditUnavailable));
+}

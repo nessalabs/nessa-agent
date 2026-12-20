@@ -195,13 +195,25 @@ impl AppsAudit for DurableAppsAudit {
 }
 
 fn same_record(path: &std::path::Path, value: &Value) -> bool {
+    if value.get("kind") != Some(&json!("app_setup")) {
+        return false;
+    }
     let Ok(text) = std::fs::read_to_string(path) else {
         return false;
     };
     let Ok(kept) = serde_json::from_str::<Value>(&text) else {
         return false;
     };
-    ["kind", "operationId", "appId", "phase", "details"]
-        .iter()
-        .all(|field| kept.get(field) == value.get(field))
+    let comparable = |record: &Value| {
+        let mut record = record.clone();
+        if let Value::Object(fields) = &mut record {
+            fields.remove("recordId");
+            fields.remove("observedAtMs");
+            if let Some(Value::Object(initiator)) = fields.get_mut("initiator") {
+                initiator.remove("credentialId");
+            }
+        }
+        record
+    };
+    comparable(&kept) == comparable(value)
 }

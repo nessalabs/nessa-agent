@@ -29,8 +29,8 @@ use std::sync::{Arc, Mutex};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
-    Review, SetupChoice,
+    admits_use, caller_of, AppActivity, AppConversations, AppsError, Checked, Installed,
+    IssuedAppCredential, Review, SetupChoice,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
@@ -69,13 +69,13 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let setup_runs = state.conversation.service.is_some();
     let Some(apps) = state.accounts.apps.as_ref() else {
         return failure(&frame.id, AppsErrorCode::AppsNotConfigured.as_str());
     };
     let id = frame.id.clone();
     let reach = super::app_conversations::of(state);
     let conversations = reach.as_ref().map(|reach| reach as &dyn AppConversations);
+    let setup_runs = conversations.is_some();
     match frame.method.as_str() {
         "apps.starter" => {
             let Some(params) = decode::<AppsStarterParams>(&frame) else {
@@ -268,13 +268,19 @@ pub(super) async fn dispatch(
                 )
                 .await
             {
-                Ok(updated) => success(
-                    &id,
-                    &AppsSetMountedResult {
-                        request_id: params.request_id,
-                        app: wire_app(updated, None, None, setup_runs),
-                    },
-                ),
+                Ok(updated) => {
+                    let setup = match ExtensionAppId::new(updated.app_id.clone()) {
+                        Ok(app_id) => apps.read_setup(&app_id).await.ok(),
+                        Err(_) => None,
+                    };
+                    success(
+                        &id,
+                        &AppsSetMountedResult {
+                            request_id: params.request_id,
+                            app: wire_app(updated, None, setup, setup_runs),
+                        },
+                    )
+                }
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
@@ -659,16 +665,13 @@ fn wire_app(
     setup: Option<nessa_app_package::AppSetup>,
     setup_runs: bool,
 ) -> InstalledApp {
-    let unfinished = setup_runs
-        && setup
-            .as_ref()
-            .is_some_and(|setup| setup.step != nessa_apps_core::setup::SetupStep::Live);
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
-        mounted_sidebar: (app.mounted_sidebar && !unfinished).then_some(true),
+        mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
+            .then_some(true),
         setup: setup.map(wire_setup),
     }
 }

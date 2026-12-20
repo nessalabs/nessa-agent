@@ -584,11 +584,7 @@ impl InstalledApps {
             self.with_store(move |store| store.setup(&app)).await?
         }
         .map_err(store_error)?;
-        if conversations.is_some()
-            && setup
-                .as_ref()
-                .is_some_and(|setup| setup.step != SetupStep::Live)
-        {
+        if !admits_use(setup.as_ref(), conversations.is_some()) {
             return Err(AppsError::NotInstalled);
         }
         let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
@@ -1027,22 +1023,27 @@ impl InstalledApps {
                     .find(|entry| entry.app_id == review.app_id)
                     .map(|entry| entry.mounted_sidebar)
                     .unwrap_or(false);
-                let turned_off = {
+                let chosen = {
                     let app = app.clone();
                     self.with_store(move |store| store.setup(&app)).await?
                 }
-                .map_err(store_error)?
-                .map(|setup| setup.turned_off)
-                .unwrap_or_default();
+                .map_err(store_error)?;
                 let mut asked: Vec<&str> = choice
                     .turned_off
                     .iter()
                     .map(|capability| capability.as_str())
                     .collect();
                 asked.sort_unstable();
-                let mut held: Vec<&str> = turned_off.iter().map(String::as_str).collect();
-                held.sort_unstable();
-                if asked != held {
+                asked.dedup();
+                let same = chosen.as_ref().is_none_or(|chosen| {
+                    chosen
+                        .chosen_off
+                        .iter()
+                        .map(String::as_str)
+                        .eq(asked.iter().copied())
+                        && chosen.chosen_sidebar == choice.sidebar
+                });
+                if !same {
                     return Err(AppsError::AlreadyInstalled);
                 }
                 // The bytes match, but only a record says the operation
@@ -1322,6 +1323,10 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
         StoreRefusal::NotInstalled => AppsError::NotInstalled,
         StoreRefusal::Unavailable => AppsError::StorageUnavailable,
     }
+}
+
+pub fn admits_use(setup: Option<&AppSetup>, setup_runs: bool) -> bool {
+    !setup_runs || setup.is_none_or(|setup| setup.step == SetupStep::Live)
 }
 
 pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {

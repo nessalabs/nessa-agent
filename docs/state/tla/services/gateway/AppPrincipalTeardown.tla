@@ -8,9 +8,9 @@ EXTENDS Naturals, FiniteSets, TLC
 \* The chat ids, model values set by the config.
 CONSTANT Convs
 VARIABLES records, deleted, work, owed, cmds, starting, stale, gateBusy,
-          holder, pc, target, fenced, cred, tear, mode, ends
+          holder, pc, target, fenced, cred, tear, mode, ends, late
 vars == <<records, deleted, work, owed, cmds, starting, stale, gateBusy,
-          holder, pc, target, fenced, cred, tear, mode, ends>>
+          holder, pc, target, fenced, cred, tear, mode, ends, late>>
 
 Calls == {1}
 MaxKept == 2
@@ -41,7 +41,7 @@ Init ==
     /\ pc = [k \in Calls |-> "idle"]
     /\ target = [k \in Calls |-> "none"]
     /\ fenced = FALSE /\ cred = "live"
-    /\ tear = "none" /\ mode = "none" /\ ends = {}
+    /\ tear = "none" /\ mode = "none" /\ ends = {} /\ late = FALSE
 
 \* A create or a fresh send takes the app's gate and is decided under it.
 \* A create of a conversation already written is a replay, answered before
@@ -65,18 +65,31 @@ Begin(k, how, c) ==
             /\ holder' = k
             /\ gateBusy' = IF how = "send" THEN SettledBusy \cup {c} ELSE SettledBusy
        ELSE /\ gateBusy' = SettledBusy
-            /\ UNCHANGED <<pc, target, holder>>
-    /\ UNCHANGED <<records, deleted, work, owed, cmds, fenced, cred, tear, mode, starting, stale, ends>>
+            /\ UNCHANGED <<pc, target, holder, late>>
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, fenced, cred, tear, mode, starting, stale, ends, late>>
+
+\* An app's issue call (while_unfenced) takes the same gate and is
+\* refused once the app is fenced; what it writes is the person's, so the
+\* teardown leaves it, but nothing of it may land after the fence.
+BeginIssue(k) ==
+    /\ pc[k] = "idle" /\ holder = 0
+    /\ ~fenced
+    /\ pc' = [pc EXCEPT ![k] = "issue"] /\ holder' = k
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, target, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* The admitted effect lands under the gate, which is then let go.
 Land(k) ==
     /\ pc[k] # "idle" /\ holder = k
-    /\ IF pc[k] = "create"
-       THEN /\ records' = records \cup {target[k]}
-            /\ UNCHANGED <<work, owed>>
-       ELSE /\ work' = work \cup {target[k]}
+    /\ CASE pc[k] = "create" ->
+            /\ records' = records \cup {target[k]}
+            /\ UNCHANGED <<work, owed, late>>
+         [] pc[k] = "issue" ->
+            /\ late' = (late \/ fenced)
+            /\ UNCHANGED <<records, work, owed>>
+         [] OTHER ->
+            /\ work' = work \cup {target[k]}
             /\ owed' = owed \ {target[k]}
-            /\ UNCHANGED records
+            /\ UNCHANGED <<records, late>>
     /\ holder' = 0 /\ pc' = [pc EXCEPT ![k] = "idle"] /\ target' = [target EXCEPT ![k] = "none"]
     /\ UNCHANGED <<deleted, cmds, gateBusy, fenced, cred, tear, mode, starting, stale, ends>>
 
@@ -84,25 +97,25 @@ Land(k) ==
 Fail(k) ==
     /\ pc[k] # "idle" /\ holder = k
     /\ holder' = 0 /\ pc' = [pc EXCEPT ![k] = "idle"] /\ target' = [target EXCEPT ![k] = "none"]
-    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, fenced, cred, tear, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* A turn and what was queued behind it settle on their own.
 Settle(c) ==
     /\ c \in work
     /\ work' = work \ {c}
-    /\ UNCHANGED <<records, deleted, owed, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, owed, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* A failure a retry can fix: the agent is let go, the turn stays owed.
 Backoff(c) ==
     /\ c \in work
     /\ work' = work \ {c} /\ owed' = owed \cup {c}
-    /\ UNCHANGED <<records, deleted, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* The retry reopens it and resumes what it owes, outside the gate.
 Resume(c) ==
     /\ c \in owed
     /\ owed' = owed \ {c} /\ work' = work \cup {c}
-    /\ UNCHANGED <<records, deleted, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, cmds, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* A turn starts a detached command, or leaves an ask auto-pick will
 \* answer. A start is two steps: it checks the turn's own call against the
@@ -112,13 +125,13 @@ Resume(c) ==
 StartCmd(c) ==
     /\ c \in work /\ c \notin cmds \cup starting
     /\ starting' = starting \cup {c}
-    /\ UNCHANGED <<records, deleted, work, owed, cmds, stale, gateBusy, holder, pc, target, fenced, cred, tear, mode, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, stale, gateBusy, holder, pc, target, fenced, cred, tear, mode, ends, late>>
 
 SaveCmd(c) ==
     /\ c \in starting
     /\ starting' = starting \ {c} /\ stale' = stale \ {c}
     /\ cmds' = IF c \in stale THEN cmds ELSE cmds \cup {c}
-    /\ UNCHANGED <<records, deleted, work, owed, gateBusy, holder, pc, target, fenced, cred, tear, mode, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, gateBusy, holder, pc, target, fenced, cred, tear, mode, ends, late>>
 
 \* One stop pass over the commands of the chats in s, under the write lock:
 \* each running command is stopped, and each start not yet saved is made
@@ -131,19 +144,19 @@ PassCmds(s) ==
 CommandEnd(c) ==
     /\ c \in cmds
     /\ cmds' = cmds \ {c}
-    /\ UNCHANGED <<records, deleted, work, owed, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, gateBusy, holder, pc, target, fenced, cred, tear, mode, starting, stale, ends, late>>
 
 \* The owner revokes the app's credential (revoke or uninstall).
 Revoke(m) ==
     /\ tear = "none"
     /\ cred' = "revoked" /\ tear' = "revoked" /\ mode' = m
-    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, holder, pc, target, fenced, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, holder, pc, target, fenced, starting, stale, ends, late>>
 
 \* fence_principal takes the gate, so every admitted effect has landed.
 Fence ==
     /\ tear = "revoked" /\ holder = 0
     /\ fenced' = TRUE /\ tear' = "fenced"
-    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, holder, pc, target, cred, mode, starting, stale, ends>>
+    /\ UNCHANGED <<records, deleted, work, owed, cmds, gateBusy, holder, pc, target, cred, mode, starting, stale, ends, late>>
 
 \* stop_principal or delete_principal reads what to end under the gate.
 \* Once fenced nothing new is admitted, so that read and the first pass
@@ -160,7 +173,7 @@ EndFirst ==
        /\ ends' = ending
        /\ PassCmds(ending)
     /\ tear' = "ending"
-    /\ UNCHANGED <<records, deleted, work, owed, starting, gateBusy, holder, pc, target, fenced, cred, mode>>
+    /\ UNCHANGED <<records, deleted, work, owed, starting, gateBusy, holder, pc, target, fenced, cred, mode, late>>
 
 EndClose ==
     /\ tear = "ending"
@@ -171,13 +184,13 @@ EndClose ==
     /\ IF mode = "uninstall"
        THEN /\ records' = records \ ends
             /\ deleted' = deleted \cup ends
-       ELSE UNCHANGED <<records, deleted>>
+       ELSE UNCHANGED <<records, deleted, late>>
     /\ tear' = "done"
-    /\ UNCHANGED <<starting, holder, pc, target, fenced, cred, mode, ends>>
+    /\ UNCHANGED <<starting, holder, pc, target, fenced, cred, mode, ends, late>>
 
 Next ==
     \/ \E k \in Calls, how \in {"create", "send"}, c \in Convs : Begin(k, how, c)
-    \/ \E k \in Calls : Land(k) \/ Fail(k)
+    \/ \E k \in Calls : BeginIssue(k) \/ Land(k) \/ Fail(k)
     \/ \E c \in Convs : Settle(c) \/ StartCmd(c) \/ SaveCmd(c)
                         \/ CommandEnd(c) \/ Backoff(c) \/ Resume(c)
     \/ \E m \in {"revoke", "uninstall"} : Revoke(m)
@@ -190,6 +203,7 @@ TypeOK ==
     /\ Unsettled \subseteq records /\ work \cap owed = {} /\ holder \in Calls \cup {0}
     /\ starting \subseteq Convs /\ stale \subseteq starting
     /\ tear \in {"none", "revoked", "fenced", "ending", "done"}
+    /\ late \in BOOLEAN
 
 \* Once a revoke has ended, nothing of the app runs or is owed a retry,
 \* now or later.
@@ -197,4 +211,7 @@ RevokeLeavesNothingRunning == (tear = "done" /\ mode = "revoke") => Unsettled = 
 
 \* Once an uninstall has ended, the app keeps nothing, now or later.
 UninstallLeavesNothing == (tear = "done" /\ mode = "uninstall") => records = {} /\ Unsettled = {}
+
+\* Nothing an app's issue call writes lands once the app is fenced.
+NoIssueWorkAfterFence == ~late
 ====
