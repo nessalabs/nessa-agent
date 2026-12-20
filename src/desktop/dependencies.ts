@@ -838,6 +838,7 @@ export function createDesktopDependencies(
           subscribeWorkspace: activeWorkspace
             ? (listener) => activeWorkspace.subscribe(() => listener())
             : undefined,
+          subscribeChanges: (listener) => workspace.subscribe(listener),
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,

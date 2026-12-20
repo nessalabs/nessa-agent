@@ -1,5 +1,5 @@
 import { ConversationErrorCode, NessaRpcError, type ConversationApi } from "@nessa/client"
-import type { DecisionInsightsSource } from "../../application/ports"
+import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
 import {
   emptyHelperQueue,
   type DecisionInsights,
@@ -48,22 +48,81 @@ export function decisionInsightsGateway({
   connected,
   activeWorkspaceId = () => LOCAL_GATEWAY_ID,
   subscribeWorkspace,
+  subscribeChanges,
 }: {
   connected: (gatewayId: string) => Promise<DecisionInsightsClient>
   activeWorkspaceId?: () => string
   subscribeWorkspace?: (listener: () => void) => () => void
+  subscribeChanges?: (listener: (update: WorkspaceUpdate) => void) => () => void
 }): DecisionInsightsSource {
-  const listeners = new Set<() => void>()
+  const listeners = new Map<() => void, number>()
   const notify = () => {
-    listeners.forEach((listener) => listener())
+    for (const listener of [...listeners.keys()]) {
+      if (!listeners.has(listener)) continue
+      try {
+        listener()
+      } catch {
+        continue
+      }
+    }
   }
   let lastWorkspaceId = activeWorkspaceId()
+  let readGatewayId: string | undefined
+  const seenSessions = new Map<
+    string,
+    { readonly askId: string | undefined; readonly updatedAt: number }
+  >()
   let unsubscribeWorkspace: (() => void) | undefined
+  let unsubscribeChanges: (() => void) | undefined
+  const matchesWorkspace = (gatewayId: string) =>
+    gatewayId === activeWorkspaceId() || gatewayId === readGatewayId
   const onWorkspaceChange = () => {
     const next = activeWorkspaceId()
     if (next === lastWorkspaceId) return
     lastWorkspaceId = next
+    readGatewayId = undefined
+    seenSessions.clear()
     notify()
+  }
+  const onWorkspaceUpdate = (update: WorkspaceUpdate) => {
+    switch (update.kind) {
+      case "session": {
+        const gatewayId =
+          update.session.gatewayId ?? parseQualifiedId(update.session.id).gatewayId
+        if (!matchesWorkspace(gatewayId)) return
+        const nextAskId = update.session.ask?.askId
+        const nextUpdatedAt = update.session.updatedAt
+        const previous = seenSessions.get(update.session.id)
+        seenSessions.set(update.session.id, {
+          askId: nextAskId,
+          updatedAt: nextUpdatedAt,
+        })
+        if (
+          previous !== undefined &&
+          previous.askId === nextAskId &&
+          previous.updatedAt === nextUpdatedAt
+        ) {
+          return
+        }
+        notify()
+        return
+      }
+      case "session-removed": {
+        const gatewayId = parseQualifiedId(update.sessionId).gatewayId
+        seenSessions.delete(update.sessionId)
+        if (!matchesWorkspace(gatewayId)) return
+        notify()
+        return
+      }
+      case "resync":
+        seenSessions.clear()
+        notify()
+        return
+      case "transcript":
+      case "catalog":
+      case "runtimes":
+        return
+    }
   }
 
   return {
@@ -74,6 +133,7 @@ export function decisionInsightsGateway({
         projectId === null
           ? { gatewayId: activeWorkspaceId(), rawId: undefined }
           : parseQualifiedId(projectId)
+      readGatewayId = target.gatewayId
       const { conversation } = await connected(target.gatewayId)
       const overview = await conversation.decisionOverview(
         target.rawId === undefined ? undefined : gatewayChannelRef(target.rawId),
@@ -153,16 +213,35 @@ export function decisionInsightsGateway({
     },
 
     subscribe(listener) {
-      listeners.add(listener)
-      if (listeners.size === 1 && subscribeWorkspace) {
+      const wasEmpty = listeners.size === 0
+      listeners.set(listener, (listeners.get(listener) ?? 0) + 1)
+      if (wasEmpty) {
         lastWorkspaceId = activeWorkspaceId()
-        unsubscribeWorkspace = subscribeWorkspace(onWorkspaceChange)
+        seenSessions.clear()
+        if (subscribeWorkspace) {
+          unsubscribeWorkspace = subscribeWorkspace(onWorkspaceChange)
+        }
+        if (subscribeChanges) {
+          unsubscribeChanges = subscribeChanges(onWorkspaceUpdate)
+        }
       }
+      let active = true
       return () => {
-        listeners.delete(listener)
+        if (!active) return
+        active = false
+        const count = listeners.get(listener) ?? 0
+        if (count <= 1) {
+          listeners.delete(listener)
+        } else {
+          listeners.set(listener, count - 1)
+        }
         if (listeners.size === 0) {
           unsubscribeWorkspace?.()
           unsubscribeWorkspace = undefined
+          unsubscribeChanges?.()
+          unsubscribeChanges = undefined
+          readGatewayId = undefined
+          seenSessions.clear()
         }
       }
     },

@@ -55,7 +55,7 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
     ConversationId, ConversationModelId, ConversationPreview, ConversationSummary,
-    ConversationTitle,
+    ConversationTitle, LATEST_TIME_MS,
 };
 use nessa_protocol::conversation::view::{
     DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement,
@@ -2635,20 +2635,67 @@ impl ConversationSummaries for LocalConversationStore {
         reason: &str,
         explained_at_ms: u64,
     ) -> ConversationFuture<'_, bool> {
-        let conversation_id = conversation_id.to_string();
+        let id = conversation_id.clone();
         let ask_id = ask_id.to_owned();
         let reason = reason.to_owned();
+        let changes = self.changes.clone();
         self.run(move |connection| {
             let explained_at_ms = stored_time(explained_at_ms)?;
-            let changed = connection
-                .prepare_cached(
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
+            let changed = transaction
+                .cached_execute(
                     "UPDATE owner_decisions
                      SET reason = ?3, explained_at_ms = ?4
                      WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NOT NULL",
+                    params![id.to_string(), ask_id, reason, explained_at_ms],
                 )
-                .map_err(failed)?
-                .execute(params![conversation_id, ask_id, reason, explained_at_ms])
                 .map_err(failed)?;
+            let changed_owner = if changed > 0 {
+                let conversation = read(&transaction, &id)?;
+                if let Some(conversation) =
+                    conversation.filter(|conversation| conversation.deletion().is_none())
+                {
+                    let current_updated: Option<i64> = transaction
+                        .cached_row(
+                            "SELECT updated_at_ms FROM summaries WHERE conversation_id = ?1",
+                            [id.to_string()],
+                            |row| row.get(0),
+                        )
+                        .optional()
+                        .map_err(failed)?;
+                    if let Some(current_updated) = current_updated {
+                        let max_updated = i64::try_from(LATEST_TIME_MS).unwrap_or(i64::MAX);
+                        let next_updated = current_updated
+                            .max(explained_at_ms)
+                            .max(current_updated.saturating_add(1))
+                            .min(max_updated);
+                        transaction
+                            .cached_execute(
+                                "UPDATE summaries SET updated_at_ms = ?2 WHERE conversation_id = ?1",
+                                params![id.to_string(), next_updated],
+                            )
+                            .map_err(failed)?;
+                    }
+                    let revision = next_revision(&transaction, conversation.owner(), false)?;
+                    transaction
+                        .cached_execute(
+                            "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
+                            params![revision, id.to_string()],
+                        )
+                        .map_err(failed)?;
+                    Some(conversation.owner().clone())
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            transaction.commit().map_err(failed)?;
+            if let Some(owner) = changed_owner {
+                changes.publish(&owner);
+            }
             Ok(changed > 0)
         })
     }
@@ -3567,5 +3614,394 @@ impl ConversationCatalogue for LocalConversationStore {
 impl WatchCatalogue for LocalConversationStore {
     fn watch(&self, owner: &Owner) -> CatalogueChangeWatch {
         self.changes.watch(owner.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use crate::application::{
+        ChangePage, ConversationCaller, ConversationDependencies, ConversationLimits,
+        ConversationService, ListChange, ListScope, Reader,
+    };
+    use crate::conversation_test_support::{
+        access_policy, claude_erasers, in_process_environment, only, runtime_message_commit_clock,
+        AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, InMemoryStorage,
+        Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+        DELETION_BUDGETS,
+    };
+    use crate::domain::{Conversation, Creation};
+    use nessa_auth::application::ports::Clock;
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{
+        ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    };
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, SettleKind, Settlement,
+    };
+
+    #[tokio::test]
+    async fn explain_decision_publishes_catalogue_and_live_change_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = Arc::new(
+            LocalConversationStore::open(&private.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(access_policy()),
+        );
+        let provider = Arc::new(ProviderFactory::default());
+        let clock = Arc::new(TestClock);
+        let now_ms = clock.unix_milliseconds();
+        let service = ConversationService::new(
+            ConversationDependencies {
+                input_files: None,
+                access_policy: access_policy(),
+                agents: only(Arc::new(Provider::new(provider))),
+                storage: Arc::new(InMemoryStorage::new()),
+                metadata: store.clone(),
+                mode_audit: Arc::new(AcceptingModeAudit),
+                creation_audit: Arc::new(AcceptingCreationAudit),
+                file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                attachments: None,
+                summaries: store.clone(),
+                listing: store.clone(),
+                deletion_audit: Arc::new(AcceptingDeletionAudit),
+                provider_sessions: claude_erasers(),
+                deletion_budgets: DELETION_BUDGETS,
+                message_commit_clock: runtime_message_commit_clock(),
+                clock,
+                environment: in_process_environment(),
+            },
+            ConversationLimits::default(),
+            Some("/workspace".into()),
+        )
+        .unwrap();
+
+        let organization = OrganizationId::new("org").unwrap();
+        let principal = PrincipalId::new("owner").unwrap();
+        let owner = Owner::person(organization.clone(), principal.clone());
+        let conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000011").unwrap();
+        let creation = Creation::new(
+            owner.clone(),
+            principal.clone(),
+            "desktop".into(),
+            "create-1".into(),
+            now_ms.saturating_sub(1_000),
+        )
+        .unwrap();
+        let conversation = Conversation::new(
+            conversation_id.clone(),
+            creation,
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("claude-sonnet-4").unwrap(),
+            ConversationApprovalMode::Auto,
+        );
+        ConversationRepository::create(store.as_ref(), conversation)
+            .await
+            .unwrap();
+
+        let ask_id = "b".repeat(32);
+        let ask = OwnerAsk {
+            ask_id: ask_id.clone(),
+            question: "Pick a plan?".into(),
+            summary: None,
+            background: None,
+            steps: Vec::new(),
+            assumptions: Vec::new(),
+            choices: vec![
+                OwnerAskChoice {
+                    label: "Plan A".into(),
+                    consequence: "Fast".into(),
+                    undo: Some(AskUndo::Easy),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+                OwnerAskChoice {
+                    label: "Plan B".into(),
+                    consequence: "Safe".into(),
+                    undo: Some(AskUndo::Costly),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+            ],
+            recommended: 0,
+            reason: "Recommended".into(),
+            auto_pick: None,
+            access: None,
+            asked_of: Some(principal.as_str().to_owned()),
+            asked_at_ms: now_ms.saturating_sub(500),
+            shown_at_ms: Some(now_ms.saturating_sub(500)),
+            call_pause_ended_at_ms: None,
+        };
+        let asked_summary = ConversationSummary::after_asking(None, ask);
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            asked_summary.clone(),
+            "default",
+            None,
+        )
+        .await
+        .unwrap();
+        let settled_summary = asked_summary.answering(
+            Some(&ask_id),
+            "Plan B",
+            Settlement {
+                by: DecisionActor::Pill,
+                kind: SettleKind::Decided,
+            },
+            now_ms,
+        );
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            settled_summary,
+            "default",
+            Some(principal.as_str()),
+        )
+        .await
+        .unwrap();
+
+        let caller = ConversationCaller {
+            organization_id: organization,
+            principal_id: principal.clone(),
+            surface_id: "desktop".into(),
+            action_id: "explain-notify-test".into(),
+            person: None,
+        };
+        let scope = ListScope {
+            reader: &Reader::Owner,
+            owner: &principal,
+            policy: None,
+        };
+        let before = service
+            .list_changes(
+                caller.clone(),
+                false,
+                &scope,
+                &owner,
+                ChangePage {
+                    since: 0,
+                    after: None,
+                    limit: 16,
+                },
+            )
+            .await
+            .unwrap();
+        let before_updated_at_ms = before
+            .rows
+            .iter()
+            .find_map(|(_, row)| match row {
+                ListChange::Listed(entry)
+                    if entry.conversation_id == conversation_id.to_string() =>
+                {
+                    Some(entry.updated_at_ms)
+                }
+                _ => None,
+            })
+            .unwrap();
+
+        let mut catalogue_watch = store.watch(&owner);
+        let mut live_watch = service.live_changes(&conversation_id);
+        let _ = live_watch.borrow_and_update();
+
+        let outcome = service
+            .explain_decision(
+                caller.clone(),
+                Some(conversation_id.clone()),
+                ask_id.clone(),
+                "Keep Fridays quiet".into(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.reason, "Keep Fridays quiet");
+
+        let watch_state =
+            crate::timer::clock::timeout(Duration::from_secs(1), catalogue_watch.changed())
+                .await
+                .expect("explain_decision must wake catalogue watcher");
+        assert_eq!(watch_state, crate::application::CatalogueWatchState::Dirty);
+        assert!(live_watch.has_changed().unwrap());
+
+        let after = service
+            .list_changes(
+                caller,
+                false,
+                &scope,
+                &owner,
+                ChangePage {
+                    since: before.head.revision,
+                    after: None,
+                    limit: 16,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(after.head.revision > before.head.revision);
+        let after_updated_at_ms = after
+            .rows
+            .iter()
+            .find_map(|(_, row)| match row {
+                ListChange::Listed(entry)
+                    if entry.conversation_id == conversation_id.to_string() =>
+                {
+                    Some(entry.updated_at_ms)
+                }
+                _ => None,
+            })
+            .expect("explained conversation must appear in list_changes");
+        assert!(after_updated_at_ms > before_updated_at_ms);
+    }
+
+    #[tokio::test]
+    async fn explain_decision_clamps_summary_updated_at_to_latest_time_ms() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = Arc::new(
+            LocalConversationStore::open(&private.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(access_policy()),
+        );
+
+        let organization = OrganizationId::new("org").unwrap();
+        let principal = PrincipalId::new("owner").unwrap();
+        let owner = Owner::person(organization, principal.clone());
+        let conversation_id = ConversationId::new("00000000-0000-4000-8000-000000000012").unwrap();
+        let creation = Creation::new(
+            owner,
+            principal.clone(),
+            "desktop".into(),
+            "create-boundary".into(),
+            LATEST_TIME_MS.saturating_sub(1_000),
+        )
+        .unwrap();
+        let conversation = Conversation::new(
+            conversation_id.clone(),
+            creation,
+            AgentId::parse("claude").unwrap(),
+            ConversationModelId::new("claude-sonnet-4").unwrap(),
+            ConversationApprovalMode::Auto,
+        );
+        ConversationRepository::create(store.as_ref(), conversation)
+            .await
+            .unwrap();
+
+        let ask_id = "c".repeat(32);
+        let ask = OwnerAsk {
+            ask_id: ask_id.clone(),
+            question: "Pick a boundary?".into(),
+            summary: None,
+            background: None,
+            steps: Vec::new(),
+            assumptions: Vec::new(),
+            choices: vec![
+                OwnerAskChoice {
+                    label: "Plan A".into(),
+                    consequence: "Fast".into(),
+                    undo: Some(AskUndo::Easy),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+                OwnerAskChoice {
+                    label: "Plan B".into(),
+                    consequence: "Safe".into(),
+                    undo: Some(AskUndo::Costly),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+            ],
+            recommended: 0,
+            reason: "Recommended".into(),
+            auto_pick: None,
+            access: None,
+            asked_of: Some(principal.as_str().to_owned()),
+            asked_at_ms: LATEST_TIME_MS.saturating_sub(500),
+            shown_at_ms: Some(LATEST_TIME_MS.saturating_sub(500)),
+            call_pause_ended_at_ms: None,
+        };
+        let asked_summary = ConversationSummary::after_asking(None, ask);
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            asked_summary.clone(),
+            "default",
+            None,
+        )
+        .await
+        .unwrap();
+        let settled_summary = asked_summary.answering(
+            Some(&ask_id),
+            "Plan B",
+            Settlement {
+                by: DecisionActor::Pill,
+                kind: SettleKind::Decided,
+            },
+            LATEST_TIME_MS,
+        );
+        ConversationSummaries::record(
+            store.as_ref(),
+            &conversation_id,
+            settled_summary,
+            "default",
+            Some(principal.as_str()),
+        )
+        .await
+        .unwrap();
+
+        let initial = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(initial.updated_at_ms(), LATEST_TIME_MS);
+
+        assert!(ConversationSummaries::explain_decision(
+            store.as_ref(),
+            &conversation_id,
+            &ask_id,
+            "At boundary",
+            LATEST_TIME_MS,
+        )
+        .await
+        .unwrap());
+        let at_boundary = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(at_boundary.updated_at_ms(), LATEST_TIME_MS);
+
+        assert!(ConversationSummaries::explain_decision(
+            store.as_ref(),
+            &conversation_id,
+            &ask_id,
+            "Past boundary",
+            LATEST_TIME_MS.saturating_add(500),
+        )
+        .await
+        .unwrap());
+        let past_boundary = ConversationSummaries::load(store.as_ref(), &conversation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(past_boundary.updated_at_ms(), LATEST_TIME_MS);
+        let row =
+            ConversationSummaries::decision_by_ask(store.as_ref(), Some(&conversation_id), &ask_id)
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(row.reason.as_deref(), Some("Past boundary"));
     }
 }

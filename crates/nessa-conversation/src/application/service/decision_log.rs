@@ -484,6 +484,7 @@ impl ConversationService {
         if !updated {
             return Err(ConversationError::AskNotSettled);
         }
+        self.inner.live_changes.publish(&row.conversation_id);
         Ok(DecisionExplainOutcome {
             ask_id,
             reason: kept,
