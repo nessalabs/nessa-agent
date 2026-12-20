@@ -4,7 +4,7 @@ use crate::visitor::{
 };
 
 #[kani::proof]
-fn proof_visitor_gate_no_stale_allow_and_deny_logged_once() {
+fn proof_visit_014_gate_no_stale_allow_and_deny_logged_once() {
     let mut gate = VisitorGateState::new();
     let gen1: u64 = kani::any();
     let until1: u64 = kani::any();
@@ -36,7 +36,7 @@ fn proof_visitor_gate_no_stale_allow_and_deny_logged_once() {
 }
 
 #[kani::proof]
-fn proof_offer_state_monotonic_and_dial_bounds() {
+fn proof_visit_004_offer_state_monotonic_and_dial_bounds() {
     let prev: Option<OfferState> = kani::any();
     let dialed: u64 = kani::any();
 
@@ -81,7 +81,7 @@ fn proof_offer_state_monotonic_and_dial_bounds() {
 }
 
 #[kani::proof]
-fn proof_offer_state_restore_preserves_live_mark_and_fences() {
+fn proof_visit_004_offer_state_restore_preserves_live_mark_and_fences() {
     let prev: Option<OfferState> = kani::any();
     let view_rev: u64 = kani::any();
     let floor: u64 = kani::any();
@@ -134,7 +134,7 @@ fn proof_offer_state_restore_preserves_live_mark_and_fences() {
 }
 
 #[kani::proof]
-fn proof_statement_stamp_ordering_asymmetric() {
+fn proof_visit_011_statement_stamp_ordering_asymmetric() {
     let a: StatementStamp = kani::any();
     let b: StatementStamp = kani::any();
 
@@ -154,7 +154,7 @@ fn proof_statement_stamp_ordering_asymmetric() {
 }
 
 #[kani::proof]
-fn proof_visitor_age_deadline_blocks_past_expiry_and_view_age() {
+fn proof_visit_012_age_deadline_blocks_past_expiry_and_view_age() {
     let now_ms: u64 = kani::any();
     let statement_until_ms: u64 = kani::any();
     let view_signed_at_ms: u64 = kani::any();
@@ -177,7 +177,7 @@ fn proof_visitor_age_deadline_blocks_past_expiry_and_view_age() {
 }
 
 #[kani::proof]
-fn proof_visitor_end_slot_at_most_one_end() {
+fn proof_visit_010_end_slot_at_most_one_end() {
     let mut slot = VisitorEndSlot::admitted();
     let attempts: u8 = kani::any();
     kani::assume(attempts <= 4);

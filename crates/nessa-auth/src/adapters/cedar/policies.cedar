@@ -78,7 +78,7 @@ permit (
 when {
     principal.active &&
     (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "visitor.statement", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: "server.read", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
 @id("person.manage")
@@ -479,7 +479,7 @@ when {
 @id("paired_device.refused")
 forbid (
     principal is Nessa::Actor,
-    action == Nessa::Action::"owner.surface",
+    action in [Nessa::Action::"owner.surface", Nessa::Action::"visitor.statement"],
     resource is Nessa::Resource
 )
 when { principal.issuance == "device_pairing" };
