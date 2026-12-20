@@ -58,8 +58,12 @@ stateDiagram-v2
     [*] --> Cold
     Cold --> Running: a view navigates to a listed host
     Running --> Running: another view navigates there and waits
-    Running --> Fresh: this run's token is set, waiting views on the host reload
+    Running --> Applying: this run's output is valid, the host puts its cookies in
+    Applying --> Applying: another view navigates there and waits
+    Applying --> Fresh: every cookie is kept, waiting views on the host reload
+    Applying --> Failed: a cookie was not kept, all are deleted
     Running --> Failed: this run failed, nothing is set
+    Applying --> Cold: the helper list changes
     Fresh --> Cold: the cache time passes
     Failed --> Cold: the retry time passes
     Running --> Cold: the helper list changes
@@ -82,8 +86,8 @@ stateDiagram-v2
 The cookie values, the hosts and cookies beyond one, private views (they
 never ask the desk), the process timeout and output checks (the adapter's
 tests), and the audit line. How an accepted result is put in the store, all
-cookies or none, is [its own chart](browser-cookie-set.md); here "set" is one
-step. Settings reads the desk's status and the command's
+cookies or none, is [its own chart](browser-cookie-set.md); here the
+Applying phase is one step, the `Ok` action. Settings reads the desk's status and the command's
 presence; that is not a state here.
 
 ## Negative controls

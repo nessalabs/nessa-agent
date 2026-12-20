@@ -29,8 +29,14 @@ export const probes = [
   },
   {
     document,
-    name: "a refusal deletes only the cookies this run set",
+    name: "a refusal deletes each cookie only by this run's value",
     expectedRules: ["AllOrNone"],
-    mutate: drop("DeletesEveryPair"),
+    mutate: drop("DeletesWhatStoreHolds"),
+  },
+  {
+    document,
+    name: "a view that navigates during the apply is not reloaded",
+    expectedRules: ["NoViewMissed"],
+    mutate: drop("WaitsDuringApply"),
   },
 ]

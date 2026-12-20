@@ -28,10 +28,10 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use application::{
-    blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,
-    Finished, HelperDesk, HelperRun, HelperStatus, InjectedCookie, Injection, InstallFault,
-    Navigated, RunFault, RunId, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
-    HELPER_RETRY_MS,
+    blocked_document, blocked_page_url, ApplyFault, Cause, Decision, EnforcementGate,
+    EnforcementRecord, Finished, HelperDesk, HelperRun, HelperStatus, InjectedCookie, Injection,
+    InstallFault, Navigated, RunFault, RunId, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE,
+    BLOCKED_WINDOW, HELPER_RETRY_MS,
 };
 pub use domain::{
     audit_record, commit_tls, cookie_values, decide_tls, extra_ca_pem, hook_answer, kerberos_plan,

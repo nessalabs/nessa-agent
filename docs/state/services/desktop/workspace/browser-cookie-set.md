@@ -19,14 +19,15 @@ model:
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T23:21:52.541Z
+  date: 2026-12-19T23:58:58.364Z
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
-  modelDigest: 16d8f46428d81cb80b56753d0b00a61339f8d4bb26fdad6a86febc0a4747d15e
-  states: 292
+  modelDigest: cb3bedabe938d090b6f228839916c6936daf092bfb497918f820c7f9e7fead09
+  states: 130
   held:
     - TypeOK
     - AuditBeforeSet
     - ReloadAfterEveryCookie
+    - NoViewMissed
     - AllOrNone
   broke: []
   unchecked: []
@@ -42,12 +43,13 @@ Which run's result is applied at all is the
 [helper desk's chart](browser-cookie-helper.md); this page starts once the
 desk has accepted one.
 
-The host does every step below on the main thread, so nothing else (a
-navigation, another run, a config change) runs in between. The store is the
-kept profile's cookie store. WKWebView's and WebView2's set calls return no
-result, and WebKitGTK reports success for a `__Host-` cookie it drops, so the
-read-back is the only way to learn a cookie was not kept. A refusal the
-store does report is handled the same way.
+No other run's apply interleaves with this one, but each store call waits
+on the main loop, so a view can navigate in the middle of an apply. The desk
+holds the run as applying until the host reports the end, so such a view
+waits and is reloaded with the others. Why every cookie is read back, and
+why the delete goes through what the store returns, is in the feature file's
+invariants (the stores refuse without an error, and WebKitGTK deletes only a
+cookie whose value matches).
 
 ```mermaid
 stateDiagram-v2
@@ -60,26 +62,31 @@ stateDiagram-v2
     Setting --> Reading: every cookie was handed over
     Reading --> Reloading: each cookie is back, Secure, path /, this value, none on a subdomain
     Reading --> Deleting: one is missing or different
-    Deleting --> [*]: every declared cookie on every listed host is deleted
-    Reloading --> [*]: views still on a listed host reload once
+    Deleting --> [*]: every declared cookie on every listed host is deleted, as set and as read back
+    Reloading --> [*]: views still on a listed host reload once, with any that navigated meanwhile
 ```
 
-The model follows one helper with three (host, cookie) pairs and three runs
-in a row, so a later run can fail after an earlier one put every cookie in.
+The model follows one helper with two (host, cookie) pairs, two runs in a
+row (so a later run can fail after an earlier one put every cookie in), and
+one view that can navigate at any time.
 
 - **AuditBeforeSet.** No cookie is set before every audit line of the run is
   written.
 - **ReloadAfterEveryCookie.** A reload happens only when every pair holds
   this run's value.
+- **NoViewMissed.** A view that reached a listed host during a successful
+  apply is reloaded at its end.
 - **AllOrNone.** Between applies, every pair holds the same run's value, or
-  no pair holds any. Deleting only what this run set would break this: a
-  cookie an earlier run left would stay beside a missing new one.
+  no pair holds any. Deleting each cookie only as this run set it would break
+  this on a store that matches values: a cookie an earlier run left would
+  stay beside a missing new one.
 
 ## What this model leaves out
 
 Cookie values (a run number stands for its values), the cookie attributes
 (the read-back checks them; the adapter tests cover that), which views
-reload (the desk's chart), and cookie expiry: all of a run's cookies are set
+reload beyond the one here (the desk's chart), a helper list change during
+the apply (the desk drops the run and nothing reloads), and cookie expiry: all of a run's cookies are set
 together with the same lifetime, so they expire together.
 
 ## Negative controls
@@ -91,4 +98,5 @@ turns one flag off and breaks only the rules it names.
 | --- | --- |
 | a cookie is set before every audit line is written | AuditBeforeSet |
 | a cookie the store dropped without an error is not read back | ReloadAfterEveryCookie, AllOrNone |
-| a refusal deletes only the cookies this run set | AllOrNone |
+| a refusal deletes each cookie only by this run's value | AllOrNone |
+| a view that navigates during the apply is not reloaded | NoViewMissed |

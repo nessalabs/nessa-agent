@@ -32,11 +32,9 @@ pub enum RunFault {
     Exit,
     /// The output was not one valid `name=value` line per declared cookie.
     Output,
-    /// An audit line could not be written, or the cookie store refused a
-    /// cookie with an error.
+    /// See [`ApplyFault::NotSet`].
     NotSet,
-    /// The cookie store reported success, but a cookie read back was missing
-    /// or not host-only, `Secure`, path `/` with the value set.
+    /// See [`ApplyFault::NotStored`].
     NotStored,
 }
 
@@ -51,6 +49,27 @@ impl RunFault {
             Self::Output => "output",
             Self::NotSet => "notSet",
             Self::NotStored => "notStored",
+        }
+    }
+}
+
+/// Why the host could not keep an accepted run's cookies.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApplyFault {
+    /// An audit line could not be written, no kept-profile store was open,
+    /// or the store refused a cookie with an error.
+    NotSet,
+    /// The store reported success, but a cookie read back was missing,
+    /// different, or given to a subdomain.
+    NotStored,
+}
+
+impl ApplyFault {
+    /// The run fault Settings and the audit line show.
+    pub fn code(self) -> RunFault {
+        match self {
+            Self::NotSet => RunFault::NotSet,
+            Self::NotStored => RunFault::NotStored,
         }
     }
 }
@@ -131,8 +150,8 @@ pub struct Injection<S> {
 pub enum Finished<S> {
     /// The run is not the one the desk holds. Nothing is set or reloaded.
     Stale,
-    /// Write the audit lines, set every cookie, read them back, then reload
-    /// the waiting views.
+    /// Write the audit lines, set every cookie, read them back, then tell
+    /// the desk [`HelperDesk::applied`] or [`HelperDesk::not_applied`].
     Inject(Injection<S>),
     /// Write the audit lines. Nothing is set or reloaded.
     Failed {
@@ -159,9 +178,22 @@ pub struct HelperStatus {
 #[derive(Clone, Debug)]
 enum Phase<S> {
     Cold,
-    Running { run: RunId, waiting: Vec<S> },
-    Fresh { run: RunId, until: u64 },
-    Failed { until: u64 },
+    Running {
+        run: RunId,
+        waiting: Vec<S>,
+    },
+    /// The host is putting this run's cookies in the store. Views that
+    /// navigate meanwhile wait for the end of the apply.
+    Applying {
+        run: RunId,
+        waiting: Vec<S>,
+    },
+    Fresh {
+        until: u64,
+    },
+    Failed {
+        until: u64,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -223,15 +255,13 @@ impl<S: Clone + Eq> HelperDesk<S> {
         };
         let slot = &mut self.slots[index];
         match &mut slot.phase {
-            Phase::Running { waiting, .. } => {
+            Phase::Running { waiting, .. } | Phase::Applying { waiting, .. } => {
                 if !waiting.contains(&surface) {
                     waiting.push(surface);
                 }
                 Navigated::Waiting
             }
-            Phase::Fresh { until, .. } | Phase::Failed { until } if now < *until => {
-                Navigated::Nothing
-            }
+            Phase::Fresh { until } | Phase::Failed { until } if now < *until => Navigated::Nothing,
             _ => {
                 let run = RunId(self.next_run);
                 self.next_run += 1;
@@ -280,11 +310,10 @@ impl<S: Clone + Eq> HelperDesk<S> {
                 .ok_or(RunFault::Output)
         }) {
             Ok(cookies) => {
-                slot.phase = Phase::Fresh {
+                slot.phase = Phase::Applying {
                     run,
-                    until: now.saturating_add(u64::from(helper.cache_seconds()) * 1000),
+                    waiting: Vec::new(),
                 };
-                slot.last_fault = None;
                 Finished::Inject(Injection {
                     run,
                     hosts: helper.hosts().to_vec(),
@@ -311,18 +340,36 @@ impl<S: Clone + Eq> HelperDesk<S> {
         }
     }
 
-    /// The host could not write an audit line or keep every cookie for
-    /// `run`, for `fault` ([`RunFault::NotSet`] or [`RunFault::NotStored`]).
-    /// The helper counts as failed, so the next navigation after the retry
-    /// time runs it again.
-    pub fn not_set(&mut self, run: RunId, fault: RunFault, now: u64) {
-        for slot in &mut self.slots {
-            if matches!(slot.phase, Phase::Fresh { run: held, .. } if held == run) {
-                slot.phase = Phase::Failed {
-                    until: now.saturating_add(HELPER_RETRY_MS),
-                };
-                slot.last_fault = Some(fault);
-            }
+    /// The host kept every cookie of `run` at `now`. The token is fresh for
+    /// the cache time. Returns the views that navigated during the apply,
+    /// to reload with the injection's own, or `None` when the helper list
+    /// changed during the apply: then nothing is reloaded.
+    pub fn applied(&mut self, run: RunId, now: u64) -> Option<Vec<S>> {
+        let index = self.applying(run)?;
+        let cache = u64::from(self.helpers.helpers()[index].cache_seconds()) * 1000;
+        let slot = &mut self.slots[index];
+        let Phase::Applying { waiting, .. } = std::mem::replace(
+            &mut slot.phase,
+            Phase::Fresh {
+                until: now.saturating_add(cache),
+            },
+        ) else {
+            return None;
+        };
+        slot.last_fault = None;
+        Some(waiting)
+    }
+
+    /// The host could not write an audit line or keep every cookie of
+    /// `run`. The helper counts as failed, so the next navigation after the
+    /// retry time runs it again. Nothing is reloaded.
+    pub fn not_applied(&mut self, run: RunId, fault: ApplyFault, now: u64) {
+        if let Some(index) = self.applying(run) {
+            let slot = &mut self.slots[index];
+            slot.phase = Phase::Failed {
+                until: now.saturating_add(HELPER_RETRY_MS),
+            };
+            slot.last_fault = Some(fault.code());
         }
     }
 
@@ -350,6 +397,12 @@ impl<S: Clone + Eq> HelperDesk<S> {
             return None;
         }
         self.helpers.for_host(parsed.host_str()?)
+    }
+
+    fn applying(&self, run: RunId) -> Option<usize> {
+        self.slots.iter().position(
+            |slot| matches!(&slot.phase, Phase::Applying { run: held, .. } if *held == run),
+        )
     }
 
     fn running(&self, run: RunId) -> Option<usize> {

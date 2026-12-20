@@ -57,6 +57,12 @@ impl HelperHost {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether this is an IPv4 address rather than a name. An address has no
+    /// subdomains, so its cookies are host cookies by construction.
+    pub fn is_ipv4(&self) -> bool {
+        self.0.parse::<std::net::Ipv4Addr>().is_ok()
+    }
 }
 
 /// How the cookie is sent across sites.
@@ -261,8 +267,8 @@ impl CookieHelpers {
 /// The helper's stdout as one value per declared cookie, in declared order.
 ///
 /// The output is one `name=value` line per declared cookie, in any order, at
-/// most [`MAX_HELPER_OUTPUT_BYTES`]. One line end after the last line is
-/// allowed, and each line may end in CRLF. A missing, undeclared or repeated
+/// most [`MAX_HELPER_OUTPUT_BYTES`]. One line feed after the last line is
+/// allowed, and each line may end in a carriage return. A missing, undeclared or repeated
 /// name, an empty line, or a value that is not 1 to
 /// [`MAX_COOKIE_VALUE_BYTES`] cookie-octet bytes refuses the whole output.
 pub fn cookie_values<'a>(

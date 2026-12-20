@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nessa_browser_policy::{
-    encode_cookie_audit, CookieHelpers, Finished, HelperDesk, HelperHost, InjectedCookie,
-    Injection, Navigated, RunFault, RunId, SameSite,
+    encode_cookie_audit, ApplyFault, CookieHelpers, Finished, HelperDesk, HelperHost,
+    InjectedCookie, Injection, Navigated, RunFault, RunId, SameSite,
 };
 use nessa_timer::clock;
 use serde::Serialize;
@@ -23,7 +23,8 @@ pub(super) const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) trait CookieJar {
     /// Hand one cookie to the store. `false` when it refused with an error.
     fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool;
-    /// Remove one cookie, by name, domain and path.
+    /// Remove one cookie. Stores match name, domain and path; WebKitGTK also
+    /// the value.
     fn delete(&self, cookie: &wry::cookie::Cookie<'static>);
     /// The cookies the store would send to `url`, or `None` if it cannot say.
     fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>>;
@@ -41,8 +42,24 @@ impl CookieJar for WryJar<'_> {
         let _ = self.0.delete_cookie(cookie);
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
         self.0.cookies_for_url(url).ok()
+    }
+
+    /// wry's WKWebView `cookies_for_url` compares against the URL's domain,
+    /// which an IPv4 URL has none of, so match the URL's host here. A
+    /// subdomain URL gets nothing: through wry, WKWebView cannot tell a host
+    /// cookie from a domain cookie (see the feature file).
+    #[cfg(target_os = "macos")]
+    fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
+        let host = tauri::Url::parse(url).ok()?.host_str()?.to_owned();
+        let all = self.0.cookies().ok()?;
+        Some(
+            all.into_iter()
+                .filter(|each| each.domain() == Some(host.as_str()))
+                .collect(),
+        )
     }
 }
 
@@ -140,17 +157,20 @@ impl CookieHelperSession {
     }
 
     /// Apply the end of `run`. `with_jar` lends the kept profile's cookie
-    /// store, preferring a waiting view's, and answers [`RunFault::NotSet`]
-    /// when no kept-profile view is open.
+    /// store, preferring a waiting view's, and answers [`ApplyFault::NotSet`]
+    /// when no kept-profile view is open. The wry calls inside it spin the
+    /// main loop, so navigations can run meanwhile; the desk holds the run as
+    /// applying until it ends, and the views that navigated meanwhile reload
+    /// with the others.
     pub(super) fn settle(
         &self,
         run: RunId,
         output: Result<Zeroizing<Vec<u8>>, RunFault>,
         with_jar: impl FnOnce(
             &[HelperSurface],
-            &dyn Fn(&dyn CookieJar) -> Result<(), RunFault>,
-        ) -> Result<(), RunFault>,
-        reload: impl FnMut(&HelperSurface, &[HelperHost]),
+            &dyn Fn(&dyn CookieJar) -> Result<(), ApplyFault>,
+        ) -> Result<(), ApplyFault>,
+        mut reload: impl FnMut(&HelperSurface, &[HelperHost]),
     ) {
         let now = self.now();
         let finished = match self.desk.try_borrow_mut() {
@@ -175,13 +195,30 @@ impl CookieHelperSession {
                     }
                 }
             }
-            Finished::Inject(injection) => {
-                if let Err(fault) = apply(root.as_deref(), &injection, with_jar, reload) {
-                    if let Ok(mut desk) = self.desk.try_borrow_mut() {
-                        desk.not_set(injection.run, fault, self.now());
+            Finished::Inject(injection) => match apply(root.as_deref(), &injection, with_jar) {
+                Ok(()) => {
+                    let later = match self.desk.try_borrow_mut() {
+                        Ok(mut desk) => desk.applied(injection.run, self.now()),
+                        Err(_) => None,
+                    };
+                    if let Some(later) = later {
+                        let mut views = injection.waiting.clone();
+                        views.extend(
+                            later
+                                .into_iter()
+                                .filter(|view| !injection.waiting.contains(view)),
+                        );
+                        for view in &views {
+                            reload(view, &injection.hosts);
+                        }
                     }
                 }
-            }
+                Err(fault) => {
+                    if let Ok(mut desk) = self.desk.try_borrow_mut() {
+                        desk.not_applied(injection.run, fault, self.now());
+                    }
+                }
+            },
         }
     }
 
@@ -215,18 +252,17 @@ fn pairs(
         .flat_map(|host| injection.cookies.iter().map(move |each| (host, each)))
 }
 
-/// Write every audit line, then set every cookie, read each back, and
-/// reload, or delete every declared cookie on every host (see
-/// `BrowserCookieSet.tla`). Nothing is set until every line is written.
+/// Write every audit line, then set every cookie, read each back, or delete
+/// every declared cookie on every host (see `BrowserCookieSet.tla`).
+/// Nothing is set until every line is written.
 fn apply(
     root: Option<&Path>,
     injection: &Injection<HelperSurface>,
     with_jar: impl FnOnce(
         &[HelperSurface],
-        &dyn Fn(&dyn CookieJar) -> Result<(), RunFault>,
-    ) -> Result<(), RunFault>,
-    mut reload: impl FnMut(&HelperSurface, &[HelperHost]),
-) -> Result<(), RunFault> {
+        &dyn Fn(&dyn CookieJar) -> Result<(), ApplyFault>,
+    ) -> Result<(), ApplyFault>,
+) -> Result<(), ApplyFault> {
     let total = injection.hosts.len() * injection.cookies.len();
     let written = pairs(injection)
         .take_while(|(host, each)| write_audit(root, host, &each.name, Ok(())))
@@ -235,87 +271,114 @@ fn apply(
         for (host, each) in pairs(injection).take(written) {
             write_audit(root, host, &each.name, Err(RunFault::NotSet));
         }
-        return Err(RunFault::NotSet);
+        return Err(ApplyFault::NotSet);
     }
-    let cookies: Vec<_> = pairs(injection)
-        .map(|(host, each)| cookie(host, each, injection.max_age))
+    let built: Vec<_> = pairs(injection)
+        .map(|(host, each)| (host.clone(), cookie(host, each, injection.max_age)))
         .collect();
-    let stored = with_jar(&injection.waiting, &|jar| put_all(jar, injection, &cookies));
+    let stored = with_jar(&injection.waiting, &|jar| put_all(jar, injection, &built));
     if let Err(fault) = stored {
         for (host, each) in pairs(injection) {
-            write_audit(root, host, &each.name, Err(fault));
+            write_audit(root, host, &each.name, Err(fault.code()));
         }
         return Err(fault);
-    }
-    for surface in &injection.waiting {
-        reload(surface, &injection.hosts);
     }
     Ok(())
 }
 
-/// Set every cookie, then read every one back. On a refusal or a mismatch,
-/// delete every declared cookie on every host, including any an earlier run
-/// left, so an old value never stays beside a missing new one.
+type Built = (HelperHost, wry::cookie::Cookie<'static>);
+
+/// Set every cookie, then read every host back. On a refusal or a mismatch,
+/// delete every declared cookie on every host.
 fn put_all(
     jar: &dyn CookieJar,
     injection: &Injection<HelperSurface>,
-    cookies: &[wry::cookie::Cookie<'static>],
-) -> Result<(), RunFault> {
-    let outcome = if !cookies.iter().all(|each| jar.set(each)) {
-        Err(RunFault::NotSet)
+    built: &[Built],
+) -> Result<(), ApplyFault> {
+    let outcome = if !built.iter().all(|(_, each)| jar.set(each)) {
+        Err(ApplyFault::NotSet)
     } else if !injection
         .hosts
         .iter()
-        .all(|host| read_back(jar, host, injection))
+        .all(|host| read_back(jar, host, built))
     {
-        Err(RunFault::NotStored)
+        Err(ApplyFault::NotStored)
     } else {
         Ok(())
     };
     if outcome.is_err() {
-        for each in cookies {
-            jar.delete(each);
-        }
+        clear(jar, injection, built);
     }
     outcome
+}
+
+/// Delete every declared cookie on every listed host, whatever run left it.
+/// Some stores delete by name, domain and path, and WebKitGTK also by value,
+/// so each cookie is deleted as built and as the store returns it: an older
+/// value never stays beside a missing new one.
+fn clear(jar: &dyn CookieJar, injection: &Injection<HelperSurface>, built: &[Built]) {
+    for (_, each) in built {
+        jar.delete(each);
+    }
+    for host in &injection.hosts {
+        let Some(stored) = jar.read(&host_url(host)) else {
+            continue;
+        };
+        for kept in stored.iter().filter(|kept| {
+            kept.domain() == Some(host.as_str())
+                && kept.path() == Some("/")
+                && injection
+                    .cookies
+                    .iter()
+                    .any(|each| kept.name() == each.name)
+        }) {
+            jar.delete(kept);
+        }
+    }
+}
+
+fn host_url(host: &HelperHost) -> String {
+    format!("https://{}/", host.as_str())
 }
 
 /// A label no real host uses, to ask the store which cookies a subdomain of
 /// a listed host would get.
 const SUBDOMAIN_PROBE: &str = "nessa-host-only-check";
 
-/// Whether the store holds each of `injection`'s cookies for `host`,
-/// `Secure`, path `/`, with this run's value, and gives none of them to a
+/// Whether the store holds every cookie built for `host` with its name,
+/// value, domain, path and `Secure` flag, and gives none of them to a
 /// subdomain: what a `__Host-` name needs, checked for every name. The
 /// `cookie` crate drops a leading dot from a read-back domain, so the
 /// subdomain read is what tells a host cookie from a domain cookie.
-fn read_back(jar: &dyn CookieJar, host: &HelperHost, injection: &Injection<HelperSurface>) -> bool {
-    let Some(stored) = jar.read(&format!("https://{}/", host.as_str())) else {
+fn read_back(jar: &dyn CookieJar, host: &HelperHost, built: &[Built]) -> bool {
+    let mine: Vec<_> = built
+        .iter()
+        .filter(|(at, _)| at == host)
+        .map(|(_, each)| each)
+        .collect();
+    let Some(stored) = jar.read(&host_url(host)) else {
         return false;
     };
-    let ours = |kept: &wry::cookie::Cookie<'static>| {
-        injection
-            .cookies
-            .iter()
-            .any(|each| kept.name() == each.name && kept.value() == each.value)
-    };
-    let all_here = injection.cookies.iter().all(|each| {
+    let all_here = mine.iter().all(|each| {
         stored.iter().any(|kept| {
-            kept.name() == each.name
-                && kept.value() == each.value
-                && kept.domain() == Some(host.as_str())
-                && kept.path() == Some("/")
-                && kept.secure() == Some(true)
+            kept.name() == each.name()
+                && kept.value() == each.value()
+                && kept.domain() == each.domain()
+                && kept.path() == each.path()
+                && kept.secure() == each.secure()
         })
     });
     if !all_here {
         return false;
     }
-    if host.as_str().parse::<std::net::Ipv4Addr>().is_ok() {
+    if host.is_ipv4() {
         return true;
     }
     match jar.read(&format!("https://{SUBDOMAIN_PROBE}.{}/", host.as_str())) {
-        Some(below) => !below.iter().any(ours),
+        Some(below) => !below.iter().any(|kept| {
+            mine.iter()
+                .any(|each| kept.name() == each.name() && kept.value() == each.value())
+        }),
         None => false,
     }
 }
@@ -360,6 +423,7 @@ fn write_audit(
 mod tests {
     use super::*;
     use std::cell::RefCell as Cell;
+    use std::rc::Rc;
     use std::sync::Mutex;
 
     const TOKEN: &str = "tok-5b1d0e";
@@ -390,6 +454,12 @@ mod tests {
         widen: Option<&'static str>,
         widened: Cell<Vec<String>>,
         sets: Cell<usize>,
+        /// Runs inside each set, as the main loop does while wry waits.
+        during: Option<Box<dyn Fn()>>,
+    }
+
+    fn same_key(a: &wry::cookie::Cookie<'static>, b: &wry::cookie::Cookie<'static>) -> bool {
+        a.name() == b.name() && a.path() == b.path() && a.domain() == b.domain()
     }
 
     impl FakeJar {
@@ -406,13 +476,18 @@ mod tests {
     impl CookieJar for FakeJar {
         fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool {
             *self.sets.borrow_mut() += 1;
+            if let Some(during) = &self.during {
+                during();
+            }
             if self.refuse == Some(cookie.name()) {
                 return false;
             }
             if self.drop == Some(cookie.name()) {
                 return true;
             }
-            self.delete(cookie);
+            self.kept
+                .borrow_mut()
+                .retain(|each| !same_key(each, cookie));
             if self.widen == Some(cookie.name()) {
                 self.widened.borrow_mut().push(cookie.name().to_owned());
             }
@@ -421,11 +496,10 @@ mod tests {
         }
 
         fn delete(&self, cookie: &wry::cookie::Cookie<'static>) {
-            self.kept.borrow_mut().retain(|each| {
-                !(each.name() == cookie.name()
-                    && each.path() == cookie.path()
-                    && each.domain() == cookie.domain())
-            });
+            // Like libsoup: only a cookie with the same value is deleted.
+            self.kept
+                .borrow_mut()
+                .retain(|each| !(same_key(each, cookie) && each.value() == cookie.value()));
         }
 
         /// Like the platform stores: a host cookie goes to its host only, a
@@ -634,6 +708,75 @@ mod tests {
     }
 
     #[test]
+    fn spec_bcookie_002_navigation_during_apply_reloads_after() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = Rc::new(new_session(dir.path()));
+        let inner = Rc::clone(&session);
+        let answers = Rc::new(Cell::new(Vec::new()));
+        let seen = Rc::clone(&answers);
+        let jar = FakeJar {
+            during: Some(Box::new(move || {
+                let now = inner.now();
+                if let Ok(mut desk) = inner.desk.try_borrow_mut() {
+                    let answer = desk.navigate(
+                        HelperSurface::Popup("web:9".to_owned()),
+                        "https://login.example.com/",
+                        now,
+                    );
+                    seen.borrow_mut().push(answer);
+                }
+            })),
+            ..FakeJar::default()
+        };
+        let reloaded = settle_into(&session, &jar, Ok(OUTPUT));
+        assert!(answers
+            .borrow()
+            .iter()
+            .all(|answer| *answer == Navigated::Waiting));
+        assert_eq!(
+            reloaded,
+            vec![
+                HelperSurface::Tab("web:1".to_owned()),
+                HelperSurface::Popup("web:9".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn spec_bcookie_008_ipv4_host_needs_no_subdomain_read() {
+        let dir = tempfile::tempdir().expect("dir");
+        let text = serde_json::json!({ "cookieHelpers": [{
+            "hosts": ["10.0.0.7"],
+            "command": "/usr/local/bin/sso-cookie-helper",
+            "cookies": [{ "name": "__Host-session", "sameSite": "lax", "httpOnly": true }],
+            "cacheSeconds": 60
+        }] })
+        .to_string();
+        let decoded = nessa_browser_policy::decode_enterprise_auth(&text);
+        assert!(decoded.faults().is_empty());
+        let session = CookieHelperSession::new(Arc::new(Scripted(Mutex::new(Vec::new()))));
+        session.reload(dir.path(), decoded.cookie_helpers().clone());
+        let now = session.now();
+        let Navigated::Start(run) = session.desk.borrow_mut().navigate(
+            HelperSurface::Tab("web:5".to_owned()),
+            "https://10.0.0.7/",
+            now,
+        ) else {
+            panic!("expected a start");
+        };
+        let jar = FakeJar::default();
+        let mut reloaded = 0;
+        session.settle(
+            run.run,
+            Ok(Zeroizing::new(b"__Host-session=ip-1".to_vec())),
+            |_, apply| apply(&jar),
+            |_, _| reloaded += 1,
+        );
+        assert_eq!(reloaded, 1);
+        assert_eq!(jar.names_on("10.0.0.7"), vec!["__Host-session"]);
+    }
+
+    #[test]
     fn spec_bcookie_004_unwritten_audit_stops_the_cookie() {
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(&dir.path().join("absent"));
@@ -655,7 +798,7 @@ mod tests {
         session.settle(
             run,
             Ok(Zeroizing::new(OUTPUT.as_bytes().to_vec())),
-            |_, _| Err(RunFault::NotSet),
+            |_, _| Err(ApplyFault::NotSet),
             |_, _| reloaded = true,
         );
         assert!(!reloaded);

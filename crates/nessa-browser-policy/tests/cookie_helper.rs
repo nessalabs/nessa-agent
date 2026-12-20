@@ -1,6 +1,6 @@
 use nessa_browser_policy::{
-    decode_enterprise_auth, encode_cookie_audit, EnterpriseFault, Finished, HelperDesk, HelperHost,
-    Navigated, RunFault, RunId, SameSite, HELPER_RETRY_MS, MAX_COOKIE_VALUE_BYTES,
+    decode_enterprise_auth, encode_cookie_audit, ApplyFault, EnterpriseFault, Finished, HelperDesk,
+    HelperHost, Navigated, RunFault, RunId, SameSite, HELPER_RETRY_MS, MAX_COOKIE_VALUE_BYTES,
     MAX_HELPER_COOKIES, MAX_HELPER_OUTPUT_BYTES,
 };
 
@@ -166,6 +166,12 @@ fn spec_bcookie_002_cold_cache_reload_once() {
     assert_eq!(injection.waiting, vec!["tab", "popup"]);
     assert!(!format!("{injection:?}").contains(TOKEN));
     assert_eq!(
+        desk.navigate("tab", "https://sso.example.com/login", 150),
+        Navigated::Waiting
+    );
+    assert_eq!(desk.applied(run, 100), Some(vec!["tab"]));
+    assert_eq!(desk.applied(run, 100), None);
+    assert_eq!(
         desk.navigate("tab", "https://sso.example.com/login", 200),
         Navigated::Nothing
     );
@@ -234,14 +240,19 @@ fn spec_bcookie_002_failure_sets_nothing() {
 }
 
 #[test]
-fn spec_bcookie_002_not_set_counts_as_failed() {
+fn spec_bcookie_002_not_applied_counts_as_failed() {
     let mut desk = desk_for(&["sso.example.com"]);
     let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
     assert!(matches!(
         desk.finished(run, Ok(LINE.as_bytes()), 10),
         Finished::Inject(_)
     ));
-    desk.not_set(run, RunFault::NotStored, 20);
+    assert_eq!(
+        desk.navigate("popup", "https://sso.example.com/", 15),
+        Navigated::Waiting
+    );
+    desk.not_applied(run, ApplyFault::NotStored, 20);
+    assert_eq!(desk.applied(run, 21), None);
     assert_eq!(desk.status()[0].last_fault, Some(RunFault::NotStored));
     started(desk.navigate("tab", "https://sso.example.com/", 20 + HELPER_RETRY_MS));
 }
@@ -364,6 +375,19 @@ fn spec_bcookie_006_output_lines() {
 }
 
 #[test]
+fn spec_bcookie_002_replace_during_apply_reloads_nothing() {
+    let mut desk = desk_for(&["sso.example.com"]);
+    let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
+    assert!(matches!(
+        desk.finished(run, Ok(LINE.as_bytes()), 10),
+        Finished::Inject(_)
+    ));
+    desk.replace(desk_for(&["sso.example.com"]).clone_helpers());
+    assert_eq!(desk.applied(run, 20), None);
+    started(desk.navigate("tab", "https://sso.example.com/", 30));
+}
+
+#[test]
 fn spec_bcookie_004_audit_without_value() {
     let host = HelperHost::parse("sso.example.com").expect("host");
     let set = encode_cookie_audit(&host, "device_posture", Ok(()));
@@ -436,6 +460,7 @@ fn prop_bcookie_002_desk_follows_the_model() {
                         Finished::Inject(injection) => {
                             assert!(ok);
                             assert_eq!(Some(run), held);
+                            assert_eq!(desk.applied(run, now), Some(Vec::new()));
                             for view in injection.waiting {
                                 let index =
                                     names.iter().position(|name| *name == view).expect("view");

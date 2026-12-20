@@ -597,11 +597,11 @@ impl BrowserLoop {
                     .chain(keys.iter().cloned())
                     .find(|key| children.with_view(key, |child| !child.private) == Some(true));
                 let Some(store) = store else {
-                    return Err(nessa_browser_policy::RunFault::NotSet);
+                    return Err(nessa_browser_policy::ApplyFault::NotSet);
                 };
                 children
                     .with_view(&store, |child| apply(&cookie_helper::WryJar(&child.view)))
-                    .unwrap_or(Err(nessa_browser_policy::RunFault::NotSet))
+                    .unwrap_or(Err(nessa_browser_policy::ApplyFault::NotSet))
             },
             |surface, hosts| {
                 let _ = children.with_view(surface.key(), |child| match surface {

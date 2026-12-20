@@ -57,7 +57,8 @@ The rest of the enterprise file stays in
   discarded, and a timeout. On Unix it runs in its own process group, so the
   timeout or its exit stops anything it started; on Windows the timeout stops
   the helper process itself. Its stdout is one `name=value` line per declared
-  cookie, in any order. The run fails if a declared name is missing, an
+  cookie, in any order; each line may end in a carriage return, and one line
+  feed may follow the last. The run fails if a declared name is missing, an
   undeclared name is printed, a name repeats, a line is empty, any value is
   not 1 to 4096 cookie-octet bytes, or the whole output passes the cap for
   eight such lines.
@@ -75,9 +76,19 @@ The rest of the enterprise file stays in
   result, and WebKitGTK reports success for a `__Host-` cookie it drops. So
   after setting, the browser reads each cookie back on the host (name, value,
   path `/`, `Secure`) and asks which cookies a subdomain of the host would
-  get; none of the helper's may be there. A refused set or a read-back that does not match deletes every
-  declared cookie on every listed host, including ones an earlier run left,
-  so an old token never stays beside a missing new one.
+  get; none of the helper's may be there. Through wry, WKWebView answers no
+  subdomain read and hides a leading dot, so on macOS host-only rests on how
+  the cookie is set and on the desktop check under Verification.
+- A refused set or a read-back that does not match deletes every declared
+  cookie on every listed host, including ones an earlier run left, so an old
+  token never stays beside a missing new one. WebKitGTK deletes a cookie only
+  when the value matches, so each is deleted as set and again as the store
+  returns it.
+- The store calls wait on the main loop, so a view can navigate while a run
+  is being applied. The desk holds the run until the apply ends; a view that
+  reaches a listed host meanwhile waits and reloads with the others.
+- A name or host removed from the file is not cleaned up: cookies an earlier
+  run set under it stay until they expire, at most the cache time later.
 - Navigation is never held or refused for a helper. On a cold cache the page
   loads, the helper runs, and the views that waited and are still on that
   host reload once after the cookie is set. A failed, timed-out, missing, or
@@ -93,8 +104,8 @@ The rest of the enterprise file stays in
 
 - **BCOOKIE-001**: The decoder accepts `cookieHelpers` with exact hosts, an absolute command, string arguments, the `cookies` of BCOOKIE-006, and `cacheSeconds` from 30 to 86400. An entry outside that shape, a relative command, a wildcard host, or a repeated host is dropped with a fault code that holds no text from the file.
   Required scenarios: helper-config-shape
-- **BCOOKIE-002** [model]: One run at a time per helper. A result applies only to the run the desk holds in the current generation. Waiting views still on the host reload once, after the cookie is set. A failure sets nothing. Checked by `BrowserCookieHelper.tla`.
-  Required scenarios: cold-cache-reload-once, stale-result-dropped
+- **BCOOKIE-002** [model]: One run at a time per helper. A result applies only to the run the desk holds in the current generation. Waiting views still on the host, including ones that navigated while the cookies were being applied, reload once, after the cookies are set. A failure sets nothing. Checked by `BrowserCookieHelper.tla`, and by `BrowserCookieSet.tla` for a navigation during the apply.
+  Required scenarios: cold-cache-reload-once, stale-result-dropped, navigation-during-apply
 - **BCOOKIE-003**: The adapter runs the command with no stdin and a timeout, kills it at the timeout (with its process group on Unix), and reads at most the output cap. The desk accepts only one `name=value` line for each declared cookie, each value cookie-octet within the size cap. A missing command fails as missing without starting a process.
   Required scenarios: helper-timeout, helper-bad-output
 - **BCOOKIE-004**: There is one audit line per host per declared cookie, naming the host, the cookie name, and the result. It never contains a value. A line that cannot be written stops every cookie.
@@ -103,7 +114,7 @@ The rest of the enterprise file stays in
   Required scenarios: settings-helper-status
 - **BCOOKIE-006**: The decoder accepts `cookies` with 1 to 8 entries, each a distinct name of token characters with a `sameSite` of none, lax or strict and a boolean `httpOnly`. An entry with a repeated or invalid name, no `cookies`, more than 8, or the old singular `cookie` key is dropped with a fault code that holds no text from the file.
   Required scenarios: several-cookies-shape, output-lines
-- **BCOOKIE-007** [model]: After a run every declared cookie is on every listed host with this run's value, or none of the helper's cookies is in the store; a view reloads only after all of them are confirmed. A refused or silently dropped cookie deletes all of them, old ones included. Checked by `BrowserCookieSet.tla`.
+- **BCOOKIE-007** [model]: After a run every declared cookie is on every listed host with this run's value, or none of the helper's cookies is in the store; a view reloads only after all of them are confirmed. A refused or silently dropped cookie deletes all of them, old ones included, on a store that deletes only by matching value too. Checked by `BrowserCookieSet.tla`.
   Required scenarios: partial-set-removes-all, silent-drop-removes-all
 - **BCOOKIE-008**: Every helper cookie, `__Host-` names included, is set host-only with no leading dot, `Secure` and path `/`, and read back from the store. A cookie missing on the host, stored with another path, `Secure` flag or value, or given to a subdomain, fails the run as `notStored` and nothing stays set.
   Required scenarios: host-only-read-back
@@ -138,6 +149,6 @@ The rest of the enterprise file stays in
 
 - `BrowserCookieHelper.tla` (BCOOKIE-002) and `BrowserCookieSet.tla` (BCOOKIE-007), with negative controls in `scripts/state-docs/probes/browser-cookie-helper.mjs` and `browser-cookie-set.mjs`.
 - `spec_bcookie_001_*`, `spec_bcookie_002_*` and `spec_bcookie_006_*` in `crates/nessa-browser-policy/tests/cookie_helper.rs`.
-- `spec_bcookie_003_*` in `src-tauri/src/preview_pane/infrastructure/helper_process.rs`; `spec_bcookie_004_*`, `spec_bcookie_007_*` and `spec_bcookie_008_*` in `src-tauri/src/preview_pane/cookie_helper.rs` against a fake store.
+- `spec_bcookie_003_*` in `src-tauri/src/preview_pane/infrastructure/helper_process.rs`; `spec_bcookie_002_navigation_during_apply_*`, `spec_bcookie_004_*`, `spec_bcookie_007_*` and `spec_bcookie_008_*` in `src-tauri/src/preview_pane/cookie_helper.rs` against a fake store that deletes only by matching value.
 - BCOOKIE-008 on real stores (2026-12-19): WKWebView on macOS 26.6 and WebKitGTK 2.52.6 kept host-only `__Host-` cookies set this way, and a subdomain page saw none; WebKitGTK reported success for an invalid `__Host-` cookie it dropped. WebView2 was not run; the runtime read-back covers it.
 - Evaluation story `browser-cookie-helper.ts` (BCOOKIE-005) in `verification/eval/desktop/stories/`.
