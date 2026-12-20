@@ -236,11 +236,7 @@ export default story(
         if (method === "conversation.decisions") {
           const cid = String(params.conversationId ?? CHAT_EASY)
           const initial =
-            cid === CHAT_EASY
-              ? easyAsk
-              : cid === CHAT_COSTLY
-                ? costlyAsk
-                : elsewhereAsk
+            cid === CHAT_EASY ? easyAsk : cid === CHAT_COSTLY ? costlyAsk : elsewhereAsk
           const outcome = settled.get(initial.askId)
           return {
             ok: true,
@@ -432,8 +428,7 @@ export default story(
       toolCall("decide", "call-decide-early", { askId: ASK_EASY })
       await waitFor(
         () => outputs(),
-        (said) =>
-          said.includes("Read the choice back to the person before sending."),
+        (said) => said.includes("Read the choice back to the person before sending."),
         abort,
         "decide before read-back to be refused",
       )
@@ -479,8 +474,7 @@ export default story(
       toolCall("undo", "call-undo-after", { askId: ASK_EASY })
       await waitFor(
         () => outputs(),
-        (said) =>
-          said.includes("That one was already sent. Want me to send a change?"),
+        (said) => said.includes("That one was already sent. Want me to send a change?"),
         abort,
         "undo after hold to say the choice was already sent",
       )

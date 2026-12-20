@@ -140,9 +140,7 @@ export function VoiceProvider({
     [controller, start, startDecisions],
   )
   const moving =
-    asked !== null &&
-    snapshot !== undefined &&
-    callElsewhere(snapshot, asked.sessionId)
+    asked !== null && snapshot !== undefined && callElsewhere(snapshot, asked.sessionId)
       ? {
           to: asked,
           from: snapshot.sessionId,

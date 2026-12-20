@@ -61,8 +61,7 @@ export function createVoiceApi(port: RpcRequester): VoiceApi {
         { grantId, askId, tool, arguments: readArguments },
         voiceRead,
       ),
-    renewCall: (grantId) =>
-      call(ProductMethod.VoiceRenewCall, { grantId }, voiceLease),
+    renewCall: (grantId) => call(ProductMethod.VoiceRenewCall, { grantId }, voiceLease),
     endCall: async (grantId) => {
       await call(ProductMethod.VoiceEndCall, { grantId }, () => undefined)
     },

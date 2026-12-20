@@ -51,8 +51,7 @@ class FakeConnection implements RealtimeConnection {
   told(): string[] {
     return this.sent.flatMap((event) => {
       const item = event.item as
-        | { type?: string; content?: { text?: string }[] }
-        | undefined
+        { type?: string; content?: { text?: string }[] } | undefined
       return event.type === "conversation.item.create" && item?.type === "message"
         ? [item.content?.[0]?.text ?? ""]
         : []

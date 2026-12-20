@@ -21,13 +21,15 @@ export const probes = [
     document: call,
     name: "Voice sends without easy-to-undo limits",
     expectedRules: ["VoiceNeverSendsIrreversible"],
-    mutate: (spec) => spec.replace("CanVoiceSend(a) == a = EasyAsk", "CanVoiceSend(a) == TRUE"),
+    mutate: (spec) =>
+      spec.replace("CanVoiceSend(a) == a = EasyAsk", "CanVoiceSend(a) == TRUE"),
   },
   {
     document: call,
     name: "Undo cancels the held answer without matching the named ask",
     expectedRules: ["UndoActsOnTheNamedAsk"],
-    mutate: (spec) => spec.replace("UndoMatches(a) == held = a", "UndoMatches(a) == TRUE"),
+    mutate: (spec) =>
+      spec.replace("UndoMatches(a) == held = a", "UndoMatches(a) == TRUE"),
   },
   {
     document: call,

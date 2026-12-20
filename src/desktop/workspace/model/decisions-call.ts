@@ -98,7 +98,11 @@ export type CallNotice =
       readonly asks: readonly { readonly askId: string; readonly question: string }[]
     }
   | { readonly kind: "added"; readonly askId: string; readonly question: string }
-  | { readonly kind: "answered-elsewhere"; readonly askId: string; readonly question: string }
+  | {
+      readonly kind: "answered-elsewhere"
+      readonly askId: string
+      readonly question: string
+    }
   | { readonly kind: "held"; readonly askId: string; readonly words: string }
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string }

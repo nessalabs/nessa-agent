@@ -557,7 +557,9 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           ...(event.returning ? { returning: true as const } : {}),
           ...(event.choice === undefined ? {} : { choice: event.choice }),
           ...(event.spoken ? { spoken: true as const } : {}),
-          ...(event.voiceGrantId === undefined ? {} : { voiceGrantId: event.voiceGrantId }),
+          ...(event.voiceGrantId === undefined
+            ? {}
+            : { voiceGrantId: event.voiceGrantId }),
         },
       }
     }

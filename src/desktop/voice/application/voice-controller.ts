@@ -141,7 +141,8 @@ const decisionsToolWords: Readonly<Record<CallActAnswer, string>> = {
   undone: "undone",
   "already-sent": "That one was already sent. Want me to send a change?",
   moved: "moved",
-  "easy-only": "That choice is not easy to undo; it is filled in on screen for the person to send.",
+  "easy-only":
+    "That choice is not easy to undo; it is filled in on screen for the person to send.",
   "nothing-filled": "Nothing is picked for that ask yet.",
   "nothing-held": "Nothing is currently held for that ask.",
   "no-such-choice": "no_such_choice",
@@ -176,13 +177,19 @@ export class VoiceController {
 
   async start(sessionId: string): Promise<void> {
     if (this.call) this.end()
-    const call = this.makeCall(sessionId, this.dependencies.conversations(sessionId), null)
+    const call = this.makeCall(
+      sessionId,
+      this.dependencies.conversations(sessionId),
+      null,
+    )
     this.call = call
     this.set({ ...idle, phase: "connecting", sessionId, decisionsCall: false })
     await this.connect(call, false)
   }
 
-  async startDecisions(session: VoiceDecisionsSession): Promise<"started" | "refused" | "unavailable"> {
+  async startDecisions(
+    session: VoiceDecisionsSession,
+  ): Promise<"started" | "refused" | "unavailable"> {
     if (this.call) this.end()
     const call = this.makeCall(null, null, session)
     this.call = call
@@ -269,7 +276,10 @@ export class VoiceController {
     await this.connect(call, true)
   }
 
-  private async connect(call: Call, resumed: boolean): Promise<"started" | "refused" | "unavailable"> {
+  private async connect(
+    call: Call,
+    resumed: boolean,
+  ): Promise<"started" | "refused" | "unavailable"> {
     const attempt = ++call.attempt
     const abort = new AbortController()
     call.abort = abort
@@ -388,16 +398,28 @@ export class VoiceController {
     const handle = this.dependencies.timers.setTimeout(() => {
       call.timers.delete(handle)
       call.leaseTimer = null
-      if (!this.current(call) || call.connection !== connection || call.grantId !== grantId)
+      if (
+        !this.current(call) ||
+        call.connection !== connection ||
+        call.grantId !== grantId
+      )
         return
       void this.dependencies.gateway.renewCall(grantId).then(
         () => {
-          if (this.current(call) && call.connection === connection && call.grantId === grantId) {
+          if (
+            this.current(call) &&
+            call.connection === connection &&
+            call.grantId === grantId
+          ) {
             this.scheduleLeaseRenewal(call, connection, grantId)
           }
         },
         () => {
-          if (!this.current(call) || call.connection !== connection || call.grantId !== grantId)
+          if (
+            !this.current(call) ||
+            call.connection !== connection ||
+            call.grantId !== grantId
+          )
             return
           call.grantId = null
           this.release(call)
@@ -687,7 +709,8 @@ export class VoiceController {
     name: string,
     given: Record<string, unknown>,
   ): Promise<string> {
-    const askId = typeof given.askId === "string" && given.askId.length > 0 ? given.askId : null
+    const askId =
+      typeof given.askId === "string" && given.askId.length > 0 ? given.askId : null
     if (!askId) return "missing_ask_id"
     const clearAsk = (id: string) => {
       call.readBack.delete(id)
@@ -769,7 +792,10 @@ export class VoiceController {
     }
   }
 
-  private async sendHeard(call: Call, conversation: VoiceConversation): Promise<ToolOutcome> {
+  private async sendHeard(
+    call: Call,
+    conversation: VoiceConversation,
+  ): Promise<ToolOutcome> {
     const covered = call.order
       .map((item) => this.committed(call, item))
       .filter((heard) => !heard.sent)
@@ -972,8 +998,7 @@ function readArgumentsOf(given: Record<string, unknown>): VoiceReadArguments {
 }
 
 type VoicePick =
-  | { readonly choice: number; readonly note?: string }
-  | { readonly own: string }
+  { readonly choice: number; readonly note?: string } | { readonly own: string }
 
 function pickOf(given: Record<string, unknown>): VoicePick | null {
   const { choice, text, note } = given
