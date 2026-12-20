@@ -498,16 +498,33 @@ impl HostedSignIn {
                                     MembershipChange::Active(role) => (true, Some(role_of(role))),
                                     MembershipChange::Removed => (false, None),
                                 };
+                                let existing = link.cache().held().and_then(|view| {
+                                    view.people()
+                                        .iter()
+                                        .find(|person| {
+                                            person.bindings().any(|binding| {
+                                                binding.issuer.as_str() == issuer.as_str()
+                                                    && binding.subject.as_str() == subject.as_str()
+                                            })
+                                        })
+                                        .cloned()
+                                });
                                 let email = fact
                                     .profile
                                     .email
                                     .as_ref()
-                                    .and_then(|email| VerifiedEmail::parse(email.as_str()).ok());
+                                    .and_then(|email| VerifiedEmail::parse(email.as_str()).ok())
+                                    .or_else(|| {
+                                        existing.as_ref().and_then(|person| person.email().cloned())
+                                    });
                                 let display_name = fact
                                     .profile
                                     .display_name
                                     .as_deref()
                                     .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
+                                    .or_else(|| {
+                                        existing.as_ref().map(|person| person.display_name().clone())
+                                    })
                                     .or_else(|| {
                                         nessa_auth::domain::PersonName::new(fact.subject.as_str())
                                             .ok()
@@ -585,15 +602,41 @@ impl HostedSignIn {
                                         ) else {
                                             continue;
                                         };
-                                        let email = member.profile.email.as_ref().and_then(
-                                            |email| VerifiedEmail::parse(email.as_str()).ok(),
-                                        );
+                                        let existing = link.cache().held().and_then(|view| {
+                                            view.people()
+                                                .iter()
+                                                .find(|person| {
+                                                    person.bindings().any(|binding| {
+                                                        binding.issuer.as_str() == issuer.as_str()
+                                                            && binding.subject.as_str()
+                                                                == subject.as_str()
+                                                    })
+                                                })
+                                                .cloned()
+                                        });
+                                        let email = member
+                                            .profile
+                                            .email
+                                            .as_ref()
+                                            .and_then(|email| {
+                                                VerifiedEmail::parse(email.as_str()).ok()
+                                            })
+                                            .or_else(|| {
+                                                existing
+                                                    .as_ref()
+                                                    .and_then(|person| person.email().cloned())
+                                            });
                                         let display_name = member
                                             .profile
                                             .display_name
                                             .as_deref()
                                             .and_then(|name| {
                                                 nessa_auth::domain::PersonName::new(name).ok()
+                                            })
+                                            .or_else(|| {
+                                                existing
+                                                    .as_ref()
+                                                    .map(|person| person.display_name().clone())
                                             })
                                             .or_else(|| {
                                                 nessa_auth::domain::PersonName::new(

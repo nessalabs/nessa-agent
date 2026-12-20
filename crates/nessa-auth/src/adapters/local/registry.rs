@@ -1818,7 +1818,13 @@ fn access_snapshot(
                 owner_standing()
             }
         }
-        PrincipalKind::Agent => owner_standing(),
+        PrincipalKind::Agent => {
+            if registry.owner_membership_id.is_some() {
+                owner_standing()
+            } else {
+                (crate::application::ports::PersonStanding::Active, None)
+            }
+        }
         PrincipalKind::Gateway => (crate::application::ports::PersonStanding::NotAPerson, None),
     };
     let snapshot = AccessSnapshot {
