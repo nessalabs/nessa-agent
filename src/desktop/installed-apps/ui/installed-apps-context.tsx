@@ -171,6 +171,7 @@ export function InstalledAppsProvider({
   const [sheet, dispatchSheet] = useReducer(sheetReducer, closedSheet)
   const sheetRef = useRef(sheet)
   sheetRef.current = sheet
+  const nextSeq = useRef(0)
   const pending = useRef<
     | {
         readonly seq: number
@@ -199,9 +200,12 @@ export function InstalledAppsProvider({
     (review: AppReview) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
         settle(undefined)
-        pending.current = { seq: sheetRef.current.seq + 1, resolve }
+        nextSeq.current += 1
+        const seq = nextSeq.current
+        pending.current = { seq, resolve }
         dispatchSheet({
           type: "open",
+          seq,
           appId: review.appId,
           digest: review.digest,
           capabilities: review.requestedCapabilities,

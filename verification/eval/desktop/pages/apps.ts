@@ -28,7 +28,7 @@ export async function createApp(
   const before = (await host.asked()).appConfirms.length
   await page.locator("[data-create-app-id]").fill(appId)
   await page.locator("[data-create-app]").click()
-  const digest = await answerSetup(page, appId, install)
+  const digest = await answerSetup(page, abort, appId, install)
   if (install) {
     const asked = await waitFor(
       () => host.asked(),
@@ -46,15 +46,26 @@ export async function createApp(
 
 export async function answerSetup(
   page: Page,
+  abort: AbortSignal,
   appId: string,
   setUp: boolean,
 ): Promise<string> {
   const sheet = page.locator(`[data-setup-sheet="${appId}"]`)
-  await sheet.waitFor()
+  await waitFor(
+    () => sheet.count(),
+    (count) => count === 1,
+    abort,
+    `the setup sheet for ${appId}`,
+  )
   const digest = await sheet.getAttribute("data-setup-digest")
   if (digest === null) throw new Error(`the setup sheet for ${appId} names no package`)
   await sheet.locator(setUp ? "[data-setup-accept]" : "[data-setup-cancel]").click()
-  await sheet.waitFor({ state: "detached" })
+  await waitFor(
+    () => sheet.count(),
+    (count) => count === 0,
+    abort,
+    `the setup sheet for ${appId} to close`,
+  )
   return digest
 }
 

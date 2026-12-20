@@ -174,6 +174,9 @@ AdmittedUnderCurrentGrant == pc = "admitted" => (admGen = gen /\ granted)
 \* A retried setup never makes a second project or conversation.
 OneProject == projects <= 1 /\ convs <= 1
 
+\* A live app has its project and its first conversation.
+LiveHasItsPlace == (Live /\ ~ended) => (projects = 1 /\ convs = 1)
+
 \* A version installs on its check alone only if Nessa made it or the team
 \* approved that version; a local app's always asks the person.
 LocalUpdateAskedPerson ==

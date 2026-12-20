@@ -428,6 +428,7 @@ impl Channel {
             && self.defaults == parts.defaults
             && self.notes == parts.notes
             && self.resources == parts.resources
+            && self.made_for == parts.made_for
             && match (&self.twin_of, &parts.twin_of) {
                 (None, None) => true,
                 (Some(made), Some(asked)) => made.same_root(asked),

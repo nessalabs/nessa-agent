@@ -63,6 +63,16 @@ export const probes = [
   },
   {
     document,
+    name: "Go live without making the project",
+    expectedRules: ["LiveHasItsPlace"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ projects' = IF step + 1 = StepProject /\\ projects = 0 THEN 1 ELSE projects",
+        "/\\ projects' = projects",
+      ),
+  },
+  {
+    document,
     name: "Install a version the team never approved on its check",
     expectedRules: ["LocalUpdateAskedPerson"],
     mutate: (spec) =>

@@ -259,9 +259,6 @@ pub trait AppProjects: Send + Sync {
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
 
-    /// The person's first conversation in the app's project, made as the
-    /// owner: the app has no credential yet, and its own conversations are
-    /// the ones it makes once it signs in.
     fn make_conversation<'a>(
         &'a self,
         owner: &'a AppsCaller,
@@ -367,9 +364,6 @@ pub enum AppsEvent {
         reason: &'static str,
         stored: bool,
     },
-    /// One setup step, recorded before the store keeps it; `made` is what
-    /// the step created. Its operation is the install, so a retry of the
-    /// same step finds the record it already kept.
     SetupStepped {
         step: SetupStep,
         made: Option<String>,

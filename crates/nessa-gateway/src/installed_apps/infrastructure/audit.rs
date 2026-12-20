@@ -194,8 +194,6 @@ impl AppsAudit for DurableAppsAudit {
     }
 }
 
-/// A retry of a step finds its record kept: the same operation, phase and
-/// details, whoever retried it and whenever.
 fn same_record(path: &std::path::Path, value: &Value) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return false;

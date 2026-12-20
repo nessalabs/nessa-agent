@@ -106,15 +106,17 @@ export function SetupSheet({
           </SettingsGroup>
         )}
         {layout.critical.length > 0 && (
-          <SettingsGroup
-            title="Only if you trust where it came from"
-            className="setup-sheet-critical"
-            disabled={!settable}
-          >
-            {layout.critical.map((line) =>
-              row(line, { "data-setup-critical": line.name }),
-            )}
-          </SettingsGroup>
+          <div className="setup-sheet-critical">
+            {layout.critical.map((line, index) => (
+              <SettingsGroup
+                key={line.name}
+                title={index === 0 ? "Only if you trust where it came from" : undefined}
+                disabled={!settable}
+              >
+                {row(line, { "data-setup-critical": line.name })}
+              </SettingsGroup>
+            ))}
+          </div>
         )}
         {layout.normal.kind === "flat"
           ? layout.normal.lines.length > 0 && (

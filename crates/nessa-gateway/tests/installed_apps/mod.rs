@@ -1079,7 +1079,6 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
     );
 }
 
-/// Projects and conversations setup makes: (what, request id, made as).
 #[derive(Default)]
 struct Rooms {
     made: Mutex<Vec<(&'static str, String, String)>>,

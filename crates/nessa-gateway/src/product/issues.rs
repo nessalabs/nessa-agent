@@ -1366,7 +1366,6 @@ pub fn read_page(issue: &Issue, entries: &[Entry], more: bool) -> wire::IssueRea
     page
 }
 
-/// A call scoped to one project reaches only that project.
 fn within(scope: Option<&ProjectId>, project: &ProjectId) -> Result<(), Refused> {
     match scope {
         Some(scope) if scope != project => Err(Refused::Project),

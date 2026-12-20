@@ -30,6 +30,7 @@ function opened(
 ): Extract<SheetEvent, { type: "open" }> {
   return {
     type: "open",
+    seq: 1,
     appId: "student-workspace",
     digest: "d".repeat(64),
     capabilities,

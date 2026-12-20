@@ -290,9 +290,6 @@ impl ConversationService {
             .fenced = true;
     }
 
-    /// Run `work` for `caller`'s principal while its gate is held, or refuse
-    /// it when the principal is fenced. A fence waits for `work` to finish,
-    /// so nothing it makes can land after the fence answers.
     pub async fn while_unfenced<T>(
         &self,
         caller: &ConversationCaller,

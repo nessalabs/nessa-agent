@@ -17,6 +17,7 @@ import {
 const opens: readonly SheetEvent[] = [
   {
     type: "open",
+    seq: 1,
     appId: "notes",
     digest: "d",
     capabilities: ["list"],
@@ -26,6 +27,7 @@ const opens: readonly SheetEvent[] = [
   },
   {
     type: "open",
+    seq: 2,
     appId: "notes",
     digest: "d",
     capabilities: ["issues", "readOthers"],
@@ -35,6 +37,7 @@ const opens: readonly SheetEvent[] = [
   },
   {
     type: "open",
+    seq: 3,
     appId: "notes",
     digest: "d",
     capabilities: ["send", "camera"],

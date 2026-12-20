@@ -4,10 +4,10 @@ title: Set an installed app up once, change what it may do, review its updates
 kind: statechart
 status: proposed
 parent: gateway
-summary: Setup is a saga of recorded steps that never shows an app half
-  made; a permission change or an approved update bumps the install
-  generation under the app's gate; a new version waits for review, and a
-  local app's always asks the person.
+summary: Setup is a saga of recorded steps that never shows an app half made; a
+  permission change or an approved update bumps the install generation under the
+  app's gate; a new version waits for review, and a local app's always asks the
+  person.
 sourceRevision: "4f7c6ba28dd4a721d2609e1b345db28072b3f9ed"
 sources:
   - design/features/gateway/plugins.md
@@ -17,12 +17,33 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/AppSetupGrants.tla
   config: tla/services/gateway/AppSetupGrants.cfg
+modelCheck:
+  sourceRevision: "4f7c6ba28dd4a721d2609e1b345db28072b3f9ed"
+  checker: tlc-1.7.4
+  date: 2026-12-20T18:06:35.863Z
+  config: tla/services/gateway/AppSetupGrants.cfg
+  modelDigest: 99c9793fc2ed4da27644d4ff2af4c389c968b79c56ebc1e13981f4ca3660e56a
+  states: 1378
+  held:
+    - TypeOK
+    - SetupNeverHalfMade
+    - ApprovedBytesOnly
+    - AdmittedUnderCurrentGrant
+    - OneProject
+    - LiveHasItsPlace
+    - LocalUpdateAskedPerson
+    - NoSilentWidening
+    - UninstallLeavesNothing
+    - BlockedLeavesNothing
+    - SetupFinishes
+  broke: []
+  unchecked: []
 ---
 # Set an installed app up once, change what it may do, review its updates
 
 The person approves one setup sheet. Setup then runs as recorded steps: the
-install row, the app's project channel, the app's own conversation, then
-live. Calls go through the app's gate, described on
+install row, the app's project channel, the person's first conversation in
+it, then live. Calls go through the app's gate, described on
 [the gate's page](app-principal-gate.md); uninstall ends the app as
 [the teardown page](app-principal-teardown.md) describes.
 
@@ -30,7 +51,7 @@ live. Calls go through the app's gate, described on
 stateDiagram-v2
     [*] --> Row: person approves the setup sheet
     Row --> Project: project made (id from the install)
-    Project --> Own: app's own conversation made (id from the install)
+    Project --> Own: first conversation made as the owner (id from the install)
     Own --> Live: setup finished
     Project --> Project: crash / resume finds the same project
     Own --> Own: crash / resume finds the same conversation
@@ -49,7 +70,10 @@ stateDiagram-v2
 - **Recorded steps.** A setup cut short resumes from its last recorded step
   and finishes. The project and the conversation have ids derived from the
   install, so a step done twice finds what the first made, the app is never
-  shown half made, and a reinstall gets new ones.
+  shown half made, and a reinstall gets new ones. Setup holds the install
+  lock, a step is kept only for the install that started it, and its audit
+  record is written before the store keeps it. The app gets a credential
+  and a sidebar place only once setup is live.
 - **Load check.** The page loads only when the bytes on disk have the
   approved digest; swapped files are refused.
 - **The generation.** A call carries the generation of the credential it
@@ -70,7 +94,8 @@ One app, one call slot, two digests, the generation bounded at 1, the trust
 chosen at the start, the gate abstracted to one holder and the end to one
 step. It checks that nothing runs before setup is live, that only approved
 bytes run, that an admitted call holds the generation in force, that a
-retried setup makes one project and one conversation, that a local app's or
+retried setup makes one project and one conversation, that a live app has
+both, that a local app's or
 a wider update was approved by the person, that uninstall and block leave
 nothing, and, under weak fairness of setup steps, that setup finishes. It
 does not check the Rust code or Cedar's policies.

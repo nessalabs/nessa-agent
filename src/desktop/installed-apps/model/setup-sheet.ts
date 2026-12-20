@@ -132,6 +132,7 @@ export type SheetState =
 export type SheetEvent =
   | {
       readonly type: "open"
+      readonly seq: number
       readonly appId: string
       readonly digest: string
       readonly capabilities: readonly string[]
@@ -182,6 +183,7 @@ function unique<T>(names: readonly T[]): T[] {
 export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
     case "open": {
+      if (event.seq <= state.seq) return state
       const asks: AskName[] = [
         ...unique(event.capabilities.filter(gatewayAsk)),
         ...unique(event.desktop.filter(computerAsk)),
@@ -192,7 +194,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
       ])
       return {
         kind: "open",
-        seq: state.seq + 1,
+        seq: event.seq,
         appId: event.appId,
         digest: event.digest,
         asks,

@@ -104,9 +104,10 @@ is kept in `window.__fakeHostAppCredentials`, refused unless the app may run
 its own program here; a launcher removed loses it. What an app asks for on
 this computer (`desktop` in its manifest, and running its program when it
 names a server) is
-granted as the host grants it: the bytes the dialog was answered Install
-for, once placed, are granted all they ask; other bytes keep what was
-granted for that digest, or nothing (`installed_app_grants`).
+granted as the host grants it: the bytes the person accepted on the setup
+sheet, once placed, are granted only what was accepted for them (an empty
+`accepted` grants nothing); other bytes keep what was granted for that
+digest, or nothing (`installed_app_grants`).
 `installed_app_set_grant` turns one on or off, kept in
 `window.__fakeHostAppGrantChanges`; turning on `localCode` takes the next
 of `window.__fakeHostAppAnswers` as its dialog's answer, and either way

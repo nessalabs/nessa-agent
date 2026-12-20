@@ -74,7 +74,7 @@ Sources:
   manifest asks for `"place": "sidebar"` or none, and the existing `set_mounted`
   path records what the person accepted. Every app's own project is listed
   under Projects, so "seen in projects" needs no slot.
-- The project and the app's own conversation take ids derived from the
+- The project and the person's first conversation in it take ids derived from the
   install id, so a retried step finds them and a reinstall gets new ones.
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
@@ -123,11 +123,11 @@ Sources:
 - PLUGIN-002: `gateway-app-setup-grants#AdmittedUnderCurrentGrant`
 - PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`
 - PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`
-- PLUGIN-008: `gateway-app-setup-grants#OneProject`
+- PLUGIN-008: `gateway-app-setup-grants#OneProject`, `gateway-app-setup-grants#LiveHasItsPlace`
 - PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`
 - PLUGIN-013: `gateway-app-setup-grants#SetupNeverHalfMade`, `gateway-app-setup-grants#SetupFinishes`
 
-Ten negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
+Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 each break one guard and are caught. `SetupFinishes` has no probe: the probe
 runner can't read a liveness counterexample.
 
@@ -159,7 +159,7 @@ Cores, bounds and reused parts, before code.
 Checks that have landed:
 
 - PLUGIN-001, 002, 005, 006, 008, 011, 013: `AppSetupGrants.tla` (1,378
-  states) with ten caught probes; `nessa-apps-core` Kani proofs
+  states) with eleven caught probes; `nessa-apps-core` Kani proofs
   (`setup_proofs.rs`, `update_proofs.rs`, `generation_proofs.rs`).
 - PLUGIN-002: `spec_plugin_002_*` in `crates/nessa-app-package/tests/installed_store.rs`
   and `tests/product/socket/installed_apps.rs` (turned off on the sheet is
@@ -174,9 +174,20 @@ Checks that have landed:
   (a permission change is requested with before and after, then changed
   with the generation, or recorded failed with whether the store changed).
 - PLUGIN-007: `spec_plugin_007_*` in `crates/nessa-app-package/tests/static_package.rs`.
-- PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`.
+- PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`
+  (a step of a replaced install is refused) and `tests/installed_apps/mod.rs`
+  (each step is recorded under its install before the store keeps it; a
+  step whose record cannot be kept is not kept and the retry finishes; a
+  failed conversation keeps the project and the retry resumes; the first
+  conversation is made as the owner).
+- PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
+  in `tests/product/socket/installed_apps.rs`.
+- PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
+  `crates/nessa-conversation/tests/conversation/principals.rs` (app issue
+  calls run under the app's fence).
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
-  (`app.channel_use`), and the `app_call` policy table rows for
+  (`app.channel_use`), `tests/product/issues.rs` (an app's issue list and
+  read stay in its own project), and the `app_call` policy table rows for
   `ownProject` and `issues`.
 
 Not built yet: the frame bridge a static app's page needs to call its own
@@ -191,6 +202,20 @@ place, `trust_of` in the gateway, and is `local` for every version until a
 shipped list and team approval exist. Refusing a blocked version is meant
 to be a Cedar decision in the gateway before anything is audited
 (PLUGIN-006); until it exists the store's refusal of a blocked trust is only
-a guard, and it can't be reached. A retry of the same install request
-with the same bytes answers as the first install did and keeps the choices
-the first one stored.
+a guard, and it can't be reached. An install of the same bytes is a retry
+only when it turns off the same permissions as the stored install; with
+other choices it is refused as already installed. Setup runs under the
+install lock; each step is kept only for the install id that started it and
+its audit record (`app-<install id>-setup_<step>`) is written first, so a
+record that cannot be kept stops the step. Until setup is live the app gets
+no credential and no sidebar place; an install whose project could not be
+made (for example the owner's project limit) stays at its first step, is
+answered with the refusal, and a retry or an uninstall settles it. A
+permission change revokes the app's credentials and ends its work before it
+stores the new set, so a failed revoke changes nothing. The setup
+conversation is the person's: it is made as the owner, because the app has
+no credential yet. The store's version 3 schema is not migrated from older
+stores (alpha: stores reset). An app's `issue.create` asking for an agent
+lead (`startLead`) is refused before anything is written: the lead starts a
+conversation, which an app's `issues` capability does not admit. Whether an
+app may start a lead is decided with the frame bridge (PLUGIN-003).

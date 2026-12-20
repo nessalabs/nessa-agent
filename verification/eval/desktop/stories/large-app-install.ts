@@ -117,7 +117,7 @@ export default story(
       "Outputs menu to offer Install as app",
     )
     await installItem.click()
-    await answerSetup(page, appId, true)
+    await answerSetup(page, abort, appId, true)
 
     const asks = await waitFor(
       () => host.asked(),

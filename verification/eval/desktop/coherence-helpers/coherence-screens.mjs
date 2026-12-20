@@ -1321,7 +1321,7 @@ export const screens = [
   {
     name: "apps-mounted-app-ready",
     page: "/__lightbox/?state=apps-mounted-app--ready",
-    ready: "[data-mounted-app]",
+    ready: "[data-mounted-app-frame]",
     size: { width: 1280, height: 800 },
     sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
   },
