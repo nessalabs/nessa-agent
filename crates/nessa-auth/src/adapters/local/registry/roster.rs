@@ -102,15 +102,10 @@ fn change_standing(
     let (issuer, subject, before) = hosted_person(registry, person)?;
     decide(before)?;
     if before == Standing::Admin && after != Standing::Admin {
-        let another_membership = registry.memberships.iter().any(|member| {
-            member.principal_id != person.as_str()
-                && member.state == MembershipStateDto::Active
-                && member.role == MembershipRoleDto::Admin
-        });
-        let another_external = registry.external.people.iter().any(|each| {
+        let another = registry.external.people.iter().any(|each| {
             each.standing == Standing::Admin && (each.issuer != issuer || each.subject != subject)
         });
-        if !another_membership && !another_external {
+        if !another {
             return Err(HostedPeopleError::LastAdmin);
         }
     }

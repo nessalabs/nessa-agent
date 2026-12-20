@@ -927,13 +927,19 @@ impl LocalCredentialStore {
         if !fenced(&mut next, admission.epoch) {
             return Err(AccessError::Unavailable);
         }
+        let invited_name = used_invite
+            .as_ref()
+            .and_then(|invite| valid_name(invite.display_name.as_deref()));
+        let effective_name = invited_name
+            .as_ref()
+            .unwrap_or(&enterprise_person.display_name);
         if existing_member.is_none() || !existing_cred {
             self.create_external_with_ids(
                 &mut next,
                 identity,
                 (principal_id.clone(), membership_id, credential_id.clone()),
                 desired_role.clone(),
-                Some(&enterprise_person.display_name),
+                Some(effective_name),
             )?;
         } else if role_changed || reactivated {
             if let Some(member) = next
@@ -975,22 +981,33 @@ impl LocalCredentialStore {
                 credential_id: Some(credential_id),
                 token_issued_at: (admission.source == MembershipSource::Token)
                     .then_some(identity.issued_at),
-                display_name: Some(enterprise_person.display_name.as_str().to_owned()),
+                display_name: Some(effective_name.as_str().to_owned()),
             });
         }
         if before_standing != Some(standing) {
-            let cause = if let Some(used) = &used_invite {
-                ExternalCause::Invite {
-                    email: used.email.clone(),
-                }
-            } else if before_standing.is_none() {
-                ExternalCause::SignIn
-            } else if admission.source == MembershipSource::Token {
-                ExternalCause::Token {
-                    issued_at: identity.issued_at,
-                }
+            let (cause, initiator) = if let Some(used) = &used_invite {
+                (
+                    ExternalCause::Invite {
+                        email: used.email.clone(),
+                    },
+                    used.invited_by.clone(),
+                )
             } else {
-                ExternalCause::Listing { cursor: None }
+                let cause = if before_standing.is_none() {
+                    ExternalCause::SignIn
+                } else if admission.source == MembershipSource::Token {
+                    ExternalCause::Token {
+                        issued_at: identity.issued_at,
+                    }
+                } else {
+                    ExternalCause::Listing { cursor: None }
+                };
+                (
+                    cause,
+                    ExternalInitiator::Principal {
+                        id: principal_id.clone(),
+                    },
+                )
             };
             push_transition(
                 &mut next,
@@ -1000,9 +1017,7 @@ impl LocalCredentialStore {
                 standing,
                 Change {
                     cause,
-                    initiator: ExternalInitiator::Principal {
-                        id: principal_id.clone(),
-                    },
+                    initiator,
                     at: admission.at,
                 },
             );
