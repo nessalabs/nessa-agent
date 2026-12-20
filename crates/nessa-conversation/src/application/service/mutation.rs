@@ -566,7 +566,7 @@ impl MutationTarget for SubmitTarget {
     }
     fn classify(&self, _: &MutationBinding) -> CreationFuture<'_, MutationPlan, Self::Error> {
         Box::pin(async move {
-            let (expected, ask, spoken, returns_ask) = self
+            let (expected, ask, spoken, returns_ask, text, voice_grant_id) = self
                 .message
                 .lock()
                 .map_err(|_| ConversationError::Unavailable)?
@@ -577,6 +577,8 @@ impl MutationTarget for SubmitTarget {
                         message.expected_ask_id.clone(),
                         message.sent_from.as_ref().is_some_and(|from| from.spoken),
                         message.returns_ask,
+                        message.text.clone(),
+                        message.voice_grant_id.clone(),
                     )
                 })
                 .ok_or(ConversationError::RequestConflict)?;
@@ -600,10 +602,14 @@ impl MutationTarget for SubmitTarget {
                     .service
                     .settle_waiting_ask(
                         &self.id,
-                        settler,
-                        &self.caller,
-                        self.initiation.initiator(),
-                        Some(&ask),
+                        super::settle::SettleAttempt {
+                            settlement: settler,
+                            caller: &self.caller,
+                            initiator: self.initiation.initiator(),
+                            expected: Some(&ask),
+                            text: &text,
+                            voice_grant_id: voice_grant_id.as_deref(),
+                        },
                     )
                     .await?;
                 if answer.is_none() {

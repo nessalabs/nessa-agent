@@ -53,31 +53,121 @@ impl From<ConversationError> for VoiceReadFailure {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionForCall {
+    pub conversation_id: ConversationId,
+    pub title: String,
+    pub blocking: bool,
     pub ask: OwnerAsk,
     pub chat: String,
     pub folder: bool,
 }
 
+fn stakes_rank(blocking: bool, ask: &OwnerAsk) -> u8 {
+    if !blocking {
+        return 3;
+    }
+    if ask.recommended_undo() == Some(nessa_protocol::conversation::view::AskUndo::No) {
+        0
+    } else {
+        1
+    }
+}
+
 impl ConversationService {
-    pub async fn decision_for_call(
+    async fn asked_of_caller(
         &self,
         caller: &ConversationCaller,
-        id: &ConversationId,
-        ask_id: &str,
-    ) -> Result<DecisionForCall, VoiceReadFailure> {
-        self.pause_auto_pick(id.clone(), caller.clone(), ask_id, true)
+        conversation: &ConversationId,
+        ask: &OwnerAsk,
+    ) -> Result<bool, VoiceReadFailure> {
+        let Some(record) =
+            super::load_conversation(self.inner.metadata.as_ref(), conversation).await?
+        else {
+            return Ok(false);
+        };
+        if self.access().admit(&record, caller).is_err() {
+            return Ok(false);
+        }
+        Ok(self
+            .access()
+            .asked_of(&record, ask.asked_of.as_deref(), caller)
+            .map_err(ConversationError::from)?
+            .is_some())
+    }
+
+    pub async fn decisions_for_call(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Vec<DecisionForCall>, VoiceReadFailure> {
+        let mut waiting = self
+            .inner
+            .summaries
+            .waiting_asks_for_person(&caller.organization_id, caller.answerer())
             .await?;
-        let ask = self.waiting_ask(caller, id, ask_id).await?;
-        let view = self.read(id.clone(), caller.clone()).await?;
-        let folder = matches!(
-            self.conversation_folder(id).await?,
-            ConversationFolder::Folder(_)
-        );
-        Ok(DecisionForCall {
-            ask,
-            chat: chat_brief(&view),
-            folder,
-        })
+        waiting.retain(|entry| entry.ask.shown_at_ms.is_some() && entry.ask.access.is_none());
+        waiting.sort_by_key(|entry| (stakes_rank(!entry.running, &entry.ask), entry.updated_at_ms));
+        let mut decisions = Vec::new();
+        for entry in waiting {
+            if !self
+                .asked_of_caller(caller, &entry.conversation, &entry.ask)
+                .await?
+            {
+                continue;
+            }
+            let Ok(view) = self.read(entry.conversation.clone(), caller.clone()).await else {
+                continue;
+            };
+            let folder = matches!(
+                self.conversation_folder(&entry.conversation).await?,
+                ConversationFolder::Folder(_)
+            );
+            decisions.push(DecisionForCall {
+                conversation_id: entry.conversation,
+                title: entry.title,
+                blocking: !entry.running,
+                ask: entry.ask,
+                chat: chat_brief(&view),
+                folder,
+            });
+        }
+        Ok(decisions)
+    }
+
+    pub async fn ask_conversation(
+        &self,
+        caller: &ConversationCaller,
+        ask_id: &str,
+    ) -> Result<ConversationId, VoiceReadFailure> {
+        let waiting = self
+            .inner
+            .summaries
+            .waiting_asks_for_person(&caller.organization_id, caller.answerer())
+            .await?;
+        for entry in waiting {
+            if entry.ask.ask_id != ask_id
+                || entry.ask.shown_at_ms.is_none()
+                || entry.ask.access.is_some()
+            {
+                continue;
+            }
+            if self
+                .asked_of_caller(caller, &entry.conversation, &entry.ask)
+                .await?
+            {
+                return Ok(entry.conversation);
+            }
+        }
+        Err(VoiceReadFailure::NotWaiting)
+    }
+
+    pub async fn voice_read_ask(
+        &self,
+        caller: &ConversationCaller,
+        ask_id: &str,
+        read: VoiceRead,
+    ) -> Result<(ConversationId, VoiceReadAnswer), VoiceReadFailure> {
+        let id = self.ask_conversation(caller, ask_id).await?;
+        let answer = self.voice_read(caller, &id, ask_id, read).await?;
+        Ok((id, answer))
     }
 
     pub async fn voice_read(
@@ -87,7 +177,10 @@ impl ConversationService {
         ask_id: &str,
         read: VoiceRead,
     ) -> Result<VoiceReadAnswer, VoiceReadFailure> {
-        self.waiting_ask(caller, id, ask_id).await?;
+        let ask = self.waiting_ask(caller, id, ask_id).await?;
+        if ask.shown_at_ms.is_none() || ask.access.is_some() {
+            return Err(VoiceReadFailure::NotWaiting);
+        }
         match read {
             VoiceRead::Chat { skip } => {
                 let view = self.read(id.clone(), caller.clone()).await?;

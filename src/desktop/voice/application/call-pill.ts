@@ -78,7 +78,11 @@ export function followCallWithPill(dependencies: CallPillDependencies): () => vo
   const sync = () => {
     const snapshot = call.snapshot()
     const title =
-      snapshot.sessionId === null ? "" : (dependencies.title(snapshot.sessionId) ?? "")
+      snapshot.sessionId === null
+        ? snapshot.decisionsCall
+          ? "Decisions"
+          : ""
+        : (dependencies.title(snapshot.sessionId) ?? "")
     const picture = callPicture(snapshot, title)
     // With no call there is no chat to show, whatever the panes hold.
     const wanted: Told = { picture, chatShown: picture !== null && call.chatShown() }

@@ -1,20 +1,13 @@
-//! The voice methods: `voice.status`, `voice.saveKey`, `voice.forgetKey`
-//! (Cedar has admitted `credential.manage`) and `voice.startCall` (Cedar has
-//! admitted `conversation.write`, and the caller is admitted to that one
-//! conversation here), translated into [`VoiceCalls`]. No answer carries the
-//! key.
 use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, RequestShape,
+    AccessSubject, RequestShape, VoiceRead, VoiceReadAnswer, VoiceReadFailure,
 };
-use crate::conversation::application::{VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 use crate::voice::application::{
-    DecisionScope, ReadNamed, ReadOutcome, VoiceCaller, VoiceCalls, VoiceError,
-    VoiceStatus as Status,
+    ReadNamed, ReadOutcome, VoiceCaller, VoiceCalls, VoiceError, VoiceStatus as Status,
 };
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
@@ -22,7 +15,8 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_protocol::product::generated::{
-    VoiceCall, VoiceErrorCode, VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool,
+    EmptyResult, VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace,
+    VoiceErrorCode, VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool,
     VoiceSaveKeyParams, VoiceStartCallParams, VoiceStatus, VoiceTransport, MAX_VOICE_READ_OFFSET,
     MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
 };
@@ -66,42 +60,43 @@ pub(super) async fn dispatch(
             else {
                 return failure(&frame.id, "invalid_request");
             };
-            if params
-                .ask_id
-                .as_deref()
-                .is_some_and(|ask| !is_interaction_key(ask))
-            {
-                return failure(&frame.id, "invalid_request");
-            }
-            if let Err(code) = admit_call(state, session, &params.conversation_id).await {
-                return failure(&frame.id, code);
-            }
-            let started = match params.ask_id {
-                None => voice
-                    .start_call(caller, params.conversation_id)
-                    .await
-                    .map(|grant| (grant, None)),
-                Some(ask_id) => {
-                    match decision_setup(state, session, &frame, &params.conversation_id, &ask_id)
-                        .await
-                    {
-                        Ok(setup) => voice
-                            .start_decision_call(
-                                caller,
-                                DecisionScope {
-                                    conversation_id: params.conversation_id,
-                                    ask_id,
-                                },
-                                setup,
-                            )
-                            .await
-                            .map(|(grant, grant_id)| (grant, Some(grant_id))),
-                        Err(code) => return failure(&frame.id, code),
+            let started = match (params.conversation_id, params.place) {
+                (Some(conversation_id), None) => {
+                    if let Err(code) = admit_call(state, session, &conversation_id).await {
+                        return failure(&frame.id, code);
                     }
+                    voice
+                        .start_call(caller, conversation_id)
+                        .await
+                        .map(|grant| (grant, None, None))
                 }
+                (None, Some(VoiceCallPlace::Decisions)) => {
+                    let setup = match decisions_setup(state, session, &frame).await {
+                        Ok(setup) => setup,
+                        Err(code) => return failure(&frame.id, code),
+                    };
+                    let started = voice.start_decisions_call(caller, setup).await;
+                    if started.is_ok() {
+                        if let Some(service) = state.conversation.service.as_ref() {
+                            let context = session.context();
+                            service
+                                .voice_lease_started(
+                                    context.organization_id(),
+                                    context.principal_id(),
+                                )
+                                .await;
+                        }
+                    }
+                    started.map(|(grant, grant_id, lease_expires_at)| {
+                        (grant, Some(grant_id), Some(lease_expires_at))
+                    })
+                }
+                _ => return failure(&frame.id, "invalid_request"),
             };
             match started {
-                Ok((grant, grant_id)) => success(&frame.id, &wire_call(grant, grant_id)),
+                Ok((grant, grant_id, lease_expires_at)) => {
+                    success(&frame.id, &wire_call(grant, grant_id, lease_expires_at))
+                }
                 Err(error) => failure(&frame.id, code(error).as_str()),
             }
         }
@@ -109,30 +104,69 @@ pub(super) async fn dispatch(
             let Ok(params) = serde_json::from_value::<VoiceReadParams>(frame.params.clone()) else {
                 return failure(&frame.id, "invalid_request");
             };
-            if uuid::Uuid::parse_str(&params.grant_id).is_err() {
+            if uuid::Uuid::parse_str(&params.grant_id).is_err()
+                || !is_interaction_key(&params.ask_id)
+            {
                 return failure(&frame.id, "invalid_request");
             }
             read(state, session, voice, &caller, &frame, params).await
+        }
+        "voice.renewCall" => {
+            let Ok(params) = serde_json::from_value::<VoiceCallLeaseParams>(frame.params.clone())
+            else {
+                return failure(&frame.id, "invalid_request");
+            };
+            if uuid::Uuid::parse_str(&params.grant_id).is_err() {
+                return failure(&frame.id, "invalid_request");
+            }
+            match voice.renew_decisions_call(&caller, &params.grant_id) {
+                Ok(expires_at) => success(&frame.id, &VoiceCallLeaseResult { expires_at }),
+                Err(error) => failure(&frame.id, code(error).as_str()),
+            }
+        }
+        "voice.endCall" => {
+            let Ok(params) = serde_json::from_value::<VoiceCallLeaseParams>(frame.params.clone())
+            else {
+                return failure(&frame.id, "invalid_request");
+            };
+            if uuid::Uuid::parse_str(&params.grant_id).is_err() {
+                return failure(&frame.id, "invalid_request");
+            }
+            match voice.end_decisions_call(&caller, &params.grant_id) {
+                Ok(outcome) => {
+                    if let (Some(ended_at_ms), Some(service)) = (
+                        outcome.pause_ended_at_ms,
+                        state.conversation.service.as_ref(),
+                    ) {
+                        let context = session.context();
+                        match service
+                            .record_call_pause_ended(
+                                context.organization_id(),
+                                context.principal_id(),
+                                ended_at_ms,
+                            )
+                            .await
+                        {
+                            Ok(()) => voice.confirm_pause_ended(
+                                context.organization_id(),
+                                context.principal_id(),
+                                ended_at_ms,
+                            ),
+                            Err(_) => return failure(&frame.id, UNAVAILABLE),
+                        }
+                    }
+                    if outcome.audit_failed {
+                        return failure(&frame.id, code(VoiceError::AuditUnavailable).as_str());
+                    }
+                    success(&frame.id, &EmptyResult {})
+                }
+                Err(error) => failure(&frame.id, code(error).as_str()),
+            }
         }
         _ => failure(&frame.id, "unknown_method"),
     }
 }
 
-/// A call talks to one conversation: it reads its turns and sends into it,
-/// so the caller must be one who may read and act there, and the
-/// conversation must exist. An ungranted one answers `conversation_not_found`
-/// as a missing one does, so a call is never minted (and paid for) about
-/// nothing.
-///
-/// The one exception is a new chat started by voice: its id is the one the
-/// window chose for it, and the first thing the person says starts it, as
-/// the first typed message would. Whether the caller may start a chat is
-/// Cedar's to answer, asked as starting one would be: `channel.use` on the
-/// catalogue owner's channel for a person or a paired party (only the
-/// owner's own surface is permitted), and the phone's own policy on
-/// `conversation.create` for an owner phone. Phones and paired parties are
-/// refused a missing id by their admission above already; asking again here
-/// keeps the rule from resting on how they were admitted.
 async fn admit_call(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -143,7 +177,6 @@ async fn admit_call(
     };
     super::read_access::admit_conversation(state, session, &id).await?;
     super::read_access::admit_command_target(state, session, &id, AccessAction::Act).await?;
-    // A gateway that keeps no conversations has none to call about.
     let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
         return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
     };
@@ -157,7 +190,6 @@ async fn admit_call(
     admit_start(state, session).await
 }
 
-/// May `session` start a chat? Asked of Cedar, with the caller's facts.
 async fn admit_start(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -210,8 +242,6 @@ async fn admit_start(
     match policy.evaluate(&ask) {
         AccessDecision::Allow { .. } => Ok(()),
         AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
-        // Refused as a missing chat is: nothing is told about whether
-        // the caller could have started one.
         AccessDecision::Deny(_) => Err("conversation_not_found"),
     }
 }
@@ -238,7 +268,11 @@ fn caller(session: &AuthenticatedSession) -> VoiceCaller {
     }
 }
 
-fn wire_call(grant: CallGrant, grant_id: Option<String>) -> VoiceCall {
+fn wire_call(
+    grant: CallGrant,
+    grant_id: Option<String>,
+    lease_expires_at: Option<u64>,
+) -> VoiceCall {
     VoiceCall {
         transport: match grant.transport {
             CallTransport::WebRtc => VoiceTransport::Webrtc,
@@ -249,28 +283,34 @@ fn wire_call(grant: CallGrant, grant_id: Option<String>) -> VoiceCall {
         expires_at: grant.expires_at_ms,
         model: grant.model,
         grant_id,
+        lease_expires_at,
     }
 }
 
-async fn decision_setup(
+async fn decisions_setup(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
-    conversation_id: &str,
-    ask_id: &str,
 ) -> Result<CallSetup, &'static str> {
     let service = state
         .conversation
         .service
         .as_ref()
         .ok_or(ConversationErrorCode::ConversationsNotConfigured.as_str())?;
-    let id = ConversationId::new(conversation_id).map_err(|_| "invalid_request")?;
     let conversation_caller = super::conversation::caller(session, frame.id.clone());
-    match service
-        .decision_for_call(&conversation_caller, &id, ask_id)
-        .await
-    {
-        Ok(found) => Ok(CallSetup::decision(&found.ask, &found.chat, found.folder)),
+    match service.decisions_for_call(&conversation_caller).await {
+        Ok(decisions) => {
+            let mut admitted = Vec::with_capacity(decisions.len());
+            for decision in decisions {
+                if super::read_access::admit_conversation(state, session, &decision.conversation_id)
+                    .await
+                    .is_ok()
+                {
+                    admitted.push(decision);
+                }
+            }
+            Ok(CallSetup::decisions(&admitted))
+        }
         Err(VoiceReadFailure::NotWaiting) => Err(VoiceErrorCode::DecisionNotWaiting.as_str()),
         Err(VoiceReadFailure::NotFound) => {
             Err(ConversationErrorCode::ConversationNotFound.as_str())
@@ -304,14 +344,15 @@ async fn read(
             .ok()
             .and_then(|arguments| arguments.offset),
     };
-    let scope = voice.grant(caller, &params.grant_id);
+    let grant_live = voice.has_decisions_grant(caller, &params.grant_id);
     let decided = match &arguments {
         Ok(arguments) => {
             decide_read(
                 state,
                 session,
                 frame,
-                scope.as_ref(),
+                grant_live,
+                &params.ask_id,
                 params.tool,
                 arguments,
             )
@@ -319,22 +360,32 @@ async fn read(
         }
         Err(code) => Err(*code),
     };
+    let conversation_id = decided.as_ref().ok().map(|(id, _)| id.to_string());
     let outcome = match &decided {
-        Ok(VoiceReadAnswer {
-            refused: Some(code),
-            ..
-        }) => ReadOutcome::Refused(code),
+        Ok((
+            _,
+            VoiceReadAnswer {
+                refused: Some(code),
+                ..
+            },
+        )) => ReadOutcome::Refused(code),
         Ok(_) => ReadOutcome::Answered,
-        Err(_) if scope.is_none() => ReadOutcome::NoGrant,
+        Err(_) if !grant_live => ReadOutcome::NoGrant,
         Err(UNAVAILABLE) => ReadOutcome::Unavailable,
         Err(code) => ReadOutcome::Refused(code),
     };
-    if let Err(error) = voice.record_read(caller, &params.grant_id, scope.as_ref(), named, outcome)
-    {
+    if let Err(error) = voice.record_read(
+        caller,
+        &params.grant_id,
+        conversation_id.as_deref(),
+        &params.ask_id,
+        named,
+        outcome,
+    ) {
         return failure(&frame.id, code(error).as_str());
     }
     match decided {
-        Ok(found) => success(
+        Ok((_, found)) => success(
             &frame.id,
             &VoiceReadResult {
                 text: found.text,
@@ -369,14 +420,15 @@ async fn decide_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &RequestFrame,
-    scope: Option<&DecisionScope>,
+    grant_live: bool,
+    ask_id: &str,
     tool: VoiceReadTool,
     arguments: &VoiceReadArguments,
-) -> Result<VoiceReadAnswer, &'static str> {
-    let scope = scope.ok_or(VoiceErrorCode::VoiceGrantUnknown.as_str())?;
+) -> Result<(ConversationId, VoiceReadAnswer), &'static str> {
+    if !grant_live {
+        return Err(VoiceErrorCode::VoiceGrantUnknown.as_str());
+    }
     let service = state.conversation.service.as_ref().ok_or(UNAVAILABLE)?;
-    let id = ConversationId::new(&scope.conversation_id).map_err(|_| "invalid_request")?;
-    super::read_access::admit_conversation(state, session, &id).await?;
     let path = arguments.path.clone().unwrap_or_default();
     let offset = usize::try_from(arguments.offset.unwrap_or(0)).unwrap_or(usize::MAX);
     let request = match tool {
@@ -393,22 +445,29 @@ async fn decide_read(
         },
     };
     let conversation_caller = super::conversation::caller(session, frame.id.clone());
-    service
-        .voice_read(&conversation_caller, &id, &scope.ask_id, request)
+    let map_failure = |failure| match failure {
+        VoiceReadFailure::NotWaiting => VoiceErrorCode::DecisionNotWaiting.as_str(),
+        VoiceReadFailure::NotFound => ConversationErrorCode::ConversationNotFound.as_str(),
+        VoiceReadFailure::Unavailable => UNAVAILABLE,
+    };
+    let conversation_id = service
+        .ask_conversation(&conversation_caller, ask_id)
         .await
-        .map_err(|failure| match failure {
-            VoiceReadFailure::NotWaiting => VoiceErrorCode::DecisionNotWaiting.as_str(),
-            VoiceReadFailure::NotFound => ConversationErrorCode::ConversationNotFound.as_str(),
-            VoiceReadFailure::Unavailable => UNAVAILABLE,
-        })
+        .map_err(map_failure)?;
+    super::read_access::admit_conversation(state, session, &conversation_id).await?;
+    let answer = service
+        .voice_read(&conversation_caller, &conversation_id, ask_id, request)
+        .await
+        .map_err(map_failure)?;
+    Ok((conversation_id, answer))
 }
 
 fn code(error: VoiceError) -> VoiceErrorCode {
     match error {
-        VoiceError::DecisionNotWaiting => VoiceErrorCode::DecisionNotWaiting,
-        VoiceError::GrantUnknown => VoiceErrorCode::VoiceGrantUnknown,
         VoiceError::VaultLocked => VoiceErrorCode::VaultLocked,
         VoiceError::KeyMissing => VoiceErrorCode::VoiceKeyMissing,
+        VoiceError::DecisionNotWaiting => VoiceErrorCode::DecisionNotWaiting,
+        VoiceError::GrantUnknown => VoiceErrorCode::VoiceGrantUnknown,
         VoiceError::KeyRejected => VoiceErrorCode::VoiceKeyRejected,
         VoiceError::Unreachable => VoiceErrorCode::VoiceUnreachable,
         VoiceError::StorageUnavailable => VoiceErrorCode::VoiceStorageUnavailable,

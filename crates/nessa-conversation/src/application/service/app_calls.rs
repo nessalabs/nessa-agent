@@ -733,6 +733,7 @@ impl ConversationService {
                     returns_ask: false,
                     expected_selection: None,
                     sent_from: None,
+                    voice_grant_id: None,
                     uploads: Vec::new(),
                     text: message.text,
                     images: Vec::new(),

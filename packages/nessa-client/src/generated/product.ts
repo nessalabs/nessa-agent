@@ -2514,6 +2514,8 @@ export interface OwnerAsk {
   askedAtMs: number
   /** When it was shown to the person, in Unix milliseconds; auto-pick's wait counts from here. Absent while it is not shown yet. */
   shownAtMs?: number
+  /** When a Decisions voice session lease last ended or expired while this ask was open, in Unix milliseconds. Auto-pick due time counts from max(shownAtMs, callPauseEndedAtMs). */
+  callPauseEndedAtMs?: number
   /** Present when the ask is an agent's request to raise the chat's access (request_access). The question and the choices are Nessa's own: Approve, which a client carries out as the person's own conversation.setApprovalMode to mode before sending the label, and Not now, the recommended one. A client draws it as the red access card, and nothing may pick for the person. */
   access?: OwnerAskAccess
   /** One line under the question with what the card is about. */
@@ -2697,6 +2699,8 @@ export interface ConversationSendParams {
   expectedAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
+  /** With expectedAskId and spoken: the live Decisions voice session grant minted by voice.startCall({place: "decisions"}). Cedar decision.settle verifies it is live for this caller. */
+  voiceGrantId?: string
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   expectedSelection?: ConversationExpectedSelection
 }
@@ -7181,17 +7185,30 @@ export interface VoiceSaveKeyParams {
   /** The key: printable ASCII with no spaces. */
   key: string
 }
-/** Start a voice call about one conversation (voice.startCall): the gateway mints a short-lived client secret with its saved key. */
+/** A section-wide voice session: decisions covers every waiting, already-shown ask asked of the caller. */
+export const VoiceCallPlace = { Decisions: "decisions" } as const
+export type VoiceCallPlace = (typeof VoiceCallPlace)[keyof typeof VoiceCallPlace]
+/** Start a voice call about one conversation or over the Decisions queue (voice.startCall): pass either conversationId for a chat call or place: "decisions" for a Decisions session. */
 export interface VoiceStartCallParams {
-  /** The conversation the call talks to. */
-  conversationId: string
-  /** A decision call: the waiting ask in that conversation the call is about. The gateway writes the call's brief from its own record of the ask, and the call may read the conversation (voice.read) while the ask waits. Absent: a chat call that hands the person's requests to the conversation's agent. */
-  askId?: string
+  /** A chat call: the conversation the call talks to. Mutually exclusive with place. */
+  conversationId?: string
+  /** A Decisions session call: one call grant over the person's waiting, shown asks, with a 30-second call lease pausing auto-pick. Mutually exclusive with conversationId. */
+  place?: VoiceCallPlace
+}
+/** Renew or end a Decisions voice session grant and its auto-pick lease (voice.renewCall, voice.endCall). */
+export interface VoiceCallLeaseParams {
+  /** The Decisions call grant returned by voice.startCall. */
+  grantId: string
+}
+/** Result of voice.renewCall: the new Unix millisecond deadline of the call's auto-pick lease. */
+export interface VoiceCallLeaseResult {
+  /** Unix milliseconds when the lease expires if not renewed. */
+  expiresAt: number
 }
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the conversation as a message; stop_agent stops the agent's running turn, as the Stop button does. A decision call: the six reads (read_chat, list_changes, read_change, list_files, read_file, search_files) are answered by voice.read; pick_choice fills the person's draft answer in the window and never sends it. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the conversation as a message; stop_agent stops the agent's running turn, as the Stop button does. A Decisions session call: every tool names its askId; the six reads are answered by voice.read; open_decision, pick_choice, decide, undo, later, and rethink act through the window's Decisions viewer. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
@@ -7201,7 +7218,12 @@ export const VoiceToolName = {
   ListFiles: "list_files",
   ReadFile: "read_file",
   SearchFiles: "search_files",
+  OpenDecision: "open_decision",
   PickChoice: "pick_choice",
+  Decide: "decide",
+  Undo: "undo",
+  Later: "later",
+  Rethink: "rethink",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
 /** What a decision call reads. read_chat: earlier turns of the conversation, newest first, a page at a time. list_changes: the files the conversation changed. read_change: one changed file's diff. list_files: a folder inside the conversation's folder. read_file: a text file inside the conversation's folder. search_files: lines that contain a word, inside the conversation's folder. */
@@ -7223,10 +7245,12 @@ export interface VoiceReadArguments {
   /** search_files: the words to look for, matched without regard to case. */
   query?: string
 }
-/** One read a decision call asked for (voice.read). Answered only for the call's grant: the person it was minted for, the conversation it names, while its ask waits. */
+/** One read a Decisions voice session asked for (voice.read). Answered only for a live Decisions grant minted for this caller while the named ask still waits and is shown. */
 export interface VoiceReadParams {
   /** The grant voice.startCall returned for the call. */
   grantId: string
+  /** The waiting ask whose asking chat and folder to read. */
+  askId: string
   /** Which read. */
   tool: VoiceReadTool
   /** What to read. */
@@ -7251,8 +7275,10 @@ export interface VoiceCall {
   expiresAt: number
   /** The realtime model the call runs. */
   model: string
-  /** A decision call's grant, named by each voice.read it asks for. Absent for a chat call. */
+  /** A Decisions session call's grant, named by each voice.read, voice.renewCall, voice.endCall, and voice-settled send. Absent for a chat call. */
   grantId?: string
+  /** Unix milliseconds when the Decisions session's auto-pick lease expires unless renewed. Absent for a chat call. */
+  leaseExpiresAt?: number
 }
 /** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. decision_not_waiting: the ask a decision call is about is not waiting in that conversation, or is not this caller's. voice_grant_unknown: no live grant by that id for this caller: the grant expired or was let go, or it was never this caller's. A grant whose ask stopped waiting answers decision_not_waiting. */
 export const VoiceErrorCode = {
@@ -9822,7 +9848,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 342,
+  maxReadyMethods: 344,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10300,6 +10326,8 @@ export const ProductMethod = {
   VoiceForgetKey: "voice.forgetKey",
   VoiceStartCall: "voice.startCall",
   VoiceRead: "voice.read",
+  VoiceRenewCall: "voice.renewCall",
+  VoiceEndCall: "voice.endCall",
   TerminalOpen: "terminal.open",
   TerminalList: "terminal.list",
   TerminalAttach: "terminal.attach",
@@ -10667,6 +10695,8 @@ export const productReadyMethods = [
   "voice.forgetKey",
   "voice.startCall",
   "voice.read",
+  "voice.renewCall",
+  "voice.endCall",
   "terminal.open",
   "terminal.list",
   "terminal.attach",
@@ -11013,6 +11043,8 @@ export const productMethodGrants = {
   "voice.forgetKey": "credential.manage",
   "voice.startCall": "conversation.write",
   "voice.read": "conversation.read",
+  "voice.renewCall": "conversation.write",
+  "voice.endCall": "conversation.write",
   "terminal.open": "credential.manage",
   "terminal.list": "credential.manage",
   "terminal.attach": "credential.manage",

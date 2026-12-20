@@ -27,9 +27,14 @@ export function voiceRefusalCode(code: unknown): VoiceRefusalCode | undefined {
     : undefined
 }
 
-/** The method a {@link NessaVoiceError} answers. */
 export type VoiceMethod =
-  "voice.status" | "voice.saveKey" | "voice.forgetKey" | "voice.startCall" | "voice.read"
+  | "voice.status"
+  | "voice.saveKey"
+  | "voice.forgetKey"
+  | "voice.startCall"
+  | "voice.read"
+  | "voice.renewCall"
+  | "voice.endCall"
 
 /**
  * A `voice.*` method that did not answer with a result.

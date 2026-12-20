@@ -2614,6 +2614,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
+                voice_grant_id: None,
                 uploads: Vec::new(),
                 text: "read this".into(),
                 images: Vec::new(),

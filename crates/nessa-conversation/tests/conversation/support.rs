@@ -1609,6 +1609,73 @@ impl ConversationSummaries for MemorySummaries {
             .is_some();
         Box::pin(async move { Ok(applied) })
     }
+    fn stamp_call_pause_ended(
+        &self,
+        _organization: &nessa_auth::domain::OrganizationId,
+        owner: &PrincipalId,
+        ended_at_ms: u64,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let mut decisions = self.decisions.lock().unwrap();
+        let mut affected = Vec::new();
+        for (id, kept) in decisions.iter_mut() {
+            let mut changed = false;
+            for decision in kept.iter_mut() {
+                if decision.outcome.is_none()
+                    && decision
+                        .ask
+                        .asked_of
+                        .as_deref()
+                        .is_none_or(|asked| asked == owner.as_str())
+                {
+                    decision.ask.call_pause_ended_at_ms = Some(
+                        decision
+                            .ask
+                            .call_pause_ended_at_ms
+                            .unwrap_or(0)
+                            .max(ended_at_ms),
+                    );
+                    changed = true;
+                }
+            }
+            if changed {
+                affected.push(id.clone());
+            }
+        }
+        Box::pin(async move { Ok(affected) })
+    }
+    fn waiting_asks_for_person(
+        &self,
+        _organization: &nessa_auth::domain::OrganizationId,
+        person: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>> {
+        let decisions = self.decisions.lock().unwrap();
+        let summaries = self.summaries.lock().unwrap();
+        let mut out = Vec::new();
+        for (id, kept) in decisions.iter() {
+            let title = summaries
+                .get(id)
+                .and_then(|s| s.title().map(|t| t.as_str().to_owned()))
+                .unwrap_or_default();
+            for decision in kept {
+                if decision.outcome.is_none()
+                    && decision
+                        .ask
+                        .asked_of
+                        .as_deref()
+                        .is_none_or(|asked| asked == person.as_str())
+                {
+                    out.push(crate::application::WaitingPersonAsk {
+                        conversation: id.clone(),
+                        title: title.clone(),
+                        running: false,
+                        updated_at_ms: decision.ask.asked_at_ms,
+                        ask: decision.ask.clone(),
+                    });
+                }
+            }
+        }
+        Box::pin(async move { Ok(out) })
+    }
     fn decision_settings(
         &self,
         organization: &nessa_auth::domain::OrganizationId,

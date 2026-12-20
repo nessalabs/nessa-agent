@@ -23,6 +23,7 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         artifact: None,
         expected_ask_id: None,
         returns_ask: None,
+        voice_grant_id: None,
         expected_selection: None,
     }
 }

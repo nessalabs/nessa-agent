@@ -9,7 +9,7 @@ use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use serde_json::{json, Value};
 
 use crate::voice::application::{
-    AuditUnavailable, MintFailure, ReadOutcome, VoiceAudit, VoiceEvent, VoiceRecord,
+    AuditUnavailable, LeaseEndCause, MintFailure, ReadOutcome, VoiceAudit, VoiceEvent, VoiceRecord,
 };
 
 pub struct DurableVoiceAudit {
@@ -26,6 +26,53 @@ impl DurableVoiceAudit {
 
 /// The record's phase in its file name, and what it holds.
 fn stored(record: &VoiceRecord) -> (&'static str, Value) {
+    if let VoiceEvent::DecisionLeaseEnded {
+        grant_id,
+        cause,
+        auto_pick_restarted,
+    } = &record.event
+    {
+        let (phase, after, cause_name, initiator) = match cause {
+            LeaseEndCause::ExplicitEnd => (
+                "ended",
+                "ended",
+                "caller_requested",
+                json!({
+                    "kind": "caller",
+                    "organizationId": record.caller.organization_id,
+                    "principalId": record.caller.principal_id,
+                    "credentialId": record.caller.credential_id,
+                }),
+            ),
+            LeaseEndCause::LeaseExpired => (
+                "expired",
+                "expired",
+                "lease_expired",
+                json!({
+                    "kind": "system",
+                    "component": "voice_lease_sweeper",
+                }),
+            ),
+        };
+        return (
+            phase,
+            json!({
+                "kind": "voice_decision_call",
+                "operationId": record.operation_id,
+                "phase": phase,
+                "details": {
+                    "grantId": grant_id,
+                    "organizationId": record.caller.organization_id,
+                    "principalId": record.caller.principal_id,
+                    "before": "live",
+                    "after": after,
+                    "autoPickRestarted": auto_pick_restarted,
+                },
+                "cause": cause_name,
+                "initiator": initiator,
+            }),
+        );
+    }
     let (phase, kind, details) = match &record.event {
         VoiceEvent::KeySaveRequested { replacing } => (
             "requested",
@@ -61,18 +108,16 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
                 },
             }),
         ),
-        VoiceEvent::DecisionGranted {
-            conversation_id,
-            ask_id,
-            grant_id,
-        } => (
+        VoiceEvent::DecisionGranted { grant_id } => (
             "granted",
             "voice_decision_call",
-            json!({ "conversationId": conversation_id, "askId": ask_id, "grantId": grant_id }),
+            json!({ "grantId": grant_id }),
         ),
+        VoiceEvent::DecisionLeaseEnded { .. } => unreachable!(),
         VoiceEvent::DecisionRead {
             grant_id,
-            scope,
+            conversation_id,
+            ask_id,
             tool,
             target,
             offset,
@@ -87,8 +132,8 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
             "voice_decision_read",
             json!({
                 "grantId": grant_id,
-                "conversationId": scope.as_ref().map(|scope| &scope.conversation_id),
-                "askId": scope.as_ref().map(|scope| &scope.ask_id),
+                "conversationId": conversation_id,
+                "askId": ask_id,
                 "tool": tool,
                 "target": target,
                 "offset": offset,
@@ -194,5 +239,67 @@ mod tests {
         );
         // A second record of the same phase is refused, not overwritten.
         assert_eq!(audit.record(&requested), Err(AuditUnavailable));
+    }
+
+    #[test]
+    fn decision_lease_termination_records_cause_transition_and_initiator() {
+        let directory = tempfile::tempdir().unwrap();
+        let audit = DurableVoiceAudit::new(directory.path().join("voice"), Arc::new(Fixed));
+        let caller = VoiceCaller {
+            organization_id: "org".into(),
+            principal_id: "owner".into(),
+            credential_id: "panel".into(),
+        };
+        audit
+            .record(&VoiceRecord {
+                operation_id: "end-1".into(),
+                caller: caller.clone(),
+                event: VoiceEvent::DecisionLeaseEnded {
+                    grant_id: "g-1".into(),
+                    cause: LeaseEndCause::ExplicitEnd,
+                    auto_pick_restarted: true,
+                },
+            })
+            .unwrap();
+        audit
+            .record(&VoiceRecord {
+                operation_id: "exp-1".into(),
+                caller: VoiceCaller {
+                    credential_id: String::new(),
+                    ..caller
+                },
+                event: VoiceEvent::DecisionLeaseEnded {
+                    grant_id: "g-2".into(),
+                    cause: LeaseEndCause::LeaseExpired,
+                    auto_pick_restarted: true,
+                },
+            })
+            .unwrap();
+        let read = |name: &str| -> Value {
+            serde_json::from_slice(
+                &std::fs::read(directory.path().join("voice").join(name)).unwrap(),
+            )
+            .unwrap()
+        };
+        let ended = read("voice-end-1-ended.json");
+        assert_eq!(ended["kind"], "voice_decision_call");
+        assert_eq!(ended["cause"], "caller_requested");
+        assert_eq!(ended["initiator"]["kind"], "caller");
+        assert_eq!(ended["initiator"]["credentialId"], "panel");
+        assert_eq!(ended["details"]["grantId"], "g-1");
+        assert_eq!(ended["details"]["before"], "live");
+        assert_eq!(ended["details"]["after"], "ended");
+        assert_eq!(ended["details"]["autoPickRestarted"], true);
+
+        let expired = read("voice-exp-1-expired.json");
+        assert_eq!(expired["kind"], "voice_decision_call");
+        assert_eq!(expired["cause"], "lease_expired");
+        assert_eq!(expired["initiator"]["kind"], "system");
+        assert_eq!(expired["details"]["grantId"], "g-2");
+        assert_eq!(expired["details"]["organizationId"], "org");
+        assert_eq!(expired["details"]["principalId"], "owner");
+        assert_eq!(expired["details"]["before"], "live");
+        assert_eq!(expired["details"]["after"], "expired");
+        assert_eq!(expired["details"]["autoPickRestarted"], true);
     }
 }

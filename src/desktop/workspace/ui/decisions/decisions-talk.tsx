@@ -5,13 +5,14 @@ import { useVoiceSnapshot } from "../../../voice/ui/voice-context"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
-import { useWorkspaceStore } from "../../adapters/store/hooks"
+import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
   byVoice,
   callClock,
   callLive,
   callOn,
+  voiceDecisionBrief,
   voiceFillable,
   voiceIntro,
   voiceMaySend,
@@ -20,9 +21,14 @@ import {
 } from "../../model/decisions-call"
 import { canSend, entryOf, locked } from "../../model/decisions-viewer"
 import { answerText, type WaitingDecision } from "../../model/waiting-decisions"
-import { useDecisionAnswers } from "./decision-answers"
+import { useDecisionAnswers, useDecisionAnswersIfAny } from "./decision-answers"
 import { HeldParts } from "./decision-pill"
 import { useCallSource, useCallState } from "./decision-ports"
+
+export function useChosenOnCall(askId: string): number | undefined {
+  const draft = entryOf(useDecisionAnswersIfAny()?.viewer.drafts ?? {}, askId)
+  return draft && "choice" in draft && draft.fromCall ? draft.choice : undefined
+}
 
 export function useTalk() {
   const source = useCallSource()
@@ -38,7 +44,9 @@ export function useTalk() {
 
 function useChatCallOpen(): boolean {
   const snapshot = useVoiceSnapshot()
-  return snapshot !== undefined && voiceCallOpen(snapshot.phase)
+  return (
+    snapshot !== undefined && !snapshot.decisionsCall && voiceCallOpen(snapshot.phase)
+  )
 }
 
 export function TalkThroughButton() {
@@ -81,12 +89,14 @@ export function useTalkBridge({
   const source = useCallSource()
   const state = useCallState()
   const store = useWorkspaceStore()
+  const listed = useWorkspaceSelector(selectWaitingDecisions)
   const { viewer, change, read, hold, unhold } = useDecisionAnswers()
   const quiet = useRef<{ hold?: string; undo?: string }>({})
   const heldAsk = useRef<{ readonly item: string; readonly askId: string } | undefined>(
     undefined,
   )
   const sending = useRef<ReadonlyMap<string, string>>(new Map())
+  const sentAsks = useRef<Set<string>>(new Set())
   const latest = useRef({ change, read, hold, unhold, onLater, onOpen })
   latest.current = { change, read, hold, unhold, onLater, onOpen }
   const live = callLive(state)
@@ -108,18 +118,25 @@ export function useTalkBridge({
     if (!source) return
     return source.onAct((act: CallAct): CallActAnswer => {
       const { change, read, hold, unhold, onLater, onOpen } = latest.current
-      const listed = selectWaitingDecisions(store.getState())
-      const viewer = read()
+      const currentListed = selectWaitingDecisions(store.getState())
+      const currentViewer = read()
       if (act.kind === "undo") {
-        const held = viewer.held
+        const held = currentViewer.held
         const named = heldAsk.current
-        if (!held || named?.item !== held.item || named.askId !== act.askId)
-          return "nothing-held"
-        quiet.current.undo = held.item
-        unhold(held.item)
-        return "undone"
+        if (held && named?.item === held.item && named.askId === act.askId) {
+          quiet.current.undo = held.item
+          unhold(held.item)
+          return "undone"
+        }
+        const alreadySent =
+          sentAsks.current.has(act.askId) ||
+          currentViewer.answered.some((each) => each.item === act.askId) ||
+          entryOf(currentViewer.going, act.askId) !== undefined ||
+          entryOf(currentViewer.messages, act.askId) !== undefined ||
+          Object.values(currentViewer.flights).includes(act.askId)
+        return alreadySent ? "already-sent" : "nothing-held"
       }
-      const decision = listed.find((each) => each.ask.askId === act.askId)
+      const decision = currentListed.find((each) => each.ask.askId === act.askId)
       if (!decision) return "gone"
       if (act.kind === "open") {
         return onOpen(act.askId) ? "opened" : "gone"
@@ -128,7 +145,7 @@ export function useTalkBridge({
         onLater(act.askId)
         return "moved"
       }
-      if (locked(viewer, decision)) return "locked"
+      if (locked(currentViewer, decision)) return "locked"
       if (act.kind === "fill") {
         const refused = voiceFillable(decision, act.choice)
         if (refused) return refused
@@ -143,6 +160,15 @@ export function useTalkBridge({
         })
         return after === before ? "locked" : "filled"
       }
+      if (act.kind === "fill-own") {
+        if (!byVoice(decision)) return "not-by-voice"
+        const { before, after } = change({
+          type: "draft",
+          askId: act.askId,
+          draft: { own: act.text, fromCall: true },
+        })
+        return after === before ? "locked" : "filled"
+      }
       if (act.kind === "rethink") {
         if (!byVoice(decision)) return "not-by-voice"
         const { before, after } = change({
@@ -152,18 +178,24 @@ export function useTalkBridge({
         })
         return after === before ? "locked" : "filled"
       }
-      const draft = entryOf(viewer.drafts, act.askId)
+      const draft = entryOf(currentViewer.drafts, act.askId)
       if (!draft || !("choice" in draft) || !draft.fromCall) return "nothing-filled"
       if (!voiceMaySend(decision, draft.choice)) return "easy-only"
       const text = answerText(decision.ask, draft)
       if (
         !text ||
-        viewer.held !== undefined ||
-        !canSend(viewer, listed, decision.sessionId, decision.item)
+        currentViewer.held !== undefined ||
+        !canSend(currentViewer, currentListed, decision.sessionId, decision.item)
       )
         return "locked"
       quiet.current.hold = decision.item
-      if (hold(decision, text, { choice: draft.choice })) {
+      if (
+        hold(decision, text, {
+          choice: draft.choice,
+          spoken: true,
+          ...(act.grantId ? { voiceGrantId: act.grantId } : {}),
+        })
+      ) {
         sending.current = new Map(sending.current).set(decision.item, act.askId)
         return "held"
       }
@@ -182,6 +214,7 @@ export function useTalkBridge({
         entryOf(viewer.going, was.item) !== undefined ||
         entryOf(viewer.messages, was.item) !== undefined ||
         Object.values(viewer.flights).includes(was.item)
+      if (going) sentAsks.current.add(was.askId)
       const told = going || quiet.current.undo === was.item
       quiet.current.undo = undefined
       if (source && live && !told) source.tell({ kind: "undone", askId: was.askId })
@@ -220,10 +253,12 @@ export function useTalkBridge({
         continue
       next.delete(item)
       if (!source || !live) continue
-      if (viewer.answered.some((each) => each.item === item))
+      if (viewer.answered.some((each) => each.item === item)) {
+        sentAsks.current.add(askId)
         source.tell({ kind: "sent", askId })
-      else if (entryOf(viewer.failures, item) !== undefined)
+      } else if (entryOf(viewer.failures, item) !== undefined) {
         source.tell({ kind: "not-sent", askId })
+      }
     }
     sending.current = next
   }, [
@@ -235,6 +270,59 @@ export function useTalkBridge({
     viewer.answered,
     viewer.failures,
     viewer.unsure,
+  ])
+
+  const knownAsks = useRef<Map<string, string> | null>(null)
+  useEffect(() => {
+    if (!source || !on) {
+      knownAsks.current = null
+      sentAsks.current.clear()
+      return
+    }
+    const current = new Map<string, string>()
+    const briefs = new Map<string, string>()
+    for (const each of listed) {
+      if (!each.page) {
+        current.set(each.ask.askId, voiceIntro(each))
+        briefs.set(each.ask.askId, voiceDecisionBrief(each))
+      }
+    }
+    const previous = knownAsks.current
+    if (previous === null) {
+      knownAsks.current = current
+      return
+    }
+    if (!live) return
+    knownAsks.current = current
+    for (const [askId, question] of current) {
+      if (!previous.has(askId)) {
+        const brief = briefs.get(askId)
+        source.tell({ kind: "added", askId, question, ...(brief ? { brief } : {}) })
+      }
+    }
+    for (const [askId, question] of previous) {
+      if (current.has(askId)) continue
+      const answeredHere =
+        sentAsks.current.has(askId) ||
+        viewer.answered.some((each) => each.item === askId) ||
+        entryOf(viewer.going, askId) !== undefined ||
+        entryOf(viewer.messages, askId) !== undefined ||
+        Object.values(viewer.flights).includes(askId) ||
+        heldAsk.current?.askId === askId ||
+        Array.from(sending.current.values()).includes(askId)
+      if (!answeredHere) {
+        source.tell({ kind: "answered-elsewhere", askId, question })
+      }
+    }
+  }, [
+    source,
+    on,
+    live,
+    listed,
+    viewer.answered,
+    viewer.going,
+    viewer.messages,
+    viewer.flights,
   ])
 
   const shownAsk = live ? front?.ask.askId : undefined
