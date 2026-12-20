@@ -9,6 +9,7 @@ pub enum SessionKind {
     Person,
     App,
     Guest,
+    Visitor,
 }
 
 impl SessionKind {
@@ -17,6 +18,7 @@ impl SessionKind {
             Self::Person => "person",
             Self::App => "app",
             Self::Guest => "guest",
+            Self::Visitor => "visitor",
         }
     }
 }
@@ -29,6 +31,12 @@ pub enum SessionEnd {
     Unlinked,
     HungUp,
     RefreshRefused,
+    OfferWithdrawn,
+    HomeLeft,
+    SharingOff,
+    ViewAged,
+    SubjectGone,
+    Restart,
 }
 
 impl SessionEnd {
@@ -40,6 +48,12 @@ impl SessionEnd {
             Self::Unlinked => "unlinked",
             Self::HungUp => "hung_up",
             Self::RefreshRefused => "refresh_refused",
+            Self::OfferWithdrawn => "offer_withdrawn",
+            Self::HomeLeft => "home_left",
+            Self::SharingOff => "sharing_off",
+            Self::ViewAged => "view_aged",
+            Self::SubjectGone => "subject_gone",
+            Self::Restart => "restart",
         }
     }
 }
@@ -51,6 +65,9 @@ pub enum SessionEvent {
     Ended(SessionEnd),
     Refused(&'static str),
     Denied,
+    Vouched,
+    VouchRefused(&'static str),
+    RosterStarted,
 }
 
 impl SessionEvent {
@@ -61,14 +78,19 @@ impl SessionEvent {
             Self::Ended(_) => "ended",
             Self::Refused(_) => "refused",
             Self::Denied => "denied",
+            Self::Vouched => "vouched",
+            Self::VouchRefused(_) => "vouch_refused",
+            Self::RosterStarted => "roster_started",
         }
     }
 
     pub const fn code(self) -> Option<&'static str> {
         match self {
             Self::Ended(end) => Some(end.as_str()),
-            Self::Refused(code) => Some(code),
-            Self::Entered | Self::Refreshed | Self::Denied => None,
+            Self::Refused(code) | Self::VouchRefused(code) => Some(code),
+            Self::Entered | Self::Refreshed | Self::Denied | Self::Vouched | Self::RosterStarted => {
+                None
+            }
         }
     }
 }
@@ -83,6 +105,21 @@ pub struct GuestRecordFacts {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VisitorRecordFacts {
+    pub signer: OrganizationId,
+    pub person: PrincipalId,
+    pub window_key: DeviceKey,
+    pub enterprise: String,
+    pub statement_view_revision: u64,
+    pub registry_revision: u64,
+    pub b_view_revision: u64,
+    pub subject: String,
+    pub dialed_revision: u64,
+    pub rule: Option<&'static str>,
+    pub until_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionRecord {
     pub event: SessionEvent,
     pub kind: SessionKind,
@@ -93,6 +130,7 @@ pub struct SessionRecord {
     pub initiator: Option<PrincipalId>,
     pub method: Option<String>,
     pub guest: Option<GuestRecordFacts>,
+    pub visitor: Option<VisitorRecordFacts>,
     pub bridge: Option<DeviceKey>,
 }
 
@@ -114,6 +152,7 @@ impl SessionRecord {
             initiator: None,
             method: None,
             guest: None,
+            visitor: None,
             bridge: None,
         }
     }

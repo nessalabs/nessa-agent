@@ -18,14 +18,16 @@ pub enum StatementKind {
     GuestSession,
     KeyRotation,
     EnterpriseCall,
+    VisitorSession,
 }
 
 impl StatementKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::GatewayRegistration,
         Self::GuestSession,
         Self::KeyRotation,
         Self::EnterpriseCall,
+        Self::VisitorSession,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -34,6 +36,7 @@ impl StatementKind {
             Self::GuestSession => "guest-session",
             Self::KeyRotation => "key-rotation",
             Self::EnterpriseCall => "enterprise-call",
+            Self::VisitorSession => "visitor-session",
         }
     }
 
@@ -43,7 +46,7 @@ impl StatementKind {
 
     pub const fn max_life_ms(self) -> u64 {
         match self {
-            Self::GuestSession => MAX_SESSION_LIFE_MS,
+            Self::GuestSession | Self::VisitorSession => MAX_SESSION_LIFE_MS,
             Self::EnterpriseCall => MAX_CALL_LIFE_MS,
             Self::GatewayRegistration | Self::KeyRotation => MAX_REGISTRATION_LIFE_MS,
         }
@@ -69,6 +72,15 @@ pub enum StatementBody {
     EnterpriseCall {
         claim: [u8; CALL_CLAIM_BYTES],
     },
+    VisitorSession {
+        person: PrincipalId,
+        window_key: DeviceKey,
+        toward: OrganizationId,
+        enterprise: String,
+        view_revision: u64,
+        registry_revision: u64,
+        groups: Vec<GroupId>,
+    },
 }
 
 impl StatementBody {
@@ -78,6 +90,7 @@ impl StatementBody {
             Self::GuestSession { .. } => StatementKind::GuestSession,
             Self::KeyRotation { .. } => StatementKind::KeyRotation,
             Self::EnterpriseCall { .. } => StatementKind::EnterpriseCall,
+            Self::VisitorSession { .. } => StatementKind::VisitorSession,
         }
     }
 }
@@ -194,6 +207,22 @@ impl OrgStatement {
             }
             StatementBody::KeyRotation { keys } => !keys.is_empty() && keys.len() <= MAX_ORG_KEYS,
             StatementBody::EnterpriseCall { .. } => true,
+            StatementBody::VisitorSession {
+                person,
+                toward,
+                enterprise,
+                groups,
+                ..
+            } => {
+                groups_fit(groups)
+                    && qualifies(&organization, person.as_str())
+                    && groups
+                        .iter()
+                        .all(|group| qualifies(&organization, group.as_str()))
+                    && !toward.as_str().contains('/')
+                    && !enterprise.is_empty()
+                    && enterprise.len() <= super::MAX_IDENTIFIER_BYTES
+            }
         };
         if !plain {
             return Err(StatementRefusal::Malformed);
@@ -453,6 +482,104 @@ pub fn accept_enterprise_call(
     statement.trusted_by(trust)?;
     statement.current(now_ms)?;
     Ok(*claim)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VisitorSessionProof {
+    organization: OrganizationId,
+    person: PrincipalId,
+    window_key: DeviceKey,
+    toward: OrganizationId,
+    enterprise: String,
+    view_revision: u64,
+    registry_revision: u64,
+    groups: Vec<GroupId>,
+    issued_at_ms: u64,
+    until_ms: u64,
+}
+
+impl VisitorSessionProof {
+    pub fn organization(&self) -> &OrganizationId {
+        &self.organization
+    }
+
+    pub fn person(&self) -> &PrincipalId {
+        &self.person
+    }
+
+    pub const fn window_key(&self) -> &DeviceKey {
+        &self.window_key
+    }
+
+    pub fn toward(&self) -> &OrganizationId {
+        &self.toward
+    }
+
+    pub fn enterprise(&self) -> &str {
+        &self.enterprise
+    }
+
+    pub const fn view_revision(&self) -> u64 {
+        self.view_revision
+    }
+
+    pub const fn registry_revision(&self) -> u64 {
+        self.registry_revision
+    }
+
+    pub fn groups(&self) -> &[GroupId] {
+        &self.groups
+    }
+
+    pub const fn issued_at_ms(&self) -> u64 {
+        self.issued_at_ms
+    }
+
+    pub const fn until_ms(&self) -> u64 {
+        self.until_ms
+    }
+
+    pub fn principal(&self) -> Option<String> {
+        org_qualified(&self.organization, self.person.as_str())
+    }
+}
+
+pub fn open_visitor(
+    verified: &VerifiedStatement,
+    keys: &[DeviceKey],
+    proved_key: &DeviceKey,
+) -> Result<VisitorSessionProof, StatementRefusal> {
+    let statement = verified.statement();
+    let StatementBody::VisitorSession {
+        person,
+        window_key,
+        toward,
+        enterprise,
+        view_revision,
+        registry_revision,
+        groups,
+    } = statement.body()
+    else {
+        return Err(StatementRefusal::WrongKind);
+    };
+    if !keys.contains(statement.signer()) {
+        return Err(StatementRefusal::UnknownSigner);
+    }
+    if window_key != proved_key {
+        return Err(StatementRefusal::OtherKey);
+    }
+    Ok(VisitorSessionProof {
+        organization: statement.organization().clone(),
+        person: person.clone(),
+        window_key: *window_key,
+        toward: toward.clone(),
+        enterprise: enterprise.clone(),
+        view_revision: *view_revision,
+        registry_revision: *registry_revision,
+        groups: groups.clone(),
+        issued_at_ms: statement.issued_at_ms(),
+        until_ms: statement.until_ms(),
+    })
 }
 
 pub fn org_qualified(organization: &OrganizationId, id: &str) -> Option<String> {
