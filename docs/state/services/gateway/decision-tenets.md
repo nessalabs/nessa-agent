@@ -20,15 +20,15 @@ sources:
   - crates/nessa-conversation/src/infrastructure/schema.sql
   - crates/nessa-conversation/src/infrastructure/store.rs
   - design/features/agents/project-rules.md
-sourceRevision: "3cdd585f9aefa54efd725cba5fc0257bf46b819b"
+sourceRevision: "ec34efce2576ec74dca373569eb94435e6871b9d"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionTenets.tla
   config: tla/services/gateway/DecisionTenets.cfg
 modelCheck:
-  sourceRevision: "3cdd585f9aefa54efd725cba5fc0257bf46b819b"
+  sourceRevision: "ec34efce2576ec74dca373569eb94435e6871b9d"
   checker: tlc-1.7.4
-  date: 2026-12-20T21:48:36.560Z
+  date: 2026-12-20T23:32:03.394Z
   config: tla/services/gateway/DecisionTenets.cfg
   modelDigest: 799bb639b8458c517477c600b5d4be6215bf17b266c0deb0cfe6563e13fe60c3
   states: 409
