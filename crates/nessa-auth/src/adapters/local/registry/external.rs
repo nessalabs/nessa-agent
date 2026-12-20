@@ -1063,6 +1063,7 @@ impl LocalCredentialStore {
         if pending.is_empty() {
             return Ok(0);
         }
+        pending.sort_by_key(|(_, desired, _, _)| *desired != MembershipRoleDto::Admin);
         let mut next = next_of(current).map_err(access)?;
         if !fenced(&mut next, epoch) {
             return Err(AccessError::Unavailable);
