@@ -244,14 +244,9 @@ it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on 
     return found
   })
   const dialog = document.body.querySelector('[role="dialog"]')
-  const named = () =>
-    document.getElementById(dialog?.getAttribute("aria-labelledby") ?? "")?.textContent
-  expect(named()).toBe("Join an organization")
   expect(
-    document
-      .getElementById(dialog?.getAttribute("aria-labelledby") ?? "")
-      ?.closest(".organization-card"),
-  ).not.toBeNull()
+    document.getElementById(dialog?.getAttribute("aria-labelledby") ?? "")?.textContent,
+  ).toBe("Join an organization")
   expect(dialog?.querySelector('[data-slot="dialog-header"]')?.className).toContain(
     "sr-only",
   )

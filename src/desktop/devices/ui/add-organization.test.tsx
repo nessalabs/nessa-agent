@@ -466,3 +466,57 @@ it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] leaves the car
   expect(container.querySelector('[data-organization-action="back"]')).not.toBeNull()
   expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
 })
+
+it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] offers no way out while the organization is being added", async () => {
+  const signIn = {
+    ...signInThat(() => Promise.reject(new Error("unused"))),
+    authorization: async () => ({
+      url: "https://idp.example.com/authorize?state=s",
+      request: { state: "s" },
+    }),
+    complete: async () => ({ token: "e30.e30.sig", expiresAt: 2_000, refreshToken: "r" }),
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+  for (const surface of ["cover", "page"] as const) {
+    const onBack = vi.fn()
+    await act(async () =>
+      root.render(
+        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+          <AddOrganization
+            key={surface}
+            registry={
+              { add: () => new Promise(() => {}) } as unknown as GatewayRegistryPort
+            }
+            hostedReturn={async () => ({
+              redirectUri: "http://127.0.0.1:4000/callback",
+              wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
+              cancel: vi.fn(),
+            })}
+            openInBrowser={vi.fn()}
+            onBack={onBack}
+            onDone={vi.fn()}
+            surface={surface}
+          />
+        </ClockProvider>,
+      ),
+    )
+    await type("team.example.com")
+    await press('[data-organization-action="check"]')
+    await press('[data-organization-action="sign-in"]')
+    expect(stepShown()).toBe("adding")
+    expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
+    expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
+  }
+})
+
+it("[ORGCARD-002|test|back-keeps-the-link] keeps focus in the card when a step changes", async () => {
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
+    signInThat(() => Promise.reject(new Error("unused"))),
+  )
+  await renderCard("dialog")
+  await type("team.example.com")
+  await press('[data-organization-action="check"]')
+  expect(document.activeElement?.getAttribute("data-organization-action")).toBe("sign-in")
+  await press('[data-organization-action="back"]')
+  expect(document.activeElement?.hasAttribute("data-organization-address")).toBe(true)
+})

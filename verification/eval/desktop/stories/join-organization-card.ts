@@ -15,6 +15,7 @@ const CHECK = '[data-organization-action="check"]'
 const SIGN_IN = '[data-organization-action="sign-in"]'
 const BACK = '[data-organization-action="back"]'
 const NOTICE = "[data-organization-message]"
+const DEVICES_BACK = '[data-devices-action="back"]'
 const JOIN_EVENT = "nessa:join-organization"
 
 export default story(
@@ -133,8 +134,10 @@ export default story(
         "Sign in with idp.example.test",
       )
 
+      assert.equal(await page.locator(DEVICES_BACK).count(), 0, "one back at a time")
       await page.locator(BACK).click()
       await waitFor(step, (shown) => shown === "address", abort, "back to the field")
+      assert.equal(await page.locator(DEVICES_BACK).count(), 1)
       assert.equal(
         await page.locator(FIELD).inputValue(),
         `${ORGANIZATION}/invite/abc123`,

@@ -36,7 +36,7 @@
 .organization-join[data-surface-kind="cover"] .organization-card {
   width: min(448px, 100%);
   align-self: center;
-  border-radius: var(--desktop-radius-lg);
+  border-radius: var(--desktop-radius-lg, 16px);
   background: var(--card);
   box-shadow:
     var(--desktop-card-rim),
@@ -87,6 +87,7 @@
 }
 
 .organization-card-title {
+  outline: none;
   max-width: 100%;
   margin: 0;
   overflow-wrap: anywhere;
@@ -104,13 +105,7 @@
 .organization-card-input {
   height: 40px;
   padding-right: 64px;
-  border-radius: 11px;
   background: var(--organization-field);
-}
-
-.organization-card-input:focus-visible:not([aria-invalid]) {
-  border-color: color-mix(in oklab, var(--organization-accent) 70%, transparent);
-  box-shadow: none;
 }
 
 .organization-card-join {

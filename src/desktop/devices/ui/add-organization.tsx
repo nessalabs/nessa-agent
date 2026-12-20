@@ -59,7 +59,6 @@ export interface AddOrganizationProps {
   onBack?: () => void
   onDone: (gatewayId?: string) => void
   surface: AddOrganizationSurface
-  titleId?: string
 }
 
 function noticeText(notice: JoinNotice): string {
@@ -89,10 +88,9 @@ export function AddOrganization({
   onBack,
   onDone,
   surface,
-  titleId: givenTitleId,
 }: AddOrganizationProps) {
-  const ownTitleId = useId()
-  const titleId = givenTitleId ?? ownTitleId
+  const titleId = useId()
+  const card = useRef<HTMLElement>(null)
   const now = useClock()
   const [address, setAddress] = useState(given)
   const [state, dispatch] = useReducer(
@@ -110,6 +108,16 @@ export function AddOrganization({
     },
     [tracker],
   )
+
+  useEffect(() => {
+    const section = card.current
+    if (!section || section.contains(section.ownerDocument.activeElement)) return
+    const target =
+      section.querySelector<HTMLElement>(
+        '[data-organization-address], [data-organization-action="sign-in"]',
+      ) ?? section.querySelector<HTMLElement>(".organization-card-title")
+    target?.focus()
+  }, [step.kind])
 
   function letGo() {
     tracker.end()
@@ -186,9 +194,10 @@ export function AddOrganization({
   }
 
   const stepBack = joinCanGoBack(step)
-  const leavesCard = surface === "cover" && onBack !== undefined && !stepBack
+  const first = step.kind === "address"
+  const leavesCard = surface === "cover" && onBack !== undefined && first
   const showBack = stepBack || leavesCard
-  const pageBack = surface === "page" && onBack !== undefined && !stepBack
+  const pageBack = surface === "page" && onBack !== undefined && first
 
   return (
     <div
@@ -198,7 +207,7 @@ export function AddOrganization({
       data-organization-step={step.kind}
     >
       {pageBack ? <BackButton onBack={onBack} /> : null}
-      <section className="organization-card" aria-labelledby={titleId}>
+      <section className="organization-card" aria-labelledby={titleId} ref={card}>
         <div className="organization-card-art">
           <JoinArt />
         </div>
@@ -229,13 +238,9 @@ export function AddOrganization({
             onSignIn={(chosen) => void signIn(chosen)}
             onReopen={(url) => openInBrowser(url)}
           />
-          <div className="organization-card-notice-line">
+          <div className="organization-card-notice-line" role="status">
             {notice ? (
-              <p
-                className="organization-card-notice"
-                role="status"
-                data-organization-message
-              >
+              <p className="organization-card-notice" data-organization-message>
                 {noticeText(notice)}
               </p>
             ) : null}
@@ -248,7 +253,7 @@ export function AddOrganization({
 
 function Title({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 className="organization-card-title" id={id}>
+    <h2 className="organization-card-title" id={id} tabIndex={-1}>
       {children}
     </h2>
   )

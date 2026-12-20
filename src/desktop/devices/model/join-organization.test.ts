@@ -43,6 +43,14 @@ const moves: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   adding: { failed: "ready" },
 }
 
+function movesWhen(state: State, event: Event): boolean {
+  const { step } = state
+  if (event.type === "edited") return state.notice !== undefined
+  if (event.type === "opened") return step.kind === "waiting" && step.url === undefined
+  if (event.type === "signedIn") return step.kind === "waiting" && step.url !== undefined
+  return true
+}
+
 function key(state: State): string {
   return JSON.stringify(state)
 }
@@ -83,9 +91,13 @@ describe("Join an organization steps", () => {
       for (const event of events) {
         const next = joinStep(state, event)
         const to = moves[state.step.kind]?.[event.type]
-        if (next === state) continue
-        expect(to, `${key(state)} --${event.type}-->`).toBeDefined()
-        expect(next.step.kind).toBe(to)
+        const label = `${key(state)} --${event.type}-->`
+        if (to === undefined || !movesWhen(state, event)) {
+          expect(next, label).toBe(state)
+          continue
+        }
+        expect(next, label).not.toBe(state)
+        expect(next.step.kind, label).toBe(to)
       }
     }
   })
