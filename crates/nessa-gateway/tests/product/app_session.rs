@@ -14,8 +14,16 @@ fn frame(method: &str, params: Value) -> RequestFrame {
 /// The app dispatcher routes only conversation methods; which of them an
 /// app may call is the `app_call.*` policies' (tested in `nessa-auth`).
 #[test]
-fn an_app_is_routed_only_conversation_methods() {
+fn an_app_is_routed_only_conversation_and_own_project_issue_methods() {
     for method in APP_METHODS {
+        if method.starts_with("issue.") {
+            assert!(
+                ["issue.create", "issue.list", "issue.read"].contains(&method),
+                "PLUGIN-009: {method}"
+            );
+            assert!(action_for_method(method).is_some(), "{method}");
+            continue;
+        }
         assert!(method.starts_with("conversation."), "{method}");
         // Each is a real Product method the conversation handler answers.
         assert_eq!(
@@ -29,6 +37,8 @@ fn an_app_is_routed_only_conversation_methods() {
         "apps.issueCredential",
         "credential.list",
         "conversation.delete",
+        "issue.update",
+        "issue.comment",
         "conversation.answer",
         "conversation.setApprovalMode",
         "conversation.subscribe",

@@ -347,7 +347,10 @@ unless {
     resource has appAsks &&
     !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"]) &&
     (!resource.appAsks.contains("ownProject") ||
-        (resource has appCapabilities && resource.appCapabilities.contains("tabs")))
+        (resource has appCapabilities && resource has appMethod &&
+            ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
+             (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
+              resource.appCapabilities.contains("issues")))))
 };
 
 // What an app session may call. The owner approved the app's operations at
@@ -442,6 +445,24 @@ when {
     resource has appCapabilities && resource has appMethod &&
     resource.appCapabilities.contains("send") &&
     ["conversation.send", "conversation.steer"].contains(resource.appMethod)
+};
+
+// Issues in the app's own project, with an agent lead when it starts one:
+// the person granted it issues on the setup sheet. Which project is the
+// app's is the conversation policy's (`app.channel_use`).
+@id("app_call.issues")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("issues") &&
+    ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod)
 };
 
 // How much one app may keep and run at once, so one runaway app cannot

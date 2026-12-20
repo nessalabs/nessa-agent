@@ -50,7 +50,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 10] = [
+pub(super) const APP_METHODS: [&str; 13] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
@@ -61,6 +61,9 @@ pub(super) const APP_METHODS: [&str; 10] = [
     "conversation.stop",
     "conversation.send",
     "conversation.steer",
+    "issue.create",
+    "issue.list",
+    "issue.read",
 ];
 
 /// The app session `evidence` proves, when this gateway issues app
@@ -238,7 +241,7 @@ pub(super) async fn serve<S>(
             match asks(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => answer(&state, &session, frame, &client).await,
+                    Ok(true) => answer(&state, &session, frame, &client, project.as_deref()).await,
                     Ok(false) => {
                         journal.denied(session.app_identity(), &frame.method);
                         failure(&frame.id, "forbidden")
@@ -270,7 +273,15 @@ async fn answer(
     session: &ScopedAppSession,
     frame: RequestFrame,
     client: &str,
+    own_project: Option<&str>,
 ) -> OutgoingMessage {
+    if frame.method.starts_with("issue.") {
+        let Some(project) = own_project else {
+            return failure(&frame.id, "forbidden");
+        };
+        return super::issues::dispatch_for_app(state, session.app_identity(), project, frame)
+            .await;
+    }
     super::conversation::dispatch_from(
         state,
         session.app_identity(),
@@ -316,6 +327,14 @@ fn asks(
                         );
                     }
                 }
+            }
+        }
+        "issue.create" | "issue.list" | "issue.read" => {
+            let named = frame.params.get("projectId").and_then(Value::as_str);
+            match (named, own_project) {
+                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::Channel),
+                (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
+                (_, None) => asks.push(AppCallAsk::Channel),
             }
         }
         "conversation.send" | "conversation.steer" => {

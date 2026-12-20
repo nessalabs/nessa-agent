@@ -150,6 +150,53 @@ pub(super) async fn dispatch(
     }
 }
 
+/// Issue methods as an installed app calls them, admitted by Cedar
+/// (`app_call.issues`) for the app's own project: the board is that
+/// project's owner's, the author is the app, and every project the call
+/// touches is checked with the app's own identity, so `app.channel_use`
+/// keeps it inside the project made for it.
+pub(super) async fn dispatch_for_app(
+    state: &ProductRouteState,
+    app: &AuthenticatedSession,
+    project: &str,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Some(service) = state.issues.clone() else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
+    let Some(conversations) = state.conversation.service.as_ref() else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
+    let Ok(channel) = ChannelId::new(project) else {
+        return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+    };
+    let owner = match conversations.channel_owner(&channel).await {
+        Ok(Some(owner)) => owner,
+        Ok(None) | Err(_) => {
+            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str())
+        }
+    };
+    let call = Call {
+        state,
+        session: app,
+        service: &service,
+        author: Actor::Person(app.context().principal_id().clone()),
+        owner,
+        access: BoardAccess::Owner,
+        frame: &frame,
+    };
+    let answer = match frame.method.as_str() {
+        "issue.create" => call.create().await,
+        "issue.list" => call.list().await,
+        "issue.read" => call.read().await,
+        _ => Err(Refused::Invalid),
+    };
+    match answer {
+        Ok(value) => success(&frame.id, &value),
+        Err(refused) => failure(&frame.id, code(&refused).as_str()),
+    }
+}
+
 struct Call<'a> {
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
