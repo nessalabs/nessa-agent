@@ -1813,9 +1813,9 @@ fn access_snapshot(
         },
         PrincipalKind::Integration => {
             if origin.cause() == crate::domain::IssuanceCause::SurfaceProvision {
-                (crate::application::ports::PersonStanding::NotAPerson, None)
-            } else {
                 owner_standing()
+            } else {
+                (crate::application::ports::PersonStanding::NotAPerson, None)
             }
         }
         PrincipalKind::Agent => {
