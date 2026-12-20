@@ -10,7 +10,7 @@ fn any_trust() -> VersionTrust {
 }
 
 #[kani::proof]
-fn proof_install_without_asking_only_when_vouched_signed_and_not_wider() {
+fn proof_plugin_005_install_without_asking_only_when_vouched_signed_and_not_wider() {
     let facts = UpdateFacts {
         trust: any_trust(),
         signature_ok: kani::any(),

@@ -1,7 +1,7 @@
 use crate::generation::Generation;
 
 #[kani::proof]
-fn proof_next_is_strictly_greater_or_none() {
+fn proof_plugin_002_next_is_strictly_greater_or_none() {
     let raw: u64 = kani::any();
     let current = Generation::new(raw);
     match current.next() {
@@ -15,7 +15,7 @@ fn proof_next_is_strictly_greater_or_none() {
 }
 
 #[kani::proof]
-fn proof_admits_only_the_same_generation() {
+fn proof_plugin_002_admits_only_the_same_generation() {
     let a = Generation::new(u64::from(kani::any::<u8>()));
     let b = Generation::new(u64::from(kani::any::<u8>()));
     assert_eq!(a.admits(b), a == b);

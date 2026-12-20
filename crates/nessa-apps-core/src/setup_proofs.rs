@@ -7,7 +7,7 @@ fn any_step() -> SetupStep {
 }
 
 #[kani::proof]
-fn proof_codes_round_trip() {
+fn proof_plugin_013_codes_round_trip() {
     let code: u8 = kani::any();
     match SetupStep::from_code(code) {
         Some(step) => assert_eq!(step.code(), code),
@@ -16,7 +16,7 @@ fn proof_codes_round_trip() {
 }
 
 #[kani::proof]
-fn proof_resume_never_goes_back_and_finishes() {
+fn proof_plugin_013_resume_never_goes_back_and_finishes() {
     let mut recorded = any_step();
     for _ in 0..4 {
         let facts = SetupFacts {
@@ -38,7 +38,7 @@ fn proof_resume_never_goes_back_and_finishes() {
 }
 
 #[kani::proof]
-fn proof_blocked_or_ended_makes_nothing() {
+fn proof_plugin_005_blocked_or_ended_makes_nothing() {
     let facts = SetupFacts {
         recorded: any_step(),
         blocked: kani::any(),
@@ -49,7 +49,7 @@ fn proof_blocked_or_ended_makes_nothing() {
 }
 
 #[kani::proof]
-fn proof_nothing_loads_before_live_or_from_other_bytes() {
+fn proof_plugin_001_nothing_loads_before_live_or_from_other_bytes() {
     let recorded = any_step();
     let ended: bool = kani::any();
     let matches: bool = kani::any();
