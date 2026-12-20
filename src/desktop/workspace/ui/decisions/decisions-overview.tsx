@@ -477,6 +477,11 @@ function AllParts({
             })}
           </TableBody>
         </Table>
+        {insights.truncated && (
+          <p className="decisions-overview-faint" data-decisions-projects-truncated="">
+            Showing the top {insights.projects.length} projects.
+          </p>
+        )}
       </section>
       <HelperSection insights={insights} projectName={undefined} />
       <NotesSection insights={insights} />
@@ -653,32 +658,39 @@ function ProjectParts({
         {insights.recent.length === 0 ? (
           <p className="decisions-overview-quiet">Nothing decided here yet.</p>
         ) : (
-          <ul className="decisions-overview-list" data-decisions-recent="">
-            {insights.recent.map((each) => (
-              <li key={each.askId}>
-                <span className="decisions-overview-item">
-                  <span>{each.question}</span>
-                  <span className="decisions-overview-faint">
-                    {each.answer}
-                    {each.taught ? ` · ${each.taught}` : ""}
+          <>
+            <ul className="decisions-overview-list" data-decisions-recent="">
+              {insights.recent.map((each) => (
+                <li key={each.askId}>
+                  <span className="decisions-overview-item">
+                    <span>{each.question}</span>
+                    <span className="decisions-overview-faint">
+                      {each.answer}
+                      {each.taught ? ` · ${each.taught}` : ""}
+                    </span>
                   </span>
-                </span>
-                <Badge
-                  variant="secondary"
-                  className="decisions-overview-tag"
-                  data-by={each.by}
-                >
-                  {each.by === "helper"
-                    ? "By the helper"
-                    : each.by === "sent-back"
-                      ? "Sent back"
-                      : each.against
-                        ? "Against the recommendation"
-                        : "By you"}
-                </Badge>
-              </li>
-            ))}
-          </ul>
+                  <Badge
+                    variant="secondary"
+                    className="decisions-overview-tag"
+                    data-by={each.by}
+                  >
+                    {each.by === "helper"
+                      ? "By the helper"
+                      : each.by === "sent-back"
+                        ? "Sent back"
+                        : each.against
+                          ? "Against the recommendation"
+                          : "By you"}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+            {insights.truncated && (
+              <p className="decisions-overview-faint" data-decisions-recent-truncated="">
+                Showing the latest {insights.recent.length} decisions.
+              </p>
+            )}
+          </>
         )}
       </section>
       <HelperSection insights={insights} projectName={project.name} />
@@ -708,10 +720,27 @@ function RulesSection({
       () => setEditing(undefined),
       () => setEditing(undefined),
     )
+  const cancelEdit = (id: string) => {
+    setEditing(undefined)
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-accept="${id}"]`,
+        )
+        ?.focus()
+    })
+  }
   const editRow = (id: string, save: (text: string, baseRev?: number) => void) =>
     editing && editing.id === id ? (
       <form
         className="decisions-overview-edit"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            cancelEdit(id)
+          }
+        }}
         onSubmit={(event) => {
           event.preventDefault()
           if (editing.text.trim()) save(editing.text.trim(), editing.baseRev)
@@ -724,13 +753,6 @@ function RulesSection({
           value={editing.text}
           disabled={saving.busy}
           onChange={(event) => setEditing({ ...editing, text: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault()
-              event.stopPropagation()
-              setEditing(undefined)
-            }
-          }}
         />
         <Button type="submit" size="28" disabled={saving.busy || !editing.text.trim()}>
           Save
@@ -739,7 +761,7 @@ function RulesSection({
           type="button"
           variant="plain"
           size="28"
-          onClick={() => setEditing(undefined)}
+          onClick={() => cancelEdit(id)}
         >
           Cancel
         </Button>

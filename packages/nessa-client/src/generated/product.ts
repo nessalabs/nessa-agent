@@ -2654,6 +2654,100 @@ export interface OwnerDecisionOutcome {
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
+/** Attach or replace a short reason on a settled decision within 10 minutes of confirmation. */
+export interface DecisionExplainParams {
+  /** Ask identifier in the project decision log. */
+  askId: string
+  /** Why the person decided as they did. */
+  reason: string
+  /** Optional conversation UUID where the ask originated. */
+  conversationId?: string
+}
+/** Recorded explanation on a settled decision. */
+export interface DecisionExplainResult {
+  askId: string
+  reason: string
+  explainedAtMs: number
+}
+/** A follow-up change note attached to a confirmed decision. */
+export interface DecisionChangeNote {
+  text: string
+  atMs: number
+}
+/** Page the caller's project decision log, newest first. */
+export interface DecisionLogParams {
+  projectId?: string
+  cursor?: string
+  limit?: number
+}
+/** One row in the project decision log. */
+export interface DecisionLogRow {
+  askId: string
+  projectId: string
+  conversationId?: string
+  ask: OwnerAsk
+  outcome?: OwnerDecisionOutcome
+  againstRecommendation: boolean
+  reason?: string
+  explainedAtMs?: number
+  changes: DecisionChangeNote[]
+  askedAtMs: number
+  shownAtMs?: number
+  decidedAtMs?: number
+}
+/** One page of the caller's project decision log. */
+export interface DecisionLogResult {
+  rows: DecisionLogRow[]
+  cursor?: string
+}
+/** Compute Overview statistics across all projects or one project directly from the project decision log. */
+export interface DecisionOverviewParams {
+  projectId?: string
+}
+export interface DecisionOverviewTotals {
+  decided: number
+  byYou: number
+  byHelper: number
+  against: number
+  sentBack: number
+  guessed: number
+  predicted: number
+  rules: number
+}
+export interface DecisionDayBucket {
+  dayMs: number
+  byYou: number
+  byHelper: number
+}
+export interface DecisionProjectSummary {
+  projectId: string
+  name: string
+  totals: DecisionOverviewTotals
+  vision: boolean
+}
+export const DecisionRecentActor = {
+  You: "you",
+  Helper: "helper",
+  SentBack: "sent-back",
+} as const
+export type DecisionRecentActor =
+  (typeof DecisionRecentActor)[keyof typeof DecisionRecentActor]
+export interface DecisionRecentRow {
+  askId: string
+  question: string
+  answer: string
+  by: DecisionRecentActor
+  against: boolean
+  taught?: string
+}
+export interface DecisionOverviewResult {
+  projectId?: string
+  days: DecisionDayBucket[]
+  totals: DecisionOverviewTotals
+  projects: DecisionProjectSummary[]
+  recent: DecisionRecentRow[]
+  truncated: boolean
+}
 /** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
 export interface ConversationPlanProgress {
   /** Steps the agent has finished. */
@@ -4122,6 +4216,8 @@ export const ConversationErrorCode = {
   ContextNotRestored: "context_not_restored",
   AgentExited: "agent_exited",
   SelectionChanged: "selection_changed",
+  ExplainWindowExpired: "explain_window_expired",
+  AskNotSettled: "ask_not_settled",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -9903,7 +9999,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 349,
+  maxReadyMethods: 352,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10200,6 +10296,9 @@ export const ProductMethod = {
   ConversationDecisionSettings: "conversation.decisionSettings",
   ConversationPauseAutoPick: "conversation.pauseAutoPick",
   ConversationSetDecisionSettings: "conversation.setDecisionSettings",
+  DecisionExplain: "decision.explain",
+  DecisionLog: "decision.log",
+  DecisionOverview: "decision.overview",
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
@@ -10574,6 +10673,9 @@ export const productReadyMethods = [
   "conversation.decisionSettings",
   "conversation.pauseAutoPick",
   "conversation.setDecisionSettings",
+  "decision.explain",
+  "decision.log",
+  "decision.overview",
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
@@ -10927,6 +11029,9 @@ export const productMethodGrants = {
   "conversation.decisionSettings": "conversation.write",
   "conversation.pauseAutoPick": "conversation.write",
   "conversation.setDecisionSettings": "conversation.write",
+  "decision.explain": "conversation.write",
+  "decision.log": "conversation.write",
+  "decision.overview": "conversation.write",
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",

@@ -282,7 +282,7 @@ async fn gateway_child() {
                 .await;
                 if index % 10 == 0 {
                     store
-                        .record(&id, ConversationSummary::new(None, None, 1, true).unwrap())
+                        .record(&id, ConversationSummary::new(None, None, 1, true).unwrap(), "default", None)
                         .await
                         .unwrap();
                 }
@@ -426,7 +426,7 @@ async fn gateway_child() {
                                 None,
                                 2,
                             ),
-                        )
+                        "default", None)
                         .await
                         .unwrap();
                     json!({"tick":tick})

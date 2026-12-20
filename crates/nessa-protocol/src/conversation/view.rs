@@ -1519,9 +1519,11 @@ impl OwnerAsk {
 
     pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
         self.shown_at_ms.map(|shown| {
-            shown
-                .max(self.call_pause_ended_at_ms.unwrap_or(0))
-                .saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000)
+            nessa_conversation_core::decision_voice_lease::auto_pick_due_ms(
+                shown,
+                self.call_pause_ended_at_ms,
+                u64::from(settings.auto_pick_after_seconds) * 1000,
+            )
         })
     }
 

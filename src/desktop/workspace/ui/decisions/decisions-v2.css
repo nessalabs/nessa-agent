@@ -662,7 +662,7 @@
 }
 
 .decisions-overview-faint {
-  color: var(--decisions-faint);
+  color: var(--decisions-muted);
   font-size: 12.5px;
 }
 
@@ -731,7 +731,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: 6px;
-  color: var(--decisions-faint);
+  color: var(--decisions-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -821,7 +821,7 @@
 }
 
 .decisions-overview-table thead th {
-  color: var(--decisions-faint);
+  color: var(--decisions-muted);
   font-size: 12px;
   font-weight: 500;
 }
@@ -833,6 +833,9 @@
 }
 
 .decisions-overview-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   padding: 0;
   border: 0;
   background: transparent;

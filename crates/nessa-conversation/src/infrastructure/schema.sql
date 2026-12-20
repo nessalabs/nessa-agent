@@ -210,14 +210,26 @@ CREATE TABLE closed_threads (
 CREATE TABLE owner_decisions (
     conversation_id TEXT NOT NULL REFERENCES conversations (id),
     ask_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL DEFAULT '',
+    project_id TEXT NOT NULL DEFAULT 'default',
+    asked_of TEXT,
     asked_at_ms INTEGER NOT NULL,
+    shown_at_ms INTEGER CHECK (shown_at_ms IS NULL OR shown_at_ms >= 0),
     ask TEXT NOT NULL CHECK (length(CAST(ask AS BLOB)) BETWEEN 2 AND 8192),
     outcome TEXT CHECK (outcome IS NULL OR length(CAST(outcome AS BLOB)) BETWEEN 2 AND 8192),
+    settled_by_principal TEXT,
+    settled_at_ms INTEGER CHECK (settled_at_ms IS NULL OR settled_at_ms >= 0),
+    reason TEXT CHECK (reason IS NULL OR length(CAST(reason AS BLOB)) BETWEEN 1 AND 1024),
+    explained_at_ms INTEGER CHECK (explained_at_ms IS NULL OR explained_at_ms >= 0),
+    changes_json TEXT NOT NULL DEFAULT '[]',
+    prediction_json TEXT,
     answer_attempt TEXT,
     auto_pick_paused_at_ms INTEGER CHECK (auto_pick_paused_at_ms IS NULL OR auto_pick_paused_at_ms >= 0),
     call_pause_ended_at_ms INTEGER CHECK (call_pause_ended_at_ms IS NULL OR call_pause_ended_at_ms >= 0),
     PRIMARY KEY (conversation_id, ask_id)
 ) STRICT;
+CREATE INDEX owner_decisions_by_ask ON owner_decisions (ask_id);
+CREATE INDEX owner_decisions_project_log ON owner_decisions (organization_id, asked_of, project_id);
 
 -- How each owner's decisions behave: whether an ask its agent allowed it on
 -- is answered with its recommended choice after `auto_pick_after_seconds`
@@ -252,4 +264,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 21;
+PRAGMA user_version = 22;

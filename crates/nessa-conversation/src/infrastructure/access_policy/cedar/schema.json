@@ -174,6 +174,18 @@
             },
             "additionalAttributes": false
           },
+          "explain": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "settled": { "type": "Boolean", "required": true },
+              "settler": { "type": "String", "required": false },
+              "nowMs": { "type": "Long", "required": true },
+              "settledAtMs": { "type": "Long", "required": false },
+              "windowMs": { "type": "Long", "required": true }
+            },
+            "additionalAttributes": false
+          },
           "nowMs": {
             "type": "Long",
             "required": false
@@ -829,6 +841,24 @@
         }
       },
       "decision.settle": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "decision.explain": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "decision.read": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

@@ -252,7 +252,9 @@ export default function DecisionsSurface({
       onEscapeKeyDown={(event) => {
         if (
           event.target instanceof Element &&
-          event.target.closest("[data-decision-pill] input")
+          event.target.closest(
+            '[data-decision-pill] input, [data-decisions-project-filter="open"], .decisions-overview-edit',
+          )
         )
           event.preventDefault()
       }}

@@ -12,6 +12,7 @@ base64 = "0.22"
 hmac = "0.12"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-types = { path = "../nessa-types" }
 nessa-sync = { workspace = true }
 ring = "=0.17.14"

@@ -730,6 +730,8 @@ pub trait ConversationSummaries: Send + Sync {
         &self,
         id: &ConversationId,
         summary: ConversationSummary,
+        project_id: &str,
+        settled_by_principal: Option<&str>,
     ) -> ConversationFuture<'_, ()>;
     /// Remove the conversation's summary, if it has one, with the ask that
     /// waits on it. Durable before it returns; a summary that is already
@@ -775,6 +777,90 @@ pub trait ConversationSummaries: Send + Sync {
         owner: &PrincipalId,
         settings: DecisionSettings,
     ) -> ConversationFuture<'_, ()>;
+    fn decision_by_ask(
+        &self,
+        _conversation_id: Option<&ConversationId>,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, Option<StoredDecisionLogRow>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn explain_decision(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+        _reason: &str,
+        _explained_at_ms: u64,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn decision_log_page(
+        &self,
+        _organization: &OrganizationId,
+        _principal: &PrincipalId,
+        _project_id: Option<&str>,
+        _cursor_rowid: Option<i64>,
+        _limit: usize,
+    ) -> ConversationFuture<'_, DecisionLogPage> {
+        Box::pin(async {
+            Ok(DecisionLogPage {
+                rows: Vec::new(),
+                next_cursor_rowid: None,
+            })
+        })
+    }
+    fn decision_log_all(
+        &self,
+        _organization: &OrganizationId,
+        _principal: &PrincipalId,
+        _project_id: Option<&str>,
+    ) -> ConversationFuture<'_, Vec<StoredDecisionLogRow>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn delete_project_decisions(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+    ) -> ConversationFuture<'_, usize> {
+        Box::pin(async { Ok(0) })
+    }
+    fn delete_decision(
+        &self,
+        _organization: &OrganizationId,
+        _principal: &PrincipalId,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DecisionChangeRecord {
+    pub text: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredDecisionLogRow {
+    pub rowid: i64,
+    pub conversation_id: ConversationId,
+    pub organization_id: String,
+    pub project_id: String,
+    pub asked_of: Option<String>,
+    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub outcome: Option<nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    pub settled_by_principal: Option<String>,
+    pub settled_at_ms: Option<u64>,
+    pub reason: Option<String>,
+    pub explained_at_ms: Option<u64>,
+    pub changes: Vec<DecisionChangeRecord>,
+    pub asked_at_ms: u64,
+    pub shown_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionLogPage {
+    pub rows: Vec<StoredDecisionLogRow>,
+    pub next_cursor_rowid: Option<i64>,
 }
 
 pub trait VoiceLeaseAuthority: Send + Sync {

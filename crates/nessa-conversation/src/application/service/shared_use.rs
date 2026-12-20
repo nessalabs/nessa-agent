@@ -770,7 +770,11 @@ impl ConversationService {
         }
         let next = summary.withdrawing(&ask.ask_id, self.inner.clock.unix_milliseconds());
         let settled = next.settled().cloned();
-        self.inner.summaries.record(id, next).await?;
+        let project_id = self.project_id_of(id).await;
+        self.inner
+            .summaries
+            .record(id, next, &project_id, None)
+            .await?;
         self.inner.live_changes.publish(id);
         if let Some(settled) = settled {
             self.inner

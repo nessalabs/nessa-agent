@@ -1,0 +1,776 @@
+use std::collections::{BTreeMap, HashMap};
+
+use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::{
+    DecisionActor, OwnerAsk, OwnerDecisionOutcome, MAX_DECISION_ANSWER_BYTES,
+};
+
+use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use crate::application::access_policy::{ExplainAdmission, ExplainFact, EXPLAIN_WINDOW_MS};
+use crate::application::{DecisionChangeRecord, StoredDecisionLogRow};
+use crate::domain::{ChannelId, Conversation};
+
+pub const OVERVIEW_DAYS: usize = 14;
+pub const MAX_OVERVIEW_PROJECTS: usize = 256;
+pub const MAX_OVERVIEW_RECENT: usize = 20;
+const DEFAULT_LOG_LIMIT: usize = 50;
+pub const MAX_LOG_LIMIT: usize = 100;
+pub const MAX_DECISION_TAUGHT_BYTES: usize = 1088;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionExplainOutcome {
+    pub ask_id: String,
+    pub reason: String,
+    pub explained_at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionLogEntry {
+    pub row: StoredDecisionLogRow,
+    pub against_recommendation: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionLogPageResult {
+    pub rows: Vec<DecisionLogEntry>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DecisionOverviewTotals {
+    pub decided: u64,
+    pub by_you: u64,
+    pub by_helper: u64,
+    pub against: u64,
+    pub sent_back: u64,
+    pub guessed: u64,
+    pub predicted: u64,
+    pub rules: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionDayBucket {
+    pub day_ms: u64,
+    pub by_you: u64,
+    pub by_helper: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionProjectSummary {
+    pub project_id: String,
+    pub name: String,
+    pub totals: DecisionOverviewTotals,
+    pub vision: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionRecentActor {
+    You,
+    Helper,
+    SentBack,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionRecentRow {
+    pub ask_id: String,
+    pub question: String,
+    pub answer: String,
+    pub by: DecisionRecentActor,
+    pub against: bool,
+    pub taught: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionOverview {
+    pub project_id: Option<String>,
+    pub days: Vec<DecisionDayBucket>,
+    pub totals: DecisionOverviewTotals,
+    pub projects: Vec<DecisionProjectSummary>,
+    pub recent: Vec<DecisionRecentRow>,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectOverviewMeta {
+    pub project_id: String,
+    pub name: String,
+    pub vision: bool,
+}
+
+pub fn cut_decision_reason(raw: &str) -> Option<String> {
+    cut_utf8_prefix(raw, MAX_DECISION_ANSWER_BYTES).map(ToOwned::to_owned)
+}
+
+pub fn is_against_recommendation(ask: &OwnerAsk, outcome: Option<&OwnerDecisionOutcome>) -> bool {
+    match outcome {
+        Some(OwnerDecisionOutcome::Decided { choice, .. }) => *choice != Some(ask.recommended),
+        _ => false,
+    }
+}
+
+fn is_person_actor(actor: DecisionActor) -> bool {
+    matches!(
+        actor,
+        DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+    )
+}
+
+fn fold_totals(rows: &[&StoredDecisionLogRow]) -> DecisionOverviewTotals {
+    let mut totals = DecisionOverviewTotals::default();
+    for row in rows {
+        match &row.outcome {
+            Some(OwnerDecisionOutcome::Decided {
+                settled_by, choice, ..
+            }) => {
+                totals.decided += 1;
+                if is_person_actor(*settled_by) {
+                    totals.by_you += 1;
+                } else {
+                    totals.by_helper += 1;
+                }
+                if *choice != Some(row.ask.recommended) {
+                    totals.against += 1;
+                }
+            }
+            Some(OwnerDecisionOutcome::Returned { .. }) => {
+                totals.sent_back += 1;
+            }
+            Some(
+                OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. },
+            )
+            | None => {}
+        }
+    }
+    totals
+}
+
+fn fold_days(rows: &[&StoredDecisionLogRow], now_ms: u64) -> Vec<DecisionDayBucket> {
+    let today_start = day_bucket_start(now_ms, DAY_MS);
+    let mut buckets = Vec::with_capacity(OVERVIEW_DAYS);
+    for offset in (0..OVERVIEW_DAYS).rev() {
+        let day_ms = today_start.saturating_sub((offset as u64) * DAY_MS);
+        buckets.push(DecisionDayBucket {
+            day_ms,
+            by_you: 0,
+            by_helper: 0,
+        });
+    }
+    for row in rows {
+        let Some(OwnerDecisionOutcome::Decided {
+            at_ms, settled_by, ..
+        }) = &row.outcome
+        else {
+            continue;
+        };
+        let bucket_ms = day_bucket_start(*at_ms, DAY_MS);
+        if let Some(bucket) = buckets.iter_mut().find(|bucket| bucket.day_ms == bucket_ms) {
+            if is_person_actor(*settled_by) {
+                bucket.by_you += 1;
+            } else {
+                bucket.by_helper += 1;
+            }
+        }
+    }
+    buckets
+}
+
+fn recent_row(row: &StoredDecisionLogRow) -> Option<DecisionRecentRow> {
+    let (answer, by) = match row.outcome.as_ref()? {
+        OwnerDecisionOutcome::Decided {
+            text,
+            choice,
+            settled_by,
+            ..
+        } => {
+            let label = choice
+                .and_then(|idx| row.ask.choices.get(usize::from(idx)))
+                .map(|c| c.label.clone())
+                .unwrap_or_else(|| text.clone());
+            let actor = if is_person_actor(*settled_by) {
+                DecisionRecentActor::You
+            } else {
+                DecisionRecentActor::Helper
+            };
+            (label, actor)
+        }
+        OwnerDecisionOutcome::Returned { reason, .. } => {
+            let text = if reason.is_empty() {
+                "Sent back".to_owned()
+            } else {
+                reason.clone()
+            };
+            (text, DecisionRecentActor::SentBack)
+        }
+        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
+            return None;
+        }
+    };
+    let taught = row
+        .reason
+        .as_deref()
+        .filter(|reason| !reason.is_empty())
+        .map(|reason| format!("Said \u{201C}{reason}\u{201D}"));
+    Some(DecisionRecentRow {
+        ask_id: row.ask.ask_id.clone(),
+        question: row.ask.question.clone(),
+        answer,
+        by,
+        against: is_against_recommendation(&row.ask, row.outcome.as_ref()),
+        taught,
+    })
+}
+
+pub fn fold_overview(
+    rows: &[StoredDecisionLogRow],
+    known_projects: &[ProjectOverviewMeta],
+    project_filter: Option<&str>,
+    now_ms: u64,
+) -> DecisionOverview {
+    let mut meta_by_id: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    for project in known_projects {
+        meta_by_id.insert(
+            project.project_id.clone(),
+            (project.name.clone(), project.vision),
+        );
+    }
+    let mut grouped: BTreeMap<&str, Vec<&StoredDecisionLogRow>> = BTreeMap::new();
+    for project in known_projects {
+        grouped.entry(project.project_id.as_str()).or_default();
+    }
+    for row in rows {
+        grouped
+            .entry(row.project_id.as_str())
+            .or_default()
+            .push(row);
+        meta_by_id.entry(row.project_id.clone()).or_insert_with(|| {
+            let name = if row.project_id == ChannelId::DEFAULT {
+                "general".to_owned()
+            } else {
+                row.project_id.clone()
+            };
+            (name, false)
+        });
+    }
+    let mut projects: Vec<DecisionProjectSummary> = grouped
+        .into_iter()
+        .map(|(project_id, project_rows)| {
+            let (name, vision) = meta_by_id
+                .get(project_id)
+                .cloned()
+                .unwrap_or_else(|| (project_id.to_owned(), false));
+            DecisionProjectSummary {
+                project_id: project_id.to_owned(),
+                name,
+                totals: fold_totals(&project_rows),
+                vision,
+            }
+        })
+        .collect();
+    projects.sort_by(|left, right| {
+        right
+            .totals
+            .decided
+            .cmp(&left.totals.decided)
+            .then_with(|| left.name.cmp(&right.name))
+            .then_with(|| left.project_id.cmp(&right.project_id))
+    });
+
+    let active_filter = project_filter
+        .filter(|target| projects.iter().any(|project| project.project_id == *target));
+    let projects_truncated = projects.len() > MAX_OVERVIEW_PROJECTS;
+    if projects_truncated {
+        if let Some(target) = active_filter {
+            if let Some(pos) = projects
+                .iter()
+                .position(|project| project.project_id == target)
+            {
+                if pos >= MAX_OVERVIEW_PROJECTS {
+                    projects.swap(MAX_OVERVIEW_PROJECTS - 1, pos);
+                }
+            }
+        }
+        projects.truncate(MAX_OVERVIEW_PROJECTS);
+    }
+    let scoped: Vec<&StoredDecisionLogRow> = rows
+        .iter()
+        .filter(|row| active_filter.is_none_or(|target| row.project_id == target))
+        .collect();
+    let totals = fold_totals(&scoped);
+    let days = fold_days(&scoped, now_ms);
+    let mut recent = Vec::with_capacity(MAX_OVERVIEW_RECENT);
+    let mut recent_truncated = false;
+    for row in &scoped {
+        let Some(entry) = recent_row(row) else {
+            continue;
+        };
+        if recent.len() < MAX_OVERVIEW_RECENT {
+            recent.push(entry);
+        } else {
+            recent_truncated = true;
+            break;
+        }
+    }
+
+    DecisionOverview {
+        project_id: active_filter.map(ToOwned::to_owned),
+        days,
+        totals,
+        projects,
+        recent,
+        truncated: projects_truncated || recent_truncated,
+    }
+}
+
+impl ConversationService {
+    async fn admit_decision_rows(
+        &self,
+        caller: &ConversationCaller,
+        rows: Vec<StoredDecisionLogRow>,
+    ) -> Result<Vec<StoredDecisionLogRow>, ConversationError> {
+        let mut records: HashMap<ConversationId, Option<Conversation>> = HashMap::new();
+        let mut admitted = Vec::with_capacity(rows.len());
+        for row in rows {
+            if !records.contains_key(&row.conversation_id) {
+                let record =
+                    load_conversation(self.inner.metadata.as_ref(), &row.conversation_id).await?;
+                records.insert(row.conversation_id.clone(), record);
+            }
+            let Some(Some(record)) = records.get(&row.conversation_id) else {
+                continue;
+            };
+            if self
+                .access()
+                .may_read_decision(record, row.asked_of.as_deref(), caller)?
+            {
+                admitted.push(row);
+            }
+        }
+        Ok(admitted)
+    }
+
+    pub async fn explain_decision(
+        &self,
+        caller: ConversationCaller,
+        conversation_id: Option<ConversationId>,
+        ask_id: String,
+        reason: String,
+    ) -> Result<DecisionExplainOutcome, ConversationError> {
+        let _admission = self.admit().await?;
+        caller.actor()?;
+        let ask_id = ask_id.trim().to_owned();
+        if ask_id.is_empty() {
+            return Err(ConversationError::InvalidInput);
+        }
+        let Some(kept) = cut_decision_reason(&reason) else {
+            return Err(ConversationError::InvalidInput);
+        };
+        let Some(initial) = self
+            .inner
+            .summaries
+            .decision_by_ask(conversation_id.as_ref(), &ask_id)
+            .await?
+        else {
+            return Err(ConversationError::NotFound);
+        };
+        let _writes = self
+            .inner
+            .records
+            .summary_writes()
+            .lock(&initial.conversation_id)
+            .await;
+        let Some(row) = self
+            .inner
+            .summaries
+            .decision_by_ask(Some(&initial.conversation_id), &ask_id)
+            .await?
+        else {
+            return Err(ConversationError::NotFound);
+        };
+        let Some(record) =
+            load_conversation(self.inner.metadata.as_ref(), &row.conversation_id).await?
+        else {
+            return Err(ConversationError::NotFound);
+        };
+        let now_ms = self.inner.clock.unix_milliseconds();
+        match self.access().admit_explain(
+            &record,
+            row.asked_of.as_deref(),
+            &caller,
+            ExplainFact {
+                settled: row.outcome.is_some(),
+                settler: row.settled_by_principal.as_deref(),
+                settled_at_ms: row.settled_at_ms,
+                now_ms,
+                window_ms: EXPLAIN_WINDOW_MS,
+            },
+        )? {
+            ExplainAdmission::Allowed => {}
+            ExplainAdmission::AskNotSettled => return Err(ConversationError::AskNotSettled),
+            ExplainAdmission::WindowExpired => return Err(ConversationError::ExplainWindowExpired),
+            ExplainAdmission::Refused => return Err(ConversationError::NotFound),
+        }
+        let updated = self
+            .inner
+            .summaries
+            .explain_decision(&row.conversation_id, &ask_id, &kept, now_ms)
+            .await?;
+        if !updated {
+            return Err(ConversationError::AskNotSettled);
+        }
+        Ok(DecisionExplainOutcome {
+            ask_id,
+            reason: kept,
+            explained_at_ms: now_ms,
+        })
+    }
+
+    pub async fn decision_log(
+        &self,
+        caller: ConversationCaller,
+        project_id: Option<String>,
+        cursor: Option<String>,
+        limit: Option<usize>,
+    ) -> Result<DecisionLogPageResult, ConversationError> {
+        let _admission = self.admit().await?;
+        caller.actor()?;
+        let cursor_rowid = match cursor {
+            Some(raw) => {
+                let parsed = raw
+                    .parse::<i64>()
+                    .map_err(|_| ConversationError::InvalidInput)?;
+                if parsed <= 0 {
+                    return Err(ConversationError::InvalidInput);
+                }
+                Some(parsed)
+            }
+            None => None,
+        };
+        let limit = match limit {
+            Some(0) => return Err(ConversationError::InvalidInput),
+            Some(value) if value > MAX_LOG_LIMIT => return Err(ConversationError::InvalidInput),
+            Some(value) => value,
+            None => DEFAULT_LOG_LIMIT,
+        };
+        let page = self
+            .inner
+            .summaries
+            .decision_log_page(
+                &caller.organization_id,
+                caller.answerer(),
+                project_id.as_deref(),
+                cursor_rowid,
+                limit,
+            )
+            .await?;
+        let admitted = self.admit_decision_rows(&caller, page.rows).await?;
+        let rows = admitted
+            .into_iter()
+            .map(|row| {
+                let against_recommendation =
+                    is_against_recommendation(&row.ask, row.outcome.as_ref());
+                DecisionLogEntry {
+                    row,
+                    against_recommendation,
+                }
+            })
+            .collect();
+        Ok(DecisionLogPageResult {
+            rows,
+            next_cursor: page.next_cursor_rowid.map(|rowid| rowid.to_string()),
+        })
+    }
+
+    pub async fn decision_overview(
+        &self,
+        caller: ConversationCaller,
+        project_id: Option<String>,
+    ) -> Result<DecisionOverview, ConversationError> {
+        let _admission = self.admit().await?;
+        caller.actor()?;
+        let raw_rows = self
+            .inner
+            .summaries
+            .decision_log_all(&caller.organization_id, caller.answerer(), None)
+            .await?;
+        let rows = self.admit_decision_rows(&caller, raw_rows).await?;
+        let mut known_projects = Vec::new();
+        match self.list_channels(&caller).await {
+            Ok(listing) => {
+                if listing.default.is_some() {
+                    known_projects.push(ProjectOverviewMeta {
+                        project_id: ChannelId::DEFAULT.to_owned(),
+                        name: "general".to_owned(),
+                        vision: false,
+                    });
+                }
+                for channel in listing.channels {
+                    known_projects.push(ProjectOverviewMeta {
+                        project_id: channel.id().as_str().to_owned(),
+                        name: channel.name().as_str().to_owned(),
+                        vision: false,
+                    });
+                }
+            }
+            Err(error) => {
+                tracing::warn!(?error, "channel listing unavailable for decision overview");
+            }
+        }
+        let now_ms = self.inner.clock.unix_milliseconds();
+        Ok(fold_overview(
+            &rows,
+            &known_projects,
+            project_id.as_deref(),
+            now_ms,
+        ))
+    }
+}
+
+pub fn decision_change_records(row: &StoredDecisionLogRow) -> &[DecisionChangeRecord] {
+    &row.changes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_protocol::conversation::view::{AskUndo, OwnerAskChoice};
+
+    fn next_u64(state: &mut u64) -> u64 {
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        *state
+    }
+
+    fn sample_ask(ask_id: String, recommended: u8, asked_at_ms: u64) -> OwnerAsk {
+        OwnerAsk {
+            ask_id,
+            question: "Pick a plan?".into(),
+            summary: None,
+            background: None,
+            steps: Vec::new(),
+            assumptions: Vec::new(),
+            choices: vec![
+                OwnerAskChoice {
+                    label: "Plan A".into(),
+                    consequence: "Fast".into(),
+                    undo: Some(AskUndo::Easy),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+                OwnerAskChoice {
+                    label: "Plan B".into(),
+                    consequence: "Safe".into(),
+                    undo: Some(AskUndo::Costly),
+                    effort: None,
+                    pros: Vec::new(),
+                    cons: Vec::new(),
+                    detail: None,
+                },
+            ],
+            recommended,
+            reason: "Recommended".into(),
+            auto_pick: None,
+            access: None,
+            asked_of: Some("owner".into()),
+            asked_at_ms,
+            shown_at_ms: Some(asked_at_ms),
+            call_pause_ended_at_ms: None,
+        }
+    }
+
+    #[test]
+    fn spec_dovr_002_overview_equals_log_fold_property_tests() {
+        let mut seed = 0x51a7_d0c5_u64;
+        let now_ms = 20 * DAY_MS + 12_345;
+        let today_start = (now_ms / DAY_MS) * DAY_MS;
+        let project_ids = ["default", "payments", "release", "gateway"];
+        let known_projects: Vec<ProjectOverviewMeta> = project_ids
+            .iter()
+            .map(|id| ProjectOverviewMeta {
+                project_id: (*id).to_owned(),
+                name: if *id == "default" {
+                    "general".to_owned()
+                } else {
+                    (*id).to_owned()
+                },
+                vision: false,
+            })
+            .collect();
+
+        for trial in 0..120_u64 {
+            let count = (next_u64(&mut seed) % 35) as usize;
+            let mut rows = Vec::with_capacity(count);
+            for idx in 0..count {
+                let project_id = project_ids[(next_u64(&mut seed) % 4) as usize].to_owned();
+                let days_ago = next_u64(&mut seed) % 18;
+                let at_ms =
+                    today_start.saturating_sub(days_ago * DAY_MS) + (next_u64(&mut seed) % DAY_MS);
+                let recommended = (next_u64(&mut seed) % 2) as u8;
+                let ask_id = format!("{:016x}{:016x}", trial, idx);
+                let ask = sample_ask(ask_id, recommended, at_ms.saturating_sub(500));
+                let kind = next_u64(&mut seed) % 7;
+                let outcome = match kind {
+                    0 => Some(OwnerDecisionOutcome::Decided {
+                        text: "Plan A".into(),
+                        choice: Some(0),
+                        at_ms,
+                        settled_by: DecisionActor::Pill,
+                    }),
+                    1 => Some(OwnerDecisionOutcome::Decided {
+                        text: "Plan B".into(),
+                        choice: Some(1),
+                        at_ms,
+                        settled_by: DecisionActor::Chat,
+                    }),
+                    2 => Some(OwnerDecisionOutcome::Decided {
+                        text: "Custom".into(),
+                        choice: None,
+                        at_ms,
+                        settled_by: DecisionActor::Voice,
+                    }),
+                    3 => Some(OwnerDecisionOutcome::Decided {
+                        text: "Auto".into(),
+                        choice: Some(recommended),
+                        at_ms,
+                        settled_by: DecisionActor::AutoPick,
+                    }),
+                    4 => Some(OwnerDecisionOutcome::Returned {
+                        reason: "Wrong assumption".into(),
+                        at_ms,
+                        settled_by: DecisionActor::Pill,
+                    }),
+                    5 => Some(OwnerDecisionOutcome::Withdrawn { at_ms }),
+                    _ => None,
+                };
+                let reason =
+                    (next_u64(&mut seed).is_multiple_of(3)).then(|| format!("reason-{idx}"));
+                rows.push(StoredDecisionLogRow {
+                    rowid: (count - idx) as i64,
+                    conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001")
+                        .unwrap(),
+                    organization_id: "org".into(),
+                    project_id,
+                    asked_of: Some("owner".into()),
+                    ask,
+                    outcome,
+                    settled_by_principal: Some("owner".into()),
+                    settled_at_ms: Some(at_ms),
+                    reason,
+                    explained_at_ms: Some(at_ms + 1_000),
+                    changes: Vec::new(),
+                    asked_at_ms: at_ms.saturating_sub(500),
+                    shown_at_ms: Some(at_ms.saturating_sub(500)),
+                });
+            }
+
+            let filters = [
+                None,
+                Some("default"),
+                Some("payments"),
+                Some("release"),
+                Some("gateway"),
+            ];
+            for filter in filters {
+                let overview = fold_overview(&rows, &known_projects, filter, now_ms);
+                assert_eq!(overview.project_id.as_deref(), filter);
+                assert_eq!(overview.days.len(), OVERVIEW_DAYS);
+                assert_eq!(overview.projects.len(), 4);
+
+                let scoped: Vec<&StoredDecisionLogRow> = rows
+                    .iter()
+                    .filter(|row| filter.is_none_or(|target| row.project_id == target))
+                    .collect();
+
+                let mut exp_decided = 0_u64;
+                let mut exp_by_you = 0_u64;
+                let mut exp_by_helper = 0_u64;
+                let mut exp_against = 0_u64;
+                let mut exp_sent_back = 0_u64;
+                for row in &scoped {
+                    match &row.outcome {
+                        Some(OwnerDecisionOutcome::Decided {
+                            settled_by, choice, ..
+                        }) => {
+                            exp_decided += 1;
+                            if matches!(
+                                settled_by,
+                                DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+                            ) {
+                                exp_by_you += 1;
+                            } else {
+                                exp_by_helper += 1;
+                            }
+                            if *choice != Some(row.ask.recommended) {
+                                exp_against += 1;
+                            }
+                        }
+                        Some(OwnerDecisionOutcome::Returned { .. }) => {
+                            exp_sent_back += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                assert_eq!(overview.totals.decided, exp_decided);
+                assert_eq!(overview.totals.by_you, exp_by_you);
+                assert_eq!(overview.totals.by_helper, exp_by_helper);
+                assert_eq!(
+                    overview.totals.by_you + overview.totals.by_helper,
+                    exp_decided
+                );
+                assert_eq!(overview.totals.against, exp_against);
+                assert_eq!(overview.totals.sent_back, exp_sent_back);
+                let exp_recent_total = (exp_decided + exp_sent_back) as usize;
+                assert_eq!(
+                    overview.recent.len(),
+                    exp_recent_total.min(MAX_OVERVIEW_RECENT)
+                );
+                assert_eq!(overview.truncated, exp_recent_total > MAX_OVERVIEW_RECENT);
+
+                let sum_projects_decided: u64 =
+                    overview.projects.iter().map(|p| p.totals.decided).sum();
+                let all_decided = rows
+                    .iter()
+                    .filter(|row| matches!(row.outcome, Some(OwnerDecisionOutcome::Decided { .. })))
+                    .count() as u64;
+                assert_eq!(sum_projects_decided, all_decided);
+
+                for bucket in &overview.days {
+                    let expected_you = scoped
+                        .iter()
+                        .filter(|row| {
+                            matches!(
+                                &row.outcome,
+                                Some(OwnerDecisionOutcome::Decided { at_ms, settled_by, .. })
+                                    if (*at_ms / DAY_MS) * DAY_MS == bucket.day_ms
+                                        && matches!(
+                                            settled_by,
+                                            DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+                                        )
+                            )
+                        })
+                        .count() as u64;
+                    let expected_helper = scoped
+                        .iter()
+                        .filter(|row| {
+                            matches!(
+                                &row.outcome,
+                                Some(OwnerDecisionOutcome::Decided { at_ms, settled_by, .. })
+                                    if (*at_ms / DAY_MS) * DAY_MS == bucket.day_ms
+                                        && !matches!(
+                                            settled_by,
+                                            DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+                                        )
+                            )
+                        })
+                        .count() as u64;
+                    assert_eq!(bucket.by_you, expected_you);
+                    assert_eq!(bucket.by_helper, expected_helper);
+                }
+            }
+        }
+    }
+}

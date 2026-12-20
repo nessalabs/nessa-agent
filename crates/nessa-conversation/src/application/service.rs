@@ -14,6 +14,14 @@ mod browser_reads;
 mod changes;
 mod channels;
 mod creation;
+mod decision_log;
+pub use decision_log::{
+    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
+    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
+    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
+    MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
+};
 mod decision_traces;
 mod directory_tools;
 mod folder_copies;
@@ -5690,6 +5698,8 @@ impl ConversationService {
             // the Drive grant as it stood at admission, its tools checked
             // (rows J15 and J27).
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
+            let settler_principal =
+                settler_principal_for(&actor, initiation.initiator()).to_owned();
             let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
                 submitter = submitter.when_admitted(notice);
@@ -5813,6 +5823,7 @@ impl ConversationService {
                         answered
                             .as_ref()
                             .map(|(ask, settler)| (ask.as_str(), *settler)),
+                        Some(settler_principal.as_str()),
                         answer_writes,
                     )
                     .await;
@@ -6413,6 +6424,7 @@ impl ConversationService {
         id: &ConversationId,
         message: &UserMessage,
         answered: Option<(&str, Settlement)>,
+        settled_by_principal: Option<&str>,
         writes: Option<OwnedMutexGuard<()>>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
@@ -6421,7 +6433,7 @@ impl ConversationService {
             .first()
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
-        self.change_summary(id, writes, |previous| {
+        self.change_summary_with_settler(id, writes, settled_by_principal, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
                     .answering(
@@ -6464,6 +6476,17 @@ impl ConversationService {
         writes: Option<OwnedMutexGuard<()>>,
         change: impl FnOnce(Option<&ConversationSummary>) -> Option<ConversationSummary>,
     ) {
+        self.change_summary_with_settler(id, writes, None, change)
+            .await;
+    }
+
+    async fn change_summary_with_settler(
+        &self,
+        id: &ConversationId,
+        writes: Option<OwnedMutexGuard<()>>,
+        settled_by_principal: Option<&str>,
+        change: impl FnOnce(Option<&ConversationSummary>) -> Option<ConversationSummary>,
+    ) {
         let _writes = match writes {
             Some(writes) => writes,
             None => self.inner.records.summary_writes().lock(id).await,
@@ -6494,7 +6517,7 @@ impl ConversationService {
         let Some(next) = change(previous.as_ref()) else {
             return;
         };
-        if let Err(error) = self.record_summary(id, next).await {
+        if let Err(error) = self.record_summary(id, next, settled_by_principal).await {
             tracing::warn!(
                 conversation_id = %id,
                 %error,
@@ -6503,13 +6526,27 @@ impl ConversationService {
         }
     }
 
+    pub(super) async fn project_id_of(&self, id: &ConversationId) -> String {
+        self.channel_id_of(id)
+            .await
+            .ok()
+            .flatten()
+            .map(|channel| channel.as_str().to_owned())
+            .unwrap_or_else(|| crate::domain::ChannelId::DEFAULT.to_owned())
+    }
+
     async fn record_summary(
         &self,
         id: &ConversationId,
         next: ConversationSummary,
+        settled_by_principal: Option<&str>,
     ) -> Result<(), ConversationError> {
         let settled = next.settled().cloned();
-        self.inner.summaries.record(id, next).await?;
+        let project_id = self.project_id_of(id).await;
+        self.inner
+            .summaries
+            .record(id, next, &project_id, settled_by_principal)
+            .await?;
         if let Some(settled) = settled {
             self.inner
                 .decision_traces
@@ -7091,10 +7128,11 @@ impl ConversationService {
             if previous.archived() == archived {
                 return Ok(false);
             }
+            let project_id = service.project_id_of(&id).await;
             service
                 .inner
                 .summaries
-                .record(&id, previous.after_archiving(archived))
+                .record(&id, previous.after_archiving(archived), &project_id, None)
                 .await?;
             Ok(true)
         })
@@ -7133,10 +7171,11 @@ impl ConversationService {
             if previous.title() == Some(&title) {
                 return Ok(false);
             }
+            let project_id = service.project_id_of(&id).await;
             service
                 .inner
                 .summaries
-                .record(&id, previous.after_renaming(title))
+                .record(&id, previous.after_renaming(title), &project_id, None)
                 .await?;
             // The store's write wakes the list; a view shows the title too.
             service.inner.live_changes.publish(&id);
@@ -9447,14 +9486,21 @@ struct LiveTurn {
     initiator: Option<String>,
 }
 
+pub(super) fn settler_principal_for<'a>(
+    actor: &'a ActionContext,
+    initiator: &'a Initiator,
+) -> &'a str {
+    match initiator {
+        Initiator::Shared(person) => person.person(),
+        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => actor.principal_id(),
+    }
+}
+
 /// Who the questions of the turn `record` are for: the person a share let
 /// start it, or else the principal the turn acts as. Every reader of "whose
 /// question is this" asks here.
 pub(super) fn asked_of(record: &InvocationRecord) -> &str {
-    match record.initiation.initiator() {
-        Initiator::Shared(person) => person.person(),
-        Initiator::Owner | Initiator::Grant(_) | Initiator::Agent(_) => record.actor.principal_id(),
-    }
+    settler_principal_for(&record.actor, record.initiation.initiator())
 }
 
 fn live_turn(snapshot: &SessionSnapshot) -> LiveTurn {

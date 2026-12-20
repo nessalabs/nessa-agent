@@ -3197,3 +3197,117 @@ it("checks the target of a session identity read", async () => {
   expect(request).toHaveBeenCalledWith("conversation.whoami", { conversationId })
   await expect(api.whoami(conversationId)).rejects.toThrow("Mismatched session identity")
 })
+
+it("sends and validates decision.explain, decision.log, and decision.overview", async () => {
+  const askId = "a".repeat(32)
+  const explainResult = { askId, reason: "Keep Fridays quiet", explainedAtMs: 2_000 }
+  const logResult = {
+    rows: [
+      {
+        askId,
+        projectId: "payments",
+        conversationId,
+        ask: {
+          askId,
+          question: "Ship Friday?",
+          choices: [
+            { label: "Ship", consequence: "Fast", undo: "easy" },
+            { label: "Wait", consequence: "Safe", undo: "easy" },
+          ],
+          recommended: 0,
+          reason: "Fast",
+          askedAtMs: 1_000,
+          shownAtMs: 1_000,
+        },
+        outcome: {
+          state: "decided",
+          text: "Wait",
+          choice: 1,
+          settledBy: "pill",
+          atMs: 1_500,
+        },
+        againstRecommendation: true,
+        reason: "Keep Fridays quiet",
+        explainedAtMs: 2_000,
+        changes: [],
+        askedAtMs: 1_000,
+        shownAtMs: 1_000,
+        decidedAtMs: 1_500,
+      },
+    ],
+    cursor: "42",
+  }
+  const overviewResult = {
+    projectId: "payments",
+    days: [{ dayMs: 86_400_000, byYou: 1, byHelper: 0 }],
+    totals: {
+      decided: 1,
+      byYou: 1,
+      byHelper: 0,
+      against: 1,
+      sentBack: 0,
+      guessed: 0,
+      predicted: 0,
+      rules: 0,
+    },
+    projects: [
+      {
+        projectId: "payments",
+        name: "payments",
+        totals: {
+          decided: 1,
+          byYou: 1,
+          byHelper: 0,
+          against: 1,
+          sentBack: 0,
+          guessed: 0,
+          predicted: 0,
+          rules: 0,
+        },
+        vision: false,
+      },
+    ],
+    recent: [
+      {
+        askId,
+        question: "Ship Friday?",
+        answer: "Wait",
+        by: "you",
+        against: true,
+        taught: "Said “Keep Fridays quiet”",
+      },
+    ],
+    truncated: false,
+  }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(explainResult)
+    .mockResolvedValueOnce(logResult)
+    .mockResolvedValueOnce(overviewResult)
+  const api = createConversationApi({ request }, () => "generated")
+
+  await expect(
+    api.explainDecision(askId, "  Keep Fridays quiet  ", conversationId),
+  ).resolves.toEqual(explainResult)
+  expect(request).toHaveBeenNthCalledWith(1, "decision.explain", {
+    askId,
+    reason: "Keep Fridays quiet",
+    conversationId,
+  })
+  await expect(api.explainDecision(askId, "   ")).rejects.toThrow()
+
+  await expect(
+    api.decisionLog({ projectId: "payments", cursor: "99", limit: 25 }),
+  ).resolves.toEqual(logResult)
+  expect(request).toHaveBeenNthCalledWith(2, "decision.log", {
+    projectId: "payments",
+    cursor: "99",
+    limit: 25,
+  })
+  await expect(api.decisionLog({ limit: 0 })).rejects.toThrow()
+
+  await expect(api.decisionOverview("payments")).resolves.toEqual(overviewResult)
+  expect(request).toHaveBeenNthCalledWith(3, "decision.overview", {
+    projectId: "payments",
+  })
+})

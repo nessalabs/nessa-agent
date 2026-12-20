@@ -27,6 +27,9 @@ import type {
   ConversationMessageReceipt,
   ConversationMessageStatusResult,
   ConversationDecisionsResult,
+  DecisionExplainResult,
+  DecisionLogResult,
+  DecisionOverviewResult,
   ConversationReadTranscriptParams,
   ConversationSearchTranscriptParams,
   ConversationReadAttachmentParams,
@@ -78,6 +81,9 @@ import {
   conversationMessageReceipt,
   conversationMessageStatus,
   conversationDecisions,
+  decisionExplain,
+  decisionLog,
+  decisionOverview,
   decisionSettings,
   pauseAutoPickApplied,
   validOwnerAskId,
@@ -483,6 +489,17 @@ export type ConversationApi = {
     askId: string,
     paused: boolean,
   ) => Promise<boolean>
+  explainDecision: (
+    askId: string,
+    reason: string,
+    conversationId?: string,
+  ) => Promise<DecisionExplainResult>
+  decisionLog: (options?: {
+    projectId?: string
+    cursor?: string
+    limit?: number
+  }) => Promise<DecisionLogResult>
+  decisionOverview: (projectId?: string) => Promise<DecisionOverviewResult>
   /**
    * The owner's remembered permission rules, in the order they were stored.
    * A shared user is refused. A rule is one tool in one workspace.
@@ -1525,6 +1542,35 @@ export function createConversationApi(
         paused,
       })
       return pauseAutoPickApplied(answer)
+    },
+    explainDecision: async (askId, reason, conversationId) => {
+      if (!validOwnerAskId(askId)) throw new Error("Invalid ask ID")
+      const trimmed = reason.trim()
+      if (!trimmed) throw new Error("Reason cannot be empty")
+      const params: { askId: string; reason: string; conversationId?: string } = {
+        askId,
+        reason: trimmed,
+      }
+      if (conversationId !== undefined) {
+        params.conversationId = validConversationId(conversationId)
+      }
+      return decisionExplain(await session.request(ProductMethod.DecisionExplain, params))
+    },
+    decisionLog: async (options = {}) => {
+      const params: { projectId?: string; cursor?: string; limit?: number } = {}
+      if (options.projectId !== undefined) params.projectId = options.projectId
+      if (options.cursor !== undefined) params.cursor = options.cursor
+      if (options.limit !== undefined) params.limit = options.limit
+      if (!fitsProductShape(params, "DecisionLogParams"))
+        throw new TypeError("Invalid decision log params")
+      return decisionLog(await session.request(ProductMethod.DecisionLog, params))
+    },
+    decisionOverview: async (projectId) => {
+      const params: { projectId?: string } = {}
+      if (projectId !== undefined) params.projectId = projectId
+      return decisionOverview(
+        await session.request(ProductMethod.DecisionOverview, params),
+      )
     },
     delete: (id, options) =>
       action(ProductMethod.ConversationDelete, id, {}, options, false, {

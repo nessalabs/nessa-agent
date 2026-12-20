@@ -1092,7 +1092,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
                 id,
                 nessa_protocol::conversation::domain::ConversationSummary::new(None, None, at, false)
                     .unwrap(),
-            )
+            "default", None)
             .await
             .unwrap();
     }

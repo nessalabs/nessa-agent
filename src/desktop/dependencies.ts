@@ -214,6 +214,8 @@ import {
   sharingGateway,
   asDecisionsClient,
   decisionsGateway,
+  asDecisionInsightsClient,
+  decisionInsightsGateway,
   changesGateway,
   asChangesClient,
   type DecisionSource,
@@ -827,7 +829,12 @@ export function createDesktopDependencies(
           connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
         })
       : samples?.decisions,
-    decisionInsights: source ? undefined : samples?.decisionInsights,
+    decisionInsights: source
+      ? decisionInsightsGateway({
+          connected: async (gatewayId) =>
+            asDecisionInsightsClient(await clientOf(gatewayId)),
+        })
+      : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
     outputs:
       options.outputs ??

@@ -2415,6 +2415,8 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
             app.summaries.as_ref(),
             target,
             ConversationSummary::after_asking(kept.as_ref(), ask.clone()),
+            "default",
+            None,
         )
         .await
         .unwrap();
@@ -3002,6 +3004,8 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
         .record(
             &target,
             ConversationSummary::after_asking(previous.as_ref(), question),
+            "default",
+            None,
         )
         .await
         .unwrap();

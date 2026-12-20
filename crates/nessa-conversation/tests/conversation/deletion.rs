@@ -2189,6 +2189,7 @@ async fn a_late_reply_cannot_write_back_a_deleted_summary() {
             &UserMessage::text_only(PromptText::new("late").unwrap()),
             None,
             None,
+            None,
         )
         .await;
     assert_eq!(summary(&fixture, &id), None);

@@ -125,7 +125,9 @@ impl ConversationService {
             attempt.settlement,
             at_ms,
         );
-        self.record_summary(id, next).await?;
+        let settler =
+            super::settler_principal_for(&invocation.actor, invocation.initiation.initiator());
+        self.record_summary(id, next, Some(settler)).await?;
         Ok(AnswerState::Answered)
     }
 
@@ -221,7 +223,11 @@ impl ConversationService {
         }
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
-        self.inner.summaries.record(conversation, next).await?;
+        let project_id = self.project_id_of(conversation).await;
+        self.inner
+            .summaries
+            .record(conversation, next, &project_id, None)
+            .await?;
         self.inner.live_changes.publish(conversation);
         // Measured only: settings that cannot be read leave them off the trace.
         let settings = self

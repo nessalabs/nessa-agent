@@ -2360,6 +2360,8 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
             kept.as_ref(),
             ask.clone(),
         ),
+        "default",
+        None,
     )
     .await
     .unwrap();
@@ -2455,6 +2457,32 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         } => (settled_by, choice),
         other => panic!("an answer decides, got {other:?}"),
     };
+    struct LiveVoiceGrant;
+    impl crate::application::VoiceLeaseAuthority for LiveVoiceGrant {
+        fn grant_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+            grant_id: &str,
+        ) -> bool {
+            grant_id == "voice-grant-1"
+        }
+        fn lease_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> bool {
+            false
+        }
+        fn expired_lease_end_ms(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> Option<u64> {
+            None
+        }
+    }
+    service.bind_voice_lease_authority(Arc::new(LiveVoiceGrant));
     let answer = |execution: &str, key: &str, text: &str, spoken: Option<bool>| {
         service.submit(
             source.clone(),
@@ -2466,7 +2494,9 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                     client: "nessa-browser".into(),
                     spoken,
                 }),
-                voice_grant_id: None,
+                voice_grant_id: spoken
+                    .filter(|flag| *flag)
+                    .map(|_| "voice-grant-1".to_owned()),
                 ..message(text)
             },
             SubmissionMode::Queue,
@@ -4195,4 +4225,212 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
         .await;
     assert_eq!(retried["isError"], false, "{retried}");
     drop(release);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dset_010_explain_cedar_and_service_rules() {
+    use crate::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
+    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "start").await;
+
+    let choice = |label: &str, undo: AskUndo| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label}."),
+        undo: Some(undo),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask_id = "11111111111111111111111111111111".to_owned();
+    let ask = OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id: ask_id.clone(),
+        question: "Ship on Friday?".into(),
+        choices: vec![
+            choice("Ship Friday", AskUndo::Easy),
+            choice("Monday instead", AskUndo::Easy),
+        ],
+        recommended: 0,
+        reason: "Fastest".into(),
+        asked_at_ms: 100_000,
+        shown_at_ms: Some(100_000),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    record_ask(&service, metadata.as_ref(), &source, &ask).await;
+
+    let other_org_unsettled = service
+        .explain_decision(
+            ConversationCaller {
+                organization_id: OrganizationId::new("other-org").unwrap(),
+                ..caller("explain-other-org-unsettled")
+            },
+            None,
+            ask_id.clone(),
+            "Cross-org probe".into(),
+        )
+        .await;
+    assert!(
+        matches!(other_org_unsettled, Err(ConversationError::NotFound)),
+        "{other_org_unsettled:?}"
+    );
+
+    let unsettled = service
+        .explain_decision(
+            caller("explain-unsettled"),
+            Some(source.clone()),
+            ask_id.clone(),
+            "Too early".into(),
+        )
+        .await;
+    assert!(
+        matches!(unsettled, Err(ConversationError::AskNotSettled)),
+        "{unsettled:?}"
+    );
+
+    service
+        .submit(
+            source.clone(),
+            caller("pill-answer"),
+            "pill-answer".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask_id.clone()),
+                ..message("Monday instead")
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+
+    let wrong_conv = service
+        .explain_decision(
+            caller("explain-wrong-conv"),
+            Some(ConversationId::new("00000000-0000-4000-8000-000000000099").unwrap()),
+            ask_id.clone(),
+            "Wrong chat".into(),
+        )
+        .await;
+    assert!(
+        matches!(wrong_conv, Err(ConversationError::NotFound)),
+        "{wrong_conv:?}"
+    );
+
+    let first = service
+        .explain_decision(
+            caller("explain-1"),
+            Some(source.clone()),
+            ask_id.clone(),
+            "Nobody watches Friday releases".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.ask_id, ask_id);
+    assert_eq!(first.reason, "Nobody watches Friday releases");
+
+    let second = service
+        .explain_decision(
+            caller("explain-2"),
+            None,
+            ask_id.clone(),
+            "Keep Fridays quiet".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.reason, "Keep Fridays quiet");
+
+    let other_caller = ConversationCaller {
+        principal_id: PrincipalId::new("someone-else").unwrap(),
+        ..caller("explain-other")
+    };
+    let denied = service
+        .explain_decision(other_caller, None, ask_id.clone(), "Other person".into())
+        .await;
+    assert!(
+        matches!(denied, Err(ConversationError::NotFound)),
+        "{denied:?}"
+    );
+
+    let row_after =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&source), &ask_id)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(row_after.reason.as_deref(), Some("Keep Fridays quiet"));
+
+    let overview = service
+        .decision_overview(caller("overview"), None)
+        .await
+        .unwrap();
+    assert_eq!(overview.totals.decided, 1);
+    assert_eq!(overview.totals.by_you, 1);
+    assert_eq!(overview.totals.against, 1);
+    assert_eq!(overview.recent.len(), 1);
+    assert!(!overview.truncated);
+    assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+    assert_eq!(overview.recent[0].answer, "Monday instead");
+    assert_eq!(
+        overview.recent[0].taught.as_deref(),
+        Some("Said \u{201C}Keep Fridays quiet\u{201D}")
+    );
+
+    let log_page = service
+        .decision_log(caller("log"), None, None, Some(10))
+        .await
+        .unwrap();
+    assert_eq!(log_page.rows.len(), 1);
+    assert!(log_page.rows[0].against_recommendation);
+    assert_eq!(
+        log_page.rows[0].row.reason.as_deref(),
+        Some("Keep Fridays quiet")
+    );
+
+    let old_ask_id = "22222222222222222222222222222222".to_owned();
+    let old_ask = OwnerAsk {
+        ask_id: old_ask_id.clone(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        ..ask.clone()
+    };
+    let old_summary = nessa_protocol::conversation::domain::ConversationSummary::after_asking(
+        None,
+        old_ask.clone(),
+    )
+    .answering(
+        Some(&old_ask_id),
+        "Monday instead",
+        nessa_protocol::conversation::view::Settlement::decided(
+            nessa_protocol::conversation::view::DecisionActor::Pill,
+        ),
+        2_000,
+    );
+    ConversationSummaries::record(
+        metadata.as_ref(),
+        &source,
+        old_summary,
+        "default",
+        Some("person"),
+    )
+    .await
+    .unwrap();
+    let late = service
+        .explain_decision(caller("explain-late"), None, old_ask_id, "Too late".into())
+        .await;
+    assert!(
+        matches!(late, Err(ConversationError::ExplainWindowExpired)),
+        "expected ExplainWindowExpired past {EXPLAIN_WINDOW_MS}ms, got {late:?}"
+    );
 }

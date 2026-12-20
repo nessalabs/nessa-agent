@@ -1,0 +1,141 @@
+import { ConversationErrorCode, NessaRpcError, type ConversationApi } from "@nessa/client"
+import type { DecisionInsightsSource } from "../../application/ports"
+import {
+  emptyHelperQueue,
+  type DecisionInsights,
+  type HelperSettings,
+  type ReasonAnswer,
+} from "../../model/decision-insights"
+import {
+  LOCAL_GATEWAY_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../../model/gateway-id"
+
+export interface DecisionInsightsClient {
+  readonly conversation: Pick<
+    ConversationApi,
+    "explainDecision" | "decisionLog" | "decisionOverview"
+  >
+}
+
+export function asDecisionInsightsClient(client: object): DecisionInsightsClient {
+  const { conversation } = client as Partial<DecisionInsightsClient>
+  if (
+    !conversation?.explainDecision ||
+    !conversation.decisionLog ||
+    !conversation.decisionOverview
+  ) {
+    throw new Error("This gateway does not support decision insights.")
+  }
+  return { conversation }
+}
+
+const phase4Defaults: HelperSettings = {
+  screen: false,
+  sendBack: false,
+  answer: false,
+  askWhy: true,
+  ruleQuestions: false,
+}
+
+export function decisionInsightsGateway({
+  connected,
+}: {
+  connected: (gatewayId: string) => Promise<DecisionInsightsClient>
+}): DecisionInsightsSource {
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    listeners.forEach((listener) => listener())
+  }
+
+  return {
+    async read(projectId: string | null): Promise<DecisionInsights> {
+      const target =
+        projectId === null
+          ? { gatewayId: LOCAL_GATEWAY_ID, rawId: undefined }
+          : parseQualifiedId(projectId)
+      const { conversation } = await connected(target.gatewayId)
+      const overview = await conversation.decisionOverview(target.rawId)
+      return {
+        projectId:
+          overview.projectId === undefined
+            ? null
+            : qualifyEntityId(target.gatewayId, overview.projectId),
+        days: overview.days,
+        totals: overview.totals,
+        projects: overview.projects.map((project) => ({
+          ...project,
+          projectId: qualifyEntityId(target.gatewayId, project.projectId),
+        })),
+        helper: {
+          defaults: phase4Defaults,
+          rev: 1,
+        },
+        notes: [],
+        proposals: [],
+        guesses: [],
+        recent: overview.recent,
+        truncated: overview.truncated,
+      }
+    },
+
+    async rules() {
+      return []
+    },
+
+    queue() {
+      return emptyHelperQueue
+    },
+
+    async explain(sessionId, askId, reason): Promise<ReasonAnswer> {
+      const { gatewayId, rawId } = parseQualifiedId(sessionId)
+      try {
+        const { conversation } = await connected(gatewayId)
+        await conversation.explainDecision(askId, reason, rawId)
+        notify()
+        return "saved"
+      } catch (error) {
+        if (error instanceof NessaRpcError) {
+          if (error.code === ConversationErrorCode.ExplainWindowExpired) return "late"
+          if (
+            error.code === ConversationErrorCode.AskNotSettled ||
+            error.code === ConversationErrorCode.ConversationNotFound ||
+            error.code === "forbidden" ||
+            error.code === ConversationErrorCode.InvalidRequest
+          ) {
+            return "refused"
+          }
+        }
+        return "unavailable"
+      }
+    },
+
+    async changeRule() {
+      return "refused"
+    },
+
+    async setHelper() {
+      return "refused"
+    },
+
+    async forgetNote() {
+      return "refused"
+    },
+
+    async changeAnswer() {
+      return "refused"
+    },
+
+    async showAnyway() {
+      return "refused"
+    },
+
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}

@@ -63,6 +63,10 @@ Sources:
   Required scenarios: rethink-returns, return-refused-for-other-writers, return-repaired-as-returned
 - **DSET-008**: An ask may list up to `MAX_ASK_ASSUMPTIONS` assumptions the agent made, each one line of at most `MAX_ASK_LINE_BYTES` with its basis (`guess` or `fact`); more, longer or empty ones are refused `ask_details`.
   Required scenarios: assumptions-kept, too-many-assumptions-refused
+- **DSET-009**: The project decision log keeps one row per `askId` per project (channel) without a per-chat cap until deleted by the person or with the project; deleting a chat keeps its rows.
+  Required scenarios: chat-delete-keeps-rows, project-delete-drops-rows
+- **DSET-010**: `decision.explain(askId, reason)` attaches or replaces the person's reason up to 10 minutes (`EXPLAIN_WINDOW_MS = 600_000`) after confirmation, admitted only for the principal who settled that ask through Cedar action `decision.explain`, and refused on unsettled or taken-back asks.
+  Required scenarios: explain-by-settler-within-window, explain-replaces-earlier, explain-refused-other-person, explain-refused-after-window, explain-refused-taken-back
 
 ## Checks
 
@@ -76,3 +80,5 @@ Sources:
 | DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays` (domain), `spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person` (service: another person's ask and an answered one stay; the lost-access policy step and an unknown fate are not exercised here); model OneLiveAsk |
 | DSET-007 | rethink-returns, return-refused-for-other-writers, return-repaired-as-returned | `spec_dset_007_only_the_pill_sends_an_ask_back` (service: a pill return ends as returned with its reason, a voice return is refused and the ask waits), `spec_dset_007_a_return_is_settled_only_from_the_pill` (Cedar, every writer), `spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned` (replay repairs as returned; the same request without `returnsAsk` conflicts; `returnsAsk` without an ask is refused); model ReturnedOnlyByThePill with the probe that lets a typed chat message send an ask back; eval story DPILL-009 sends an ask back from the window |
 | DSET-008 | assumptions-kept, too-many-assumptions-refused | `spec_dset_008_an_ask_lists_up_to_four_assumptions_with_their_basis` (kept on the row with their basis; a fifth is refused as `ask_details`, a multi-line one as `ask_not_one_line`); eval story DPILL-009 reads them on the conversation row |
+| DSET-009 | chat-delete-keeps-rows, project-delete-drops-rows | `spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete_drops_it` |
+| DSET-010 | explain-by-settler-within-window, explain-replaces-earlier, explain-refused-other-person, explain-refused-after-window, explain-refused-taken-back | `spec_dset_010_explain_cedar_and_service_rules`; model `DecisionExplain` (OnlySettlerExplains, OnlyWithinExplainWindow, NeverExplainUnsettledOrTakenBack, LatestExplainWins) with 4 negative-control probes |

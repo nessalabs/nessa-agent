@@ -50,8 +50,11 @@ use nessa_protocol::product::generated::{
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
     ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionSettings,
-    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionChangeNote,
+    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionLogParams,
+    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
+    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
+    DecisionSettings, ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
     OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
     MAX_REVIEW_RANGE_BYTES,
 };
@@ -1432,6 +1435,61 @@ async fn answer(
                     .await?;
                 Ok(success(&frame.id, &wire_decision_settings(settings)))
             }
+            "decision.explain" => {
+                let params = params!(DecisionExplainParams);
+                let target_conversation = params
+                    .conversation_id
+                    .as_deref()
+                    .map(conversation_id)
+                    .transpose()?;
+                let outcome = service
+                    .explain_decision(
+                        caller(frame.id.clone()),
+                        target_conversation,
+                        params.ask_id,
+                        params.reason,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &DecisionExplainResult {
+                        ask_id: outcome.ask_id,
+                        reason: outcome.reason,
+                        explained_at_ms: outcome.explained_at_ms,
+                    },
+                ))
+            }
+            "decision.log" => {
+                let params = params!(DecisionLogParams);
+                let limit = params
+                    .limit
+                    .map(|value| {
+                        usize::try_from(value).map_err(|_| ConversationError::InvalidInput)
+                    })
+                    .transpose()?;
+                let page = service
+                    .decision_log(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        params.cursor,
+                        limit,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &DecisionLogResult {
+                        rows: page.rows.into_iter().map(wire_decision_log_row).collect(),
+                        cursor: page.next_cursor,
+                    },
+                ))
+            }
+            "decision.overview" => {
+                let params = params!(DecisionOverviewParams);
+                let overview = service
+                    .decision_overview(caller(frame.id.clone()), params.project_id)
+                    .await?;
+                Ok(success(&frame.id, &wire_decision_overview(overview)))
+            }
             "conversation.delete" => {
                 let params = target_params!(
                     ConversationDeleteParams,
@@ -1468,7 +1526,7 @@ async fn answer(
 /// one of are the line `trace_refusal_causes` writes beside it. A read's own
 /// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
-    if !method.starts_with("conversation.") {
+    if !method.starts_with("conversation.") && !method.starts_with("decision.") {
         return;
     }
     let OutgoingMessage::Response(ResponseFrame {
@@ -2870,60 +2928,155 @@ fn wire_decision_settings(
     }
 }
 
+fn wire_decision_outcome(
+    outcome: nessa_protocol::conversation::view::OwnerDecisionOutcome,
+) -> OwnerDecisionOutcome {
+    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
+    match outcome {
+        Outcome::Decided {
+            text,
+            choice,
+            at_ms,
+            settled_by,
+        } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Decided,
+            text: Some(text),
+            reason: None,
+            choice: choice.map(u64::from),
+            by: None,
+            settled_by: Some(settled_by.as_str().to_owned()),
+            at_ms,
+        },
+        Outcome::Returned {
+            reason,
+            at_ms,
+            settled_by,
+        } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Returned,
+            text: None,
+            reason: Some(reason),
+            choice: None,
+            by: None,
+            settled_by: Some(settled_by.as_str().to_owned()),
+            at_ms,
+        },
+        Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Replaced,
+            text: None,
+            reason: None,
+            choice: None,
+            by: Some(by),
+            settled_by: None,
+            at_ms,
+        },
+        Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
+            state: OwnerDecisionState::Withdrawn,
+            text: None,
+            reason: None,
+            choice: None,
+            by: None,
+            settled_by: None,
+            at_ms,
+        },
+    }
+}
+
 /// A decision as `conversation.decisions` lists it.
 fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) -> OwnerDecision {
-    use nessa_protocol::conversation::view::OwnerDecisionOutcome as Outcome;
     OwnerDecision {
         ask: wire_ask(decision.ask),
-        outcome: decision.outcome.map(|outcome| match outcome {
-            Outcome::Decided {
-                text,
-                choice,
-                at_ms,
-                settled_by,
-            } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Decided,
-                text: Some(text),
-                reason: None,
-                choice: choice.map(u64::from),
-                by: None,
-                settled_by: Some(settled_by.as_str().to_owned()),
-                at_ms,
-            },
-            Outcome::Returned {
-                reason,
-                at_ms,
-                settled_by,
-            } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Returned,
-                text: None,
-                reason: Some(reason),
-                choice: None,
-                by: None,
-                settled_by: Some(settled_by.as_str().to_owned()),
-                at_ms,
-            },
-            Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Replaced,
-                text: None,
-                reason: None,
-                choice: None,
-                by: Some(by),
-                settled_by: None,
-                at_ms,
-            },
-            Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
-                state: OwnerDecisionState::Withdrawn,
-                text: None,
-                reason: None,
-                choice: None,
-                by: None,
-                settled_by: None,
-                at_ms,
-            },
-        }),
+        outcome: decision.outcome.map(wire_decision_outcome),
         auto_pick_paused: decision.auto_pick_paused.then_some(true),
         auto_pick_due_at_ms: decision.auto_pick_due_at_ms,
+    }
+}
+
+fn wire_decision_log_row(
+    entry: crate::conversation::application::DecisionLogEntry,
+) -> DecisionLogRow {
+    let row = entry.row;
+    let ask_id = row.ask.ask_id.clone();
+    DecisionLogRow {
+        ask_id,
+        project_id: row.project_id,
+        conversation_id: Some(row.conversation_id.to_string()),
+        ask: wire_ask(row.ask),
+        outcome: row.outcome.map(wire_decision_outcome),
+        against_recommendation: entry.against_recommendation,
+        reason: row.reason,
+        explained_at_ms: row.explained_at_ms,
+        changes: row
+            .changes
+            .into_iter()
+            .map(|change| DecisionChangeNote {
+                text: change.text,
+                at_ms: change.at_ms,
+            })
+            .collect(),
+        asked_at_ms: row.asked_at_ms,
+        shown_at_ms: row.shown_at_ms,
+        decided_at_ms: row.settled_at_ms,
+    }
+}
+
+fn wire_overview_totals(
+    totals: crate::conversation::application::DecisionOverviewTotals,
+) -> DecisionOverviewTotals {
+    DecisionOverviewTotals {
+        decided: totals.decided,
+        by_you: totals.by_you,
+        by_helper: totals.by_helper,
+        against: totals.against,
+        sent_back: totals.sent_back,
+        guessed: totals.guessed,
+        predicted: totals.predicted,
+        rules: totals.rules,
+    }
+}
+
+fn wire_decision_overview(
+    overview: crate::conversation::application::DecisionOverview,
+) -> DecisionOverviewResult {
+    use crate::conversation::application::DecisionRecentActor as AppActor;
+    DecisionOverviewResult {
+        project_id: overview.project_id,
+        days: overview
+            .days
+            .into_iter()
+            .map(|day| DecisionDayBucket {
+                day_ms: day.day_ms,
+                by_you: day.by_you,
+                by_helper: day.by_helper,
+            })
+            .collect(),
+        totals: wire_overview_totals(overview.totals),
+        projects: overview
+            .projects
+            .into_iter()
+            .map(|project| DecisionProjectSummary {
+                project_id: project.project_id,
+                name: project.name,
+                totals: wire_overview_totals(project.totals),
+                vision: project.vision,
+            })
+            .collect(),
+        recent: overview
+            .recent
+            .into_iter()
+            .map(|item| DecisionRecentRow {
+                ask_id: item.ask_id,
+                question: item.question,
+                answer: item.answer,
+                by: match item.by {
+                    AppActor::You => DecisionRecentActor::You,
+                    AppActor::Helper => DecisionRecentActor::Helper,
+                    AppActor::SentBack => DecisionRecentActor::SentBack,
+                },
+                against: item.against,
+                taught: item.taught,
+            })
+            .collect(),
+        truncated: overview.truncated,
     }
 }
 

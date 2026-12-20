@@ -165,6 +165,8 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.OutputsFull]: "other",
   [ConversationErrorCode.CommentTargetGone]: "other",
   [ConversationErrorCode.RateLimited]: "other",
+  [ConversationErrorCode.AskNotSettled]: "other",
+  [ConversationErrorCode.ExplainWindowExpired]: "other",
 }
 
 /**

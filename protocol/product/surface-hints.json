@@ -275,6 +275,18 @@
     "readOnly": false,
     "destructive": false
   },
+  "decision.explain": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decision.log": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decision.overview": {
+    "readOnly": true,
+    "destructive": false
+  },
   "conversation.delete": {
     "readOnly": false,
     "destructive": true
