@@ -21,17 +21,22 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{watch, Mutex};
+use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VisitorSlot {
+    pub roster_id: Uuid,
     pub window_key: DeviceKey,
     pub generation: u64,
 }
 
 impl Ord for VisitorSlot {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.window_key.bytes(), self.generation)
-            .cmp(&(other.window_key.bytes(), other.generation))
+        (self.roster_id, self.window_key.bytes(), self.generation).cmp(&(
+            other.roster_id,
+            other.window_key.bytes(),
+            other.generation,
+        ))
     }
 }
 
@@ -44,7 +49,8 @@ impl PartialOrd for VisitorSlot {
 impl VisitorSlot {
     pub fn credential_id(&self) -> Result<CredentialId, &'static str> {
         CredentialId::new(format!(
-            "{VISITOR_CREDENTIAL_PREFIX}{}.{}",
+            "{VISITOR_CREDENTIAL_PREFIX}{}.{}.{}",
+            self.roster_id.simple(),
             self.window_key.hex(),
             self.generation
         ))
@@ -111,6 +117,7 @@ struct RosterInner {
 }
 
 pub struct VisitorRoster {
+    roster_id: Uuid,
     view_cache: Arc<ViewCache>,
     offers: Arc<OfferLedger>,
     policy: Arc<dyn VisitorPolicyEvaluator>,
@@ -139,6 +146,7 @@ impl VisitorRoster {
     pub fn new(config: VisitorRosterConfig) -> Self {
         let (sweep_wake, _) = watch::channel(0u64);
         Self {
+            roster_id: Uuid::new_v4(),
             view_cache: config.view_cache,
             offers: config.offers,
             policy: config.policy,
@@ -326,6 +334,7 @@ impl VisitorRoster {
 
         let generation = guard.next_generation;
         let slot = VisitorSlot {
+            roster_id: self.roster_id,
             window_key: *proved_key,
             generation,
         };

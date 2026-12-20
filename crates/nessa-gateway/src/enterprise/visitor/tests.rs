@@ -939,3 +939,75 @@ async fn spec_visit006_sweep_resamples_view_after_acquiring_lock() {
     assert!(!admitted2.session.is_ended());
     assert_eq!(roster.live_count().await, 2);
 }
+
+#[tokio::test]
+async fn spec_visit007_reconnecting_same_window_key_across_roster_restarts_uses_distinct_session_ids(
+) {
+    use nessa_auth::application::session::VISITOR_CREDENTIAL_PREFIX;
+
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(38).device_key();
+    let stmt1 = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let admitted1 = fx
+        .roster
+        .admit(&stmt1, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(admitted1.session.slot.generation, 1);
+
+    fx.roster
+        .release(&admitted1.session.slot, SessionEnd::Closed, None, None)
+        .await;
+
+    let restart_at = now + 10_000;
+    let restarted_roster = VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(fx.journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms: restart_at,
+    });
+
+    let after_warmup = restart_at + MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000;
+    fx.clock.set(after_warmup);
+    let signer_b = IdentitySigner(id_from_seed(12));
+    fx.push_view(2, after_warmup, true, Sharing::On, signer_b.public_key());
+
+    let stmt2 = fx.sign_statement(win_key, 2, after_warmup, after_warmup + 60_000, vec![]);
+    let admitted2 = restarted_roster
+        .admit(&stmt2, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(admitted2.session.slot.generation, 1);
+
+    let cred1 = admitted1.session.slot.credential_id().unwrap();
+    let cred2 = admitted2.session.slot.credential_id().unwrap();
+    assert!(cred1.as_str().starts_with(VISITOR_CREDENTIAL_PREFIX));
+    assert!(cred2.as_str().starts_with(VISITOR_CREDENTIAL_PREFIX));
+    assert_ne!(cred1, cred2);
+    assert_ne!(
+        admitted1.session.identity.context().credential_id(),
+        admitted2.session.identity.context().credential_id()
+    );
+
+    let entered: Vec<SessionRecord> = fx
+        .journal
+        .records()
+        .into_iter()
+        .filter(|record| record.event == SessionEvent::Entered)
+        .collect();
+    assert_eq!(entered.len(), 2);
+    assert_eq!(entered[0].session, cred1.as_str());
+    assert_eq!(entered[0].credential.as_ref(), Some(&cred1));
+    assert_eq!(entered[1].session, cred2.as_str());
+    assert_eq!(entered[1].credential.as_ref(), Some(&cred2));
+    assert_ne!(entered[0].session, entered[1].session);
+    assert_ne!(entered[0].credential, entered[1].credential);
+}
