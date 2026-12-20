@@ -95,6 +95,19 @@ export default story(
       )
       assert.equal(await dialog.locator(BACK).count(), 0, "the first step has no back")
       assert.equal(await dialog.locator(CHECK).isDisabled(), true, "Join waits for text")
+      await dialog.locator(FIELD).fill(`${ORGANIZATION}/invite/abc123`)
+      await dialog.locator(CHECK).click()
+      await dialog.locator(SIGN_IN).waitFor()
+      await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("data-organization-action") ?? null,
+          ),
+        (focused) => focused === "sign-in",
+        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+        "focus to land on the organization's sign-in inside the dialog",
+      )
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached" })
 

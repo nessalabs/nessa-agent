@@ -114,7 +114,7 @@ export function AddOrganization({
     const section = card.current
     if (!section) return
     const focused = section.ownerDocument.activeElement
-    const lost = focused === null || focused === section.ownerDocument.body
+    const lost = focused === null || focused.contains(section)
     if (placed.current && !lost && !section.contains(focused)) return
     placed.current = true
     const target =
