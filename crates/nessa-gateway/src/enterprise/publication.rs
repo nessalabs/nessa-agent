@@ -96,9 +96,10 @@ pub fn listed_as_ours(
     view.people()
         .iter()
         .filter(|person| {
-            view.is_member(person.id(), organization)
-                || view.is_carried(person.id())
-                || view.of_one()
+            person.standing() != nessa_enterprise::domain::Standing::Removed
+                && (view.is_member(person.id(), organization)
+                    || view.is_carried(person.id())
+                    || view.of_one())
         })
         .flat_map(|person| {
             person
@@ -125,6 +126,14 @@ pub fn members_of(
         unlisted: Vec::new(),
     };
     for person in people {
+        if let Ok(person_id) = PersonId::new(person.principal.as_str()) {
+            if let Some(view_person) = view.person(&person_id) {
+                if view_person.standing() != nessa_enterprise::domain::Standing::Removed {
+                    members.listed.insert(person.principal.clone(), person_id);
+                }
+                continue;
+            }
+        }
         let Ok(member) = member_binding(view.identity(), own, person) else {
             tracing::warn!("a member's sign-in does not make an enterprise binding");
             continue;

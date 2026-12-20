@@ -1,6 +1,6 @@
 use super::agent_tools::AnswerState;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
-use crate::application::access_policy::{AutoPickFact, SettleFact};
+use crate::application::access_policy::{AutoPickFact, SettleFact, VoiceSettleFact};
 use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_auth::domain::PrincipalId;
@@ -49,15 +49,29 @@ pub(super) fn settlement_of(
     Some(Settlement { by, kind })
 }
 
+pub(super) struct SettleAttempt<'a> {
+    pub settlement: Settlement,
+    pub caller: &'a ConversationCaller,
+    pub initiator: &'a Initiator,
+    pub expected: Option<&'a str>,
+    pub text: &'a str,
+    pub voice_grant_id: Option<&'a str>,
+}
+
 impl ConversationService {
     pub(super) async fn settle_waiting_ask(
         &self,
         thread: &ConversationId,
-        settlement: Settlement,
-        caller: &ConversationCaller,
-        initiator: &Initiator,
-        expected: Option<&str>,
+        attempt: SettleAttempt<'_>,
     ) -> Result<Option<SettlingAsk>, ConversationError> {
+        let SettleAttempt {
+            settlement,
+            caller,
+            initiator,
+            expected,
+            text,
+            voice_grant_id,
+        } = attempt;
         let writes = self.inner.records.summary_writes().lock(thread).await;
         let summary = match self.inner.summaries.load(thread).await {
             Ok(summary) => summary,
@@ -97,10 +111,25 @@ impl ConversationService {
             DecisionActor::AutoPick => Some(self.auto_pick_fact(thread, ask, &sender).await?),
             _ => None,
         };
+        let voice = match settlement.by {
+            DecisionActor::Voice => {
+                let grant_live = voice_grant_id.is_some_and(|grant_id| {
+                    ask.shown_at_ms.is_some()
+                        && self.voice_grant_live(
+                            &sender.organization_id,
+                            &sender.principal_id,
+                            grant_id,
+                        )
+                });
+                Some(VoiceSettleFact::of(ask, text, grant_live))
+            }
+            _ => None,
+        };
         let fact = SettleFact {
             actor: settlement.by,
             kind: settlement.kind,
             auto_pick,
+            voice,
         };
         Ok(self
             .access()
@@ -124,16 +153,27 @@ impl ConversationService {
             .summaries
             .decision_settings(&sender.organization_id, &sender.principal_id)
             .await?;
-        let paused = self
+        let stored = self
             .inner
             .summaries
             .decisions(thread)
             .await?
             .decisions
             .into_iter()
-            .any(|decision| decision.ask.ask_id == ask.ask_id && decision.auto_pick_paused);
+            .find(|decision| decision.ask.ask_id == ask.ask_id);
+        let paused = stored
+            .as_ref()
+            .is_some_and(|decision| decision.auto_pick_paused)
+            || self.voice_lease_live(&sender.organization_id, &sender.principal_id);
+        let mut effective = stored.map_or_else(|| ask.clone(), |decision| decision.ask);
+        if let Some(ended) =
+            self.voice_lease_expired_end_ms(&sender.organization_id, &sender.principal_id)
+        {
+            effective.call_pause_ended_at_ms =
+                Some(effective.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+        }
         Ok(AutoPickFact::of(
-            ask,
+            &effective,
             settings,
             paused,
             self.inner.clock.unix_milliseconds(),
@@ -148,17 +188,108 @@ impl ConversationService {
         settings: DecisionSettings,
         paused: bool,
     ) -> Result<Option<u64>, ConversationError> {
-        let Some(deadline) = ask.auto_pick_deadline(settings) else {
+        let lease_live = self.voice_lease_live(&answerer.organization_id, &answerer.principal_id);
+        let mut effective = ask.clone();
+        if let Some(ended) =
+            self.voice_lease_expired_end_ms(&answerer.organization_id, &answerer.principal_id)
+        {
+            effective.call_pause_ended_at_ms =
+                Some(effective.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+        }
+        let Some(deadline) = effective.auto_pick_deadline(settings) else {
             return Ok(None);
         };
         let fact = SettleFact {
             actor: DecisionActor::AutoPick,
             kind: SettleKind::Decided,
-            auto_pick: Some(AutoPickFact::of(ask, settings, paused, deadline)),
+            auto_pick: Some(AutoPickFact::of(
+                &effective,
+                settings,
+                paused || lease_live,
+                deadline,
+            )),
+            voice: None,
         };
         Ok(self
             .access()
-            .may_settle(record, ask.asked_of.as_deref(), answerer, fact)?
+            .may_settle(record, effective.asked_of.as_deref(), answerer, fact)?
             .map(|_| deadline))
+    }
+
+    pub fn bind_voice_lease_authority(
+        &self,
+        authority: std::sync::Arc<dyn crate::application::VoiceLeaseAuthority>,
+    ) {
+        let _ = self.inner.voice_lease.set(authority);
+    }
+
+    pub(super) fn voice_grant_live(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &PrincipalId,
+        grant_id: &str,
+    ) -> bool {
+        self.inner
+            .voice_lease
+            .get()
+            .is_some_and(|authority| authority.grant_live(organization, principal, grant_id))
+    }
+
+    pub(super) fn voice_lease_live(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &PrincipalId,
+    ) -> bool {
+        self.inner
+            .voice_lease
+            .get()
+            .is_some_and(|authority| authority.lease_live(organization, principal))
+    }
+
+    pub(super) fn voice_lease_expired_end_ms(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &PrincipalId,
+    ) -> Option<u64> {
+        self.inner
+            .voice_lease
+            .get()
+            .and_then(|authority| authority.expired_lease_end_ms(organization, principal))
+    }
+
+    pub async fn voice_lease_started(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &PrincipalId,
+    ) {
+        if let Ok(waiting) = self
+            .inner
+            .summaries
+            .waiting_asks_for_person(organization, principal)
+            .await
+        {
+            for entry in waiting {
+                self.inner.live_changes.publish(&entry.conversation);
+            }
+        }
+        self.inner.auto_pick_wakeup.notify_one();
+    }
+
+    pub async fn record_call_pause_ended(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        principal: &PrincipalId,
+        ended_at_ms: u64,
+    ) -> Result<(), ConversationError> {
+        let affected = self
+            .inner
+            .summaries
+            .stamp_call_pause_ended(organization, principal, ended_at_ms)
+            .await?;
+        for conversation in affected {
+            self.inner.live_changes.publish(&conversation);
+        }
+        self.inner.auto_pick_wakeup.notify_one();
+        Ok(())
     }
 }

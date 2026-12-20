@@ -22,6 +22,7 @@ pub(super) struct ActorAttributes<'a> {
     grants: &'a [Grant],
     membership: &'a MembershipId,
     issuance: IssuanceCause,
+    principal_kind: PrincipalKind,
 }
 
 impl<'a> From<&'a AccessSnapshot> for ActorAttributes<'a> {
@@ -33,12 +34,12 @@ impl<'a> From<&'a AccessSnapshot> for ActorAttributes<'a> {
             grants: snapshot.credential.grants(),
             membership: snapshot.membership.id(),
             issuance: snapshot.origin.cause(),
+            principal_kind: snapshot.principal_kind,
         }
     }
 }
 
 impl ActorAttributes<'_> {
-    /// Encode exactly the fields and value types declared for Actor in schema.json.
     pub(super) fn into_cedar(self) -> Result<HashMap<String, RestrictedExpression>, AccessError> {
         let role = role(self.role);
         let grants = self
@@ -80,6 +81,10 @@ impl ActorAttributes<'_> {
                     }
                     .to_owned(),
                 ),
+            ),
+            (
+                "principalKind".to_owned(),
+                RestrictedExpression::new_string(kind(self.principal_kind).to_owned()),
             ),
         ]))
     }

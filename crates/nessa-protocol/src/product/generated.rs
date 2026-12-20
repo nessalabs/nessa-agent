@@ -279,6 +279,10 @@ pub struct EnterprisePrepareAdminPayload {
     pub identity: Option<EnterpriseIdentitySource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admins: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -349,6 +353,15 @@ pub struct EnterpriseSetIdentityParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EnterpriseAdminsSetParams {
     pub admins: Vec<String>,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePersonRenameParams {
+    pub person: String,
+    pub display_name: String,
     pub expected_revision: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token: Option<String>,
@@ -2628,6 +2641,8 @@ pub struct OwnerAsk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_pause_ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<OwnerAskAccess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
@@ -2802,6 +2817,8 @@ pub struct ConversationSendParams {
     pub expected_ask_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub returns_ask: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_grant_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_selection: Option<ConversationExpectedSelection>,
 }
@@ -7928,12 +7945,35 @@ pub struct VoiceStatus {
 pub struct VoiceSaveKeyParams {
     pub key: String,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VoiceCallPlace {
+    #[serde(rename = "decisions")]
+    Decisions,
+}
+impl VoiceCallPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decisions => "decisions",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceStartCallParams {
-    pub conversation_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ask_id: Option<String>,
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<VoiceCallPlace>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceCallLeaseParams {
+    pub grant_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceCallLeaseResult {
+    pub expires_at: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceTransport {
@@ -7968,8 +8008,18 @@ pub enum VoiceToolName {
     ReadFile,
     #[serde(rename = "search_files")]
     SearchFiles,
+    #[serde(rename = "open_decision")]
+    OpenDecision,
     #[serde(rename = "pick_choice")]
     PickChoice,
+    #[serde(rename = "decide")]
+    Decide,
+    #[serde(rename = "undo")]
+    Undo,
+    #[serde(rename = "later")]
+    Later,
+    #[serde(rename = "rethink")]
+    Rethink,
 }
 impl VoiceToolName {
     pub fn as_str(self) -> &'static str {
@@ -7982,7 +8032,12 @@ impl VoiceToolName {
             Self::ListFiles => "list_files",
             Self::ReadFile => "read_file",
             Self::SearchFiles => "search_files",
+            Self::OpenDecision => "open_decision",
             Self::PickChoice => "pick_choice",
+            Self::Decide => "decide",
+            Self::Undo => "undo",
+            Self::Later => "later",
+            Self::Rethink => "rethink",
         }
     }
 }
@@ -8027,6 +8082,7 @@ pub struct VoiceReadArguments {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceReadParams {
     pub grant_id: String,
+    pub ask_id: String,
     pub tool: VoiceReadTool,
     pub arguments: VoiceReadArguments,
 }
@@ -8047,6 +8103,8 @@ pub struct VoiceCall {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_expires_at: Option<u64>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceErrorCode {
@@ -11267,6 +11325,8 @@ pub mod product_method {
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
     pub const VOICE_START_CALL: &str = "voice.startCall";
     pub const VOICE_READ: &str = "voice.read";
+    pub const VOICE_RENEW_CALL: &str = "voice.renewCall";
+    pub const VOICE_END_CALL: &str = "voice.endCall";
     pub const TERMINAL_OPEN: &str = "terminal.open";
     pub const TERMINAL_LIST: &str = "terminal.list";
     pub const TERMINAL_ATTACH: &str = "terminal.attach";
@@ -11332,6 +11392,7 @@ pub mod product_method {
     pub const ENTERPRISE_SET_POLICY: &str = "enterprise.setPolicy";
     pub const ENTERPRISE_SET_IDENTITY: &str = "enterprise.setIdentity";
     pub const ENTERPRISE_ADMINS_SET: &str = "enterprise.admins.set";
+    pub const ENTERPRISE_PERSON_RENAME: &str = "enterprise.person.rename";
     pub const ORG_POLICY_GET: &str = "org.policy.get";
     pub const ORG_POLICY_SET: &str = "org.policy.set";
     pub const DIRECTORY_SEARCH: &str = "directory.search";
@@ -11582,7 +11643,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 342
+                items.len() <= 345
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11846,6 +11907,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "voice.forgetKey",
     "voice.startCall",
     "voice.read",
+    "voice.renewCall",
+    "voice.endCall",
     "terminal.open",
     "terminal.list",
     "terminal.attach",
@@ -11911,6 +11974,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.setPolicy",
     "enterprise.setIdentity",
     "enterprise.admins.set",
+    "enterprise.person.rename",
     "org.policy.get",
     "org.policy.set",
     "directory.search",
@@ -12256,6 +12320,8 @@ pub enum ProductMethod {
     VoiceForgetKey,
     VoiceStartCall,
     VoiceRead,
+    VoiceRenewCall,
+    VoiceEndCall,
     TerminalOpen,
     TerminalList,
     TerminalAttach,
@@ -12321,6 +12387,7 @@ pub enum ProductMethod {
     EnterpriseSetPolicy,
     EnterpriseSetIdentity,
     EnterpriseAdminsSet,
+    EnterprisePersonRename,
     OrgPolicyGet,
     OrgPolicySet,
     DirectorySearch,
@@ -12604,6 +12671,8 @@ impl ProductMethod {
         ProductMethod::VoiceForgetKey,
         ProductMethod::VoiceStartCall,
         ProductMethod::VoiceRead,
+        ProductMethod::VoiceRenewCall,
+        ProductMethod::VoiceEndCall,
         ProductMethod::TerminalOpen,
         ProductMethod::TerminalList,
         ProductMethod::TerminalAttach,
@@ -12669,6 +12738,7 @@ impl ProductMethod {
         ProductMethod::EnterpriseSetPolicy,
         ProductMethod::EnterpriseSetIdentity,
         ProductMethod::EnterpriseAdminsSet,
+        ProductMethod::EnterprisePersonRename,
         ProductMethod::OrgPolicyGet,
         ProductMethod::OrgPolicySet,
         ProductMethod::DirectorySearch,
@@ -12959,6 +13029,8 @@ impl ProductMethod {
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
             "voice.startCall" => Some(ProductMethod::VoiceStartCall),
             "voice.read" => Some(ProductMethod::VoiceRead),
+            "voice.renewCall" => Some(ProductMethod::VoiceRenewCall),
+            "voice.endCall" => Some(ProductMethod::VoiceEndCall),
             "terminal.open" => Some(ProductMethod::TerminalOpen),
             "terminal.list" => Some(ProductMethod::TerminalList),
             "terminal.attach" => Some(ProductMethod::TerminalAttach),
@@ -13024,6 +13096,7 @@ impl ProductMethod {
             "enterprise.setPolicy" => Some(ProductMethod::EnterpriseSetPolicy),
             "enterprise.setIdentity" => Some(ProductMethod::EnterpriseSetIdentity),
             "enterprise.admins.set" => Some(ProductMethod::EnterpriseAdminsSet),
+            "enterprise.person.rename" => Some(ProductMethod::EnterprisePersonRename),
             "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
             "org.policy.set" => Some(ProductMethod::OrgPolicySet),
             "directory.search" => Some(ProductMethod::DirectorySearch),
@@ -13313,6 +13386,8 @@ impl ProductMethod {
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
             ProductMethod::VoiceStartCall => "voice.startCall",
             ProductMethod::VoiceRead => "voice.read",
+            ProductMethod::VoiceRenewCall => "voice.renewCall",
+            ProductMethod::VoiceEndCall => "voice.endCall",
             ProductMethod::TerminalOpen => "terminal.open",
             ProductMethod::TerminalList => "terminal.list",
             ProductMethod::TerminalAttach => "terminal.attach",
@@ -13378,6 +13453,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetPolicy => "enterprise.setPolicy",
             ProductMethod::EnterpriseSetIdentity => "enterprise.setIdentity",
             ProductMethod::EnterpriseAdminsSet => "enterprise.admins.set",
+            ProductMethod::EnterprisePersonRename => "enterprise.person.rename",
             ProductMethod::OrgPolicyGet => "org.policy.get",
             ProductMethod::OrgPolicySet => "org.policy.set",
             ProductMethod::DirectorySearch => "directory.search",
@@ -13663,6 +13739,8 @@ impl ProductMethod {
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
             ProductMethod::VoiceStartCall => Some("conversation.write"),
             ProductMethod::VoiceRead => Some("conversation.read"),
+            ProductMethod::VoiceRenewCall => Some("conversation.write"),
+            ProductMethod::VoiceEndCall => Some("conversation.write"),
             ProductMethod::TerminalOpen => Some("credential.manage"),
             ProductMethod::TerminalList => Some("credential.manage"),
             ProductMethod::TerminalAttach => Some("credential.manage"),
@@ -13728,6 +13806,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetPolicy => Some("conversation.write"),
             ProductMethod::EnterpriseSetIdentity => Some("conversation.write"),
             ProductMethod::EnterpriseAdminsSet => Some("conversation.write"),
+            ProductMethod::EnterprisePersonRename => Some("conversation.write"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
             ProductMethod::DirectorySearch => Some("conversation.write"),
@@ -14014,6 +14093,8 @@ impl ProductMethod {
             ProductMethod::VoiceForgetKey => false,
             ProductMethod::VoiceStartCall => false,
             ProductMethod::VoiceRead => false,
+            ProductMethod::VoiceRenewCall => false,
+            ProductMethod::VoiceEndCall => false,
             ProductMethod::TerminalOpen => false,
             ProductMethod::TerminalList => false,
             ProductMethod::TerminalAttach => false,
@@ -14079,6 +14160,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetPolicy => false,
             ProductMethod::EnterpriseSetIdentity => false,
             ProductMethod::EnterpriseAdminsSet => false,
+            ProductMethod::EnterprisePersonRename => false,
             ProductMethod::OrgPolicyGet => false,
             ProductMethod::OrgPolicySet => false,
             ProductMethod::DirectorySearch => false,
@@ -14363,6 +14445,8 @@ impl ProductMethod {
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
             ProductMethod::VoiceStartCall => ProductLane::Requests,
             ProductMethod::VoiceRead => ProductLane::Requests,
+            ProductMethod::VoiceRenewCall => ProductLane::Requests,
+            ProductMethod::VoiceEndCall => ProductLane::Requests,
             ProductMethod::TerminalOpen => ProductLane::Requests,
             ProductMethod::TerminalList => ProductLane::Requests,
             ProductMethod::TerminalAttach => ProductLane::Requests,
@@ -14428,6 +14512,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetPolicy => ProductLane::Requests,
             ProductMethod::EnterpriseSetIdentity => ProductLane::Requests,
             ProductMethod::EnterpriseAdminsSet => ProductLane::Requests,
+            ProductMethod::EnterprisePersonRename => ProductLane::Requests,
             ProductMethod::OrgPolicyGet => ProductLane::Requests,
             ProductMethod::OrgPolicySet => ProductLane::Requests,
             ProductMethod::DirectorySearch => ProductLane::Requests,
@@ -14731,6 +14816,8 @@ impl ProductMethod {
             ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
             ProductMethod::VoiceRead => Some(&["VoiceReadResult"]),
+            ProductMethod::VoiceRenewCall => Some(&["VoiceCallLeaseResult"]),
+            ProductMethod::VoiceEndCall => Some(&["EmptyResult"]),
             ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
             ProductMethod::TerminalList => Some(&["TerminalListResult"]),
             ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
@@ -14796,6 +14883,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetPolicy => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::EnterpriseSetIdentity => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::EnterpriseAdminsSet => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterprisePersonRename => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
             ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
             ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
@@ -15623,6 +15711,12 @@ impl ProductMethod {
             ProductMethod::VoiceRead => {
                 ProductParams::VoiceRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::VoiceRenewCall => ProductParams::VoiceRenewCall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::VoiceEndCall => ProductParams::VoiceEndCall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::TerminalOpen => ProductParams::TerminalOpen(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -15823,6 +15917,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::EnterpriseAdminsSet => ProductParams::EnterpriseAdminsSet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterprisePersonRename => ProductParams::EnterprisePersonRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::OrgPolicyGet => match params {
@@ -16207,6 +16304,8 @@ pub enum ProductParams {
     VoiceForgetKey,
     VoiceStartCall(VoiceStartCallParams),
     VoiceRead(VoiceReadParams),
+    VoiceRenewCall(VoiceCallLeaseParams),
+    VoiceEndCall(VoiceCallLeaseParams),
     TerminalOpen(TerminalOpenParams),
     TerminalList,
     TerminalAttach(TerminalViewParams),
@@ -16272,6 +16371,7 @@ pub enum ProductParams {
     EnterpriseSetPolicy(EnterpriseSetPolicyParams),
     EnterpriseSetIdentity(EnterpriseSetIdentityParams),
     EnterpriseAdminsSet(EnterpriseAdminsSetParams),
+    EnterprisePersonRename(EnterprisePersonRenameParams),
     OrgPolicyGet,
     OrgPolicySet(OrgPolicySetParams),
     DirectorySearch(DirectorySearchParams),
@@ -16586,6 +16686,8 @@ impl ProductParams {
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
             ProductParams::VoiceStartCall(_) => ProductMethod::VoiceStartCall,
             ProductParams::VoiceRead(_) => ProductMethod::VoiceRead,
+            ProductParams::VoiceRenewCall(_) => ProductMethod::VoiceRenewCall,
+            ProductParams::VoiceEndCall(_) => ProductMethod::VoiceEndCall,
             ProductParams::TerminalOpen(_) => ProductMethod::TerminalOpen,
             ProductParams::TerminalList => ProductMethod::TerminalList,
             ProductParams::TerminalAttach(_) => ProductMethod::TerminalAttach,
@@ -16651,6 +16753,7 @@ impl ProductParams {
             ProductParams::EnterpriseSetPolicy(_) => ProductMethod::EnterpriseSetPolicy,
             ProductParams::EnterpriseSetIdentity(_) => ProductMethod::EnterpriseSetIdentity,
             ProductParams::EnterpriseAdminsSet(_) => ProductMethod::EnterpriseAdminsSet,
+            ProductParams::EnterprisePersonRename(_) => ProductMethod::EnterprisePersonRename,
             ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
             ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
             ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,

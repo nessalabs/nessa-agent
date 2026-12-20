@@ -65,7 +65,16 @@ impl ConversationService {
             failures.retain(|ask, _| waiting.iter().any(|each| &each.ask.ask_id == ask));
         }
         let mut next = MOST_BETWEEN_LOOKS;
-        for waiting in waiting {
+        for mut waiting in waiting {
+            if let Some(ended) =
+                self.voice_lease_expired_end_ms(&waiting.organization, &waiting.owner)
+            {
+                let _ = self
+                    .record_call_pause_ended(&waiting.organization, &waiting.owner, ended)
+                    .await;
+                waiting.ask.call_pause_ended_at_ms =
+                    Some(waiting.ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+            }
             let due = match self.waiting_due(&waiting).await {
                 Ok(Some(due)) => due,
                 Ok(None) => continue,

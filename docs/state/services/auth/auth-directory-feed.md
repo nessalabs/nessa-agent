@@ -2,7 +2,7 @@
 id: auth-directory-feed
 title: "Follow the identity provider's directory on the leader"
 kind: statechart
-status: proposed
+status: reference
 parent: auth
 summary: "Only the leader reads the identity provider's directory feed. It
   writes each membership fact and the feed cursor in one fenced registry write,

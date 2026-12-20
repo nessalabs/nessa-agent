@@ -2,14 +2,14 @@ use super::leader::{Leader, ENTERPRISE_LINK, ENTERPRISE_OF_ONE, SECRETS};
 use super::stores::secrets::key_wraps;
 use crate::core::RunError;
 use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
+use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName, PrincipalId};
 use nessa_enterprise::application::{
-    Authority, AuthorityCalls, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore,
-    SignedViewCheck, StoreAnswer,
+    Authority, AuthorityCalls, AuthorityDirectorySync, EnterpriseDirectorySync, EnterpriseFeed,
+    EnterpriseStore, SignedViewCheck, StoreAnswer,
 };
 use nessa_enterprise::domain::{
     Actor, Binding, Change, ClientId, EnterpriseId, EnterpriseRecord, Issuer, MembershipSource,
-    PinnedKeys, Revision, Subject, ViewApplied, DEFAULT_MAX_AGE_MS,
+    PersonId, PinnedKeys, Revision, Subject, ViewApplied, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
@@ -29,8 +29,11 @@ use std::fmt;
 use std::sync::Arc;
 
 pub(super) struct OfOneLink {
+    pub enterprise_id: EnterpriseId,
     pub link: Arc<EnterpriseLink>,
     pub admin_relay: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
+    pub directory_sync: Option<Arc<dyn EnterpriseDirectorySync>>,
+    pub initial_directory_cursor: Option<String>,
 }
 
 pub(super) struct OfOne<'a> {
@@ -40,6 +43,7 @@ pub(super) struct OfOne<'a> {
     pub hosted: Option<&'a HostedIdentity>,
     pub gateway: &'a str,
     pub clock: Arc<dyn Clock>,
+    pub registry_members: &'a [PrincipalId],
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -56,6 +60,9 @@ pub(super) enum OfOneStartError {
     },
     InvalidStoredView(nessa_enterprise::domain::Dropped),
     KeyUnreachable,
+    MissingMember {
+        person: PrincipalId,
+    },
 }
 
 impl fmt::Display for OfOneStartError {
@@ -90,6 +97,13 @@ impl fmt::Display for OfOneStartError {
                 "secrets.sqlite3 and enterprise-link.sqlite3 are out of step: \
                  the signing keyring's current key is not pinned or reachable by kept rotations; \
                  restore matching copies from the same moment or reset the deployment's people"
+            ),
+            Self::MissingMember { person } => write!(
+                f,
+                "enterprise-of-one.sqlite3 and auth registry are out of step: \
+                 registry member '{}' is not a person in the enterprise-of-one record; \
+                 restore matching copies from the same moment or reset the deployment's people",
+                person.as_str()
             ),
         }
     }
@@ -187,6 +201,39 @@ where
             return Err(OfOneStartError::KeyUnreachable);
         }
     }
+    if !start.registry_members.is_empty() {
+        match &existing {
+            None => {
+                return Err(OfOneStartError::MissingMember {
+                    person: start.registry_members[0].clone(),
+                });
+            }
+            Some(record) => {
+                for member in start.registry_members {
+                    let known = PersonId::new(member.as_str())
+                        .ok()
+                        .and_then(|id| record.person(&id))
+                        .is_some()
+                        || own.local_issuer.as_ref().is_some_and(|issuer| {
+                            Subject::new(member.as_str())
+                                .ok()
+                                .map(|subject| Binding {
+                                    issuer: issuer.clone(),
+                                    client: desired.identity.client.clone(),
+                                    subject,
+                                })
+                                .and_then(|binding| record.resolve(&binding))
+                                .is_some()
+                        });
+                    if !known {
+                        return Err(OfOneStartError::MissingMember {
+                            person: member.clone(),
+                        });
+                    }
+                }
+            }
+        }
+    }
 
     let policy = Arc::new(
         CedarEnterprisePolicy::new()
@@ -259,6 +306,15 @@ where
         ),
     };
 
+    let authority = Arc::new(Authority::new(store.clone(), policy.clone(), ids.clone()));
+    let directory_sync: Arc<dyn EnterpriseDirectorySync> =
+        Arc::new(AuthorityDirectorySync::new(authority, ids.clone()));
+    let enterprise_id = record.id().clone();
+    let initial_directory_cursor = record
+        .directory()
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.as_str().to_owned());
     let calls = Arc::new(AuthorityCalls::in_process(
         store.clone(),
         store,
@@ -296,7 +352,13 @@ where
             "initial enterprise view refresh produced no view".into(),
         ));
     }
-    Ok(OfOneLink { link, admin_relay })
+    Ok(OfOneLink {
+        enterprise_id,
+        link,
+        admin_relay,
+        directory_sync: Some(directory_sync),
+        initial_directory_cursor,
+    })
 }
 
 pub(super) async fn of_one(
@@ -374,9 +436,13 @@ pub(super) async fn of_one(
                 own,
             ));
             link.refresh().await;
+            let enterprise_id = link.cache().enterprise();
             return Ok(OfOneLink {
+                enterprise_id,
                 link,
                 admin_relay: client,
+                directory_sync: None,
+                initial_directory_cursor: None,
             });
         }
     }
@@ -452,7 +518,7 @@ pub(super) async fn bind_local_owner_in_of_one(
     clock: Arc<dyn Clock>,
     organization: &OrganizationId,
     gateway: &str,
-    owner_principal: &str,
+    owner_person: PersonId,
     display_name: &str,
     key: DeviceKey,
 ) -> Result<(), RunError> {
@@ -478,7 +544,7 @@ pub(super) async fn bind_local_owner_in_of_one(
             .map_err(|error| RunError::Agent(format!("owner issuer: {error}")))?,
         client: ClientId::new("owner")
             .map_err(|error| RunError::Agent(format!("owner client: {error}")))?,
-        subject: Subject::new(owner_principal)
+        subject: Subject::new("owner")
             .map_err(|error| RunError::Agent(format!("owner subject: {error}")))?,
     };
     let opened = leader
@@ -509,12 +575,12 @@ pub(super) async fn bind_local_owner_in_of_one(
             ));
         }
     };
-    let authority = Authority::new(store, policy, ids.clone());
+    let authority = Authority::new(store, policy, ids);
     let change = Change::Bind {
         binding: owner_binding,
         email: None,
         display_name: owner_name,
-        minted: ids.person_id(),
+        minted: owner_person,
     };
     match authority
         .apply_current(
@@ -660,6 +726,7 @@ mod tests {
     use nessa_deployment::application::{
         IdentityUnavailable, WorkloadCredentials, WorkloadIdentity,
     };
+    use nessa_enterprise::application::EnterpriseIdSource;
     use nessa_enterprise::domain::{
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
@@ -862,6 +929,7 @@ mod tests {
                     hosted,
                     gateway: "gw-1",
                     clock: self.clock.clone(),
+                    registry_members: &[],
                 },
                 self.open_record(leader),
                 self.open_signer(leader),
@@ -1055,5 +1123,39 @@ mod tests {
         assert_eq!(view.identity().issuer.as_str(), "https://new-idp.example");
         assert_eq!(view.identity().client.as_str(), "client-2");
         let _ = l2.release().await;
+    }
+
+    #[tokio::test]
+    async fn spec_entid_011_missing_member_refused() {
+        let fx = DurableFixture::new();
+        let l1 = fx.lead().await;
+        let first = fx.start_with_hosted(&l1, None).await.unwrap();
+        drop(first);
+        let _ = l1.release().await;
+
+        let l2 = fx.lead().await;
+        let missing = PrincipalId::new("pe_missing_member_from_record").unwrap();
+        let store = fx.open_record(&l2);
+        let signer = fx.open_signer(&l2);
+        let link_store = fx.open_link(&l2);
+        let err = durable_of_one_with_stores(
+            OfOne {
+                organization: &fx.org,
+                organization_name: Some("Solo"),
+                key: fx.key,
+                hosted: None,
+                gateway: "gw-local",
+                clock: fx.clock.clone(),
+                registry_members: std::slice::from_ref(&missing),
+            },
+            store,
+            signer,
+            link_store,
+        )
+        .await
+        .err()
+        .unwrap();
+        let _ = l2.release().await;
+        assert_eq!(err, OfOneStartError::MissingMember { person: missing });
     }
 }

@@ -750,6 +750,17 @@ pub trait ConversationSummaries: Send + Sync {
         ask_id: &str,
         paused_at_ms: Option<u64>,
     ) -> ConversationFuture<'_, bool>;
+    fn stamp_call_pause_ended(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        ended_at_ms: u64,
+    ) -> ConversationFuture<'_, Vec<ConversationId>>;
+    fn waiting_asks_for_person(
+        &self,
+        organization: &OrganizationId,
+        person: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<WaitingPersonAsk>>;
     /// How `owner`'s decisions behave: what [`Self::save_decision_settings`]
     /// last kept for them, or the default.
     fn decision_settings(
@@ -764,6 +775,30 @@ pub trait ConversationSummaries: Send + Sync {
         owner: &PrincipalId,
         settings: DecisionSettings,
     ) -> ConversationFuture<'_, ()>;
+}
+
+pub trait VoiceLeaseAuthority: Send + Sync {
+    fn grant_live(
+        &self,
+        organization_id: &OrganizationId,
+        principal_id: &PrincipalId,
+        grant_id: &str,
+    ) -> bool;
+    fn lease_live(&self, organization_id: &OrganizationId, principal_id: &PrincipalId) -> bool;
+    fn expired_lease_end_ms(
+        &self,
+        organization_id: &OrganizationId,
+        principal_id: &PrincipalId,
+    ) -> Option<u64>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingPersonAsk {
+    pub conversation: ConversationId,
+    pub title: String,
+    pub running: bool,
+    pub updated_at_ms: u64,
+    pub ask: nessa_protocol::conversation::view::OwnerAsk,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -807,6 +842,7 @@ pub struct SubmittedImage {
 pub struct SubmittedMessage {
     pub expected_ask_id: Option<String>,
     pub returns_ask: bool,
+    pub voice_grant_id: Option<String>,
     pub expected_selection: Option<(AgentId, ConversationModelId)>,
     /// Non-image uploads held by this conversation.
     pub uploads: Vec<SubmittedUpload>,

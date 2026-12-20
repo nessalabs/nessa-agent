@@ -123,6 +123,7 @@ async fn send(
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
+                voice_grant_id: None,
                 uploads: Vec::new(),
                 text: text.into(),
                 images: images.iter().map(submitted).collect(),

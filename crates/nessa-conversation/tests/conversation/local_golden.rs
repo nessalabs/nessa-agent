@@ -238,6 +238,7 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
+                voice_grant_id: None,
                 uploads: Vec::new(),
                 text: "read this".into(),
                 images: Vec::new(),

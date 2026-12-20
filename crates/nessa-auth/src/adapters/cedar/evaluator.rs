@@ -159,9 +159,11 @@ impl PolicyEvaluator for CedarPolicyEvaluator {
             return Ok(Decision::Deny);
         }
         let resource_uid = cedar_uid("Nessa::Resource", resource.id().as_str())?;
-        let cedar_context =
-            Context::from_json_value(serde_json::json!({}), Some((&self.schema, &action_uid)))
-                .map_err(|_| AccessError::Unavailable)?;
+        let cedar_context = Context::from_json_value(
+            serde_json::json!({ "standing": snapshot.standing.as_str() }),
+            Some((&self.schema, &action_uid)),
+        )
+        .map_err(|_| AccessError::Unavailable)?;
         let request = Request::new(
             principal,
             action_uid,

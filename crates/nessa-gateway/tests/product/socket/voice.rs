@@ -4,7 +4,7 @@
 use super::*;
 use crate::secrets::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
-    AuditUnavailable, DecisionScope, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
+    AuditUnavailable, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
     VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,
 };
 use crate::voice::decision::CallSetup;
@@ -299,8 +299,10 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
             "invalid_request"
         );
     }
+    let ask_id = "a".repeat(32);
     let asked = json!({
         "grantId": "00000000-0000-4000-8000-00000000abcd",
+        "askId": ask_id,
         "tool": "read_file",
         "arguments": { "path": "src/main.rs", "offset": 4096 },
     });
@@ -313,7 +315,8 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
         refused,
         Some(crate::voice::application::VoiceEvent::DecisionRead {
             grant_id: "00000000-0000-4000-8000-00000000abcd".into(),
-            scope: None,
+            conversation_id: None,
+            ask_id: ask_id.clone(),
             tool: "read_file",
             target: Some("src/main.rs".into()),
             offset: Some(4096),
@@ -334,13 +337,9 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
     let state = with_chat(state.with_voice(calls));
     let session = authenticate(&state).await;
     dispatch(&state, &session, with("1", "voice.saveKey", json!({ "key": KEY }))).await;
-    let bad = with("2", "voice.startCall", json!({ "conversationId": CHAT, "askId": "short" }));
+    let bad = with("2", "voice.startCall", json!({ "place": "unknown" }));
     assert_eq!(code_of(dispatch(&state, &session, bad).await), "invalid_request");
-    let start = with(
-        "3",
-        "voice.startCall",
-        json!({ "conversationId": CHAT, "askId": "a".repeat(32) }),
-    );
+    let start = with("3", "voice.startCall", json!({ "place": "decisions" }));
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
         "conversations_not_configured"
@@ -365,19 +364,21 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         credential_id: context.credential_id().as_str().to_owned(),
     };
     calls.save_key(caller.clone(), VoiceKey::parse(KEY.as_bytes()).unwrap()).await.unwrap();
-    let scope = DecisionScope {
-        conversation_id: CHAT.into(),
-        ask_id: "a".repeat(32),
-    };
+    let ask_id = "a".repeat(32);
     let setup = CallSetup {
         instructions: "brief".into(),
-        tools: crate::voice::decision::decision_tools(),
+        tools: crate::voice::decision::decisions_tools(),
     };
-    let (_, grant_id) = calls
-        .start_decision_call(caller, scope.clone(), setup)
+    let (_, grant_id, _) = calls
+        .start_decisions_call(caller, setup)
         .await
         .unwrap();
-    let asked = json!({ "grantId": grant_id, "tool": "search_files", "arguments": { "query": "retry" } });
+    let asked = json!({
+        "grantId": grant_id,
+        "askId": ask_id,
+        "tool": "search_files",
+        "arguments": { "query": "retry" },
+    });
     assert_eq!(
         code_of(dispatch(&state, &session, with("1", "voice.read", asked.clone())).await),
         "temporarily_unavailable"
@@ -387,16 +388,61 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
         recorded,
         Some(VoiceEvent::DecisionRead {
             grant_id: grant_id.clone(),
-            scope: Some(scope),
+            conversation_id: None,
+            ask_id: ask_id.clone(),
             tool: "search_files",
             target: Some("retry".into()),
             offset: None,
             outcome: ReadOutcome::Unavailable,
         })
     );
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with("2a", "voice.renewCall", json!({ "grantId": grant_id })),
+            )
+            .await
+        ),
+        "forbidden"
+    );
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Member,
+        MembershipStatus::Active,
+        &["conversation.read", "conversation.write"],
+    );
+    let renewed = payload(
+        dispatch(
+            &state,
+            &session,
+            with("2", "voice.renewCall", json!({ "grantId": grant_id })),
+        )
+        .await,
+    );
+    assert!(renewed["expiresAt"].as_u64().unwrap() > 0);
     kept.1.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        code_of(dispatch(&state, &session, with("2", "voice.read", asked)).await),
+        code_of(dispatch(&state, &session, with("3", "voice.read", asked)).await),
         "voice_audit_unavailable"
+    );
+    let _ = payload(
+        dispatch(
+            &state,
+            &session,
+            with("4", "voice.endCall", json!({ "grantId": grant_id })),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with("5", "voice.renewCall", json!({ "grantId": grant_id })),
+            )
+            .await
+        ),
+        "voice_grant_unknown"
     );
 }

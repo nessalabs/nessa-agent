@@ -19,6 +19,8 @@ struct Actor {
     active: bool,
     grants: Vec<(&'static str, &'static str)>,
     issuance: IssuanceCause,
+    principal_kind: PrincipalKind,
+    standing: crate::application::ports::PersonStanding,
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +51,8 @@ fn actor(role: MembershipRole, grants: &[&'static str]) -> Actor {
         active: true,
         grants: grants.iter().map(|action| (*action, GATEWAY)).collect(),
         issuance: IssuanceCause::AdminIssue,
+        principal_kind: Human,
+        standing: crate::application::ports::PersonStanding::Active,
     }
 }
 
@@ -173,6 +177,9 @@ fn evaluate(
             status,
         ),
         credential,
+        principal_kind: actor.principal_kind,
+        standing: actor.standing,
+        view_revision: None,
         revision: 1,
         origin,
     };
@@ -681,6 +688,27 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
+fn standing_rows(rows: &mut Vec<Row<Ask>>) {
+    use crate::application::ports::PersonStanding::{NotAPerson, Removed, Suspended, Unlisted};
+    for standing in [Suspended, Removed, Unlisted, NotAPerson] {
+        let mut who = actor(Member, &["server.read"]);
+        who.standing = standing;
+        rows.push(deny(
+            &format!("human with standing {} denied", standing.as_str()),
+            Ask::Actor(who, "server.read", gateway()),
+        ));
+    }
+    for kind in [Integration, Gateway] {
+        let mut who = actor(Member, &["server.read"]);
+        who.principal_kind = kind;
+        who.standing = NotAPerson;
+        rows.push(allow(
+            &format!("{kind:?} with not_a_person allowed"),
+            Ask::Actor(who, "server.read", gateway()),
+        ));
+    }
+}
+
 fn table() -> Vec<Row<Ask>> {
     let mut rows = Vec::new();
     granted_rows(&mut rows);
@@ -690,6 +718,7 @@ fn table() -> Vec<Row<Ask>> {
     session_rows(&mut rows);
     app_call_rows(&mut rows);
     app_use_rows(&mut rows);
+    standing_rows(&mut rows);
     rows
 }
 

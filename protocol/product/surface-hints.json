@@ -58,6 +58,7 @@
   "enterprise.setPolicy": { "readOnly": false, "destructive": false },
   "enterprise.setIdentity": { "readOnly": false, "destructive": false },
   "enterprise.admins.set": { "readOnly": false, "destructive": false },
+  "enterprise.person.rename": { "readOnly": false, "destructive": false },
   "org.policy.get": { "readOnly": true, "destructive": false },
   "directory.search": { "readOnly": true, "destructive": false },
   "directory.teams": { "readOnly": true, "destructive": false },
@@ -866,6 +867,14 @@
   },
   "voice.read": {
     "readOnly": true,
+    "destructive": false
+  },
+  "voice.renewCall": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "voice.endCall": {
+    "readOnly": false,
     "destructive": false
   },
   "replyStyle.read": {

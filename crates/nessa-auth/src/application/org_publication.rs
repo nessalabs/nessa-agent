@@ -79,4 +79,14 @@ pub trait OrganizationRegistry: Send + Sync {
         noted: u64,
         outcome: LeaveOutcome,
     ) -> PortFuture<'a, u64, RuleChangeError>;
+
+    fn person_of<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a PrincipalId,
+    ) -> PortFuture<'a, Option<PrincipalId>> {
+        let _ = organization;
+        let principal = principal.clone();
+        Box::pin(async move { Ok(Some(principal)) })
+    }
 }

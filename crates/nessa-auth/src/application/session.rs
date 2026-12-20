@@ -331,6 +331,7 @@ impl AuthenticateSession<'_> {
 /// issued (`TokenPathBound` in `docs/state/tla/services/auth/HostedSignIn.tla`).
 /// A session with no deadline (an operator's) has nothing to refresh.
 pub struct RefreshSession<'a> {
+    pub policy: &'a dyn PolicyEvaluator,
     pub verifier: &'a dyn CredentialVerifier,
     pub access: &'a dyn AccessReader,
     pub clock: &'a dyn Clock,
@@ -365,6 +366,7 @@ impl RefreshSession<'_> {
             auth_revision: session.auth_revision(),
         };
         validate_current(&renewed, &snapshot, self.clock)?;
+        admit_session(self.policy, &snapshot)?;
         session
             .expires_at
             .extend(deadline)
@@ -372,14 +374,10 @@ impl RefreshSession<'_> {
     }
 }
 
-/// Why a sign-in was refused, and who the evidence was proven to name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefusedSignIn {
-    /// The refusal.
     pub error: AccessError,
-    /// The credential the proof verified; `None` when the proof itself failed.
     pub credential: Option<CredentialId>,
-    /// The credential's principal, once the access snapshot was read.
     pub principal: Option<PrincipalId>,
 }
 
@@ -393,8 +391,7 @@ impl RefusedSignIn {
     }
 }
 
-/// One session-entry policy question shared by bearer and opaque session entry.
-fn admit_session(
+pub fn admit_session(
     policy: &dyn PolicyEvaluator,
     snapshot: &AccessSnapshot,
 ) -> Result<(), AccessError> {
@@ -541,6 +538,9 @@ mod tests {
                     revocation: None,
                     credential,
                     membership,
+                    principal_kind: crate::domain::PrincipalKind::Human,
+                    standing: crate::application::ports::PersonStanding::Active,
+                    view_revision: None,
                     revision,
                     origin,
                 }
@@ -599,6 +599,7 @@ mod tests {
     ) -> Result<u64, AccessError> {
         ready(
             RefreshSession {
+                policy: &EntryPolicy(Ok(Decision::Allow)),
                 verifier: &renewal,
                 access: adapter,
                 clock: adapter,

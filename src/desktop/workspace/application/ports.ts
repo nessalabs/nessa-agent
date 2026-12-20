@@ -138,6 +138,7 @@ export interface OutgoingMessage {
   readonly model: ModelRef
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly voiceGrantId?: string
   readonly selection?: ModelSelection
   readonly queued?: true
   readonly profileId?: string

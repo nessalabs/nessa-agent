@@ -66,7 +66,16 @@ fn admit_at(
     source: MembershipSource,
     at: u64,
 ) -> Result<Admitted, AccessError> {
-    ready(store.admit(who, &audience(), &Admission { epoch, source, at }))
+    ready(store.admit(
+        who,
+        &audience(),
+        &Admission {
+            epoch,
+            source,
+            at,
+            enterprise_person: None,
+        },
+    ))
 }
 
 fn fact(subject: &str, organization: &str, change: MembershipChange, at: &str) -> DirectoryFact {
@@ -114,6 +123,7 @@ fn a_first_sign_in_creates_the_person_once_with_the_tokens_role() {
                 epoch: 1,
                 source: MembershipSource::Feed,
                 at: 7_000,
+                enterprise_person: None
             }
         )),
         Err(AccessError::InvalidCredential)

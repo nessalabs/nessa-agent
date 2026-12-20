@@ -87,6 +87,24 @@ impl ConversationSummaries for HeldReplySummary {
         self.store.pause_auto_pick(id, ask_id, paused_at_ms)
     }
 
+    fn stamp_call_pause_ended(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        owner: &nessa_auth::domain::PrincipalId,
+        ended_at_ms: u64,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.store
+            .stamp_call_pause_ended(organization, owner, ended_at_ms)
+    }
+
+    fn waiting_asks_for_person(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        person: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<crate::conversation::application::WaitingPersonAsk>> {
+        self.store.waiting_asks_for_person(organization, person)
+    }
+
     fn decision_settings(
         &self,
         organization: &nessa_auth::domain::OrganizationId,

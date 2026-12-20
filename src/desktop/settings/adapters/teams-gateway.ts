@@ -11,6 +11,7 @@ import {
   groupRefusal,
   personRefusal,
   type ChannelApi,
+  type EnterpriseApi,
   type GroupApi,
   ModelProviderName,
   type ModelAccountApi,
@@ -37,6 +38,7 @@ export interface TeamsClient {
   readonly channels: Partial<Pick<ChannelApi, "ownerPeople">>
   readonly team?: TeamApi
   readonly modelAccounts?: ModelAccountApi
+  readonly enterprise?: Pick<EnterpriseApi, "status">
 }
 
 /** The teams at one registry revision, the root first. */

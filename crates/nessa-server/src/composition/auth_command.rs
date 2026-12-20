@@ -92,7 +92,11 @@ pub(super) fn execute_with_leader(
     } else {
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
-        let principal_id = Uuid::new_v4().to_string();
+        let principal_id = nessa_enterprise::application::EnterpriseIdSource::person_id(
+            &nessa_gateway::enterprise::infrastructure::RandomIds,
+        )
+        .as_str()
+        .to_owned();
         store.bootstrap(BootstrapRequest {
             gateway_id: gateway_id.clone(),
             organization: OrganizationInputDto {
@@ -162,7 +166,9 @@ pub(super) fn execute_with_leader(
                 .first()
                 .map(|grant| grant.resource.id.as_str())
                 .unwrap_or("local");
-            let owner_principal = outcome.metadata.principal_id.as_str();
+            let owner_person =
+                nessa_enterprise::domain::PersonId::new(outcome.metadata.principal_id.as_str())
+                    .map_err(|error| RunError::Agent(format!("owner person id: {error}")))?;
             let owner_name = super::account_name::account_name();
             let bind_fut = async {
                 let result = async {
@@ -193,7 +199,7 @@ pub(super) fn execute_with_leader(
                         Arc::new(SystemClock),
                         &org_id,
                         gateway_id,
-                        owner_principal,
+                        owner_person,
                         &owner_name,
                         nessa_auth::domain::pairing::DeviceKey::new(identity.public_key()),
                     )

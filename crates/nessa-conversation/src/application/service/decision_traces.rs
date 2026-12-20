@@ -312,6 +312,7 @@ mod tests {
             reason: "A private reason.".into(),
             asked_at_ms: 1_000,
             shown_at_ms: None,
+            call_pause_ended_at_ms: None,
             access: None,
             summary: None,
             auto_pick: Some(AutoPick::Allowed),

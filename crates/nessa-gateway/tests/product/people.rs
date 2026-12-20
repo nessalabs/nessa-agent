@@ -263,6 +263,8 @@ mod hosted {
             source: MembershipSource::Roster,
             nudge: None,
             caught_up: Arc::new(AtomicBool::new(true)),
+            enterprise: std::sync::RwLock::new(None),
+            client_id: String::new(),
         };
         AuthenticateSession {
             policy: state.policy.as_ref(),
@@ -446,6 +448,7 @@ mod hosted {
             epoch: 1,
             source: MembershipSource::Listing,
             at: NOW,
+            enterprise_person: None,
         };
         let audience = nessa_auth::domain::AudienceId::new("gateway").unwrap();
         let Admitted::Credential(credential) =
