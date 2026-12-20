@@ -15,6 +15,7 @@ import {
   type ComposerModel,
 } from "../model/composer-options"
 import type { DraftImage } from "../workspace/model/draft-images"
+import { ComposerQuoteChips, type ComposerQuotes } from "./composer-quotes"
 import { defaultThinkingLevel } from "../model/composer-options"
 import { nextPageMode } from "../model/page-mode"
 import { ComposerModelPicker, ModelMark } from "./catalogue-model-picker"
@@ -110,6 +111,7 @@ export interface ComposerVoice {
  */
 export function Composer({
   images: attached,
+  quotes,
   page,
   onPageChange,
   model: shown,
@@ -175,6 +177,7 @@ export function Composer({
    * Without it a paste of images does nothing here.
    */
   images?: ComposerImages
+  quotes?: ComposerQuotes
   /**
    * Whether the row offers what the chat's owner sets: attach, the model and
    * thinking, and the access. A chat shared with the person offers none of
@@ -200,7 +203,8 @@ export function Composer({
   }, [draft, page, onPageChange])
   const images = attached?.images ?? noImages
   // Images alone are a message too: its text may be empty beside them.
-  const empty = draft.trim() === "" && images.length === 0
+  const quoteCount = quotes?.quotes.length ?? 0
+  const empty = draft.trim() === "" && images.length === 0 && quoteCount === 0
   const latest = useRef({ onSend, empty, draft })
   latest.current = { onSend, empty, draft }
   const send = () => {
@@ -253,7 +257,9 @@ export function Composer({
         // A turn is running: the composer offers Stop (a quiet pane shows only that).
         data-running={onStop ? "" : undefined}
         // Nothing typed or attached: a quiet pane folds it to a circle (`conversation.css`).
-        data-empty={draft === "" && images.length === 0 ? "" : undefined}
+        data-empty={
+          draft === "" && images.length === 0 && quoteCount === 0 ? "" : undefined
+        }
         onSubmit={(event) => {
           event.preventDefault()
           send()
@@ -268,6 +274,7 @@ export function Composer({
             textareaRef.current?.focus()
           }}
         >
+          {quotes ? <ComposerQuoteChips quotes={quotes} /> : null}
           {images.length ? (
             <ul className="desktop-composer-images" aria-label="Attachments to send">
               {images.map((image) => (

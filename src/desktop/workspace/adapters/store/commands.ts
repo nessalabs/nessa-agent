@@ -110,6 +110,9 @@ export {
 export {
   DRAFT_IMAGE_LIMITS,
   addComposerImages,
+  addComposerQuote,
+  editComposerQuote,
+  removeComposerQuote,
   answerQuestion,
   approve,
   archiveSession,

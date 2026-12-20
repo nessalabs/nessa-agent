@@ -5,6 +5,7 @@
  * so text never shifts sideways as a reply grows past the fold.
  */
 .workspace-transcript {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

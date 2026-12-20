@@ -38,6 +38,7 @@ import type { PaneRoom } from "../../../split-panes/model/pane-sizing"
 import type { FilePart, Transcript, TurnMessage } from "../../model/transcript"
 import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
+import type { QuotedSelection } from "../../model/quoted-selections"
 import type {
   Initiator,
   WorkspaceDependencies,
@@ -604,6 +605,18 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ sessionId: string; imageId: string }>,
     ) => sessions.composerImageRemoved(state, payload),
+    composerQuoteAdded: (
+      state,
+      { payload }: Payload<{ sessionId: string; quote: QuotedSelection }>,
+    ) => sessions.composerQuoteAdded(state, payload),
+    composerQuoteEdited: (
+      state,
+      { payload }: Payload<{ sessionId: string; quoteId: string; comment: string }>,
+    ) => sessions.composerQuoteEdited(state, payload),
+    composerQuoteRemoved: (
+      state,
+      { payload }: Payload<{ sessionId: string; quoteId: string }>,
+    ) => sessions.composerQuoteRemoved(state, payload),
 
     // A row's edits in place
     renameStarted: (state, { payload }: Payload<{ sessionId: string }>) =>

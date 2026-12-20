@@ -1,3 +1,5 @@
+import { quotedMessageOf } from "../../model/quoted-selections"
+import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, type ReactNode } from "react"
 import { PlanInChat } from "./plan-in-chat"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
@@ -253,20 +255,7 @@ export const Message = memo(function Message({
               .join(" ")}
           />
         ) : (
-          <div className="workspace-bubble">
-            {message.parts.map((part, index) =>
-              part.kind === "text" && part.text ? (
-                <p key={index}>
-                  <RichText text={part.text} />
-                </p>
-              ) : part.kind === "attachments" ? (
-                <SentImages key={index} sessionId={sessionId} content={part.content} />
-              ) : null,
-            )}
-            {message.localImages?.length ? (
-              <LocalImages sessionId={sessionId} images={message.localImages} />
-            ) : null}
-          </div>
+          <SentBody sessionId={sessionId} message={message} />
         )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
@@ -594,5 +583,44 @@ function LocalImages({
         </li>
       ))}
     </ul>
+  )
+}
+
+function SentBody({ sessionId, message }: { sessionId: string; message: TurnMessage }) {
+  const parts = message.parts.map((part) =>
+    part.kind === "text"
+      ? { part, quoted: quotedMessageOf(part.text) }
+      : { part, quoted: null },
+  )
+  const passages = parts.flatMap(({ quoted }) => quoted?.passages ?? [])
+  const shown = parts.some(({ part, quoted }) =>
+    part.kind === "text"
+      ? (quoted ? quoted.text : part.text) !== ""
+      : part.kind === "attachments",
+  )
+  return (
+    <>
+      {passages.length ? <SentQuoteChips passages={passages} /> : null}
+      {shown || message.localImages?.length ? (
+        <div className="workspace-bubble">
+          {parts.map(({ part, quoted }, index) => {
+            if (part.kind === "attachments")
+              return (
+                <SentImages key={index} sessionId={sessionId} content={part.content} />
+              )
+            if (part.kind !== "text") return null
+            const text = quoted ? quoted.text : part.text
+            return text ? (
+              <p key={index}>
+                <RichText text={text} />
+              </p>
+            ) : null
+          })}
+          {message.localImages?.length ? (
+            <LocalImages sessionId={sessionId} images={message.localImages} />
+          ) : null}
+        </div>
+      ) : null}
+    </>
   )
 }

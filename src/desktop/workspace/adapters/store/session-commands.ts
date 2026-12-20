@@ -42,6 +42,12 @@ import {
   type DraftImageRefusal,
 } from "../../model/draft-images"
 import {
+  quotedMessageText,
+  quotedPassageOf,
+  type QuotedSelectionRefusal,
+} from "../../model/quoted-selections"
+import { composerQuoteRefusal } from "../../application/usecases/sessions"
+import {
   IMAGE_ATTACHMENT_TYPES,
   MAX_IMAGE_ATTACHMENT_BYTES,
   MAX_MESSAGE_IMAGE_BYTES,
@@ -87,6 +93,7 @@ const {
   approvalAnswering,
   approvalFailed,
   composerImagesAdded,
+  composerQuoteAdded,
   messageDelivered,
   messageResent,
   messageSent,
@@ -329,7 +336,10 @@ export function sendMessage({
   | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
 )): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { now, newId }) => {
-    const content = (selection?.draft?.text ?? text ?? "").trim()
+    const quoted = selection?.quoteIds
+      ? (entry(getState().workspace.composerQuotes, sessionId) ?? [])
+      : []
+    const content = quotedMessageText(quoted, selection?.draft?.text ?? text ?? "")
     if (!content && !selection?.imageIds?.length) return "not-asked"
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
@@ -440,6 +450,27 @@ export function addComposerImages({
 
 /** Takes one image off a session's next message. */
 export const removeComposerImage = workspaceActions.composerImageRemoved
+
+export function addComposerQuote({
+  sessionId,
+  quote,
+  comment,
+}: {
+  sessionId: string
+  quote: string
+  comment: string
+}): WorkspaceCommand<QuotedSelectionRefusal | null> {
+  return (dispatch, getState, { newId }) => {
+    const passage = quotedPassageOf(quote, comment)
+    const refusal = composerQuoteRefusal(getState().workspace, sessionId, passage)
+    if (refusal || !passage) return refusal ?? "empty"
+    dispatch(composerQuoteAdded({ sessionId, quote: { id: newId(), ...passage } }))
+    return null
+  }
+}
+
+export const editComposerQuote = workspaceActions.composerQuoteEdited
+export const removeComposerQuote = workspaceActions.composerQuoteRemoved
 
 export type AnswerDelivery = Exclude<SendOutcome, "waiting"> | "awaiting-transcript"
 
