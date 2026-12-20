@@ -30,7 +30,7 @@
 //! host runs, signs in with the app's credential (`nessa_app_package::
 //! start_server`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -266,7 +266,6 @@ pub struct InstalledApps {
     /// One change to the launchers at a time, so a reconcile never removes a
     /// launcher placed while it ran.
     changing: Mutex<()>,
-    approved: Mutex<HashMap<String, (String, BTreeSet<DesktopRequest>)>>,
 }
 
 impl InstalledApps {
@@ -286,7 +285,6 @@ impl InstalledApps {
             gateway,
             clock,
             changing: Mutex::new(()),
-            approved: Mutex::default(),
         }
     }
 
@@ -294,6 +292,10 @@ impl InstalledApps {
         self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Carry out what the setup sheet accepted for the verified `package`,
+    /// at once: stop the app, place its launcher and keep exactly `accepted`
+    /// as its grants. Nothing waits for a later Open or Place, so a decision
+    /// is never applied after the setup it came from has passed.
     pub fn accept(
         &self,
         app_id: &str,
@@ -310,11 +312,16 @@ impl InstalledApps {
                 .ok_or_else(|| format!("{app_id} does not ask for {name}"))?;
             granted.insert(request);
         }
-        self.approved
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(app_id.to_owned(), (digest.to_owned(), granted));
-        Ok(())
+        let _change = self.change();
+        self.launchers.stop(app_id)?;
+        self.launchers.place(&verified)?;
+        let kept = self.change_grants(
+            app_id,
+            Some(DesktopGrants::new(verified.digest(), granted)),
+            GrantCause::SetupSheet,
+        );
+        self.system.changed();
+        kept
     }
 
     /// The grants file `app`'s launcher holds, when one reads.
@@ -398,17 +405,6 @@ impl InstalledApps {
     fn settle_grants(&self, package: &VerifiedPackage) -> Result<(), String> {
         let app = package.manifest().app_id().as_str();
         let digest = package.digest();
-        let approved = {
-            let mut approved = self.approved.lock().unwrap_or_else(PoisonError::into_inner);
-            match approved.get(app) {
-                Some((named, _)) if *named == digest => approved.remove(app),
-                _ => None,
-            }
-        };
-        if let Some((_, accepted)) = approved {
-            let granted = DesktopGrants::new(digest, accepted);
-            return self.change_grants(app, Some(granted), GrantCause::SetupSheet);
-        }
         match self.held_grants(app) {
             Some(held) if held.digest() != digest => self.change_grants(
                 app,
@@ -1079,12 +1075,17 @@ mod tests {
             system.asked.lock().unwrap().is_empty(),
             "setup asks once, on the sheet"
         );
-
-        apps.place("notes", package.clone(), &digest).unwrap();
         let both = GrantsView {
             requested: vec!["notifications", "tray"],
             granted: vec!["notifications", "tray"],
         };
+        assert_eq!(
+            apps.grants("notes").unwrap(),
+            both,
+            "kept when accepted, not on a later Open"
+        );
+
+        apps.place("notes", package.clone(), &digest).unwrap();
         assert_eq!(apps.grants("notes").unwrap(), both);
         // The file the app's host reads says the same.
         let file = std::fs::read(dir.path().join("apps/notes/grants.json")).unwrap();
@@ -1396,11 +1397,8 @@ mod tests {
             .manifest()
             .desktop()
             .clone();
-        apps.approved
-            .lock()
-            .unwrap()
-            .insert(app.into(), (digest.into(), asks));
-        apps.place(app, package, digest).unwrap();
+        let accepted: Vec<String> = asks.iter().map(|ask| ask.as_str().to_owned()).collect();
+        apps.accept(app, package, digest, &accepted).unwrap();
     }
 
     fn host() -> (tempfile::TempDir, Arc<System>, InstalledApps) {

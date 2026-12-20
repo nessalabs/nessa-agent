@@ -214,17 +214,15 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   expect(gateway.install).toHaveBeenCalledTimes(1)
-  // An open app of that name stops once its install is done, before its
-  // credential is issued again.
-  expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
-  expect(gateway.install.mock.invocationCallOrder[0]).toBeLessThan(
-    host.stopInstalledApp.mock.invocationCallOrder[0] ?? 0,
-  )
-  // Installed, it is an app of its own: the host places its launcher.
-  expect(host.placeInstalledApp).toHaveBeenCalledWith(
-    "notes",
+  // Installed and live, the host carries out the sheet at once: it stops an
+  // open app of that name and places its launcher, after the install.
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
+    expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
     checked("notes", "1.0.0").package,
-    "a".repeat(64),
+    expect.anything(),
+  )
+  expect(gateway.install.mock.invocationCallOrder[0]).toBeLessThan(
+    host.acceptAppSetup.mock.invocationCallOrder[0] ?? 0,
   )
   expect(container.querySelector('[data-installed-app="notes"]')).not.toBeNull()
   expect(container.querySelector<HTMLInputElement>("[data-create-app-id]")?.value).toBe(
@@ -324,14 +322,14 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  // Placed first, so the credential has its launcher to go in.
+  // Placed at setup, so the credential has its launcher to go in.
   expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
     1,
   )
-  expect(host.placeInstalledApp.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(host.acceptAppSetup.mock.invocationCallOrder.at(-1) ?? 0).toBeLessThan(
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
@@ -487,8 +485,11 @@ it("installs a published page through the same steps as New app, and nothing on 
   await answerSheets()
   await expect(accepted).resolves.toBe(true)
   expect(gateway.install).toHaveBeenCalledTimes(1)
-  expect(host.stopInstalledApp).toHaveBeenLastCalledWith("benchmarks")
-  expect(host.placeInstalledApp).toHaveBeenCalled()
+  expect(host.acceptAppSetup).toHaveBeenLastCalledWith(
+    expect.objectContaining({ appId: "benchmarks" }),
+    expect.anything(),
+    expect.anything(),
+  )
   expect(host.openInstalledApp).toHaveBeenCalled()
   await act(async () =>
     root.render(

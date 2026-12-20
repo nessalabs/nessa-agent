@@ -236,8 +236,8 @@ export function InstalledAppsProvider({
             mountedSidebar: answer.pin,
           },
         )
-        if (setupIsLive(installed.setup))
-          await acceptAppSetup(review, pkg, answer.computer)
+        if (!setupIsLive(installed.setup)) return false
+        await acceptAppSetup(review, pkg, answer.computer)
       } finally {
         refresh()
       }

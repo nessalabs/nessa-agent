@@ -5,7 +5,6 @@ import {
   installedAppGrants,
   onInstalledAppsChanged,
   openInstalledApp,
-  placeInstalledApp,
   removeInstalledApp,
   runningInstalledApps,
   setInstalledAppGrant,
@@ -58,8 +57,6 @@ export function useInstallPage():
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     if (!(await setUp(pkg, review))) return false
-    await stopInstalledApp(review.appId)
-    await placeInstalledApp(review.appId, pkg, review.digest)
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
@@ -141,12 +138,7 @@ export function InstalledAppsTab() {
         kind === "page" ? undefined : kind,
       )
       if (!(await setUp(pkg, review))) return
-      // Installed again over an app that is open, it stops: issuing ends
-      // the credential its server holds.
-      await stopInstalledApp(review.appId)
       setDraft("")
-      // Its launcher: an app of its own in Applications or the menu.
-      await placeInstalledApp(review.appId, pkg, review.digest)
       if (appSignsIn(review) && (await appMayRun(review.appId)))
         await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)
     })
