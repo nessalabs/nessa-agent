@@ -26,6 +26,7 @@ pub enum AppCapability {
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
     Issues,
+    AllIssues,
     Artifacts,
     Tabs,
     ReadOthers,
@@ -33,7 +34,7 @@ pub enum AppCapability {
 }
 
 impl AppCapability {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::List,
         Self::Read,
         Self::Create,
@@ -41,6 +42,7 @@ impl AppCapability {
         Self::Stop,
         Self::Send,
         Self::Issues,
+        Self::AllIssues,
         Self::Artifacts,
         Self::Tabs,
         Self::ReadOthers,
@@ -61,6 +63,7 @@ impl AppCapability {
             Self::Stop => "stop",
             Self::Send => "send",
             Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",

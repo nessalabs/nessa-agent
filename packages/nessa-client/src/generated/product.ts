@@ -3764,7 +3764,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -3773,6 +3773,7 @@ export const AppCapability = {
   Stop: "stop",
   Send: "send",
   Issues: "issues",
+  AllIssues: "allIssues",
   Artifacts: "artifacts",
   Tabs: "tabs",
   ReadOthers: "readOthers",

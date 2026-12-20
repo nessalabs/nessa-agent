@@ -1515,7 +1515,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentsSetNativeHooksResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"agent":{"$ref":"NativeHooksAgent"},"enabled":{"type":["boolean"]}},"required":["requestId","agent","enabled"]}',
   AppCapability:
-    '{"type":["string"],"enum":["list","read","create","subscribe","stop","send","issues","artifacts","tabs","readOthers","github"]}',
+    '{"type":["string"],"enum":["list","read","create","subscribe","stop","send","issues","allIssues","artifacts","tabs","readOthers","github"]}',
   AppDesktopRequest: '{"type":["string"],"enum":["localCode","notifications","tray"]}',
   AppPackage:
     '{"type":["object"],"additionalProperties":false,"properties":{"manifest":{"type":["string"],"maxLength":2796204,"pattern":"^[A-Za-z0-9+/]*={0,2}$"},"assets":{"type":["array"],"maxItems":8,"items":{"$ref":"AppPackageAsset"}}},"required":["manifest","assets"]}',

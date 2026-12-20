@@ -73,6 +73,7 @@ pub enum RequestedCapability {
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
     Issues,
+    AllIssues,
     Artifacts,
     Tabs,
     ReadOthers,
@@ -90,6 +91,7 @@ impl RequestedCapability {
             Self::Stop => "stop",
             Self::Send => "send",
             Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
@@ -106,6 +108,7 @@ impl RequestedCapability {
             "stop" => Some(Self::Stop),
             "send" => Some(Self::Send),
             "issues" => Some(Self::Issues),
+            "allIssues" => Some(Self::AllIssues),
             "artifacts" => Some(Self::Artifacts),
             "tabs" => Some(Self::Tabs),
             "readOthers" => Some(Self::ReadOthers),

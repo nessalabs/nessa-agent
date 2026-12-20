@@ -3975,6 +3975,8 @@ pub enum AppCapability {
     Send,
     #[serde(rename = "issues")]
     Issues,
+    #[serde(rename = "allIssues")]
+    AllIssues,
     #[serde(rename = "artifacts")]
     Artifacts,
     #[serde(rename = "tabs")]
@@ -3994,6 +3996,7 @@ impl AppCapability {
             Self::Stop => "stop",
             Self::Send => "send",
             Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
             Self::Artifacts => "artifacts",
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",

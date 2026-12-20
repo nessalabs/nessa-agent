@@ -345,7 +345,10 @@ when {
 // operations its owner approved. `fullAccess`: a conversation in `full`
 // runs any tool unasked, and an app cannot answer a review. `channel`,
 // `environment`: they are the owner's. `linkedFiles`: a file or upload
-// from this computer. The gateway names each one a request asks for.
+// from this computer. `otherProject`: an issue call outside the app's own
+// project, only for an app the person let reach all issues; forbid it in
+// an organization policy to keep every app in its own project. The gateway
+// names each one a request asks for.
 @id("app_call.shape")
 forbid (
     principal is Nessa::Actor,
@@ -359,7 +362,12 @@ unless {
         (resource has appCapabilities && resource has appMethod &&
             ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
              (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
-              resource.appCapabilities.contains("issues")))))
+              resource.appCapabilities.contains("issues"))))) &&
+    (!resource.appAsks.contains("otherProject") ||
+        (resource has appCapabilities && resource has appMethod &&
+            ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
+            resource.appCapabilities.contains("issues") &&
+            resource.appCapabilities.contains("allIssues")))
 };
 
 // What an app session may call. The owner approved the app's operations at

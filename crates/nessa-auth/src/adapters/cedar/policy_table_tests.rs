@@ -682,6 +682,33 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             call(app_actor(), app_call(method, &["tabs"], &["ownProject"])),
         ));
     }
+    for method in ["issue.create", "issue.list", "issue.read"] {
+        rows.push(allow(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues", "allIssues"], &["otherProject"]),
+            ),
+        ));
+        rows.push(deny(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues"], &["otherProject"]),
+            ),
+        ));
+    }
+    rows.push(deny(
+        "app-all-issues-asked-for",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.list",
+                &["list", "issues", "allIssues"],
+                &["otherProject"],
+            ),
+        ),
+    ));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {

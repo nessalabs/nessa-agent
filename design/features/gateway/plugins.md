@@ -99,7 +99,7 @@ Sources:
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
 - **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability.
   Required scenarios: get-help-without-asking, save-study-sheet-without-asking
-- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
+- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, reach all your issues, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
@@ -109,8 +109,8 @@ Sources:
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
 - **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
-- **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats.
-  Required scenarios: own-project-only, granted-read-others
+- **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
+  Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name.
   Required scenarios: artifact-by-app, issue-by-app
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it.
@@ -198,9 +198,13 @@ Checks that have landed:
   calls run under the app's fence).
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
   (`app.channel_use`), and the `app_call` policy table rows for
-  `ownProject` and `issues`. An app's `issue.read` and `issue.list` ask
-  Cedar again (`ownProject` or `channel`) once the issue's or the list's
-  project is known.
+  `ownProject` and `issues`, and `app-all-issues-asked-for` for
+  `otherProject` and `allIssues`. An app's `issue.read`, `issue.list` and a
+  `issue.create` parent ask Cedar again (`ownProject` or `otherProject`)
+  once the issue's or the list's project is known.
+  `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
+  in `tests/product/issues.rs` (one refusal for missing and elsewhere, a
+  list head from the shown issues only).
 
 Not built yet: the frame bridge a static app's page needs to call its own
 methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and

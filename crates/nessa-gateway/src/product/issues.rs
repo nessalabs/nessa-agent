@@ -354,7 +354,7 @@ impl Call<'_> {
         let ask = if *project == app.own {
             AppCallAsk::OwnProject
         } else {
-            AppCallAsk::Channel
+            AppCallAsk::OtherProject
         };
         match super::app_session::admit(self.state, app.session, &self.frame.method, &[ask]).await {
             Ok(true) => Ok(()),
@@ -382,7 +382,7 @@ impl Call<'_> {
             .issue(self.owner.clone(), issue_ref(issue)?)
             .await
         {
-            Err(IssueError::NotFound) if self.access != BoardAccess::Owner => {
+            Err(IssueError::NotFound) if missing_is_refused(self.access, self.app.is_some()) => {
                 return Err(Refused::Project)
             }
             found => found?,
@@ -476,6 +476,9 @@ impl Call<'_> {
         let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
         let title = Title::new(&params.title).map_err(|_| Refused::Invalid)?;
         self.project_allowed(&project).await?;
+        if let (Some(_), Some(parent)) = (&self.app, params.parent.as_deref()) {
+            self.allowed_issue(parent).await?;
+        }
         let mut create = CreateIssue {
             project: project.clone(),
             title: title.clone(),
@@ -578,11 +581,16 @@ impl Call<'_> {
             };
             cards.push((issue.change_seq, shown.then(|| wire_card(issue))));
         }
+        let head = listed_head(
+            &page.head,
+            self.app.is_some(),
+            cards.iter().map(|(seq, _)| *seq),
+        );
         let mut result = wire::IssueListResult {
             provider_board: None,
             issues: Vec::new(),
             before: None,
-            head: wire_cursor(&page.head),
+            head: wire_cursor(&head),
             more: page.more,
             restarted: page.restarted.then_some(true),
         };
@@ -801,6 +809,24 @@ fn labels(values: Vec<String>) -> Result<Labels, Refused> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| Refused::Invalid)?;
     Labels::new(labels).map_err(|_| Refused::Invalid)
+}
+
+/// Whether a missing issue is answered as one the caller may not reach: for
+/// a shared board and for an app, so neither learns which issues exist.
+fn missing_is_refused(access: BoardAccess, app: bool) -> bool {
+    access != BoardAccess::Owner || app
+}
+
+/// The head a list answers with. An app is told only how far the issues it
+/// was shown have moved, never the owner's whole board.
+fn listed_head(board: &IssueCursor, app: bool, shown: impl Iterator<Item = u64>) -> IssueCursor {
+    if !app {
+        return board.clone();
+    }
+    IssueCursor {
+        incarnation: board.incarnation.clone(),
+        change_seq: shown.max().unwrap_or(0),
+    }
 }
 
 fn external(value: &wire::IssueExternal) -> Result<ExternalIssue, Refused> {

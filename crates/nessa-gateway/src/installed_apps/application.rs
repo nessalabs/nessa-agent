@@ -137,6 +137,7 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
             RequestedCapability::Stop => AppCapability::Stop,
             RequestedCapability::Send => AppCapability::Send,
             RequestedCapability::Issues => AppCapability::Issues,
+            RequestedCapability::AllIssues => AppCapability::AllIssues,
             RequestedCapability::Artifacts => AppCapability::Artifacts,
             RequestedCapability::Tabs => AppCapability::Tabs,
             RequestedCapability::ReadOthers => AppCapability::ReadOthers,

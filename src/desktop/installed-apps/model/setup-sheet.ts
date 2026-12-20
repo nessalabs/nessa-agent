@@ -8,6 +8,7 @@ export type GatewayAsk =
   | "stop"
   | "send"
   | "issues"
+  | "allIssues"
   | "artifacts"
   | "tabs"
   | "readOthers"
@@ -40,6 +41,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     label: "Save artifacts under its name",
     group: "Its project",
     critical: false,
+  },
+  allIssues: {
+    label: "Reach issues in all your projects",
+    group: "Critical",
+    critical: true,
   },
   readOthers: {
     label: "Read your other projects and chats",

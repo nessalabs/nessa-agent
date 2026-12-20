@@ -154,8 +154,9 @@ describe("setup sheet", () => {
   })
 
   it("[PLUGIN-004|unit|critical-cards-always-open] keeps every critical ask its own card", () => {
-    const layout = sheetLayout(["list", "readOthers", "github", "localCode"])
+    const layout = sheetLayout(["list", "allIssues", "readOthers", "github", "localCode"])
     expect(layout.critical.map((line) => line.name)).toEqual([
+      "allIssues",
       "readOthers",
       "github",
       "localCode",
