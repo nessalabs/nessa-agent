@@ -9,11 +9,19 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   CornerDownLeft,
+  FilePen,
+  Link2,
+  NotebookPen,
   Pause,
   Play,
+  Presentation,
+  type LucideIcon,
 } from "lucide-react"
 
 import {
@@ -35,6 +43,7 @@ import {
   type WeakSpot,
   type WorkspaceItem,
 } from "../workspace"
+import { SubjectIcon } from "./subject"
 import {
   calendarItems,
   countdowns,
@@ -51,12 +60,14 @@ import {
   minutesLabel,
   nextLecture,
   relativeDay,
+  resourcesFor,
   sampleItems,
   timeLabel,
   timeRange,
   todayProgress,
   upNext,
   weekdayName,
+  type Resource,
 } from "./model"
 
 type View =
@@ -71,7 +82,6 @@ interface Toast {
   readonly undo?: () => void
 }
 
-const TODAY = localIsoDate(new Date())
 const FOCUS_SECONDS = 25 * 60
 
 const HUE_CLASSES = COURSES.map(
@@ -91,12 +101,30 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function App() {
+export function App({ clock }: { clock: () => number }) {
+  return (
+    <ClockContext.Provider value={clock}>
+      <Workspace />
+    </ClockContext.Provider>
+  )
+}
+
+const ClockContext = React.createContext<() => number>(() => 0)
+
+function useClock(): () => number {
+  return React.useContext(ClockContext)
+}
+
+let TODAY = ""
+
+function Workspace() {
+  const clock = useClock()
+  TODAY = localIsoDate(new Date(clock()))
   const [items, setItems] = React.useState<readonly WorkspaceItem[]>(() =>
     sampleItems(TODAY),
   )
   const [weakSpots, setWeakSpots] = React.useState<readonly WeakSpot[]>(() =>
-    createSampleWeakSpots(Date.now()),
+    createSampleWeakSpots(clock()),
   )
   const [view, setView] = React.useState<View>({ name: "today" })
   const [toast, setToast] = React.useState<Toast | null>(null)
@@ -112,9 +140,12 @@ export function App() {
     mainRef.current?.scrollTo({ top: 0 })
   }, [view])
 
-  const say = React.useCallback((text: string, undo?: () => void) => {
-    setToast({ id: Date.now(), text, undo })
-  }, [])
+  const say = React.useCallback(
+    (text: string, undo?: () => void) => {
+      setToast({ id: clock(), text, undo })
+    },
+    [clock],
+  )
 
   const toggleDone = React.useCallback(
     (id: string) => {
@@ -153,6 +184,7 @@ export function App() {
   ] as const
 
   const rowActions = { onToggle: toggleDone, onMove: moveTo }
+  const focusItem = upNext(items, TODAY)
 
   return (
     <div className="sw-app">
@@ -221,9 +253,18 @@ export function App() {
             weakSpots={weakSpots}
             {...rowActions}
             onStudy={() => setView({ name: "study", courseId: view.id })}
+            onOpenResource={(entry) => say(`Opening ${entry.title}`)}
           />
         )}
       </main>
+
+      {focusItem && (
+        <FocusBar
+          key={focusItem.id}
+          item={focusItem}
+          onDone={() => toggleDone(focusItem.id)}
+        />
+      )}
 
       {toast && (
         <div className="sw-toast" role="status" key={toast.id}>
@@ -261,7 +302,6 @@ function TodayView(
   const [showDone, setShowDone] = React.useState(false)
   const groups = groupByDay(items, TODAY)
   const done = items.filter((item) => item.completed)
-  const next = upNext(items, TODAY)
   const progress = todayProgress(items, TODAY)
   const soon = countdowns(items, TODAY).slice(0, 4)
   return (
@@ -291,18 +331,12 @@ function TodayView(
       <div className="sw-grid">
         <div className="sw-days">
           <QuickAdd onAdd={props.onAdd} />
-          {next && (
-            <UpNext key={next.id} item={next} onDone={() => props.onToggle(next.id)} />
-          )}
           {groups.map((group) => {
-            const rows =
-              group.key === TODAY && next
-                ? group.items.filter((item) => item.id !== next.id)
-                : group.items
+            const rows = group.items
             return (
               <section key={group.key} className="sw-day">
                 <h2 className="sw-day-title">
-                  {group.key === TODAY && next ? "Also today" : group.title}
+                  {group.title}
                   {group.note && <span>{group.note}</span>}
                 </h2>
                 {rows.length === 0 ? (
@@ -358,7 +392,7 @@ function TodayView(
                     <span className="sw-soon-what">
                       <span className="sw-soon-label">{entry.label}</span>
                       <span className="sw-soon-meta">
-                        <span className="sw-dot" />
+                        <SubjectIcon course={courseById(entry.courseId)} />
                         {entry.code} · {entry.when}
                       </span>
                     </span>
@@ -387,6 +421,7 @@ function TodayView(
 }
 
 function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void }) {
+  const clock = useClock()
   const [text, setText] = React.useState("")
   const inputRef = React.useRef<HTMLInputElement>(null)
   const parsed = text.trim() ? splitBrainDump(text, { defaultPlannedFor: TODAY }) : []
@@ -406,7 +441,7 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
 
   const submit = () => {
     if (parsed.length === 0) return
-    const stamp = Date.now()
+    const stamp = clock()
     onAdd(
       parsed.map((entry, index) => ({
         id: `item-added-${stamp}-${index}`,
@@ -451,7 +486,7 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
         <ul className="sw-capture-preview">
           {parsed.map((entry, index) => (
             <li key={`${entry.title}-${index}`} style={hueStyle(entry.courseId)}>
-              <span className="sw-dot" />
+              <SubjectIcon course={courseById(entry.courseId)} />
               <span className="sw-capture-code">{codeOf(entry.courseId)}</span>
               <span className="sw-capture-title">{entry.title}</span>
             </li>
@@ -462,9 +497,10 @@ function QuickAdd({ onAdd }: { onAdd: (items: readonly WorkspaceItem[]) => void 
   )
 }
 
-function UpNext({ item, onDone }: { item: WorkspaceItem; onDone: () => void }) {
+function FocusBar({ item, onDone }: { item: WorkspaceItem; onDone: () => void }) {
   const [running, setRunning] = React.useState(false)
   const [left, setLeft] = React.useState(FOCUS_SECONDS)
+  const [tucked, setTucked] = React.useState(false)
   React.useEffect(() => {
     if (!running) return
     const timer = window.setInterval(
@@ -477,42 +513,69 @@ function UpNext({ item, onDone }: { item: WorkspaceItem; onDone: () => void }) {
     if (left === 0) setRunning(false)
   }, [left])
   const started = running || left < FOCUS_SECONDS
-  const note = dueNote(item, TODAY)
-  const minutes = minutesLabel(item.estimatedMinutes)
-  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+  const course = courseById(item.courseId)
+  if (tucked) {
+    return (
+      <button
+        type="button"
+        className="sw-focus-tab"
+        style={hueStyle(item.courseId)}
+        aria-label={`Show focus bar: ${item.title}`}
+        onClick={() => setTucked(false)}
+      >
+        <ChevronLeft size={14} strokeWidth={2} aria-hidden />
+        {started ? (
+          <span className="sw-focus-time" data-running={running || undefined}>
+            {time}
+          </span>
+        ) : (
+          <SubjectIcon course={course} size={15} />
+        )}
+      </button>
+    )
+  }
   return (
     <section
-      className="sw-next"
+      className="sw-focus"
       style={hueStyle(item.courseId)}
+      aria-label="Focus"
       data-running={running || undefined}
     >
-      <p className="sw-next-label">
-        {started ? (left === 0 ? "Time for a break" : "Focusing") : "Start here"}
-      </p>
-      <h2 className="sw-next-title">{item.title}</h2>
-      <p className="sw-next-meta">
-        <span className="sw-dot" />
-        {[codeOf(item.courseId), note?.text, minutes].filter(Boolean).join(" · ")}
-      </p>
-      <div className="sw-next-actions">
-        <Button
-          variant="inverse"
-          size="30"
-          shape="pill"
-          press="scale"
-          onClick={() => {
-            if (left === 0) setLeft(FOCUS_SECONDS)
-            setRunning(!running)
-          }}
-        >
-          {running ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
-          {running ? clock : started && left > 0 ? `Resume · ${clock}` : "Focus 25 min"}
-        </Button>
-        <Button variant="tinted" size="30" shape="pill" press="scale" onClick={onDone}>
-          <Check size={13} strokeWidth={2.25} aria-hidden />
-          Done
-        </Button>
+      <SubjectIcon course={course} size={16} />
+      <div className="sw-focus-text">
+        <span className="sw-focus-label">
+          {started ? (left === 0 ? "Time for a break" : "Focusing on") : "Start with"}
+        </span>
+        <span className="sw-focus-title">{item.title}</span>
       </div>
+      <button
+        type="button"
+        className="sw-focus-btn sw-focus-main"
+        onClick={() => {
+          if (left === 0) setLeft(FOCUS_SECONDS)
+          setRunning(!running)
+        }}
+      >
+        {running ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
+        <span className="sw-focus-time">{started ? time : "25:00"}</span>
+      </button>
+      <button
+        type="button"
+        className="sw-focus-btn"
+        aria-label="Mark done"
+        onClick={onDone}
+      >
+        <Check size={14} strokeWidth={2.25} aria-hidden />
+      </button>
+      <button
+        type="button"
+        className="sw-focus-btn"
+        aria-label="Tuck to the side"
+        onClick={() => setTucked(true)}
+      >
+        <ChevronRight size={14} strokeWidth={2} aria-hidden />
+      </button>
     </section>
   )
 }
@@ -573,13 +636,13 @@ function TaskRow({
           onClick={() => setOpen(!open)}
         >
           <span className="sw-row-title">
-            {item.kind === "exam" && <span className="sw-kind">Exam</span>}
+            {item.kind === "exam" && <span className="sw-kind">Exam · </span>}
             {item.title}
           </span>
           <span className="sw-row-meta">
             {showCourse && (
               <span className="sw-row-course">
-                <span className="sw-dot" />
+                <SubjectIcon course={courseById(item.courseId)} />
                 {codeOf(item.courseId)}
               </span>
             )}
@@ -649,7 +712,7 @@ function CourseRow({
         style={hueStyle(course.id)}
         onClick={onOpen}
       >
-        <span className="sw-dot sw-dot-lg" />
+        <SubjectIcon course={course} size={16} />
         <span className="sw-course-name">
           {course.isLifeHub ? "Life & admin" : course.title}
         </span>
@@ -672,6 +735,8 @@ function WeekView({
   items: readonly WorkspaceItem[]
   onMove: (id: string, day: string) => void
 }) {
+  const clock = useClock()
+  const now = new Date(clock())
   const entries = React.useMemo(() => calendarItems(items, TODAY), [items])
   const byId = React.useMemo(
     () => new Map(entries.map((entry) => [entry.id, entry])),
@@ -697,8 +762,8 @@ function WeekView({
         <EventCalendar
           events={events}
           defaultView="week"
-          now={new Date()}
-          weekStartsOn={new Date().getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}
+          now={now}
+          weekStartsOn={now.getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}
           minHour={8}
           maxHour={21}
           hourHeight={48}
@@ -717,7 +782,7 @@ function WeekView({
             return (
               <span className="sw-ev-inner">
                 <span className="sw-ev-title">
-                  <span className="sw-dot" />
+                  <SubjectIcon course={courseById(entry.courseId)} size={12} />
                   {entry.kind === "task"
                     ? `${codeOf(entry.courseId)} · ${entry.title}`
                     : entry.title}
@@ -771,6 +836,7 @@ function StudyView({
   onWeakSpots: (spots: readonly WeakSpot[]) => void
   onCourse: (id: CourseId | null) => void
 }) {
+  const clock = useClock()
   const [deck] = React.useState(() => buildDeck(courseId, weakSpots))
   const [index, setIndex] = React.useState(0)
   const [revealed, setRevealed] = React.useState(false)
@@ -800,7 +866,7 @@ function StudyView({
   const grade = React.useCallback(
     (gotIt: boolean) => {
       if (!card || card.kind !== "recall") return
-      const now = Date.now()
+      const now = clock()
       if (gotIt) onWeakSpots(markMastered(weakSpots, card.spot.id, now))
       else {
         setAgain((value) => value + 1)
@@ -808,19 +874,19 @@ function StudyView({
       }
       next()
     },
-    [card, weakSpots, onWeakSpots, next],
+    [card, weakSpots, onWeakSpots, next, clock],
   )
 
   const choose = React.useCallback(
     (choice: number) => {
       if (!recall || recall.status !== "active") return
-      const result = answerQuizAndUpdateWeakSpots(recall, choice, weakSpots, Date.now())
+      const result = answerQuizAndUpdateWeakSpots(recall, choice, weakSpots, clock())
       setRecall(result.state)
       onWeakSpots(result.weakSpots)
       if (result.state.status === "answered" && !result.state.isCorrect)
         setAgain((value) => value + 1)
     },
-    [recall, weakSpots, onWeakSpots],
+    [recall, weakSpots, onWeakSpots, clock],
   )
 
   React.useEffect(() => {
@@ -872,7 +938,7 @@ function StudyView({
               style={id ? hueStyle(id) : undefined}
               onClick={() => onCourse(id)}
             >
-              {id && <span className="sw-dot" />}
+              {id && <SubjectIcon course={courseById(id)} />}
               {id ? courseById(id).code : "Everything"}
             </button>
           ))}
@@ -912,7 +978,7 @@ function StudyView({
           style={course ? hueStyle(course.id) : undefined}
         >
           <p className="sw-card-topic">
-            <span className="sw-dot" />
+            {course && <SubjectIcon course={course} />}
             {course?.code} ·{" "}
             {card.kind === "recall" ? card.spot.topic : card.question.topic}
           </p>
@@ -927,7 +993,7 @@ function StudyView({
                     <Button
                       variant="tinted"
                       size="30"
-                      shape="pill"
+
                       press="scale"
                       onClick={() => grade(false)}
                     >
@@ -936,7 +1002,7 @@ function StudyView({
                     <Button
                       variant="inverse"
                       size="30"
-                      shape="pill"
+
                       press="scale"
                       onClick={() => grade(true)}
                     >
@@ -949,7 +1015,7 @@ function StudyView({
                   <Button
                     variant="inverse"
                     size="30"
-                    shape="pill"
+
                     press="scale"
                     onClick={() => setRevealed(true)}
                   >
@@ -1003,7 +1069,7 @@ function StudyView({
                     <Button
                       variant="inverse"
                       size="30"
-                      shape="pill"
+
                       press="scale"
                       onClick={next}
                     >
@@ -1026,9 +1092,11 @@ function CourseView(
     items: readonly WorkspaceItem[]
     weakSpots: readonly WeakSpot[]
     onStudy: () => void
+    onOpenResource: (entry: Resource) => void
   },
 ) {
   const { course, items, weakSpots } = props
+  const resources = resourcesFor(course.id)
   const mine = items.filter((item) => item.courseId === course.id)
   const groups = groupByDay(mine, TODAY, 14).filter((group) => group.items.length > 0)
   const summary = courseSummary(course.id, items, TODAY)
@@ -1044,7 +1112,7 @@ function CourseView(
     <div className="sw-page" style={hueStyle(course.id)}>
       <section className="sw-hero">
         <p className="sw-eyebrow">
-          <span className="sw-dot" />
+          <SubjectIcon course={course} size={15} />
           {course.isLifeHub ? "Everything else" : course.code}
         </p>
         <h1 className="sw-date">{course.isLifeHub ? "Life & admin" : course.title}</h1>
@@ -1074,33 +1142,71 @@ function CourseView(
             ))
           )}
         </div>
-        {!course.isLifeHub && (
-          <aside className="sw-side">
-            <section className="sw-study-box">
-              <h2 className="sw-side-title">Study</h2>
-              <p className="sw-study-box-text">
-                {cards === 0
-                  ? "Nothing to review yet."
-                  : `${cards} cards · about ${Math.max(2, Math.round(cards * 1.5))} min`}
-              </p>
-              {summary.urgency !== "none" && (
-                <p className="sw-study-box-text">{summary.next}</p>
-              )}
-              {cards > 0 && (
-                <Button
-                  variant="inverse"
-                  size="30"
-                  shape="pill"
-                  press="scale"
-                  onClick={props.onStudy}
-                >
-                  Start
-                </Button>
-              )}
+        <aside className="sw-side">
+          {resources.some((entry) => entry.kind === "draft") && (
+            <section>
+              <h2 className="sw-side-title">Working on</h2>
+              <ResourceList
+                entries={resources.filter((entry) => entry.kind === "draft")}
+                onOpen={props.onOpenResource}
+              />
             </section>
-          </aside>
-        )}
+          )}
+          <section>
+            <h2 className="sw-side-title">Materials</h2>
+            <ResourceList
+              entries={resources.filter((entry) => entry.kind !== "draft")}
+              onOpen={props.onOpenResource}
+            />
+          </section>
+          {cards > 0 && (
+            <button type="button" className="sw-practice" onClick={props.onStudy}>
+              <span>
+                Practice {cards} question{cards === 1 ? "" : "s"}
+                {summary.urgency !== "none" ? ` · ${summary.next}` : ""}
+              </span>
+              <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
+            </button>
+          )}
+        </aside>
       </div>
     </div>
+  )
+}
+
+const RESOURCE_ICONS: Readonly<Record<Resource["kind"], LucideIcon>> = {
+  draft: FilePen,
+  slides: Presentation,
+  reading: BookOpen,
+  notes: NotebookPen,
+  link: Link2,
+}
+
+function ResourceList({
+  entries,
+  onOpen,
+}: {
+  entries: readonly Resource[]
+  onOpen: (entry: Resource) => void
+}) {
+  return (
+    <ul className="sw-resources">
+      {entries.map((entry) => {
+        const Icon = RESOURCE_ICONS[entry.kind]
+        return (
+          <li key={entry.id}>
+            <button type="button" className="sw-resource" onClick={() => onOpen(entry)}>
+              <span className="sw-resource-icon">
+                <Icon size={15} strokeWidth={1.6} aria-hidden />
+              </span>
+              <span className="sw-resource-text">
+                <span className="sw-resource-title">{entry.title}</span>
+                <span className="sw-resource-meta">{entry.meta}</span>
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }

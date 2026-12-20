@@ -514,3 +514,118 @@ export function countdowns(
     .filter((entry) => entry.days >= 0 && entry.days <= 7)
     .sort((a, b) => a.days - b.days)
 }
+
+export interface Resource {
+  readonly id: string
+  readonly title: string
+  readonly kind: "draft" | "slides" | "reading" | "notes" | "link"
+  readonly meta: string
+}
+
+const RESOURCES: Readonly<Record<CourseId, readonly Resource[]>> = {
+  "bio-104": [
+    {
+      id: "bio-draft",
+      title: "Enzyme kinetics lab report",
+      kind: "draft",
+      meta: "Edited 2 hours ago · 640 words",
+    },
+    {
+      id: "bio-slides",
+      title: "Lecture 6: Chemiosmotic coupling",
+      kind: "slides",
+      meta: "Slides · Canvas",
+    },
+    {
+      id: "bio-reading",
+      title: "Alberts, ch. 14: Energy conversion",
+      kind: "reading",
+      meta: "Reading · pages 753–790",
+    },
+    {
+      id: "bio-notes",
+      title: "Midterm review notes",
+      kind: "notes",
+      meta: "Your notes · 12 pages",
+    },
+  ],
+  "cs-220": [
+    {
+      id: "cs-draft",
+      title: "Problem set 5: shortest paths",
+      kind: "draft",
+      meta: "Edited yesterday · 3 of 5 done",
+    },
+    {
+      id: "cs-slides",
+      title: "Lecture 11: Amortized analysis",
+      kind: "slides",
+      meta: "Slides · course site",
+    },
+    {
+      id: "cs-link",
+      title: "Visualgo: graph traversal",
+      kind: "link",
+      meta: "visualgo.net",
+    },
+    {
+      id: "cs-notes",
+      title: "Graph algorithms cheat sheet",
+      kind: "notes",
+      meta: "Your notes",
+    },
+  ],
+  "math-241": [
+    {
+      id: "math-notes",
+      title: "Midterm II formula sheet",
+      kind: "notes",
+      meta: "Your notes · 2 pages",
+    },
+    {
+      id: "math-slides",
+      title: "Recitation 7: change of variables",
+      kind: "slides",
+      meta: "Slides · Canvas",
+    },
+    {
+      id: "math-reading",
+      title: "Stewart, ch. 15.7–15.9",
+      kind: "reading",
+      meta: "Reading · triple integrals",
+    },
+  ],
+  "hist-115": [
+    {
+      id: "hist-draft",
+      title: "Response paper: Bretton Woods",
+      kind: "draft",
+      meta: "Edited 3 days ago · outline",
+    },
+    {
+      id: "hist-reading",
+      title: "Bretton Woods conference transcript",
+      kind: "reading",
+      meta: "Primary source · 28 pages",
+    },
+    { id: "hist-link", title: "IMF archives", kind: "link", meta: "imf.org" },
+  ],
+  [LIFE_ADMIN_COURSE_ID]: [
+    {
+      id: "life-shifts",
+      title: "Library shift schedule",
+      kind: "link",
+      meta: "Campus Work",
+    },
+    {
+      id: "life-transit",
+      title: "Transit pass renewal",
+      kind: "link",
+      meta: "Student services",
+    },
+  ],
+}
+
+export function resourcesFor(courseId: CourseId): readonly Resource[] {
+  return Object.hasOwn(RESOURCES, courseId) ? RESOURCES[courseId] : []
+}

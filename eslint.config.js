@@ -203,6 +203,7 @@ export default tseslint.config(
       "src/transcript-preview.tsx",
       // `performanceFocusClock`, the focus search's clock adapter.
       "src/desktop/workspace/adapters/dom/focus.ts",
+      "packages/nessa-client/examples/student-workspace/app/main.tsx",
     ],
     rules: {
       "nessa/one-clock": "off",

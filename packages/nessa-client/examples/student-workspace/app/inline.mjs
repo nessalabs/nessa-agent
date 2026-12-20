@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer"
+import process from "node:process"
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -20,4 +22,4 @@ html = html.replace("</head>", () => `<style>${css.join("\n")}</style>\n</head>`
 html = html.replace("</body>", () => `<script>${safeJs}</script>\n</body>`)
 const out = process.argv[2] ?? resolve(dist, "student-workspace.html")
 writeFileSync(out, html)
-console.log(`${out} ${Buffer.byteLength(html)} bytes`)
+process.stdout.write(`${out} ${Buffer.byteLength(html)} bytes\n`)

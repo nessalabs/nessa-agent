@@ -78,4 +78,4 @@ new MutationObserver(() => {
 })
 
 const container = document.getElementById("root")
-if (container) createRoot(container).render(<App />)
+if (container) createRoot(container).render(<App clock={() => Date.now()} />)
