@@ -2,7 +2,7 @@ use crate::setup::{may_load, next_effect, recorded_after, SetupEffect, SetupFact
 
 fn any_step() -> SetupStep {
     let code: u8 = kani::any();
-    kani::assume((1..=4).contains(&code));
+    kani::assume((1..=3).contains(&code));
     SetupStep::from_code(code).unwrap_or(SetupStep::Row)
 }
 
@@ -16,7 +16,7 @@ fn proof_plugin_013_codes_round_trip() {
         }
         None => {
             kani::cover!(true);
-            assert!(code == 0 || code > 4);
+            assert!(code == 0 || code > 3);
         }
     }
 }
@@ -24,7 +24,7 @@ fn proof_plugin_013_codes_round_trip() {
 #[kani::proof]
 fn proof_plugin_013_resume_never_goes_back_and_finishes() {
     let mut recorded = any_step();
-    for _ in 0..4 {
+    for _ in 0..3 {
         let facts = SetupFacts {
             recorded,
             blocked: false,
@@ -34,7 +34,6 @@ fn proof_plugin_013_resume_never_goes_back_and_finishes() {
             panic!("a live, unblocked setup is never refused");
         };
         kani::cover!(effect == SetupEffect::MakeProject);
-        kani::cover!(effect == SetupEffect::MakeOwnConversation);
         kani::cover!(effect == SetupEffect::GoLive);
         kani::cover!(effect == SetupEffect::Done);
         let after = recorded_after(effect);

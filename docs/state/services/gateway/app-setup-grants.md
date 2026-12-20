@@ -20,10 +20,10 @@ model:
 modelCheck:
   sourceRevision: "4f7c6ba28dd4a721d2609e1b345db28072b3f9ed"
   checker: tlc-1.7.4
-  date: 2026-12-20T18:06:35.863Z
+  date: 2026-12-20T20:35:46.489Z
   config: tla/services/gateway/AppSetupGrants.cfg
-  modelDigest: 99c9793fc2ed4da27644d4ff2af4c389c968b79c56ebc1e13981f4ca3660e56a
-  states: 1378
+  modelDigest: e14eda501c7c3e4c49efb79bcf1be57e115e70b465233d1e2d58ed64802407bc
+  states: 1364
   held:
     - TypeOK
     - SetupNeverHalfMade
@@ -42,8 +42,8 @@ modelCheck:
 # Set an installed app up once, change what it may do, review its updates
 
 The person approves one setup sheet. Setup then runs as recorded steps: the
-install row, the app's project channel, the person's first conversation in
-it, then live. Calls go through the app's gate, described on
+install row, the app's project channel, then live. No conversation is made
+at setup: the first chat starts when the person opens the app. Calls go through the app's gate, described on
 [the gate's page](app-principal-gate.md); uninstall ends the app as
 [the teardown page](app-principal-teardown.md) describes.
 
@@ -51,10 +51,8 @@ it, then live. Calls go through the app's gate, described on
 stateDiagram-v2
     [*] --> Row: person approves the setup sheet
     Row --> Project: project made (id from the install)
-    Project --> Own: first conversation made as the owner (id from the install)
-    Own --> Live: setup finished
+    Project --> Live: setup finished
     Project --> Project: crash / resume finds the same project
-    Own --> Own: crash / resume finds the same conversation
     Live --> Loaded: bytes on disk match the approved digest
     Loaded --> Loaded: call sent / admitted only with a current credential
     Loaded --> Loaded: permission changed / gate taken, credential revoked and reissued, generation + 1
@@ -68,9 +66,9 @@ stateDiagram-v2
 ## Why each step is there
 
 - **Recorded steps.** A setup cut short resumes from its last recorded step
-  and finishes. The project and the conversation have ids derived from the
-  install, so a step done twice finds what the first made, the app is never
-  shown half made, and a reinstall gets new ones. Setup holds the install
+  and finishes. The project has an id derived from the install, so a step
+  done twice finds what the first made, the app is never
+  shown half made, and a reinstall gets a new one. Setup holds the install
   lock, a step is kept only for the install that started it, and its audit
   record is written before the store keeps it. The app gets a credential
   and a sidebar place only once setup is live.
@@ -94,8 +92,8 @@ One app, one call slot, two digests, the generation bounded at 1, the trust
 chosen at the start, the gate abstracted to one holder and the end to one
 step. It checks that nothing runs before setup is live, that only approved
 bytes run, that an admitted call holds the generation in force, that a
-retried setup makes one project and one conversation, that a live app has
-both, that a local app's or
+retried setup makes one project, that a live app has it, that a local
+app's or
 a wider update was approved by the person, that uninstall and block leave
 nothing, and, under weak fairness of setup steps, that setup finishes. It
 does not check the Rust code or Cedar's policies.

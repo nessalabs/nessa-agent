@@ -74,8 +74,11 @@ Sources:
   manifest asks for `"place": "sidebar"` or none, and the existing `set_mounted`
   path records what the person accepted. Every app's own project is listed
   under Projects, so "seen in projects" needs no slot.
-- The project and the person's first conversation in it take ids derived from the
-  install id, so a retried step finds them and a reinstall gets new ones.
+- The project takes an id derived from the install id, so a retried step
+  finds it and a reinstall gets a new one. Setup makes no conversation: the
+  first chat starts when the person opens the app (Saurav, 2026-12-20). A
+  project kept from an earlier attempt is reused only when it was made for
+  this install, even if the project defaults changed since.
 - The gateway picks the app project's agent and model when it makes the
   project; the app can't choose them. The person changes both later in
   Project settings › General, like any project's
@@ -104,13 +107,13 @@ Sources:
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (`"place": "sidebar"`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
-- **PLUGIN-008**: Setting an app up makes one project and one conversation for that install, its view the first tab; a retried setup finds the same ones; a reinstall makes new ones.
+- **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats.
   Required scenarios: own-project-only, granted-read-others
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name.
   Required scenarios: artifact-by-app, issue-by-app
-- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and conversation.
+- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it.
   Required scenarios: uninstall-leaves-nothing
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -182,8 +185,8 @@ Checks that have landed:
   (a step of a replaced install is refused) and `tests/installed_apps/mod.rs`
   (each step is recorded under its install before the store keeps it; a
   step whose record cannot be kept is not kept and the retry finishes; a
-  failed conversation keeps the project and the retry resumes; the first
-  conversation is made as the owner).
+  failed project keeps the install at its first step and the retry
+  resumes; setup records only the project and live steps).
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
   in `tests/product/socket/installed_apps.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
@@ -218,9 +221,7 @@ no credential and no sidebar place; an install whose project could not be
 made (for example the owner's project limit) stays at its first step, is
 answered with the refusal, and a retry or an uninstall settles it. A
 permission change revokes the app's credentials and ends its work before it
-stores the new set, so a failed revoke changes nothing. The setup
-conversation is the person's: it is made as the owner, because the app has
-no credential yet. The store's version 3 schema is not migrated from older
+stores the new set, so a failed revoke changes nothing. The store's version 3 schema is not migrated from older
 stores (alpha: stores reset). An app's `issue.create` asking for an agent
 lead (`startLead`) is refused before anything is written: the lead starts a
 conversation, which an app's `issues` capability does not admit. Whether an

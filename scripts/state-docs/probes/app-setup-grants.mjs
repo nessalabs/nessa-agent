@@ -57,8 +57,8 @@ export const probes = [
     expectedRules: ["OneProject"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ projects' = IF step = StepProject /\\ projects = 0 THEN 1 ELSE projects",
-        "/\\ projects' = IF step = StepProject /\\ projects < 2 THEN projects + 1 ELSE projects",
+        "/\\ projects' = IF projects = 0 THEN 1 ELSE projects",
+        "/\\ projects' = IF projects < 2 THEN projects + 1 ELSE projects",
       ),
   },
   {
@@ -98,8 +98,8 @@ export const probes = [
     mutate: (spec) =>
       spec
         .replace(
-          "/\\ ended' = TRUE /\\ running' = \"none\" /\\ projects' = 0 /\\ convs' = 0\n    /\\ pending' = \"none\"",
-          "/\\ ended' = TRUE /\\ running' = \"none\" /\\ convs' = 0\n    /\\ pending' = \"none\"",
+          "/\\ ended' = TRUE /\\ running' = \"none\" /\\ projects' = 0\n    /\\ pending' = \"none\"",
+          '/\\ ended\' = TRUE /\\ running\' = "none"\n    /\\ pending\' = "none"',
         )
         .replace(
           "/\\ UNCHANGED <<step, gen, granted, trust, approved, disk, pendWide, pendTrust, pc, sentGen, admGen, holder, lastBy, lastWide, lastTrust>>\n\n\\* The team blocks",

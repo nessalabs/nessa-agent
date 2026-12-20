@@ -258,13 +258,6 @@ pub trait AppProjects: Send + Sync {
         request_id: String,
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
-
-    fn make_conversation<'a>(
-        &'a self,
-        owner: &'a AppsCaller,
-        request_id: String,
-        project: String,
-    ) -> PortFuture<'a, String, ConversationsUnavailable>;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -487,17 +480,6 @@ impl InstalledApps {
                         .await
                         .map(Some)
                         .map_err(|ConversationsUnavailable| "project_unavailable")
-                }
-                SetupEffect::MakeOwnConversation => {
-                    let project = setup
-                        .project_id
-                        .clone()
-                        .ok_or(AppsError::StorageUnavailable)?;
-                    projects
-                        .make_conversation(caller, format!("{install_id}:conversation"), project)
-                        .await
-                        .map(Some)
-                        .map_err(|ConversationsUnavailable| "conversation_unavailable")
                 }
             };
             let made = match made {
@@ -1346,7 +1328,6 @@ pub fn step_name(step: SetupStep) -> &'static str {
     match step {
         SetupStep::Row => "row",
         SetupStep::Project => "project",
-        SetupStep::Own => "own",
         SetupStep::Live => "live",
     }
 }

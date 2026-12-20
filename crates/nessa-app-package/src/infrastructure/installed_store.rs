@@ -35,11 +35,10 @@ PRAGMA user_version = 2;",
         "CREATE TABLE installed_app_setup (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
     install_id TEXT NOT NULL,
-    step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 4),
+    step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 3),
     generation INTEGER NOT NULL CHECK (generation >= 0),
     trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
     project_id TEXT,
-    conversation_id TEXT,
     turned_off TEXT NOT NULL DEFAULT '[]',
     chosen_off TEXT NOT NULL DEFAULT '[]',
     chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
@@ -108,7 +107,6 @@ pub struct AppSetup {
     pub generation: Generation,
     pub trust: VersionTrust,
     pub project_id: Option<String>,
-    pub conversation_id: Option<String>,
     pub turned_off: Vec<String>,
     pub chosen_off: Vec<String>,
     pub chosen_sidebar: bool,
@@ -232,7 +230,7 @@ impl InstalledAppStore {
         let row = self
             .connection
             .query_row(
-                "SELECT step, generation, trust, project_id, conversation_id, install_id,
+                "SELECT step, generation, trust, project_id, install_id,
                         turned_off, chosen_off, chosen_sidebar
                  FROM installed_app_setup WHERE app_id = ?1",
                 [app.as_str()],
@@ -242,11 +240,10 @@ impl InstalledAppStore {
                         row.get::<_, i64>(1)?,
                         row.get::<_, String>(2)?,
                         row.get::<_, Option<String>>(3)?,
-                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, String>(4)?,
                         row.get::<_, String>(5)?,
                         row.get::<_, String>(6)?,
-                        row.get::<_, String>(7)?,
-                        row.get::<_, bool>(8)?,
+                        row.get::<_, bool>(7)?,
                     ))
                 },
             )
@@ -256,7 +253,6 @@ impl InstalledAppStore {
             generation,
             trust,
             project_id,
-            conversation_id,
             install_id,
             turned_off,
             chosen_off,
@@ -286,7 +282,6 @@ impl InstalledAppStore {
             generation,
             trust,
             project_id,
-            conversation_id,
         }))
     }
 
@@ -319,11 +314,6 @@ impl InstalledAppStore {
             SetupStep::Project => transaction.execute(
                 "UPDATE installed_app_setup SET step = ?2,
                      project_id = COALESCE(project_id, ?3) WHERE app_id = ?1",
-                params![app.as_str(), code, made],
-            )?,
-            SetupStep::Own => transaction.execute(
-                "UPDATE installed_app_setup SET step = ?2,
-                     conversation_id = COALESCE(conversation_id, ?3) WHERE app_id = ?1",
                 params![app.as_str(), code, made],
             )?,
             SetupStep::Row | SetupStep::Live => transaction.execute(

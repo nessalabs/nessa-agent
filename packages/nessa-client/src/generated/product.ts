@@ -3820,8 +3820,8 @@ export interface AppsInstallParams {
 }
 /** Where an installed app's setup stands. */
 export interface AppSetupView {
-  /** The last step recorded: row (installed), project (its project made), own (its own conversation made), live (set up). */
-  step: "row" | "project" | "own" | "live"
+  /** The last step recorded: row (installed), project (its project made), live (set up). */
+  step: "row" | "project" | "live"
   /** The app's own project, once made. */
   projectId?: string
   /** Who vouches for the installed version. */

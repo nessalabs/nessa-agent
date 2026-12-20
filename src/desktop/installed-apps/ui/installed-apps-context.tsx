@@ -12,6 +12,7 @@ import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/clien
 import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
 import {
   closedSheet,
+  hostGrantsFollow,
   setupAnswer,
   sheetReducer,
   type SetupAnswer,
@@ -225,12 +226,18 @@ export function InstalledAppsProvider({
       const answer = await ask(review)
       if (!answer) return false
       changes.current += 1
-      await acceptAppSetup(review, pkg, answer.computer)
       try {
-        await targetGateway.install(pkg, review.digest, makeRequestId(), {
-          turnedOff: answer.turnedOff,
-          mountedSidebar: answer.pin,
-        })
+        const installed = await targetGateway.install(
+          pkg,
+          review.digest,
+          makeRequestId(),
+          {
+            turnedOff: answer.turnedOff,
+            mountedSidebar: answer.pin,
+          },
+        )
+        if (hostGrantsFollow(installed.setup))
+          await acceptAppSetup(review, pkg, answer.computer)
       } finally {
         refresh()
       }

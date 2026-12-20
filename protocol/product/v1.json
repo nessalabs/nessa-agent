@@ -10178,8 +10178,8 @@
       "properties": {
         "step": {
           "type": "string",
-          "enum": ["row", "project", "own", "live"],
-          "description": "The last step recorded: row (installed), project (its project made), own (its own conversation made), live (set up)."
+          "enum": ["row", "project", "live"],
+          "description": "The last step recorded: row (installed), project (its project made), live (set up)."
         },
         "projectId": {
           "type": "string",

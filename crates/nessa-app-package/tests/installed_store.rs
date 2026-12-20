@@ -552,7 +552,7 @@ fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
     assert_eq!(started.step, SetupStep::Row);
     assert_eq!(started.trust, VersionTrust::MadeByNessa);
     assert!(matches!(
-        store.record_step(&id, "install-1", SetupStep::Own, Some("conv_x")),
+        store.record_step(&id, "install-1", SetupStep::Live, None),
         Err(StoreError::StepOutOfOrder)
     ));
     store
@@ -564,9 +564,6 @@ fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
     let resumed = store.setup(&id).unwrap().unwrap();
     assert_eq!(resumed.step, SetupStep::Project);
     assert_eq!(resumed.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
-    store
-        .record_step(&id, "install-1", SetupStep::Own, Some("conv_x"))
-        .unwrap();
     let live = store
         .record_step(&id, "install-1", SetupStep::Live, None)
         .unwrap();

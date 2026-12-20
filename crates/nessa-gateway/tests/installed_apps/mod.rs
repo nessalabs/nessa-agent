@@ -1082,7 +1082,7 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
 #[derive(Default)]
 struct Rooms {
     made: Mutex<Vec<(&'static str, String, String)>>,
-    conversation_fails: Mutex<bool>,
+    project_fails: Mutex<bool>,
 }
 
 impl AppProjects for Rooms {
@@ -1093,28 +1093,16 @@ impl AppProjects for Rooms {
         request_id: String,
         _: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable> {
+        let fails = *self.project_fails.lock().unwrap();
         self.made
             .lock()
             .unwrap()
             .push(("project", request_id, owner.principal_id.clone()));
-        Box::pin(async { Ok("ch_aaaaaaaaaa".to_owned()) })
-    }
-    fn make_conversation<'a>(
-        &'a self,
-        owner: &'a AppsCaller,
-        request_id: String,
-        _: String,
-    ) -> PortFuture<'a, String, ConversationsUnavailable> {
-        let fails = *self.conversation_fails.lock().unwrap();
-        self.made
-            .lock()
-            .unwrap()
-            .push(("conversation", request_id, owner.principal_id.clone()));
         Box::pin(async move {
             if fails {
                 return Err(ConversationsUnavailable);
             }
-            Ok("conv-1".to_owned())
+            Ok("ch_aaaaaaaaaa".to_owned())
         })
     }
 }
@@ -1139,7 +1127,6 @@ async fn spec_plugin_013_setup_records_each_step_under_its_install_and_goes_live
     let setup = apps.set_up(&owner(), &rooms, &id("notes")).await.unwrap();
     assert_eq!(setup.step, SetupStep::Live);
     assert_eq!(setup.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
-    assert_eq!(setup.conversation_id.as_deref(), Some("conv-1"));
     let steps: Vec<(SetupStep, Option<String>, String)> = setup_records(&audit)
         .into_iter()
         .map(|record| match record.event {
@@ -1156,21 +1143,13 @@ async fn spec_plugin_013_setup_records_each_step_under_its_install_and_goes_live
                 Some("ch_aaaaaaaaaa".into()),
                 install_id.clone()
             ),
-            (SetupStep::Own, Some("conv-1".into()), install_id.clone()),
             (SetupStep::Live, None, install_id.clone()),
         ]
     );
     let made = rooms.made.lock().unwrap().clone();
     assert_eq!(
         made,
-        vec![
-            ("project", format!("{install_id}:project"), "owner".into()),
-            (
-                "conversation",
-                format!("{install_id}:conversation"),
-                "owner".into()
-            ),
-        ]
+        vec![("project", format!("{install_id}:project"), "owner".into())]
     );
 }
 
@@ -1206,30 +1185,28 @@ async fn spec_plugin_013_a_step_whose_record_cannot_be_kept_is_not_kept_and_the_
 }
 
 #[tokio::test]
-async fn spec_plugin_013_a_failed_conversation_keeps_the_project_and_the_retry_resumes() {
+async fn spec_plugin_013_a_failed_project_keeps_the_install_at_its_first_step_and_the_retry_resumes(
+) {
     use nessa_apps_core::setup::SetupStep;
     let (_folder, apps, _audit) = apps_with_credentials();
     install(&apps, "notes").await;
     let rooms = Rooms::default();
-    *rooms.conversation_fails.lock().unwrap() = true;
+    *rooms.project_fails.lock().unwrap() = true;
     assert_eq!(
         apps.set_up(&owner(), &rooms, &id("notes")).await,
         Err(AppsError::ConversationsUnavailable)
     );
     assert_eq!(
         apps.read_setup(&id("notes")).await.unwrap().step,
-        SetupStep::Project
+        SetupStep::Row
     );
-    *rooms.conversation_fails.lock().unwrap() = false;
+    *rooms.project_fails.lock().unwrap() = false;
     let setup = apps.set_up(&owner(), &rooms, &id("notes")).await.unwrap();
     assert_eq!(setup.step, SetupStep::Live);
     let made = rooms.made.lock().unwrap();
-    assert_eq!(
-        made.iter()
-            .filter(|(what, _, _)| *what == "project")
-            .count(),
-        1
-    );
+    let requests: Vec<&String> = made.iter().map(|(_, request, _)| request).collect();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1]);
 }
 
 struct Ticks(Mutex<u64>);

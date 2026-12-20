@@ -236,3 +236,11 @@ const TRUST_WORDS: Readonly<Record<Trust, string>> = {
 export function trustWords(trust: Trust): string {
   return TRUST_WORDS[trust]
 }
+
+export type SetupStepName = "row" | "project" | "live"
+
+export function hostGrantsFollow(
+  setup: { readonly step: SetupStepName } | undefined,
+): boolean {
+  return setup === undefined || setup.step === "live"
+}

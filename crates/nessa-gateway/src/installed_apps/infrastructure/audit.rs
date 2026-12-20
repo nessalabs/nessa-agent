@@ -99,7 +99,6 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             match step {
                 SetupStep::Row => "setup_row",
                 SetupStep::Project => "setup_project",
-                SetupStep::Own => "setup_own",
                 SetupStep::Live => "setup_live",
             },
             "app_setup",

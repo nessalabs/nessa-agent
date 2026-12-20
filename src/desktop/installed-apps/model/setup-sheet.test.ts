@@ -1,15 +1,22 @@
-import type { AppCapability, AppDesktopRequest, AppTrust } from "@nessa/client"
+import type {
+  AppCapability,
+  AppDesktopRequest,
+  AppSetupView,
+  AppTrust,
+} from "@nessa/client"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
+  hostGrantsFollow,
   setupAnswer,
   sheetLayout,
   sheetReducer,
   type ComputerAsk,
   type GatewayAsk,
   type SheetEvent,
+  type SetupStepName,
   type SheetState,
   type Trust,
 } from "./setup-sheet"
@@ -205,5 +212,15 @@ describe("setup sheet", () => {
     expect(state.kind === "open" && state.unknown).toEqual(["camera"])
     expect(setupAnswer(state)).toBeUndefined()
     expect(sheetReducer(state, { type: "setUp" })).toBe(state)
+  })
+})
+
+describe("host grants", () => {
+  it("are kept only for an install the gateway set up to live", () => {
+    expectTypeOf<SetupStepName>().toEqualTypeOf<AppSetupView["step"]>()
+    expect(hostGrantsFollow({ step: "live" })).toBe(true)
+    expect(hostGrantsFollow(undefined)).toBe(true)
+    for (const step of ["row", "project"] as const)
+      expect(hostGrantsFollow({ step })).toBe(false)
   })
 })
