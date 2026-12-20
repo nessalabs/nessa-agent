@@ -453,11 +453,16 @@ export async function simulateTraces({
 
   try {
     let tlcSpec = resolvedSpec
+    let tlcConfig = resolvedConfig
+    let tlcCwd = dirname(resolvedSpec)
     const specText = await readFile(resolvedSpec, "utf8")
     const moduleMatch = /^----+\s+MODULE\s+([A-Za-z0-9_]+)\s+----+/m.exec(specText)
     if (moduleMatch && moduleMatch[1] !== basename(resolvedSpec, ".tla")) {
       tlcSpec = join(workDir, `${moduleMatch[1]}.tla`)
+      tlcConfig = join(workDir, `${moduleMatch[1]}.cfg`)
+      tlcCwd = workDir
       await writeFile(tlcSpec, specText, "utf8")
+      await writeFile(tlcConfig, await readFile(resolvedConfig, "utf8"), "utf8")
     }
     const args = [
       "-XX:+UseParallelGC",
@@ -478,11 +483,11 @@ export async function simulateTraces({
       "-seed",
       String(seed),
       "-config",
-      resolvedConfig,
+      tlcConfig,
       tlcSpec,
     ]
     const result = await runCommand(resolvedRuntime.javaBin, args, {
-      cwd: dirname(resolvedSpec),
+      cwd: tlcCwd,
       signal,
     })
     if (result.code !== 0) {

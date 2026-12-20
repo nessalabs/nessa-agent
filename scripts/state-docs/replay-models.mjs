@@ -157,7 +157,8 @@ export async function shrinkFailedTrace(adapter, trace, failure) {
   }
 }
 
-export async function verifyNegativeControls(adapter, simulation) {
+export async function verifyNegativeControls(adapter, simulation, baselineOutcomes) {
+  const baselineByTrace = new Map(baselineOutcomes ?? [])
   const results = []
   for (const control of adapter.negativeControls ?? []) {
     const brokenAdapter = {
@@ -168,16 +169,47 @@ export async function verifyNegativeControls(adapter, simulation) {
       ...(control.observe ? { observe: control.observe } : {}),
     }
     let caught = null
+    let blocked = null
     for (const trace of simulation.traces) {
+      let baseline = baselineByTrace.get(trace.index)
+      if (!baseline) {
+        baseline = replayTrace(adapter, trace)
+        baselineByTrace.set(trace.index, baseline)
+      }
+      if (!baseline.ok) {
+        if (!blocked) {
+          blocked = {
+            reason: "baseline-failed",
+            seed: simulation.seed,
+            traceIndex: trace.index,
+            failedAt: baseline.failedAt,
+            action: baseline.action,
+            ...(baseline.error ? { error: baseline.error } : {}),
+          }
+        }
+        continue
+      }
       const outcome = replayTrace(brokenAdapter, trace)
       if (!outcome.ok) {
+        if (outcome.error) {
+          if (!blocked) {
+            blocked = {
+              reason: "adapter-error",
+              seed: simulation.seed,
+              traceIndex: trace.index,
+              failedAt: outcome.failedAt,
+              action: outcome.action,
+              error: outcome.error,
+            }
+          }
+          continue
+        }
         const shrunk = await shrinkFailedTrace(brokenAdapter, trace, outcome)
         caught = {
           seed: simulation.seed,
           traceIndex: trace.index,
           failedAt: outcome.failedAt,
           action: outcome.action,
-          ...(outcome.error ? { error: outcome.error } : {}),
           ...(outcome.expected !== undefined ? { expected: outcome.expected } : {}),
           ...(outcome.actual !== undefined ? { actual: outcome.actual } : {}),
           shrunk,
@@ -190,6 +222,7 @@ export async function verifyNegativeControls(adapter, simulation) {
       description: control.description,
       caught: caught !== null,
       ...(caught ? { failure: caught } : {}),
+      ...(caught === null && blocked ? { blocked } : {}),
     })
   }
   return results
@@ -219,8 +252,10 @@ export async function verifyModel(
   })
   let stepsReplayed = 0
   let failure = null
+  const baselineOutcomes = new Map()
   for (const trace of simulation.traces) {
     const outcome = replayTrace(adapter, trace)
+    baselineOutcomes.set(trace.index, outcome)
     stepsReplayed += outcome.stepsReplayed
     if (!outcome.ok) {
       const shrunk = await shrinkFailedTrace(adapter, trace, outcome)
@@ -237,7 +272,9 @@ export async function verifyModel(
       break
     }
   }
-  const controls = runControls ? await verifyNegativeControls(adapter, simulation) : []
+  const controls = runControls
+    ? await verifyNegativeControls(adapter, simulation, baselineOutcomes)
+    : []
   const controlsOk = controls.every((entry) => entry.caught)
   return {
     id: adapter.id,

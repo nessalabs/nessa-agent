@@ -830,3 +830,44 @@ test("ArtifactThreadWorking replays overlapping asks and catches last-ask-wins n
   assert.equal(controls[0].failure.action, "Resync")
   assert.ok(controls[0].failure.shrunk.shrunkLength <= trace.states.length)
 })
+
+test("verifyNegativeControls reports blocked instead of caught when baseline and mutant share an adapter error", async () => {
+  const sharedError = "Unmapped synthetic transition"
+  const adapter = {
+    name: "SyntheticSharedError",
+    init: (tla) => ({ v: tla.v }),
+    step: (_prev, next) => {
+      if (next.v === 99) throw new Error(sharedError)
+      return { action: `Set:${next.v}`, state: { v: next.v } }
+    },
+    observe: (state) => state,
+    expect: (tla) => ({ v: tla.v }),
+    negativeControls: [
+      {
+        name: "stale-value",
+        description: "Returns stale value instead of next.",
+        observe: () => ({ v: -1 }),
+      },
+    ],
+  }
+  const failingTrace = { index: 0, states: [{ v: 0 }, { v: 99 }] }
+  const blockedOnly = await verifyNegativeControls(adapter, {
+    seed: 1,
+    traces: [failingTrace],
+  })
+  assert.equal(blockedOnly.length, 1)
+  assert.equal(blockedOnly[0].caught, false)
+  assert.equal(blockedOnly[0].failure, undefined)
+  assert.equal(blockedOnly[0].blocked.reason, "baseline-failed")
+  assert.equal(blockedOnly[0].blocked.traceIndex, 0)
+  assert.match(blockedOnly[0].blocked.error, /Unmapped synthetic transition/)
+
+  const passingTrace = { index: 1, states: [{ v: 0 }, { v: 1 }] }
+  const caughtOnCleanTrace = await verifyNegativeControls(adapter, {
+    seed: 1,
+    traces: [failingTrace, passingTrace],
+  })
+  assert.equal(caughtOnCleanTrace[0].caught, true)
+  assert.equal(caughtOnCleanTrace[0].failure.traceIndex, 1)
+  assert.equal(caughtOnCleanTrace[0].blocked, undefined)
+})
