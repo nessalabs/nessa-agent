@@ -187,6 +187,10 @@ Checks that have landed:
   step whose record cannot be kept is not kept and the retry finishes; a
   failed project keeps the install at its first step and the retry
   resumes; setup records only the project and live steps).
+- PLUGIN-008: `spec_plugin_008_*` in `tests/product/app_projects.rs`, through
+  the real conversation service and channel store (a retry after the project
+  defaults changed finds the same project; a request id used for another
+  app's project is refused).
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
   in `tests/product/socket/installed_apps.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in

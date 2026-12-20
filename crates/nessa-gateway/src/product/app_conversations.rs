@@ -200,3 +200,7 @@ impl AppProjects for ServiceAppProjects {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/product/app_projects.rs"]
+mod tests;
