@@ -811,14 +811,10 @@ fn labels(values: Vec<String>) -> Result<Labels, Refused> {
     Labels::new(labels).map_err(|_| Refused::Invalid)
 }
 
-/// Whether a missing issue is answered as one the caller may not reach: for
-/// a shared board and for an app, so neither learns which issues exist.
 fn missing_is_refused(access: BoardAccess, app: bool) -> bool {
     access != BoardAccess::Owner || app
 }
 
-/// The head a list answers with. An app is told only how far the issues it
-/// was shown have moved, never the owner's whole board.
 fn listed_head(board: &IssueCursor, app: bool, shown: impl Iterator<Item = u64>) -> IssueCursor {
     if !app {
         return board.clone();

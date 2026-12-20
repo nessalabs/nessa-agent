@@ -142,7 +142,6 @@ pub enum AppCallAsk {
     /// A new conversation in one of the owner's channels.
     Channel,
     OwnProject,
-    /// An issue call in one of the owner's projects other than the app's own.
     OtherProject,
     /// A new conversation in a named environment.
     Environment,

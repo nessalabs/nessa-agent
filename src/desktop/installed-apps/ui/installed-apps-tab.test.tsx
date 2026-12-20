@@ -214,8 +214,6 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   expect(gateway.install).toHaveBeenCalledTimes(1)
-  // Installed and live, the host carries out the sheet at once: it stops an
-  // open app of that name and places its launcher, after the install.
   expect(host.acceptAppSetup).toHaveBeenCalledWith(
     expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
     checked("notes", "1.0.0").package,
@@ -322,7 +320,6 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  // Placed at setup, so the credential has its launcher to go in.
   expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",

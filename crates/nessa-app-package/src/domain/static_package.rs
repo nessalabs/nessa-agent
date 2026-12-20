@@ -13,7 +13,7 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 11;
+const MAX_REQUESTED_CAPABILITIES: usize = 12;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]

@@ -457,9 +457,6 @@ impl InstalledApps {
         self.set_up_install(caller, projects, app, None).await
     }
 
-    /// Set up `app` as `set_up` does, only while its row is still the
-    /// install `expected` names: a request never advances or reports the
-    /// setup of an install that replaced the one it made.
     pub async fn set_up_install(
         &self,
         caller: &AppsCaller,
@@ -991,8 +988,6 @@ impl InstalledApps {
             .map(|(installed, _)| installed)
     }
 
-    /// Install as `install` does, and say which install row the request
-    /// made or found, when one has a setup record.
     pub async fn install_new(
         &self,
         caller: AppsCaller,

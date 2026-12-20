@@ -9973,7 +9973,7 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 11,
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -10160,7 +10160,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 11,
+          "maxItems": 12,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -10310,7 +10310,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 11,
+          "maxItems": 12,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "Every permission now turned off."
         }
@@ -10493,7 +10493,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 11,
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

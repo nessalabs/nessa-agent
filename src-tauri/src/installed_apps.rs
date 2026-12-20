@@ -292,10 +292,6 @@ impl InstalledApps {
         self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Carry out what the setup sheet accepted for the verified `package`,
-    /// at once: stop the app, place its launcher and keep exactly `accepted`
-    /// as its grants. Nothing waits for a later Open or Place, so a decision
-    /// is never applied after the setup it came from has passed.
     pub fn accept(
         &self,
         app_id: &str,
