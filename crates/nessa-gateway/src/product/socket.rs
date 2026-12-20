@@ -432,6 +432,14 @@ where
         Ok(handshake) => handshake,
         Err(code) => return Err((frame.id, code)),
     };
+    if !params.credential.is_empty()
+        && nessa_auth::adapters::org_statement::open(&params.credential).is_ok_and(|verified| {
+            verified.statement().kind()
+                == nessa_auth::domain::org_statement::StatementKind::VisitorSession
+        })
+    {
+        return Err((frame.id, "unauthorized"));
+    }
     if let Some(id) = &state.browser.session_id {
         if !params.credential.is_empty() {
             return Err((frame.id, "unauthorized"));
@@ -640,12 +648,23 @@ fn guest_current(
         .roster
         .current_by_credential(credential)
         .ok_or_else(|| match guests.roster.ended_by_credential(credential) {
-            Some(SessionEnd::Unlinked | SessionEnd::Replaced | SessionEnd::HungUp) => {
-                AccessError::InactiveMembership
-            }
-            Some(SessionEnd::Closed | SessionEnd::Expired | SessionEnd::RefreshRefused) | None => {
-                AccessError::CredentialExpired
-            }
+            Some(
+                SessionEnd::Unlinked
+                | SessionEnd::Replaced
+                | SessionEnd::HungUp
+                | SessionEnd::OfferWithdrawn
+                | SessionEnd::HomeLeft
+                | SessionEnd::SharingOff
+                | SessionEnd::SubjectGone,
+            ) => AccessError::InactiveMembership,
+            Some(
+                SessionEnd::Closed
+                | SessionEnd::Expired
+                | SessionEnd::RefreshRefused
+                | SessionEnd::ViewAged
+                | SessionEnd::Restart,
+            )
+            | None => AccessError::CredentialExpired,
         })?;
     if current.principal() != session.context().principal_id() {
         return Err(AccessError::IdentityMismatch);
@@ -3232,6 +3251,9 @@ async fn dispatch_authorized(
         ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
         ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
             super::guest_dial::dispatch(state, session, method, frame).await
+        }
+        ProductMethod::VisitorStatement => {
+            super::visitor::handle_vouch(state, session, true, frame).await
         }
         ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
         ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,

@@ -1958,6 +1958,12 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "visitor.statement": {
+      "params": "VisitorStatementParams",
+      "grant": "visitor.statement",
+      "lane": "requests",
+      "result": "VisitorStatementResult"
+    },
     "budget.list": {
       "params": null,
       "grant": "budget.manage",

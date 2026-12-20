@@ -26,6 +26,7 @@ pub use ports::{
     EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseSigner, EnterpriseStore,
     EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget, OrgBindAnswer, Received, SignedView,
     SignedViewCheck, SignerFault, StoreAnswer, StoreFacts, StoreRead, StoreUnavailable, ViewAnswer,
+    VisitorDecision, VisitorPolicyEvaluator,
 };
 pub use rotation_audit::{
     reconcile_rotation_audit, rotate_key_audited, KeyRotated, KeyRotator, RotateAttempt,

@@ -32,6 +32,10 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
         .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/guest/{key}/session", get(guest_upgrade))
+        .route(
+            "/visitor/session",
+            get(crate::product::visitor::visitor_session_upgrade),
+        )
         .route("/.well-known/nessa-identity", get(identity_discovery))
         .route("/browser/login", post(browser::login))
         .route("/browser/claim", post(browser::claim))

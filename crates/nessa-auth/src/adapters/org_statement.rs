@@ -49,6 +49,14 @@ struct Payload {
     keys: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     claim: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    toward: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enterprise: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    view_revision: Option<u64>,
 }
 
 fn payload(statement: &OrgStatement) -> Payload {
@@ -67,6 +75,10 @@ fn payload(statement: &OrgStatement) -> Payload {
         registry_revision: None,
         keys: None,
         claim: None,
+        window_key: None,
+        toward: None,
+        enterprise: None,
+        view_revision: None,
     };
     match statement.body() {
         StatementBody::GatewayRegistration { gateway_key, owner } => {
@@ -96,6 +108,28 @@ fn payload(statement: &OrgStatement) -> Payload {
         }
         StatementBody::EnterpriseCall { claim } => {
             out.claim = Some(claim_hex(claim));
+        }
+        StatementBody::VisitorSession {
+            person,
+            window_key,
+            toward,
+            enterprise,
+            view_revision,
+            registry_revision,
+            groups,
+        } => {
+            out.person = Some(person.as_str().to_owned());
+            out.window_key = Some(window_key.hex());
+            out.toward = Some(toward.as_str().to_owned());
+            out.enterprise = Some(enterprise.clone());
+            out.view_revision = Some(*view_revision);
+            out.registry_revision = Some(*registry_revision);
+            out.groups = Some(
+                groups
+                    .iter()
+                    .map(|group| group.as_str().to_owned())
+                    .collect(),
+            );
         }
     }
     out
@@ -156,6 +190,23 @@ fn statement(payload: Payload) -> Result<OrgStatement, StatementRefusal> {
         },
         StatementKind::EnterpriseCall => StatementBody::EnterpriseCall {
             claim: claim(payload.claim)?,
+        },
+        StatementKind::VisitorSession => StatementBody::VisitorSession {
+            person: principal(payload.person)?,
+            window_key: key(payload.window_key)?,
+            toward: OrganizationId::new(payload.toward.ok_or(StatementRefusal::Malformed)?)
+                .map_err(|_| StatementRefusal::Malformed)?,
+            enterprise: payload.enterprise.ok_or(StatementRefusal::Malformed)?,
+            view_revision: payload.view_revision.ok_or(StatementRefusal::Malformed)?,
+            registry_revision: payload
+                .registry_revision
+                .ok_or(StatementRefusal::Malformed)?,
+            groups: payload
+                .groups
+                .ok_or(StatementRefusal::Malformed)?
+                .into_iter()
+                .map(|id| GroupId::new(id).map_err(|_| StatementRefusal::Malformed))
+                .collect::<Result<_, _>>()?,
         },
     };
     OrgStatement::new(
