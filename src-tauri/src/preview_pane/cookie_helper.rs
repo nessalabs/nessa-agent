@@ -357,7 +357,8 @@ fn read_back(jar: &dyn CookieJar, host: &HelperHost, built: &[Built]) -> bool {
     if host.is_ipv4() {
         return true;
     }
-    match jar.read(&format!("https://{SUBDOMAIN_PROBE}.{}/", host.as_str())) {
+    let below = [SUBDOMAIN_PROBE, ".", host.as_str()].concat();
+    match jar.read(&format!("https://{below}/")) {
         Some(below) => !below.iter().any(|kept| {
             mine.iter()
                 .any(|each| kept.name() == each.name() && kept.value() == each.value())
