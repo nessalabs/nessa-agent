@@ -419,11 +419,22 @@ impl ViewCache {
 
 pub struct ViewCachePersonStandings {
     cache: Arc<ViewCache>,
+    local_issuer: Option<String>,
 }
 
 impl ViewCachePersonStandings {
     pub fn new(cache: Arc<ViewCache>) -> Self {
-        Self { cache }
+        Self {
+            cache,
+            local_issuer: None,
+        }
+    }
+
+    pub fn with_local_issuer(cache: Arc<ViewCache>, local_issuer: Option<String>) -> Self {
+        Self {
+            cache,
+            local_issuer,
+        }
     }
 }
 
@@ -438,10 +449,19 @@ impl nessa_auth::application::ports::PersonStandings for ViewCachePersonStanding
             return (PersonStanding::Unlisted, None);
         };
         let rev = Some(view.revision().get());
-        let Ok(person_id) = PersonId::new(principal.as_str()) else {
-            return (PersonStanding::Unlisted, rev);
-        };
-        let standing = match view.person(&person_id).map(|person| person.standing()) {
+        let person = PersonId::new(principal.as_str())
+            .ok()
+            .and_then(|id| view.person(&id))
+            .or_else(|| {
+                let issuer = self.local_issuer.as_deref()?;
+                view.people().iter().find(|each| {
+                    each.bindings().any(|binding| {
+                        binding.issuer.as_str() == issuer
+                            && binding.subject.as_str() == principal.as_str()
+                    })
+                })
+            });
+        let standing = match person.map(|person| person.standing()) {
             Some(Standing::Active) => PersonStanding::Active,
             Some(Standing::Suspended) => PersonStanding::Suspended,
             Some(Standing::Removed) => PersonStanding::Removed,

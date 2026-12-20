@@ -3600,6 +3600,10 @@ async fn dispatch_authorized(
             {
                 return failure(&frame.id, "invalid_request");
             }
+            let is_human = matches!(
+                params.principal.kind,
+                nessa_auth::application::dto::PrincipalKindDto::Human
+            );
             let credential_id = format!("credential-{}", Uuid::new_v4());
             let outcome = admin
                 .issue(IssueCredentialRequest {
@@ -3621,6 +3625,11 @@ async fn dispatch_authorized(
                 Ok(IssueCredentialOutcome::Issued {
                     metadata, evidence, ..
                 }) => {
+                    if is_human {
+                        if let Some(enterprise) = state.accounts.enterprise.as_ref() {
+                            let _ = enterprise.link.publish(enterprise.registry.as_ref()).await;
+                        }
+                    }
                     let Ok(secret) = String::from_utf8(evidence.expose_bytes().to_vec()) else {
                         return failure(&frame.id, "internal_error");
                     };

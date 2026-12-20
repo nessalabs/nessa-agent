@@ -213,7 +213,18 @@ where
                     let known = PersonId::new(member.as_str())
                         .ok()
                         .and_then(|id| record.person(&id))
-                        .is_some();
+                        .is_some()
+                        || own.local_issuer.as_ref().is_some_and(|issuer| {
+                            Subject::new(member.as_str())
+                                .ok()
+                                .map(|subject| Binding {
+                                    issuer: issuer.clone(),
+                                    client: desired.identity.client.clone(),
+                                    subject,
+                                })
+                                .and_then(|binding| record.resolve(&binding))
+                                .is_some()
+                        });
                     if !known {
                         return Err(OfOneStartError::MissingMember {
                             person: member.clone(),

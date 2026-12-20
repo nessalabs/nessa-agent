@@ -1180,8 +1180,14 @@ pub(super) async fn product_state(
     )
     .await?;
     org_registry.set_person_standings(Arc::new(
-        nessa_gateway::enterprise::application::ViewCachePersonStandings::new(
+        nessa_gateway::enterprise::application::ViewCachePersonStandings::with_local_issuer(
             enterprise.link.cache().clone(),
+            enterprise
+                .link
+                .own()
+                .local_issuer
+                .as_ref()
+                .map(|issuer| issuer.as_str().to_owned()),
         ),
     ));
     if let Some(hosted) = &hosted {
