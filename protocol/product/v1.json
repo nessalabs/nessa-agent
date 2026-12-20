@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 352,
+          "maxItems": 353,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -23097,6 +23097,54 @@
         }
       },
       "required": ["guestKey"]
+    },
+    "VisitorStatementParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask this person's home organization to vouch for them to visit another organization in the same enterprise.",
+      "properties": {
+        "toward": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The organization being visited."
+        },
+        "windowKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The visiting window's Ed25519 public key, hex."
+        }
+      },
+      "required": ["toward", "windowKey"]
+    },
+    "VisitorStatementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Result of visitor.statement: a sealed VisitorSession statement for the target organization.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "The sealed VisitorSession statement."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the statement expires, Unix milliseconds."
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "description": "The home organization's origin."
+        }
+      },
+      "required": ["statement", "untilMs", "origin"]
     },
     "GuestDialParams": {
       "type": "object",

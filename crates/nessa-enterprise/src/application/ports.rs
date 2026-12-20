@@ -4,6 +4,7 @@ use crate::domain::{
     AuthorityRotation, Binding, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark,
     ImpossibleAuthorityAudit, InviteId, InviteRef, InviteToken, Milliseconds, Operator, Permission,
     PersonId, PinnedKeys, Refusal, Revision, SignedRotation, VerifiedEmail, ViewApplied,
+    VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
     SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
@@ -11,6 +12,20 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_deployment_core::Initiator;
 use nessa_types::http_origin::HttpOrigin;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum VisitorDecision {
+    Allow,
+    Deny(String),
+}
+
+pub trait VisitorPolicyEvaluator: Send + Sync {
+    fn evaluate_vouch(&self, facts: &VisitorVouchFacts) -> VisitorDecision;
+    fn evaluate_admit(&self, facts: &VisitorAdmitFacts) -> VisitorDecision;
+    fn evaluate_refresh(&self, facts: &VisitorAdmitFacts) -> VisitorDecision;
+    fn evaluate_call(&self, facts: &VisitorCallFacts) -> VisitorDecision;
+    fn evaluate_share_grant(&self, facts: &VisitorShareGrantFacts) -> VisitorDecision;
+}
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;

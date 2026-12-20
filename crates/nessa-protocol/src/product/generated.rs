@@ -9915,6 +9915,19 @@ pub struct GuestKeyResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VisitorStatementParams {
+    pub toward: String,
+    pub window_key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VisitorStatementResult {
+    pub statement: String,
+    pub until_ms: u64,
+    pub origin: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GuestDialParams {
     pub gateway_key: String,
     pub statement: String,
@@ -11583,6 +11596,7 @@ pub mod product_method {
     pub const GUEST_KEY: &str = "guest.key";
     pub const GUEST_DIAL: &str = "guest.dial";
     pub const GUEST_HANG_UP: &str = "guest.hangUp";
+    pub const VISITOR_STATEMENT: &str = "visitor.statement";
     pub const BUDGET_LIST: &str = "budget.list";
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
@@ -11824,7 +11838,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 352
+                items.len() <= 353
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12172,6 +12186,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "guest.key",
     "guest.dial",
     "guest.hangUp",
+    "visitor.statement",
     "budget.list",
     "budget.set",
     "budget.remove",
@@ -12592,6 +12607,7 @@ pub enum ProductMethod {
     GuestKey,
     GuestDial,
     GuestHangUp,
+    VisitorStatement,
     BudgetList,
     BudgetSet,
     BudgetRemove,
@@ -12950,6 +12966,7 @@ impl ProductMethod {
         ProductMethod::GuestKey,
         ProductMethod::GuestDial,
         ProductMethod::GuestHangUp,
+        ProductMethod::VisitorStatement,
         ProductMethod::BudgetList,
         ProductMethod::BudgetSet,
         ProductMethod::BudgetRemove,
@@ -13315,6 +13332,7 @@ impl ProductMethod {
             "guest.key" => Some(ProductMethod::GuestKey),
             "guest.dial" => Some(ProductMethod::GuestDial),
             "guest.hangUp" => Some(ProductMethod::GuestHangUp),
+            "visitor.statement" => Some(ProductMethod::VisitorStatement),
             "budget.list" => Some(ProductMethod::BudgetList),
             "budget.set" => Some(ProductMethod::BudgetSet),
             "budget.remove" => Some(ProductMethod::BudgetRemove),
@@ -13679,6 +13697,7 @@ impl ProductMethod {
             ProductMethod::GuestKey => "guest.key",
             ProductMethod::GuestDial => "guest.dial",
             ProductMethod::GuestHangUp => "guest.hangUp",
+            ProductMethod::VisitorStatement => "visitor.statement",
             ProductMethod::BudgetList => "budget.list",
             ProductMethod::BudgetSet => "budget.set",
             ProductMethod::BudgetRemove => "budget.remove",
@@ -14039,6 +14058,7 @@ impl ProductMethod {
             ProductMethod::GuestKey => Some("credential.manage"),
             ProductMethod::GuestDial => Some("credential.manage"),
             ProductMethod::GuestHangUp => Some("credential.manage"),
+            ProductMethod::VisitorStatement => Some("visitor.statement"),
             ProductMethod::BudgetList => Some("budget.manage"),
             ProductMethod::BudgetSet => Some("budget.manage"),
             ProductMethod::BudgetRemove => Some("budget.manage"),
@@ -14400,6 +14420,7 @@ impl ProductMethod {
             ProductMethod::GuestKey => false,
             ProductMethod::GuestDial => false,
             ProductMethod::GuestHangUp => false,
+            ProductMethod::VisitorStatement => false,
             ProductMethod::BudgetList => false,
             ProductMethod::BudgetSet => false,
             ProductMethod::BudgetRemove => false,
@@ -14759,6 +14780,7 @@ impl ProductMethod {
             ProductMethod::GuestKey => ProductLane::Requests,
             ProductMethod::GuestDial => ProductLane::Requests,
             ProductMethod::GuestHangUp => ProductLane::Requests,
+            ProductMethod::VisitorStatement => ProductLane::Requests,
             ProductMethod::BudgetList => ProductLane::Requests,
             ProductMethod::BudgetSet => ProductLane::Requests,
             ProductMethod::BudgetRemove => ProductLane::Requests,
@@ -15137,6 +15159,7 @@ impl ProductMethod {
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
             ProductMethod::GuestDial => Some(&["GuestDialResult"]),
             ProductMethod::GuestHangUp => Some(&["EmptyResult"]),
+            ProductMethod::VisitorStatement => Some(&["VisitorStatementResult"]),
             ProductMethod::BudgetList => Some(&["BudgetListResult"]),
             ProductMethod::BudgetSet => Some(&["BudgetChangeResult"]),
             ProductMethod::BudgetRemove => Some(&["BudgetChangeResult"]),
@@ -16217,6 +16240,9 @@ impl ProductMethod {
             ProductMethod::GuestHangUp => ProductParams::GuestHangUp(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::VisitorStatement => ProductParams::VisitorStatement(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::BudgetList => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::BudgetList,
                 _ => return Err(ParamsRefused),
@@ -16653,6 +16679,7 @@ pub enum ProductParams {
     GuestKey,
     GuestDial(GuestDialParams),
     GuestHangUp(GuestHangUpParams),
+    VisitorStatement(VisitorStatementParams),
     BudgetList,
     BudgetSet(BudgetSetParams),
     BudgetRemove(BudgetRemoveParams),
@@ -17042,6 +17069,7 @@ impl ProductParams {
             ProductParams::GuestKey => ProductMethod::GuestKey,
             ProductParams::GuestDial(_) => ProductMethod::GuestDial,
             ProductParams::GuestHangUp(_) => ProductMethod::GuestHangUp,
+            ProductParams::VisitorStatement(_) => ProductMethod::VisitorStatement,
             ProductParams::BudgetList => ProductMethod::BudgetList,
             ProductParams::BudgetSet(_) => ProductMethod::BudgetSet,
             ProductParams::BudgetRemove(_) => ProductMethod::BudgetRemove,

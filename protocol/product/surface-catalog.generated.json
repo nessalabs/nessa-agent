@@ -2125,6 +2125,13 @@
       "destructive": false
     },
     {
+      "name": "visitor.statement",
+      "params": "VisitorStatementParams",
+      "grant": "visitor.statement",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "budget.list",
       "params": null,
       "grant": "budget.manage",

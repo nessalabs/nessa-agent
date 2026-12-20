@@ -308,6 +308,7 @@ async fn share_with_kai(fixture: &SubscriptionFixture, conversation: &Conversati
             initiator: PrincipalId::new("principal").unwrap(),
             request: Uuid::new_v4().to_string(),
             at_ms: now,
+            enterprise_subject: false,
         })
         .await
         .unwrap();
@@ -973,6 +974,7 @@ async fn a_guest_reaches_a_shared_issue_only_through_its_share_and_owns_no_board
             initiator: PrincipalId::new("principal").unwrap(),
             request: Uuid::new_v4().to_string(),
             at_ms: now,
+            enterprise_subject: false,
         })
         .await
         .unwrap();
@@ -1113,6 +1115,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
             initiator: PrincipalId::new("principal").unwrap(),
             request: Uuid::new_v4().to_string(),
             at_ms: now,
+            enterprise_subject: false,
         })
         .await
         .unwrap();

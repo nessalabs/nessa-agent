@@ -491,8 +491,11 @@ pub(super) async fn product_state(
         live_closure(&store),
         Arc::new(SystemClock),
     ));
+    let visitor_closures = Arc::new(
+        nessa_gateway::enterprise::visitor::VisitorGroupClosures::new(guest_roster.clone()),
+    );
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
-        guest_roster.clone();
+        visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
@@ -961,7 +964,7 @@ pub(super) async fn product_state(
             .map_err(setup_error)?;
         product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
     }
-    product = product.with_session_journal(session_journal);
+    product = product.with_session_journal(session_journal.clone());
     if let Some(ledger) = ledger {
         product = product.with_budgets(ledger.budgets.clone());
         if let (Some(issues), Some(conversations)) = (&issues, creation_counts) {
@@ -1233,7 +1236,7 @@ pub(super) async fn product_state(
                 .map_err(setup_error)?,
         );
     let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
-        link: enterprise.link,
+        link: enterprise.link.clone(),
         registry: org_registry.clone(),
         fence: org_registry.clone(),
         codec: Some(Arc::new(
@@ -1243,6 +1246,49 @@ pub(super) async fn product_state(
         admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
         policy: Some(enterprise_policy),
     });
+    let visitor_offers = Arc::new(nessa_gateway::enterprise::visitor::OfferLedger::new());
+    let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
+        nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
+    );
+    let visitor_roster = Arc::new(nessa_gateway::enterprise::visitor::VisitorRoster::new(
+        nessa_gateway::enterprise::visitor::VisitorRosterConfig {
+            view_cache: enterprise.link.cache().clone(),
+            offers: visitor_offers.clone(),
+            policy: visitor_policy.clone(),
+            journal: Some(session_journal),
+            clock: product.clock.clone(),
+            audience: product.audience.clone(),
+            organization: organization.clone(),
+            started_at_ms: product.clock.unix_milliseconds(),
+        },
+    ));
+    visitor_closures.attach(visitor_roster.clone());
+    let sweep_linked = linked.clone();
+    leader.scheduler().spawn(
+        "visitor_age_timer",
+        Box::pin(nessa_gateway::enterprise::visitor::run_age_timer(
+            visitor_roster.clone(),
+            enterprise.link.cache().clone(),
+            product.clock.clone(),
+            move || {
+                let linked = sweep_linked.clone();
+                async move { nessa_gateway::enterprise::visitor::sharing_out_now(&linked).await }
+            },
+        )),
+    );
+    let visitor_origin = match config.served_origin() {
+        crate::core::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
+        crate::core::served_origin::ServedOrigin::Loopback => String::new(),
+    };
+    product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
+        roster: visitor_roster,
+        offers: visitor_offers,
+        policy: visitor_policy,
+        origin: visitor_origin,
+        statement_signer,
+        offer_sync: tokio::sync::Mutex::new(()),
+        offer_reconcile_wake: tokio::sync::Notify::new(),
+    }));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
             linked.clone(),
@@ -1373,6 +1419,61 @@ pub(super) async fn product_state(
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
+        }
+        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
+            product.conversation.service.as_ref(),
+            product.accounts.enterprise.as_ref(),
+            product.accounts.visitor.as_ref(),
+        ) {
+            let mut views = enterprise.link.cache().subscribe_views();
+            let mut pending = nessa_gateway::product::restore_enterprise_offers(
+                service,
+                &organization,
+                enterprise,
+                visitor_rt,
+                product.clock.unix_milliseconds(),
+            )
+            .await;
+            let service = service.clone();
+            let organization = organization.clone();
+            let enterprise = enterprise.clone();
+            let visitor_rt = visitor_rt.clone();
+            let clock = product.clock.clone();
+            leader.scheduler().spawn(
+                "enterprise_offer_reconcile",
+                Box::pin(async move {
+                    loop {
+                        if pending {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
+                            }
+                        } else {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                            }
+                        }
+                        pending = nessa_gateway::product::restore_enterprise_offers(
+                            &service,
+                            &organization,
+                            &enterprise,
+                            &visitor_rt,
+                            clock.unix_milliseconds(),
+                        )
+                        .await;
+                    }
+                }),
+            );
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);

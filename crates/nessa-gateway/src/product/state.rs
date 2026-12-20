@@ -354,6 +354,7 @@ pub struct AccountRoutes {
     pub org_rules: Option<Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
+    pub visitor: Option<Arc<super::visitor::VisitorRuntime>>,
 }
 
 pub trait GatewayProver: Send + Sync {
@@ -838,6 +839,11 @@ impl ProductRouteState {
         linked: Arc<crate::enterprise::application::LinkedOrganization>,
     ) -> Self {
         self.accounts.enterprise = Some(linked);
+        self
+    }
+
+    pub fn with_visitor(mut self, visitor: Arc<super::visitor::VisitorRuntime>) -> Self {
+        self.accounts.visitor = Some(visitor);
         self
     }
 

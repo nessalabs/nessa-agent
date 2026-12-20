@@ -71,6 +71,7 @@
   "guest.key": { "readOnly": false, "destructive": false },
   "guest.dial": { "readOnly": false, "destructive": false },
   "guest.hangUp": { "readOnly": false, "destructive": false },
+  "visitor.statement": { "readOnly": false, "destructive": false },
   "org.keys": {
     "readOnly": true,
     "destructive": false

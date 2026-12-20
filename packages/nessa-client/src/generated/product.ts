@@ -9017,6 +9017,22 @@ export interface GuestKeyResult {
   /** The guest key's Ed25519 public half, hex. */
   guestKey: string
 }
+/** Ask this person's home organization to vouch for them to visit another organization in the same enterprise. */
+export interface VisitorStatementParams {
+  /** The organization being visited. */
+  toward: string
+  /** The visiting window's Ed25519 public key, hex. */
+  windowKey: string
+}
+/** Result of visitor.statement: a sealed VisitorSession statement for the target organization. */
+export interface VisitorStatementResult {
+  /** The sealed VisitorSession statement. */
+  statement: string
+  /** When the statement expires, Unix milliseconds. */
+  untilMs: number
+  /** The home organization's origin. */
+  origin: string
+}
 /** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
 export interface GuestDialParams {
   /** The personal gateway's key, hex. */
@@ -10055,7 +10071,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 352,
+  maxReadyMethods: 353,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10617,6 +10633,7 @@ export const ProductMethod = {
   GuestKey: "guest.key",
   GuestDial: "guest.dial",
   GuestHangUp: "guest.hangUp",
+  VisitorStatement: "visitor.statement",
   BudgetList: "budget.list",
   BudgetSet: "budget.set",
   BudgetRemove: "budget.remove",
@@ -10994,6 +11011,7 @@ export const productReadyMethods = [
   "guest.key",
   "guest.dial",
   "guest.hangUp",
+  "visitor.statement",
   "budget.list",
   "budget.set",
   "budget.remove",
@@ -11350,6 +11368,7 @@ export const productMethodGrants = {
   "guest.key": "credential.manage",
   "guest.dial": "credential.manage",
   "guest.hangUp": "credential.manage",
+  "visitor.statement": "visitor.statement",
   "budget.list": "budget.manage",
   "budget.set": "budget.manage",
   "budget.remove": "budget.manage",

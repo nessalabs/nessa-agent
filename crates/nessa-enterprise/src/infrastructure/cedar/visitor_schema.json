@@ -1,0 +1,121 @@
+{
+  "NessaEnterprise": {
+    "entityTypes": {
+      "Visitor": {},
+      "Resource": {}
+    },
+    "actions": {
+      "vouch": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "isPersonSession": { "type": "Boolean", "required": true },
+              "hasGrant": { "type": "Boolean", "required": true },
+              "viewFresh": { "type": "Boolean", "required": true },
+              "targetJoined": { "type": "Boolean", "required": true },
+              "activeMemberHere": { "type": "Boolean", "required": true },
+              "sharingInOn": { "type": "Boolean", "required": true },
+              "targetHasOrigin": { "type": "Boolean", "required": true }
+            }
+          }
+        }
+      },
+      "admit": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "sameEnterprise": { "type": "Boolean", "required": true },
+              "signerJoined": { "type": "Boolean", "required": true },
+              "activeMemberOfSigner": { "type": "Boolean", "required": true },
+              "towardHere": { "type": "Boolean", "required": true },
+              "current": { "type": "Boolean", "required": true },
+              "viewFresh": { "type": "Boolean", "required": true },
+              "signerSharingIn": { "type": "Boolean", "required": true },
+              "sharingOut": { "type": "Boolean", "required": true },
+              "offerLive": { "type": "Boolean", "required": true },
+              "notWithdrawnSinceDial": { "type": "Boolean", "required": true },
+              "notDialAhead": { "type": "Boolean", "required": true },
+              "subjectReaches": { "type": "Boolean", "required": true },
+              "notOlderStatement": { "type": "Boolean", "required": true },
+              "rosterReady": { "type": "Boolean", "required": true },
+              "sameKey": { "type": "Boolean", "required": true },
+              "samePerson": { "type": "Boolean", "required": true },
+              "newerInWindow": { "type": "Boolean", "required": true }
+            }
+          }
+        }
+      },
+      "refresh": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "sameEnterprise": { "type": "Boolean", "required": true },
+              "signerJoined": { "type": "Boolean", "required": true },
+              "activeMemberOfSigner": { "type": "Boolean", "required": true },
+              "towardHere": { "type": "Boolean", "required": true },
+              "current": { "type": "Boolean", "required": true },
+              "viewFresh": { "type": "Boolean", "required": true },
+              "signerSharingIn": { "type": "Boolean", "required": true },
+              "sharingOut": { "type": "Boolean", "required": true },
+              "offerLive": { "type": "Boolean", "required": true },
+              "notWithdrawnSinceDial": { "type": "Boolean", "required": true },
+              "notDialAhead": { "type": "Boolean", "required": true },
+              "subjectReaches": { "type": "Boolean", "required": true },
+              "notOlderStatement": { "type": "Boolean", "required": true },
+              "rosterReady": { "type": "Boolean", "required": true },
+              "sameKey": { "type": "Boolean", "required": true },
+              "samePerson": { "type": "Boolean", "required": true },
+              "newerInWindow": { "type": "Boolean", "required": true }
+            }
+          }
+        }
+      },
+      "call": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "sameEnterprise": { "type": "Boolean", "required": true },
+              "signerJoined": { "type": "Boolean", "required": true },
+              "activeMemberOfSigner": { "type": "Boolean", "required": true },
+              "current": { "type": "Boolean", "required": true },
+              "viewFresh": { "type": "Boolean", "required": true },
+              "signerSharingIn": { "type": "Boolean", "required": true },
+              "sharingOut": { "type": "Boolean", "required": true },
+              "offerLive": { "type": "Boolean", "required": true },
+              "notWithdrawnSinceDial": { "type": "Boolean", "required": true },
+              "subjectReaches": { "type": "Boolean", "required": true }
+            }
+          }
+        }
+      },
+      "share_grant": {
+        "appliesTo": {
+          "principalTypes": ["Visitor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "viewFresh": { "type": "Boolean", "required": true },
+              "sharingOut": { "type": "Boolean", "required": true },
+              "siblingJoined": { "type": "Boolean", "required": true },
+              "siblingSharingIn": { "type": "Boolean", "required": true },
+              "subjectPresent": { "type": "Boolean", "required": true }
+            }
+          }
+        }
+      }
+    }
+  }
+}

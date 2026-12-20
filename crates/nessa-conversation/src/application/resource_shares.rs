@@ -29,6 +29,7 @@ pub struct ShareAsk {
     pub subject: OwnerRef,
     pub transition: ResourceShareTransition,
     pub expected_revision: Option<u64>,
+    pub enterprise_subject: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +41,7 @@ pub struct ResourceShareChange {
     pub initiator: PrincipalId,
     pub request: String,
     pub at_ms: u64,
+    pub enterprise_subject: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,13 @@ pub struct ReceivedCursor {
     pub subject: OwnerRef,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrgQualifiedShareSubject {
+    pub subject: OwnerRef,
+    pub max_sequence: u64,
+    pub live: bool,
+}
+
 pub trait ResourceShares: Send + Sync {
     fn change_share(
         &self,
@@ -103,6 +112,12 @@ pub trait ResourceShares: Send + Sync {
         after: Option<&'a ReceivedCursor>,
         limit: usize,
     ) -> ConversationFuture<'a, Vec<ResourceShare>>;
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        now_ms: u64,
+    ) -> ConversationFuture<'a, Vec<OrgQualifiedShareSubject>>;
 }
 
 pub trait IssueShareAdmission: Send + Sync {

@@ -170,6 +170,14 @@ impl ResourceShares for CountedShares {
     ) -> ConversationFuture<'a, Vec<ResourceShare>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: u64,
+    ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 /// A share is admitted and written while no owner moves, so the owner it
@@ -198,6 +206,7 @@ async fn a_share_change_waits_for_an_owner_move_to_finish() {
             ends_at_ms: None,
         },
         expected_revision: None,
+        enterprise_subject: false,
     };
     let change = {
         let service = service.clone();
@@ -253,6 +262,7 @@ fn ask(id: &ConversationId, who: &str, transition: ResourceShareTransition) -> S
         subject: OwnerRef::Person(PrincipalId::new(who).unwrap()),
         transition,
         expected_revision: None,
+        enterprise_subject: false,
     }
 }
 

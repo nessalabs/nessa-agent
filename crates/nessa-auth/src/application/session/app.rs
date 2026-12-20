@@ -86,6 +86,7 @@ impl AuthenticateAppSession<'_> {
             context,
             expires_at: credential.expires_at().into(),
             auth_revision: access.revision,
+            kind: super::SessionKind::App,
         };
         validate_current(&identity, &access, self.clock)?;
         let action = Action::new("appCredential.enter").map_err(|_| AccessError::Unavailable)?;
@@ -258,6 +259,7 @@ impl AdmitAppUsage<'_> {
             context,
             expires_at: held.expires_at().into(),
             auth_revision: access.revision,
+            kind: super::SessionKind::App,
         };
         validate_current(&identity, &access, self.clock)?;
         let action = Action::new("appCredential.use").map_err(|_| AccessError::Unavailable)?;
