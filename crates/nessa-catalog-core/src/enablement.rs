@@ -99,34 +99,8 @@ pub fn classify_model_offer<A>(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfferRefusal {
-    AgentNotInCatalog,
-    AgentNotEnabled,
-    AgentLaunchChanged,
     ModelNotInCatalog,
     ModelUnoffered,
-}
-
-pub fn decide_agent_offer<D: PartialEq>(
-    in_catalog: bool,
-    requires_enablement: bool,
-    current_digest: Option<&D>,
-    enabled_digest: Option<&D>,
-) -> Result<(), OfferRefusal> {
-    if !in_catalog {
-        return Err(OfferRefusal::AgentNotInCatalog);
-    }
-    if requires_enablement {
-        let Some(current) = current_digest else {
-            return Err(OfferRefusal::AgentNotInCatalog);
-        };
-        let Some(enabled) = enabled_digest else {
-            return Err(OfferRefusal::AgentNotEnabled);
-        };
-        if enabled != current {
-            return Err(OfferRefusal::AgentLaunchChanged);
-        }
-    }
-    Ok(())
 }
 
 pub const fn decide_model_offer(in_catalog: bool, is_unoffered: bool) -> Result<(), OfferRefusal> {
@@ -188,23 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn unoffered_agents_and_models_are_refused() {
-        assert_eq!(
-            decide_agent_offer::<u8>(false, false, None, None),
-            Err(OfferRefusal::AgentNotInCatalog)
-        );
-        assert_eq!(
-            decide_agent_offer(true, true, Some(&1u8), None),
-            Err(OfferRefusal::AgentNotEnabled)
-        );
-        assert_eq!(
-            decide_agent_offer(true, true, Some(&1u8), Some(&2u8)),
-            Err(OfferRefusal::AgentLaunchChanged)
-        );
-        assert_eq!(
-            decide_agent_offer(true, true, Some(&1u8), Some(&1u8)),
-            Ok(())
-        );
+    fn unoffered_models_are_refused() {
         assert_eq!(
             decide_model_offer(false, false),
             Err(OfferRefusal::ModelNotInCatalog)

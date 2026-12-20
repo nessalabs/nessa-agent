@@ -13,9 +13,9 @@ mod runtimes_proofs;
 mod snapshot_proofs;
 
 pub use enablement::{
-    classify_model_offer, decide_agent_offer, decide_enablement, decide_model_offer,
-    enablement_view, EnablementDecision, EnablementDecisionRefusal, EnablementRequestCore,
-    EnablementViewCore, ModelOfferStatus, OfferRefusal,
+    classify_model_offer, decide_enablement, decide_model_offer, enablement_view,
+    EnablementDecision, EnablementDecisionRefusal, EnablementRequestCore, EnablementViewCore,
+    ModelOfferStatus, OfferRefusal,
 };
 pub use members::{format_sha256_hex, parse_sha256_hex, OverrideState};
 pub use runtimes::{

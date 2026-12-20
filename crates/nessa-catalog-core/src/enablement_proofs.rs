@@ -1,7 +1,6 @@
 use crate::enablement::{
-    classify_model_offer, decide_agent_offer, decide_enablement, decide_model_offer,
-    enablement_view, EnablementDecisionRefusal, EnablementRequestCore, ModelOfferStatus,
-    OfferRefusal,
+    classify_model_offer, decide_enablement, decide_model_offer, enablement_view,
+    EnablementDecisionRefusal, EnablementRequestCore, ModelOfferStatus, OfferRefusal,
 };
 
 #[kani::proof]
@@ -61,36 +60,7 @@ fn proof_unoffered_agent_always_refused_for_enablement() {
 }
 
 #[kani::proof]
-fn proof_unoffered_agent_and_model_always_refused() {
-    let in_catalog: bool = kani::any();
-    let requires_enablement: bool = kani::any();
-    let current_digest: Option<u8> = kani::any();
-    let enabled_digest: Option<u8> = kani::any();
-
-    let agent_offer = decide_agent_offer(
-        in_catalog,
-        requires_enablement,
-        current_digest.as_ref(),
-        enabled_digest.as_ref(),
-    );
-
-    if !in_catalog {
-        assert_eq!(agent_offer, Err(OfferRefusal::AgentNotInCatalog));
-    }
-    if requires_enablement {
-        match (current_digest, enabled_digest) {
-            (Some(cur), Some(en)) if cur == en && in_catalog => assert_eq!(agent_offer, Ok(())),
-            _ => assert!(agent_offer.is_err()),
-        }
-    }
-    if agent_offer.is_ok() {
-        assert!(in_catalog);
-        if requires_enablement {
-            assert!(current_digest.is_some());
-            assert_eq!(current_digest, enabled_digest);
-        }
-    }
-
+fn proof_unoffered_model_always_refused() {
     let model_in_catalog: bool = kani::any();
     let listed_directly: bool = kani::any();
     let matched_alias: Option<u8> = kani::any();
@@ -118,11 +88,6 @@ fn proof_unoffered_agent_and_model_always_refused() {
         assert!(model_offer.is_err());
     }
 
-    kani::cover!(agent_offer == Ok(()) && requires_enablement);
-    kani::cover!(agent_offer == Ok(()) && !requires_enablement);
-    kani::cover!(agent_offer == Err(OfferRefusal::AgentNotInCatalog));
-    kani::cover!(agent_offer == Err(OfferRefusal::AgentNotEnabled));
-    kani::cover!(agent_offer == Err(OfferRefusal::AgentLaunchChanged));
     kani::cover!(model_offer == Ok(()) && status == ModelOfferStatus::OfferedDirectly);
     kani::cover!(model_offer == Ok(()) && matches!(status, ModelOfferStatus::OfferedByAlias(_)));
     kani::cover!(model_offer == Ok(()) && status == ModelOfferStatus::AssumedOffered);
