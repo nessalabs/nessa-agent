@@ -491,8 +491,11 @@ pub(super) async fn product_state(
         live_closure(&store),
         Arc::new(SystemClock),
     ));
+    let visitor_closures = Arc::new(
+        nessa_gateway::enterprise::visitor::VisitorGroupClosures::new(guest_roster.clone()),
+    );
     let closures: Arc<dyn nessa_auth::application::group_admin::GroupClosureReader> =
-        guest_roster.clone();
+        visitor_closures.clone();
     let guest_calls: Arc<dyn nessa_auth::application::session::GuestCallPolicy> = Arc::new(
         nessa_auth::adapters::cedar::guest_call::CedarGuestCallPolicy::new()
             .map_err(|_| RunError::Agent("the guest call policy did not load".into()))?,
@@ -1259,6 +1262,7 @@ pub(super) async fn product_state(
             started_at_ms: product.clock.unix_milliseconds(),
         },
     ));
+    visitor_closures.attach(visitor_roster.clone());
     let sweep_linked = linked.clone();
     leader.scheduler().spawn(
         "visitor_age_timer",
@@ -1282,6 +1286,8 @@ pub(super) async fn product_state(
         policy: visitor_policy,
         origin: visitor_origin,
         statement_signer,
+        offer_sync: tokio::sync::Mutex::new(()),
+        offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
@@ -1413,6 +1419,61 @@ pub(super) async fn product_state(
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
+        }
+        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
+            product.conversation.service.as_ref(),
+            product.accounts.enterprise.as_ref(),
+            product.accounts.visitor.as_ref(),
+        ) {
+            let mut views = enterprise.link.cache().subscribe_views();
+            let mut pending = nessa_gateway::product::restore_enterprise_offers(
+                service,
+                &organization,
+                enterprise,
+                visitor_rt,
+                product.clock.unix_milliseconds(),
+            )
+            .await;
+            let service = service.clone();
+            let organization = organization.clone();
+            let enterprise = enterprise.clone();
+            let visitor_rt = visitor_rt.clone();
+            let clock = product.clock.clone();
+            leader.scheduler().spawn(
+                "enterprise_offer_reconcile",
+                Box::pin(async move {
+                    loop {
+                        if pending {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
+                            }
+                        } else {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                            }
+                        }
+                        pending = nessa_gateway::product::restore_enterprise_offers(
+                            &service,
+                            &organization,
+                            &enterprise,
+                            &visitor_rt,
+                            clock.unix_milliseconds(),
+                        )
+                        .await;
+                    }
+                }),
+            );
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);

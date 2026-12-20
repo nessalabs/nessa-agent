@@ -58,5 +58,6 @@ pub use visitor::{
     is_visitor_past_age, keys_of, share_path, sibling_facts, subject_reaches, visitor_facts,
     visitor_session_deadline_ms, vouch_facts, GateFastPath, HeldStatement, HeldStatements,
     OfferState, SiblingFacts, StatementStamp, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim,
-    VisitorEndSlot, VisitorFacts, VisitorGateState, VisitorVouchFacts, VouchFacts,
+    VisitorEndSlot, VisitorFacts, VisitorGateState, VisitorShareGrantFacts, VisitorVouchFacts,
+    VouchFacts,
 };

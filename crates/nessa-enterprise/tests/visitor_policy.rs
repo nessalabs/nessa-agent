@@ -185,4 +185,32 @@ fn prop_visit005_one_rule_fires() {
         }),
         VisitorDecision::Deny("not_newer_in_window".to_owned())
     );
+
+    for mask in 0u32..(1 << 5) {
+        let facts = nessa_enterprise::domain::VisitorShareGrantFacts {
+            view_fresh: (mask & (1 << 0)) != 0,
+            sharing_out: (mask & (1 << 1)) != 0,
+            sibling_joined: (mask & (1 << 2)) != 0,
+            sibling_sharing_in: (mask & (1 << 3)) != 0,
+            subject_present: (mask & (1 << 4)) != 0,
+        };
+        let expected = if !facts.view_fresh {
+            VisitorDecision::Deny("view_too_old".to_owned())
+        } else if !facts.sharing_out {
+            VisitorDecision::Deny("sharing_out_off".to_owned())
+        } else if !facts.sibling_joined {
+            VisitorDecision::Deny("sibling_not_joined".to_owned())
+        } else if !facts.sibling_sharing_in {
+            VisitorDecision::Deny("sibling_sharing_in_off".to_owned())
+        } else if !facts.subject_present {
+            VisitorDecision::Deny("subject_not_present".to_owned())
+        } else {
+            VisitorDecision::Allow
+        };
+        assert_eq!(
+            policy.evaluate_share_grant(&facts),
+            expected,
+            "share_grant mask={mask}"
+        );
+    }
 }

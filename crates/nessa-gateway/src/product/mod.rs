@@ -69,6 +69,7 @@ pub use guest::follow_guests;
 pub use guest_bridge_route::serve_bridge;
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
+pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{

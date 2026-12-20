@@ -130,6 +130,7 @@ impl ResourceShares for LocalConversationStore {
             }
             if matches!(change.transition, ResourceShareTransition::Grant { .. })
                 && is_org_qualified(change.subject.id())
+                && !change.enterprise_subject
                 && !linked_org(&transaction)?.is_some_and(|link| {
                     change
                         .subject
@@ -361,6 +362,61 @@ impl ResourceShares for LocalConversationStore {
                 )
                 .map_err(failed)?;
             collect(rows, organization.as_str())
+        })
+    }
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        now_ms: u64,
+    ) -> ConversationFuture<'a, Vec<crate::application::OrgQualifiedShareSubject>> {
+        let organization = organization.clone();
+        self.run(move |connection| {
+            let now = stored_time(now_ms)?;
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT subject_kind, subject_id, \
+                            MAX(seq) AS max_seq, \
+                            MAX(is_live) AS has_live \
+                     FROM ( \
+                         SELECT rs.subject_kind, rs.subject_id, rs.revision AS seq, 1 AS is_live \
+                         FROM grants.resource_shares rs \
+                         WHERE rs.organization_id = ?1 \
+                           AND rs.subject_id LIKE 'org:%' \
+                           AND (rs.ends_at_ms IS NULL OR rs.ends_at_ms > ?2) \
+                         UNION ALL \
+                         SELECT c.subject_kind, c.subject_id, c.sequence AS seq, 0 AS is_live \
+                         FROM grants.resource_share_changes c \
+                         WHERE c.organization_id = ?1 \
+                           AND c.subject_id LIKE 'org:%' \
+                     ) \
+                     GROUP BY subject_kind, subject_id \
+                     ORDER BY subject_kind, subject_id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![organization.as_str(), now], |row| {
+                    let kind: String = row.get(0)?;
+                    let id: String = row.get(1)?;
+                    let rev: i64 = row.get(2)?;
+                    let live: i64 = row.get(3)?;
+                    Ok((kind, id, rev, live != 0))
+                })
+                .map_err(failed)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (kind, id, rev, live) = row.map_err(failed)?;
+                let subject = OwnerRef::parse(&kind, &id)
+                    .ok_or_else(|| unreadable("grants.resource_shares", &id))?;
+                let max_sequence =
+                    time(rev).ok_or_else(|| unreadable("grants.resource_shares", &id))?;
+                out.push(crate::application::OrgQualifiedShareSubject {
+                    subject,
+                    max_sequence,
+                    live,
+                });
+            }
+            Ok(out)
         })
     }
 }

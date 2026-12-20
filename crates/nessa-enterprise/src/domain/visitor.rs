@@ -271,6 +271,15 @@ pub struct VisitorCallFacts {
     pub subject_reaches: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VisitorShareGrantFacts {
+    pub view_fresh: bool,
+    pub sharing_out: bool,
+    pub sibling_joined: bool,
+    pub sibling_sharing_in: bool,
+    pub subject_present: bool,
+}
+
 pub fn share_path(view: &EnterpriseView, subject: &ShareSubject) -> bool {
     match subject {
         ShareSubject::Team { organization, .. } => {

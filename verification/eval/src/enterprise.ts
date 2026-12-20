@@ -896,7 +896,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               directory: SECOND_ORG_PROCESS,
               process: SECOND_ORG_PROCESS,
             })
-            .prepare({ ...context, agents: [] })
+            .prepare(context)
         const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
         mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
         const tlsDir = join(authorityDir, "tls")
