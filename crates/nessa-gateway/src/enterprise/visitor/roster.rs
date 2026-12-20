@@ -338,9 +338,7 @@ impl VisitorRoster {
                 rule: Some(static_code),
             });
             drop(guard);
-            if let Some(journal) = self.journal.as_ref() {
-                let _ = journal.record(record).await;
-            }
+            let _ = self.record_with_bounded_wait(record, static_code).await;
             return Err(VisitorAdmitError::Refused(code));
         }
 
@@ -405,9 +403,25 @@ impl VisitorRoster {
                     }
                 });
                 admit_committed_tx = Some(committed_tx);
-                match result_rx.await {
-                    Ok(true) => {}
-                    Ok(false) | Err(_) => return Err(VisitorAdmitError::Unavailable),
+                match nessa_timer::clock::timeout(self.journal_wait, result_rx).await {
+                    Ok(Ok(true)) => {}
+                    Ok(Ok(false)) => return Err(VisitorAdmitError::Unavailable),
+                    Ok(Err(_)) => {
+                        tracing::error!(
+                            cause = "admit",
+                            "visitor session journal task exited without reporting outcome"
+                        );
+                        return Err(VisitorAdmitError::Unavailable);
+                    }
+                    Err(_) => {
+                        tracing::error!(
+                            cause = "admit",
+                            wait_ms =
+                                u64::try_from(self.journal_wait.as_millis()).unwrap_or(u64::MAX),
+                            "visitor session journal wait timed out; persistence continues in background"
+                        );
+                        return Err(VisitorAdmitError::Unavailable);
+                    }
                 }
             } else if journal.record(entered_record).await.is_err() {
                 return Err(VisitorAdmitError::Unavailable);
@@ -567,24 +581,23 @@ impl VisitorRoster {
             newer_in_window: claim.stamp().is_strictly_newer_than(existing.claim.stamp()),
         };
         if let VisitorDecision::Deny(code) = self.policy.evaluate_refresh(&facts) {
-            if let Some(journal) = self.journal.as_ref() {
-                let static_code = static_rule_code(&code);
-                let record = build_visitor_record(VisitorRecordInput {
-                    event: SessionEvent::Denied,
-                    session_id: existing.identity.context().credential_id().as_str(),
-                    credential: Some(existing.identity.context().credential_id().clone()),
-                    principal: Some(existing.identity.context().principal_id().clone()),
-                    organization: &self.organization,
-                    initiator: Some(existing.identity.context().principal_id().clone()),
-                    method: Some("visitor.refresh".to_owned()),
-                    claim: &claim,
-                    b_view_revision: view.revision().get(),
-                    subject: &existing.subject,
-                    dialed_revision: existing.dialed_revision,
-                    rule: Some(static_code),
-                });
-                let _ = journal.record(record).await;
-            }
+            let static_code = static_rule_code(&code);
+            let record = build_visitor_record(VisitorRecordInput {
+                event: SessionEvent::Denied,
+                session_id: existing.identity.context().credential_id().as_str(),
+                credential: Some(existing.identity.context().credential_id().clone()),
+                principal: Some(existing.identity.context().principal_id().clone()),
+                organization: &self.organization,
+                initiator: Some(existing.identity.context().principal_id().clone()),
+                method: Some("visitor.refresh".to_owned()),
+                claim: &claim,
+                b_view_revision: view.revision().get(),
+                subject: &existing.subject,
+                dialed_revision: existing.dialed_revision,
+                rule: Some(static_code),
+            });
+            drop(guard);
+            let _ = self.record_with_bounded_wait(record, static_code).await;
             return Err(VisitorAdmitError::Refused(code));
         }
 
@@ -613,10 +626,11 @@ impl VisitorRoster {
             dialed_revision: existing.dialed_revision,
             rule: None,
         });
-        if let Some(journal) = self.journal.as_ref() {
-            if journal.record(refreshed_record).await.is_err() {
-                return Err(VisitorAdmitError::Unavailable);
-            }
+        if !self
+            .record_with_bounded_wait(refreshed_record, "refresh")
+            .await
+        {
+            return Err(VisitorAdmitError::Unavailable);
         }
 
         guard.held = guard.held.keep(&claim);
@@ -773,24 +787,22 @@ impl VisitorRoster {
         let _ = now_ms;
 
         let (Some(view), Some(facts)) = (view, facts) else {
-            if gate.record_deny(gen_now) {
-                if let Some(journal) = self.journal.as_ref() {
-                    let record = build_visitor_record(VisitorRecordInput {
-                        event: SessionEvent::Denied,
-                        session_id: session.identity.context().credential_id().as_str(),
-                        credential: Some(session.identity.context().credential_id().clone()),
-                        principal: Some(session.identity.context().principal_id().clone()),
-                        organization: &self.organization,
-                        initiator: Some(session.identity.context().principal_id().clone()),
-                        method: Some(method.to_owned()),
-                        claim: &session.claim,
-                        b_view_revision: 0,
-                        subject: &session.subject,
-                        dialed_revision: session.dialed_revision,
-                        rule: Some("view_too_old"),
-                    });
-                    let _ = journal.record(record).await;
-                }
+            if gate.record_deny(gen_now) && self.journal.is_some() {
+                let record = build_visitor_record(VisitorRecordInput {
+                    event: SessionEvent::Denied,
+                    session_id: session.identity.context().credential_id().as_str(),
+                    credential: Some(session.identity.context().credential_id().clone()),
+                    principal: Some(session.identity.context().principal_id().clone()),
+                    organization: &self.organization,
+                    initiator: Some(session.identity.context().principal_id().clone()),
+                    method: Some(method.to_owned()),
+                    claim: &session.claim,
+                    b_view_revision: 0,
+                    subject: &session.subject,
+                    dialed_revision: session.dialed_revision,
+                    rule: Some("view_too_old"),
+                });
+                let _ = self.record_with_bounded_wait(record, "view_too_old").await;
             }
             let _ = self
                 .release(slot, SessionEnd::ViewAged, None, Some("view_too_old"))
@@ -810,24 +822,22 @@ impl VisitorRoster {
             }
             VisitorDecision::Deny(code) => {
                 let static_code = static_rule_code(&code);
-                if gate.record_deny(gen_now) {
-                    if let Some(journal) = self.journal.as_ref() {
-                        let record = build_visitor_record(VisitorRecordInput {
-                            event: SessionEvent::Denied,
-                            session_id: session.identity.context().credential_id().as_str(),
-                            credential: Some(session.identity.context().credential_id().clone()),
-                            principal: Some(session.identity.context().principal_id().clone()),
-                            organization: &self.organization,
-                            initiator: Some(session.identity.context().principal_id().clone()),
-                            method: Some(method.to_owned()),
-                            claim: &session.claim,
-                            b_view_revision: view.revision().get(),
-                            subject: &session.subject,
-                            dialed_revision: session.dialed_revision,
-                            rule: Some(static_code),
-                        });
-                        let _ = journal.record(record).await;
-                    }
+                if gate.record_deny(gen_now) && self.journal.is_some() {
+                    let record = build_visitor_record(VisitorRecordInput {
+                        event: SessionEvent::Denied,
+                        session_id: session.identity.context().credential_id().as_str(),
+                        credential: Some(session.identity.context().credential_id().clone()),
+                        principal: Some(session.identity.context().principal_id().clone()),
+                        organization: &self.organization,
+                        initiator: Some(session.identity.context().principal_id().clone()),
+                        method: Some(method.to_owned()),
+                        claim: &session.claim,
+                        b_view_revision: view.revision().get(),
+                        subject: &session.subject,
+                        dialed_revision: session.dialed_revision,
+                        rule: Some(static_code),
+                    });
+                    let _ = self.record_with_bounded_wait(record, static_code).await;
                 }
                 let cause = end_cause_for_rule(&code);
                 let _ = self.release(slot, cause, None, Some(static_code)).await;
@@ -838,9 +848,9 @@ impl VisitorRoster {
     }
 
     pub async fn journal_forbidden_call(&self, session: &VisitorSession, method: &str) {
-        let Some(journal) = self.journal.as_ref() else {
+        if self.journal.is_none() {
             return;
-        };
+        }
         let b_view_rev = self
             .view_cache
             .held()
@@ -859,7 +869,7 @@ impl VisitorRoster {
             dialed_revision: session.dialed_revision,
             rule: Some("forbidden"),
         });
-        let _ = journal.record(record).await;
+        let _ = self.record_with_bounded_wait(record, "forbidden").await;
     }
 
     pub async fn live_count(&self) -> usize {
@@ -939,7 +949,7 @@ impl VisitorRoster {
             handle.spawn(async move {
                 let outcome = journal_owned.record(record).await;
                 if outcome.is_err() {
-                    tracing::error!(cause, "visitor session end was not journaled");
+                    tracing::error!(cause, "visitor session record was not journaled");
                 }
                 let _ = result_tx.send(outcome.is_ok());
             });
@@ -963,7 +973,7 @@ impl VisitorRoster {
                 }
             }
         } else if journal.record(record).await.is_err() {
-            tracing::error!(cause, "visitor session end was not journaled");
+            tracing::error!(cause, "visitor session record was not journaled");
             false
         } else {
             true
@@ -971,9 +981,9 @@ impl VisitorRoster {
     }
 
     async fn journal_validation_refusal(&self, input: ValidationRefusalInput<'_>) {
-        let Some(journal) = self.journal.as_ref() else {
+        if self.journal.is_none() {
             return;
-        };
+        }
         let statement = input.verified.statement();
         let (person, enterprise, statement_view_revision, registry_revision) = match statement
             .body()
@@ -1041,7 +1051,7 @@ impl VisitorRoster {
             }),
             bridge: None,
         };
-        let _ = journal.record(record).await;
+        let _ = self.record_with_bounded_wait(record, input.rule).await;
     }
 }
 
