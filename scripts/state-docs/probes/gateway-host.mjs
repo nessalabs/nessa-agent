@@ -167,8 +167,8 @@ export const probes = [
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
       spec.replace(
-        "HasWork == work \\cup owed \\cup cmds \\cup starting",
-        "HasWork == work \\cup cmds \\cup starting",
+        'IF mode = "revoke" THEN SettledBusy ELSE Kept',
+        'IF mode = "revoke" THEN gateBusy \\cap (work \\cup cmds \\cup starting) ELSE Kept',
       ),
   },
   {
