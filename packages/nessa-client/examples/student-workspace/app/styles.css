@@ -895,6 +895,7 @@ body {
 
 .sw-choice-mark {
   flex-shrink: 0;
+  margin-top: calc((1lh - 15px) / 2);
   margin-left: auto;
 }
 
