@@ -414,11 +414,17 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                         }
                     }
                     "visitor.hangUp" => {
-                        let _ = visitor_rt
+                        let resp = match visitor_rt
                             .roster
                             .release(&slot, SessionEnd::HungUp, None, None)
-                            .await;
-                        let resp = success(&frame.id, &json!({ "ok": true }));
+                            .await
+                        {
+                            Some(released) if released.journaled => {
+                                success(&frame.id, &json!({ "ok": true }))
+                            }
+                            Some(_) => failure(&frame.id, "audit_unavailable"),
+                            None => failure(&frame.id, "session_closed"),
+                        };
                         let _ = send_response(&mut socket, &resp).await;
                         break;
                     }
@@ -547,7 +553,12 @@ async fn read_prove_and_auth(
         .await
     {
         Ok(admitted) => {
-            send_response(
+            let slot = admitted.session.slot;
+            let mut release_guard = AdmitReleaseGuard {
+                roster: visitor_rt.roster.clone(),
+                slot: Some(slot),
+            };
+            if send_response(
                 socket,
                 &success(
                     &auth_frame.id,
@@ -558,7 +569,16 @@ async fn read_prove_and_auth(
                 ),
             )
             .await
-            .ok()?;
+            .is_err()
+            {
+                release_guard.disarm();
+                let _ = visitor_rt
+                    .roster
+                    .release(&slot, SessionEnd::Closed, None, None)
+                    .await;
+                return None;
+            }
+            release_guard.disarm();
             Some((admitted.session, admitted.gate))
         }
         Err(VisitorAdmitError::Refused(code)) => {
@@ -568,6 +588,30 @@ async fn read_prove_and_auth(
         Err(VisitorAdmitError::Unavailable) => {
             let _ = send_response(socket, &failure(&auth_frame.id, "unavailable")).await;
             None
+        }
+    }
+}
+
+struct AdmitReleaseGuard {
+    roster: Arc<VisitorRoster>,
+    slot: Option<crate::enterprise::visitor::VisitorSlot>,
+}
+
+impl AdmitReleaseGuard {
+    fn disarm(&mut self) {
+        self.slot = None;
+    }
+}
+
+impl Drop for AdmitReleaseGuard {
+    fn drop(&mut self) {
+        if let Some(slot) = self.slot.take() {
+            let roster = self.roster.clone();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = roster.release(&slot, SessionEnd::Closed, None, None).await;
+                });
+            }
         }
     }
 }

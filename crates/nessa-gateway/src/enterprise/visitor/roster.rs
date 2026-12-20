@@ -81,6 +81,7 @@ pub struct ReleasedVisitor {
     pub cause: SessionEnd,
     pub initiator: Option<PrincipalId>,
     pub rule: Option<&'static str>,
+    pub journaled: bool,
 }
 
 pub type VisitorGate = VisitorGateState;
@@ -369,16 +370,20 @@ impl VisitorRoster {
         if let VisitorDecision::Deny(code) = self.policy.evaluate_call(&current_call_facts) {
             let cause = end_cause_for_rule(&code);
             let static_code = static_rule_code(&code);
-            if let Some(removed) = guard.sessions.remove(slot) {
-                let _ = removed.end_tx.send(Some(cause));
-                drop(guard);
-                self.journal_release(&ReleasedVisitor {
-                    session: removed,
-                    cause,
-                    initiator: None,
-                    rule: Some(static_code),
-                })
-                .await;
+            if let Some(mut removed) = guard.sessions.remove(slot) {
+                if removed.end_slot.end_once() {
+                    let _ = removed.end_tx.send(Some(cause));
+                    drop(guard);
+                    let _ = self
+                        .journal_release(&ReleasedVisitor {
+                            session: removed,
+                            cause,
+                            initiator: None,
+                            rule: Some(static_code),
+                            journaled: false,
+                        })
+                        .await;
+                }
             }
             return Err(VisitorAdmitError::Refused(code));
         }
@@ -518,13 +523,14 @@ impl VisitorRoster {
             return None;
         }
         let _ = removed.end_tx.send(Some(cause));
-        let released = ReleasedVisitor {
+        let mut released = ReleasedVisitor {
             session: removed,
             cause,
             initiator,
             rule,
+            journaled: false,
         };
-        self.journal_release(&released).await;
+        released.journaled = self.journal_release(&released).await;
         Some(released)
     }
 
@@ -580,6 +586,7 @@ impl VisitorRoster {
                                 cause,
                                 initiator: None,
                                 rule: Some(static_code),
+                                journaled: false,
                             });
                         }
                     }
@@ -597,8 +604,8 @@ impl VisitorRoster {
             }
         }
 
-        for item in &released {
-            self.journal_release(item).await;
+        for item in &mut released {
+            item.journaled = self.journal_release(item).await;
         }
 
         SweepResult {
@@ -617,14 +624,15 @@ impl VisitorRoster {
         let now_ms = self.clock.unix_milliseconds();
         let gen_before = self.combined_generation(b_sharing_out);
         if gate.decide_fast_path(gen_before, now_ms) == GateFastPath::AllowCached {
-            let live = self
-                .inner
-                .lock()
-                .await
-                .sessions
-                .get(slot)
-                .is_some_and(|session| session.end_slot.can_call());
-            if live {
+            let guard = self.inner.lock().await;
+            let now_after = self.clock.unix_milliseconds();
+            let gen_after = self.combined_generation(b_sharing_out);
+            if gate.decide_fast_path(gen_after, now_after) == GateFastPath::AllowCached
+                && guard
+                    .sessions
+                    .get(slot)
+                    .is_some_and(|session| session.end_slot.can_call())
+            {
                 return Ok(());
             }
         }
@@ -742,9 +750,9 @@ impl VisitorRoster {
         }
     }
 
-    async fn journal_release(&self, released: &ReleasedVisitor) {
+    async fn journal_release(&self, released: &ReleasedVisitor) -> bool {
         let Some(journal) = self.journal.as_ref() else {
-            return;
+            return true;
         };
         let b_view_rev = self
             .view_cache
@@ -769,7 +777,9 @@ impl VisitorRoster {
                 cause = released.cause.as_str(),
                 "visitor session end was not journaled"
             );
+            return false;
         }
+        true
     }
 }
 

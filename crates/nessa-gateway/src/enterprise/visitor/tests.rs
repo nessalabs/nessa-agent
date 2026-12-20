@@ -527,7 +527,24 @@ async fn spec_visit007_journal_down_on_admission_and_sweep() {
     fx.offers.withdraw(&subject);
     let sweep = fx.roster.sweep(true).await;
     assert_eq!(sweep.released.len(), 1);
+    assert!(!sweep.released[0].journaled);
     assert!(admitted.session.is_ended());
+    assert_eq!(fx.roster.live_count().await, 0);
+
+    fx.journal.set_fail(false);
+    let offer2 = fx.offers.offer(subject.clone());
+    let admitted2 = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer2.revision, true)
+        .await
+        .unwrap();
+    fx.journal.set_fail(true);
+    let released = fx
+        .roster
+        .release(&admitted2.session.slot, SessionEnd::HungUp, None, None)
+        .await
+        .unwrap();
+    assert!(!released.journaled);
     assert_eq!(fx.roster.live_count().await, 0);
 }
 
