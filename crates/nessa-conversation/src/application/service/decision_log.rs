@@ -6,7 +6,9 @@ use nessa_protocol::conversation::view::{
     DecisionActor, OwnerAsk, OwnerDecisionOutcome, MAX_DECISION_ANSWER_BYTES,
 };
 
-use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use super::{
+    load_conversation, ChannelError, ConversationCaller, ConversationError, ConversationService,
+};
 use crate::application::access_policy::{ExplainAdmission, ExplainFact, EXPLAIN_WINDOW_MS};
 use crate::application::{DecisionChangeRecord, StoredDecisionLogRow};
 use crate::domain::{ChannelId, Conversation};
@@ -562,9 +564,25 @@ impl ConversationService {
                     });
                 }
             }
-            Err(error) => {
+            Err(error @ ChannelError::Forbidden) => {
                 tracing::warn!(?error, "channel listing unavailable for decision overview");
             }
+            Err(ChannelError::Storage) => return Err(ConversationError::Metadata),
+            Err(ChannelError::OwnerRequired) => return Err(ConversationError::OwnerRequired),
+            Err(
+                ChannelError::Unavailable
+                | ChannelError::InvalidInput
+                | ChannelError::NotConfigured
+                | ChannelError::Folder(_)
+                | ChannelError::ResourceNotFound
+                | ChannelError::LimitReached
+                | ChannelError::RequestConflict
+                | ChannelError::PlaceChanged
+                | ChannelError::BoxNotFound
+                | ChannelError::Copy(_)
+                | ChannelError::HoldsIssues
+                | ChannelError::ProfileNotUsable,
+            ) => return Err(ConversationError::Unavailable),
         }
         let now_ms = self.inner.clock.unix_milliseconds();
         Ok(fold_overview(

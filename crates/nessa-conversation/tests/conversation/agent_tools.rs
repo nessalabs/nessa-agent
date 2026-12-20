@@ -4566,3 +4566,727 @@ async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite()
     let actual_ids: Vec<String> = overview.recent.iter().map(|r| r.ask_id.clone()).collect();
     assert_eq!(actual_ids, expected_ids);
 }
+
+#[cfg(unix)]
+struct FailingChannelLookupStore {
+    inner: Arc<crate::infrastructure::LocalChannelStore>,
+    fail_channel_of: Arc<AtomicBool>,
+    fail_list: Arc<AtomicBool>,
+}
+
+#[cfg(unix)]
+impl crate::application::ChannelStore for FailingChannelLookupStore {
+    fn create(
+        &self,
+        channel: crate::domain::Channel,
+    ) -> ConversationFuture<'_, crate::domain::Channel> {
+        self.inner.create(channel)
+    }
+
+    fn by_request(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        request_id: &str,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.by_request(owner, request_id)
+    }
+
+    fn list(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+    ) -> ConversationFuture<'_, Vec<crate::domain::Channel>> {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.list(owner)
+    }
+
+    fn get(
+        &self,
+        id: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.get(id)
+    }
+
+    fn place(
+        &self,
+        conversation: &ConversationId,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, ()> {
+        self.inner.place(conversation, channel)
+    }
+
+    fn channel_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<crate::domain::ChannelId>> {
+        if self.fail_channel_of.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.channel_of(conversation)
+    }
+
+    fn channels_of(
+        &self,
+        conversations: Vec<ConversationId>,
+    ) -> ConversationFuture<'_, std::collections::HashMap<ConversationId, crate::domain::ChannelId>>
+    {
+        self.inner.channels_of(conversations)
+    }
+
+    fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()> {
+        self.inner.forget(conversation)
+    }
+
+    fn set_coordinator_on(
+        &self,
+        channel: &crate::domain::ChannelId,
+        on: bool,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.set_coordinator_on(channel, on)
+    }
+
+    fn default_coordinator(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.default_coordinator(organization, owner)
+    }
+
+    fn set_default_coordinator_on(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        on: bool,
+    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
+        self.inner
+            .set_default_coordinator_on(organization, owner, on)
+    }
+
+    fn default_coordinator_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
+        self.inner.default_coordinator_of(conversation)
+    }
+
+    fn channel_place(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, crate::domain::ChannelPlace> {
+        self.inner.channel_place(owner, channel)
+    }
+
+    fn channel_places(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+    ) -> ConversationFuture<
+        '_,
+        std::collections::HashMap<crate::domain::ChannelId, crate::domain::ChannelPlace>,
+    > {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.channel_places(owner)
+    }
+
+    fn set_channel_place(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        channel: &crate::domain::ChannelId,
+        expected_version: u64,
+        home: Option<crate::domain::ChannelTwin>,
+    ) -> ConversationFuture<'_, crate::application::PlaceWrite> {
+        self.inner
+            .set_channel_place(owner, channel, expected_version, home)
+    }
+
+    fn is_home_box(&self, box_id: &crate::domain::PlaceBox) -> ConversationFuture<'_, bool> {
+        self.inner.is_home_box(box_id)
+    }
+
+    fn transfer(
+        &self,
+        channel: &crate::domain::ChannelId,
+        transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+    ) -> ConversationFuture<'_, bool> {
+        self.inner.transfer(channel, transfer, moving)
+    }
+
+    fn conversations_in(
+        &self,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.inner.conversations_in(channel)
+    }
+}
+
+#[cfg(unix)]
+async fn channel_lookup_harness() -> (
+    tempfile::TempDir,
+    Arc<ProviderFactory>,
+    ConversationService,
+    Arc<LocalConversationStore>,
+    crate::domain::Channel,
+    Arc<AtomicBool>,
+    ConversationId,
+    ConversationId,
+) {
+    use crate::application::ChannelStore;
+    use crate::domain::{
+        Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+        ChannelParts, ChannelPath, ChannelResources,
+    };
+    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+    let fail_channel_of = Arc::new(AtomicBool::new(false));
+    let failing_store = Arc::new(FailingChannelLookupStore {
+        inner: channel_store.clone(),
+        fail_channel_of: fail_channel_of.clone(),
+        fail_list: Arc::new(AtomicBool::new(false)),
+    });
+    let channel_dir = directory.path().join("project-folder");
+    std::fs::create_dir_all(&channel_dir).unwrap();
+    let channel = Channel::new(
+        ChannelId::from_random([42; 10]),
+        caller("channel").owner(),
+        ChannelParts {
+            name: ChannelName::new("Payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(channel_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "channel-lookup-fixture".into(),
+        10_000,
+    )
+    .unwrap();
+    channel_store.create(channel.clone()).await.unwrap();
+    service.bind_channels(
+        failing_store,
+        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+    );
+
+    let channel_chat = id();
+    opened(&service, &provider, &channel_chat).await;
+    channel_store
+        .place(&channel_chat, channel.id())
+        .await
+        .unwrap();
+
+    let default_chat = id();
+    opened(&service, &provider, &default_chat).await;
+
+    (
+        directory,
+        provider,
+        service,
+        metadata,
+        channel,
+        fail_channel_of,
+        channel_chat,
+        default_chat,
+    )
+}
+
+#[cfg(unix)]
+fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view::OwnerAsk {
+    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+    OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id: ask_id.to_owned(),
+        question: "Ship the payments patch?".into(),
+        choices: vec![
+            OwnerAskChoice {
+                label: "Ship".into(),
+                consequence: "Rolls out now.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "Hold".into(),
+                consequence: "Waits for review.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "Checks passed.".into(),
+        asked_at_ms: 100_000,
+        shown_at_ms: Some(100_000),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fallback() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+
+    let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
+        channel_lookup_harness().await;
+    let person = caller("ask-owner");
+    let ask = sample_channel_lookup_ask("aaaa1111111111111111111111111111");
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let err = service
+        .ask_owner(&channel_chat, &person.principal_id, ask.clone())
+        .await;
+    assert!(
+        matches!(err, Err(ConversationError::Metadata)),
+        "expected Metadata error when channel_of fails, got {err:?}"
+    );
+    assert!(
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), None, &ask.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(channel.id().as_str()),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+    assert!(
+        ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+            .await
+            .unwrap()
+            .and_then(|summary| summary.ask().cloned())
+            .is_none()
+    );
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .ask_owner(&channel_chat, &person.principal_id, ask.clone())
+        .await
+        .unwrap();
+    let row =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&channel_chat), &ask.ask_id)
+            .await
+            .unwrap()
+            .expect("decision row persisted after channel lookup recovers");
+    assert_eq!(row.project_id, channel.id().as_str());
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+    use nessa_protocol::conversation::domain::ConversationSummary;
+    use nessa_protocol::conversation::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
+
+    let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
+        channel_lookup_harness().await;
+    let person = caller("settle-and-withdraw");
+
+    let settled_ask = sample_channel_lookup_ask("bbbb2222222222222222222222222222");
+    let settled_summary = ConversationSummary::after_asking(None, settled_ask.clone()).answering(
+        Some(&settled_ask.ask_id),
+        "Ship",
+        Settlement::decided(DecisionActor::Pill),
+        200_000,
+    );
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let record_err = service
+        .record_summary(&channel_chat, settled_summary.clone(), Some("person"))
+        .await;
+    assert!(
+        matches!(record_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from record_summary when channel_of fails, got {record_err:?}"
+    );
+    assert!(
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), None, &settled_ask.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .record_summary(&channel_chat, settled_summary, Some("person"))
+        .await
+        .unwrap();
+    let settled_row = ConversationSummaries::decision_by_ask(
+        metadata.as_ref(),
+        Some(&channel_chat),
+        &settled_ask.ask_id,
+    )
+    .await
+    .unwrap()
+    .expect("settled row written with real channel project_id");
+    assert_eq!(settled_row.project_id, channel.id().as_str());
+    assert!(matches!(
+        settled_row.outcome,
+        Some(OwnerDecisionOutcome::Decided { .. })
+    ));
+
+    let withdraw_ask = sample_channel_lookup_ask("cccc3333333333333333333333333333");
+    service
+        .ask_owner(&channel_chat, &person.principal_id, withdraw_ask.clone())
+        .await
+        .unwrap();
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let withdraw_err = service.withdraw_asks_of(&channel_chat, "person").await;
+    assert!(
+        matches!(withdraw_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from withdraw_asks_of when channel_of fails, got {withdraw_err:?}"
+    );
+    let still_open = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary still present");
+    assert_eq!(
+        still_open.ask().map(|ask| ask.ask_id.as_str()),
+        Some(withdraw_ask.ask_id.as_str())
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .withdraw_asks_of(&channel_chat, "person")
+        .await
+        .unwrap();
+    let withdrawn_row = ConversationSummaries::decision_by_ask(
+        metadata.as_ref(),
+        Some(&channel_chat),
+        &withdraw_ask.ask_id,
+    )
+    .await
+    .unwrap()
+    .expect("withdrawn row written with real channel project_id");
+    assert_eq!(withdrawn_row.project_id, channel.id().as_str());
+    assert!(matches!(
+        withdrawn_row.outcome,
+        Some(OwnerDecisionOutcome::Withdrawn { .. })
+    ));
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
+    use crate::application::ConversationSummaries;
+    use nessa_protocol::conversation::domain::ConversationTitle;
+
+    let (
+        _dir,
+        _provider,
+        service,
+        metadata,
+        _channel,
+        fail_channel_of,
+        channel_chat,
+        _default_chat,
+    ) = channel_lookup_harness().await;
+    settled_send(&service, &channel_chat, "first-turn", "hello").await;
+    let renamed = ConversationTitle::new("Payments release").unwrap();
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let archive_err = service
+        .archive(channel_chat.clone(), caller("archive-fail"), true)
+        .await;
+    assert!(
+        matches!(archive_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from archive when channel_of fails, got {archive_err:?}"
+    );
+    let rename_err = service
+        .rename(channel_chat.clone(), caller("rename-fail"), renamed.clone())
+        .await;
+    assert!(
+        matches!(rename_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from rename when channel_of fails, got {rename_err:?}"
+    );
+    let unchanged = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary exists");
+    assert!(!unchanged.archived());
+    assert_ne!(unchanged.title(), Some(&renamed));
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    assert!(service
+        .archive(channel_chat.clone(), caller("archive-ok"), true)
+        .await
+        .unwrap());
+    assert!(service
+        .rename(channel_chat.clone(), caller("rename-ok"), renamed.clone())
+        .await
+        .unwrap());
+    let updated = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary updated");
+    assert!(updated.archived());
+    assert_eq!(updated.title(), Some(&renamed));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_default_channel_ok_none_records_default_project_id() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+
+    let (
+        _dir,
+        _provider,
+        service,
+        metadata,
+        _channel,
+        _fail_channel_of,
+        _channel_chat,
+        default_chat,
+    ) = channel_lookup_harness().await;
+    let person = caller("default-ask");
+    let ask = sample_channel_lookup_ask("dddd4444444444444444444444444444");
+
+    service
+        .ask_owner(&default_chat, &person.principal_id, ask.clone())
+        .await
+        .unwrap();
+    let row =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&default_chat), &ask.ask_id)
+            .await
+            .unwrap()
+            .expect("default channel ask persisted");
+    assert_eq!(row.project_id, ChannelId::DEFAULT);
+    let default_rows = ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap();
+    assert_eq!(default_rows.len(), 1);
+    assert_eq!(default_rows[0].ask.ask_id, ask.ask_id);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_overview_propagates_channel_store_failure_without_dropping_project_filter() {
+    use crate::application::ChannelStore;
+    use crate::domain::{
+        Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+        ChannelParts, ChannelPath, ChannelResources,
+    };
+    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{
+        ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    };
+    use nessa_protocol::conversation::view::{DecisionActor, Settlement};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, _metadata) = fixture(&root, provider.clone());
+    let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+    let fail_list = Arc::new(AtomicBool::new(false));
+    let failing_store = Arc::new(FailingChannelLookupStore {
+        inner: channel_store.clone(),
+        fail_channel_of: Arc::new(AtomicBool::new(false)),
+        fail_list: fail_list.clone(),
+    });
+
+    let payments_dir = directory.path().join("payments-folder");
+    let billing_dir = directory.path().join("billing-folder");
+    std::fs::create_dir_all(&payments_dir).unwrap();
+    std::fs::create_dir_all(&billing_dir).unwrap();
+    let owner = caller("overview-setup").owner();
+    let payments = Channel::new(
+        ChannelId::from_random([51; 10]),
+        owner.clone(),
+        ChannelParts {
+            name: ChannelName::new("Payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(payments_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "overview-payments".into(),
+        10_000,
+    )
+    .unwrap();
+    let billing = Channel::new(
+        ChannelId::from_random([52; 10]),
+        owner,
+        ChannelParts {
+            name: ChannelName::new("Billing").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(billing_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "overview-billing".into(),
+        10_001,
+    )
+    .unwrap();
+    channel_store.create(payments.clone()).await.unwrap();
+    channel_store.create(billing.clone()).await.unwrap();
+    service.bind_channels(
+        failing_store,
+        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+    );
+
+    let billing_chat = id();
+    opened(&service, &provider, &billing_chat).await;
+    channel_store
+        .place(&billing_chat, billing.id())
+        .await
+        .unwrap();
+
+    let billing_ask = sample_channel_lookup_ask("eeee5555555555555555555555555555");
+    let settled_summary = ConversationSummary::after_asking(None, billing_ask.clone()).answering(
+        Some(&billing_ask.ask_id),
+        "Ship",
+        Settlement::decided(DecisionActor::Pill),
+        200_000,
+    );
+    service
+        .record_summary(&billing_chat, settled_summary, Some("person"))
+        .await
+        .unwrap();
+
+    fail_list.store(true, Ordering::SeqCst);
+    let filtered_err = service
+        .decision_overview(
+            caller("overview-filtered-fail"),
+            Some(payments.id().as_str().to_owned()),
+        )
+        .await;
+    assert!(
+        matches!(filtered_err, Err(ConversationError::Metadata)),
+        "expected Metadata error for filtered decision_overview when channel listing fails, got {filtered_err:?}"
+    );
+    let unfiltered_err = service
+        .decision_overview(caller("overview-unfiltered-fail"), None)
+        .await;
+    assert!(
+        matches!(unfiltered_err, Err(ConversationError::Metadata)),
+        "expected Metadata error for unfiltered decision_overview when channel listing fails, got {unfiltered_err:?}"
+    );
+
+    fail_list.store(false, Ordering::SeqCst);
+    let overview = service
+        .decision_overview(
+            caller("overview-filtered-ok"),
+            Some(payments.id().as_str().to_owned()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(overview.project_id.as_deref(), Some(payments.id().as_str()));
+    assert_eq!(overview.totals.decided, 0);
+    assert_eq!(overview.totals.by_you, 0);
+    assert!(overview.recent.is_empty());
+    let payments_summary = overview
+        .projects
+        .iter()
+        .find(|project| project.project_id == payments.id().as_str())
+        .expect("payments project present");
+    assert_eq!(payments_summary.name, "Payments");
+    assert_eq!(payments_summary.totals.decided, 0);
+    let billing_summary = overview
+        .projects
+        .iter()
+        .find(|project| project.project_id == billing.id().as_str())
+        .expect("billing project present");
+    assert_eq!(billing_summary.name, "Billing");
+    assert_eq!(billing_summary.totals.decided, 1);
+}

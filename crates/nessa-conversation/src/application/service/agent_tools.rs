@@ -223,7 +223,7 @@ impl ConversationService {
         }
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
-        let project_id = self.project_id_of(conversation).await;
+        let project_id = self.project_id_of(conversation).await?;
         self.inner
             .summaries
             .record(conversation, next, &project_id, None)

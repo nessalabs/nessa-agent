@@ -6526,13 +6526,15 @@ impl ConversationService {
         }
     }
 
-    pub(super) async fn project_id_of(&self, id: &ConversationId) -> String {
-        self.channel_id_of(id)
-            .await
-            .ok()
-            .flatten()
+    pub(super) async fn project_id_of(
+        &self,
+        id: &ConversationId,
+    ) -> Result<String, ConversationError> {
+        Ok(self
+            .channel_id_of(id)
+            .await?
             .map(|channel| channel.as_str().to_owned())
-            .unwrap_or_else(|| crate::domain::ChannelId::DEFAULT.to_owned())
+            .unwrap_or_else(|| crate::domain::ChannelId::DEFAULT.to_owned()))
     }
 
     async fn record_summary(
@@ -6542,7 +6544,7 @@ impl ConversationService {
         settled_by_principal: Option<&str>,
     ) -> Result<(), ConversationError> {
         let settled = next.settled().cloned();
-        let project_id = self.project_id_of(id).await;
+        let project_id = self.project_id_of(id).await?;
         self.inner
             .summaries
             .record(id, next, &project_id, settled_by_principal)
@@ -7128,7 +7130,7 @@ impl ConversationService {
             if previous.archived() == archived {
                 return Ok(false);
             }
-            let project_id = service.project_id_of(&id).await;
+            let project_id = service.project_id_of(&id).await?;
             service
                 .inner
                 .summaries
@@ -7171,7 +7173,7 @@ impl ConversationService {
             if previous.title() == Some(&title) {
                 return Ok(false);
             }
-            let project_id = service.project_id_of(&id).await;
+            let project_id = service.project_id_of(&id).await?;
             service
                 .inner
                 .summaries
