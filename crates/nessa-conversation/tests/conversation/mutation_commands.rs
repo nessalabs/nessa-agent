@@ -2405,6 +2405,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         background: None,
         steps: Vec::new(),
         asked_of: Some(owner.principal_id.as_str().to_owned()),
+        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
     };
     {
         let _writes = service.inner.records.summary_writes().lock(target).await;

@@ -361,6 +361,12 @@ pub struct ChannelBinding {
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
+impl ChannelBinding {
+    pub(super) fn store(&self) -> Option<&Arc<dyn ChannelStore>> {
+        self.store.get()
+    }
+}
+
 /// A channel id made from its owner, the owner's kind included, and the
 /// request id, so a retried creation names the same channel, and the same
 /// folder, every time.

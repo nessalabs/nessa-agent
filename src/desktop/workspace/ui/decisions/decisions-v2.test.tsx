@@ -134,6 +134,13 @@ function insightsWithRule(): DecisionInsightsSource {
           },
         ]
         listeners.forEach((listener) => listener())
+      } else if (change.kind === "edit") {
+        rules = rules.map((each) =>
+          each.id === change.ruleId
+            ? { ...each, rev: each.rev + 1, text: change.text }
+            : each,
+        )
+        listeners.forEach((listener) => listener())
       }
       return Promise.resolve("done")
     },
@@ -149,6 +156,7 @@ async function open({
   holdMs = 0,
   confirms = true,
   extra = [],
+  customSessions,
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
@@ -156,9 +164,10 @@ async function open({
   holdMs?: number
   confirms?: boolean
   extra?: readonly { readonly sessionId: string; readonly askId: string }[]
+  customSessions?: readonly ReturnType<typeof summary>[]
 } = {}) {
   const index = testIndex()
-  const sessions = [
+  const sessions = customSessions ?? [
     ...index.sessions.map((session) =>
       session.id === "a"
         ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", undo) })
@@ -834,7 +843,7 @@ it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests o
   const rows = [...document.querySelectorAll("[data-decisions-assumption]")]
   expect(rows[0]?.textContent).toContain("rule “Keep the order of events.”")
   expect(rows[0]?.getAttribute("data-rule-state")).toBe("current")
-  expect(rows[1]?.textContent).toContain("A guess: no rule in")
+  expect(rows[1]?.textContent).toContain("A guess: no rule covers this")
   expect(rows[1]?.querySelectorAll("button")).toHaveLength(1)
   const trigger = find("[data-decisions-assumption-menu]")
   await act(async () => {
@@ -1037,4 +1046,251 @@ it("[DSCR-012|test|rethink-mic] spoken words that land after Rethink was left do
   await act(async () => settle(10))
   expect(document.querySelector('[data-decisions-own="rethink"]')).toBeNull()
   expect(find('[data-decisions-option="No one"]').dataset.picked).toBe("true")
+  expect(document.body.textContent).not.toMatch(new RegExp(["ten", "et"].join(""), "i"))
+})
+
+it("[PRUL-009|test|ui-basis-and-rule-offer] updates open page to stale-rule Rethink on rule change and offers Make it a rule after a reason", async () => {
+  const insights = insightsWithRule()
+  await open({ insights })
+  await act(async () => settle(10))
+  expect(document.querySelector("[data-decisions-rethink-primary]")).toBeNull()
+  expect(document.body.textContent).toContain("A guess: no rule covers this")
+  expect(document.body.textContent).not.toMatch(new RegExp(["ten", "et"].join(""), "i"))
+
+  await act(async () => {
+    await insights.changeRule("desktop", {
+      kind: "edit",
+      ruleId: "keep-order",
+      baseRev: 1,
+      text: "Keep strict event order across retries.",
+    })
+  })
+  await act(async () => settle(10))
+  const rows = [...document.querySelectorAll("[data-decisions-assumption]")]
+  expect(rows[0]?.getAttribute("data-rule-state")).toBe("changed")
+  expect(rows[0]?.textContent).toContain("Rule changed since this was asked")
+  expect(find("[data-decisions-stale-rule]").textContent).toContain(
+    "Rule changed since this was asked",
+  )
+  expect(find("[data-decisions-rethink-primary]").textContent).toContain("Rethink")
+  expect(document.querySelector(".decisions-view-auto-pick")).toBeNull()
+
+  await click('[data-decisions-choice="No one"]')
+  expect(document.querySelector("[data-decisions-rethink-primary]")).toBeNull()
+  expect(find("[data-decisions-send]").getAttribute("aria-label")).toBe("Send No one")
+  expect(document.body.textContent).not.toMatch(new RegExp(["ten", "et"].join(""), "i"))
+})
+
+it("[PRUL-009|test|ui-rule-questions-group] places Rule questions in their own queue group after blocking asks and before calm asks", async () => {
+  const customSessions = [
+    summary("s-urgent", "desktop", 10, "needs-you", {
+      ask: {
+        askId: "a".repeat(32),
+        question: "Blocking ask?",
+        choices: [
+          { label: "Yes", consequence: "Ship" },
+          { label: "No", consequence: "Wait" },
+        ],
+        recommended: 0,
+        reason: "Fastest",
+      },
+    }),
+    summary("s-rule", "desktop", 20, "needs-you", {
+      running: true,
+      ask: {
+        askId: "b".repeat(32),
+        kind: "rule",
+        question: "Make event ordering a rule?",
+        choices: [
+          { label: "Make it a rule", consequence: "Agents follow it." },
+          { label: "Ask me each time", consequence: "Do not ask again." },
+          { label: "Just this once", consequence: "Leave rules unchanged." },
+        ],
+        recommended: 0,
+        reason: "Guessed twice",
+      },
+    }),
+    summary("s-calm", "desktop", 30, "needs-you", {
+      running: true,
+      ask: {
+        askId: "c".repeat(32),
+        question: "Non-blocking ask?",
+        choices: [
+          { label: "Now", consequence: "Now" },
+          { label: "Later", consequence: "Later" },
+        ],
+        recommended: 0,
+        reason: "Can wait",
+      },
+    }),
+  ]
+  await open({
+    customSessions,
+    insights: sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) }),
+  })
+  await act(async () => settle(10))
+  const labels = [...document.querySelectorAll(".decisions-view-list-label")].map(
+    (each) => each.textContent,
+  )
+  expect(labels.slice(0, 3)).toEqual(["Waiting on you", "Rule questions", "Not urgent"])
+  expect(find("[data-decisions-rule-questions]").textContent).toBe("Rule questions")
+  const rows = [
+    ...document.querySelectorAll<HTMLButtonElement>("[data-decisions-row]"),
+  ].map((each) => each.dataset.decisionsRow)
+  expect(rows).toEqual(["a".repeat(32), "b".repeat(32), "c".repeat(32)])
+  await click(`[data-decisions-row="${"b".repeat(32)}"]`)
+  expect(document.querySelector(".decisions-view-auto-pick")).toBeNull()
+  expect(
+    document.querySelector('[data-decisions-choice="Ask me each time"]'),
+  ).not.toBeNull()
+  expect(document.body.textContent).not.toMatch(new RegExp(["ten", "et"].join(""), "i"))
+})
+
+it("[PRUL-009|test|ui-overview-rules-live] renders fresh proposals in a single menu with baseRev and stale proposals as dismiss-only", async () => {
+  const base = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const changeRule = vi.fn().mockResolvedValue("done")
+  const insights: DecisionInsightsSource = {
+    ...base,
+    read: async (projectId) => {
+      const data = await base.read(projectId)
+      if (projectId !== "payments") return data
+      return {
+        ...data,
+        proposals: [
+          {
+            id: "prp-fresh",
+            text: "Keep idempotency keys on retries.",
+            source: "From your decisions",
+            ruleId: "pay-order",
+            baseRev: 2,
+            stale: false,
+          },
+          {
+            id: "prp-stale",
+            text: "Outdated rule update.",
+            source: "From earlier decision",
+            ruleId: "pay-order",
+            baseRev: 1,
+            stale: true,
+          },
+        ],
+      }
+    },
+    changeRule,
+  }
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-project-row="payments"] button')
+  await act(async () => settle(10))
+
+  const freshRow = find('[data-decisions-proposal="prp-fresh"]')
+  expect(freshRow.hasAttribute("data-proposal-stale")).toBe(false)
+  expect(freshRow.querySelectorAll("button")).toHaveLength(1)
+  const freshMenu = find('[data-decisions-proposal-menu="prp-fresh"]')
+  await act(async () => {
+    freshMenu.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    freshMenu.click()
+  })
+  await click('[data-decisions-proposal-accept="prp-fresh"]')
+  expect(changeRule).toHaveBeenCalledWith("payments", {
+    kind: "accept",
+    proposalId: "prp-fresh",
+    text: "Keep idempotency keys on retries.",
+    ruleId: "pay-order",
+    baseRev: 2,
+  })
+
+  const staleRow = find('[data-decisions-proposal="prp-stale"]')
+  expect(staleRow.hasAttribute("data-proposal-stale")).toBe(true)
+  expect(staleRow.textContent).toContain(
+    "Out of date — the rule changed since this was proposed",
+  )
+  expect(
+    staleRow.querySelector('[data-decisions-proposal-accept="prp-stale"]'),
+  ).toBeNull()
+  expect(staleRow.querySelectorAll("button")).toHaveLength(1)
+  await click('[data-decisions-proposal-reject="prp-stale"]')
+  expect(changeRule).toHaveBeenLastCalledWith("payments", {
+    kind: "reject",
+    proposalId: "prp-stale",
+  })
+  expect(document.body.textContent).not.toMatch(new RegExp(["ten", "et"].join(""), "i"))
+})
+
+it("Cmd+Enter opens Rethink instead of sending when a cited rule is stale, and j focuses Rethink primary", async () => {
+  const insights = insightsWithRule()
+  const source = await open({ insights })
+  await act(async () => {
+    await insights.changeRule("desktop", {
+      kind: "edit",
+      ruleId: "keep-order",
+      baseRev: 1,
+      text: "Newer wording",
+    })
+  })
+  await act(async () => settle(10))
+  expect(document.querySelector("[data-decisions-rethink-primary]")).not.toBeNull()
+
+  await act(async () => {
+    find("[data-decisions-view]").dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+  })
+  await act(async () => settle(10))
+  expect(sends(source)).toHaveLength(0)
+  const rethinkInput = find<HTMLInputElement>('[data-decisions-own="rethink"]')
+  expect(rethinkInput).not.toBeNull()
+
+  await act(async () => {
+    rethinkInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    )
+  })
+  await act(async () => settle(10))
+  await act(async () => {
+    find("[data-decisions-view]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }),
+    )
+  })
+  await act(async () => settle(10))
+  await act(async () => {
+    find("[data-decisions-view]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "k", bubbles: true, cancelable: true }),
+    )
+  })
+  await act(async () => settle(10))
+  expect(document.activeElement).toBe(
+    document.querySelector("[data-decisions-rethink-primary]"),
+  )
+})
+
+it("ReasonDock trims >240-byte reasons to a valid UTF-8 rule text before Make it a rule", async () => {
+  const insights = insightsWithRule()
+  const explain = vi.spyOn(insights, "explain")
+  const changeRule = vi.spyOn(insights, "changeRule")
+  await open({ insights })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  const longReason =
+    "Always verify ledger ordering before emitting payout events. ".repeat(6)
+  expect(new TextEncoder().encode(longReason.trim()).length).toBeGreaterThan(240)
+  await type("[data-decisions-why]", longReason)
+  await click("[data-decisions-why-save]")
+  expect(explain).toHaveBeenCalledWith("a", "one", longReason.trim())
+  expect(find("[data-decisions-reason-step]").dataset.decisionsReasonStep).toBe("offer")
+  await click("[data-decisions-make-rule]")
+  expect(changeRule).toHaveBeenCalledTimes(1)
+  const sentChange = changeRule.mock.calls[0]?.[1]
+  expect(sentChange?.kind).toBe("confirm")
+  if (sentChange?.kind === "confirm") {
+    expect(new TextEncoder().encode(sentChange.text).length).toBeLessThanOrEqual(240)
+    expect(sentChange.text.length).toBeGreaterThan(0)
+  }
+  expect(find("[data-decisions-reason-saved]").textContent).toContain("Rule added to")
 })

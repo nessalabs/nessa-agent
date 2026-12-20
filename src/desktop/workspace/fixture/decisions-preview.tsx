@@ -109,10 +109,11 @@ const ruleQuestion: Ask = {
   kind: "rule",
   question: "When a fix is fast but messy, should agents in #gateway take it?",
   choices: [
-    { label: "Take the fast fix", consequence: "Ship it now and log a cleanup task." },
-    { label: "Do it properly", consequence: "Spend the time to fix the cause." },
+    { label: "Make it a rule", consequence: "Agents follow it without asking." },
+    { label: "Ask me each time", consequence: "Decline and do not ask about it again." },
+    { label: "Just this once", consequence: "Leave rules unchanged for now." },
   ],
-  recommended: 1,
+  recommended: 0,
   reason: "You picked the proper fix twice this week.",
 }
 

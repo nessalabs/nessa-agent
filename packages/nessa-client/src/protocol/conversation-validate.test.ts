@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 import {
+  conversationDecisions,
   conversationId as readConversationId,
   conversationMutation as readConversationMutation,
   conversationReceipt as readConversationReceipt,
@@ -10,10 +11,14 @@ import {
   decisionExplain,
   decisionLog,
   decisionOverview,
+  decisionSetHelper,
   decisionWordsKept,
   maxPolicyRevision,
   minExpectedPolicyRevision,
   minPolicyRevision,
+  projectRules,
+  ruleChange,
+  ruleChanged,
   conversationPermission as readConversationPermission,
   conversationQuestion as readConversationQuestion,
   permissionReviewRange as readPermissionReviewRange,
@@ -2260,6 +2265,9 @@ describe("decision schema string validation", () => {
         against: false,
       },
     ],
+    proposals: [],
+    guesses: [],
+    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
     truncated: false,
     ...overrides,
   })
@@ -2350,5 +2358,281 @@ describe("decision schema string validation", () => {
         cursor: "語".repeat(129),
       }),
     ).toThrow("Invalid conversation cursor")
+  })
+
+  it("validates OwnerAsk kind=rule and basis=rule assumptions with schema bounds", () => {
+    const baseAsk = {
+      askId,
+      question: "Make this a rule?",
+      choices: [
+        { label: "Make it a rule", consequence: "Followed automatically." },
+        { label: "Ask me each time", consequence: "Declines this rule." },
+      ],
+      recommended: 0,
+      reason: "Agents guessed twice.",
+      askedAtMs: 1_700_000_000_000,
+    }
+    const ruleQuestion = conversationDecisions({
+      decisions: [{ ask: { ...baseAsk, kind: "rule", autoPick: "never" } }],
+      complete: true,
+    })
+    expect(ruleQuestion.decisions[0]?.ask.kind).toBe("rule")
+
+    expect(() =>
+      conversationDecisions({
+        decisions: [{ ask: { ...baseAsk, kind: "rule", autoPick: "allowed" } }],
+        complete: true,
+      }),
+    ).toThrow("Invalid conversation rule ask")
+
+    expect(() =>
+      conversationDecisions({
+        decisions: [{ ask: { ...baseAsk, kind: "other" } }],
+        complete: true,
+      }),
+    ).toThrow("Invalid conversation kind")
+
+    const withRuleBasis = conversationDecisions({
+      decisions: [
+        {
+          ask: {
+            ...baseAsk,
+            assumptions: [
+              {
+                text: "語".repeat(66),
+                basis: "rule",
+                rule: { id: "rul_payments_order", rev: 2 },
+              },
+              { text: "A guess", basis: "guess" },
+            ],
+          },
+        },
+      ],
+      complete: true,
+    })
+    expect(withRuleBasis.decisions[0]?.ask.assumptions?.[0]).toEqual({
+      text: "語".repeat(66),
+      basis: "rule",
+      rule: { id: "rul_payments_order", rev: 2 },
+    })
+
+    expect(() =>
+      conversationDecisions({
+        decisions: [
+          {
+            ask: {
+              ...baseAsk,
+              assumptions: [
+                {
+                  text: "語".repeat(67),
+                  basis: "guess",
+                },
+              ],
+            },
+          },
+        ],
+        complete: true,
+      }),
+    ).toThrow("Invalid conversation text")
+
+    expect(() =>
+      conversationDecisions({
+        decisions: [
+          {
+            ask: {
+              ...baseAsk,
+              assumptions: [
+                {
+                  text: "Missing rev",
+                  basis: "rule",
+                  rule: { id: "rul_payments_order", rev: 0 },
+                },
+              ],
+            },
+          },
+        ],
+        complete: true,
+      }),
+    ).toThrow("Invalid conversation assumption rule rev")
+
+    expect(() =>
+      conversationDecisions({
+        decisions: [
+          {
+            ask: {
+              ...baseAsk,
+              assumptions: [
+                {
+                  text: "Unexpected ref",
+                  basis: "guess",
+                  rule: { id: "rul_payments_order", rev: 1 },
+                },
+              ],
+            },
+          },
+        ],
+        complete: true,
+      }),
+    ).toThrow("Unexpected rule reference on non-rule assumption")
+  })
+
+  it("validates projectRules, ruleChange, decisionSetHelper, extended decisionOverview, and ruleChanged", () => {
+    const source = {
+      kind: "decision_ask" as const,
+      label: "From decision",
+      askId,
+    }
+    const rule = {
+      id: "rul_order",
+      projectId: "payments",
+      text: "語".repeat(80),
+      state: "confirmed" as const,
+      rev: 2,
+      source,
+      updatedAtMs: 1_700_000_000_000,
+      history: [
+        {
+          rev: 1,
+          action: "confirm" as const,
+          actor: "pe_owner",
+          atMs: 1_700_000_000_000,
+          text: "Keep order.",
+        },
+      ],
+    }
+    const proposal = {
+      id: "prp_1",
+      projectId: "payments",
+      text: "Retry before alerting.",
+      proposer: "helper",
+      source,
+      ruleId: "rul_order",
+      baseRev: 1,
+      stale: true,
+      createdAtMs: 1_700_000_000_000,
+    }
+
+    const rulesRes = projectRules({
+      projectId: "payments",
+      rules: [rule],
+      proposals: [proposal],
+    })
+    expect(rulesRes.rules).toHaveLength(1)
+    expect(rulesRes.proposals[0]?.stale).toBe(true)
+
+    expect(() =>
+      projectRules({
+        projectId: "payments",
+        rules: [{ ...rule, text: "語".repeat(81) }],
+        proposals: [],
+      }),
+    ).toThrow("Invalid conversation text")
+
+    expect(() =>
+      projectRules({
+        projectId: "payments",
+        rules: [rule, rule],
+        proposals: [],
+      }),
+    ).toThrow("Repeated project rule id")
+
+    expect(() =>
+      projectRules({
+        projectId: "payments",
+        rules: [{ ...rule, rev: 0 }],
+        proposals: [],
+      }),
+    ).toThrow("Invalid project rule rev")
+
+    expect(
+      ruleChange({
+        projectId: "payments",
+        rule,
+        proposal,
+        askId,
+      }),
+    ).toEqual({
+      projectId: "payments",
+      rule,
+      proposal,
+      askId,
+    })
+
+    expect(() =>
+      ruleChange({
+        projectId: "payments",
+        askId: "bad-ask-id",
+      }),
+    ).toThrow("Invalid conversation askId")
+
+    expect(
+      decisionSetHelper({
+        helper: {
+          defaults: { askWhy: true, ruleQuestions: true },
+          own: { askWhy: false, ruleQuestions: true },
+          rev: 2,
+        },
+      }),
+    ).toEqual({
+      helper: {
+        defaults: { askWhy: true, ruleQuestions: true },
+        own: { askWhy: false, ruleQuestions: true },
+        rev: 2,
+      },
+    })
+
+    expect(() =>
+      decisionSetHelper({
+        helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 0 },
+      }),
+    ).toThrow("Invalid decision helper rev")
+
+    const extended = decisionOverview(
+      overview({
+        proposals: [proposal],
+        guesses: [{ text: "Refund delay", count: 3 }],
+        nextQuestion: {
+          conversationId: CONVERSATION,
+          askId,
+          question: "Make refund delay a rule?",
+        },
+        helper: {
+          defaults: { askWhy: true, ruleQuestions: true },
+          own: { askWhy: true, ruleQuestions: false },
+          rev: 3,
+        },
+      }),
+    )
+    expect(extended.proposals).toHaveLength(1)
+    expect(extended.guesses).toEqual([{ text: "Refund delay", count: 3 }])
+    expect(extended.nextQuestion?.askId).toBe(askId)
+    expect(extended.helper.own?.ruleQuestions).toBe(false)
+
+    expect(() =>
+      decisionOverview(
+        overview({
+          proposals: [proposal, { ...proposal, proposedText: "Different text" }],
+        }),
+      ),
+    ).toThrow("Repeated project rule proposal id")
+
+    expect(
+      ruleChanged({
+        projectId: "payments",
+        ruleId: "rul_order",
+        rev: 2,
+      }),
+    ).toEqual({
+      projectId: "payments",
+      ruleId: "rul_order",
+      rev: 2,
+    })
+
+    expect(() =>
+      ruleChanged({
+        projectId: "",
+        rev: 1,
+      }),
+    ).toThrow()
   })
 })

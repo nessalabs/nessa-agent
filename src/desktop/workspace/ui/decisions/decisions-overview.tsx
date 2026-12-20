@@ -31,6 +31,7 @@ import {
   helperSettingKeys,
   inherits,
   percent,
+  proposalStale,
   type DecisionDay,
   type DecisionInsights,
   type HelperSettingKey,
@@ -735,7 +736,7 @@ function RulesSection({
     window.requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(
-          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-accept="${id}"]`,
+          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-menu="${id}"]`,
         )
         ?.focus()
     })
@@ -865,42 +866,80 @@ function RulesSection({
         >
           <h4 id="decisions-proposed">Proposed from your decisions</h4>
           <ul className="decisions-overview-list" data-decisions-proposals="">
-            {insights.proposals.map((proposal) => (
-              <li key={proposal.id} data-decisions-proposal={proposal.id}>
-                {editRow(proposal.id, (text) =>
-                  change({ kind: "accept", proposalId: proposal.id, text }),
-                ) ?? (
-                  <>
-                    <span className="decisions-overview-item">
-                      <span>{proposal.text}</span>
-                      <span className="decisions-overview-faint">{proposal.source}</span>
-                    </span>
-                    <span className="decisions-overview-actions">
-                      <Button
-                        size="28"
-                        className="decisions-rule-make"
-                        disabled={saving.busy}
-                        data-decisions-proposal-accept={proposal.id}
-                        onClick={() =>
-                          change({
-                            kind: "accept",
-                            proposalId: proposal.id,
-                            text: proposal.text,
-                          })
-                        }
-                      >
-                        Make it a rule
-                      </Button>
-                      <Button
-                        variant="plain"
-                        size="28"
-                        disabled={saving.busy}
-                        onClick={() =>
-                          setEditing({ id: proposal.id, text: proposal.text })
-                        }
-                      >
-                        Edit
-                      </Button>
+            {insights.proposals.map((proposal) => {
+              const isStale = proposalStale(proposal, rules)
+              const acceptProposal = (text: string) =>
+                change({
+                  kind: "accept",
+                  proposalId: proposal.id,
+                  text,
+                  ...(proposal.ruleId === undefined ? {} : { ruleId: proposal.ruleId }),
+                  ...(proposal.baseRev === undefined
+                    ? {}
+                    : { baseRev: proposal.baseRev }),
+                })
+              return (
+                <li
+                  key={proposal.id}
+                  data-decisions-proposal={proposal.id}
+                  data-proposal-stale={isStale ? "" : undefined}
+                >
+                  {!isStale ? (
+                    (editRow(proposal.id, acceptProposal) ?? (
+                      <>
+                        <span className="decisions-overview-item">
+                          <span>{proposal.text}</span>
+                          <span className="decisions-overview-faint">
+                            {proposal.source}
+                          </span>
+                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="plain"
+                              size="icon-sm"
+                              className="decisions-overview-more"
+                              disabled={saving.busy}
+                              aria-label={`More for: ${proposal.text}`}
+                              data-decisions-proposal-menu={proposal.id}
+                            >
+                              <DesktopIcon name="moreHorizontal" size={15} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <MenuItem
+                              data-decisions-proposal-accept={proposal.id}
+                              onSelect={() => acceptProposal(proposal.text)}
+                            >
+                              <span>Make it a rule</span>
+                            </MenuItem>
+                            <MenuItem
+                              onSelect={() =>
+                                setEditing({ id: proposal.id, text: proposal.text })
+                              }
+                            >
+                              <span>Edit</span>
+                            </MenuItem>
+                            <MenuItem
+                              data-decisions-proposal-reject={proposal.id}
+                              onSelect={() =>
+                                change({ kind: "reject", proposalId: proposal.id })
+                              }
+                            >
+                              <span>Not a rule</span>
+                            </MenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    ))
+                  ) : (
+                    <>
+                      <span className="decisions-overview-item">
+                        <span>{proposal.text}</span>
+                        <span className="decisions-overview-faint" role="status">
+                          Out of date — the rule changed since this was proposed
+                        </span>
+                      </span>
                       <Button
                         variant="plain"
                         size="28"
@@ -910,13 +949,13 @@ function RulesSection({
                           change({ kind: "reject", proposalId: proposal.id })
                         }
                       >
-                        Not a rule
+                        Dismiss
                       </Button>
-                    </span>
-                  </>
-                )}
-              </li>
-            ))}
+                    </>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
       ) : null}

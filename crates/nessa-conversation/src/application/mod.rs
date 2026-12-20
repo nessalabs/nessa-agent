@@ -257,8 +257,9 @@ pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
     EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, OwnerAccess, PairedAccess,
-    PairedParty, PairedRefusal, ProfileFact, RequestShape, SandboxEgressPolicyEvaluator,
-    SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
+    PairedParty, PairedRefusal, ProfileFact, RequestShape, RuleChangeActor, RuleChangeFact,
+    RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
+    VoiceSettleFact, EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -283,7 +284,7 @@ pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
-pub use error::{ConversationError, DeletionFailures, StopFailure};
+pub use error::{ConversationError, DeletionFailures, RuleBasisRefusal, StopFailure};
 pub use error_code::error_code;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
@@ -338,11 +339,14 @@ pub use ports::{
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, CreationCount, DecisionChangeRecord,
-    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
-    SentFrom, StoredDecisionLogRow, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, HelperSettingsChange,
+    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations,
+    ObservationCursor, ObservedConversations, OwnerTransfer, ProjectRuleWrite,
+    ProjectRuleWriteOutcome, RuleQuestionResolution, RuntimeReadiness, SentFrom,
+    StoredDecisionLogRow, StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
+    StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -367,14 +371,21 @@ pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
-    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
-    DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
-    MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
+    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
+    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
+    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
+    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
+    OVERVIEW_DAYS,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
+};
+pub use service::{
+    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
+    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
+    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
+    RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,

@@ -224,6 +224,8 @@ impl ConversationService {
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
         let project_id = self.project_id_of(conversation).await?;
+        self.validate_ask_rule_bases(record.organization(), &project_id, record.owner(), &ask)
+            .await?;
         self.inner
             .summaries
             .record(conversation, next, &project_id, None)
@@ -240,6 +242,8 @@ impl ConversationService {
             self.inner
                 .decision_traces
                 .settled(&self.telemetry(), conversation, &replaced);
+            self.on_rule_question_settled(conversation, &project_id, &replaced, None)
+                .await;
         }
         self.inner.decision_traces.asked(
             &self.telemetry(),
@@ -295,13 +299,15 @@ impl ConversationService {
                     if lease_live {
                         decision.auto_pick_paused = true;
                     }
-                    decision.auto_pick_due_at_ms = self.auto_pick_due(
-                        &record,
-                        &decision.ask,
-                        &answerer,
-                        settings,
-                        decision.auto_pick_paused,
-                    )?;
+                    decision.auto_pick_due_at_ms = self
+                        .auto_pick_due(
+                            &record,
+                            &decision.ask,
+                            &answerer,
+                            settings,
+                            decision.auto_pick_paused,
+                        )
+                        .await?;
                 }
             }
         }
@@ -594,6 +600,7 @@ impl ConversationService {
                 | super::transcript::SEARCH
                 | super::transcript::ATTACHMENT => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
+                super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,
                 SET_CHANGE_GUIDE_TOOL => AccessAction::ChangesGuideWrite,

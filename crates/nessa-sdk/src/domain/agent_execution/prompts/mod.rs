@@ -18,6 +18,6 @@ pub use builders::SystemPromptBuilder;
 pub use value_objects::{
     AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
     ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
-    PromptContribution, PromptContributionView, PromptSource, PromptSourceKind, PromptText,
-    SystemPrompt, UploadedFileReference, UserMessage,
+    ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource, PromptSourceKind,
+    PromptText, SystemPrompt, UploadedFileReference, UserMessage,
 };

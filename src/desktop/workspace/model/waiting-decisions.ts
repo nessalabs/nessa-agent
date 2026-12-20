@@ -109,9 +109,27 @@ export function questionsWaitingIn(
 }
 
 export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
-  if (!decision.blocking) return 3
   if (decision.ask.kind === "rule") return 2
+  if (!decision.blocking) return 3
   return suggested(decision.ask)?.undo === "no" ? 0 : 1
+}
+
+export interface QueueGroups {
+  readonly urgent: readonly WaitingDecision[]
+  readonly ruleQuestions: readonly WaitingDecision[]
+  readonly calm: readonly WaitingDecision[]
+}
+
+export function queueGroups(shown: readonly WaitingDecision[]): QueueGroups {
+  const urgent: WaitingDecision[] = []
+  const ruleQuestions: WaitingDecision[] = []
+  const calm: WaitingDecision[] = []
+  for (const each of shown) {
+    if (each.ask.kind === "rule") ruleQuestions.push(each)
+    else if (each.blocking) urgent.push(each)
+    else calm.push(each)
+  }
+  return { urgent, ruleQuestions, calm }
 }
 
 /** A question's pages, once all it asks is read; none while it loads. */
@@ -197,6 +215,7 @@ export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
  * in a bulk answer should only ever cost an undo.
  */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
+  if (decision.ask.kind === "rule") return false
   return easyToUndo(suggested(decision.ask))
 }
 

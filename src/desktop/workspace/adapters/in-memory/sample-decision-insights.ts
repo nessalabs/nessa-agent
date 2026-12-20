@@ -1,5 +1,6 @@
 import type { DecisionInsightsSource } from "../../application/ports"
 import {
+  proposalStale,
   type DecisionDay,
   type DecisionInsights,
   type DecisionTotals,
@@ -401,20 +402,52 @@ export function sampleDecisionInsights({
             ...one.rules,
           ]
           break
-        case "accept":
+        case "accept": {
+          const found = one.proposals.find((each) => each.id === change.proposalId)
+          if (found && proposalStale(found, one.rules)) {
+            changed()
+            return Promise.resolve("stale")
+          }
+          if (
+            change.ruleId !== undefined &&
+            change.baseRev !== undefined &&
+            proposalStale({ ruleId: change.ruleId, baseRev: change.baseRev }, one.rules)
+          ) {
+            changed()
+            return Promise.resolve("stale")
+          }
           one.proposals = one.proposals.filter((each) => each.id !== change.proposalId)
-          one.rules = [
-            {
-              id: `rule-${at}`,
-              rev: 1,
-              text: change.text,
-              source: "From your corrections",
-            },
-            ...one.rules,
-          ]
+          if (change.ruleId !== undefined) {
+            one.rules = one.rules.map((each) =>
+              each.id === change.ruleId
+                ? {
+                    ...each,
+                    rev: each.rev + 1,
+                    text: change.text,
+                    source: "From your corrections",
+                  }
+                : each,
+            )
+          } else {
+            one.rules = [
+              {
+                id: `rule-${at}`,
+                rev: 1,
+                text: change.text,
+                source: "From your corrections",
+              },
+              ...one.rules,
+            ]
+          }
           break
+        }
         case "reject":
           one.proposals = one.proposals.filter((each) => each.id !== change.proposalId)
+          break
+        case "decline":
+          if (change.ruleId !== undefined) {
+            one.rules = one.rules.filter((each) => each.id !== change.ruleId)
+          }
           break
         case "edit":
         case "retire": {

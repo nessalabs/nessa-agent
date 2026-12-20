@@ -386,6 +386,11 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   selection_changed: "unavailable",
   ask_not_settled: "unavailable",
   explain_window_expired: "unavailable",
+  rule_not_found: "unavailable",
+  rule_stale: "unavailable",
+  stale_rule_basis: "unavailable",
+  rule_limit_reached: "unavailable",
+  rule_question_not_allowed: "unavailable",
   // An MCP App's calls answer these, never a read; written out so the table
   // stays total.
   mcp_app_unknown: "unavailable",

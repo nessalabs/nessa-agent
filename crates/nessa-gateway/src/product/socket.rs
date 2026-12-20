@@ -47,7 +47,7 @@ use nessa_protocol::product::generated::{
     action_for_method, product_event, CredentialIssueParams, CredentialIssueWindowParams,
     CredentialListParams, CredentialListResult, CredentialRevokeParams, CredentialRevokeResult,
     ExistingCredentialResult, IssuedCredentialResult, PairingWaiting, PermissionReviewNotice,
-    PermissionReviewWaiting, ProductLane, ProductMethod, ProductSessionReady,
+    PermissionReviewWaiting, ProductLane, ProductMethod, ProductSessionReady, RuleChanged,
     SessionAuthenticateParams, SessionChallenge, SessionTermination, WorkspaceCommand,
     MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
     MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
@@ -926,6 +926,9 @@ enum WireResponse {
         name: &'static str,
         payload: Box<serde_json::Value>,
     },
+    RuleChanged {
+        payload: Box<RuleChanged>,
+    },
 }
 
 impl WireResponse {
@@ -1355,6 +1358,24 @@ async fn serve_authenticated<S>(
                 ordinary_send.clone(),
                 Arc::clone(&ordinary_slots),
                 state.clone(),
+                session.clone(),
+            ))
+        });
+    let unpaired = !is_guest(&session)
+        && matches!(
+            super::read_access::paired_binding(&state, &session).await,
+            Ok(None)
+        );
+    let rule_change_task = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| unpaired)
+        .map(|service| {
+            tokio::spawn(forward_rule_changes(
+                Arc::clone(service),
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
                 session.clone(),
             ))
         });
@@ -1904,6 +1925,10 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
+    if let Some(task) = rule_change_task {
+        task.abort();
+        let _ = task.await;
+    }
     if let Some(task) = terminal_task {
         task.abort();
         let _ = task.await;
@@ -2075,6 +2100,64 @@ async fn forward_pairing_waiting(
         },
     )
     .await;
+}
+
+async fn forward_rule_changes(
+    service: Arc<crate::conversation::application::ConversationService>,
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+    session: AuthenticatedSession,
+) {
+    let mut updates = service.subscribe_rule_changes();
+    let caller = crate::conversation::application::ConversationCaller {
+        organization_id: session.context().organization_id().clone(),
+        principal_id: session.context().principal_id().clone(),
+        surface_id: session.context().credential_id().as_str().to_owned(),
+        action_id: "rule-changed".to_owned(),
+        person: None,
+    };
+    loop {
+        let notice = match updates.recv().await {
+            Ok(notice) => notice,
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+        };
+        if notice.organization_id != *session.context().organization_id() {
+            continue;
+        }
+        if notice
+            .owner_principal
+            .as_ref()
+            .is_some_and(|owner| owner != session.context().principal_id())
+        {
+            continue;
+        }
+        let admitted = service
+            .admits_project_read(&caller, &notice.project_id)
+            .await
+            .unwrap_or(false);
+        if !admitted {
+            continue;
+        }
+        let Ok(permit) = slots.clone().acquire_owned().await else {
+            break;
+        };
+        let queued = QueuedResponse {
+            message: WireResponse::RuleChanged {
+                payload: Box::new(RuleChanged {
+                    project_id: notice.project_id,
+                    rule_id: notice.rule_id,
+                    rev: notice.rev,
+                }),
+            },
+            _slot: Arc::new(permit),
+            _record_work: None,
+            _mount: None,
+        };
+        if send.send(queued).await.is_err() {
+            break;
+        }
+    }
 }
 
 /// Send each terminal event for this connection, in the order its views
@@ -2418,6 +2501,11 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
         let seq = sequence.next()?;
         let frame =
             EventFrame::push(product_event::PAIRING_WAITING, payload, seq, *generation).ok()?;
+        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
+    }
+    if let WireResponse::RuleChanged { payload } = &message {
+        let seq = sequence.next()?;
+        let frame = EventFrame::push(product_event::RULE_CHANGED, payload, seq, 0).ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     let WireResponse::ReviewWaiting {
@@ -3357,6 +3445,9 @@ async fn dispatch_authorized(
         | ProductMethod::DecisionExplain
         | ProductMethod::DecisionLog
         | ProductMethod::DecisionOverview
+        | ProductMethod::DecisionSetHelper
+        | ProductMethod::ProjectRules
+        | ProductMethod::RuleChange
         | ProductMethod::ConversationDelete
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
@@ -4179,7 +4270,8 @@ async fn send_queued<S: Sink<Message> + Unpin>(
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. } => Err(()),
+        | WireResponse::Terminal { .. }
+        | WireResponse::RuleChanged { .. } => Err(()),
     }
 }
 
@@ -4224,7 +4316,8 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. }) => {
+        | WireResponse::Terminal { .. }
+        | WireResponse::RuleChanged { .. }) => {
             drop((slot, record_work, mount));
             return missed_record_deadline(
                 within_deadline(deadline, send_queued(write_timeout, socket, message)).await,

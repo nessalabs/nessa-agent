@@ -140,6 +140,8 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
         .sum();
     let context = app_model_context_text(message)
         .map_or(0, |context| TEXT_BLOCK_BYTES + json_string_bytes(&context));
+    let rules =
+        project_rules_text(message).map_or(0, |rules| TEXT_BLOCK_BYTES + json_string_bytes(&rules));
     let notes = notes_text(message).map_or(0, |notes| TEXT_BLOCK_BYTES + json_string_bytes(&notes));
     let agent = agent_origin_text(message)
         .map_or(0, |origin| TEXT_BLOCK_BYTES + json_string_bytes(&origin));
@@ -161,6 +163,7 @@ pub(in crate::infrastructure::acp) fn fits_one_frame(
     let encoded_bytes = REQUEST_ALLOWANCE_BYTES
         + history
         + context
+        + rules
         + notes
         + agent
         + artifact
@@ -226,6 +229,28 @@ fn app_model_context_text(message: &UserMessage) -> Option<String> {
         })
         .collect();
     Some(format!("{APP_CONTEXT_PREAMBLE}[{}]", entries.join(",")))
+}
+
+const PROJECT_RULES_PREAMBLE: &str = "Confirmed rules for this project (follow them without asking; when an assumption in ask_owner rests on one, set basis to \"rule\" with rule: {\"id\", \"rev\"}):\n";
+
+fn project_rules_text(message: &UserMessage) -> Option<String> {
+    if message.project_rules().is_empty() {
+        return None;
+    }
+    let string = |text: &str| Value::from(text).to_string();
+    let entries: Vec<String> = message
+        .project_rules()
+        .iter()
+        .map(|rule| {
+            format!(
+                "{{\"id\":{},\"rev\":{},\"text\":{}}}",
+                string(rule.id()),
+                rule.rev(),
+                string(rule.text()),
+            )
+        })
+        .collect();
+    Some(format!("{PROJECT_RULES_PREAMBLE}[{}]", entries.join(",")))
 }
 
 /// What the model is told before the notes a turn takes.
@@ -659,13 +684,16 @@ pub(in crate::infrastructure::acp) fn content_blocks(
             "resolved image blocks do not match the message".into(),
         ));
     }
-    let mut blocks = Vec::with_capacity(4 + images.blocks.len() + message.files().len());
+    let mut blocks = Vec::with_capacity(5 + images.blocks.len() + message.files().len());
     // What came before goes first: it is older than anything else here.
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
     }
     if let Some(context) = app_model_context_text(message) {
         blocks.push(json!({"type":"text","text":context}));
+    }
+    if let Some(rules) = project_rules_text(message) {
+        blocks.push(json!({"type":"text","text":rules}));
     }
     if let Some(notes) = notes_text(message) {
         blocks.push(json!({"type":"text","text":notes}));

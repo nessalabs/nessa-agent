@@ -8,11 +8,13 @@ use super::{
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
     CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
-    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
-    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
-    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    GrantedConversationRead, HelperSettingsChange, HelperSettingsKey, ListedPermissionRule,
+    ObservationPage, PermissionRuleCatalog, PreferenceUpdate, ProjectRuleProposalView,
+    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
+    RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest, RulePrincipal, SentFrom,
+    StoredHelperSettings, StoredProjectRule, StoredRuleSource, SubmissionMode, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
@@ -50,12 +52,16 @@ use nessa_protocol::product::generated::{
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
     ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionChangeNote,
-    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionLogParams,
-    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
-    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
-    DecisionSettings, ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
-    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionAgentGuess,
+    DecisionChangeNote, DecisionDayBucket, DecisionExplainParams, DecisionExplainResult,
+    DecisionHelperFlags, DecisionHelperSettingsState, DecisionLogParams, DecisionLogResult,
+    DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult, DecisionOverviewTotals,
+    DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion,
+    DecisionSetHelperParams, DecisionSetHelperResult, DecisionSettings, ModelChangeEffect,
+    OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision, OwnerDecisionOutcome,
+    OwnerDecisionState, PermissionRule, PermissionRuleEffect, ProjectRuleHistoryEntry,
+    ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesParams,
+    ProjectRulesResult, RuleChangeAction, RuleChangeParams, RuleChangeResult,
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
@@ -1490,6 +1496,83 @@ async fn answer(
                     Err(code) => Ok(failure(&frame.id, code)),
                 }
             }
+            "decision.setHelper" => {
+                let params = params!(DecisionSetHelperParams);
+                let change = parse_helper_change(params.change)?;
+                let helper = service
+                    .set_helper_settings(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        change,
+                        params.base_rev,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &DecisionSetHelperResult {
+                        helper: wire_helper_settings(helper),
+                    },
+                ))
+            }
+            "project.rules" => {
+                let params = params!(ProjectRulesParams);
+                let read = service
+                    .project_rules(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        params.include_inactive.unwrap_or(false),
+                        params.include_history.unwrap_or(false),
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ProjectRulesResult {
+                        project_id: read.project_id,
+                        rules: read.rules.into_iter().map(wire_project_rule).collect(),
+                        proposals: read
+                            .proposals
+                            .into_iter()
+                            .map(wire_project_rule_proposal)
+                            .collect(),
+                    },
+                ))
+            }
+            "rule.change" => {
+                let params = params!(RuleChangeParams);
+                let op = match params.action {
+                    RuleChangeAction::Propose => RuleChangeOp::Propose,
+                    RuleChangeAction::Confirm => RuleChangeOp::Confirm,
+                    RuleChangeAction::Reject => RuleChangeOp::Reject,
+                    RuleChangeAction::Edit => RuleChangeOp::Edit,
+                    RuleChangeAction::Retire => RuleChangeOp::Retire,
+                    RuleChangeAction::Decline => RuleChangeOp::Decline,
+                    RuleChangeAction::AskQuestion => RuleChangeOp::AskQuestion,
+                };
+                let source = params.source.map(parse_rule_source).transpose()?;
+                let outcome = service
+                    .change_rule(
+                        caller(frame.id.clone()),
+                        RuleChangeRequest {
+                            project_id: params.project_id,
+                            op,
+                            rule_id: params.rule_id,
+                            proposal_id: params.proposal_id,
+                            base_rev: params.base_rev,
+                            text: params.text,
+                            source,
+                        },
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &RuleChangeResult {
+                        project_id: outcome.project_id,
+                        rule: outcome.rule.map(wire_project_rule),
+                        proposal: outcome.proposal.map(wire_project_rule_proposal),
+                        ask_id: outcome.ask_id,
+                    },
+                ))
+            }
             "conversation.delete" => {
                 let params = target_params!(
                     ConversationDeleteParams,
@@ -1526,7 +1609,11 @@ async fn answer(
 /// one of are the line `trace_refusal_causes` writes beside it. A read's own
 /// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
-    if !method.starts_with("conversation.") && !method.starts_with("decision.") {
+    if !method.starts_with("conversation.")
+        && !method.starts_with("decision.")
+        && !method.starts_with("project.")
+        && !method.starts_with("rule.")
+    {
         return;
     }
     let OutgoingMessage::Response(ResponseFrame {
@@ -2911,10 +2998,19 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
                 .map(|assumption| OwnerAskAssumption {
                     text: assumption.text,
                     basis: assumption.basis.as_str().to_owned(),
+                    rule: assumption
+                        .basis
+                        .rule_ref()
+                        .map(|(id, rev)| OwnerAskRuleRef {
+                            id: id.to_owned(),
+                            rev,
+                        }),
                 })
                 .collect()
         }),
         asked_of: ask.asked_of,
+        kind: (ask.kind == nessa_protocol::conversation::view::OwnerAskKind::Rule)
+            .then(|| "rule".to_owned()),
     }
 }
 
@@ -3076,7 +3172,126 @@ fn wire_decision_overview(
                 taught: item.taught,
             })
             .collect(),
+        proposals: overview
+            .proposals
+            .into_iter()
+            .map(wire_project_rule_proposal)
+            .collect(),
+        guesses: overview
+            .guesses
+            .into_iter()
+            .map(|guess| DecisionAgentGuess {
+                text: guess.text,
+                count: guess.count,
+            })
+            .collect(),
+        next_question: overview.next_question.map(|question| DecisionRuleQuestion {
+            conversation_id: question.conversation_id.to_string(),
+            ask_id: question.ask_id,
+            question: question.question,
+        }),
+        helper: wire_helper_settings(overview.helper),
         truncated: overview.truncated,
+    }
+}
+
+fn wire_rule_source(source: StoredRuleSource) -> ProjectRuleSource {
+    ProjectRuleSource {
+        kind: source.kind,
+        label: source.label,
+        ask_id: source.ask_id,
+        assumption: source.assumption.map(u64::from),
+        vision_url: source.vision_url,
+        content_hash: source.content_hash,
+    }
+}
+
+fn parse_rule_source(source: ProjectRuleSource) -> Result<StoredRuleSource, ConversationError> {
+    let assumption = source
+        .assumption
+        .map(|value| u8::try_from(value).map_err(|_| ConversationError::InvalidInput))
+        .transpose()?;
+    Ok(StoredRuleSource {
+        kind: source.kind,
+        label: source.label,
+        ask_id: source.ask_id,
+        assumption,
+        vision_url: source.vision_url,
+        content_hash: source.content_hash,
+    })
+}
+
+fn wire_project_rule(rule: StoredProjectRule) -> ProjectRuleRecord {
+    let history = (!rule.history.is_empty()).then(|| {
+        rule.history
+            .into_iter()
+            .map(|entry| ProjectRuleHistoryEntry {
+                rev: entry.rev,
+                action: entry.action,
+                actor: entry.actor_id,
+                at_ms: entry.at_ms,
+                text: entry.text,
+            })
+            .collect()
+    });
+    ProjectRuleRecord {
+        id: rule.id,
+        project_id: rule.project_id,
+        text: rule.text,
+        state: rule.state.as_str().to_owned(),
+        rev: rule.rev,
+        source: wire_rule_source(rule.source),
+        updated_at_ms: rule.updated_at_ms,
+        history,
+    }
+}
+
+fn wire_project_rule_proposal(view: ProjectRuleProposalView) -> ProjectRuleProposal {
+    ProjectRuleProposal {
+        id: view.proposal.id,
+        project_id: view.proposal.project_id,
+        text: view.proposal.proposed_text,
+        proposer: view.proposal.proposer,
+        source: wire_rule_source(view.proposal.source),
+        rule_id: view.proposal.rule_id,
+        base_rev: view.proposal.base_rev,
+        stale: view.stale,
+        created_at_ms: view.proposal.created_at_ms,
+    }
+}
+
+fn wire_helper_settings(helper: StoredHelperSettings) -> DecisionHelperSettingsState {
+    DecisionHelperSettingsState {
+        defaults: DecisionHelperFlags {
+            ask_why: helper.defaults.ask_why,
+            rule_questions: helper.defaults.rule_questions,
+        },
+        own: helper.own.map(|flags| DecisionHelperFlags {
+            ask_why: flags.ask_why,
+            rule_questions: flags.rule_questions,
+        }),
+        rev: helper.rev,
+    }
+}
+
+fn parse_helper_change(
+    change: nessa_protocol::product::generated::DecisionHelperChange,
+) -> Result<HelperSettingsChange, ConversationError> {
+    match change.kind.as_str() {
+        "set" => {
+            let key = match change.key.as_deref() {
+                Some("askWhy") => HelperSettingsKey::AskWhy,
+                Some("ruleQuestions") => HelperSettingsKey::RuleQuestions,
+                _ => return Err(ConversationError::InvalidInput),
+            };
+            let value = change.value.ok_or(ConversationError::InvalidInput)?;
+            Ok(HelperSettingsChange::Set { key, value })
+        }
+        "inherit" if change.key.is_none() && change.value.is_none() => {
+            Ok(HelperSettingsChange::Inherit)
+        }
+        "own" if change.key.is_none() && change.value.is_none() => Ok(HelperSettingsChange::Own),
+        _ => Err(ConversationError::InvalidInput),
     }
 }
 
@@ -3165,6 +3380,8 @@ fn fitted_decision_overview(
     let limit = MAX_PAYLOAD_BYTES as usize;
     let projects = std::mem::take(&mut result.projects);
     let recent = std::mem::take(&mut result.recent);
+    let proposals = std::mem::take(&mut result.proposals);
+    let guesses = std::mem::take(&mut result.guesses);
     let mut size = success(request_id, &result)
         .to_wire_text()
         .map_err(|_| "internal_error")?
@@ -3207,10 +3424,14 @@ fn fitted_decision_overview(
     let mut after_selected = Vec::new();
     let mut projects_iter = remaining_projects.into_iter();
     let mut recent_iter = recent.into_iter();
+    let mut proposals_iter = proposals.into_iter();
+    let mut guesses_iter = guesses.into_iter();
     let mut projects_done = false;
     let mut recent_done = false;
+    let mut proposals_done = false;
+    let mut guesses_done = false;
 
-    while !projects_done || !recent_done {
+    while !projects_done || !recent_done || !proposals_done || !guesses_done {
         if !projects_done {
             match projects_iter.next() {
                 Some((index, project)) => {
@@ -3250,6 +3471,42 @@ fn fitted_decision_overview(
                     }
                 }
                 None => recent_done = true,
+            }
+        }
+        if !proposals_done {
+            match proposals_iter.next() {
+                Some(item) => {
+                    let row_bytes = serde_json::to_string(&item)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.proposals.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.proposals.push(item);
+                    } else {
+                        result.truncated = true;
+                        proposals_done = true;
+                    }
+                }
+                None => proposals_done = true,
+            }
+        }
+        if !guesses_done {
+            match guesses_iter.next() {
+                Some(item) => {
+                    let row_bytes = serde_json::to_string(&item)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.guesses.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.guesses.push(item);
+                    } else {
+                        result.truncated = true;
+                        guesses_done = true;
+                    }
+                }
+                None => guesses_done = true,
             }
         }
     }
@@ -3645,6 +3902,7 @@ mod decision_frame_fit {
                     asked_at_ms: 1_000,
                     shown_at_ms: Some(1_000),
                     call_pause_ended_at_ms: None,
+                    kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
                 },
                 outcome: Some(AppOwnerDecisionOutcome::Decided {
                     text: "Canary".into(),
@@ -3840,6 +4098,17 @@ mod decision_frame_fit {
             totals,
             projects,
             recent,
+            proposals: Vec::new(),
+            guesses: Vec::new(),
+            next_question: None,
+            helper: super::DecisionHelperSettingsState {
+                defaults: super::DecisionHelperFlags {
+                    ask_why: true,
+                    rule_questions: true,
+                },
+                own: None,
+                rev: 1,
+            },
             truncated: false,
         }
     }

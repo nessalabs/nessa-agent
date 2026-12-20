@@ -242,7 +242,8 @@ impl ConversationService {
             ..caller.clone()
         };
         Ok(self
-            .auto_pick_due(&record, &ask, &person, settings, paused)?
+            .auto_pick_due(&record, &ask, &person, settings, paused)
+            .await?
             .map(|_| ask.ask_id))
     }
 

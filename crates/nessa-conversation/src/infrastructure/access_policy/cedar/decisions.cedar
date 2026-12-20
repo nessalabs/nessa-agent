@@ -56,3 +56,89 @@ unless {
     context.explain.nowMs >= context.explain.settledAtMs &&
     context.explain.nowMs - context.explain.settledAtMs <= context.explain.windowMs
 };
+
+@id("decision.rule_question_person_only")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when {
+    context has settle &&
+    context.settle.askKind == "rule"
+}
+unless {
+    ["chat", "pill", "voice"].contains(context.settle.actor)
+};
+
+@id("decision.no_auto_on_stale_rule")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when {
+    context has settle &&
+    context.settle.staleRuleBasis &&
+    ["auto_pick", "helper"].contains(context.settle.actor)
+};
+
+@id("project.rules_agent_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"project.rules",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("rule.person_change")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"rule.change",
+    resource is NessaConversation::Channel
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    context has ruleChange &&
+    context.ruleChange.actor == "person" &&
+    [
+        "propose",
+        "confirm",
+        "reject",
+        "edit",
+        "retire",
+        "decline",
+        "ask_question"
+    ].contains(context.ruleChange.operation)
+};
+
+@id("rule.helper_propose_or_question")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"rule.change",
+    resource is NessaConversation::Channel
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    context has ruleChange &&
+    context.ruleChange.actor == "helper" &&
+    ["propose", "ask_question"].contains(context.ruleChange.operation)
+};
+
+@id("rule.only_person_commits")
+forbid (
+    principal,
+    action == NessaConversation::Action::"rule.change",
+    resource
+)
+unless {
+    context has ruleChange &&
+    (context.ruleChange.actor == "person" ||
+     !["confirm", "reject", "edit", "retire", "decline"].contains(context.ruleChange.operation))
+};

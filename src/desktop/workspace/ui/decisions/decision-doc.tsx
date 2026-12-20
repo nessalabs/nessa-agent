@@ -412,16 +412,14 @@ function Assumptions({
                   {now
                     ? "Now a rule"
                     : assumption.basis === "guess"
-                      ? `A guess: no rule in #${project} covers this`
+                      ? "A guess: no rule covers this"
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
                           ? `From the #${project} rule “${rule.text}”`
-                          : state === "changed"
-                            ? `From a #${project} rule that has changed since`
-                            : state === "retired"
-                              ? `From a #${project} rule that was retired`
-                              : `From a #${project} rule`}
+                          : state === "changed" || state === "retired"
+                            ? "Rule changed since this was asked"
+                            : `From a #${project} rule`}
                 </span>
                 {failed.has(rowKey(at)) ? (
                   <span className="decision-doc-basis" role="status">

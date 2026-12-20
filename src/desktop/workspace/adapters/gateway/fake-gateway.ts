@@ -84,6 +84,9 @@ export type FakeGatewayClient = {
         | "explainDecision"
         | "decisionLog"
         | "decisionOverview"
+        | "projectRules"
+        | "changeRule"
+        | "setDecisionHelper"
       >
   }
 
@@ -151,6 +154,9 @@ type Method =
   | "explainDecision"
   | "decisionLog"
   | "decisionOverview"
+  | "projectRules"
+  | "changeRule"
+  | "setDecisionHelper"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -198,6 +204,9 @@ export const fakeCallMethods = {
   explainDecision: "decision.explain",
   decisionLog: "decision.log",
   decisionOverview: "decision.overview",
+  projectRules: "project.rules",
+  changeRule: "rule.change",
+  setDecisionHelper: "decision.setHelper",
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
@@ -1106,7 +1115,30 @@ export function fakeGateway(
           },
           projects: [],
           recent: [],
+          proposals: [],
+          guesses: [],
+          helper: {
+            defaults: { askWhy: true, ruleQuestions: true },
+            rev: 1,
+          },
           truncated: false,
+        })) as never,
+      projectRules: (...args) =>
+        answer("projectRules", args, () => ({
+          projectId: args[0],
+          rules: [],
+          proposals: [],
+        })) as never,
+      changeRule: (...args) =>
+        answer("changeRule", args, () => ({
+          projectId: args[0].projectId,
+        })) as never,
+      setDecisionHelper: (...args) =>
+        answer("setDecisionHelper", args, () => ({
+          helper: {
+            defaults: { askWhy: true, ruleQuestions: true },
+            rev: args[0].baseRev + 1,
+          },
         })) as never,
     },
     agents: {
