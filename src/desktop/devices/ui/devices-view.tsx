@@ -157,6 +157,7 @@ export default function DevicesView() {
         hostedReturn={hostedReturn}
         openInBrowser={openOrganizationSignIn}
         address={page.address}
+        surface="page"
         onBack={() => setPage({ kind: "add" })}
         onDone={(gatewayId) => {
           if (gatewayId) activeWorkspaceController?.joinSucceeded(gatewayId)

@@ -103,13 +103,3 @@
   font-size: var(--desktop-text-footnote);
   line-height: 1.45;
 }
-
-.workspace-first-launch-join {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--desktop-radius, 14px);
-  background: var(--desktop-pane-fill);
-}

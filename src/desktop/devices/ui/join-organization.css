@@ -1,0 +1,289 @@
+.organization-join {
+  --organization-accent: oklch(0.72 0.13 28);
+  --organization-accent-soft: oklch(0.8 0.1 30);
+  --organization-accent-deep: oklch(0.56 0.12 26);
+  --organization-lit: oklch(0.97 0.02 40);
+  --organization-field: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --organization-ground: color-mix(in oklab, var(--foreground) 7%, var(--card));
+  --organization-block: color-mix(in oklab, var(--foreground) 20%, var(--card));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.organization-join[data-surface-kind="page"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--desktop-page-width) + 2 * clamp(16px, 4vw, 48px));
+  height: 100%;
+  margin: 0 auto;
+  padding: calc(var(--desktop-titlebar-height) + var(--desktop-page-top))
+    clamp(16px, 4vw, 48px) 64px;
+  overflow-y: auto;
+}
+
+.organization-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  border-radius: inherit;
+}
+
+.organization-join[data-surface-kind="page"] .organization-card,
+.organization-join[data-surface-kind="cover"] .organization-card {
+  width: min(448px, 100%);
+  align-self: center;
+  border-radius: var(--desktop-radius-lg, 16px);
+  background: var(--card);
+  box-shadow:
+    var(--desktop-card-rim),
+    0 24px 48px -24px color-mix(in oklab, black 40%, transparent);
+}
+
+.organization-card-art {
+  height: 206px;
+  overflow: hidden;
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.join-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.organization-card-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 32px;
+  height: 32px;
+}
+
+.organization-card-content {
+  display: flex;
+  min-height: 176px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 4px 40px 24px;
+  text-align: center;
+}
+
+.organization-card-step {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  margin: 0;
+}
+
+.organization-card-title {
+  outline: none;
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--desktop-text-display, 20px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 26px;
+}
+
+.organization-card-field {
+  position: relative;
+  width: min(300px, 100%);
+}
+
+.organization-card-input {
+  height: 40px;
+  padding-right: 64px;
+  background: var(--organization-field);
+}
+
+.organization-card-join {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
+
+.organization-card-join-label[data-hidden] {
+  visibility: hidden;
+}
+
+.organization-card-join .organization-card-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+
+.organization-card-notice-line {
+  min-height: 18px;
+  margin-top: -6px;
+}
+
+.organization-card-notice {
+  max-width: 320px;
+  margin: 0;
+  color: var(--destructive);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.45;
+}
+
+.organization-card-spinner {
+  display: block;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in oklab, var(--organization-accent) 25%, transparent);
+  border-top-color: var(--organization-accent);
+  border-radius: 50%;
+  animation: organization-spin 700ms linear infinite;
+}
+
+.organization-card-join .organization-card-spinner {
+  width: 14px;
+  height: 14px;
+  border-color: color-mix(in oklab, currentColor 25%, transparent);
+  border-top-color: currentColor;
+}
+
+@keyframes organization-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.join-art-ground-top {
+  fill: var(--organization-ground);
+}
+
+.join-art-ground-left {
+  fill: color-mix(in oklab, var(--organization-ground) 55%, var(--background));
+}
+
+.join-art-ground-right {
+  fill: color-mix(in oklab, var(--organization-ground) 75%, var(--background));
+}
+
+.join-art-block-top {
+  fill: var(--organization-block);
+}
+
+.join-art-block-left {
+  fill: color-mix(in oklab, var(--organization-block) 50%, var(--card));
+}
+
+.join-art-block-right {
+  fill: color-mix(in oklab, var(--organization-block) 72%, var(--card));
+}
+
+.join-art-org-top {
+  fill: var(--organization-accent-soft);
+}
+
+.join-art-org-left {
+  fill: var(--organization-accent-deep);
+}
+
+.join-art-org-right {
+  fill: var(--organization-accent);
+}
+
+.join-art-you-top {
+  fill: var(--foreground);
+}
+
+.join-art-you-left {
+  fill: color-mix(in oklab, var(--foreground) 55%, var(--card));
+}
+
+.join-art-you-right {
+  fill: color-mix(in oklab, var(--foreground) 75%, var(--card));
+}
+
+.join-art-rim {
+  stroke: var(--foreground);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+  opacity: 0.08;
+}
+
+.join-art-grid {
+  stroke: var(--foreground);
+  stroke-width: 0.6;
+  stroke-linecap: round;
+  opacity: 0.05;
+}
+
+.join-art-window {
+  fill: var(--organization-accent-soft);
+}
+
+.join-art-door {
+  fill: var(--organization-lit);
+  opacity: 0.92;
+}
+
+.join-art-shadow {
+  fill: black;
+  opacity: 0.3;
+}
+
+.join-art-path {
+  fill: none;
+  stroke: var(--organization-accent);
+  stroke-width: 1.4;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.join-art-glow-core {
+  stop-color: var(--organization-accent);
+  stop-opacity: 0.34;
+}
+
+.join-art-glow-edge {
+  stop-color: var(--organization-accent);
+  stop-opacity: 0;
+}
+
+.join-art-beacon {
+  fill: var(--organization-lit);
+}
+
+.join-art-beacon-glow {
+  fill: var(--organization-accent);
+  fill-opacity: 0.35;
+}
+
+.join-art-halo,
+.join-art-beacon-glow {
+  animation: organization-breathe 4800ms ease-in-out infinite alternate;
+}
+
+@keyframes organization-breathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:root[data-motion="reduced"] .join-art-halo,
+:root[data-motion="reduced"] .join-art-beacon-glow {
+  animation: none;
+}
+
+:root[data-motion="reduced"] .organization-card-spinner {
+  animation-duration: 2400ms;
+}

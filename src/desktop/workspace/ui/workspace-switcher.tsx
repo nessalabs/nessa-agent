@@ -149,8 +149,9 @@ export function WorkspaceSwitcher({
       {joinOpen ? (
         <Dialog
           open
-          size="sm"
+          size="md"
           title="Join an organization"
+          titleHidden
           className="workspace-join-dialog"
           onOpenChange={(open) => {
             if (!open) setJoinOpen(false)
@@ -161,7 +162,7 @@ export function WorkspaceSwitcher({
               registry={registry}
               hostedReturn={hostedReturn}
               openInBrowser={openUrl}
-              embedded
+              surface="dialog"
               onDone={(gatewayId) => {
                 if (gatewayId) controller.joinSucceeded(gatewayId)
                 setJoinOpen(false)

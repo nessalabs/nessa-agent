@@ -61,6 +61,15 @@ const awsSetup = (state) => ({
   open: (page) => openAwsSetup(page, state),
 })
 
+const joinCardSources = [
+  "src/desktop/devices/ui/add-organization.tsx",
+  "src/desktop/devices/ui/join-art.tsx",
+  "src/desktop/devices/ui/join-organization.css",
+  "src/desktop/devices/model/join-organization.ts",
+  "src/desktop/workspace/ui/workspace-switcher.",
+  "nessa-ui-revision",
+]
+
 const SHARES = "src/desktop/shares/"
 
 const librarySources = ["src/desktop/library/"]
@@ -463,6 +472,60 @@ export const screens = [
       "src/desktop/workspace/ui/active-workspace-context.tsx",
       "src/desktop/workspace/ui/workspace-first-launch.",
     ],
+  },
+  {
+    name: "join-organization-dialog",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("nessa:join-organization")),
+      )
+      await page.locator(".organization-card-art svg").waitFor()
+    },
+    sources: joinCardSources,
+  },
+  {
+    name: "join-organization-sign-in",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.route("https://acme.example.test/.well-known/nessa-identity", (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { "access-control-allow-origin": "*" },
+          contentType: "application/json",
+          body: JSON.stringify({
+            issuer: "https://idp.example.test",
+            clientId: "nessa-desktop",
+            audience: "nessa-desktop",
+            scopes: ["openid"],
+          }),
+        }),
+      )
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("nessa:join-organization")),
+      )
+      await page
+        .locator("[data-organization-address]")
+        .fill("https://acme.example.test/invite/abc")
+      await page.locator('[data-organization-action="check"]').click()
+      await page.locator('[data-organization-action="sign-in"]').waitFor()
+    },
+    sources: joinCardSources,
+  },
+  {
+    name: "join-organization-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-first-launch-choice="organization"]').click()
+      await page.locator(".organization-card-art svg").waitFor()
+    },
+    sources: [...joinCardSources, "src/desktop/workspace/ui/workspace-first-launch."],
   },
   {
     name: "long-chat",

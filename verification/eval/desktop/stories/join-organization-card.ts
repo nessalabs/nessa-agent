@@ -1,0 +1,171 @@
+import assert from "node:assert/strict"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+
+const ORGANIZATION = "https://acme.example.test"
+const ISSUER = "https://idp.example.test"
+const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
+const SIDEBAR_PLACE = ".sidebar-place"
+const ADD_DEVICE = '[data-devices-action="add"]'
+const ADD_ORGANIZATION = '[data-devices-add="organization"]'
+const CARD = '[data-devices-page="add-organization"]'
+const ART = ".organization-card-art svg"
+const FIELD = "[data-organization-address]"
+const CHECK = '[data-organization-action="check"]'
+const SIGN_IN = '[data-organization-action="sign-in"]'
+const BACK = '[data-organization-action="back"]'
+const NOTICE = "[data-organization-message]"
+const DEVICES_BACK = '[data-devices-action="back"]'
+const JOIN_EVENT = "nessa:join-organization"
+
+export default story(
+  {
+    rule: "ORGCARD-002",
+    scenario: "back-keeps-the-link",
+    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const baseWindow = await people.owner.window("chromium", { host: "desktop" })
+    const scripted = await openScriptedGatewayPage(baseWindow.page, {
+      now: () => world.clock.wallNow(),
+      desktopHost: true,
+      methods: [
+        "server.health",
+        "auth.session",
+        "workspace.publish",
+        "conversation.subscribeList",
+        "conversation.unsubscribe",
+        "channel.list",
+        "mcpServers.list",
+        "terminal.list",
+        "agents.describe",
+        "agents.list",
+        "voice.status",
+        "share.received",
+        "share.candidates",
+        "org.linkStatus",
+        "budget.list",
+        "credential.list",
+        "devices.list",
+        "boat.status",
+        "agent37.status",
+        "remote.list",
+      ],
+      handle: (method) => {
+        if (method === "devices.list") return { ok: true, payload: {} }
+        if (method === "remote.list") return { ok: true, payload: { items: [] } }
+        if (method === "boat.status")
+          return { ok: true, payload: { state: "disconnected" } }
+        if (method === "agent37.status")
+          return { ok: true, payload: { state: "disconnected" } }
+        return undefined
+      },
+    })
+
+    try {
+      const { page } = scripted
+      const cors = { "access-control-allow-origin": "*" }
+      await page.route(`${ORGANIZATION}/.well-known/nessa-identity`, (route) =>
+        route.fulfill({
+          status: 200,
+          headers: cors,
+          contentType: "application/json",
+          body: JSON.stringify({
+            issuer: ISSUER,
+            clientId: "nessa-desktop",
+            audience: "nessa-desktop",
+            scopes: ["openid"],
+          }),
+        }),
+      )
+      const heading = page.locator(`${CARD} .organization-card-title`)
+      const step = () => page.locator(CARD).getAttribute("data-organization-step")
+      const type = async (text: string) => {
+        await page.locator(FIELD).fill(text)
+      }
+
+      await page.evaluate((name) => window.dispatchEvent(new Event(name)), JOIN_EVENT)
+      const dialog = page.getByRole("dialog", { name: "Join an organization" })
+      await dialog.waitFor({ timeout: 15_000 })
+      await dialog.locator(ART).waitFor()
+      assert.equal(
+        await dialog.locator(".organization-card-title").textContent(),
+        "Join an organization",
+      )
+      assert.equal(await dialog.locator(BACK).count(), 0, "the first step has no back")
+      assert.equal(await dialog.locator(CHECK).isDisabled(), true, "Join waits for text")
+      await dialog.locator(FIELD).fill(`${ORGANIZATION}/invite/abc123`)
+      await dialog.locator(CHECK).click()
+      await dialog.locator(SIGN_IN).waitFor()
+      await waitFor(
+        () =>
+          page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("data-organization-action") ?? null,
+          ),
+        (focused) => focused === "sign-in",
+        AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
+        "focus to land on the organization's sign-in inside the dialog",
+      )
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "detached" })
+
+      const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
+      await waitFor(
+        () => toggle.count(),
+        (count) => count === 1,
+        abort,
+        "sidebar toggle",
+      )
+      if ((await toggle.getAttribute("data-view")) !== "places") await toggle.click()
+      await page.locator(SIDEBAR_PLACE, { hasText: "Devices" }).first().click()
+      await page.locator(ADD_DEVICE).click()
+      await page.locator(ADD_ORGANIZATION).click()
+      await page.locator(CARD).locator(ART).waitFor()
+      assert.equal(await page.locator(BACK).count(), 0)
+
+      await type("not an address")
+      await page.locator(CHECK).click()
+      assert.equal(
+        await page.locator(NOTICE).textContent(),
+        "That isn’t an invite link or an organization’s address.",
+      )
+      await type(`${ORGANIZATION}/invite/abc123`)
+      assert.equal(await page.locator(NOTICE).count(), 0, "typing clears the notice")
+
+      await page.locator(CHECK).click()
+      await waitFor(
+        step,
+        (shown) => shown === "ready",
+        abort,
+        "the organization's sign-in",
+      )
+      assert.equal(await heading.textContent(), "Join acme.example.test")
+      assert.equal(
+        await page.locator(SIGN_IN).textContent(),
+        "Sign in with idp.example.test",
+      )
+
+      assert.equal(await page.locator(DEVICES_BACK).count(), 0, "one back at a time")
+      await page.locator(BACK).click()
+      await waitFor(step, (shown) => shown === "address", abort, "back to the field")
+      assert.equal(await page.locator(DEVICES_BACK).count(), 1)
+      assert.equal(
+        await page.locator(FIELD).inputValue(),
+        `${ORGANIZATION}/invite/abc123`,
+      )
+      assert.equal(await page.locator(BACK).count(), 0)
+
+      await page.locator(CHECK).click()
+      await waitFor(step, (shown) => shown === "ready", abort, "the sign-in once more")
+
+      assert.deepEqual(scripted.pageErrors, [])
+      assert.deepEqual(scripted.consoleErrors, [])
+    } finally {
+      await scripted.close()
+    }
+
+    assert.deepEqual(baseWindow.errors(), [])
+  },
+)

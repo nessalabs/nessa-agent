@@ -1,4 +1,3 @@
-import { Button } from "@nessa-ui/react/button"
 import { lazy, Suspense, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
@@ -101,38 +100,18 @@ export function WorkspaceFirstLaunch({
             </div>
           </>
         ) : (
-          <>
-            <div>
-              <Button
-                variant="ghost"
-                size="28"
-                data-first-launch-action="back"
-                onClick={() => setStep("choose")}
-              >
-                <DesktopIcon name="chevronLeft" size={14} />
-                Back
-              </Button>
-            </div>
-            <header className="workspace-first-launch-head">
-              <h1 className="workspace-first-launch-title">Join your organization</h1>
-              <p className="workspace-first-launch-subtitle">
-                Enter your organization&apos;s address or invite link.
-              </p>
-            </header>
-            <div className="workspace-first-launch-join">
-              <Suspense fallback={null}>
-                <LazyAddOrganization
-                  registry={registry}
-                  hostedReturn={hostedReturn}
-                  openInBrowser={openUrl}
-                  embedded
-                  onDone={(gatewayId) => {
-                    if (gatewayId) controller?.joinSucceeded(gatewayId)
-                  }}
-                />
-              </Suspense>
-            </div>
-          </>
+          <Suspense fallback={null}>
+            <LazyAddOrganization
+              registry={registry}
+              hostedReturn={hostedReturn}
+              openInBrowser={openUrl}
+              surface="cover"
+              onBack={() => setStep("choose")}
+              onDone={(gatewayId) => {
+                if (gatewayId) controller?.joinSucceeded(gatewayId)
+              }}
+            />
+          </Suspense>
         )}
       </div>
     </main>
