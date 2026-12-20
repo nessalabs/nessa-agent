@@ -1108,9 +1108,10 @@ three runners if placed in the matrix).
 - **Local diff-scoped checks.** Before pushing, inspect or run only what your
   diff affects:
   ```sh
-  git diff --name-only origin/main...HEAD | node scripts/ci-plan.mjs
-  git diff --name-only origin/main...HEAD | node scripts/ts-plan.mjs
-  git diff --name-only origin/main...HEAD | node scripts/spec-scope.mjs
-  pnpm vitest related --run $(git diff --name-only origin/main...HEAD)
+  git diff --name-only origin/main...HEAD > /tmp/changed.txt
+  node scripts/ci-plan.mjs < /tmp/changed.txt
+  node scripts/ts-plan.mjs /tmp/changed.txt
+  node scripts/spec-scope.mjs /tmp/changed.txt
+  pnpm vitest related --run $(cat /tmp/changed.txt)
   ```
 
