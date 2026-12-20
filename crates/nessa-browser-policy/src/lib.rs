@@ -28,12 +28,13 @@ pub mod domain;
 pub mod infrastructure;
 
 pub use application::{
-    blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,
-    Finished, HelperDesk, HelperRun, HelperStatus, Injection, InstallFault, Navigated, RunFault,
-    RunId, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW, HELPER_RETRY_MS,
+    blocked_document, blocked_page_url, ApplyFault, Cause, Decision, EnforcementGate,
+    EnforcementRecord, Finished, HelperDesk, HelperRun, HelperStatus, InjectedCookie, Injection,
+    InstallFault, Navigated, RunFault, RunId, Surface, APPLY_LIMIT_MS, AUDIT_CAP, BLOCKED_DOWNLOAD,
+    BLOCKED_SITE, BLOCKED_WINDOW, HELPER_RETRY_MS,
 };
 pub use domain::{
-    audit_record, commit_tls, cookie_value, decide_tls, extra_ca_pem, hook_answer, kerberos_plan,
+    audit_record, commit_tls, cookie_values, decide_tls, extra_ca_pem, hook_answer, kerberos_plan,
     leaf_fingerprint, passkey_support, trust_anchors, wire_action, AgentAccess, Allowlist,
     AllowlistError, BrowserAccess, BrowserPolicy, CaBundle, CaCertificate, CertificateError,
     ClientOffer, CookieHelper, CookieHelpers, DesktopOs, EnterpriseAuth, Fingerprint, HelperCookie,
@@ -42,12 +43,12 @@ pub use domain::{
     TlsAction, TlsAuditRecord, TlsCause, TlsChallenge, TlsContext, TlsDecision, TlsKind,
     WireAction, MAX_ACCEPTABLE_ISSUERS, MAX_AVAILABLE_CERTIFICATES, MAX_CACHE_SECONDS,
     MAX_CA_CERTIFICATES, MAX_CERTIFICATE_PEM_BYTES, MAX_CLIENT_CERTIFICATES, MAX_COOKIE_HELPERS,
-    MAX_COOKIE_VALUE_BYTES, MAX_KERBEROS_HOSTS, MAX_ORG_NAME_CHARS, MAX_SUBJECT_BYTES,
-    MIN_CACHE_SECONDS, PASSKEY_FALLBACK_MESSAGE,
+    MAX_COOKIE_VALUE_BYTES, MAX_HELPER_COOKIES, MAX_HELPER_OUTPUT_BYTES, MAX_KERBEROS_HOSTS,
+    MAX_ORG_NAME_CHARS, MAX_SUBJECT_BYTES, MIN_CACHE_SECONDS, PASSKEY_FALLBACK_MESSAGE,
 };
 pub use infrastructure::{
     apply_file, decode_enterprise_auth, decode_policy, encode_cookie_audit, encode_policy,
-    encode_tls_audit, install_document, CertificateFault, DecodedEnterpriseAuth, DecodedPolicy,
-    DocumentError, DroppedCertificate, DroppedPattern, EnterpriseFault, PatternFault,
-    MAX_DOCUMENT_BYTES,
+    encode_tls_audit, install_document, CertificateFault, CookieAudit, DecodedEnterpriseAuth,
+    DecodedPolicy, DocumentError, DroppedCertificate, DroppedPattern, EnterpriseFault,
+    PatternFault, MAX_DOCUMENT_BYTES,
 };
