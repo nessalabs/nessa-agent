@@ -229,7 +229,7 @@ const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("server.read", &[Member, Admin], "server.read"),
     ("conversation.read", &[Member, Admin], "conversation.read"),
     ("conversation.write", &[Member, Admin], "conversation.write"),
-    ("visitor.statement", &[Member, Admin], "visitor.statement"),
+    ("visitor.statement", &[Member, Admin], "server.read"),
     ("environment.serve", &[Member], "environment.serve"),
     ("credential.manage", &[Admin], "credential.manage"),
     ("group.manage", &[Admin], "credential.manage"),
@@ -240,11 +240,10 @@ const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("runtime.manage", &[Admin], "credential.manage"),
 ];
 
-const GRANTS: [&str; 7] = [
+const GRANTS: [&str; 6] = [
     "server.read",
     "conversation.read",
     "conversation.write",
-    "visitor.statement",
     "environment.serve",
     "credential.manage",
     "app.identity",
@@ -782,6 +781,14 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
             "owner.surface",
             gateway(),
         ),
+    ));
+    let paired_visitor = Actor {
+        issuance: IssuanceCause::DevicePairing,
+        ..actor(Member, &["server.read"])
+    };
+    rows.push(deny(
+        "paired-device-refused-visitor-statement",
+        Ask::Actor(paired_visitor, "visitor.statement", gateway()),
     ));
 }
 
