@@ -87,23 +87,23 @@ export type VoiceReadAnswer =
   | { readonly kind: "refused"; readonly sentence: string }
 
 export interface VoiceGateway {
-  startCall(conversationId: string, askId?: string): Promise<VoiceCall>
+  startCall(conversationId: string): Promise<VoiceCall>
+  startDecisionsCall(): Promise<VoiceCall>
   read(
     grantId: string,
+    askId: string,
     tool: VoiceReadTool,
     readArguments: VoiceReadArguments,
   ): Promise<VoiceReadAnswer>
+  renewCall(grantId: string): Promise<number>
+  endCall(grantId: string): Promise<void>
 }
 
-export type VoicePick = { readonly choice: number } | { readonly own: string }
-
-export type PickOutcome = "filled" | "locked" | "no_such_choice"
-
-export interface VoiceDecision {
-  readonly askId: string
-  pick(pick: VoicePick): PickOutcome
-  decided(): string | null
-  onChange(listener: () => void): () => void
+export interface VoiceDecisionsSession {
+  act(
+    act: import("../../workspace/model/decisions-call").CallAct,
+  ): import("../../workspace/model/decisions-call").CallActAnswer
+  active?(): boolean
 }
 
 /** How an agent's turn ended, as the voice is told. */

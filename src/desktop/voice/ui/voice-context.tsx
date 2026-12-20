@@ -20,32 +20,30 @@ import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { VoiceKeyDialog } from "../../settings/ui/voice-key-row"
 import { useVaultSettled } from "../../../vault"
 import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
-import type { VoiceDecision } from "../application/ports"
+import type { VoiceDecisionsSession } from "../application/ports"
 import type { VoiceController, VoiceSnapshot } from "../application/voice-controller"
 import { voiceCallOpen } from "../model/phase"
 
 interface Voice {
   readonly controller: VoiceController
-  readonly start: (sessionId: string, decision?: VoiceDecision) => void
+  readonly start: (sessionId: string) => void
+  readonly startDecisions: (
+    session: VoiceDecisionsSession,
+  ) => Promise<"started" | "refused" | "unavailable">
 }
 
 const VoiceContext = createContext<Voice | undefined>(undefined)
 
-export function callElsewhere(
-  snapshot: VoiceSnapshot,
-  sessionId: string,
-  askId: string | null = null,
-): boolean {
+export function callElsewhere(snapshot: VoiceSnapshot, sessionId: string): boolean {
   return (
     voiceCallOpen(snapshot.phase) &&
-    (snapshot.sessionId !== sessionId || snapshot.askId !== askId)
+    (snapshot.decisionsCall || snapshot.sessionId !== sessionId)
   )
 }
 
-interface Talk {
-  readonly sessionId: string
-  readonly decision?: VoiceDecision
-}
+type Talk =
+  | { readonly kind: "chat"; readonly sessionId: string }
+  | { readonly kind: "decisions"; readonly session: VoiceDecisionsSession }
 
 const noSubscription = () => () => {}
 const noCall = () => undefined
@@ -91,71 +89,65 @@ export function VoiceProvider({
     subscribe,
     controller ? () => controller.chatShown() : notShown,
   )
-  // The chat Talk was pressed in while a call talks to another.
-  const [asked, setAsked] = useState<Talk | null>(null)
-  // The chat Talk was pressed in with no key saved: the key is asked for,
-  // and saving it starts the call there.
-  const [keyFor, setKeyFor] = useState<(Talk & { intent: number }) | null>(null)
-  // Whether a key is saved is asked as the window opens, and again once
-  // Nessa is unlocked, since a locked vault cannot say.
+  const [asked, setAsked] = useState<{ readonly sessionId: string } | null>(null)
+  const [keyFor, setKeyFor] = useState<(Talk & { readonly intent: number }) | null>(null)
   const vaultSettled = useVaultSettled()
   useEffect(() => {
     void keys?.read()
   }, [keys, vaultSettled])
-  // A call refused for want of a key means none is saved, whatever was heard.
   const refusedForKey = snapshot?.phase === "failed" && snapshot.fix === "key"
   useEffect(() => {
     if (refusedForKey) keys?.missing()
   }, [keys, refusedForKey])
-  // The newest Talk. Talk waits on the gateway before it starts a call; a
-  // Talk pressed meanwhile, or a key dialog dismissed, leaves the older
-  // one stale, and a stale Talk starts nothing.
   const intent = useRef(0)
-  /** Starts the call, or asks for the key first when the gateway said none is saved. */
   const talk = useCallback(
-    async ({ sessionId, decision }: Talk) => {
-      if (!controller) return
+    async (target: Talk): Promise<"started" | "refused" | "unavailable"> => {
+      if (!controller) return "unavailable"
       const mine = ++intent.current
-      // Unless the gateway last said a key is saved, it is asked now: a key
-      // saved elsewhere since counts, and a window that could not ask before
-      // (Nessa was locked, just unlocked) asks before showing a call that the
-      // gateway would refuse. A read it refuses (still locked) lets the call
-      // try, and the refusal offers its own fix.
       if (keys && keys.known() !== true) {
         const now = await keys.read()
-        if (intent.current !== mine) return
+        if (intent.current !== mine) return "refused"
         if (now.kind === "read" && !now.keySaved) {
-          setKeyFor({ sessionId, decision, intent: mine })
-          return
+          setKeyFor({ ...target, intent: mine })
+          return "refused"
         }
       }
-      void controller.start(sessionId, decision)
+      if (target.kind === "decisions") {
+        if (target.session.active?.() === false) return "refused"
+        return controller.startDecisions(target.session)
+      }
+      await controller.start(target.sessionId)
+      return "started"
     },
     [controller, keys],
   )
   const start = useCallback(
-    (sessionId: string, decision?: VoiceDecision) => {
+    (sessionId: string) => {
       if (!controller) return
-      const wanted = { sessionId, decision }
-      if (callElsewhere(controller.snapshot(), sessionId, decision?.askId ?? null)) {
-        // Asking about the move supersedes a Talk still waiting on the gateway.
+      if (callElsewhere(controller.snapshot(), sessionId)) {
         intent.current += 1
-        setAsked(wanted)
-      } else void talk(wanted)
+        setAsked({ sessionId })
+      } else void talk({ kind: "chat", sessionId })
     },
     [controller, talk],
   )
-  const voice = useMemo(
-    () => (controller ? { controller, start } : undefined),
-    [controller, start],
+  const startDecisions = useCallback(
+    (session: VoiceDecisionsSession) => talk({ kind: "decisions", session }),
+    [talk],
   )
-  // The question stands only while there is a call elsewhere to end: one
-  // that ended meanwhile (on the pill, or dropped) takes the question with it.
+  const voice = useMemo(
+    () => (controller ? { controller, start, startDecisions } : undefined),
+    [controller, start, startDecisions],
+  )
   const moving =
     asked !== null &&
     snapshot !== undefined &&
-    callElsewhere(snapshot, asked.sessionId, asked.decision?.askId ?? null)
-      ? { to: asked, from: snapshot.sessionId }
+    callElsewhere(snapshot, asked.sessionId)
+      ? {
+          to: asked,
+          from: snapshot.sessionId,
+          fromDecisions: snapshot.decisionsCall,
+        }
       : null
   const stale = asked !== null && moving === null
   useEffect(() => {
@@ -167,7 +159,7 @@ export function VoiceProvider({
     snapshot !== undefined &&
     (snapshot.phase === "failed" || snapshot.phase === "dropped") &&
     snapshot.sessionId !== null &&
-    snapshot.askId === null &&
+    !snapshot.decisionsCall &&
     !chatShown
       ? { sessionId: snapshot.sessionId, notice: snapshot.notice ?? "The call ended." }
       : null
@@ -183,9 +175,11 @@ export function VoiceProvider({
           size="sm"
           title="Move the call here?"
           description={
-            named(moving.from)
-              ? `Nessa holds one call at a time. Your call in “${named(moving.from)}” will end.`
-              : "Nessa holds one call at a time. Your other call will end."
+            moving.fromDecisions
+              ? "Nessa holds one call at a time. Your Decisions call will end."
+              : named(moving.from)
+                ? `Nessa holds one call at a time. Your call in “${named(moving.from)}” will end.`
+                : "Nessa holds one call at a time. Your other call will end."
           }
           showCloseButton={false}
           data-voice-move=""
@@ -198,7 +192,7 @@ export function VoiceProvider({
                 data-voice-move-action="confirm"
                 onClick={() => {
                   setAsked(null)
-                  void talk(moving.to)
+                  void talk({ kind: "chat", sessionId: moving.to.sessionId })
                 }}
               >
                 Talk here
@@ -243,11 +237,17 @@ export function VoiceProvider({
           forCall
           onClose={(saved) => {
             setKeyFor(null)
-            // Dismissed, the Talk is over: a save that finishes later keeps
-            // the key but starts no call.
             if (intent.current !== keyFor.intent) return
             intent.current += 1
-            if (saved) void controller.start(keyFor.sessionId, keyFor.decision)
+            if (saved) {
+              if (keyFor.kind === "decisions") {
+                if (keyFor.session.active?.() !== false) {
+                  void controller.startDecisions(keyFor.session)
+                }
+              } else {
+                void controller.start(keyFor.sessionId)
+              }
+            }
           }}
         />
       ) : null}
@@ -259,9 +259,14 @@ export function useVoiceController(): VoiceController | undefined {
   return useContext(VoiceContext)?.controller
 }
 
-export function useVoiceStart():
-  ((sessionId: string, decision?: VoiceDecision) => void) | undefined {
+export function useVoiceStart(): ((sessionId: string) => void) | undefined {
   return useContext(VoiceContext)?.start
+}
+
+export function useVoiceStartDecisions():
+  | ((session: VoiceDecisionsSession) => Promise<"started" | "refused" | "unavailable">)
+  | undefined {
+  return useContext(VoiceContext)?.startDecisions
 }
 
 /** The call as it stands; undefined without a controller. */

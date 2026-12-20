@@ -283,8 +283,12 @@ impl ConversationService {
                 person: None,
                 ..caller.clone()
             };
+            let lease_live = self.voice_lease_live(&caller.organization_id, caller.answerer());
             for decision in &mut decisions {
                 if decision.outcome.is_none() {
+                    if lease_live {
+                        decision.auto_pick_paused = true;
+                    }
                     decision.auto_pick_due_at_ms = self.auto_pick_due(
                         &record,
                         &decision.ask,

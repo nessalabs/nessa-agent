@@ -68,25 +68,43 @@ function fixFor(error: unknown): VoiceFix | null {
   }
 }
 
-/** The gateway side of a call, over the window's client. */
 export function voiceGateway(connected: () => Promise<VoiceClient>): VoiceGateway {
   return {
-    async startCall(conversationId: string, askId?: string): Promise<VoiceCall> {
+    async startCall(conversationId: string): Promise<VoiceCall> {
       try {
-        return await (await connected()).voice.startCall(conversationId, askId)
+        return await (await connected()).voice.startCall(conversationId)
       } catch (error) {
         throw new VoiceStartRefused(voiceRefusalSentence(error), fixFor(error))
       }
     },
-    async read(grantId, tool, readArguments): Promise<VoiceReadAnswer> {
+    async startDecisionsCall(): Promise<VoiceCall> {
       try {
-        const answer = await (await connected()).voice.read(grantId, tool, readArguments)
+        return await (await connected()).voice.startDecisionsCall()
+      } catch (error) {
+        throw new VoiceStartRefused(voiceRefusalSentence(error), fixFor(error))
+      }
+    },
+    async read(grantId, askId, tool, readArguments): Promise<VoiceReadAnswer> {
+      try {
+        const answer = await (await connected()).voice.read(
+          grantId,
+          askId,
+          tool,
+          readArguments,
+        )
         return answer.next === undefined
           ? { kind: "read", text: answer.text }
           : { kind: "read", text: answer.text, next: answer.next }
       } catch (error) {
         return { kind: "refused", sentence: voiceRefusalSentence(error) }
       }
+    },
+    async renewCall(grantId): Promise<number> {
+      const answer = await (await connected()).voice.renewCall(grantId)
+      return answer.expiresAt
+    },
+    async endCall(grantId): Promise<void> {
+      await (await connected()).voice.endCall(grantId)
     },
   }
 }

@@ -680,6 +680,13 @@ impl CompositionRoot {
                 "auto_picks",
                 Box::pin(async move { picks.run_auto_picks().await }),
             );
+            if let Some(voice) = shutdown_product.accounts.voice.clone() {
+                let conversations = service.clone();
+                scheduler.spawn(
+                    "voice_lease_sweeper",
+                    Box::pin(async move { voice.run_lease_sweeper(conversations).await }),
+                );
+            }
             scheduler.spawn(
                 "resume_unfinished",
                 Box::pin(async move {

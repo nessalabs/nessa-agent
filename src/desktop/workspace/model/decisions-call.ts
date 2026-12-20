@@ -70,7 +70,8 @@ export type CallAct =
       readonly choice: number
       readonly note?: string
     }
-  | { readonly kind: "send"; readonly askId: string }
+  | { readonly kind: "fill-own"; readonly askId: string; readonly text: string }
+  | { readonly kind: "send"; readonly askId: string; readonly grantId?: string }
   | { readonly kind: "undo"; readonly askId: string }
   | { readonly kind: "later"; readonly askId: string }
   | { readonly kind: "rethink"; readonly askId: string; readonly reason: string }
@@ -80,6 +81,7 @@ export type CallActAnswer =
   | "filled"
   | "held"
   | "undone"
+  | "already-sent"
   | "moved"
   | "easy-only"
   | "nothing-filled"
@@ -95,6 +97,8 @@ export type CallNotice =
       readonly kind: "queue"
       readonly asks: readonly { readonly askId: string; readonly question: string }[]
     }
+  | { readonly kind: "added"; readonly askId: string; readonly question: string }
+  | { readonly kind: "answered-elsewhere"; readonly askId: string; readonly question: string }
   | { readonly kind: "held"; readonly askId: string; readonly words: string }
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string }

@@ -50,6 +50,8 @@ export interface AnswerOptions {
   readonly retryId?: string
   readonly returning?: true
   readonly choice?: number
+  readonly spoken?: true
+  readonly voiceGrantId?: string
 }
 
 export interface DecisionAnswers {
@@ -198,7 +200,7 @@ export function DecisionAnswersProvider({
 
   const send = useCallback(
     (each: WaitingDecision, text: string, options: AnswerOptions = {}) => {
-      const { retryId, returning } = options
+      const { retryId, returning, spoken, voiceGrantId } = options
       const lifetime = active.current
       if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
@@ -222,6 +224,8 @@ export function DecisionAnswersProvider({
         text,
         ...(returning ? { returning } : {}),
         ...(choice === undefined ? {} : { choice }),
+        ...(spoken ? { spoken } : {}),
+        ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
       }
       const { before, after } = change({
         type: "send",
@@ -248,6 +252,8 @@ export function DecisionAnswersProvider({
             messageId: message.id,
             expectedAskId: askId,
             ...(returning ? { returnsAsk: true as const } : {}),
+            ...(spoken ? { spoken: true as const } : {}),
+            ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
             initiator: "person",
           })
       return observeAnswerDelivery(
@@ -336,6 +342,8 @@ export function DecisionAnswersProvider({
         void send(decision, held.text, {
           ...(held.returning ? { returning: held.returning } : {}),
           ...(held.choice === undefined ? {} : { choice: held.choice }),
+          ...(held.spoken ? { spoken: held.spoken } : {}),
+          ...(held.voiceGrantId === undefined ? {} : { voiceGrantId: held.voiceGrantId }),
         })
       else change({ type: "refused", item: held.item, outcome: "not-asked" })
     },
@@ -348,7 +356,7 @@ export function DecisionAnswersProvider({
       text: string,
       options: Omit<AnswerOptions, "retryId"> = {},
     ) => {
-      const { returning, choice } = options
+      const { returning, choice, spoken, voiceGrantId } = options
       const earlier = read().held
       if (earlier && earlier.item !== each.item) release(earlier.item)
       const { before, after } = change({
@@ -358,6 +366,8 @@ export function DecisionAnswersProvider({
         text,
         ...(returning ? { returning } : {}),
         ...(choice === undefined ? {} : { choice }),
+        ...(spoken ? { spoken } : {}),
+        ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
         listed: selectWaitingDecisions(store.getState()),
       })
       if (after === before) return false

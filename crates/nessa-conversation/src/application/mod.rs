@@ -258,6 +258,7 @@ pub use access_policy::{
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
     EgressAsk, GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal,
     ProfileFact, RequestShape, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
+    VoiceSettleFact,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -339,7 +340,7 @@ pub use ports::{
     HeldRangeError, ListedConversation, ListedConversations, ObservationCursor,
     ObservedConversations, OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact,
     SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{

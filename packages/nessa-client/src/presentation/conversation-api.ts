@@ -134,6 +134,7 @@ export type ConversationActionOptions = {
 export type ConversationPrepareOptions = ConversationActionOptions & {
   expectedAskId?: string
   returnsAsk?: true
+  voiceGrantId?: string
   expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
   /** Reuse only for the same logical message. */ executionId?: string
@@ -683,6 +684,7 @@ function validConversationId(value: string): string {
 export type SubmissionInput = {
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly voiceGrantId?: string
   readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
@@ -800,6 +802,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const prepared = Object.freeze({
     ...(expectedAskId === undefined ? {} : { expectedAskId }),
     ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
+    ...(input.voiceGrantId === undefined ? {} : { voiceGrantId: input.voiceGrantId }),
     ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
     executionId,
@@ -1251,6 +1254,9 @@ export function createConversationApi(
         uploads: options.uploads,
         expectedAskId: options.expectedAskId,
         ...(options.returnsAsk === true ? { returnsAsk: true as const } : {}),
+        ...(options.voiceGrantId === undefined
+          ? {}
+          : { voiceGrantId: options.voiceGrantId }),
         expectedSelection: options.expectedSelection,
         ...(options.spoken === true ? { spoken: true } : {}),
         mode: options.mode ?? "queued",
@@ -1271,6 +1277,7 @@ export function createConversationApi(
         artifact,
         expectedAskId,
         returnsAsk,
+        voiceGrantId,
         expectedSelection,
         target,
       } = preparedSubmissionFields(prepared)
@@ -1290,6 +1297,7 @@ export function createConversationApi(
           ...(artifact ? { artifact } : {}),
           ...(expectedAskId === undefined ? {} : { expectedAskId }),
           ...(returnsAsk === true ? { returnsAsk: true } : {}),
+          ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
           ...(expectedSelection ? { expectedSelection } : {}),
         },
         (value) =>

@@ -9,17 +9,16 @@ import {
   type RealtimeEvent,
   type SendResult,
   type TurnState,
-  type PickOutcome,
   type VoiceConversation,
-  type VoiceDecision,
+  type VoiceDecisionsSession,
   type VoiceGateway,
-  type VoicePick,
 } from "./ports"
+import type { CallAct, CallActAnswer } from "../../workspace/model/decisions-call"
 import {
+  CALL_LEASE_RENEW_MS,
   HEARING_CHECK_MS,
   hearingHint,
   RESUMED,
-  DECIDED_GRACE_MS,
   TRANSCRIPT_WAIT_MS,
   VoiceController,
 } from "./voice-controller"
@@ -167,25 +166,44 @@ function manualTimers() {
 function setup(
   options: {
     start?: () => Promise<VoiceCall>
+    startDecisions?: () => Promise<VoiceCall>
     connect?: (call: VoiceCall, signal: AbortSignal) => Promise<RealtimeConnection>
     read?: VoiceGateway["read"]
+    renewCall?: VoiceGateway["renewCall"]
+    endCall?: VoiceGateway["endCall"]
   } = {},
 ) {
   const connection = new FakeConnection()
   const conversation = new FakeConversation()
   const clock = manualTimers()
   const startCall = vi.fn(options.start ?? (async () => grant))
+  const startDecisionsCall = vi.fn(
+    options.startDecisions ?? options.start ?? (async () => decisionGrant),
+  )
   const read = vi.fn(options.read ?? (async () => ({ kind: "read" as const, text: "" })))
+  const renewCall = vi.fn(options.renewCall ?? (async () => 60_000))
+  const endCall = vi.fn(options.endCall ?? (async () => {}))
   const connect = vi.fn(
     options.connect ?? (async (_call: VoiceCall, _signal: AbortSignal) => connection),
   )
   const controller = new VoiceController({
-    gateway: { startCall, read },
+    gateway: { startCall, startDecisionsCall, read, renewCall, endCall },
     transports: { webrtc: { connect }, scripted: { connect } },
     conversations: () => conversation,
     timers: clock.timers,
   })
-  return { controller, connection, conversation, clock, startCall, connect, read }
+  return {
+    controller,
+    connection,
+    conversation,
+    clock,
+    startCall,
+    startDecisionsCall,
+    connect,
+    read,
+    renewCall,
+    endCall,
+  }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -224,32 +242,36 @@ function calls(
   })
 }
 
-class FakeDecision implements VoiceDecision {
-  readonly askId = "a".repeat(32)
-  readonly picks: VoicePick[] = []
-  pickAnswer: PickOutcome = "filled"
-  answered: string | null = null
-  readonly listeners = new Set<() => void>()
-  pick(pick: VoicePick): PickOutcome {
-    this.picks.push(pick)
-    return this.pickAnswer
+const ASK_ID = "a".repeat(32)
+
+class FakeDecisionsSession implements VoiceDecisionsSession {
+  readonly acts: CallAct[] = []
+  answer: (act: CallAct) => CallActAnswer = (act) => {
+    switch (act.kind) {
+      case "open":
+        return "opened"
+      case "fill":
+      case "fill-own":
+      case "rethink":
+        return "filled"
+      case "send":
+        return "held"
+      case "undo":
+        return "undone"
+      case "later":
+        return "moved"
+    }
   }
-  decided() {
-    return this.answered
-  }
-  onChange(listener: () => void) {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-  decide(words: string) {
-    this.answered = words
-    for (const listener of [...this.listeners]) listener()
+  act(act: CallAct): CallActAnswer {
+    this.acts.push(act)
+    return this.answer(act)
   }
 }
 
 const decisionGrant: VoiceCall = {
   ...grant,
   grantId: "11111111-1111-4111-8111-111111111111",
+  leaseExpiresAt: 60_000,
 }
 
 /** The voice sends what it heard, and the agent starts on it. */
@@ -1184,47 +1206,50 @@ describe("VoiceController", () => {
 
   describe("decision calls", () => {
     const decisionSetup = (read?: VoiceGateway["read"]) =>
-      setup({ start: async () => decisionGrant, ...(read ? { read } : {}) })
+      setup({ startDecisions: async () => decisionGrant, ...(read ? { read } : {}) })
 
-    it("DVOICE-001: asks for the decision's call and is handed no chat of its own", async () => {
-      const { controller, connection, conversation, startCall } = decisionSetup()
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      expect(startCall).toHaveBeenCalledWith("s-1", decision.askId)
+    it("DVOICE-001: starts one Decisions session call without binding a single chat", async () => {
+      const { controller, connection, conversation, startDecisionsCall } = decisionSetup()
+      const session = new FakeDecisionsSession()
+      expect(await controller.startDecisions(session)).toBe("started")
+      expect(startDecisionsCall).toHaveBeenCalledOnce()
       expect(controller.snapshot()).toMatchObject({
         phase: "listening",
-        sessionId: "s-1",
-        askId: decision.askId,
+        sessionId: null,
+        decisionsCall: true,
       })
       expect(connection.told()).toEqual([])
       expect(conversation.listeners.size).toBe(0)
     })
 
-    it("DVOICE-001: a decision call the gateway answered without a grant does not open", async () => {
-      const { controller, connect } = setup()
-      await controller.start("s-1", new FakeDecision())
+    it("DVOICE-001: a Decisions call answered without a grant does not open", async () => {
+      const { controller, connect } = setup({ startDecisions: async () => grant })
+      expect(await controller.startDecisions(new FakeDecisionsSession())).toBe(
+        "unavailable",
+      )
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
-        askId: "a".repeat(32),
+        decisionsCall: true,
       })
       expect(connect).not.toHaveBeenCalled()
     })
 
-    it("DVOICE-002: a read goes through the call's grant and is handed to the voice", async () => {
+    it("DVOICE-002: reads require an askId and go through the call's grant", async () => {
       const { controller, connection, read } = decisionSetup(async () => ({
         kind: "read",
         text: "fn handle() {}",
         next: 20_480,
       }))
-      await controller.start("s-1", new FakeDecision())
+      await controller.startDecisions(new FakeDecisionsSession())
       calls(connection, "read_file", "call-1", "completed", {
+        askId: ASK_ID,
         path: "billing/webhook.rs",
         offset: 4096,
         extra: "dropped",
       })
       expect(controller.snapshot().phase).toBe("working")
       await settle()
-      expect(read).toHaveBeenCalledWith(decisionGrant.grantId, "read_file", {
+      expect(read).toHaveBeenCalledWith(decisionGrant.grantId, ASK_ID, "read_file", {
         path: "billing/webhook.rs",
         offset: 4096,
       })
@@ -1234,122 +1259,124 @@ describe("VoiceController", () => {
       expect(controller.snapshot().phase).toBe("speaking")
     })
 
-    it("DVOICE-002: a refused read says why, in the gateway's words", async () => {
-      const { controller, connection } = decisionSetup(async () => ({
-        kind: "refused",
-        sentence: "This call can’t read anymore.",
-      }))
-      await controller.start("s-1", new FakeDecision())
-      calls(connection, "list_files", "call-1")
+    it("DVOICE-002: a read without askId is refused before calling the gateway", async () => {
+      const { controller, connection, read } = decisionSetup()
+      await controller.startDecisions(new FakeDecisionsSession())
+      calls(connection, "list_files", "call-1", "completed", { path: "" })
       await settle()
-      expect(connection.outputs()).toEqual(["This call can’t read anymore."])
+      expect(read).not.toHaveBeenCalled()
+      expect(connection.outputs()).toEqual(["missing_ask_id"])
     })
 
-    it("DVOICE-003: the voice never messages the agent on a decision call", async () => {
+    it("DVOICE-003: voice never calls chat tools and requires read-back before decide", async () => {
       const { controller, connection, conversation } = decisionSetup()
-      await controller.start("s-1", new FakeDecision())
-      says(connection, "item-1", "pick the queue")
-      calls(connection, "send_to_agent", "call-1")
-      calls(connection, "stop_agent", "call-2")
-      await settle()
-      expect(conversation.sent).toEqual([])
-      expect(conversation.stops).toBe(0)
-      expect(connection.outputs()).toEqual(["unknown_tool", "unknown_tool"])
-    })
-
-    it("DVOICE-003: a pick fills the person's answer, and says when it could not", async () => {
-      const { controller, connection } = decisionSetup()
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      calls(connection, "pick_choice", "call-1", "completed", { choice: 2 })
-      await settle()
-      expect(decision.picks).toEqual([{ choice: 2 }])
-      decision.pickAnswer = "locked"
-      calls(connection, "pick_choice", "call-2", "completed", { text: " my own words " })
-      calls(connection, "pick_choice", "call-3", "completed", { choice: 0 })
-      await settle()
-      expect(decision.picks).toEqual([{ choice: 2 }, { own: "my own words" }])
-      expect(connection.outputs()).toEqual(["filled", "locked", "no_such_choice"])
-    })
-
-    it("DVOICE-004: a read answered after the call paused is not handed to the new connection", async () => {
-      let answer: (value: {
-        kind: "read"
-        text: string
-        next?: number
-      }) => void = () => {}
-      const first = new FakeConnection()
-      const second = new FakeConnection()
-      const opened = [first, second]
-      const { controller } = setup({
-        start: async () => decisionGrant,
-        connect: async () => opened.shift() ?? second,
-        read: () => new Promise((resolve) => (answer = resolve)),
+      const session = new FakeDecisionsSession()
+      await controller.startDecisions(session)
+      calls(connection, "send_to_agent", "call-0")
+      calls(connection, "pick_choice", "call-1", "completed", {
+        askId: ASK_ID,
+        choice: 2,
+        note: "keep metrics",
       })
-      await controller.start("s-1", new FakeDecision())
-      calls(first, "read_chat", "call-1")
-      controller.pause()
-      await controller.resume()
-      expect(controller.snapshot().phase).toBe("listening")
-      answer({ kind: "read", text: "late" })
       await settle()
-      expect(first.outputs()).toEqual([])
-      expect(second.outputs()).toEqual([])
-      expect(controller.snapshot().phase).toBe("listening")
-    })
-
-    it("DVOICE-005: told once that the decision was made, the voice says so and the call ends", async () => {
-      const { controller, connection, clock } = decisionSetup()
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      decision.decide("Add a retry queue")
-      decision.decide("Add a retry queue")
-      expect(connection.told()).toEqual(["Decided: Add a retry queue"])
-      expect(connection.responses()).toBe(1)
-      expect(controller.snapshot().phase).not.toBe("idle")
-      connection.emit({ type: "response.done", response: { status: "completed" } })
-      expect(controller.snapshot().phase).toBe("idle")
-      expect(connection.closed).toBe(true)
-      expect(clock.pending.size).toBe(0)
-    })
-
-    it("DVOICE-005: a read that comes back after the voice was told is not handed over", async () => {
-      let answer: (value: {
-        kind: "read"
-        text: string
-        next?: number
-      }) => void = () => {}
-      const { controller, connection } = decisionSetup(
-        () => new Promise((resolve) => (answer = resolve)),
+      expect(session.acts).toEqual([
+        { kind: "fill", askId: ASK_ID, choice: 1, note: "keep metrics" },
+      ])
+      calls(connection, "decide", "call-2", "completed", { askId: ASK_ID })
+      await settle()
+      expect(connection.outputs().at(-1)).toBe(
+        "Read the choice back to the person before sending.",
       )
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      calls(connection, "read_file", "call-1", "completed", { path: "a.rs" })
-      decision.decide("Retry in place")
-      answer({ kind: "read", text: "late" })
+      connection.emit({ type: "response.created" })
+      connection.emit({
+        type: "response.output_audio_transcript.delta",
+        delta: "Option B, add a retry queue, with note keep metrics.",
+      })
+      calls(connection, "decide", "call-3", "completed", { askId: ASK_ID })
       await settle()
-      expect(connection.outputs()).toEqual([])
-      expect(connection.responses()).toBe(1)
+      expect(session.acts.at(-1)).toEqual({
+        kind: "send",
+        askId: ASK_ID,
+        grantId: decisionGrant.grantId,
+      })
+      expect(connection.outputs().at(-1)).toBe(
+        "held: sending after 4 seconds unless undone",
+      )
+      expect(conversation.sent).toEqual([])
     })
 
-    it("DVOICE-005: a voice that never says it still ends the call", async () => {
-      const { controller, clock } = decisionSetup()
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      decision.decide("Retry in place")
-      expect(DECIDED_GRACE_MS).toBeGreaterThan(0)
-      clock.fire()
-      expect(controller.snapshot().phase).toBe("idle")
-    })
-
-    it("DVOICE-005: decided while paused, the call ends without a word", async () => {
+    it("DVOICE-003: open_decision, undo, later, rethink, and own words name their ask", async () => {
       const { controller, connection } = decisionSetup()
-      const decision = new FakeDecision()
-      await controller.start("s-1", decision)
-      controller.pause()
-      decision.decide("Retry in place")
-      expect(connection.told()).toEqual([])
-      expect(controller.snapshot().phase).toBe("idle")
+      const session = new FakeDecisionsSession()
+      await controller.startDecisions(session)
+      calls(connection, "open_decision", "c1", "completed", { askId: ASK_ID })
+      calls(connection, "pick_choice", "c2", "completed", {
+        askId: ASK_ID,
+        text: " my own words ",
+      })
+      calls(connection, "rethink", "c3", "completed", {
+        askId: ASK_ID,
+        reason: "wrong branch",
+      })
+      calls(connection, "later", "c4", "completed", { askId: ASK_ID })
+      calls(connection, "undo", "c5", "completed", { askId: ASK_ID })
+      await settle()
+      expect(session.acts).toEqual([
+        { kind: "open", askId: ASK_ID },
+        { kind: "fill-own", askId: ASK_ID, text: "my own words" },
+        { kind: "rethink", askId: ASK_ID, reason: "wrong branch" },
+        { kind: "later", askId: ASK_ID },
+        { kind: "undo", askId: ASK_ID },
+      ])
+      expect(connection.outputs()).toEqual([
+        "opened",
+        "filled",
+        "filled",
+        "moved",
+        "undone",
+      ])
+    })
+
+    it("DVOICE-003: undo after hold ended reports already-sent message", async () => {
+      const { controller, connection } = decisionSetup()
+      const session = new FakeDecisionsSession()
+      session.answer = () => "already-sent"
+      await controller.startDecisions(session)
+      calls(connection, "undo", "c1", "completed", { askId: ASK_ID })
+      await settle()
+      expect(connection.outputs()).toEqual([
+        "That one was already sent. Want me to send a change?",
+      ])
+    })
+
+    it("DVOICE-006: renews the lease while open and calls endCall on teardown", async () => {
+      const { controller, clock, renewCall, endCall } = decisionSetup()
+      await controller.startDecisions(new FakeDecisionsSession())
+      expect(CALL_LEASE_RENEW_MS).toBe(10_000)
+      clock.fire()
+      await settle()
+      expect(renewCall).toHaveBeenCalledWith(decisionGrant.grantId)
+      controller.end()
+      await settle()
+      expect(endCall).toHaveBeenCalledWith(decisionGrant.grantId)
+    })
+
+    it("DVOICE-004: captures transcript lines and forwards tellDecisions notices", async () => {
+      const { controller, connection } = decisionSetup()
+      await controller.startDecisions(new FakeDecisionsSession())
+      says(connection, "u1", "Pick option B")
+      connection.emit({ type: "response.created" })
+      connection.emit({
+        type: "response.output_audio_transcript.delta",
+        delta: "Option B, keeping the queue.",
+      })
+      connection.emit({ type: "response.done", response: { status: "completed" } })
+      controller.tellDecisions("Now showing: Webhook retries")
+      expect(controller.snapshot().transcript).toEqual([
+        { who: "person", text: "Pick option B" },
+        { who: "voice", text: "Option B, keeping the queue." },
+      ])
+      expect(connection.told()).toEqual(["Now showing: Webhook retries"])
     })
   })
 })

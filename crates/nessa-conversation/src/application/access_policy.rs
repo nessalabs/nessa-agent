@@ -475,6 +475,30 @@ pub struct SettleFact {
     pub actor: DecisionActor,
     pub kind: SettleKind,
     pub auto_pick: Option<AutoPickFact>,
+    pub voice: Option<VoiceSettleFact>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceSettleFact {
+    pub grant_live: bool,
+    pub choice_easy: bool,
+    pub own_words: bool,
+    pub access: bool,
+}
+
+impl VoiceSettleFact {
+    pub fn of(ask: &OwnerAsk, text: &str, grant_live: bool) -> Self {
+        let choice = ask.named_choice(text);
+        let choice_easy = choice
+            .and_then(|index| ask.choices.get(index))
+            .is_some_and(|picked| picked.undo == Some(AskUndo::Easy));
+        Self {
+            grant_live,
+            choice_easy,
+            own_words: choice.is_none(),
+            access: ask.access.is_some(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

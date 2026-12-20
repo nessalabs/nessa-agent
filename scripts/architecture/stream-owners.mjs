@@ -204,6 +204,19 @@ export const streamOwners = [
       /["'`]apps\.(?:installed|setMounted)["'`]/,
     ],
   },
+  {
+    stream: "the gateway's voice key, call, lease and read methods",
+    owners: {
+      "src/desktop/": "src/desktop/voice/adapters/voice-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      /\bvoice\s*\.\s*(?:status|saveKey|forgetKey|startCall|startDecisionsCall|read|renewCall|endCall)\s*\(/,
+      /["'`]voice\.(?:status|saveKey|forgetKey|startCall|read|renewCall|endCall)["'`]/,
+      /\bVoiceApi\b/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

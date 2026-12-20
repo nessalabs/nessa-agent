@@ -2,32 +2,36 @@ import { NessaVoiceError, type VoiceMethod } from "../application/voice-error.js
 import type { RpcRequester } from "../application/session-port.js"
 import {
   ProductMethod,
+  VoiceCallPlace,
   type VoiceCall,
+  type VoiceCallLeaseResult,
   type VoiceReadArguments,
   type VoiceReadResult,
   type VoiceReadTool,
   type VoiceStatus,
 } from "../generated/product.js"
-import { voiceCall, voiceRead, voiceStatus } from "../protocol/voice-validate.js"
+import {
+  voiceCall,
+  voiceLease,
+  voiceRead,
+  voiceStatus,
+} from "../protocol/voice-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
-/**
- * The gateway's realtime voice key, and the calls it starts with it. The key
- * is saved in the gateway's vault and never comes back: `status` says only
- * whether one is saved. `startCall` answers how to connect one short-lived
- * call about a conversation; what the call is told and may call was fixed
- * by the gateway when it minted it. Nothing is retried for you.
- */
 export type VoiceApi = {
   status(): Promise<VoiceStatus>
   saveKey(key: string): Promise<VoiceStatus>
   forgetKey(): Promise<VoiceStatus>
-  startCall(conversationId: string, askId?: string): Promise<VoiceCall>
+  startCall(conversationId: string): Promise<VoiceCall>
+  startDecisionsCall(): Promise<VoiceCall>
   read(
     grantId: string,
+    askId: string,
     tool: VoiceReadTool,
     readArguments: VoiceReadArguments,
   ): Promise<VoiceReadResult>
+  renewCall(grantId: string): Promise<VoiceCallLeaseResult>
+  endCall(grantId: string): Promise<void>
 }
 
 export function createVoiceApi(port: RpcRequester): VoiceApi {
@@ -47,17 +51,20 @@ export function createVoiceApi(port: RpcRequester): VoiceApi {
     status: () => call(ProductMethod.VoiceStatus, {}, voiceStatus),
     saveKey: (key) => call(ProductMethod.VoiceSaveKey, { key }, voiceStatus),
     forgetKey: () => call(ProductMethod.VoiceForgetKey, {}, voiceStatus),
-    startCall: (conversationId, askId) =>
-      call(
-        ProductMethod.VoiceStartCall,
-        askId === undefined ? { conversationId } : { conversationId, askId },
-        voiceCall,
-      ),
-    read: (grantId, tool, readArguments) =>
+    startCall: (conversationId) =>
+      call(ProductMethod.VoiceStartCall, { conversationId }, voiceCall),
+    startDecisionsCall: () =>
+      call(ProductMethod.VoiceStartCall, { place: VoiceCallPlace.Decisions }, voiceCall),
+    read: (grantId, askId, tool, readArguments) =>
       call(
         ProductMethod.VoiceRead,
-        { grantId, tool, arguments: readArguments },
+        { grantId, askId, tool, arguments: readArguments },
         voiceRead,
       ),
+    renewCall: (grantId) =>
+      call(ProductMethod.VoiceRenewCall, { grantId }, voiceLease),
+    endCall: async (grantId) => {
+      await call(ProductMethod.VoiceEndCall, { grantId }, () => undefined)
+    },
   }
 }

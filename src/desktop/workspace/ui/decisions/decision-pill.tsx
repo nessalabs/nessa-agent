@@ -2,9 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
-import { DecisionTalkButton } from "../../../voice/ui/decision-call"
 import type { WaitingDecision } from "../../model/waiting-decisions"
-import { useCallSource } from "./decision-ports"
 import { MicButton } from "./decision-reason"
 
 export function optionLetter(index: number): string {
@@ -82,7 +80,6 @@ export function DecisionPill({
     if (typing) ownField.current?.focus()
   }, [typing])
   const { ask } = decision
-  const sessionCall = useCallSource()
   const fieldWords =
     field?.kind === "note"
       ? {
@@ -275,9 +272,6 @@ export function DecisionPill({
                 <DesktopIcon name="rethink" />
               </Button>
             ) : null}
-            {decision.page || sessionCall ? null : (
-              <DecisionTalkButton sessionId={decision.sessionId} askId={ask.askId} />
-            )}
             <Button
               variant="plain"
               size="28"

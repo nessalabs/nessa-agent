@@ -61,18 +61,15 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
                 },
             }),
         ),
-        VoiceEvent::DecisionGranted {
-            conversation_id,
-            ask_id,
-            grant_id,
-        } => (
+        VoiceEvent::DecisionGranted { grant_id } => (
             "granted",
             "voice_decision_call",
-            json!({ "conversationId": conversation_id, "askId": ask_id, "grantId": grant_id }),
+            json!({ "grantId": grant_id }),
         ),
         VoiceEvent::DecisionRead {
             grant_id,
-            scope,
+            conversation_id,
+            ask_id,
             tool,
             target,
             offset,
@@ -87,8 +84,8 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
             "voice_decision_read",
             json!({
                 "grantId": grant_id,
-                "conversationId": scope.as_ref().map(|scope| &scope.conversation_id),
-                "askId": scope.as_ref().map(|scope| &scope.ask_id),
+                "conversationId": conversation_id,
+                "askId": ask_id,
                 "tool": tool,
                 "target": target,
                 "offset": offset,

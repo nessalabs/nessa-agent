@@ -838,6 +838,21 @@ fn context(
             }
             fields.push(("autoPick", record(facts)?));
         }
+        if let Some(voice) = settle.voice {
+            let facts = vec![
+                (
+                    "grantLive",
+                    RestrictedExpression::new_bool(voice.grant_live),
+                ),
+                (
+                    "choiceEasy",
+                    RestrictedExpression::new_bool(voice.choice_easy),
+                ),
+                ("ownWords", RestrictedExpression::new_bool(voice.own_words)),
+                ("access", RestrictedExpression::new_bool(voice.access)),
+            ];
+            fields.push(("voice", record(facts)?));
+        }
         pairs.push(("settle".to_owned(), record(fields)?));
     }
     if let Some(owner) = ask.request.chat_owner {
