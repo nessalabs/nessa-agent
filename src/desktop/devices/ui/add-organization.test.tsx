@@ -511,12 +511,36 @@ it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] offers no way 
 
 it("[ORGCARD-002|test|back-keeps-the-link] keeps focus in the card when a step changes", async () => {
   vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
-    signInThat(() => Promise.reject(new Error("unused"))),
+    signInThat(() => new Promise<never>(() => {})),
   )
   await renderCard("dialog")
+  expect(document.activeElement?.hasAttribute("data-organization-address")).toBe(true)
   await type("team.example.com")
   await press('[data-organization-action="check"]')
   expect(document.activeElement?.getAttribute("data-organization-action")).toBe("sign-in")
+  await press('[data-organization-action="sign-in"]')
+  expect(document.activeElement?.classList.contains("organization-card-title")).toBe(true)
+  await press('[data-organization-action="back"]')
+  expect(document.activeElement?.getAttribute("data-organization-action")).toBe("sign-in")
   await press('[data-organization-action="back"]')
   expect(document.activeElement?.hasAttribute("data-organization-address")).toBe(true)
+})
+
+it("[ORGCARD-002|test|back-keeps-the-link] leaves focus where the person put it when a late answer moves the step", async () => {
+  let found: (signIn: HostedSignIn) => void = () => {}
+  vi.spyOn(HostedSignIn, "forGateway").mockReturnValue(
+    new Promise((resolve) => {
+      found = resolve
+    }),
+  )
+  await renderCard("dialog")
+  const outside = document.createElement("button")
+  document.body.append(outside)
+  await type("team.example.com")
+  await press('[data-organization-action="check"]')
+  outside.focus()
+  await act(async () => found(signInThat(() => Promise.reject(new Error("unused")))))
+  expect(stepShown()).toBe("ready")
+  expect(document.activeElement).toBe(outside)
+  outside.remove()
 })

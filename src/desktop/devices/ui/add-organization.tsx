@@ -109,9 +109,14 @@ export function AddOrganization({
     [tracker],
   )
 
+  const placed = useRef(false)
   useEffect(() => {
     const section = card.current
-    if (!section || section.contains(section.ownerDocument.activeElement)) return
+    if (!section) return
+    const focused = section.ownerDocument.activeElement
+    const lost = focused === null || focused === section.ownerDocument.body
+    if (placed.current && !lost && !section.contains(focused)) return
+    placed.current = true
     const target =
       section.querySelector<HTMLElement>(
         '[data-organization-address], [data-organization-action="sign-in"]',
@@ -304,7 +309,6 @@ function StepView({
               placeholder="Invite link or address"
               autoComplete="off"
               spellCheck={false}
-              autoFocus
               readOnly={checking}
               aria-invalid={invalid || undefined}
               onChange={(event) => onAddress(event.target.value)}
@@ -339,7 +343,6 @@ function StepView({
           <Button
             className="organization-card-primary"
             press="scale"
-            autoFocus
             onClick={() => onSignIn(step.signIn)}
             data-organization-action="sign-in"
           >
