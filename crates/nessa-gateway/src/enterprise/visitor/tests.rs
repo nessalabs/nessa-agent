@@ -301,6 +301,7 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
         .await
         .is_ok());
 
+    let expected_principal = admitted.session.identity.context().principal_id().clone();
     fx.offers.withdraw(&subject);
     assert_eq!(
         fx.roster
@@ -320,11 +321,18 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
         .release(&admitted.session.slot, SessionEnd::Closed, None, None)
         .await
         .is_none());
-    assert!(fx
-        .journal
-        .records()
-        .iter()
-        .any(|r| r.event == SessionEvent::Ended(SessionEnd::OfferWithdrawn)));
+    let records = fx.journal.records();
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Denied
+            && r.method.as_deref() == Some("visitor.status")
+            && r.initiator.as_ref() == Some(&expected_principal)
+            && r.visitor
+                .as_ref()
+                .is_some_and(|v| v.rule == Some("no_offer"))
+    }));
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Ended(SessionEnd::OfferWithdrawn) && r.initiator.is_none()
+    }));
 }
 
 #[tokio::test]
@@ -426,6 +434,7 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
         .admit(&stmt1, &win_key, team_subject.clone(), offer.revision, true)
         .await
         .unwrap();
+    let expected_principal = admitted.session.identity.context().principal_id().clone();
 
     let stmt2 = fx.sign_statement(win_key, 2, now + 30_000, now + 90_000, vec![group("eng")]);
     fx.clock.set(now + 30_000);
@@ -435,6 +444,9 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
         .await
         .unwrap();
     assert_eq!(refreshed.claim.until_ms, now + 90_000);
+    assert!(fx.journal.records().iter().any(|r| {
+        r.event == SessionEvent::Refreshed && r.initiator.as_ref() == Some(&expected_principal)
+    }));
 
     let win2 = id_from_seed(25).device_key();
     let stmt_dropped_group = fx.sign_statement(win2, 3, now + 35_000, now + 95_000, vec![]);
@@ -461,6 +473,14 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
         err,
         VisitorAdmitError::Refused("subject_not_reaching".to_owned())
     );
+    assert!(fx.journal.records().iter().any(|r| {
+        r.event == SessionEvent::Denied
+            && r.method.as_deref() == Some("visitor.refresh")
+            && r.initiator.as_ref() == Some(&expected_principal)
+            && r.visitor
+                .as_ref()
+                .is_some_and(|v| v.rule == Some("subject_not_reaching"))
+    }));
     assert!(fx
         .roster
         .check_call(
@@ -744,6 +764,7 @@ async fn spec_visit007_pre_policy_validation_refusals_journaled() {
     let records = fx.journal.records();
     assert!(records.iter().any(|r| {
         r.event == SessionEvent::Refused("statement_other_key")
+            && r.initiator.is_none()
             && r.visitor
                 .as_ref()
                 .is_some_and(|v| v.rule == Some("statement_other_key") && v.signer == fx.org_a)
@@ -755,6 +776,7 @@ async fn spec_visit007_pre_policy_validation_refusals_journaled() {
         .admit(&stmt_ok, &win_key, subject, offer.revision, true)
         .await
         .unwrap();
+    let expected_principal = admitted.session.identity.context().principal_id().clone();
     let refresh_err = fx
         .roster
         .refresh(&admitted.session.slot, &stmt_other, &win_key, true)
@@ -768,8 +790,152 @@ async fn spec_visit007_pre_policy_validation_refusals_journaled() {
     assert!(records.iter().any(|r| {
         r.event == SessionEvent::Denied
             && r.method.as_deref() == Some("visitor.refresh")
+            && r.initiator.as_ref() == Some(&expected_principal)
             && r.visitor
                 .as_ref()
                 .is_some_and(|v| v.rule == Some("statement_other_key"))
     }));
+}
+
+#[tokio::test]
+async fn spec_visit007_check_call_missing_view_attributes_denied_initiator_not_end() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(35).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let mut admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+    let expected_principal = admitted.session.identity.context().principal_id().clone();
+
+    let swapped_pins = PinnedKeys::new(
+        fx.enterprise_id.clone(),
+        fx.org_b.clone(),
+        fx.authority_signer.key(),
+    );
+    fx.view_cache.swap_pins(swapped_pins, None).unwrap();
+
+    assert_eq!(
+        fx.roster
+            .check_call(
+                &admitted.session.slot,
+                &mut admitted.gate,
+                "visitor.status",
+                true
+            )
+            .await,
+        Err("view_too_old".to_owned())
+    );
+    assert!(admitted.session.is_ended());
+    let records = fx.journal.records();
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Denied
+            && r.method.as_deref() == Some("visitor.status")
+            && r.initiator.as_ref() == Some(&expected_principal)
+            && r.visitor
+                .as_ref()
+                .is_some_and(|v| v.rule == Some("view_too_old"))
+    }));
+    assert!(records.iter().any(|r| {
+        r.event == SessionEvent::Ended(SessionEnd::ViewAged) && r.initiator.is_none()
+    }));
+}
+
+struct GatedJournal {
+    armed: AtomicBool,
+    entered: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+impl GatedJournal {
+    fn new() -> Self {
+        Self {
+            armed: AtomicBool::new(false),
+            entered: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+        }
+    }
+
+    fn arm(&self) {
+        self.armed.store(true, Ordering::Release);
+    }
+}
+
+impl SessionJournal for GatedJournal {
+    fn record(&self, _record: SessionRecord) -> PortFuture<'_, ()> {
+        let should_gate = self.armed.swap(false, Ordering::AcqRel);
+        Box::pin(async move {
+            if should_gate {
+                self.entered.notify_one();
+                self.release.notified().await;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_visit006_sweep_resamples_view_after_acquiring_lock() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let gated_journal = Arc::new(GatedJournal::new());
+    let started_at_ms = now.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+    let roster = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(gated_journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms,
+    }));
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let near_age = now + DEFAULT_MAX_AGE_MS - 30_000;
+    fx.clock.set(near_age);
+
+    let win_key1 = id_from_seed(36).device_key();
+    let stmt1 = fx.sign_statement(win_key1, 1, near_age, near_age + 60_000, vec![]);
+    let admitted1 = roster
+        .admit(&stmt1, &win_key1, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(roster.live_count().await, 1);
+
+    gated_journal.arm();
+    let win_key2 = id_from_seed(37).device_key();
+    let stmt2 = fx.sign_statement(win_key2, 2, near_age, near_age + 60_000, vec![]);
+    let roster_for_admit = roster.clone();
+    let subject_for_admit = subject.clone();
+    let admit_task = tokio::spawn(async move {
+        roster_for_admit
+            .admit(&stmt2, &win_key2, subject_for_admit, offer.revision, true)
+            .await
+    });
+    gated_journal.entered.notified().await;
+
+    let aged_now = now + DEFAULT_MAX_AGE_MS + 1;
+    fx.clock.set(aged_now);
+    let roster_for_sweep = roster.clone();
+    let sweep_task = tokio::spawn(async move { roster_for_sweep.sweep(true).await });
+    tokio::task::yield_now().await;
+    tokio::task::yield_now().await;
+
+    let signer_b = IdentitySigner(id_from_seed(12));
+    fx.push_view(2, aged_now, true, Sharing::On, signer_b.public_key());
+    gated_journal.release.notify_one();
+
+    let admitted2 = admit_task.await.unwrap().unwrap();
+    let sweep = sweep_task.await.unwrap();
+    assert!(sweep.released.is_empty());
+    assert!(!admitted1.session.is_ended());
+    assert!(!admitted2.session.is_ended());
+    assert_eq!(roster.live_count().await, 2);
 }

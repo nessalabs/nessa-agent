@@ -540,7 +540,7 @@ impl VisitorRoster {
                     credential: Some(existing.identity.context().credential_id().clone()),
                     principal: Some(existing.identity.context().principal_id().clone()),
                     organization: &self.organization,
-                    initiator: None,
+                    initiator: Some(existing.identity.context().principal_id().clone()),
                     method: Some("visitor.refresh".to_owned()),
                     claim: &claim,
                     b_view_revision: view.revision().get(),
@@ -570,7 +570,7 @@ impl VisitorRoster {
             credential: Some(credential_id.clone()),
             principal: Some(identity.context().principal_id().clone()),
             organization: &self.organization,
-            initiator: None,
+            initiator: Some(existing.identity.context().principal_id().clone()),
             method: None,
             claim: &claim,
             b_view_revision: view.revision().get(),
@@ -630,13 +630,13 @@ impl VisitorRoster {
     }
 
     pub async fn sweep(&self, b_sharing_out: bool) -> SweepResult {
-        let now_ms = self.clock.unix_milliseconds();
-        let view = self.view_cache.held();
         let mut released = Vec::new();
         let mut earliest_deadline: Option<u64> = None;
 
         {
             let mut guard = self.inner.lock().await;
+            let now_ms = self.clock.unix_milliseconds();
+            let view = self.view_cache.held();
             guard.held = guard.held.prune(now_ms);
             let slots: Vec<VisitorSlot> = guard.sessions.keys().copied().collect();
             for slot in slots {
@@ -746,7 +746,7 @@ impl VisitorRoster {
                         credential: Some(session.identity.context().credential_id().clone()),
                         principal: Some(session.identity.context().principal_id().clone()),
                         organization: &self.organization,
-                        initiator: None,
+                        initiator: Some(session.identity.context().principal_id().clone()),
                         method: Some(method.to_owned()),
                         claim: &session.claim,
                         b_view_revision: 0,
@@ -783,7 +783,7 @@ impl VisitorRoster {
                             credential: Some(session.identity.context().credential_id().clone()),
                             principal: Some(session.identity.context().principal_id().clone()),
                             organization: &self.organization,
-                            initiator: None,
+                            initiator: Some(session.identity.context().principal_id().clone()),
                             method: Some(method.to_owned()),
                             claim: &session.claim,
                             b_view_revision: view.revision().get(),
@@ -951,9 +951,9 @@ impl VisitorRoster {
             kind: SessionKind::Visitor,
             session: session_id,
             credential,
-            principal,
+            principal: principal.clone(),
             organization: Some(self.organization.clone()),
-            initiator: None,
+            initiator: principal,
             method: input.method.map(str::to_owned),
             guest: None,
             visitor: Some(VisitorRecordFacts {
