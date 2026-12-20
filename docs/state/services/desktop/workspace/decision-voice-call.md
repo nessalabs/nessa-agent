@@ -3,7 +3,7 @@ id: desktop-workspace-decision-voice-call
 title: Talk decisions through by voice
 kind: statechart
 status: implemented
-sourceRevision: "0b980578c182d848bc00bcfa2570b58386fad362"
+sourceRevision: "9bb37a8646a8797e23eb1b0779a2b515e8b46f5a"
 parent: desktop-workspace
 summary: One voice session covers the person's whole Decisions queue. Every tool
   names its ask explicitly; easy-to-undo choices settle through the window's
@@ -26,9 +26,9 @@ model:
   spec: tla/services/desktop/workspace/DecisionVoiceSession.tla
   config: tla/services/desktop/workspace/DecisionVoiceSession.cfg
 modelCheck:
-  sourceRevision: "0b980578c182d848bc00bcfa2570b58386fad362"
+  sourceRevision: "9bb37a8646a8797e23eb1b0779a2b515e8b46f5a"
   checker: tlc-1.7.4
-  date: 2026-12-20T02:06:47.272Z
+  date: 2026-12-20T02:16:28.890Z
   config: tla/services/desktop/workspace/DecisionVoiceSession.cfg
   modelDigest: 3ebfe07b71b98ab07b0d63248bf2c681eed4fb289939dfb23641d2bcfd01baa0
   states: 304
