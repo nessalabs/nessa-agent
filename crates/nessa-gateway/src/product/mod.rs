@@ -147,3 +147,6 @@ mod usage;
 pub use usage::UsageRoutes;
 mod vault;
 pub use vault::VaultRoutes;
+
+#[cfg(test)]
+mod owner_surface_tests;

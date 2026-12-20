@@ -290,10 +290,8 @@ async fn directory_link(
     session: &AuthenticatedSession,
     request_id: &str,
 ) -> Result<Arc<LinkedOrganization>, Box<OutgoingMessage>> {
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return Err(Box::new(failure(request_id, "forbidden"))),
-        Err(code) => return Err(Box::new(failure(request_id, code))),
+    if let Err(code) = super::socket::admit_grant(state, session, "owner.surface").await {
+        return Err(Box::new(failure(request_id, code)));
     }
     state.accounts.enterprise.clone().ok_or_else(|| {
         Box::new(directory_failure(

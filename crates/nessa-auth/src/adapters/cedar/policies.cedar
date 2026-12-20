@@ -475,3 +475,19 @@ when {
     (resource.appMethod != "conversation.create" || resource.appConversations < 10000) &&
     (!resource.appStartsRun || resource.appRunning < 32)
 };
+
+@id("paired_device.refused")
+forbid (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"owner.surface",
+    resource is Nessa::Resource
+)
+when { principal.issuance == "device_pairing" };
+
+@id("owner.surface")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"owner.surface",
+    resource is Nessa::Resource
+)
+when { principal.active };

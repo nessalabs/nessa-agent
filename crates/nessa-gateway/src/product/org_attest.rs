@@ -35,9 +35,9 @@ pub(super) async fn admitted(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<Arc<OrgAttest>, OrgErrorCode> {
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return Err(OrgErrorCode::NotAMember),
+    match super::socket::admit_grant(state, session, "owner.surface").await {
+        Ok(()) => {}
+        Err("forbidden") => return Err(OrgErrorCode::NotAMember),
         Err(_) => return Err(OrgErrorCode::OrgUnavailable),
     }
     state

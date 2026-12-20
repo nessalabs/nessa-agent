@@ -49,10 +49,16 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match super::read_access::paired_binding(state, session).await {
-        Ok(None) => {}
-        Ok(Some(_)) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if !super::socket::is_guest(session)
+        && !session
+            .context()
+            .credential_id()
+            .as_str()
+            .starts_with(nessa_auth::application::session::VISITOR_CREDENTIAL_PREFIX)
+    {
+        if let Err(code) = super::socket::admit_grant(state, session, "owner.surface").await {
+            return failure(&frame.id, code);
+        }
     }
     let answer = match frame.method.as_str() {
         "share.grant" => grant(state, session, &frame).await,
