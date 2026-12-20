@@ -3263,6 +3263,16 @@ async fn dispatch_authorized(
         ProductMethod::EnterprisePersonRename => {
             super::enterprise::person_rename(state, session, frame).await
         }
+        ProductMethod::EnterprisePersonSuspend => {
+            super::enterprise::person_suspend(state, session, frame).await
+        }
+        ProductMethod::EnterprisePersonRemove => {
+            super::enterprise::person_remove(state, session, frame).await
+        }
+        ProductMethod::EnterprisePersonRestore => {
+            super::enterprise::person_restore(state, session, frame).await
+        }
+        ProductMethod::EnterprisePeople => super::enterprise::people(state, session, frame).await,
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
         ProductMethod::DirectorySearch => {

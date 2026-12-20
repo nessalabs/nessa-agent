@@ -9,12 +9,14 @@ use crate::enterprise::publication::{policy_of, rule_of};
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
-use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
+use nessa_enterprise::application::{
+    AdminCaller, AdminChange, AdminPeopleAnswer, AdminRelayAnswer,
+};
 use nessa_enterprise::domain::{
     directory_page, directory_teams as listed_teams, ClientId, DirectoryCursor, DirectoryQuery,
     DirectoryRefused, DirectoryRow, IdentitySource, InviteRef, Issuer, MembershipSource,
-    Milliseconds, OrgName, OrgPolicy, OrgState, PersonId, Refusal, Revision, DIRECTORY_PAGE,
-    MAX_PUBLISHED_TEAMS,
+    Milliseconds, OrgName, OrgPolicy, OrgState, PersonId, Refusal, Revision, Standing,
+    DIRECTORY_PAGE, MAX_PUBLISHED_TEAMS,
 };
 use nessa_protocol::product::generated::{
     DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
@@ -23,12 +25,14 @@ use nessa_protocol::product::generated::{
     EnterpriseIdentitySource, EnterpriseInspectInviteResult, EnterpriseInviteIssuer,
     EnterpriseInviteParams, EnterpriseInviteResult, EnterpriseInvitesResult,
     EnterpriseJoinErrorCode, EnterpriseJoinResult, EnterpriseLeaveErrorCode, EnterpriseLeaveResult,
-    EnterpriseMembershipSource, EnterpriseOpenInvite, EnterpriseOrganization,
-    EnterprisePersonRenameParams, EnterprisePrepareAdminParams, EnterprisePrepareAdminPayload,
-    EnterprisePrepareAdminResult, EnterpriseRemoveOrgParams, EnterpriseRevisionResult,
-    EnterpriseRole, EnterpriseSetIdentityParams, EnterpriseSetPolicyParams, EnterpriseStatusResult,
-    EnterpriseTokenParams, EnterpriseViewAge, EnterpriseWithdrawInviteParams, OrgDirectoryListing,
-    OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
+    EnterpriseMembershipSource, EnterpriseOpenInvite, EnterpriseOrganization, EnterprisePeopleOrg,
+    EnterprisePeopleParams, EnterprisePeoplePerson, EnterprisePeopleResult,
+    EnterprisePersonRenameParams, EnterprisePersonStandingParams, EnterprisePrepareAdminParams,
+    EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult, EnterpriseRemoveOrgParams,
+    EnterpriseRevisionResult, EnterpriseRole, EnterpriseSetIdentityParams,
+    EnterpriseSetPolicyParams, EnterpriseStatusResult, EnterpriseTokenParams, EnterpriseViewAge,
+    EnterpriseWithdrawInviteParams, OrgDirectoryListing, OrgPolicyErrorCode, OrgPolicyGetResult,
+    OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
@@ -568,6 +572,54 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
             person: PersonId::new(person).ok()?,
             display_name: nessa_auth::domain::PersonName::new(display_name).ok()?,
         }),
+        (
+            "enterprise.person.suspend",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+                person: Some(person),
+                display_name: None,
+            },
+        ) => Some(AdminChange::Suspend {
+            person: PersonId::new(person).ok()?,
+        }),
+        (
+            "enterprise.person.remove",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+                person: Some(person),
+                display_name: None,
+            },
+        ) => Some(AdminChange::Remove {
+            person: PersonId::new(person).ok()?,
+        }),
+        (
+            "enterprise.person.restore",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+                person: Some(person),
+                display_name: None,
+            },
+        ) => Some(AdminChange::Restore {
+            person: PersonId::new(person).ok()?,
+        }),
         _ => None,
     }
 }
@@ -693,23 +745,29 @@ pub(super) async fn invites(
         );
     };
     if !view.of_one() {
-        return failure(&frame.id, "forbidden");
-    }
-    let snapshot = match (ReadCurrentSession {
-        access: state.access.as_ref(),
-        clock: state.clock.as_ref(),
-    })
-    .execute(session)
-    .await
-    {
-        Ok(snapshot) => snapshot,
-        Err(error) if error.is_momentary() => {
-            return failure(&frame.id, "temporarily_unavailable");
+        let Some(person) = linked.local_person(session.context().principal_id()).await else {
+            return failure(&frame.id, "forbidden");
+        };
+        if !view.admins().contains(&person) {
+            return failure(&frame.id, "forbidden");
         }
-        Err(_) => return failure(&frame.id, "forbidden"),
-    };
-    if snapshot.membership.role() != MembershipRole::Admin {
-        return failure(&frame.id, "forbidden");
+    } else {
+        let snapshot = match (ReadCurrentSession {
+            access: state.access.as_ref(),
+            clock: state.clock.as_ref(),
+        })
+        .execute(session)
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) if error.is_momentary() => {
+                return failure(&frame.id, "temporarily_unavailable");
+            }
+            Err(_) => return failure(&frame.id, "forbidden"),
+        };
+        if snapshot.membership.role() != MembershipRole::Admin {
+            return failure(&frame.id, "forbidden");
+        }
     }
     let Some(rows) = linked.invites() else {
         return failure(
@@ -1042,4 +1100,144 @@ pub(super) async fn person_rename(
         },
     )
     .await
+}
+
+pub(super) async fn person_suspend(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterprisePersonStandingParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(person) = PersonId::new(params.person) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::Suspend { person },
+    )
+    .await
+}
+
+pub(super) async fn person_remove(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterprisePersonStandingParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(person) = PersonId::new(params.person) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::Remove { person },
+    )
+    .await
+}
+
+pub(super) async fn person_restore(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterprisePersonStandingParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(person) = PersonId::new(params.person) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::Restore { person },
+    )
+    .await
+}
+
+pub(super) async fn people(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterprisePeopleParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let after = match params.after {
+        Some(raw) => match PersonId::new(raw) {
+            Ok(id) => Some(id),
+            Err(_) => return failure(&frame.id, "invalid_request"),
+        },
+        None => None,
+    };
+    let standing = match params.standing.as_deref() {
+        Some("active") => Some(Standing::Active),
+        Some("suspended") => Some(Standing::Suspended),
+        Some("removed") => Some(Standing::Removed),
+        Some(_) => return failure(&frame.id, "invalid_request"),
+        None => None,
+    };
+    match linked
+        .admin_people(
+            session.context().principal_id(),
+            params.query.as_deref(),
+            after.as_ref(),
+            standing,
+        )
+        .await
+    {
+        AdminPeopleAnswer::Page(page) => {
+            let people = page
+                .people
+                .into_iter()
+                .map(|entry| EnterprisePeoplePerson {
+                    person: entry.person.as_str().to_owned(),
+                    name: entry.name.as_str().to_owned(),
+                    email: entry.email.map(|email| email.as_str().to_owned()),
+                    standing: entry.standing.as_str().to_owned(),
+                    organizations: entry
+                        .organizations
+                        .into_iter()
+                        .map(|org| EnterprisePeopleOrg {
+                            organization: org.organization.as_str().to_owned(),
+                            name: org.name.as_str().to_owned(),
+                        })
+                        .collect(),
+                })
+                .collect();
+            success(
+                &frame.id,
+                &EnterprisePeopleResult {
+                    people,
+                    after: page.after.map(|id| id.as_str().to_owned()),
+                },
+            )
+        }
+        AdminPeopleAnswer::Refused(refusal) => failure_with_details(
+            &frame.id,
+            EnterpriseAdminErrorCode::EnterpriseRefused.as_str(),
+            json!({ "refusal": refusal.as_str() }),
+        ),
+        AdminPeopleAnswer::Unavailable => failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
 }

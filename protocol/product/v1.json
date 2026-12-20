@@ -1020,6 +1020,7 @@
         "people": {
           "type": "array",
           "maxItems": 32,
+          "x-whole": "crates/nessa-enterprise/src/application/calls.rs#MAX_ADMIN_PEOPLE_PAGE",
           "items": { "$ref": "#/$defs/EnterprisePeoplePerson" }
         },
         "after": {

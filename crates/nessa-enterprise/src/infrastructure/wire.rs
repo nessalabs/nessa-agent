@@ -1169,7 +1169,10 @@ pub fn unproven_request(id: &str, call: &Call) -> Value {
             standing,
         } => {
             let mut params = Map::new();
-            params.insert("person".to_owned(), Value::String(person.as_str().to_owned()));
+            params.insert(
+                "person".to_owned(),
+                Value::String(person.as_str().to_owned()),
+            );
             if let Some(query) = query {
                 params.insert("query".to_owned(), Value::String(query.clone()));
             }
