@@ -1837,9 +1837,19 @@ function shapeMaxLength(shape: string, field: string): number {
 
 export function decisionExplain(value: unknown): DecisionExplainResult {
   const item = record(value)
-  const askId = text(item, "askId", shapeMaxLength("DecisionExplainResult", "askId"), false)
+  const askId = text(
+    item,
+    "askId",
+    shapeMaxLength("DecisionExplainResult", "askId"),
+    false,
+  )
   if (!validOwnerAskId(askId)) throw new Error("Invalid decision askId")
-  const reason = text(item, "reason", shapeBytes("DecisionExplainResult", "reason"), false)
+  const reason = text(
+    item,
+    "reason",
+    shapeBytes("DecisionExplainResult", "reason"),
+    false,
+  )
   const explainedAtMs = time(item, "explainedAtMs")
   return { askId, reason, explainedAtMs }
 }
@@ -1875,14 +1885,17 @@ export function decisionLog(value: unknown): DecisionLogResult {
           : text(entry, "reason", shapeBytes("DecisionLogRow", "reason"), false)
       const explainedAtMs =
         entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
-      const changes = items(entry, "changes", shapeMaxItems("DecisionLogRow", "changes")).map(
-        (change): DecisionChangeNote => ({
-          text: text(change, "text", shapeBytes("DecisionChangeNote", "text"), false),
-          atMs: time(change, "atMs"),
-        }),
-      )
+      const changes = items(
+        entry,
+        "changes",
+        shapeMaxItems("DecisionLogRow", "changes"),
+      ).map((change): DecisionChangeNote => ({
+        text: text(change, "text", shapeBytes("DecisionChangeNote", "text"), false),
+        atMs: time(change, "atMs"),
+      }))
       const askedAtMs = time(entry, "askedAtMs")
-      const shownAtMs = entry.shownAtMs === undefined ? undefined : time(entry, "shownAtMs")
+      const shownAtMs =
+        entry.shownAtMs === undefined ? undefined : time(entry, "shownAtMs")
       const decidedAtMs =
         entry.decidedAtMs === undefined ? undefined : time(entry, "decidedAtMs")
       return {
@@ -1916,7 +1929,12 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
   const projectId =
     item.projectId === undefined
       ? undefined
-      : text(item, "projectId", shapeMaxLength("DecisionOverviewResult", "projectId"), false)
+      : text(
+          item,
+          "projectId",
+          shapeMaxLength("DecisionOverviewResult", "projectId"),
+          false,
+        )
   const days = items(item, "days", shapeMaxItems("DecisionOverviewResult", "days")).map(
     (entry): DecisionDayBucket => ({
       dayMs: time(entry, "dayMs"),
@@ -1958,7 +1976,12 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
         : text(entry, "taught", shapeBytes("DecisionRecentRow", "taught"), false)
     return {
       askId: text(entry, "askId", shapeMaxLength("DecisionRecentRow", "askId"), false),
-      question: text(entry, "question", shapeBytes("DecisionRecentRow", "question"), false),
+      question: text(
+        entry,
+        "question",
+        shapeBytes("DecisionRecentRow", "question"),
+        false,
+      ),
       answer: text(entry, "answer", shapeBytes("DecisionRecentRow", "answer")),
       by: by as DecisionRecentActor,
       against: entry.against as boolean,

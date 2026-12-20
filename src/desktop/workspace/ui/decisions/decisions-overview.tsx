@@ -757,12 +757,7 @@ function RulesSection({
         <Button type="submit" size="28" disabled={saving.busy || !editing.text.trim()}>
           Save
         </Button>
-        <Button
-          type="button"
-          variant="plain"
-          size="28"
-          onClick={() => cancelEdit(id)}
-        >
+        <Button type="button" variant="plain" size="28" onClick={() => cancelEdit(id)}>
           Cancel
         </Button>
       </form>
