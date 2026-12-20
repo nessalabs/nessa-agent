@@ -1942,11 +1942,13 @@ async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
 
 #[tokio::test]
 async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
-    use super::infrastructure::InProcessAdmin;
+    use super::application::Refreshed;
+    use super::infrastructure::{InProcessAdmin, RandomIds};
     use nessa_enterprise::application::{
         AdminCaller, AdminChange, AdminRelayAnswer, AuthorityAdmin, AuthorityCalls,
     };
     use nessa_enterprise::domain::{Refusal, Standing};
+    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(setup.publish().await, Passed::Published);
@@ -1958,8 +1960,8 @@ async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
         setup.store.clone(),
         setup.store.clone(),
         Arc::new(CedarEnterprisePolicy::new().unwrap()),
-        Arc::new(Sequence::default()),
-        setup.signer.clone(),
+        Arc::new(RandomIds),
+        Arc::new(Arc::new(AuthoritySigner::ephemeral("o1").unwrap())),
     ));
     let admin = InProcessAdmin::new(calls, org("o1"), setup.clock.clone());
 
@@ -1974,7 +1976,7 @@ async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
                 },
             )
             .await,
-        AdminRelayAnswer::Refused(Refusal::LastAdmin)
+        AdminRelayAnswer::Refused(Refusal::LastEnterpriseAdmin)
     );
     assert_eq!(
         admin
@@ -1987,7 +1989,7 @@ async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
                 },
             )
             .await,
-        AdminRelayAnswer::Refused(Refusal::LastAdmin)
+        AdminRelayAnswer::Refused(Refusal::LastEnterpriseAdmin)
     );
 
     let rev1 = match admin
@@ -2052,12 +2054,13 @@ async fn spec_entid_003_suspend_remove_restore_and_last_admin_refused() {
 
 #[tokio::test]
 async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin() {
-    use super::infrastructure::InProcessAdmin;
+    use super::infrastructure::{InProcessAdmin, RandomIds};
     use nessa_enterprise::application::{
         AdminCaller, AdminChange, AdminPeopleAnswer, AdminRelayAnswer, AuthorityAdmin,
         AuthorityCalls,
     };
     use nessa_enterprise::domain::{Refusal, Standing};
+    use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 
     let setup = world(served_world(&org("o1")).await, "ent-e", &[5, 6, 7]).await;
     assert_eq!(setup.publish().await, Passed::Published);
@@ -2071,8 +2074,8 @@ async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin()
         setup.store.clone(),
         setup.store.clone(),
         Arc::new(CedarEnterprisePolicy::new().unwrap()),
-        Arc::new(Sequence::default()),
-        setup.signer.clone(),
+        Arc::new(RandomIds),
+        Arc::new(Arc::new(AuthoritySigner::ephemeral("o1").unwrap())),
     ));
     let admin = InProcessAdmin::new(calls, org("o1"), setup.clock.clone());
 
@@ -2104,19 +2107,42 @@ async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin()
         AdminRelayAnswer::Committed(rev) => rev,
         other => panic!("expected Committed, got {other:?}"),
     };
+    let rev2 = match admin
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Local(founder.clone()),
+            rev1,
+            AdminChange::Remove { person: p7.clone() },
+        )
+        .await
+    {
+        AdminRelayAnswer::Committed(rev) => rev,
+        other => panic!("expected Committed, got {other:?}"),
+    };
+
+    assert_eq!(
+        admin.admin_people(&founder, None, None, None).await,
+        AdminPeopleAnswer::Refused(Refusal::NotPermitted)
+    );
+
+    let admins = nessa_enterprise::domain::AdminSet::new(std::collections::BTreeSet::from([
+        founder.clone(),
+        p5.clone(),
+    ]))
+    .unwrap();
     assert!(matches!(
         admin
             .relay_admin(
                 &enterprise("ent-e"),
-                AdminCaller::Local(founder.clone()),
-                rev1,
-                AdminChange::Remove { person: p7.clone() },
+                AdminCaller::Local(founder),
+                rev2,
+                AdminChange::SetAdmins { admins },
             )
             .await,
         AdminRelayAnswer::Committed(_)
     ));
 
-    let all = match admin.admin_people(&founder, None, None, None).await {
+    let all = match admin.admin_people(&p5, None, None, None).await {
         AdminPeopleAnswer::Page(page) => page,
         other => panic!("expected Page, got {other:?}"),
     };
@@ -2131,7 +2157,7 @@ async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin()
     assert!(all.after.is_none());
 
     let suspended = match admin
-        .admin_people(&founder, None, None, Some(Standing::Suspended))
+        .admin_people(&p5, None, None, Some(Standing::Suspended))
         .await
     {
         AdminPeopleAnswer::Page(page) => page,
@@ -2140,10 +2166,7 @@ async fn spec_entid_007_admin_people_lists_all_standings_and_refuses_non_admin()
     assert_eq!(suspended.people.len(), 1);
     assert_eq!(suspended.people[0].person, p6);
 
-    let by_query = match admin
-        .admin_people(&founder, Some("Person 7"), None, None)
-        .await
-    {
+    let by_query = match admin.admin_people(&p5, Some("Person 7"), None, None).await {
         AdminPeopleAnswer::Page(page) => page,
         other => panic!("expected Page, got {other:?}"),
     };

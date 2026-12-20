@@ -1819,6 +1819,7 @@ pub fn decode_response(text: &str) -> Result<Response, WireError> {
                 if people.len() > MAX_ADMIN_PEOPLE_PAGE {
                     return Err(malformed("people"));
                 }
+                distinct(&people, |entry| entry.person.clone(), "people")?;
                 let mut rows = Vec::with_capacity(people.len());
                 for entry in people {
                     distinct(

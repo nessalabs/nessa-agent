@@ -748,7 +748,11 @@ pub(super) async fn invites(
         let Some(person) = linked.local_person(session.context().principal_id()).await else {
             return failure(&frame.id, "forbidden");
         };
-        if !view.admins().contains(&person) {
+        if !view.admins().contains(&person)
+            || !view
+                .person(&person)
+                .is_some_and(|entry| entry.standing() == Standing::Active)
+        {
             return failure(&frame.id, "forbidden");
         }
     } else {
@@ -1180,6 +1184,11 @@ pub(super) async fn people(
     let Ok(params) = serde_json::from_value::<EnterprisePeopleParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
+    if params.query.as_deref().is_some_and(|query| {
+        query.len() > nessa_enterprise::application::MAX_ADMIN_PEOPLE_QUERY_BYTES
+    }) {
+        return failure(&frame.id, "invalid_request");
+    }
     let after = match params.after {
         Some(raw) => match PersonId::new(raw) {
             Ok(id) => Some(id),
@@ -1204,7 +1213,7 @@ pub(super) async fn people(
         .await
     {
         AdminPeopleAnswer::Page(page) => {
-            let people = page
+            let rows: Vec<EnterprisePeoplePerson> = page
                 .people
                 .into_iter()
                 .map(|entry| EnterprisePeoplePerson {
@@ -1222,13 +1231,17 @@ pub(super) async fn people(
                         .collect(),
                 })
                 .collect();
-            success(
-                &frame.id,
-                &EnterprisePeopleResult {
-                    people,
-                    after: page.after.map(|id| id.as_str().to_owned()),
-                },
-            )
+            let (people, whole) = within_frame(
+                rows,
+                nessa_enterprise::application::MAX_ADMIN_PEOPLE_PAGE,
+                FRAME_ROOM.saturating_sub(256),
+            );
+            let after = if whole {
+                page.after.map(|id| id.as_str().to_owned())
+            } else {
+                people.last().map(|last| last.person.clone())
+            };
+            success(&frame.id, &EnterprisePeopleResult { people, after })
         }
         AdminPeopleAnswer::Refused(refusal) => failure_with_details(
             &frame.id,

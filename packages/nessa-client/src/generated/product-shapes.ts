@@ -2293,7 +2293,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   EnterpriseOrganization:
     '{"type":["object"],"additionalProperties":false,"required":["organizationId","name","state","yours"],"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":64},"state":{"type":["string"],"enum":["joined","leaving","left"]},"yours":{"type":["boolean"]}}}',
   EnterprisePeopleOrg:
-    '{"type":["object"],"additionalProperties":false,"required":["organization","name"],"properties":{"organization":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":128}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["organization","name"],"properties":{"organization":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":64}}}',
   EnterprisePeopleParams:
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"query":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256},"after":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"standing":{"type":["string"],"enum":["active","suspended","removed"]}}}',
   EnterprisePeoplePerson:

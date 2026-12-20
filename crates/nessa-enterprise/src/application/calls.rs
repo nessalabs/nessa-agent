@@ -583,6 +583,11 @@ impl AuthorityCalls {
         after: Option<&PersonId>,
         standing: Option<crate::domain::Standing>,
     ) -> Answer {
+        if let Some(raw) = query {
+            if raw.len() > MAX_ADMIN_PEOPLE_QUERY_BYTES {
+                return error(ErrorCode::Malformed, "query");
+            }
+        }
         let enterprise = match self.holder(via).await {
             Ok(found) => found,
             Err(answer) => return answer,
@@ -609,7 +614,7 @@ impl AuthorityCalls {
         let needle = query
             .map(str::trim)
             .filter(|text| !text.is_empty())
-            .map(str::to_ascii_lowercase);
+            .map(str::to_lowercase);
         let active_orgs: Vec<(&OrganizationId, &OrgName)> = record
             .orgs()
             .filter(|row| row.state() != crate::domain::OrgState::Left)
@@ -632,11 +637,11 @@ impl AuthorityCalls {
                 let name_matches = entry
                     .display_name()
                     .as_str()
-                    .to_ascii_lowercase()
+                    .to_lowercase()
                     .contains(needle);
                 let email_matches = entry
                     .email()
-                    .is_some_and(|email| email.as_str().to_ascii_lowercase().contains(needle));
+                    .is_some_and(|email| email.as_str().to_lowercase().contains(needle));
                 if !name_matches && !email_matches {
                     continue;
                 }
