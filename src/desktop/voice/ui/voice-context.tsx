@@ -18,7 +18,7 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { VoiceKeyDialog } from "../../settings/ui/voice-key-row"
-import { useVaultSettled } from "../../../vault"
+import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
 import type { VoiceDecisionsSession } from "../application/ports"
 import type { VoiceController, VoiceSnapshot } from "../application/voice-controller"
@@ -92,6 +92,7 @@ export function VoiceProvider({
   const [asked, setAsked] = useState<{ readonly sessionId: string } | null>(null)
   const [keyFor, setKeyFor] = useState<(Talk & { readonly intent: number }) | null>(null)
   const vaultSettled = useVaultSettled()
+  const unlock = useVaultUnlock()
   useEffect(() => {
     void keys?.read()
   }, [keys, vaultSettled])
@@ -100,9 +101,11 @@ export function VoiceProvider({
     if (refusedForKey) keys?.missing()
   }, [keys, refusedForKey])
   const intent = useRef(0)
+  const lastDecisions = useRef<VoiceDecisionsSession | null>(null)
   const talk = useCallback(
     async (target: Talk): Promise<"started" | "refused" | "unavailable"> => {
       if (!controller) return "unavailable"
+      if (target.kind === "decisions") lastDecisions.current = target.session
       const mine = ++intent.current
       if (keys && keys.known() !== true) {
         const now = await keys.read()
@@ -155,11 +158,21 @@ export function VoiceProvider({
     sessionId === null ? "" : (title?.(sessionId)?.trim() ?? "")
   const ended =
     snapshot !== undefined &&
-    (snapshot.phase === "failed" || snapshot.phase === "dropped") &&
-    snapshot.sessionId !== null &&
-    !snapshot.decisionsCall &&
-    !chatShown
-      ? { sessionId: snapshot.sessionId, notice: snapshot.notice ?? "The call ended." }
+    (snapshot.phase === "failed" || snapshot.phase === "dropped")
+      ? snapshot.decisionsCall
+        ? {
+            kind: "decisions" as const,
+            phase: snapshot.phase,
+            notice: snapshot.notice ?? "The call ended.",
+            fix: snapshot.fix,
+          }
+        : snapshot.sessionId !== null && !chatShown
+          ? {
+              kind: "chat" as const,
+              sessionId: snapshot.sessionId,
+              notice: snapshot.notice ?? "The call ended.",
+            }
+          : null
       : null
   return (
     <VoiceContext.Provider value={voice}>
@@ -206,22 +219,73 @@ export function VoiceProvider({
           }}
           size="sm"
           title={
-            named(ended.sessionId)
-              ? `The call in “${named(ended.sessionId)}” ended`
-              : "The call ended"
+            ended.kind === "decisions"
+              ? ended.phase === "failed"
+                ? "Couldn’t start the Decisions call"
+                : "The Decisions call ended"
+              : named(ended.sessionId)
+                ? `The call in “${named(ended.sessionId)}” ended`
+                : "The call ended"
           }
           description={ended.notice}
           showCloseButton={false}
           data-voice-ended=""
           footer={
             <>
-              {showChat ? (
+              {ended.kind === "chat" && showChat ? (
                 <Button
                   variant="outline"
                   data-voice-ended-action="open"
                   onClick={() => showChat(ended.sessionId)}
                 >
                   Open chat
+                </Button>
+              ) : ended.kind === "decisions" && ended.fix === "unlock" ? (
+                <Button
+                  variant="outline"
+                  data-voice-fix="unlock"
+                  onClick={() => {
+                    const session = lastDecisions.current
+                    void unlock().then((unlocked) => {
+                      controller.dismiss()
+                      if (unlocked && session && session.active?.() !== false) {
+                        void talk({ kind: "decisions", session })
+                      }
+                    })
+                  }}
+                >
+                  Unlock
+                </Button>
+              ) : ended.kind === "decisions" && ended.fix === "key" ? (
+                <Button
+                  variant="outline"
+                  data-voice-fix="key"
+                  onClick={() => {
+                    const session = lastDecisions.current
+                    controller.dismiss()
+                    if (session && session.active?.() !== false) {
+                      setKeyFor({ kind: "decisions", session, intent: ++intent.current })
+                    }
+                  }}
+                >
+                  Add key
+                </Button>
+              ) : ended.kind === "decisions" &&
+                ended.phase === "dropped" &&
+                lastDecisions.current !== null &&
+                lastDecisions.current.active?.() !== false ? (
+                <Button
+                  variant="outline"
+                  data-voice-fix="again"
+                  onClick={() => {
+                    const session = lastDecisions.current
+                    controller.dismiss()
+                    if (session && session.active?.() !== false) {
+                      void talk({ kind: "decisions", session })
+                    }
+                  }}
+                >
+                  Call again
                 </Button>
               ) : null}
               <DialogClose asChild>
