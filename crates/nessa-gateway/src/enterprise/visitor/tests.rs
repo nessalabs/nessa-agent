@@ -100,8 +100,8 @@ fn org(name: &str) -> OrganizationId {
     OrganizationId::new(name).unwrap()
 }
 
-fn person(id: &str) -> PersonId {
-    PersonId::new(id).unwrap()
+fn person(seed: u8) -> PersonId {
+    PersonId::from_random([seed; 17])
 }
 
 fn group(id: &str) -> GroupId {
@@ -130,7 +130,7 @@ impl Fixture {
         let enterprise_id = EnterpriseId::new("ent_test").unwrap();
         let org_a = org("org-a");
         let org_b = org("org-b");
-        let person_id = person("pe_1");
+        let person_id = person(1);
 
         let pinned = PinnedKeys::new(enterprise_id.clone(), org_b.clone(), authority_signer.key());
         let view_cache = Arc::new(ViewCache::new(pinned, Arc::new(Ed25519ViewCheck)));
@@ -421,7 +421,9 @@ async fn spec_visit006_home_leaves_sharing_off_and_view_ages_closes() {
     assert_eq!(sweep.released[0].cause, SessionEnd::SharingOff);
 
     let win_key2 = id_from_seed(27).device_key();
-    let stmt2 = fx.sign_statement(win_key2, 1, now, now + 60_000, vec![]);
+    let near_age = now + DEFAULT_MAX_AGE_MS - 30_000;
+    fx.clock.set(near_age);
+    let stmt2 = fx.sign_statement(win_key2, 1, near_age, near_age + 60_000, vec![]);
     let _admitted2 = fx
         .roster
         .admit(&stmt2, &win_key2, subject.clone(), offer.revision, true)
