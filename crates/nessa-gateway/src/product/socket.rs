@@ -432,6 +432,14 @@ where
         Ok(handshake) => handshake,
         Err(code) => return Err((frame.id, code)),
     };
+    if !params.credential.is_empty()
+        && nessa_auth::adapters::org_statement::open(&params.credential).is_ok_and(|verified| {
+            verified.statement().kind()
+                == nessa_auth::domain::org_statement::StatementKind::VisitorSession
+        })
+    {
+        return Err((frame.id, "unauthorized"));
+    }
     if let Some(id) = &state.browser.session_id {
         if !params.credential.is_empty() {
             return Err((frame.id, "unauthorized"));

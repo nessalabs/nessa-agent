@@ -66,7 +66,7 @@ fn window_grants(
     at: u64,
 ) -> Result<Vec<CredentialGrantDto>, LocalStoreError> {
     let windows = window_credential_ids(registry);
-    Ok(registry
+    let source = registry
         .credentials
         .iter()
         .filter(|entry| {
@@ -76,10 +76,17 @@ fn window_grants(
                 && live(&entry.metadata, at)
         })
         .max_by_key(|entry| entry.metadata.issued_at)
-        .ok_or(LocalStoreError::Conflict)?
-        .metadata
-        .grants
-        .clone())
+        .ok_or(LocalStoreError::Conflict)?;
+    let mut grants = source.metadata.grants.clone();
+    let vouch_grant = CredentialGrantDto {
+        action: "visitor.statement".to_owned(),
+        resource_id: source.metadata.audience_id.clone(),
+        organization_id: membership.organization_id.clone(),
+    };
+    if !grants.contains(&vouch_grant) {
+        grants.push(vouch_grant);
+    }
+    Ok(grants)
 }
 
 pub(super) fn check_window(

@@ -60,6 +60,7 @@ mod socket;
 mod state;
 mod subscription;
 pub mod turn_timing;
+pub mod visitor;
 mod webhook_reset;
 pub mod wire;
 mod workspace;
