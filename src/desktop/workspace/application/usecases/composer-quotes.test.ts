@@ -7,7 +7,15 @@ import {
   type QuotedSelection,
 } from "../../model/quoted-selections"
 import { listedWorkspace, testIndex } from "../../testing"
-import { entry, type ComposerSelection, type WorkspaceState } from "../workspace-state"
+import {
+  entry,
+  forgetSession,
+  letGoOfDrafts,
+  rehomeDraft,
+  withPanes,
+  type ComposerSelection,
+  type WorkspaceState,
+} from "../workspace-state"
 import {
   composerQuoteAdded,
   composerQuoteEdited,
@@ -239,10 +247,6 @@ describe("quotes on a composer's next message", () => {
               ),
             ),
         },
-        {
-          name: "a composer never holds more than a message carries",
-          check: (world) => held(world).length <= 8,
-        },
       ],
     })
     expect(result.violation).toBeUndefined()
@@ -323,6 +327,23 @@ describe("quotes on a composer's next message", () => {
       { id: "m:quote:0", quote: "passage", comment: "why" },
     ])
     expect(back.composerText[SESSION]?.text).toBe("fix it")
+
+    const full = Array.from({ length: 8 }, (_, index) => ({
+      id: `held${index}`,
+      quote: `held ${index}`,
+      comment: "",
+    })).reduce(
+      (state, quote) => composerQuoteAdded(state, { sessionId: SESSION, quote }),
+      sent,
+    )
+    const merged = unsentDiscarded(
+      sendFailed(full, { sessionId: SESSION, messageId: "m", reason: "unavailable" }),
+      { sessionId: SESSION, messageId: "m" },
+    )
+    expect(merged.composerQuotes[SESSION]?.map((quote) => quote.id)).toEqual([
+      "m:quote:0",
+      ...Array.from({ length: 8 }, (_, index) => `held${index}`),
+    ])
   })
 
   it("[QUOTE-003|test|composer-quote-states] are kept only for a session the window holds, and an edit or removal of one gone does nothing", () => {
@@ -340,5 +361,33 @@ describe("quotes on a composer's next message", () => {
     expect(
       composerQuoteRemoved(start.workspace, { sessionId: SESSION, quoteId: "q" }),
     ).toBe(start.workspace)
+  })
+
+  it("[QUOTE-003|test|composer-quote-states] go wherever the composer's images go when a session or draft is forgotten, let go or rehomed", () => {
+    const ids = [SESSION, "unused", "moved"]
+    const seeded: WorkspaceState = {
+      ...start.workspace,
+      composerImages: Object.fromEntries(
+        [SESSION, "unused"].map((id) => [
+          id,
+          [{ id, kind: "image", name: "a.png", mimeType: "image/png", size: 1, url: id }],
+        ]),
+      ),
+      composerQuotes: Object.fromEntries(
+        [SESSION, "unused"].map((id) => [id, [{ id, quote: "passage", comment: "" }]]),
+      ),
+    } as WorkspaceState
+    const steps = [
+      forgetSession(seeded, SESSION),
+      letGoOfDrafts(seeded, ["unused"]),
+      rehomeDraft(seeded, "unused", "moved"),
+      withPanes(seeded, null),
+    ]
+    for (const state of steps)
+      for (const id of ids)
+        expect([id, Object.hasOwn(state.composerQuotes, id)]).toEqual([
+          id,
+          Object.hasOwn(state.composerImages, id),
+        ])
   })
 })

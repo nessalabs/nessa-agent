@@ -8,21 +8,26 @@ export type QuotedPassage = Omit<QuotedSelection, "id">
 
 export interface QuotedSelectionLimits {
   readonly quotes: number
-  readonly quoteChars: number
-  readonly commentChars: number
+  readonly quoteBytes: number
+  readonly commentBytes: number
+  readonly messageBytes: number
 }
 
 export const QUOTED_SELECTION_LIMITS: QuotedSelectionLimits = {
   quotes: 8,
-  quoteChars: 4000,
-  commentChars: 2000,
+  quoteBytes: 4000,
+  commentBytes: 2000,
+  messageBytes: 8192,
 }
 
-export type QuotedSelectionRefusal = "empty" | "too-many"
+export type QuotedSelectionRefusal = "empty" | "too-many" | "too-long"
 
 const OPEN = "<chat-quote>"
 const CLOSE = "</chat-quote>"
 const CLIPPED = "…"
+
+const encoder = new TextEncoder()
+const bytesOf = (text: string) => encoder.encode(text).length
 
 const lines = (text: string) => text.replace(/\r\n?/g, "\n")
 
@@ -31,34 +36,49 @@ export function quotedPassageOf(
   comment: string,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
 ): QuotedPassage | null {
-  const passage = clipped(lines(quote).trim(), limits.quoteChars)
+  const passage = clipped(lines(quote).trim(), limits.quoteBytes)
   if (passage === "") return null
-  return { quote: passage, comment: quotedComment(comment.trim(), limits) }
+  return { quote: passage, comment: clipped(lines(comment).trim(), limits.commentBytes) }
 }
 
 export function quotedComment(
+  held: readonly QuotedSelection[],
+  id: string,
   comment: string,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
 ): string {
-  return clipped(lines(comment), limits.commentChars)
+  const others = held.map((quote) =>
+    quote.id === id ? { ...quote, comment: "" } : quote,
+  )
+  const room =
+    limits.messageBytes - bytesOf(quotedMessageText(others, "")) - bytesOf("\n\n")
+  return clipped(lines(comment), Math.max(0, Math.min(limits.commentBytes, room)))
 }
 
 function clipped(text: string, most: number): string {
-  const chars = [...text]
-  if (chars.length <= most) return text
-  return `${chars
-    .slice(0, most - 1)
-    .join("")
-    .trimEnd()}${CLIPPED}`
+  if (bytesOf(text) <= most) return text
+  const room = most - bytesOf(CLIPPED)
+  if (room <= 0) return ""
+  let kept = ""
+  let used = 0
+  for (const char of text) {
+    const size = bytesOf(char)
+    if (used + size > room) break
+    kept += char
+    used += size
+  }
+  return `${kept.trimEnd()}${CLIPPED}`
 }
 
 export function quotedSelectionRefusal(
-  held: readonly QuotedSelection[],
+  held: readonly QuotedPassage[],
   offered: QuotedPassage | null,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
 ): QuotedSelectionRefusal | null {
   if (offered === null) return "empty"
   if (held.length >= limits.quotes) return "too-many"
+  if (bytesOf(quotedMessageText([...held, offered], "")) > limits.messageBytes)
+    return "too-long"
   return null
 }
 
@@ -88,8 +108,8 @@ export function quotedMessageText(
   passages: readonly QuotedPassage[],
   text: string,
 ): string {
-  if (passages.length === 0) return text.trim()
   const body = escapedBody(text.trim())
+  if (passages.length === 0) return body
   return [...passages.map(block), ...(body ? [body] : [])].join("\n\n")
 }
 
@@ -130,12 +150,11 @@ export function quotedMessageOf(message: string): QuotedMessage | null {
     at += 1
     if (at === all.length) return null
   }
-  if (passages.length === 0) return null
   const rest = all.slice(at)
   const [first = "", ...after] = rest
-  const text = escapedOpen.test(first)
-    ? [first.slice(1), ...after].join("\n")
-    : rest.join("\n")
+  const escaped = first.startsWith("\\") && escapedOpen.test(first)
+  if (passages.length === 0 && !escaped) return null
+  const text = escaped ? [first.slice(1), ...after].join("\n") : rest.join("\n")
   return { passages, text }
 }
 
@@ -143,6 +162,6 @@ export function quotedMessageLine(message: string): string {
   const quoted = quotedMessageOf(message)
   if (!quoted) return message
   if (quoted.text) return quoted.text
-  const first = quoted.passages[0]
-  return first.comment || first.quote
+  const [first] = quoted.passages
+  return first ? first.comment || first.quote : ""
 }

@@ -202,7 +202,7 @@ function QuoteCard({
             aria-label="Comment"
             placeholder="Add a comment…"
             rows={2}
-            defaultValue={passage.comment}
+            value={passage.comment}
             onChange={(event) => onEdit(event.target.value)}
             onKeyDown={(event) => {
               if (

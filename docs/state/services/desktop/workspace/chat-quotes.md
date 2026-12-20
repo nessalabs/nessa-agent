@@ -21,6 +21,9 @@ sources:
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
   - verification/eval/desktop/stories/chat-quotes.ts
+  - crates/nessa-protocol/src/conversation/domain/quoted_message.rs
+  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
+  - crates/nessa-protocol/tests/fixtures/quoted-message.json
 diagramLinks: {}
 ---
 # Quote and comment on a selection
@@ -38,9 +41,13 @@ images; the pill and the chips only dispatch.
 | How quotes are written into a message and read back | `model/quoted-selections.ts`, the only writer and reader |
 | Which quotes a Send took | `messageSent`, from the rendered `quoteIds`, checked against the live quotes |
 | The quote list of a sent message | The message text itself; the bubble parses it on render |
+| A quoted conversation's title and preview | `ConversationTitle` / `ConversationPreview` in nessa-protocol, reading the message's line through `QuotedMessage` |
 | Which chip's card is open | The chips' own render state, dropped when its quote is gone |
 
-There is no gateway or SDK change: the agent receives the quotes as text.
+No wire field changes: the agent receives the quotes as text. The gateway
+reads the block only to name the conversation by its words, else its first
+comment, else its first quote. The desktop and the gateway check the same
+cases in `quoted-message.json`.
 
 ## The quote on the composer
 
@@ -51,19 +58,20 @@ stateDiagram-v2
     Selected --> Composing: Comment
     Composing --> Held: Add to message / quote with comment
     Selected --> Held: Quote / quote without comment
-    Selected --> Refused: Eight quotes already held / show the limit
+    Selected --> Refused: Eight quotes held or no room in 8,192 bytes / show the limit
     Held --> Held: Edit comment in the card
     Held --> [*]: Remove quote
     Held --> Sent: Send admitted with matching quote ids and text / clear quotes
     Held --> Held: Send refused as stale / keep quotes
     Sent --> Returned: Refused message let go / parse its text back
-    Returned --> Held: Quotes merged ahead of those held, at most eight
+    Returned --> Held: Quotes merged ahead of those held, none dropped
     class Selected start
     class Held waiting
 ```
 
 The card edits the stored comment on every keystroke; the comment is clipped
-at once and trimmed only when the message is written. Send captures the quote
+at once to the room the message has left and trimmed only when the message is
+written. Send captures the quote
 ids the composer rendered. The store admits the Send only when those ids match
 the live quotes and the message text equals the text the format writes from
 them, so a stale render cannot send a quote twice or drop one.
@@ -87,10 +95,10 @@ the words
 ```
 
 A comment line that would close the block, or words that would open one, gets
-a backslash, so every message reads back as exactly what was written. A
-message holds at most 8 quotes of up to 4,000 characters, each comment up to
-2,000; longer ones are clipped with an ellipsis. Writing and reading are
-O(length of the text).
+a backslash, so every message reads back as exactly what was written. The pill
+adds a quote while fewer than 8 are held and the written quotes fit the
+gateway's 8,192 bytes; a quote is clipped at 4,000 bytes and a comment at
+2,000, with an ellipsis. Writing and reading are O(length of the text).
 
 ## Verification
 
@@ -101,8 +109,10 @@ O(length of the text).
   adding up to three quotes, editing, removing, typing, pressing Send with the
   rendered selection, and the Send being admitted or refused and let go. Each
   quote shows at most once, no quote is lost, quotes stay well formed and at
-  most eight are held. Removing the id and text checks from `messageSent`
-  fails it.
+  Removing the id and text checks from `messageSent` fails it. A direct test
+  checks forget, let go, rehome and panes carry quotes as they carry images.
+- `quoted_message.rs` in nessa-protocol reads the shared cases and checks
+  that a quoted message's title and preview are its line, never the tags.
 - The eval story `chat-quotes.ts` (QUOTE-002) selects a passage in a real
   window on the mock agent, comments, edits through the card, sends, and
   checks the exact text the agent received and the chip on the sent bubble.

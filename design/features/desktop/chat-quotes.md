@@ -13,13 +13,19 @@ its comment before the message; the sent bubble shows the same chips.
 
 ## Observations and assumptions
 
-- Desktop only: the quotes travel inside the message's words, in a block the
-  agent reads as written (`<chat-quote>`, quote lines prefixed `> `, a blank
-  line, the comment, `</chat-quote>`), followed by the person's words. The
-  gateway, the SDK and other clients see an ordinary message.
-- One pure module writes and reads that block
-  (`src/desktop/workspace/model/quoted-selections.ts`); the composer's send
-  writes it and the sent bubble reads it back, so the two cannot drift.
+- The quotes travel inside the message's words, in a block the agent reads as
+  written (`<chat-quote>`, quote lines prefixed `> `, a blank line, the
+  comment, `</chat-quote>`), followed by the person's words. No wire or SDK
+  field changes.
+- The desktop writes and reads that block in one pure module
+  (`src/desktop/workspace/model/quoted-selections.ts`); the gateway reads it
+  only to title and preview a conversation (`nessa-protocol`
+  `QuotedMessage`), by the message's words, else its first comment, else its
+  first quote. Both read the shared cases in
+  `crates/nessa-protocol/tests/fixtures/quoted-message.json`, so neither can
+  change the block without the other.
+- The floating panel and the phone show the block as written; only the
+  desktop window draws chips.
 - The workspace store owns the quotes on a session's next message
   (`composerQuotes`), kept and let go with the session's typed words and
   images. A press of Send captures the quote ids it showed; the message takes
@@ -31,7 +37,10 @@ its comment before the message; the sent bubble shows the same chips.
 
 - **QUOTE-001**: A quoted message reads back exactly the passages, comments
   and words it was written from, for every text, including text that looks
-  like the block itself; words with no quotes are sent as typed.
+  like the block itself; words with no quotes are sent as typed, except that a
+  first line that is the opening tag gets a backslash. A conversation's title
+  and preview are its words, else its first comment, else its first quote,
+  never the tags.
   Required scenarios: format-round-trip
 - **QUOTE-002**: Selecting words in a reply offers Comment and Quote; a
   comment puts one chip on the composer; the chip opens a card that shows the
@@ -43,7 +52,7 @@ its comment before the message; the sent bubble shows the same chips.
   pressed, the message taken, and a refused message let go, each quote is in
   the composer or in one message, never both and never lost; a press takes
   nothing when the composer changed after it; a let-go message's quotes come
-  back before those held, up to 8 on a message.
+  back before those held, none dropped.
   Required scenarios: composer-quote-states
 - **QUOTE-004**: The pill is offered only for words selected inside the chat
   (not in a field), sits inside the transcript and scrolls with it, flips
@@ -53,15 +62,19 @@ its comment before the message; the sent bubble shows the same chips.
 
 ## Bounds
 
-A message carries at most 8 quotes; a quote is clipped at 4,000 characters
-and a comment at 2,000. Writing and reading a block is O(n) in its length.
-Adding, editing or removing a quote is O(q) in the quotes held (q ≤ 8).
+The gateway takes at most 8,192 UTF-8 bytes of message text. The pill adds a
+quote only while fewer than 8 are held and the quotes written together stay
+within those 8,192 bytes; a quote is clipped at 4,000 bytes and a comment at
+2,000, and an edit is clipped to the room the message has left. Words typed
+beside them are bounded by the gateway, as any message is. Writing and reading
+a block is O(n) in its length. Adding, editing or removing a quote is O(q·n)
+in the quotes held, since the room is measured over the written text.
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
-| QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases) |
+| QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-protocol/tests/conversation/quoted_message.rs` (the shared cases, titles and previews) |
 | QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send |
-| QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it) |
+| QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
 | QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window) |

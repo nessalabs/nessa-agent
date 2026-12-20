@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
+  quotedComment,
   quotedMessageLine,
   quotedMessageOf,
   quotedMessageText,
@@ -50,8 +52,9 @@ describe("a quoted message", () => {
       for (const comment of comments)
         for (const text of bodies) {
           const one: QuotedPassage = { quote, comment }
-          for (const passages of [[one], [one, { quote: "x", comment: "" }]]) {
-            expect(quotedMessageOf(quotedMessageText(passages, text))).toEqual({
+          for (const passages of [[], [one], [one, { quote: "x", comment: "" }]]) {
+            const written = quotedMessageText(passages, text)
+            expect(quotedMessageOf(written) ?? { passages: [], text: written }).toEqual({
               passages,
               text,
             })
@@ -61,8 +64,13 @@ describe("a quoted message", () => {
     expect(checked).toBeGreaterThan(10_000)
   })
 
-  it("[QUOTE-001|test|format-round-trip] leaves words without passages as they were typed", () => {
-    for (const text of candidates) expect(quotedMessageText([], text)).toBe(text.trim())
+  it("[QUOTE-001|test|format-round-trip] leaves words without passages as they were typed unless they open with the tag", () => {
+    for (const text of candidates)
+      if (!/^\\*<chat-quote>(\n|$)/.test(text.trim()))
+        expect(quotedMessageText([], text)).toBe(text.trim())
+    expect(quotedMessageText([], "<chat-quote>\n> hi\n</chat-quote>")).toBe(
+      "\\<chat-quote>\n> hi\n</chat-quote>",
+    )
     expect(quotedMessageOf("just words")).toBeNull()
     expect(quotedMessageOf("<chat-quote>\nnot a quote\n</chat-quote>")).toBeNull()
     expect(quotedMessageOf("<chat-quote>\n> open")).toBeNull()
@@ -97,22 +105,22 @@ describe("a quoted message", () => {
 })
 
 describe("a quoted passage", () => {
-  it("[QUOTE-003|test|composer-quote-states] is the selection trimmed, refused when nothing is left, and clipped to its bound", () => {
-    const limits = { quotes: 2, quoteChars: 5, commentChars: 3 }
+  const limits = { quotes: 2, quoteBytes: 5, commentBytes: 4, messageBytes: 64 }
+
+  it("[QUOTE-003|test|composer-quote-states] is the selection trimmed, refused when nothing is left, and clipped to its bound in UTF-8 bytes", () => {
     expect(quotedPassageOf("  \n ", "x", limits)).toBeNull()
     expect(quotedPassageOf(" ab\r\ncd ", " hi ", limits)).toEqual({
       quote: "ab\ncd",
       comment: "hi",
     })
-    expect(quotedPassageOf("abcdefgh", "wxyz", limits)).toEqual({
-      quote: "abcd…",
-      comment: "wx…",
+    expect(quotedPassageOf("abcdefgh", "wxyz!", limits)).toEqual({
+      quote: "ab…",
+      comment: "w…",
     })
-    expect([...quotedPassageOf("😀😀😀😀😀😀", "", limits)!.quote]).toHaveLength(5)
+    expect(quotedPassageOf("😀😀😀", "", { ...limits, quoteBytes: 8 })!.quote).toBe("😀…")
   })
 
-  it("[QUOTE-003|test|composer-quote-states] is refused past the most a message carries", () => {
-    const limits = { quotes: 2, quoteChars: 5, commentChars: 3 }
+  it("[QUOTE-003|test|composer-quote-states] is refused past the most quotes or bytes a message carries", () => {
     const held = [
       { id: "1", quote: "a", comment: "" },
       { id: "2", quote: "b", comment: "" },
@@ -123,6 +131,58 @@ describe("a quoted passage", () => {
     expect(quotedSelectionRefusal(held, { quote: "c", comment: "" }, limits)).toBe(
       "too-many",
     )
+    expect(
+      quotedSelectionRefusal(
+        held.slice(0, 1),
+        { quote: "c", comment: "" },
+        { ...limits, messageBytes: 40 },
+      ),
+    ).toBe("too-long")
     expect(quotedSelectionRefusal([], null, limits)).toBe("empty")
+  })
+
+  it("[QUOTE-003|test|composer-quote-states] keeps an edited comment within what the message has room for", () => {
+    const held = [
+      { id: "1", quote: "a", comment: "" },
+      { id: "2", quote: "b", comment: "" },
+    ]
+    const room = { ...limits, commentBytes: 100, messageBytes: 80 }
+    const comment = quotedComment(held, "1", "x".repeat(100), room)
+    const written = quotedMessageText(
+      held.map((quote) => (quote.id === "1" ? { ...quote, comment } : quote)),
+      "",
+    )
+    expect(new TextEncoder().encode(written).length).toBeLessThanOrEqual(80)
+    expect(comment.endsWith("…")).toBe(true)
+    expect(quotedComment(held, "1", " keep spaces ", room)).toBe(" keep spaces ")
+  })
+})
+
+const shared = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../../crates/nessa-protocol/tests/fixtures/quoted-message.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+) as {
+  cases: {
+    text: string
+    passages: QuotedPassage[] | null
+    words: string | null
+    line: string
+  }[]
+}
+
+describe("the gateway's quoted messages", () => {
+  it("[QUOTE-001|test|format-round-trip] reads each shared case as the gateway does", () => {
+    expect(shared.cases.length).toBeGreaterThan(5)
+    for (const case_ of shared.cases) {
+      const read = quotedMessageOf(case_.text)
+      expect(read?.passages ?? null).toEqual(case_.passages)
+      expect(read?.text ?? null).toEqual(case_.words)
+      expect(quotedMessageLine(case_.text)).toBe(case_.line)
+    }
   })
 })

@@ -23,7 +23,6 @@ import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
 import { imagesLine, type DraftImage } from "../../model/draft-images"
 import {
-  QUOTED_SELECTION_LIMITS,
   quotedMessageLine,
   quotedMessageOf,
   quotedComment,
@@ -428,7 +427,7 @@ function inputReturned(
           [sessionId]: [
             ...returnedQuotes(message.id, passages),
             ...(entry(withWords.composerQuotes, sessionId) ?? []),
-          ].slice(0, QUOTED_SELECTION_LIMITS.quotes),
+          ],
         }
       : withWords.composerQuotes,
   }
@@ -756,7 +755,7 @@ export function composerQuoteEdited(
 ): WorkspaceState {
   const held = entry(state.composerQuotes, sessionId)
   const kept = held?.find((quote) => quote.id === quoteId)
-  const next = quotedComment(comment)
+  const next = held ? quotedComment(held, quoteId, comment) : comment
   if (!held || !kept || kept.comment === next) return state
   return {
     ...state,

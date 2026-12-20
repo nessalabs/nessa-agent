@@ -16,10 +16,10 @@ import {
   quotedPassageOf,
   type QuotedSelectionRefusal,
 } from "../../model/quoted-selections"
+import { selectionPlace } from "../../../ui/selection-place"
 import "./quote-selection.css"
 
-const ROOM_ABOVE = 56
-const HALF_WIDTH = 120
+const PILL = { roomAbove: 56, halfWidth: 120 }
 
 interface Place {
   readonly quote: string
@@ -43,18 +43,14 @@ function placeOf(surface: HTMLElement): Place | undefined {
   if (within(anchorNode) || within(focusNode)) return undefined
   const quote = selection.toString()
   if (!quotedPassageOf(quote, "")) return undefined
-  const range = selection.getRangeAt(0).getBoundingClientRect()
-  const box = surface.getBoundingClientRect()
-  const below = range.top - box.top < ROOM_ABOVE
-  const middle = range.left + range.width / 2 - box.left
   return {
     quote,
-    left: Math.min(
-      Math.max(middle, HALF_WIDTH),
-      Math.max(box.width - HALF_WIDTH, HALF_WIDTH),
+    ...selectionPlace(
+      selection.getRangeAt(0).getBoundingClientRect(),
+      surface.getBoundingClientRect(),
+      surface.scrollTop,
+      PILL,
     ),
-    top: (below ? range.bottom : range.top) - box.top + surface.scrollTop,
-    below,
   }
 }
 
@@ -148,9 +144,11 @@ export function QuoteSelection({
         submitLabel="Add to message"
         onSubmit={add}
       />
-      {refused === "too-many" ? (
+      {refused === "too-many" || refused === "too-long" ? (
         <SelectionTooltipPanel className="workspace-quote-selection-note" role="status">
-          A message can carry {QUOTED_SELECTION_LIMITS.quotes} quotes.
+          {refused === "too-many"
+            ? `A message can carry ${QUOTED_SELECTION_LIMITS.quotes} quotes.`
+            : "This message has no room for another quote."}
         </SelectionTooltipPanel>
       ) : null}
     </SelectionTooltip>
