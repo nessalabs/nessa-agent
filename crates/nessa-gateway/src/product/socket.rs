@@ -1387,6 +1387,11 @@ async fn serve_authenticated<S>(
     let expiry = expired(&state, &session);
     tokio::pin!(expiry);
     let mut guest_changes = guest_changes(&state, &session);
+    let mut view_changes = state
+        .accounts
+        .enterprise
+        .as_ref()
+        .map(|enterprise| enterprise.link.cache().subscribe_views());
     // Admission retains a response slot through the physical write (a record's
     // until the writer takes it to send, row R64), so a stalled sink
     // does not stop this owner from receiving or dispatching controls.
@@ -1519,6 +1524,14 @@ async fn serve_authenticated<S>(
             changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
                 if changed.is_err() {
                     guest_changes = None;
+                } else {
+                    refresh = Some(Box::pin(current_identity(&state, &session)));
+                }
+                None
+            }
+            changed = async { view_changes.as_mut().expect("view changes selected while present").changed().await }, if view_changes.is_some() && refresh.is_none() => {
+                if changed.is_err() {
+                    view_changes = None;
                 } else {
                     refresh = Some(Box::pin(current_identity(&state, &session)));
                 }
@@ -3247,6 +3260,9 @@ async fn dispatch_authorized(
         ProductMethod::EnterpriseAdminsSet => {
             super::enterprise::admins_set(state, session, frame).await
         }
+        ProductMethod::EnterprisePersonRename => {
+            super::enterprise::person_rename(state, session, frame).await
+        }
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
         ProductMethod::DirectorySearch => {
@@ -3586,6 +3602,10 @@ async fn dispatch_authorized(
             {
                 return failure(&frame.id, "invalid_request");
             }
+            let is_human = matches!(
+                params.principal.kind,
+                nessa_auth::application::dto::PrincipalKindDto::Human
+            );
             let credential_id = format!("credential-{}", Uuid::new_v4());
             let outcome = admin
                 .issue(IssueCredentialRequest {
@@ -3607,6 +3627,11 @@ async fn dispatch_authorized(
                 Ok(IssueCredentialOutcome::Issued {
                     metadata, evidence, ..
                 }) => {
+                    if is_human {
+                        if let Some(enterprise) = state.accounts.enterprise.as_ref() {
+                            let _ = enterprise.link.publish(enterprise.registry.as_ref()).await;
+                        }
+                    }
                     let Ok(secret) = String::from_utf8(evidence.expose_bytes().to_vec()) else {
                         return failure(&frame.id, "internal_error");
                     };
@@ -3997,6 +4022,7 @@ async fn current_identity_inner(
     }
     .execute(session)
     .await?;
+    nessa_auth::application::session::admit_session(state.policy.as_ref(), &snapshot)?;
     Ok((session.clone(), Standing::Registry(Box::new(snapshot))))
 }
 

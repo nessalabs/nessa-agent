@@ -441,6 +441,32 @@ impl OrganizationRegistry for LocalCredentialStore {
             self.settle_leave_in_slot(organization, noted, &outcome, &mut slot)
         })
     }
+
+    fn person_of<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principal: &'a crate::domain::PrincipalId,
+    ) -> PortFuture<'a, Option<crate::domain::PrincipalId>> {
+        Box::pin(async move {
+            self.with_published_registry(|registry| {
+                let candidate = registry.memberships.iter().find(|member| {
+                    member.organization_id == organization.as_str()
+                        && member.principal_id == principal.as_str()
+                        && member.state == MembershipStateDto::Active
+                });
+                let Some(candidate) = candidate else {
+                    return Ok(None);
+                };
+                let owner_membership = super::groups::person_of(registry, &candidate.id);
+                let owner = registry.memberships.iter().find(|member| {
+                    member.id == owner_membership && member.state == MembershipStateDto::Active
+                });
+                Ok(owner.and_then(|member| {
+                    crate::domain::PrincipalId::new(member.principal_id.as_str()).ok()
+                }))
+            })
+        })
+    }
 }
 
 #[cfg(test)]

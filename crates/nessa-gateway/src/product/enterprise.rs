@@ -24,9 +24,9 @@ use nessa_protocol::product::generated::{
     EnterpriseInviteParams, EnterpriseInviteResult, EnterpriseInvitesResult,
     EnterpriseJoinErrorCode, EnterpriseJoinResult, EnterpriseLeaveErrorCode, EnterpriseLeaveResult,
     EnterpriseMembershipSource, EnterpriseOpenInvite, EnterpriseOrganization,
-    EnterprisePrepareAdminParams, EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult,
-    EnterpriseRemoveOrgParams, EnterpriseRevisionResult, EnterpriseRole,
-    EnterpriseSetIdentityParams, EnterpriseSetPolicyParams, EnterpriseStatusResult,
+    EnterprisePersonRenameParams, EnterprisePrepareAdminParams, EnterprisePrepareAdminPayload,
+    EnterprisePrepareAdminResult, EnterpriseRemoveOrgParams, EnterpriseRevisionResult,
+    EnterpriseRole, EnterpriseSetIdentityParams, EnterpriseSetPolicyParams, EnterpriseStatusResult,
     EnterpriseTokenParams, EnterpriseViewAge, EnterpriseWithdrawInviteParams, OrgDirectoryListing,
     OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
@@ -464,6 +464,8 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: None,
                 identity: None,
                 admins: None,
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::Invite {
             organization_name: OrgName::new(name).ok()?,
@@ -479,6 +481,8 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: None,
                 identity: None,
                 admins: None,
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::WithdrawInvite {
             invite: InviteRef::parse(&invite).ok()?,
@@ -493,6 +497,8 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: None,
                 identity: None,
                 admins: None,
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::RemoveOrg {
             organization: OrganizationId::new(organization).ok()?,
@@ -507,6 +513,8 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: Some(policy),
                 identity: None,
                 admins: None,
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::SetPolicy {
             policy: domain_policy(&policy),
@@ -521,6 +529,8 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: None,
                 identity: Some(identity),
                 admins: None,
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::SetIdentity {
             identity: domain_identity(&identity)?,
@@ -535,9 +545,28 @@ fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Optio
                 policy: None,
                 identity: None,
                 admins: Some(admins),
+                person: None,
+                display_name: None,
             },
         ) => Some(AdminChange::SetAdmins {
             admins: domain_admins(admins)?,
+        }),
+        (
+            "enterprise.person.rename",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+                person: Some(person),
+                display_name: Some(display_name),
+            },
+        ) => Some(AdminChange::Rename {
+            person: PersonId::new(person).ok()?,
+            display_name: nessa_auth::domain::PersonName::new(display_name).ok()?,
         }),
         _ => None,
     }
@@ -983,6 +1012,34 @@ pub(super) async fn admins_set(
         params.expected_revision,
         params.id_token.as_deref(),
         AdminChange::SetAdmins { admins },
+    )
+    .await
+}
+
+pub(super) async fn person_rename(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterprisePersonRenameParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let (Ok(person), Ok(display_name)) = (
+        PersonId::new(params.person),
+        nessa_auth::domain::PersonName::new(params.display_name),
+    ) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::Rename {
+            person,
+            display_name,
+        },
     )
     .await
 }

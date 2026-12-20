@@ -1781,3 +1781,151 @@ async fn link_state_save_failure_propagates_and_keeps_previous_state() {
         .is_err());
     assert_eq!(cache.enterprise(), enterprise("ent-e"));
 }
+
+#[tokio::test]
+async fn spec_entid_005_first_sign_in_binds_and_second_org_same_person() {
+    use super::application::{EnterpriseLinkSignIn, ViewCachePersonStandings};
+    use nessa_auth::application::identity_verifier::{
+        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    };
+    use nessa_auth::application::ports::{PersonStanding, PersonStandings};
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let link = Arc::new(setup.link);
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let sign_in = EnterpriseLinkSignIn::new(link.clone());
+    let standings = ViewCachePersonStandings::new(link.cache().clone());
+    let ext = ExternalIdentity {
+        issuer: ISSUER.to_owned(),
+        subject: "alice-sub".to_owned(),
+        organization: "o1".to_owned(),
+        role: ExternalRole::Member,
+        issued_at: 100,
+        expires_at: 1_000,
+        profile: ExternalProfile {
+            display_name: Some("Alice".to_owned()),
+            email: None,
+        },
+    };
+    let first = match sign_in.sign_in(&ext, "nessa").await.unwrap() {
+        EnterpriseSignInOutcome::Admitted(person) => person,
+        other => panic!("expected Admitted, got {other:?}"),
+    };
+    assert!(first.person_id.as_str().starts_with("pe_"));
+    assert_eq!(first.display_name.as_str(), "Alice");
+    assert_eq!(
+        standings.standing(&first.person_id).0,
+        PersonStanding::Active
+    );
+
+    let second = match sign_in.sign_in(&ext, "nessa").await.unwrap() {
+        EnterpriseSignInOutcome::Admitted(person) => person,
+        other => panic!("expected Admitted, got {other:?}"),
+    };
+    assert_eq!(second.person_id, first.person_id);
+}
+
+#[tokio::test]
+async fn spec_entid_006_remove_and_suspend_restore_notify_view_subscribers() {
+    use super::application::{EnterpriseLinkSignIn, ViewCachePersonStandings};
+    use nessa_auth::application::identity_verifier::{
+        EnterpriseSignIn, EnterpriseSignInOutcome, ExternalIdentity, ExternalProfile, ExternalRole,
+    };
+    use nessa_auth::application::ports::{PersonStanding, PersonStandings};
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let link = Arc::new(setup.link);
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    let sign_in = EnterpriseLinkSignIn::new(link.clone());
+    let standings = ViewCachePersonStandings::new(link.cache().clone());
+    let mut rx = link.cache().subscribe_views();
+    let ext = ExternalIdentity {
+        issuer: ISSUER.to_owned(),
+        subject: "bob-sub".to_owned(),
+        organization: "o1".to_owned(),
+        role: ExternalRole::Member,
+        issued_at: 100,
+        expires_at: 1_000,
+        profile: ExternalProfile {
+            display_name: Some("Bob".to_owned()),
+            email: None,
+        },
+    };
+    let bob = match sign_in.sign_in(&ext, "nessa").await.unwrap() {
+        EnterpriseSignInOutcome::Admitted(person) => person,
+        other => panic!("expected Admitted, got {other:?}"),
+    };
+    let bob_id = PersonId::new(bob.person_id.as_str()).unwrap();
+    let founder = link
+        .cache()
+        .held()
+        .unwrap()
+        .admins()
+        .iter()
+        .next()
+        .unwrap()
+        .clone();
+
+    assert!(matches!(
+        setup
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &Actor::Person(founder.clone()),
+                &Change::Suspend {
+                    person: bob_id.clone()
+                },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    assert!(rx.has_changed().unwrap());
+    let _ = *rx.borrow_and_update();
+    assert_eq!(
+        standings.standing(&bob.person_id).0,
+        PersonStanding::Suspended
+    );
+    assert_eq!(
+        sign_in.sign_in(&ext, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+
+    assert!(matches!(
+        setup
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &Actor::Person(founder.clone()),
+                &Change::Restore {
+                    person: bob_id.clone()
+                },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    assert_eq!(standings.standing(&bob.person_id).0, PersonStanding::Active);
+
+    assert!(matches!(
+        setup
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &Actor::Person(founder),
+                &Change::Remove { person: bob_id },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(link.refresh().await, super::application::Refreshed::Applied);
+    assert!(rx.has_changed().unwrap());
+    assert_eq!(
+        standings.standing(&bob.person_id).0,
+        PersonStanding::Removed
+    );
+    assert_eq!(
+        sign_in.sign_in(&ext, "nessa").await.unwrap(),
+        EnterpriseSignInOutcome::Refused
+    );
+}

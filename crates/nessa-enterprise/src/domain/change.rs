@@ -1150,7 +1150,6 @@ fn resync(
     }
     draft.directory.cursor = cursor.clone();
     draft.directory.resynced_at_ms = Some(taken_at_ms);
-    draft.directory.caught_up = true;
     write(draft)
 }
 

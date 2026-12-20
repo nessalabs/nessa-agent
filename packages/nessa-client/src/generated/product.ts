@@ -210,6 +210,10 @@ export interface EnterprisePrepareAdminPayload {
   identity?: EnterpriseIdentitySource
   /** The enterprise person ids of the enterprise admins, for enterprise.admins.set. */
   admins?: string[]
+  /** The enterprise person id, for enterprise.person.rename. */
+  person?: string
+  /** The person's new display name, for enterprise.person.rename. */
+  displayName?: string
 }
 /** Ask the gateway for the expected revision and OIDC nonce for an enterprise admin change. */
 export interface EnterprisePrepareAdminParams {
@@ -221,6 +225,7 @@ export interface EnterprisePrepareAdminParams {
     | "enterprise.setPolicy"
     | "enterprise.setIdentity"
     | "enterprise.admins.set"
+    | "enterprise.person.rename"
   params: EnterprisePrepareAdminPayload
 }
 /** Result of enterprise.prepareAdmin: revision and OIDC nonce (null in an enterprise of one) for an admin change. */
@@ -296,6 +301,17 @@ export interface EnterpriseSetIdentityParams {
 export interface EnterpriseAdminsSetParams {
   /** The enterprise person ids of the enterprise admins. */
   admins: string[]
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Rename a person at the enterprise. */
+export interface EnterprisePersonRenameParams {
+  /** The enterprise person id to rename. */
+  person: string
+  /** The person's new display name. */
+  displayName: string
   /** The enterprise revision the change must commit against. */
   expectedRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
@@ -9848,7 +9864,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 344,
+  maxReadyMethods: 345,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10393,6 +10409,7 @@ export const ProductMethod = {
   EnterpriseSetPolicy: "enterprise.setPolicy",
   EnterpriseSetIdentity: "enterprise.setIdentity",
   EnterpriseAdminsSet: "enterprise.admins.set",
+  EnterprisePersonRename: "enterprise.person.rename",
   OrgPolicyGet: "org.policy.get",
   OrgPolicySet: "org.policy.set",
   DirectorySearch: "directory.search",
@@ -10762,6 +10779,7 @@ export const productReadyMethods = [
   "enterprise.setPolicy",
   "enterprise.setIdentity",
   "enterprise.admins.set",
+  "enterprise.person.rename",
   "org.policy.get",
   "org.policy.set",
   "directory.search",
@@ -11110,6 +11128,7 @@ export const productMethodGrants = {
   "enterprise.setPolicy": "conversation.write",
   "enterprise.setIdentity": "conversation.write",
   "enterprise.admins.set": "conversation.write",
+  "enterprise.person.rename": "conversation.write",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
   "directory.search": "conversation.write",

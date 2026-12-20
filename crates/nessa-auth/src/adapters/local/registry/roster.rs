@@ -67,10 +67,24 @@ fn store_invite(
 }
 
 fn hosted_person(
-    external: &ExternalState,
+    registry: &Registry,
     person: &PrincipalId,
 ) -> Result<(String, String, Standing), HostedPeopleError> {
-    external
+    if let Some(cred) = registry
+        .credentials
+        .iter()
+        .find(|cred| cred.metadata.principal_id == person.as_str())
+    {
+        if let StoredProof::External(ExternalProof::IdentityToken { issuer, subject }) =
+            &cred.verifier
+        {
+            if let Some(found) = registry.external.person(issuer, subject) {
+                return Ok((issuer.clone(), subject.clone(), found.standing));
+            }
+        }
+    }
+    registry
+        .external
         .people
         .iter()
         .find(|each| ids(&each.issuer, &each.subject).0 == person.as_str())
@@ -85,7 +99,7 @@ fn change_standing(
     decide: fn(Standing) -> Result<(), HostedPeopleError>,
     after: Standing,
 ) -> Result<(), HostedPeopleError> {
-    let (issuer, subject, before) = hosted_person(&registry.external, person)?;
+    let (issuer, subject, before) = hosted_person(registry, person)?;
     decide(before)?;
     if before == Standing::Admin && after != Standing::Admin {
         let another = registry.external.people.iter().any(|each| {
@@ -110,6 +124,25 @@ fn change_standing(
             at: act.at,
         },
     );
+    if let Some(member) = registry
+        .memberships
+        .iter_mut()
+        .find(|member| member.principal_id == person.as_str())
+    {
+        match after {
+            Standing::Admin => {
+                member.role = MembershipRoleDto::Admin;
+                member.state = MembershipStateDto::Active;
+            }
+            Standing::Member => {
+                member.role = MembershipRoleDto::Member;
+                member.state = MembershipStateDto::Active;
+            }
+            Standing::Removed => {
+                member.state = MembershipStateDto::Disabled;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -325,7 +358,7 @@ impl LocalCredentialStore {
     fn hosted_subject(&self, person: &PrincipalId) -> Result<HostedSubject, HostedPeopleError> {
         let slot = self.registry().map_err(refusal)?;
         let current = slot.as_ref().ok_or(HostedPeopleError::Unavailable)?;
-        let (issuer, subject, _) = hosted_person(&current.external, person)?;
+        let (issuer, subject, _) = hosted_person(current, person)?;
         Ok(HostedSubject { issuer, subject })
     }
 
