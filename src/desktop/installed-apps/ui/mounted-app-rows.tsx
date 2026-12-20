@@ -2,6 +2,7 @@ import { useContext, useState } from "react"
 import { IconButton } from "../../ui/icon-button"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { SidebarRow } from "../../workspace/ui/source-list/sidebar-row"
+import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 export function MountedAppRows() {
@@ -18,7 +19,7 @@ export function MountedAppRows() {
             key={app.appId}
             className="sidebar-mounted-app"
             icon="installApp"
-            label={app.appId}
+            label={appName(app.appId)}
             active={active}
             current={active}
             onClick={() => sidebar?.dispatch({ type: "showApp", appId: app.appId })}
@@ -26,7 +27,7 @@ export function MountedAppRows() {
               <IconButton
                 icon="close"
                 size="sm"
-                label={`Unpin ${app.appId}`}
+                label={`Unpin ${appName(app.appId)}`}
                 disabled={pendingAppId === app.appId}
                 onClick={(event) => {
                   event.stopPropagation()

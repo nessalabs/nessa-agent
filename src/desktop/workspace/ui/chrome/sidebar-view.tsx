@@ -31,6 +31,7 @@ import {
 } from "../../model/sidebar-view"
 import { SidebarRow } from "../source-list/sidebar-row"
 import "./sidebar-view.css"
+import { appName } from "../../../installed-apps/model/app-name"
 
 /**
  * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
@@ -324,7 +325,12 @@ export function PlaceView() {
     <>
       {activePlace}
       {liveApps.map((appId) => (
-        <PlacePage key={appId} place="app" label={appId} active={activeAppId === appId}>
+        <PlacePage
+          key={appId}
+          place="app"
+          label={appName(appId)}
+          active={activeAppId === appId}
+        >
           {appView?.(appId)}
         </PlacePage>
       ))}

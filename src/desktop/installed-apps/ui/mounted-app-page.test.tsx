@@ -120,7 +120,7 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     const result = await prepareMountedPackage(pkg)
     expect(result.kind).toBe("ready")
     if (result.kind === "ready") {
-      expect(result.title).toBe("student-workspace")
+      expect(result.title).toBe("Student workspace")
       expect(result.html).toContain(
         `<style data-href="ignored">body { color: var(--foreground); content: "$'literal"; }</style>`,
       )

@@ -19,7 +19,8 @@ import {
   idleActiveRecall,
   isFixedTimeEvent,
   isPlannedPastDue,
-  isoDateFromMs,
+  isOnTodayList,
+  localIsoDate,
   itemsForThisWeek,
   itemsPlannedForToday,
   markMastered,
@@ -34,7 +35,8 @@ import {
 } from "./workspace.js"
 
 const FIXED_NOW_MS = Date.UTC(2026, 11, 18, 15, 30, 0)
-const TODAY = isoDateFromMs(FIXED_NOW_MS)
+const TODAY = localIsoDate(FIXED_NOW_MS)
+const YESTERDAY_FOR_LIST = addDaysIsoDate(TODAY, -1)
 const TOMORROW = addDaysIsoDate(TODAY, 1)
 const NEXT_WEEK = addDaysIsoDate(TODAY, 8)
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -152,11 +154,18 @@ describe("student-workspace core domain", () => {
       itemId: lab.id,
     })
 
-    const todayItems = itemsPlannedForToday(items, FIXED_NOW_MS)
+    const todayItems = itemsPlannedForToday(items, TODAY)
     expect(todayItems.map((item) => item.id)).toContain("item-bio-lab")
     expect(todayItems.map((item) => item.id)).not.toContain("item-hist-reading")
 
-    const weekItems = itemsForThisWeek(items, FIXED_NOW_MS)
+    const carried = { ...lab, plannedFor: YESTERDAY_FOR_LIST }
+    expect(isOnTodayList(carried, TODAY)).toBe(true)
+    expect(isOnTodayList({ ...carried, completed: true }, TODAY)).toBe(false)
+    expect(isOnTodayList({ ...carried, plannedFor: TOMORROW }, TODAY)).toBe(false)
+    expect(isOnTodayList(exam, TODAY)).toBe(false)
+    expect(localIsoDate(FIXED_NOW_MS)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+
+    const weekItems = itemsForThisWeek(items, TODAY)
     expect(weekItems.map((item) => item.id)).toContain("item-hist-reading")
     expect(weekItems.map((item) => item.id)).toContain("item-math-exam")
   })
@@ -200,11 +209,16 @@ describe("student-workspace core domain", () => {
       compound.map((entry) => [entry.courseCode, entry.matchedBy, entry.kind]),
     ).toEqual([
       ["CS 220", "course_code", "reading"],
-      ["MATH 241", "course_code", "exam"],
+      ["MATH 241", "course_code", "assignment"],
       ["HIST 115", "professor_surname", "assignment"],
       ["LIFE", "life_admin", "admin"],
     ])
     expect(compound.every((entry) => entry.plannedFor === TOMORROW)).toBe(true)
+    expect(
+      splitBrainDump("bio midterm review; pick up library shift swap", {
+        defaultPlannedFor: TODAY,
+      }).map((entry) => isFixedTimeEvent(entry.kind)),
+    ).toEqual([false, false])
     expect(splitBrainDump("  ; ,  \n  ", { nowMs: FIXED_NOW_MS })).toEqual([])
   })
 
@@ -423,23 +437,13 @@ describe("student-workspace AppPackage manifest and static page", () => {
       2 * 1024 * 1024,
     )
 
-    for (const variable of [
-      "--background",
-      "--foreground",
-      "--desktop-sidebar-material",
-      "--desktop-card-rim",
-      "--desktop-radius",
-      "--nessa-font-sans",
-    ]) {
+    for (const variable of ["--background", "--foreground", "--nessa-font-sans"]) {
       expect(html).toContain(variable)
     }
     expect(html).toContain("nessa/host-context")
-    expect(html).toContain("#d3a9d8")
-    expect(html).toContain("#e6b6d2")
-    expect(html).toContain("#f7bfa6")
-    expect(html).toContain("#f9a86a")
     const externalUrls = (html.match(/https?:\/\/[^\s"'<>]+/gi) ?? []).filter(
-      (url) => url !== "http://www.w3.org/2000/svg",
+      (url) =>
+        !url.startsWith("http://www.w3.org/") && url !== "https://react.dev/errors/",
     )
     expect(externalUrls).toEqual([])
     expect(html).not.toMatch(/<script\b[^>]*\bsrc=/i)

@@ -12,6 +12,7 @@ import { openStandaloneApp } from "../adapters/open-standalone-app"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
+import { appName } from "../model/app-name"
 
 const openExternalLink = openInBrowser(hasNativeHost())
 
@@ -164,7 +165,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
         ) : phase.kind === "loading" ? (
           <div className="mounted-app-state" data-mounted-app-state="loading">
             <EmptyState
-              title={`Loading ${appId}…`}
+              title={`Loading ${appName(appId)}…`}
               description="Verifying the app package before opening it."
             />
           </div>
