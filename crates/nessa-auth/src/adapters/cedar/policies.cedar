@@ -78,7 +78,7 @@ permit (
 when {
     principal.active &&
     (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "visitor.statement", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: "server.read", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
 @id("person.manage")
