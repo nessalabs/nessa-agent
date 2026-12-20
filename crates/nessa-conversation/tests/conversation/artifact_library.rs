@@ -550,6 +550,35 @@ async fn spec_library_011_kinds_stay_whole_past_the_read_bound_of_rows() {
 }
 
 #[tokio::test]
+async fn spec_library_011_kinds_at_the_chat_limit_answer_within_the_page_budget() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[("a", "Plan.md", "text/markdown")])
+        .await;
+    library.others(LIBRARY_KINDS_CHATS - 1);
+    let started = std::time::Instant::now();
+    let first = library.page(OWNER, ask(50)).await.unwrap();
+    assert!(
+        started.elapsed() < PAGE_BUDGET,
+        "a first page admitting {LIBRARY_KINDS_CHATS} chats for kinds took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        first.kinds,
+        Some(vec![crate::application::ArtifactKind::Document]),
+        "chats the caller may not read name no kind"
+    );
+    library.others(LIBRARY_KINDS_CHATS + 1);
+    assert_eq!(
+        library.page(OWNER, ask(50)).await.unwrap().kinds,
+        None,
+        "past the chat limit no kinds are named"
+    );
+}
+
+#[tokio::test]
 async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
     let library = library(true);
     let refused = library

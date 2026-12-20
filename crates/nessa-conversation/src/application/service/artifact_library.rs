@@ -17,6 +17,8 @@ const WALK_BATCH: usize = 256;
 
 pub const LIBRARY_SCAN_BUDGET: usize = 4096;
 
+pub const LIBRARY_KINDS_CHATS: usize = 4096;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryReach {
     Own,
@@ -241,6 +243,7 @@ impl ConversationService {
                 break;
             }
         }
+        let whole = whole && !admissions.unsure;
         let kinds = match ask.cursor {
             None => {
                 self.library_kinds(caller, &ask, name_holds, &mut admissions)
@@ -252,7 +255,7 @@ impl ConversationService {
             incarnation,
             rows,
             next,
-            whole: whole && !admissions.unsure,
+            whole,
             kinds,
         })
     }
@@ -272,9 +275,9 @@ impl ConversationService {
             .ok_or(ConversationError::MethodUnavailable)?;
         let chats = index
             .store()
-            .chat_media_types(name_holds, LIBRARY_SCAN_BUDGET + 1)
+            .chat_media_types(name_holds, LIBRARY_KINDS_CHATS + 1)
             .await?;
-        if chats.len() > LIBRARY_SCAN_BUDGET {
+        if chats.len() > LIBRARY_KINDS_CHATS {
             return Ok(None);
         }
         let mut met = [false; ArtifactKind::ALL.len()];

@@ -393,8 +393,8 @@ pub use service::{
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET,
-    OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ, SHARE_READ,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_CHATS,
+    LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

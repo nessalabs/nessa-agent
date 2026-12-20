@@ -29,9 +29,9 @@ model:
   config: tla/services/desktop/workspace/LibraryFeed.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T23:51:57.201Z
+  date: 2026-12-20T00:16:18.613Z
   config: tla/services/desktop/workspace/LibraryFeed.cfg
-  modelDigest: 04295d6220f7dfe4d53f33bd54e2847aee180bb09d5aa63ee176865fc601a05a
+  modelDigest: 39f217d852472536a6733837db1025c5f2ecc09cd1a63b67113b9af418397bac
   states: 237
   held:
     - TypeOK
@@ -95,7 +95,8 @@ each with its icon, not the whole catalog. The gateway knows which: a first
 page (no cursor) also names `kinds`, the kinds of every artifact that passes
 the question's other filters (where, From, search) but not Type, so picking
 a type never hides the others from the menu. A gateway with more than 4,096
-chats holding artifacts says nothing, and then nothing is known.
+chats holding a matching artifact (readable or not) says nothing, and then
+nothing is known.
 
 The feed keeps what each computer said with its first page: still out, a
 list, or unknown; a computer that refused shows no rows and offers no kind.

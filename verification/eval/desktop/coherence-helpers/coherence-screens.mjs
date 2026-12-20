@@ -1903,6 +1903,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-type-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.locator('[data-library-filter="type"]').click()
+      await page.getByRole("menuitemradio").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "library-list",
     page: "/desktop.html",
     ready: css.workspace,

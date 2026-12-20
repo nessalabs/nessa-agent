@@ -63,7 +63,8 @@ MergeOf(a, x, y) ==
 Merged(a) == MergeOf(a, Lists[a][1], Lists[a][2])
 
 \* What each computer's first page says exists for each question: a set of
-\* kinds, or Unknown (a gateway that walked only part of its listing). Every
+\* kinds, or Unknown (a gateway past its kinds limit of chats, or with a chat
+\* the policy could not decide). Every
 \* value here is a set, so TLC compares like with like: Unknown, Pending and
 \* All are sets holding one marker no kind is named.
 Unknown == {"?unknown"}

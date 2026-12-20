@@ -278,6 +278,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the listing rows one artifact.library page reads, and the owed chats it admits to say whole; a page that reaches it may be short or empty with next set, and says whole false when more owed chats remain to admit",
         },
         Limit {
+            id: "artifact.library_kinds_chats",
+            tier: "fixed",
+            owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            meaning: "the chats holding a listed artifact that matches the name query, readable or not, whose media types a first artifact.library page reads and admits to name kinds; past it the page names no kinds",
+        },
+        Limit {
             id: "artifact.opened_mark_forward",
             tier: "fixed",
             owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/artifact_opened.rs",
@@ -657,6 +663,10 @@ pub fn effective_json(
     put(
         "artifact.library_scan",
         count(crate::conversation::application::LIBRARY_SCAN_BUDGET),
+    );
+    put(
+        "artifact.library_kinds_chats",
+        count(crate::conversation::application::LIBRARY_KINDS_CHATS),
     );
     put(
         "artifact.opened_mark_forward",

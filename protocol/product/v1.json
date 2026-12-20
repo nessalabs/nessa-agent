@@ -3220,7 +3220,7 @@
           "uniqueItems": true,
           "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
           "items": { "$ref": "#/$defs/ArtifactKind" },
-          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway has at most the scan budget of chats with artifacts and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
+          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
         }
       },
       "required": ["rows", "whole"]

@@ -647,7 +647,7 @@ export const nessaIcons: DesktopIconFamily = {
   archiveKind: drawn(
     <>
       {sheet}
-      <path d="M8.5 5.25h1M9.5 7h1M8.5 8.75h1M8.75 11h1.5v2.25h-1.5z" />
+      <path d="M7.75 6.25h1M8.75 7.75h1M7.75 9.25h1M7.75 11h2v2.25h-2z" />
     </>,
   ),
   otherKind: drawn(sheet),
