@@ -1,3 +1,5 @@
+pub use nessa_catalog_core::members::OverrideState;
+use nessa_catalog_core::members::{format_sha256_hex, parse_sha256_hex};
 use nessa_model_egress::domain::PriceTable;
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -12,22 +14,11 @@ impl PriceDigest {
     }
 
     pub fn parse_hex(text: &str) -> Option<Self> {
-        if text.len() != 64
-            || !text
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-        {
-            return None;
-        }
-        let mut bytes = [0u8; 32];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).ok()?;
-        }
-        Some(Self(bytes))
+        parse_sha256_hex(text).map(Self)
     }
 
     pub fn hex(&self) -> String {
-        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+        format_sha256_hex(&self.0)
     }
 }
 
@@ -74,49 +65,5 @@ impl PriceBook {
 }
 
 pub fn override_sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OverrideState {
-    None,
-    Applied { sha256: String },
-    Invalid { problem: String },
-}
-
-impl OverrideState {
-    pub const PROBLEM_BYTES: usize = 512;
-
-    pub fn invalid(problem: impl Into<String>) -> Self {
-        let mut problem = problem.into();
-        if problem.len() > Self::PROBLEM_BYTES {
-            let mut end = Self::PROBLEM_BYTES;
-            while !problem.is_char_boundary(end) {
-                end -= 1;
-            }
-            problem.truncate(end);
-        }
-        if problem.is_empty() {
-            problem.push_str("override.json is invalid");
-        }
-        Self::Invalid { problem }
-    }
-
-    pub fn name(&self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Applied { .. } => "applied",
-            Self::Invalid { .. } => "invalid",
-        }
-    }
-
-    pub fn problem(&self) -> Option<&str> {
-        match self {
-            Self::Invalid { problem } => Some(problem),
-            _ => None,
-        }
-    }
+    format_sha256_hex(&Sha256::digest(bytes).into())
 }

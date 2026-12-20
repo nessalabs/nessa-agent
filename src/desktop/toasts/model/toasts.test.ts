@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { checkReachable } from "../../model/check-reachable"
 import {
   deadlineOf,
   initialToasts,
@@ -183,5 +184,248 @@ describe("failure toasts under any order of events", () => {
       }
     }
     expect(true).toBe(true)
+  })
+})
+
+interface TimedToasts {
+  readonly toasts: ToastsState
+  readonly now: number
+}
+
+type TimedToastAction = { readonly type: "tick" } | ToastsEvent
+
+describe("failure toasts reachable state space", () => {
+  it("verifies hold, timer, repeat folding, and stale-expiry safety across all reachable states", () => {
+    const keys = ["a", "b"] as const
+    const reasons: readonly HoldReason[] = ["pointer", "hidden"]
+    const stepMs = SHOWN_MS / 2
+    const maxNow = SHOWN_MS + stepMs
+    const maxNextId = 3
+    const maxRepeats = 1
+
+    const result = checkReachable<TimedToasts, TimedToastAction>({
+      initial: { toasts: initialToasts, now: 0 },
+      maxStates: 8_000,
+      actions: ({ toasts, now }) => {
+        const next: TimedToastAction[] = []
+        if (now < maxNow) next.push({ type: "tick" })
+        for (const key of keys) {
+          const existing = toasts.toasts.find((toast) => toast.key === key)
+          if (existing ? existing.repeats < maxRepeats : toasts.nextId <= maxNextId) {
+            next.push({ type: "raised", failure: { key, title: key }, at: now })
+          }
+          next.push({ type: "resolved", key })
+        }
+        for (const toast of toasts.toasts) {
+          next.push({ type: "closed", id: toast.id })
+          next.push({ type: "expired", id: toast.id, version: toast.version, at: now })
+          if (toast.version > 1) {
+            next.push({
+              type: "expired",
+              id: toast.id,
+              version: toast.version - 1,
+              at: now,
+            })
+          }
+        }
+        for (const reason of reasons) {
+          next.push({ type: "held", reason, at: now })
+          next.push({ type: "released", reason, at: now })
+        }
+        return next
+      },
+      step: ({ toasts, now }, action) => {
+        if (action.type === "tick") return { toasts, now: now + stepMs }
+        return { toasts: toastsReducer(toasts, action), now }
+      },
+      invariants: [
+        {
+          name: "bounded-kept",
+          check: ({ toasts }) => toasts.toasts.length <= KEPT,
+        },
+        {
+          name: "unique-keys-and-ids",
+          check: ({ toasts }) =>
+            new Set(toasts.toasts.map((toast) => toast.key)).size ===
+              toasts.toasts.length &&
+            new Set(toasts.toasts.map((toast) => toast.id)).size === toasts.toasts.length,
+        },
+        {
+          name: "unique-holds",
+          check: ({ toasts }) => new Set(toasts.holds).size === toasts.holds.length,
+        },
+        {
+          name: "hold-timer-sync",
+          check: ({ toasts }) =>
+            toasts.toasts.every(
+              (toast) => (toast.since === null) === toasts.holds.length > 0,
+            ),
+        },
+        {
+          name: "left-ms-in-bounds",
+          check: ({ toasts }) =>
+            toasts.toasts.every((toast) => toast.leftMs >= 0 && toast.leftMs <= SHOWN_MS),
+        },
+        {
+          name: "version-matches-repeats",
+          check: ({ toasts }) =>
+            toasts.toasts.every((toast) => toast.version === toast.repeats + 1),
+        },
+        {
+          name: "next-deadline-consistent",
+          check: ({ toasts }) => {
+            const soonest = nextDeadline(toasts)
+            if (toasts.holds.length > 0 || toasts.toasts.length === 0) {
+              return soonest === undefined
+            }
+            if (soonest === undefined) return false
+            const soonestDeadline = deadlineOf(soonest)
+            return (
+              soonestDeadline !== null &&
+              toasts.toasts.includes(soonest) &&
+              toasts.toasts.every((toast) => {
+                const deadline = deadlineOf(toast)
+                return deadline !== null && soonestDeadline <= deadline
+              })
+            )
+          },
+        },
+        {
+          name: "repeat-folding-and-front-order",
+          check: ({ toasts, now }) =>
+            keys.every((key) => {
+              const before = toasts.toasts.find((toast) => toast.key === key)
+              const after = toastsReducer(toasts, {
+                type: "raised",
+                failure: { key, title: key },
+                at: now,
+              })
+              const front = after.toasts.at(-1)
+              if (!front || front.key !== key || after.toasts.length > KEPT) return false
+              if (!before) return front.repeats === 0 && front.version === 1
+              return (
+                front.id === before.id &&
+                front.repeats === before.repeats + 1 &&
+                front.version === before.version + 1 &&
+                front.leftMs === SHOWN_MS &&
+                after.nextId === toasts.nextId
+              )
+            }),
+        },
+        {
+          name: "expiry-safety",
+          check: ({ toasts, now }) =>
+            toasts.toasts.every((toast) => {
+              const stale = toastsReducer(toasts, {
+                type: "expired",
+                id: toast.id,
+                version: toast.version - 1,
+                at: now + SHOWN_MS * 10,
+              })
+              if (stale !== toasts) return false
+              const deadline = deadlineOf(toast)
+              if (deadline === null) {
+                return (
+                  toastsReducer(toasts, {
+                    type: "expired",
+                    id: toast.id,
+                    version: toast.version,
+                    at: now + SHOWN_MS * 10,
+                  }) === toasts
+                )
+              }
+              const early = toastsReducer(toasts, {
+                type: "expired",
+                id: toast.id,
+                version: toast.version,
+                at: deadline - 1,
+              })
+              if (early !== toasts) return false
+              const onTime = toastsReducer(toasts, {
+                type: "expired",
+                id: toast.id,
+                version: toast.version,
+                at: deadline,
+              })
+              return (
+                onTime.toasts.length === toasts.toasts.length - 1 &&
+                !onTime.toasts.some((each) => each.id === toast.id)
+              )
+            }),
+        },
+      ],
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.truncated).toBe(false)
+    expect(result.visited).toBeGreaterThan(200)
+  })
+
+  it("enforces bounded card count under eviction across six distinct keys", () => {
+    const keys = ["k1", "k2", "k3", "k4", "k5", "k6"] as const
+    let sawFullEviction = false
+
+    const result = checkReachable<ToastsState, ToastsEvent>({
+      initial: initialToasts,
+      maxStates: 4_000,
+      key: (state) =>
+        JSON.stringify([
+          state.nextId,
+          state.toasts.map((toast) => [toast.key, toast.repeats]),
+        ]),
+      actions: (state) => {
+        const next: ToastsEvent[] = []
+        const freshKey = keys[state.nextId - 1]
+        if (freshKey !== undefined) {
+          next.push({
+            type: "raised",
+            failure: { key: freshKey, title: freshKey },
+            at: 0,
+          })
+        }
+        const oldest = state.toasts[0]
+        if (oldest !== undefined) {
+          if (oldest.repeats < 1) {
+            next.push({
+              type: "raised",
+              failure: { key: oldest.key, title: oldest.key },
+              at: 0,
+            })
+          }
+          next.push({ type: "resolved", key: oldest.key })
+        }
+        return next
+      },
+      step: (state, event) => {
+        const next = toastsReducer(state, event)
+        if (state.toasts.length === KEPT && event.type === "raised") {
+          const isNew = !state.toasts.some((toast) => toast.key === event.failure.key)
+          if (isNew) {
+            sawFullEviction = true
+            const evicted = state.toasts[0]
+            if (evicted && next.toasts.some((toast) => toast.key === evicted.key)) {
+              throw new Error(`oldest toast ${evicted.key} was not evicted`)
+            }
+          }
+        }
+        return next
+      },
+      invariants: [
+        {
+          name: "bounded-kept-under-overflow",
+          check: (state) => state.toasts.length <= KEPT,
+        },
+        {
+          name: "unique-keys-under-overflow",
+          check: (state) =>
+            new Set(state.toasts.map((toast) => toast.key)).size === state.toasts.length,
+        },
+      ],
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.truncated).toBe(false)
+    expect(sawFullEviction).toBe(true)
+    expect(result.visited).toBeGreaterThan(50)
   })
 })

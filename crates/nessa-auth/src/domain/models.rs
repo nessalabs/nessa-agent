@@ -15,19 +15,7 @@ pub(crate) const CONVERSATION_READ: &str = "conversation.read";
 /// this gateway issues it; it reads nothing.
 pub(crate) const ENVIRONMENT_SERVE: &str = "environment.serve";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Kind of actor. This classification conveys no permission or role itself;
-/// which grants each kind may carry is the Cedar bundle's
-/// (`GrantPolicyEvaluator`), which reads the kind as a fact.
-pub enum PrincipalKind {
-    Human,
-    Agent,
-    Integration,
-    /// Another person's (or another of the owner's) Nessa gateway, paired with
-    /// this one. Only device pairing creates one; its id names the key it
-    /// pinned at pairing.
-    Gateway,
-}
+pub use nessa_auth_core::membership::{MembershipRole, MembershipStatus, PrincipalKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 /// Stable identity of a human, agent, or integration; membership is separate.
@@ -69,20 +57,6 @@ impl Organization {
     pub fn id(&self) -> &OrganizationId {
         &self.id
     }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Role within one organization. Policy and credential limits still apply to admins.
-pub enum MembershipRole {
-    Admin,
-    Member,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Whether this membership may currently participate in authentication.
-pub enum MembershipStatus {
-    Active,
-    Disabled,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -260,9 +234,7 @@ pub struct Credential {
     principal_id: PrincipalId,
     organization_id: OrganizationId,
     audience_id: AudienceId,
-    issued_at: u64,
-    expires_at: Option<u64>,
-    revoked_at: Option<u64>,
+    lifecycle: CredentialLifecycle,
     grants: Vec<Grant>,
 }
 
@@ -285,13 +257,7 @@ impl Credential {
         expires_at: impl Into<Option<u64>>,
         grants: Vec<Grant>,
     ) -> Result<Self, DomainError> {
-        let expires_at = expires_at.into();
-        if let Some(expires_at) = expires_at.filter(|expiry| *expiry <= issued_at) {
-            return Err(DomainError::InvalidCredentialLifetime {
-                issued_at,
-                expires_at,
-            });
-        }
+        let lifecycle = CredentialLifecycle::new(issued_at, expires_at.into())?;
         if grants
             .iter()
             .any(|grant| grant.resource().organization_id() != &organization_id)
@@ -303,9 +269,7 @@ impl Credential {
             principal_id,
             organization_id,
             audience_id,
-            issued_at,
-            expires_at,
-            revoked_at: None,
+            lifecycle,
             grants,
         })
     }
@@ -328,15 +292,15 @@ impl Credential {
     }
     /// Inclusive start of validity, in Unix seconds.
     pub fn issued_at(&self) -> u64 {
-        self.issued_at
+        self.lifecycle.issued_at
     }
     /// Exclusive end of validity, in Unix seconds.
     pub fn expires_at(&self) -> Option<u64> {
-        self.expires_at
+        self.lifecycle.expires_at
     }
     /// Recorded revocation time in Unix seconds, or None if never revoked.
     pub fn revoked_at(&self) -> Option<u64> {
-        self.revoked_at
+        self.lifecycle.revoked_at
     }
     /// Credential restrictions; an empty list grants no product actions.
     pub fn grants(&self) -> &[Grant] {
@@ -347,18 +311,12 @@ impl Credential {
     /// Any recorded revocation denies use, even when `now` precedes that record.
     /// This is a lifetime check, not proof verification or permission evaluation.
     pub fn is_valid_at(&self, now: u64) -> bool {
-        self.revoked_at.is_none()
-            && self.issued_at <= now
-            && self.expires_at.is_none_or(|expiry| now < expiry)
+        self.lifecycle.is_valid_at(now)
     }
 
     /// The lifecycle fields a transition can change.
     pub fn lifecycle(&self) -> CredentialLifecycle {
-        CredentialLifecycle {
-            issued_at: self.issued_at,
-            expires_at: self.expires_at,
-            revoked_at: self.revoked_at,
-        }
+        self.lifecycle
     }
 
     /// Evidence that this credential was created by `cause` on behalf of
@@ -371,10 +329,10 @@ impl Credential {
         CredentialTransition::new(
             self.id.clone(),
             None,
-            self.lifecycle(),
+            self.lifecycle,
             TransitionCause::Issued(cause),
             initiator,
-            self.issued_at,
+            self.lifecycle.issued_at,
         )
     }
 
@@ -382,7 +340,7 @@ impl Credential {
     /// Storage calls this while rebuilding a credential; it yields no evidence
     /// because the change already happened.
     pub fn restore_revoked_at(&mut self, revoked_at: u64) -> Result<(), DomainError> {
-        self.record_revocation(revoked_at).map(|_| ())
+        self.lifecycle.record_revocation(revoked_at).map(|_| ())
     }
 
     /// Deliberately revoke at `revoked_at` (Unix seconds), including after expiry,
@@ -396,15 +354,15 @@ impl Credential {
         revoked_at: u64,
         initiator: Initiator,
     ) -> Result<Option<CredentialTransition>, DomainError> {
-        let before = self.lifecycle();
-        if !self.record_revocation(revoked_at)? {
+        let before = self.lifecycle;
+        if !self.lifecycle.record_revocation(revoked_at)? {
             return Ok(None);
         }
         Ok(Some(
             CredentialTransition::new(
                 self.id.clone(),
                 Some(before),
-                self.lifecycle(),
+                self.lifecycle,
                 TransitionCause::Revoked(RevocationCause::Explicit),
                 initiator,
                 revoked_at,
@@ -425,41 +383,19 @@ impl Credential {
         kind: Supersession,
         initiator: Initiator,
     ) -> Option<CredentialTransition> {
-        let before = self.lifecycle();
-        let revoked_at = at.max(self.issued_at);
-        if !self
-            .record_revocation(revoked_at)
-            .expect("a clamped supersession never precedes issuance")
-        {
-            return None;
-        }
+        let before = self.lifecycle;
+        self.lifecycle.record_supersession(at)?;
         Some(
             CredentialTransition::new(
                 self.id.clone(),
                 Some(before),
-                self.lifecycle(),
+                self.lifecycle,
                 TransitionCause::Revoked(RevocationCause::Superseded { by, kind }),
                 initiator,
                 at,
             )
             .expect("an accepted supersession satisfies the transition rule"),
         )
-    }
-
-    /// Keep the first recorded revocation; refuse one before issuance. Returns
-    /// whether the record changed.
-    fn record_revocation(&mut self, revoked_at: u64) -> Result<bool, DomainError> {
-        if self.revoked_at.is_some() {
-            return Ok(false);
-        }
-        if revoked_at < self.issued_at {
-            return Err(DomainError::RevokedBeforeIssued {
-                issued_at: self.issued_at,
-                revoked_at,
-            });
-        }
-        self.revoked_at = Some(revoked_at);
-        Ok(true)
     }
 }
 
@@ -488,7 +424,7 @@ mod tests {
     #[test]
     fn absent_expiry_still_enforces_issuance_and_revocation() {
         let mut credential = credential("organization-1").unwrap();
-        credential.expires_at = None;
+        credential.lifecycle.expires_at = None;
         assert!(!credential.is_valid_at(99));
         assert!(credential.is_valid_at(100 + 7 * 24 * 60 * 60));
         assert!(credential.is_valid_at(u64::MAX));

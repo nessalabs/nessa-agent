@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
-use nessa_deployment::application::Revision;
-use nessa_deployment::LeaseTerm;
+use nessa_deployment_core::LeaseTerm;
+use nessa_deployment_core::Revision;
 use nessa_postgres::PostgresLease;
 use nessa_timer::clock::Instant;
 

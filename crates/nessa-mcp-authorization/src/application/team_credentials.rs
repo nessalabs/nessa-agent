@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use super::ports::{AuditFailure, RecordFailure};
 use super::team_connectors::ConnectorId;
 use crate::domain::ConnectorRow;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_core::OrganizationId;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct SecretRevision(u64);

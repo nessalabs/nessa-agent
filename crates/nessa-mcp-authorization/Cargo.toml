@@ -10,9 +10,10 @@ description = "One remote MCP server's consent, token generation, refresh and re
 [dependencies]
 zeroize = "=1.9.0"
 nessa-https-archives = { path = "../nessa-https-archives" }
-nessa-auth = { path = "../nessa-auth" }
-nessa-deployment = { path = "../nessa-deployment" }
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-mcp-auth-core = { path = "../nessa-mcp-auth-core" }
 nessa-sdk = { path = "../nessa-sdk" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }

@@ -95,6 +95,7 @@ impl Ask {
             reason: self.reason.trim().to_owned(),
             asked_at_ms: 0,
             shown_at_ms: None,
+            call_pause_ended_at_ms: None,
             access: None,
             summary: self.summary.map(|summary| summary.trim().to_owned()),
             auto_pick: self.auto_pick,

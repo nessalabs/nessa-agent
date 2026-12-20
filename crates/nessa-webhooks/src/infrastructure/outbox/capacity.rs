@@ -55,8 +55,10 @@ pub(super) fn check(
     Ok(())
 }
 
-/// Reserve a new cursor before its delivery and audit are inserted.
-pub(super) fn admit_cursor(connection: &Connection, registration: Uuid) -> Result<(), OutboxError> {
+pub(super) fn cursor_count(
+    connection: &Connection,
+    registration: Uuid,
+) -> Result<usize, OutboxError> {
     let count: i64 = connection
         .query_row(
             "SELECT count(*) FROM cursors WHERE registration=?1",
@@ -64,8 +66,5 @@ pub(super) fn admit_cursor(connection: &Connection, registration: Uuid) -> Resul
             |r| r.get(0),
         )
         .map_err(unavailable)?;
-    if count >= MAX_CURSORS as i64 {
-        return Err(OutboxError::Capacity);
-    }
-    Ok(())
+    usize::try_from(count).map_err(|_| OutboxError::Invalid)
 }

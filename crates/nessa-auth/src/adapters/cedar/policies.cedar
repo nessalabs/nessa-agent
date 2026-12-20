@@ -6,6 +6,18 @@ forbid (
 )
 when { principal.organizationId != resource.organizationId };
 
+@id("standing.active_or_integration")
+forbid (
+    principal is Nessa::Actor,
+    action,
+    resource is Nessa::Resource
+)
+when {
+    !(context.standing == "active"
+        || (context.standing == "not_a_person"
+            && (principal.principalKind == "integration" || principal.principalKind == "gateway")))
+};
+
 @id("server.read")
 permit (
     principal is Nessa::Actor,

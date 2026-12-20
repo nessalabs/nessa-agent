@@ -2,6 +2,7 @@ use super::{Cause, GatewayId};
 use crate::install::VersionName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
     Probing,
     Claiming,
@@ -20,12 +21,15 @@ pub enum Phase {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct Registered {
-    pub gateway_id: GatewayId,
-    pub credential: String,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct RegisteredCore<G = GatewayId, C = String> {
+    pub gateway_id: G,
+    pub credential: C,
 }
 
-impl std::fmt::Debug for Registered {
+pub type Registered = RegisteredCore<GatewayId, String>;
+
+impl<G: std::fmt::Debug, C> std::fmt::Debug for RegisteredCore<G, C> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Registered")
@@ -35,28 +39,37 @@ impl std::fmt::Debug for Registered {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProbeReading {
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct ProbeReadingCore<G = GatewayId, V = VersionName> {
     pub locked: bool,
-    pub current: Option<VersionName>,
+    pub current: Option<V>,
     pub needs_repair: bool,
-    pub gateway_id: Option<GatewayId>,
+    pub gateway_id: Option<G>,
 }
+
+pub type ProbeReading = ProbeReadingCore<GatewayId, VersionName>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusReading {
-    pub gateway_id: Option<GatewayId>,
-    pub running: Option<VersionName>,
-    pub build_version: Option<String>,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct StatusReadingCore<G = GatewayId, V = VersionName, B = String> {
+    pub gateway_id: Option<G>,
+    pub running: Option<V>,
+    pub build_version: Option<B>,
 }
+
+pub type StatusReading = StatusReadingCore<GatewayId, VersionName, String>;
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct Confirmed {
-    pub gateway_id: GatewayId,
-    pub build_version: String,
-    pub credential: String,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct ConfirmedCore<G = GatewayId, B = String, C = String> {
+    pub gateway_id: G,
+    pub build_version: B,
+    pub credential: C,
 }
 
-impl std::fmt::Debug for Confirmed {
+pub type Confirmed = ConfirmedCore<GatewayId, String, String>;
+
+impl<G: std::fmt::Debug, B: std::fmt::Debug, C> std::fmt::Debug for ConfirmedCore<G, B, C> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Confirmed")
@@ -67,12 +80,13 @@ impl std::fmt::Debug for Confirmed {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct Expected {
-    build_version: String,
-    confirmed_credential: Option<String>,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+struct Expected<B = String, C = String> {
+    build_version: B,
+    confirmed_credential: Option<C>,
 }
 
-impl std::fmt::Debug for Expected {
+impl<B: std::fmt::Debug, C> std::fmt::Debug for Expected<B, C> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Expected")
@@ -83,14 +97,15 @@ impl std::fmt::Debug for Expected {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct Pinned {
-    gateway_id: GatewayId,
-    minted: Option<String>,
-    expected: Option<Expected>,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+struct Pinned<G = GatewayId, B = String, C = String> {
+    gateway_id: G,
+    minted: Option<C>,
+    expected: Option<Expected<B, C>>,
 }
 
-impl Pinned {
-    fn new(gateway_id: GatewayId) -> Self {
+impl<G: Clone, B: Clone, C: Clone> Pinned<G, B, C> {
+    fn new(gateway_id: G) -> Self {
         Self {
             gateway_id,
             minted: None,
@@ -98,9 +113,9 @@ impl Pinned {
         }
     }
 
-    fn confirmed(&self) -> Option<Confirmed> {
+    fn confirmed(&self) -> Option<ConfirmedCore<G, B, C>> {
         let expected = self.expected.as_ref()?;
-        Some(Confirmed {
+        Some(ConfirmedCore {
             gateway_id: self.gateway_id.clone(),
             build_version: expected.build_version.clone(),
             credential: expected.confirmed_credential.clone()?,
@@ -108,7 +123,7 @@ impl Pinned {
     }
 }
 
-impl std::fmt::Debug for Pinned {
+impl<G: std::fmt::Debug, B: std::fmt::Debug, C> std::fmt::Debug for Pinned<G, B, C> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Pinned")
@@ -120,8 +135,9 @@ impl std::fmt::Debug for Pinned {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Event {
-    Probed(ProbeReading),
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum EventCore<G = GatewayId, V = VersionName, B = String, C = String> {
+    Probed(ProbeReadingCore<G, V>),
     FlockFree,
     WaitRanOut,
     Locked,
@@ -133,15 +149,9 @@ pub enum Event {
     Activated,
     Busy,
     RolledBack,
-    StatusRead(StatusReading),
-    Minted {
-        gateway_id: GatewayId,
-        credential: String,
-    },
-    ReadyAnswered {
-        gateway_id: GatewayId,
-        build_version: String,
-    },
+    StatusRead(StatusReadingCore<G, V, B>),
+    Minted { gateway_id: G, credential: C },
+    ReadyAnswered { gateway_id: G, build_version: B },
     ReadyRefused,
     Registered,
     Claimed,
@@ -149,10 +159,12 @@ pub enum Event {
     Refused(Cause),
 }
 
+pub type Event = EventCore<GatewayId, VersionName, String, String>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Next {
+pub enum NextCore<G = GatewayId, B = String, C = String> {
     Probe,
-    Claim { gateway_id: GatewayId },
+    Claim { gateway_id: G },
     Wait,
     Repair,
     Fetch,
@@ -160,31 +172,48 @@ pub enum Next {
     Stage,
     Activate,
     Status,
-    Mint { gateway_id: GatewayId },
-    Ready { credential: String },
-    Register(Confirmed),
+    Mint { gateway_id: G },
+    Ready { credential: C },
+    Register(ConfirmedCore<G, B, C>),
     Finished,
 }
 
+pub type Next = NextCore<GatewayId, String, String>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Unexpected {
+pub struct Unexpected<G = GatewayId, V = VersionName, B = String, C = String> {
     pub phase: Phase,
-    pub event: Event,
+    pub event: EventCore<G, V, B, C>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Operation {
-    target: VersionName,
-    registered: Option<Registered>,
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct OperationCore<G = GatewayId, V = VersionName, B = String, C = String> {
+    target: V,
+    registered: Option<RegisteredCore<G, C>>,
     phase: Phase,
-    pinned: Option<Pinned>,
+    pinned: Option<Pinned<G, B, C>>,
     seen_commit: bool,
-    claimed: Option<GatewayId>,
+    claimed: Option<G>,
     resume: Option<Phase>,
 }
 
+pub type Operation = OperationCore<GatewayId, VersionName, String, String>;
+
 impl Operation {
-    pub fn start(target: VersionName, registered: Option<Registered>) -> Self {
+    pub fn minted(&self) -> Option<&str> {
+        self.pinned.as_ref()?.minted.as_deref()
+    }
+}
+
+impl<G, V, B, C> OperationCore<G, V, B, C>
+where
+    G: Clone + Eq,
+    V: PartialEq,
+    B: Clone + Eq,
+    C: Clone + Default,
+{
+    pub fn start(target: V, registered: Option<RegisteredCore<G, C>>) -> Self {
         Self {
             target,
             registered,
@@ -200,15 +229,15 @@ impl Operation {
         self.phase
     }
 
-    pub fn target(&self) -> &VersionName {
+    pub fn target(&self) -> &V {
         &self.target
     }
 
-    pub fn pin(&self) -> Option<&GatewayId> {
+    pub fn pin(&self) -> Option<&G> {
         self.pinned.as_ref().map(|pinned| &pinned.gateway_id)
     }
 
-    pub fn confirmed(&self) -> Option<Confirmed> {
+    pub fn confirmed(&self) -> Option<ConfirmedCore<G, B, C>> {
         self.pinned.as_ref().and_then(Pinned::confirmed)
     }
 
@@ -216,13 +245,10 @@ impl Operation {
         self.seen_commit
     }
 
-    pub fn minted(&self) -> Option<&str> {
-        self.pinned.as_ref()?.minted.as_deref()
-    }
-
-    fn credential(&self) -> String {
-        self.minted()
-            .map(str::to_owned)
+    fn credential(&self) -> C {
+        self.pinned
+            .as_ref()
+            .and_then(|pinned| pinned.minted.clone())
             .or_else(|| self.registered.as_ref().map(|r| r.credential.clone()))
             .unwrap_or_default()
     }
@@ -234,33 +260,33 @@ impl Operation {
         )
     }
 
-    pub fn next(&self) -> Next {
+    pub fn next(&self) -> NextCore<G, B, C> {
         match self.phase {
-            Phase::Probing => Next::Probe,
+            Phase::Probing => NextCore::Probe,
             Phase::Claiming => match self.pin() {
-                Some(pin) => Next::Claim {
+                Some(pin) => NextCore::Claim {
                     gateway_id: pin.clone(),
                 },
-                None => Next::Finished,
+                None => NextCore::Finished,
             },
-            Phase::Waiting => Next::Wait,
-            Phase::Repairing => Next::Repair,
-            Phase::Fetching => Next::Fetch,
-            Phase::Uploading => Next::Upload,
-            Phase::Staging => Next::Stage,
-            Phase::Activating => Next::Activate,
-            Phase::StatusChecking => Next::Status,
+            Phase::Waiting => NextCore::Wait,
+            Phase::Repairing => NextCore::Repair,
+            Phase::Fetching => NextCore::Fetch,
+            Phase::Uploading => NextCore::Upload,
+            Phase::Staging => NextCore::Stage,
+            Phase::Activating => NextCore::Activate,
+            Phase::StatusChecking => NextCore::Status,
             Phase::Registering => match (self.confirmed(), self.pin()) {
-                (Some(confirmed), _) => Next::Register(confirmed),
-                (None, Some(pin)) => Next::Mint {
+                (Some(confirmed), _) => NextCore::Register(confirmed),
+                (None, Some(pin)) => NextCore::Mint {
                     gateway_id: pin.clone(),
                 },
-                (None, None) => Next::Finished,
+                (None, None) => NextCore::Finished,
             },
-            Phase::ReadyChecking => Next::Ready {
+            Phase::ReadyChecking => NextCore::Ready {
                 credential: self.credential(),
             },
-            Phase::Done | Phase::Refused(_) | Phase::RolledBack => Next::Finished,
+            Phase::Done | Phase::Refused(_) | Phase::RolledBack => NextCore::Finished,
         }
     }
 
@@ -275,7 +301,7 @@ impl Operation {
         Self { phase, ..self }
     }
 
-    pub fn apply(self, event: Event) -> Result<Self, Unexpected> {
+    pub fn apply(self, event: EventCore<G, V, B, C>) -> Result<Self, Unexpected<G, V, B, C>> {
         let calling = matches!(
             self.phase,
             Phase::Repairing | Phase::Staging | Phase::Activating | Phase::Registering
@@ -286,9 +312,9 @@ impl Operation {
                 Phase::Probing | Phase::Uploading | Phase::StatusChecking | Phase::ReadyChecking
             );
         match (self.phase, event) {
-            (_, Event::Dropped(cause)) if remote => Ok(self.refused(cause)),
-            (_, Event::Locked) if calling => Ok(self.to(Phase::Waiting)),
-            (phase, Event::Refused(cause))
+            (_, EventCore::Dropped(cause)) if remote => Ok(self.refused(cause)),
+            (_, EventCore::Locked) if calling => Ok(self.to(Phase::Waiting)),
+            (phase, EventCore::Refused(cause))
                 if !matches!(
                     phase,
                     Phase::Done | Phase::Refused(_) | Phase::RolledBack | Phase::Waiting
@@ -296,8 +322,8 @@ impl Operation {
             {
                 Ok(self.refused(cause))
             }
-            (Phase::Probing, Event::Probed(reading)) => Ok(self.probed(reading)),
-            (Phase::Claiming, Event::Claimed) => {
+            (Phase::Probing, EventCore::Probed(reading)) => Ok(self.probed(reading)),
+            (Phase::Claiming, EventCore::Claimed) => {
                 let resume = self.resume.unwrap_or(Phase::Probing);
                 Ok(Self {
                     claimed: self.pin().cloned(),
@@ -305,23 +331,25 @@ impl Operation {
                     ..self.to(resume)
                 })
             }
-            (Phase::Claiming, Event::AlreadyAdded) => Ok(self.refused(Cause::AlreadyAdded)),
-            (Phase::Waiting, Event::FlockFree) => Ok(self.to(Phase::Probing)),
-            (Phase::Waiting, Event::WaitRanOut) => Ok(self.refused(Cause::Locked)),
-            (Phase::Repairing, Event::Repaired) => Ok(self.to(Phase::Probing)),
-            (Phase::Fetching, Event::Fetched) => Ok(self.to(Phase::Uploading)),
-            (Phase::Uploading, Event::Uploaded) => Ok(self.to(Phase::Staging)),
-            (Phase::Staging, Event::Staged) => Ok(self.to(Phase::Activating)),
-            (Phase::Activating, Event::Activated) => Ok(Self {
+            (Phase::Claiming, EventCore::AlreadyAdded) => Ok(self.refused(Cause::AlreadyAdded)),
+            (Phase::Waiting, EventCore::FlockFree) => Ok(self.to(Phase::Probing)),
+            (Phase::Waiting, EventCore::WaitRanOut) => Ok(self.refused(Cause::Locked)),
+            (Phase::Repairing, EventCore::Repaired) => Ok(self.to(Phase::Probing)),
+            (Phase::Fetching, EventCore::Fetched) => Ok(self.to(Phase::Uploading)),
+            (Phase::Uploading, EventCore::Uploaded) => Ok(self.to(Phase::Staging)),
+            (Phase::Staging, EventCore::Staged) => Ok(self.to(Phase::Activating)),
+            (Phase::Activating, EventCore::Activated) => Ok(Self {
                 seen_commit: true,
                 ..self.to(Phase::StatusChecking)
             }),
-            (Phase::Activating, Event::Busy) => Ok(self.refused(Cause::Busy)),
-            (Phase::Activating, Event::RolledBack) => Ok(self.to(Phase::RolledBack)),
-            (Phase::StatusChecking, Event::StatusRead(reading)) => Ok(self.status_read(reading)),
+            (Phase::Activating, EventCore::Busy) => Ok(self.refused(Cause::Busy)),
+            (Phase::Activating, EventCore::RolledBack) => Ok(self.to(Phase::RolledBack)),
+            (Phase::StatusChecking, EventCore::StatusRead(reading)) => {
+                Ok(self.status_read(reading))
+            }
             (
                 Phase::Registering,
-                Event::Minted {
+                EventCore::Minted {
                     gateway_id,
                     credential,
                 },
@@ -338,26 +366,26 @@ impl Operation {
                 }
                 _ => Ok(self.refused(Cause::WrongGateway)),
             },
-            (Phase::ReadyChecking, Event::ReadyRefused) => Ok(self.refused(Cause::AuthRefused)),
+            (Phase::ReadyChecking, EventCore::ReadyRefused) => Ok(self.refused(Cause::AuthRefused)),
             (
                 Phase::ReadyChecking,
-                Event::ReadyAnswered {
+                EventCore::ReadyAnswered {
                     gateway_id,
                     build_version,
                 },
             ) => Ok(self.ready_answered(gateway_id, build_version)),
-            (Phase::Registering, Event::Registered) if self.confirmed().is_some() => {
+            (Phase::Registering, EventCore::Registered) if self.confirmed().is_some() => {
                 Ok(self.to(Phase::Done))
             }
-            (Phase::Registering, Event::Registered) => Err(Unexpected {
+            (Phase::Registering, EventCore::Registered) => Err(Unexpected {
                 phase: Phase::Registering,
-                event: Event::Registered,
+                event: EventCore::Registered,
             }),
             (phase, event) => Err(Unexpected { phase, event }),
         }
     }
 
-    fn probed(self, reading: ProbeReading) -> Self {
+    fn probed(self, reading: ProbeReadingCore<G, V>) -> Self {
         if let Some(registered) = &self.registered {
             let elsewhere = reading
                 .gateway_id
@@ -388,7 +416,7 @@ impl Operation {
         next.claim_then(after)
     }
 
-    fn repin(self, pin: Option<GatewayId>) -> Self {
+    fn repin(self, pin: Option<G>) -> Self {
         if pin.as_ref() == self.pin() {
             return self;
         }
@@ -410,7 +438,7 @@ impl Operation {
         }
     }
 
-    fn status_read(self, reading: StatusReading) -> Self {
+    fn status_read(self, reading: StatusReadingCore<G, V, B>) -> Self {
         let pin = self.pin().cloned().or_else(|| reading.gateway_id.clone());
         let next = self.repin(pin);
         let Some(mut pinned) = next.pinned.clone() else {
@@ -445,7 +473,7 @@ impl Operation {
         .claim_then(phase)
     }
 
-    fn ready_answered(self, gateway_id: GatewayId, build_version: String) -> Self {
+    fn ready_answered(self, gateway_id: G, build_version: B) -> Self {
         let credential = self.credential();
         let Some(mut pinned) = self.pinned.clone() else {
             return self.refused(Cause::WrongGateway);
@@ -470,3 +498,7 @@ impl Operation {
 #[cfg(test)]
 #[path = "../../tests/client/operation.rs"]
 mod tests;
+
+#[cfg(kani)]
+#[path = "operation_proofs.rs"]
+mod operation_proofs;

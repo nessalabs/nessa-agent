@@ -14,6 +14,9 @@
 //! about the gateway: it only finds a path to it.
 use nessa_auth::adapters::pairing::relay_key;
 use nessa_protocol::relay::{join_blocking, GatewayKey, RelayAddress, DIRECT_HEAD_START};
+use nessa_routing_core::dial::{
+    select_pinned_route, DialAction, DialFailureSource, DialLeg, DialRace, PinnedDialRoute,
+};
 use std::io::{Error, ErrorKind, Result as IoResult};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -28,12 +31,6 @@ use super::STOP_SLICE;
 pub(crate) struct RelayRoute {
     pub(crate) address: RelayAddress,
     pub(crate) key: GatewayKey,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Leg {
-    Direct,
-    Relay,
 }
 
 /// Run `direct` at once and `relay` once `direct` has not connected within
@@ -55,6 +52,20 @@ pub(crate) fn race<T: Send + 'static>(
     dial_with_relay(Some(direct), relay, timeout, head_start, stopped)
 }
 
+fn duration_ms_ceil(duration: Duration) -> IoResult<u64> {
+    let millis =
+        u64::try_from(duration.as_millis()).map_err(|_| Error::from(ErrorKind::InvalidInput))?;
+    if !duration.is_zero() && millis == 0 {
+        Ok(1)
+    } else {
+        Ok(millis)
+    }
+}
+
+fn elapsed_ms(started: Instant, now: Instant) -> u64 {
+    u64::try_from(now.saturating_duration_since(started).as_millis()).unwrap_or(u64::MAX)
+}
+
 pub(super) fn dial_with_relay<T: Send + 'static>(
     direct: Option<impl FnOnce(Duration) -> IoResult<T> + Send + 'static>,
     relay: impl FnOnce(Duration) -> IoResult<T> + Send + 'static,
@@ -63,57 +74,54 @@ pub(super) fn dial_with_relay<T: Send + 'static>(
     stopped: &dyn Fn() -> bool,
 ) -> IoResult<T> {
     let started = nessa_timer::clock::os::now();
-    let deadline = started
+    let _deadline = started
         .checked_add(timeout)
         .ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
+    let timeout_ms = duration_ms_ceil(timeout)?;
+    let head_start_ms = duration_ms_ceil(head_start).unwrap_or(u64::MAX);
+    let stop_slice_ms = duration_ms_ceil(STOP_SLICE).unwrap_or(1);
+    let mut race = DialRace::new(0, timeout_ms, head_start_ms, direct.is_some())
+        .map_err(|_| Error::from(ErrorKind::InvalidInput))?;
     let (sender, results) = mpsc::channel();
-    let (mut running, mut relay_at) = match direct {
-        Some(direct) => {
-            spawn(Leg::Direct, direct, timeout, sender.clone())?;
-            (1, started + head_start.min(timeout))
-        }
-        None => (0, started),
-    };
+    if let Some(direct) = direct {
+        spawn(DialLeg::Direct, direct, timeout, sender.clone())?;
+    }
     let mut relay = Some(relay);
     let mut direct_error = None;
     let mut relay_error = None;
     loop {
-        if stopped() {
-            return Err(Error::from(ErrorKind::ConnectionAborted));
-        }
-        let now = nessa_timer::clock::os::now();
-        if now >= deadline {
-            return Err(failed(relay_error, direct_error));
-        }
-        if now >= relay_at {
-            if let Some(leg) = relay.take() {
-                spawn(Leg::Relay, leg, deadline - now, sender.clone())?;
-                running += 1;
+        let now_ms = elapsed_ms(started, nessa_timer::clock::os::now());
+        match race.poll(now_ms, stopped(), stop_slice_ms) {
+            DialAction::Aborted => return Err(Error::from(ErrorKind::ConnectionAborted)),
+            DialAction::Failed(source) => {
+                return Err(failed(source, relay_error, direct_error));
             }
-        }
-        let mut wake = deadline.min(now + STOP_SLICE);
-        if relay.is_some() {
-            wake = wake.min(relay_at);
-        }
-        match results.recv_timeout(wake.saturating_duration_since(now)) {
-            Ok((_, Ok(connected))) => return Ok(connected),
-            Ok((leg, Err(error))) => {
-                running -= 1;
-                match leg {
-                    // A refused direct dial need not wait out the head start.
-                    Leg::Direct => {
-                        relay_at = nessa_timer::clock::os::now();
-                        direct_error = Some(error);
+            DialAction::StartRelay { remaining_ms } => {
+                if let Some(leg) = relay.take() {
+                    spawn(
+                        DialLeg::Relay,
+                        leg,
+                        Duration::from_millis(remaining_ms),
+                        sender.clone(),
+                    )?;
+                }
+            }
+            DialAction::Wait { wait_ms } => {
+                match results.recv_timeout(Duration::from_millis(wait_ms)) {
+                    Ok((_, Ok(connected))) => return Ok(connected),
+                    Ok((leg, Err(error))) => {
+                        match leg {
+                            DialLeg::Direct => direct_error = Some(error),
+                            DialLeg::Relay => relay_error = Some(error),
+                        }
+                        let failed_at = elapsed_ms(started, nessa_timer::clock::os::now());
+                        if let Some(source) = race.on_leg_failed(leg, failed_at) {
+                            return Err(failed(source, relay_error, direct_error));
+                        }
                     }
-                    // A slow direct dial may still connect.
-                    Leg::Relay => relay_error = Some(error),
-                }
-                if running == 0 && relay.is_none() {
-                    return Err(failed(relay_error, direct_error));
+                    Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
                 }
             }
-            // Our own sender is held, so the channel is never disconnected.
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
         }
     }
 }
@@ -147,30 +155,42 @@ pub fn dial_pinned(
                 .ok_or_else(|| Error::from(ErrorKind::InvalidInput))
         })
         .transpose()?;
-    match (address, route) {
-        (None, None) => Err(Error::from(ErrorKind::AddrNotAvailable)),
-        (Some(address), None) => TcpStream::connect_timeout(&address, timeout),
-        (direct, Some(route)) => dial_with_relay(
-            direct.map(|address| move |left| TcpStream::connect_timeout(&address, left)),
-            move |left| relay_leg(&route, left),
-            timeout,
-            DIRECT_HEAD_START,
-            &|| false,
-        ),
+    match select_pinned_route(address.is_some(), route.is_some()) {
+        PinnedDialRoute::Refused => Err(Error::from(ErrorKind::AddrNotAvailable)),
+        PinnedDialRoute::DirectOnly => {
+            let address = address.expect("DirectOnly requires a direct address");
+            TcpStream::connect_timeout(&address, timeout)
+        }
+        PinnedDialRoute::RelayOnly | PinnedDialRoute::RaceDirectThenRelay => {
+            let route = route.expect("relay route present for RelayOnly or RaceDirectThenRelay");
+            dial_with_relay(
+                address.map(|address| move |left| TcpStream::connect_timeout(&address, left)),
+                move |left| relay_leg(&route, left),
+                timeout,
+                DIRECT_HEAD_START,
+                &|| false,
+            )
+        }
     }
 }
 
 /// The relay's error where it ran, else the direct dial's, else a timeout.
-fn failed(relay: Option<Error>, direct: Option<Error>) -> Error {
-    relay
-        .or(direct)
-        .unwrap_or_else(|| Error::from(ErrorKind::TimedOut))
+fn failed(source: DialFailureSource, relay: Option<Error>, direct: Option<Error>) -> Error {
+    match source {
+        DialFailureSource::Relay => relay
+            .or(direct)
+            .unwrap_or_else(|| Error::from(ErrorKind::TimedOut)),
+        DialFailureSource::Direct => direct
+            .or(relay)
+            .unwrap_or_else(|| Error::from(ErrorKind::TimedOut)),
+        DialFailureSource::TimedOut => Error::from(ErrorKind::TimedOut),
+    }
 }
 
-type LegResult<T> = (Leg, IoResult<T>);
+type LegResult<T> = (DialLeg, IoResult<T>);
 
 fn spawn<T: Send + 'static>(
-    leg: Leg,
+    leg: DialLeg,
     dial: impl FnOnce(Duration) -> IoResult<T> + Send + 'static,
     timeout: Duration,
     results: Sender<LegResult<T>>,

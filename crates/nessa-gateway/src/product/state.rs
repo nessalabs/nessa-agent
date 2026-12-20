@@ -948,6 +948,9 @@ impl ProductRouteState {
 
     /// Register the voice key and calls the voice methods answer for.
     pub fn with_voice(mut self, voice: Arc<crate::voice::application::VoiceCalls>) -> Self {
+        if let Some(service) = self.conversation.service.as_ref() {
+            service.bind_voice_lease_authority(voice.clone());
+        }
         self.accounts.voice = Some(voice);
         self
     }
@@ -1008,6 +1011,9 @@ impl ProductRouteState {
 
     /// Share server-owned Agents across authenticated sockets. No socket owns cleanup.
     pub fn with_conversations(mut self, service: Arc<ConversationService>) -> Self {
+        if let Some(voice) = self.accounts.voice.as_ref() {
+            service.bind_voice_lease_authority(voice.clone());
+        }
         self.conversation.service = Some(service);
         self
     }

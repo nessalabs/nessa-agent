@@ -29,6 +29,7 @@ import {
   openStandaloneApp,
 } from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
+import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 /**
@@ -261,7 +262,7 @@ export function InstalledAppsTab() {
             <ItemRow
               key={app.appId}
               leading={<AppTile name={app.appId} />}
-              label={app.appId}
+              label={appName(app.appId)}
               detail={chats(app)}
               data-installed-app={app.appId}
               data-installed-app-running={running_ ? "" : undefined}

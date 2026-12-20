@@ -6,12 +6,23 @@ use nessa_protocol::sandbox_runner::{
     MCP_CHANNEL_PREFIX,
 };
 
+use nessa_sandbox_core::run_entry::{
+    self, can_buffer_input, LaunchOutcome, LetGoOutcome, OutputDeliver, OutputSeqCore,
+    RunEntryCore, StopOutcome,
+};
+pub use nessa_sandbox_core::run_entry::{
+    Dropped, EntryKind, Refused, StopAsk, MAX_ABANDONED, MAX_KEPT_REPORTS, MAX_MCP_CHANNELS,
+    MAX_UNACKED_INPUT_BYTES,
+};
+
 use super::InstanceKey;
 
-pub const MAX_UNACKED_INPUT_BYTES: u64 = 4 * 1024 * 1024;
-pub const MAX_KEPT_REPORTS: usize = 256;
-pub const MAX_ABANDONED: usize = 64;
-pub const MAX_MCP_CHANNELS: usize = 16;
+pub type Lost = run_entry::LostCore<Cleanup>;
+pub type Ended = run_entry::EndedCore<Cleanup, LaunchRefusal, Box<TaskEnded>>;
+pub type Phase = run_entry::PhaseCore<Ended>;
+
+type EntryCore = RunEntryCore<InstanceKey, Cleanup, LaunchRefusal, Box<TaskEnded>>;
+type Outputs = OutputSeqCore;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Refreshing {
@@ -30,61 +41,9 @@ fn ask_refresh(run: &str, entry: &mut Entry, adopted: Option<u64>, effects: &mut
     effects.push(Effect::Refresh {
         run: run.to_owned(),
         execution: owed.execution.clone(),
-        key: entry.key.clone(),
+        key: entry.core.key.clone(),
         connection,
     });
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum EntryKind {
-    Turn,
-    Task,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Lost {
-    Unreachable,
-    NotHeld,
-    Killed(Cleanup),
-    Superseded,
-    OutputGap,
-    NotSent,
-    Unanswered,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Ended {
-    NeverLaunched,
-    Exited {
-        cleanup: Cleanup,
-        workspace_changed: bool,
-    },
-    Refused(LaunchRefusal),
-    Task(Box<TaskEnded>),
-    Lost(Lost),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Phase {
-    Unlaunched,
-    Queued,
-    Launching,
-    Live,
-    Stopping,
-    Ended(Ended),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct StopAsk {
-    pub grace_ms: u64,
-    pub kill_ms: u64,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct Outputs {
-    next: u64,
-    read: u64,
-    closed: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -103,20 +62,12 @@ struct Stream {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Entry {
-    kind: EntryKind,
-    key: InstanceKey,
-    cmd_epoch: u64,
-    phase: Phase,
-    started: bool,
-    stop: Option<StopAsk>,
-    stop_by_ms: Option<u64>,
+    core: EntryCore,
     launch: Option<LeaderFrame>,
     execution: Option<String>,
     bind_owed: bool,
     revoking: BTreeMap<String, bool>,
     refreshing: Option<Refreshing>,
-    queued_since_ms: Option<u64>,
-    let_go: bool,
     output: Outputs,
     input: Inputs,
     channels: BTreeMap<String, Stream>,
@@ -125,26 +76,23 @@ pub struct Entry {
 
 impl Entry {
     pub fn kind(&self) -> EntryKind {
-        self.kind
+        self.core.kind
     }
 
     pub fn key(&self) -> &InstanceKey {
-        &self.key
+        &self.core.key
     }
 
     pub fn cmd_epoch(&self) -> u64 {
-        self.cmd_epoch
+        self.core.cmd_epoch
     }
 
     pub fn phase(&self) -> &Phase {
-        &self.phase
+        &self.core.phase
     }
 
     pub fn ended(&self) -> Option<&Ended> {
-        match &self.phase {
-            Phase::Ended(ended) => Some(ended),
-            _ => None,
-        }
+        self.core.ended()
     }
 
     pub fn unacked_input_bytes(&self) -> u64 {
@@ -175,7 +123,7 @@ impl Entry {
 
     fn output_mut(&mut self, channel: &str) -> Option<&mut Outputs> {
         if channel == ACP_CHANNEL {
-            (self.kind == EntryKind::Turn).then_some(&mut self.output)
+            (self.core.kind == EntryKind::Turn).then_some(&mut self.output)
         } else {
             self.channels
                 .get_mut(channel)
@@ -184,7 +132,7 @@ impl Entry {
     }
 
     pub fn let_go(&self) -> bool {
-        self.let_go
+        self.core.let_go
     }
 
     pub fn execution(&self) -> Option<&str> {
@@ -192,11 +140,11 @@ impl Entry {
     }
 
     fn launched(&self) -> bool {
-        matches!(self.phase, Phase::Launching | Phase::Live | Phase::Stopping)
+        self.core.launched()
     }
 
     fn serves_channels(&self) -> bool {
-        self.started && matches!(self.phase, Phase::Live | Phase::Stopping)
+        self.core.serves_channels()
     }
 
     fn takes_input(&self) -> bool {
@@ -222,17 +170,6 @@ struct Link {
     key: InstanceKey,
     adopted: bool,
     listed: BTreeSet<(String, u64)>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Dropped {
-    ForeignLink,
-    UnknownRun,
-    OtherEpoch,
-    OtherKey,
-    AfterEnd,
-    Channel,
-    Repeat,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -276,18 +213,6 @@ pub enum Effect {
         connection: u64,
     },
     Dropped(Dropped),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Refused {
-    Exists,
-    Unknown,
-    NotOpen,
-    Full,
-    Closed,
-    Closing,
-    Busy,
-    Draining,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -334,7 +259,7 @@ impl RunTable {
             .filter(|entry| entry.ended().is_none());
         let mut draining = false;
         for entry in open {
-            if !entry.let_go {
+            if !entry.core.let_go {
                 return Err(Refused::Busy);
             }
             draining = true;
@@ -357,7 +282,7 @@ impl RunTable {
             || self
                 .entries
                 .values()
-                .any(|entry| entry.phase == Phase::Queued)
+                .any(|entry| entry.core.phase == Phase::Queued)
     }
 
     pub fn launch_queued(&mut self, awake: &InstanceKey, effects: &mut Vec<Effect>) {
@@ -418,20 +343,12 @@ impl RunTable {
         self.entries.insert(
             run.to_owned(),
             Entry {
-                kind,
-                key,
-                cmd_epoch,
-                phase: Phase::Unlaunched,
-                started: false,
-                stop: None,
-                stop_by_ms: None,
+                core: EntryCore::new(kind, key, cmd_epoch),
                 launch: None,
                 execution: None,
                 bind_owed: false,
                 revoking: BTreeMap::new(),
                 refreshing: None,
-                queued_since_ms: None,
-                let_go: false,
                 output: Outputs::default(),
                 input: Inputs::default(),
                 channels: BTreeMap::new(),
@@ -442,28 +359,32 @@ impl RunTable {
     }
 
     pub fn let_go(&mut self, run: &str, now_ms: u64, effects: &mut Vec<Effect>) {
-        let Some(entry) = self.entries.get(run) else {
+        let to = self.connection();
+        let lost_after_ms = self.lost_after_ms;
+        let sendable = self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry));
+        let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        if entry.ended().is_some() {
-            self.entries.remove(run);
-            effects.push(Effect::Forgot {
-                run: run.to_owned(),
-            });
-            return;
+        match entry.core.let_go(now_ms, lost_after_ms) {
+            LetGoOutcome::ForgetImmediately => {
+                self.entries.remove(run);
+                effects.push(Effect::Forgot {
+                    run: run.to_owned(),
+                });
+            }
+            LetGoOutcome::Stop(StopOutcome::EndedNeverLaunched) => {
+                self.end(run, Ended::NeverLaunched, effects);
+            }
+            LetGoOutcome::Stop(StopOutcome::Stopping(ask)) => {
+                if sendable {
+                    effects.push(Effect::Send(to, stop_frame(run, entry.core.cmd_epoch, ask)));
+                }
+            }
+            LetGoOutcome::Stop(StopOutcome::NoChange) => {}
         }
-        if let Some(entry) = self.entries.get_mut(run) {
-            entry.let_go = true;
-        }
-        self.stop(
-            run,
-            StopAsk {
-                grace_ms: 0,
-                kill_ms: 0,
-            },
-            now_ms,
-            effects,
-        );
     }
 
     fn connection(&self) -> u64 {
@@ -480,7 +401,7 @@ impl RunTable {
     fn sendable(&self, entry: &Entry) -> bool {
         self.link
             .as_ref()
-            .is_some_and(|link| link.adopted && link.key == entry.key)
+            .is_some_and(|link| link.adopted && link.key == entry.core.key)
     }
 
     pub fn launch(
@@ -492,37 +413,46 @@ impl RunTable {
     ) -> Result<(), Refused> {
         let to = self.connection();
         let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
-        if entry.phase != Phase::Unlaunched {
-            return Err(Refused::NotOpen);
-        }
         let sendable = self.sendable(entry);
-        let foreign = self.link.as_ref().is_some_and(|link| link.key != entry.key);
-        if foreign {
-            self.end(run, Ended::Lost(Lost::Superseded), effects);
-            return Ok(());
-        }
-        let adopted = self.adopted_on(&entry.key);
-        if let Some(entry) = self.entries.get_mut(run) {
-            if entry.kind == EntryKind::Task {
-                entry.phase = Phase::Queued;
-                entry.queued_since_ms.get_or_insert(now_ms);
-                entry.refreshing = Some(Refreshing {
-                    execution: run.to_owned(),
-                    asked_on: None,
-                });
-                ask_refresh(run, entry, adopted, effects);
-            } else if sendable {
-                entry.phase = Phase::Launching;
-                effects.push(Effect::Send(to, frame.clone()));
-                entry.bind_owed = false;
-                if let Some(bound) = bound_frame(run, entry) {
-                    effects.push(Effect::Send(to, bound));
-                }
-            } else {
-                entry.phase = Phase::Queued;
-                entry.queued_since_ms.get_or_insert(now_ms);
+        let foreign = self
+            .link
+            .as_ref()
+            .is_some_and(|link| link.key != entry.core.key);
+        let adopted = self.adopted_on(&entry.core.key);
+        let outcome = {
+            let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
+            entry.core.launch(foreign, sendable, now_ms)?
+        };
+        match outcome {
+            LaunchOutcome::Superseded => {
+                self.end(run, Ended::Lost(Lost::Superseded), effects);
+                return Ok(());
             }
-            entry.launch = Some(frame);
+            LaunchOutcome::QueuedTask => {
+                if let Some(entry) = self.entries.get_mut(run) {
+                    entry.refreshing = Some(Refreshing {
+                        execution: run.to_owned(),
+                        asked_on: None,
+                    });
+                    ask_refresh(run, entry, adopted, effects);
+                    entry.launch = Some(frame);
+                }
+            }
+            LaunchOutcome::Launching => {
+                if let Some(entry) = self.entries.get_mut(run) {
+                    effects.push(Effect::Send(to, frame.clone()));
+                    entry.bind_owed = false;
+                    if let Some(bound) = bound_frame(run, entry) {
+                        effects.push(Effect::Send(to, bound));
+                    }
+                    entry.launch = Some(frame);
+                }
+            }
+            LaunchOutcome::Queued => {
+                if let Some(entry) = self.entries.get_mut(run) {
+                    entry.launch = Some(frame);
+                }
+            }
         }
         Ok(())
     }
@@ -535,7 +465,7 @@ impl RunTable {
     ) -> Result<(), Refused> {
         let to = self.connection();
         let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
-        if entry.kind != EntryKind::Turn {
+        if entry.core.kind != EntryKind::Turn {
             return Err(Refused::NotOpen);
         }
         if entry.ended().is_some() {
@@ -545,7 +475,7 @@ impl RunTable {
             return Ok(());
         }
         let sendable = self.sendable(entry) && entry.launched();
-        let adopted = self.adopted_on(&entry.key);
+        let adopted = self.adopted_on(&entry.core.key);
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
         if let Some(before) = entry.execution.replace(execution.to_owned()) {
             entry.revoking.remove(execution);
@@ -553,7 +483,7 @@ impl RunTable {
             effects.push(Effect::Revoke {
                 run: run.to_owned(),
                 execution: before,
-                cmd_epoch: entry.cmd_epoch,
+                cmd_epoch: entry.core.cmd_epoch,
             });
         }
         entry.refreshing = Some(Refreshing {
@@ -583,11 +513,11 @@ impl RunTable {
             asked_on: Some(connection),
         };
         if entry.refreshing.as_ref() != Some(&owed)
-            || self.adopted_on(&entry.key) != Some(connection)
+            || self.adopted_on(&entry.core.key) != Some(connection)
         {
             return;
         }
-        let queued = entry.phase == Phase::Queued;
+        let queued = entry.core.phase == Phase::Queued;
         if let Some(entry) = self.entries.get_mut(run) {
             entry.refreshing = None;
         }
@@ -647,13 +577,13 @@ impl RunTable {
         for (seq, data) in &entry.input.unacked {
             effects.push(Effect::Send(
                 to,
-                input_frame(run, entry.cmd_epoch, ACP_CHANNEL, *seq, data),
+                input_frame(run, entry.core.cmd_epoch, ACP_CHANNEL, *seq, data),
             ));
         }
         if entry.input.closed {
             effects.push(Effect::Send(
                 to,
-                input_closed_frame(run, entry.cmd_epoch, ACP_CHANNEL),
+                input_closed_frame(run, entry.core.cmd_epoch, ACP_CHANNEL),
             ));
         }
     }
@@ -668,10 +598,7 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        if entry.phase == Phase::Launching && !entry.started {
-            entry.phase = Phase::Queued;
-            entry.queued_since_ms.get_or_insert(now_ms);
-        }
+        entry.core.not_sent(now_ms);
     }
 
     fn send_queued(&mut self, effects: &mut Vec<Effect>) {
@@ -680,13 +607,13 @@ impl RunTable {
         };
         let to = self.connection();
         for (run, entry) in &mut self.entries {
-            if entry.key == key && entry.phase == Phase::Queued {
-                if entry.kind == EntryKind::Task && entry.refreshing.is_some() {
+            if entry.core.key == key && entry.core.phase == Phase::Queued {
+                if entry.core.kind == EntryKind::Task && entry.refreshing.is_some() {
                     ask_refresh(run, entry, Some(to), effects);
                     continue;
                 }
                 if let Some(frame) = entry.launch.clone() {
-                    entry.phase = Phase::Launching;
+                    entry.core.mark_queued_launching();
                     effects.push(Effect::Send(to, frame));
                     entry.bind_owed = false;
                     if let Some(frame) = bound_frame(run, entry) {
@@ -707,20 +634,20 @@ impl RunTable {
         let to = self.connection();
         let sendable = {
             let entry = self.entries.get(run).ok_or(Refused::Unknown)?;
-            if entry.ended().is_some() || entry.phase == Phase::Unlaunched {
+            if entry.ended().is_some() || entry.core.phase == Phase::Unlaunched {
                 return Err(Refused::Closed);
             }
             let input = entry.input(channel).ok_or(Refused::Closed)?;
             if input.closed {
                 return Err(Refused::Closed);
             }
-            if input.bytes.saturating_add(data.len() as u64) > MAX_UNACKED_INPUT_BYTES {
+            if !can_buffer_input(input.bytes, data.len() as u64) {
                 return Err(Refused::Full);
             }
             self.sendable(entry) && entry.sends(channel)
         };
         let entry = self.entries.get_mut(run).ok_or(Refused::Unknown)?;
-        let cmd_epoch = entry.cmd_epoch;
+        let cmd_epoch = entry.core.cmd_epoch;
         let input = entry.input_mut(channel).ok_or(Refused::Closed)?;
         for chunk in data.chunks(MAX_DATA_BYTES) {
             let seq = input.next;
@@ -733,6 +660,9 @@ impl RunTable {
                     input_frame(run, cmd_epoch, channel, seq, chunk),
                 ));
             }
+        }
+        if channel == ACP_CHANNEL {
+            entry.core.unacked_input_bytes = entry.input.bytes;
         }
         Ok(())
     }
@@ -751,7 +681,7 @@ impl RunTable {
         if sendable {
             effects.push(Effect::Send(
                 to,
-                input_closed_frame(run, entry.cmd_epoch, ACP_CHANNEL),
+                input_closed_frame(run, entry.core.cmd_epoch, ACP_CHANNEL),
             ));
         }
         Ok(())
@@ -766,7 +696,7 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        let cmd_epoch = entry.cmd_epoch;
+        let cmd_epoch = entry.core.cmd_epoch;
         let Some(stream) = entry.channels.get_mut(channel) else {
             return;
         };
@@ -801,14 +731,13 @@ impl RunTable {
             return;
         };
         let live = entry.ended().is_none();
-        let cmd_epoch = entry.cmd_epoch;
+        let cmd_epoch = entry.core.cmd_epoch;
         let Some(output) = entry.output_mut(channel) else {
             return;
         };
-        if seq >= output.next || seq < output.read {
+        if !output.advance_read(seq) {
             return;
         }
-        output.read = seq + 1;
         if sendable && live {
             effects.push(Effect::Send(to, ack_frame(run, cmd_epoch, channel, seq)));
         }
@@ -817,42 +746,23 @@ impl RunTable {
     pub fn stop(&mut self, run: &str, ask: StopAsk, now_ms: u64, effects: &mut Vec<Effect>) {
         let to = self.connection();
         let lost_after_ms = self.lost_after_ms;
-        let Some(entry) = self.entries.get(run) else {
+        let sendable = self
+            .entries
+            .get(run)
+            .is_some_and(|entry| self.sendable(entry));
+        let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        let stricter = match (&entry.phase, entry.stop) {
-            (Phase::Launching | Phase::Live, _) => true,
-            (Phase::Stopping, Some(asked)) => {
-                ask.grace_ms < asked.grace_ms || ask.kill_ms < asked.kill_ms
-            }
-            (Phase::Unlaunched | Phase::Queued, _) => {
+        match entry.core.stop(ask, now_ms, lost_after_ms) {
+            StopOutcome::EndedNeverLaunched => {
                 self.end(run, Ended::NeverLaunched, effects);
-                return;
             }
-            _ => false,
-        };
-        if !stricter {
-            return;
-        }
-        let sendable = self.sendable(entry);
-        if let Some(entry) = self.entries.get_mut(run) {
-            let ask = match entry.stop {
-                Some(asked) => StopAsk {
-                    grace_ms: ask.grace_ms.min(asked.grace_ms),
-                    kill_ms: ask.kill_ms.min(asked.kill_ms),
-                },
-                None => ask,
-            };
-            let by = now_ms
-                .saturating_add(ask.grace_ms)
-                .saturating_add(ask.kill_ms)
-                .saturating_add(lost_after_ms);
-            entry.phase = Phase::Stopping;
-            entry.stop = Some(ask);
-            entry.stop_by_ms = Some(entry.stop_by_ms.map_or(by, |earlier| earlier.min(by)));
-            if sendable {
-                effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
+            StopOutcome::Stopping(ask) => {
+                if sendable {
+                    effects.push(Effect::Send(to, stop_frame(run, entry.core.cmd_epoch, ask)));
+                }
             }
+            StopOutcome::NoChange => {}
         }
     }
 
@@ -877,7 +787,7 @@ impl RunTable {
         let foreign: Vec<String> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.key != *key && entry.ended().is_none())
+            .filter(|(_, entry)| entry.core.key != *key && entry.ended().is_none())
             .map(|(run, _)| run.clone())
             .collect();
         for run in foreign {
@@ -906,13 +816,13 @@ impl RunTable {
         let runs: Vec<String> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.key == key && entry.launched())
+            .filter(|(_, entry)| entry.core.key == key && entry.launched())
             .map(|(run, _)| run.clone())
             .collect();
         let foreign: Vec<String> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.key != key && entry.ended().is_none())
+            .filter(|(_, entry)| entry.core.key != key && entry.ended().is_none())
             .map(|(run, _)| run.clone())
             .collect();
         for run in foreign {
@@ -923,7 +833,7 @@ impl RunTable {
             let Some(entry) = self.entries.get(&run) else {
                 continue;
             };
-            let epoch = entry.cmd_epoch;
+            let epoch = entry.core.cmd_epoch;
             if let Some(gone) = killed
                 .iter()
                 .find(|gone| gone.run == run && gone.cmd_epoch == epoch)
@@ -993,8 +903,8 @@ impl RunTable {
         if let Some(frame) = bound_frame(run, entry) {
             effects.push(Effect::Send(to, frame));
         }
-        if let Some(ask) = entry.stop {
-            effects.push(Effect::Send(to, stop_frame(run, entry.cmd_epoch, ask)));
+        if let Some(ask) = entry.core.stop {
+            effects.push(Effect::Send(to, stop_frame(run, entry.core.cmd_epoch, ask)));
         }
         self.flush_input(run, effects);
         let Some(entry) = self.entries.get(run) else {
@@ -1003,7 +913,12 @@ impl RunTable {
         if entry.output.read > 0 {
             effects.push(Effect::Send(
                 to,
-                ack_frame(run, entry.cmd_epoch, ACP_CHANNEL, entry.output.read - 1),
+                ack_frame(
+                    run,
+                    entry.core.cmd_epoch,
+                    ACP_CHANNEL,
+                    entry.output.read - 1,
+                ),
             ));
         }
         if !entry.serves_channels() {
@@ -1013,19 +928,19 @@ impl RunTable {
             for (seq, data) in &stream.input.unacked {
                 effects.push(Effect::Send(
                     to,
-                    input_frame(run, entry.cmd_epoch, channel, *seq, data),
+                    input_frame(run, entry.core.cmd_epoch, channel, *seq, data),
                 ));
             }
             if stream.input.closed {
                 effects.push(Effect::Send(
                     to,
-                    input_closed_frame(run, entry.cmd_epoch, channel),
+                    input_closed_frame(run, entry.core.cmd_epoch, channel),
                 ));
             }
             if stream.output.read > 0 {
                 effects.push(Effect::Send(
                     to,
-                    ack_frame(run, entry.cmd_epoch, channel, stream.output.read - 1),
+                    ack_frame(run, entry.core.cmd_epoch, channel, stream.output.read - 1),
                 ));
             }
         }
@@ -1052,42 +967,45 @@ impl RunTable {
                     effects.push(Effect::Revoke {
                         run: run.clone(),
                         execution: execution.clone(),
-                        cmd_epoch: entry.cmd_epoch,
+                        cmd_epoch: entry.core.cmd_epoch,
                     });
                 }
             }
             let on = adopted
                 .as_ref()
-                .filter(|key| **key == entry.key)
+                .filter(|key| **key == entry.core.key)
                 .map(|_| to);
             ask_refresh(run, entry, on, effects);
-            if entry.bind_owed && entry.launched() && adopted.as_ref() == Some(&entry.key) {
+            if entry.bind_owed && entry.launched() && adopted.as_ref() == Some(&entry.core.key) {
                 entry.bind_owed = false;
                 if let Some(frame) = bound_frame(run, entry) {
                     effects.push(Effect::Send(to, frame));
                 }
             }
         }
+        let lost_after_ms = self.lost_after_ms;
         let unanswered: Vec<String> = self
             .entries
             .iter()
             .filter(|(_, entry)| {
-                entry.phase == Phase::Stopping && entry.stop_by_ms.is_some_and(|by| now_ms >= by)
+                matches!(
+                    entry.core.tick_deadline(now_ms, lost_after_ms),
+                    Some(Lost::Unanswered)
+                )
             })
             .map(|(run, _)| run.clone())
             .collect();
         for run in unanswered {
             self.end(&run, Ended::Lost(Lost::Unanswered), effects);
         }
-        let lost_after_ms = self.lost_after_ms;
         let waited: Vec<String> = self
             .entries
             .iter()
             .filter(|(_, entry)| {
-                entry.phase == Phase::Queued
-                    && entry
-                        .queued_since_ms
-                        .is_some_and(|since| now_ms.saturating_sub(since) >= lost_after_ms)
+                matches!(
+                    entry.core.tick_deadline(now_ms, lost_after_ms),
+                    Some(Lost::NotSent)
+                )
             })
             .map(|(run, _)| run.clone())
             .collect();
@@ -1107,7 +1025,7 @@ impl RunTable {
             .map(|(run, _)| run.clone())
             .collect();
         for run in open {
-            let lost = match self.entries.get(&run).map(|entry| &entry.phase) {
+            let lost = match self.entries.get(&run).map(|entry| &entry.core.phase) {
                 Some(Phase::Queued) => Lost::NotSent,
                 _ => Lost::Unreachable,
             };
@@ -1174,22 +1092,14 @@ impl RunTable {
             effects.push(Effect::Dropped(Dropped::UnknownRun));
             return;
         };
-        if entry.key != *key {
-            effects.push(Effect::Dropped(Dropped::OtherKey));
-            return;
-        }
-        if entry.cmd_epoch != cmd_epoch {
-            effects.push(Effect::Dropped(Dropped::OtherEpoch));
-            return;
-        }
-        if entry.ended().is_some() || entry.phase == Phase::Unlaunched {
-            effects.push(Effect::Dropped(Dropped::AfterEnd));
+        if let Err(dropped) = entry.core.gate_frame(key, cmd_epoch) {
+            effects.push(Effect::Dropped(dropped));
             return;
         }
         let run = run.to_owned();
         match frame {
             RunnerFrame::Started(_) => {
-                if !entry.started {
+                if !entry.core.started {
                     self.started(&run, effects);
                 } else {
                     effects.push(Effect::Dropped(Dropped::Repeat));
@@ -1218,11 +1128,11 @@ impl RunTable {
                 entry.channels.remove(&closed.channel);
             }
             RunnerFrame::Ack(ack) => {
-                let Some(input) = self
-                    .entries
-                    .get_mut(&run)
-                    .and_then(|entry| entry.input_mut(&ack.channel))
-                else {
+                let Some(entry) = self.entries.get_mut(&run) else {
+                    effects.push(Effect::Dropped(Dropped::Channel));
+                    return;
+                };
+                let Some(input) = entry.input_mut(&ack.channel) else {
                     effects.push(Effect::Dropped(Dropped::Channel));
                     return;
                 };
@@ -1235,9 +1145,12 @@ impl RunTable {
                         input.bytes = input.bytes.saturating_sub(data.len() as u64);
                     }
                 }
+                if ack.channel == ACP_CHANNEL {
+                    entry.core.unacked_input_bytes = entry.input.bytes;
+                }
             }
             RunnerFrame::Exited(exited) => {
-                if entry.kind == EntryKind::Turn {
+                if entry.core.kind == EntryKind::Turn {
                     self.end(
                         &run,
                         Ended::Exited {
@@ -1251,7 +1164,7 @@ impl RunTable {
                 }
             }
             RunnerFrame::TaskEnded(ended) => {
-                if entry.kind == EntryKind::Task {
+                if entry.core.kind == EntryKind::Task {
                     self.end(&run, Ended::Task(Box::new(ended.clone())), effects);
                 } else {
                     effects.push(Effect::Dropped(Dropped::Channel));
@@ -1285,12 +1198,10 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        entry.started = true;
-        entry.launch = None;
-        entry.queued_since_ms = None;
-        if entry.phase == Phase::Launching {
-            entry.phase = Phase::Live;
+        if !entry.core.started() {
+            return;
         }
+        entry.launch = None;
         if sendable {
             self.flush_input(run, effects);
         }
@@ -1311,7 +1222,7 @@ impl RunTable {
         }
         let stand_in = opened.channel.starts_with(MCP_CHANNEL_PREFIX);
         let admitted = stand_in
-            && entry.kind == EntryKind::Turn
+            && entry.core.kind == EntryKind::Turn
             && entry.serves_channels()
             && entry.channels.len() < MAX_MCP_CHANNELS;
         if !admitted {
@@ -1319,7 +1230,7 @@ impl RunTable {
             if sendable && stand_in {
                 effects.push(Effect::Send(
                     to,
-                    input_closed_frame(run, entry.cmd_epoch, &opened.channel),
+                    input_closed_frame(run, entry.core.cmd_epoch, &opened.channel),
                 ));
             }
             return;
@@ -1348,7 +1259,7 @@ impl RunTable {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        let cmd_epoch = entry.cmd_epoch;
+        let cmd_epoch = entry.core.cmd_epoch;
         let channel = output.channel.as_str();
         let agent = channel == ACP_CHANNEL;
         let Some(stream) = entry.output_mut(channel) else {
@@ -1361,69 +1272,58 @@ impl RunTable {
             }
             return;
         };
-        if stream.closed {
-            effects.push(Effect::Dropped(Dropped::AfterEnd));
-            return;
-        }
-        if output.seq < stream.next {
-            effects.push(Effect::Dropped(Dropped::Repeat));
-            if sendable && output.seq < stream.read {
-                effects.push(Effect::Send(
-                    to,
-                    ack_frame(run, cmd_epoch, channel, stream.read - 1),
-                ));
+        match stream.deliver(output.seq) {
+            OutputDeliver::AfterEnd => {
+                effects.push(Effect::Dropped(Dropped::AfterEnd));
             }
-            return;
-        }
-        if output.seq > stream.next {
-            if !agent {
-                effects.push(Effect::Dropped(Dropped::Channel));
-                self.close_channel(run, channel, effects);
-                return;
+            OutputDeliver::Repeat { ack_to } => {
+                effects.push(Effect::Dropped(Dropped::Repeat));
+                if let (true, Some(ack_seq)) = (sendable, ack_to) {
+                    effects.push(Effect::Send(
+                        to,
+                        ack_frame(run, cmd_epoch, channel, ack_seq),
+                    ));
+                }
             }
-            if sendable {
-                let ask = StopAsk {
-                    grace_ms: 0,
-                    kill_ms: 0,
-                };
-                effects.push(Effect::Send(to, stop_frame(run, cmd_epoch, ask)));
+            OutputDeliver::Gap => {
+                if !agent {
+                    effects.push(Effect::Dropped(Dropped::Channel));
+                    self.close_channel(run, channel, effects);
+                    return;
+                }
+                if sendable {
+                    let ask = StopAsk {
+                        grace_ms: 0,
+                        kill_ms: 0,
+                    };
+                    effects.push(Effect::Send(to, stop_frame(run, cmd_epoch, ask)));
+                }
+                self.end(run, Ended::Lost(Lost::OutputGap), effects);
             }
-            self.end(run, Ended::Lost(Lost::OutputGap), effects);
-            return;
+            OutputDeliver::Delivered => {
+                effects.push(Effect::Deliver {
+                    run: run.to_owned(),
+                    channel: channel.to_owned(),
+                    seq: output.seq,
+                    data: output.data.0.clone(),
+                });
+            }
         }
-        stream.next += 1;
-        effects.push(Effect::Deliver {
-            run: run.to_owned(),
-            channel: channel.to_owned(),
-            seq: output.seq,
-            data: output.data.0.clone(),
-        });
     }
 
     fn end(&mut self, run: &str, ended: Ended, effects: &mut Vec<Effect>) {
         let Some(entry) = self.entries.get_mut(run) else {
             return;
         };
-        if entry.ended().is_some() {
+        let Some(transition) = entry.core.end(ended.clone()) else {
             return;
-        }
-        let abandoned = entry.launched()
-            && matches!(
-                ended,
-                Ended::Lost(
-                    Lost::Unreachable
-                        | Lost::OutputGap
-                        | Lost::NotSent
-                        | Lost::Superseded
-                        | Lost::Unanswered
-                )
-            );
-        if abandoned {
+        };
+        if transition.abandoned {
             if self.abandoned.len() >= MAX_ABANDONED {
                 self.abandoned.remove(0);
             }
             self.abandoned
-                .push((entry.key.clone(), run.to_owned(), entry.cmd_epoch));
+                .push((entry.core.key.clone(), run.to_owned(), entry.core.cmd_epoch));
         }
         let unconfirmed = match &ended {
             Ended::Exited { cleanup, .. } | Ended::Lost(Lost::Killed(cleanup)) => {
@@ -1433,9 +1333,9 @@ impl RunTable {
             _ => false,
         };
         if unconfirmed {
-            self.unconfirmed.push((entry.key.clone(), run.to_owned()));
+            self.unconfirmed
+                .push((entry.core.key.clone(), run.to_owned()));
         }
-        entry.phase = Phase::Ended(ended.clone());
         entry.input.unacked.clear();
         entry.input.bytes = 0;
         if !entry.output.closed {
@@ -1454,12 +1354,11 @@ impl RunTable {
             }
         }
         entry.launch = None;
-        let forget = entry.let_go;
         effects.push(Effect::Ended {
             run: run.to_owned(),
             ended,
         });
-        if forget {
+        if transition.forget {
             self.entries.remove(run);
             effects.push(Effect::Forgot {
                 run: run.to_owned(),
@@ -1514,7 +1413,7 @@ fn bound_frame(run: &str, entry: &Entry) -> Option<LeaderFrame> {
     entry.execution.as_ref().map(|execution| {
         LeaderFrame::RunBound(RunBound {
             run: run.to_owned(),
-            cmd_epoch: entry.cmd_epoch,
+            cmd_epoch: entry.core.cmd_epoch,
             execution_id: execution.clone(),
         })
     })

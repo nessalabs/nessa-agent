@@ -13,7 +13,6 @@ const MAX_ARGUMENTS: usize = 4;
 const MAX_TEXT_BYTES: usize = 256;
 const MAX_PATTERN_BYTES: usize = 128;
 const MAX_BANDS: usize = 8;
-use crate::domain::MAX_BLOCKED_VERSIONS as MAX_BLOCKED;
 
 pub fn parse_runtime_rules(
     bytes: &[u8],
@@ -169,8 +168,11 @@ impl BandEntry {
         };
         let min_cli_version = CliVersion::parse(&self.min_cli_version)?;
         let max_tested_cli_version = CliVersion::parse(&self.max_tested_cli_version)?;
-        if min_cli_version > max_tested_cli_version || self.blocked_cli_versions.len() > MAX_BLOCKED
-        {
+        if !nessa_catalog_core::runtimes::validate_band_bounds(
+            &min_cli_version,
+            &max_tested_cli_version,
+            self.blocked_cli_versions.len(),
+        ) {
             return None;
         }
         let blocked_cli_versions = self

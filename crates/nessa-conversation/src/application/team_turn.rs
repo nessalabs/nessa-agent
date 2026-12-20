@@ -2,7 +2,7 @@ use nessa_agent_launch::protocol::{
     OriginKind, Payer, TurnAccounts, TurnFactsRecord, TurnPrices, TURN_FACTS_VERSION,
 };
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_deployment::application::Revision;
+use nessa_deployment_core::Revision;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationModelId;
 use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;

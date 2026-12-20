@@ -12,7 +12,7 @@ contract-tests = ["dep:nessa-timer"]
 [dependencies]
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-nessa-deployment = { path = "../nessa-deployment" }
+nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-timer = { path = "../nessa-timer", optional = true }
 regex = "1"
 serde = { version = "1", features = ["derive"] }

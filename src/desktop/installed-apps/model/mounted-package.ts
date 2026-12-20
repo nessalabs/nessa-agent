@@ -1,3 +1,5 @@
+import { appName } from "./app-name"
+
 export interface MountedPackageInput {
   readonly package: {
     readonly manifest: string
@@ -490,6 +492,6 @@ export async function prepareMountedPackage(
   return {
     kind: "ready",
     html: `${doctype}${doc.documentElement.outerHTML}`,
-    title: manifest.appId,
+    title: appName(manifest.appId),
   }
 }

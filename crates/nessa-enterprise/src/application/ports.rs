@@ -9,7 +9,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_deployment::application::Initiator;
+use nessa_deployment_core::Initiator;
 use nessa_types::http_origin::HttpOrigin;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
@@ -20,6 +20,8 @@ pub trait EnterprisePolicyEvaluator: Send + Sync {
         organization: &OrganizationId,
         record: &EnterpriseRecord,
     ) -> bool;
+    fn may_list_people(&self, actor: &Actor, record: &EnterpriseRecord) -> bool;
+    fn may_list_invites(&self, person: &PersonId, view: &EnterpriseView) -> bool;
 }
 
 pub trait EnterpriseIdSource: Send + Sync {
@@ -235,7 +237,8 @@ pub fn feed_answer(answer: Answer) -> FeedAnswer {
         | Answer::Committed(_)
         | Answer::Invited { .. }
         | Answer::Unchanged
-        | Answer::Bound { .. } => FeedAnswer::Unreachable,
+        | Answer::Bound { .. }
+        | Answer::People(_) => FeedAnswer::Unreachable,
     }
 }
 
@@ -266,7 +269,8 @@ pub fn apply_answer(answer: Answer) -> ApplyAnswer {
         | Answer::View(_)
         | Answer::NotModified
         | Answer::Invited { .. }
-        | Answer::Bound { .. } => ApplyAnswer::Unreachable,
+        | Answer::Bound { .. }
+        | Answer::People(_) => ApplyAnswer::Unreachable,
     }
 }
 
@@ -297,7 +301,8 @@ pub fn bind_answer(answer: Answer) -> OrgBindAnswer {
         | Answer::NotModified
         | Answer::Committed(_)
         | Answer::Invited { .. }
-        | Answer::Unchanged => OrgBindAnswer::Unreachable,
+        | Answer::Unchanged
+        | Answer::People(_) => OrgBindAnswer::Unreachable,
     }
 }
 
@@ -360,7 +365,8 @@ pub fn join_answer(enterprise: EnterpriseId, answer: Answer) -> JoinAnswer {
         | Answer::NotModified
         | Answer::Invited { .. }
         | Answer::Unchanged
-        | Answer::Bound { .. } => JoinAnswer::Unreachable,
+        | Answer::Bound { .. }
+        | Answer::People(_) => JoinAnswer::Unreachable,
     }
 }
 
@@ -379,6 +385,13 @@ pub enum AdminRelayAnswer {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdminPeopleAnswer {
+    Page(crate::application::calls::AdminPeoplePage),
+    Refused(Refusal),
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AdminCaller<'a> {
     Token(&'a str),
     Local(PersonId),
@@ -393,6 +406,14 @@ pub trait AuthorityAdmin: Send + Sync {
         expected: Revision,
         change: AdminChange,
     ) -> AdminRelayAnswer;
+
+    async fn admin_people(
+        &self,
+        person: &PersonId,
+        query: Option<&str>,
+        after: Option<&PersonId>,
+        standing: Option<crate::domain::Standing>,
+    ) -> AdminPeopleAnswer;
 
     fn authority_origin(&self) -> Option<HttpOrigin>;
 }
@@ -446,8 +467,37 @@ pub fn admin_relay_answer(answer: Answer, current_revision: Revision) -> AdminRe
             );
             AdminRelayAnswer::Unavailable
         }
-        Answer::Error { .. } | Answer::View(_) | Answer::NotModified | Answer::Bound { .. } => {
-            AdminRelayAnswer::Unavailable
+        Answer::Error { .. }
+        | Answer::View(_)
+        | Answer::NotModified
+        | Answer::Bound { .. }
+        | Answer::People(_) => AdminRelayAnswer::Unavailable,
+    }
+}
+
+pub fn admin_people_answer(answer: Answer) -> AdminPeopleAnswer {
+    match answer {
+        Answer::People(page) => AdminPeopleAnswer::Page(page),
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => AdminPeopleAnswer::Refused(refusal),
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(
+                code = "unauthenticated",
+                "enterprise admin people unauthenticated"
+            );
+            AdminPeopleAnswer::Unavailable
         }
+        Answer::Error { .. }
+        | Answer::View(_)
+        | Answer::NotModified
+        | Answer::Committed(_)
+        | Answer::Invited { .. }
+        | Answer::Unchanged
+        | Answer::Bound { .. } => AdminPeopleAnswer::Unavailable,
     }
 }

@@ -34,6 +34,102 @@ impl Scheduler for Spawned {
     }
 }
 
+struct NoopSync;
+
+#[async_trait::async_trait]
+impl nessa_enterprise::application::EnterpriseDirectorySync for NoopSync {
+    async fn sync_person(
+        &self,
+        _enterprise: &nessa_enterprise::domain::EnterpriseId,
+        _fact: nessa_enterprise::application::DirectoryPersonFact,
+        _cursor: Option<nessa_enterprise::domain::FeedCursor>,
+    ) -> nessa_enterprise::application::StoreAnswer {
+        nessa_enterprise::application::StoreAnswer::Unchanged
+    }
+
+    async fn resync(
+        &self,
+        _enterprise: &nessa_enterprise::domain::EnterpriseId,
+        _listed: Vec<nessa_enterprise::application::DirectoryResyncPerson>,
+        _cursor: Option<nessa_enterprise::domain::FeedCursor>,
+        _taken_at_ms: nessa_enterprise::domain::Milliseconds,
+    ) -> nessa_enterprise::application::StoreAnswer {
+        nessa_enterprise::application::StoreAnswer::Unchanged
+    }
+
+    async fn set_caught_up(
+        &self,
+        _enterprise: &nessa_enterprise::domain::EnterpriseId,
+        _caught_up: bool,
+    ) -> nessa_enterprise::application::StoreAnswer {
+        nessa_enterprise::application::StoreAnswer::Unchanged
+    }
+}
+
+struct NoopFeed;
+
+#[async_trait::async_trait]
+impl nessa_enterprise::application::AuthorityFeed for NoopFeed {
+    async fn view(
+        &self,
+        _organization: &nessa_auth::domain::OrganizationId,
+        _after: Option<nessa_enterprise::domain::HeldMark>,
+    ) -> nessa_enterprise::application::FeedAnswer {
+        nessa_enterprise::application::FeedAnswer::NotModified
+    }
+}
+
+struct NoopApply;
+
+#[async_trait::async_trait]
+impl nessa_enterprise::application::AuthorityApply for NoopApply {
+    async fn apply(
+        &self,
+        _organization: &nessa_auth::domain::OrganizationId,
+        _change: nessa_enterprise::domain::Change,
+    ) -> nessa_enterprise::application::ApplyAnswer {
+        nessa_enterprise::application::ApplyAnswer::Unreachable
+    }
+
+    async fn bind(
+        &self,
+        _organization: &nessa_auth::domain::OrganizationId,
+        _binding: nessa_enterprise::domain::Binding,
+        _email: Option<nessa_enterprise::domain::VerifiedEmail>,
+        _display_name: nessa_auth::domain::PersonName,
+    ) -> nessa_enterprise::application::OrgBindAnswer {
+        nessa_enterprise::application::OrgBindAnswer::Unreachable
+    }
+}
+
+fn start_follow(hosted: &HostedSignIn) {
+    let ent = nessa_enterprise::domain::EnterpriseId::new("ent_test").unwrap();
+    let org = nessa_auth::domain::OrganizationId::new("org-test").unwrap();
+    let key = nessa_auth::domain::pairing::DeviceKey::new(
+        [1u8; nessa_auth::domain::pairing::DeviceKey::LENGTH],
+    );
+    let pinned = nessa_enterprise::domain::PinnedKeys::new(ent.clone(), org.clone(), [key]);
+    let cache = Arc::new(nessa_gateway::enterprise::application::ViewCache::new(
+        pinned,
+        Arc::new(nessa_enterprise::infrastructure::signer::Ed25519ViewCheck),
+    ));
+    let own = nessa_gateway::enterprise::publication::OwnFacts {
+        keys: nessa_enterprise::domain::OrgKeys::new(vec![key]).unwrap(),
+        origin: None,
+        local_issuer: None,
+    };
+    let link = Arc::new(nessa_gateway::enterprise::application::EnterpriseLink::new(
+        org,
+        nessa_gateway::enterprise::application::LinkPorts {
+            feed: Arc::new(NoopFeed),
+            apply: Arc::new(NoopApply),
+        },
+        cache,
+        own,
+    ));
+    hosted.follow_enterprise(&Spawned, Arc::new(At), ent, Arc::new(NoopSync), link, None);
+}
+
 struct Counted {
     reads: AtomicUsize,
 }
@@ -299,7 +395,7 @@ async fn spec_idp_006_a_composed_cognito_gateway_sends_an_admins_invite_to_the_p
     assert!(routes.people.manages(MembershipSource::Listing));
     assert!(!routes.people.manages(MembershipSource::Roster));
 
-    hosted.follow(&Spawned, Arc::new(At));
+    start_follow(&hosted);
     for _ in 0..200 {
         if hosted.caught_up.load(Ordering::Acquire) {
             break;
@@ -412,7 +508,7 @@ async fn a_listing_is_read_every_five_seconds_and_a_nudge_wakes_it_no_sooner_tha
     assert_eq!(follow.interval, Duration::from_secs(5));
     let nudge = follow.nudge.clone().unwrap();
 
-    hosted.follow(&Spawned, Arc::new(At));
+    start_follow(&hosted);
     settle().await;
     assert!(hosted.caught_up.load(Ordering::Acquire));
     let after_catching_up = list.reads.load(Ordering::SeqCst);

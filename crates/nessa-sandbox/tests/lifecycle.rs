@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use nessa_deployment::StoreIncarnation;
+use nessa_deployment_core::StoreIncarnation;
 use nessa_sandbox::{
     domain::{
         lifecycle::{self, Decide, Hello, Wake, WakeRefusal},

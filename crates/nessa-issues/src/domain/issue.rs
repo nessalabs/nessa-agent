@@ -2,32 +2,10 @@ use super::{
     Actor, Description, ExternalIssue, IssueId, IssueNumber, Labels, Priority, ProjectId, Status,
     ThreadId, Title,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Role {
-    Lead,
-    Helper,
-}
-
-impl Role {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Lead => "lead",
-            Self::Helper => "helper",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "lead" => Some(Self::Lead),
-            "helper" => Some(Self::Helper),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AssignmentId(pub i64);
+use nessa_issues_core::lifecycle::{can_add_link, next_version, IssueRosterCore, RosterTransition};
+pub use nessa_issues_core::lifecycle::{
+    AgentMove, AssignmentId, EndReason, IssueRefusal, PersonMove, Role, Tally,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assignment {
@@ -37,36 +15,10 @@ pub struct Assignment {
     pub started_at: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EndReason {
-    HandedOff,
-    Removed,
-    Closed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssignmentRecord {
     pub assignment: Assignment,
     pub ended: Option<(i64, EndReason)>,
-}
-
-impl EndReason {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "handedOff" => Some(Self::HandedOff),
-            "removed" => Some(Self::Removed),
-            "closed" => Some(Self::Closed),
-            _ => None,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::HandedOff => "handedOff",
-            Self::Removed => "removed",
-            Self::Closed => "closed",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,28 +85,6 @@ pub enum IssueEvent {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IssueRefusal {
-    Stale,
-    Closed,
-    StatusMove,
-    AlreadyThere,
-    NotThere,
-    Unchanged,
-    OwnParent,
-    TooManyLinks,
-    TooManyHelpers,
-    MirrorField,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Tally {
-    pub children: u64,
-    pub done_children: u64,
-    pub entries: u64,
-    pub last_entry_at: i64,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     pub id: IssueId,
@@ -201,22 +131,6 @@ impl Change {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AgentMove {
-    Submit,
-    Rework,
-    Finish,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PersonMove {
-    Close,
-    Cancel,
-    Reopen,
-    Park,
-    Unpark,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IssueEdit {
     pub title: Option<Title>,
@@ -227,9 +141,9 @@ pub struct IssueEdit {
 }
 
 impl Issue {
-    pub const MAX_EXTERNAL: usize = 16;
-    pub const MAX_HELPERS: usize = 16;
-    pub const MAX_DEPTH: u32 = 8;
+    pub const MAX_EXTERNAL: usize = nessa_issues_core::lifecycle::MAX_EXTERNAL;
+    pub const MAX_HELPERS: usize = nessa_issues_core::lifecycle::MAX_HELPERS;
+    pub const MAX_DEPTH: u32 = nessa_issues_core::lifecycle::MAX_DEPTH;
 
     pub fn opened(&self) -> OpenedValues {
         OpenedValues {
@@ -258,31 +172,87 @@ impl Issue {
             .map(|assignment| assignment.role)
     }
 
-    fn checked(&self, base: u64) -> Result<(), IssueRefusal> {
-        if base != self.version {
-            return Err(IssueRefusal::Stale);
-        }
-        Ok(())
+    fn roster(&self) -> IssueRosterCore<ThreadId> {
+        IssueRosterCore::from_parts(
+            self.status,
+            self.version,
+            u64::try_from(self.updated_at).unwrap_or(0),
+            self.lead.as_ref().map(|lead| lead.thread.clone()),
+            self.helpers.iter().map(|helper| helper.thread.clone()),
+        )
     }
 
-    fn open(&self, base: u64) -> Result<(), IssueRefusal> {
-        self.checked(base)?;
-        if self.status.is_closed() {
-            return Err(IssueRefusal::Closed);
-        }
-        Ok(())
-    }
-
-    fn next(&self, now: i64) -> Issue {
+    fn next(&self, base: u64, now: i64) -> Result<Issue, IssueRefusal> {
+        let next_ver = next_version(self.version, base)?;
         let mut issue = self.clone();
-        issue.version += 1;
+        issue.version = next_ver;
         issue.updated_at = now;
-        issue
+        Ok(issue)
+    }
+
+    fn apply_roster_transition(
+        &self,
+        tr: RosterTransition<ThreadId>,
+        now: i64,
+        mut events: Vec<IssueEvent>,
+    ) -> Change {
+        let mut issue = self.clone();
+        issue.status = tr.next.status;
+        issue.version = tr.next.version;
+        issue.updated_at = now;
+
+        let mut ended = Vec::with_capacity(tr.ended_count());
+        for (thread, role, reason) in tr.ended_all() {
+            let original = match role {
+                Role::Lead => issue.lead.take().filter(|a| &a.thread == thread),
+                Role::Helper => issue
+                    .helpers
+                    .iter()
+                    .position(|a| &a.thread == thread)
+                    .map(|pos| issue.helpers.remove(pos)),
+            };
+            if let Some(assignment) = original {
+                ended.push((assignment, reason));
+            }
+        }
+
+        if let Some(new_lead) = tr.next.lead.as_ref() {
+            if issue.lead.as_ref().map(|a| &a.thread) != Some(new_lead) {
+                issue.lead = Some(Assignment {
+                    id: None,
+                    thread: new_lead.clone(),
+                    role: Role::Lead,
+                    started_at: now,
+                });
+            }
+        } else {
+            issue.lead = None;
+        }
+
+        for helper_thread in tr.next.helpers() {
+            if !issue.helpers.iter().any(|a| &a.thread == helper_thread) {
+                issue.helpers.push(Assignment {
+                    id: None,
+                    thread: helper_thread.clone(),
+                    role: Role::Helper,
+                    started_at: now,
+                });
+            }
+        }
+
+        if let Some((from, to)) = tr.status_changed {
+            events.push(IssueEvent::StatusChanged { from, to });
+        }
+
+        Change {
+            issue,
+            events,
+            ended,
+        }
     }
 
     pub fn edit(&self, base: u64, edit: IssueEdit, now: i64) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
-        let mut issue = self.next(now);
+        let mut issue = self.next(base, now)?;
         let mut events = Vec::new();
         if let Some(title) = edit.title.filter(|title| title != &self.title) {
             events.push(IssueEvent::TitleChanged {
@@ -333,49 +303,22 @@ impl Issue {
     }
 
     pub fn renewed(&self, base: u64) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
         Ok(Change {
-            issue: self.next(self.updated_at),
+            issue: self.next(base, self.updated_at)?,
             events: Vec::new(),
             ended: Vec::new(),
         })
     }
 
     pub fn hand_to(&self, base: u64, thread: ThreadId, now: i64) -> Result<Change, IssueRefusal> {
-        self.open(base)?;
-        if self.lead.as_ref().is_some_and(|lead| lead.thread == thread) {
-            return Err(IssueRefusal::AlreadyThere);
-        }
-        let mut issue = self.next(now);
-        let mut ended = Vec::new();
-        if let Some(old) = issue.lead.take() {
-            ended.push((old, EndReason::HandedOff));
-        }
-        if let Some(position) = issue.helpers.iter().position(|h| h.thread == thread) {
-            ended.push((issue.helpers.remove(position), EndReason::HandedOff));
-        }
-        let mut events = vec![IssueEvent::HandedTo {
-            thread: thread.clone(),
+        let tr = self
+            .roster()
+            .hand_to(base, thread.clone(), u64::try_from(now).unwrap_or(0))?;
+        let events = vec![IssueEvent::HandedTo {
+            thread,
             from: self.lead.as_ref().map(|lead| lead.thread.clone()),
         }];
-        issue.lead = Some(Assignment {
-            id: None,
-            thread,
-            role: Role::Lead,
-            started_at: now,
-        });
-        if matches!(self.status, Status::Todo | Status::Backlog) {
-            issue.status = Status::Working;
-            events.push(IssueEvent::StatusChanged {
-                from: self.status,
-                to: Status::Working,
-            });
-        }
-        Ok(Change {
-            issue,
-            events,
-            ended,
-        })
+        Ok(self.apply_roster_transition(tr, now, events))
     }
 
     pub fn add_helper(
@@ -384,25 +327,11 @@ impl Issue {
         thread: ThreadId,
         now: i64,
     ) -> Result<Change, IssueRefusal> {
-        self.open(base)?;
-        if self.role_of(&thread).is_some() {
-            return Err(IssueRefusal::AlreadyThere);
-        }
-        if self.helpers.len() >= Self::MAX_HELPERS {
-            return Err(IssueRefusal::TooManyHelpers);
-        }
-        let mut issue = self.next(now);
-        issue.helpers.push(Assignment {
-            id: None,
-            thread: thread.clone(),
-            role: Role::Helper,
-            started_at: now,
-        });
-        Ok(Change {
-            issue,
-            events: vec![IssueEvent::HelperAdded { thread }],
-            ended: Vec::new(),
-        })
+        let tr = self
+            .roster()
+            .add_helper(base, thread.clone(), u64::try_from(now).unwrap_or(0))?;
+        let events = vec![IssueEvent::HelperAdded { thread }];
+        Ok(self.apply_roster_transition(tr, now, events))
     }
 
     pub fn remove_helper(
@@ -411,91 +340,40 @@ impl Issue {
         thread: &ThreadId,
         now: i64,
     ) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
-        let position = self
-            .helpers
-            .iter()
-            .position(|helper| &helper.thread == thread)
-            .ok_or(IssueRefusal::NotThere)?;
-        let mut issue = self.next(now);
-        let helper = issue.helpers.remove(position);
-        Ok(Change {
-            issue,
-            events: vec![IssueEvent::HelperRemoved {
-                thread: thread.clone(),
-            }],
-            ended: vec![(helper, EndReason::Removed)],
-        })
+        let tr = self
+            .roster()
+            .remove_helper(base, thread, u64::try_from(now).unwrap_or(0))?;
+        let events = vec![IssueEvent::HelperRemoved {
+            thread: thread.clone(),
+        }];
+        Ok(self.apply_roster_transition(tr, now, events))
     }
 
     pub fn remove_lead(&self, base: u64, now: i64) -> Result<Change, IssueRefusal> {
-        self.open(base)?;
-        let mut issue = self.next(now);
-        let lead = issue.lead.take().ok_or(IssueRefusal::NotThere)?;
-        let mut events = vec![IssueEvent::LeadRemoved {
-            thread: lead.thread.clone(),
-        }];
-        if matches!(self.status, Status::Working | Status::Review) {
-            issue.status = Status::Todo;
-            events.push(IssueEvent::StatusChanged {
-                from: self.status,
-                to: Status::Todo,
-            });
-        }
-        Ok(Change {
-            issue,
-            events,
-            ended: vec![(lead, EndReason::Removed)],
-        })
+        let tr = self
+            .roster()
+            .remove_lead(base, u64::try_from(now).unwrap_or(0))?;
+        let thread = tr
+            .ended_lead
+            .as_ref()
+            .map(|(t, _)| t.clone())
+            .ok_or(IssueRefusal::NotThere)?;
+        let events = vec![IssueEvent::LeadRemoved { thread }];
+        Ok(self.apply_roster_transition(tr, now, events))
     }
 
     pub fn person_move(&self, base: u64, to: PersonMove, now: i64) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
-        let target = match (to, self.status) {
-            (PersonMove::Close, status) if !status.is_closed() => Status::Done,
-            (PersonMove::Cancel, status) if !status.is_closed() => Status::Canceled,
-            (PersonMove::Reopen, status) if status.is_closed() => Status::Todo,
-            (PersonMove::Park, Status::Todo) => Status::Backlog,
-            (PersonMove::Unpark, Status::Backlog) => Status::Todo,
-            _ => return Err(IssueRefusal::StatusMove),
-        };
-        Ok(self.moved(target, now))
+        let tr = self
+            .roster()
+            .person_move(base, to, u64::try_from(now).unwrap_or(0))?;
+        Ok(self.apply_roster_transition(tr, now, Vec::new()))
     }
 
     pub fn agent_move(&self, base: u64, to: AgentMove, now: i64) -> Result<Change, IssueRefusal> {
-        self.open(base)?;
-        let target = match (to, self.status) {
-            (AgentMove::Submit, Status::Working) => Status::Review,
-            (AgentMove::Rework, Status::Review) => Status::Working,
-            (AgentMove::Finish, Status::Review | Status::Working) => Status::Done,
-            _ => return Err(IssueRefusal::StatusMove),
-        };
-        Ok(self.moved(target, now))
-    }
-
-    fn moved(&self, target: Status, now: i64) -> Change {
-        let mut issue = self.next(now);
-        issue.status = target;
-        let mut ended = Vec::new();
-        if target.is_closed() {
-            if let Some(lead) = issue.lead.take() {
-                ended.push((lead, EndReason::Closed));
-            }
-            ended.extend(
-                issue
-                    .helpers
-                    .drain(..)
-                    .map(|helper| (helper, EndReason::Closed)),
-            );
-        }
-        Change {
-            issue,
-            events: vec![IssueEvent::StatusChanged {
-                from: self.status,
-                to: target,
-            }],
-            ended,
-        }
+        let tr = self
+            .roster()
+            .agent_move(base, to, u64::try_from(now).unwrap_or(0))?;
+        Ok(self.apply_roster_transition(tr, now, Vec::new()))
     }
 
     pub fn link(
@@ -504,14 +382,8 @@ impl Issue {
         external: ExternalIssue,
         now: i64,
     ) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
-        if self.external.contains(&external) {
-            return Err(IssueRefusal::AlreadyThere);
-        }
-        if self.external.len() >= Self::MAX_EXTERNAL {
-            return Err(IssueRefusal::TooManyLinks);
-        }
-        let mut issue = self.next(now);
+        let mut issue = self.next(base, now)?;
+        can_add_link(&self.external, &external)?;
         issue.external.push(external.clone());
         Ok(Change {
             issue,
@@ -526,13 +398,12 @@ impl Issue {
         external: &ExternalIssue,
         now: i64,
     ) -> Result<Change, IssueRefusal> {
-        self.checked(base)?;
+        let mut issue = self.next(base, now)?;
         let position = self
             .external
             .iter()
             .position(|linked| linked == external)
             .ok_or(IssueRefusal::NotThere)?;
-        let mut issue = self.next(now);
         issue.external.remove(position);
         Ok(Change {
             issue,

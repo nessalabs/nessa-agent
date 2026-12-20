@@ -153,11 +153,37 @@ pub enum MembershipSource {
     Token,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnterprisePerson {
+    pub person_id: crate::domain::PrincipalId,
+    pub display_name: crate::domain::PersonName,
+    pub email: Option<crate::domain::NormalizedEmail>,
+    pub provider_role: Option<ExternalRole>,
+    pub of_one: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnterpriseSignInOutcome {
+    Admitted(EnterprisePerson),
+    Unlisted,
+    Refused,
+    Unavailable,
+}
+
+pub trait EnterpriseSignIn: Send + Sync {
+    fn sign_in<'a>(
+        &'a self,
+        identity: &'a ExternalIdentity,
+        client_id: &'a str,
+    ) -> PortFuture<'a, EnterpriseSignInOutcome>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Admission {
     pub epoch: u64,
     pub source: MembershipSource,
     pub at: u64,
+    pub enterprise_person: Option<EnterprisePerson>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -170,21 +196,24 @@ pub trait ListingNudge: Send + Sync {
     fn nudge(&self);
 }
 
-/// The hosted `CredentialVerifier`: an identity token in, the Nessa credential
-/// it is bound to out, good until the token expires. Session entry then reads
-/// the membership and asks policy as for any other credential.
 pub struct HostedCredentials {
     pub identity: Arc<dyn IdentityVerifier>,
     pub members: Arc<dyn ExternalMembers>,
     pub clock: Arc<dyn super::ports::Clock>,
-    /// The leader's epoch: a write from a deposed leader is refused.
     pub epoch: u64,
     pub source: MembershipSource,
     pub nudge: Option<Arc<dyn ListingNudge>>,
-    /// Set once this leader read the directory feed to its head. Until then
-    /// no hosted sign-in is admitted (`NoAdmitAfterKnownRemoval`,
-    /// `docs/state/tla/services/auth/DirectoryFeed.tla`).
     pub caught_up: Arc<std::sync::atomic::AtomicBool>,
+    pub enterprise: std::sync::RwLock<Option<Arc<dyn EnterpriseSignIn>>>,
+    pub client_id: String,
+}
+
+impl HostedCredentials {
+    pub fn set_enterprise(&self, enterprise: Arc<dyn EnterpriseSignIn>) {
+        if let Ok(mut guard) = self.enterprise.write() {
+            *guard = Some(enterprise);
+        }
+    }
 }
 
 impl CredentialVerifier for HostedCredentials {
@@ -194,15 +223,55 @@ impl CredentialVerifier for HostedCredentials {
         audience: &'a AudienceId,
     ) -> PortFuture<'a, VerifiedCredential> {
         Box::pin(async move {
+            let now = self.clock.unix_seconds();
+            let enterprise = self.enterprise.read().ok().and_then(|guard| guard.clone());
+            if let Some(enterprise) = enterprise {
+                let identity = self.identity.verify(evidence, now).await?;
+                let person = match enterprise.sign_in(&identity, &self.client_id).await? {
+                    EnterpriseSignInOutcome::Admitted(person) => person,
+                    EnterpriseSignInOutcome::Unlisted => {
+                        if let Some(nudge) = &self.nudge {
+                            nudge.nudge();
+                        }
+                        return Err(AccessError::Unavailable);
+                    }
+                    EnterpriseSignInOutcome::Refused => {
+                        return Err(AccessError::InvalidCredential);
+                    }
+                    EnterpriseSignInOutcome::Unavailable => {
+                        return Err(AccessError::Unavailable);
+                    }
+                };
+                let admission = Admission {
+                    epoch: self.epoch,
+                    source: self.source,
+                    at: now,
+                    enterprise_person: Some(person),
+                };
+                let credential_id =
+                    match self.members.admit(&identity, audience, &admission).await? {
+                        Admitted::Credential(credential_id) => credential_id,
+                        Admitted::Unlisted => {
+                            if let Some(nudge) = &self.nudge {
+                                nudge.nudge();
+                            }
+                            return Err(AccessError::Unavailable);
+                        }
+                    };
+                return Ok(VerifiedCredential {
+                    credential_id,
+                    expires_at: Some(identity.expires_at),
+                });
+            }
             if !self.caught_up.load(std::sync::atomic::Ordering::Acquire) {
                 return Err(AccessError::Unavailable);
             }
-            let now = self.clock.unix_seconds();
             let identity = self.identity.verify(evidence, now).await?;
             let admission = Admission {
                 epoch: self.epoch,
                 source: self.source,
                 at: now,
+                enterprise_person: None,
             };
             let credential_id = match self.members.admit(&identity, audience, &admission).await? {
                 Admitted::Credential(credential_id) => credential_id,

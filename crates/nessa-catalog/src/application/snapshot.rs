@@ -65,22 +65,23 @@ impl CatalogMembers {
                 })
                 .collect();
             for model in models.iter().filter(|m| m.provider == provider) {
-                if listed(&model.model_id) {
-                    continue;
-                }
-                match model.provider_ids.iter().find(|alias| listed(alias)) {
-                    Some(alias) => {
+                match nessa_catalog_core::enablement::classify_model_offer(
+                    listed(&model.model_id),
+                    model.provider_ids.iter().find(|alias| listed(alias)),
+                    group.is_whole_list(),
+                    self.added_by_override(&model.provider, &model.model_id),
+                ) {
+                    nessa_catalog_core::enablement::ModelOfferStatus::OfferedDirectly
+                    | nessa_catalog_core::enablement::ModelOfferStatus::AssumedOffered => {}
+                    nessa_catalog_core::enablement::ModelOfferStatus::OfferedByAlias(alias) => {
                         served.insert(
                             (model.provider.clone(), model.model_id.clone()),
                             alias.clone(),
                         );
                     }
-                    None if group.is_whole_list()
-                        && !self.added_by_override(&model.provider, &model.model_id) =>
-                    {
+                    nessa_catalog_core::enablement::ModelOfferStatus::Unoffered => {
                         unoffered.insert((model.provider.clone(), model.model_id.clone()));
                     }
-                    None => {}
                 }
             }
             let current = group
@@ -176,9 +177,10 @@ impl CatalogMembers {
     }
 
     pub fn offered(&self, provider: &str, model_id: &str) -> bool {
-        !self
+        let is_unoffered = self
             .unoffered
-            .contains(&(provider.to_owned(), model_id.to_owned()))
+            .contains(&(provider.to_owned(), model_id.to_owned()));
+        nessa_catalog_core::enablement::decide_model_offer(true, is_unoffered).is_ok()
     }
 
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {

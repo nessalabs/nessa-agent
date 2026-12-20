@@ -11,9 +11,7 @@ use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const DEFAULT_MAX_AGE_MS: u64 = 10 * 60 * 1000;
-pub const SIGNATURE_BYTES: usize = 64;
-pub const MAX_KEPT_ROTATIONS: usize = 8;
+pub use nessa_enterprise_core::{Dropped, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ViewPerson {
@@ -349,9 +347,15 @@ pub fn not_modified(
     max_age_ms: u64,
 ) -> bool {
     after.is_some_and(|held| {
-        held.enterprise == current.id
-            && held.revision == current.revision
-            && now_ms.saturating_sub(held.issued_at_ms) < max_age_ms / 2
+        nessa_enterprise_core::is_not_modified(
+            &held.enterprise,
+            held.revision.into_core(),
+            held.issued_at_ms,
+            &current.id,
+            current.revision.into_core(),
+            now_ms,
+            max_age_ms,
+        )
     })
 }
 
@@ -542,34 +546,7 @@ pub struct PinnedKeys {
     dropped: BTreeMap<[u8; DeviceKey::LENGTH], DeviceKey>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Dropped {
-    UnknownKey,
-    OtherEnterprise,
-    OtherOrganization,
-    Older,
-    NotNewer,
-    BehindRotations,
-}
-
-impl Dropped {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::UnknownKey => "view_unknown_key",
-            Self::OtherEnterprise => "view_other_enterprise",
-            Self::OtherOrganization => "view_other_organization",
-            Self::Older => "view_older",
-            Self::NotNewer => "view_not_newer",
-            Self::BehindRotations => "view_behind_rotations",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AuthorityRotation {
-    pub from: DeviceKey,
-    pub to: DeviceKey,
-}
+pub type AuthorityRotation = nessa_enterprise_core::AuthorityRotationCore<DeviceKey>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SignedRotation {
@@ -646,7 +623,12 @@ impl PinnedKeys {
     }
 
     pub(crate) fn rotated(&self, rotation: &AuthorityRotation) -> Option<Self> {
-        (self.contains(&rotation.from) && !self.known(&rotation.to)).then(|| {
+        nessa_enterprise_core::can_rotate(
+            rotation,
+            |key| self.contains(key),
+            |key| self.dropped.contains_key(key.bytes()),
+        )
+        .then(|| {
             Self::restored(
                 self.enterprise.clone(),
                 self.organization.clone(),
@@ -657,24 +639,11 @@ impl PinnedKeys {
     }
 
     pub(crate) fn behind(&self, chain: &CheckedChain<'_>) -> bool {
-        !chain.rotations.is_empty()
-            && chain.last_signed_view
-            && chain.rotations.iter().all(|(_, checks)| *checks)
-            && chain
-                .rotations
-                .windows(2)
-                .all(|pair| pair[0].0.to == pair[1].0.from)
-            && chain
-                .rotations
-                .iter()
-                .all(|(rotation, _)| !self.known(&rotation.from) && !self.known(&rotation.to))
+        nessa_enterprise_core::is_behind_rotations(chain, |key| self.known(key))
     }
 }
 
-pub(crate) struct CheckedChain<'a> {
-    pub rotations: &'a [(AuthorityRotation, bool)],
-    pub last_signed_view: bool,
-}
+pub(crate) type CheckedChain<'a> = nessa_enterprise_core::CheckedChainCore<'a, DeviceKey>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ViewApplied {
@@ -688,25 +657,26 @@ pub(crate) fn apply_view(
     signed_by: &DeviceKey,
     pinned: &PinnedKeys,
 ) -> ViewApplied {
-    if !pinned.contains(signed_by) {
-        return ViewApplied::Dropped(Dropped::UnknownKey);
+    let held_revision = held.map(|view| nessa_enterprise_core::HeldRevision {
+        revision: view.revision().into_core(),
+        issued_at_ms: view.issued_at_ms(),
+    });
+    let stamp = nessa_enterprise_core::ViewStamp {
+        enterprise: incoming.enterprise(),
+        organization: incoming.organization(),
+        revision: incoming.revision().into_core(),
+        issued_at_ms: incoming.issued_at_ms(),
+    };
+    match nessa_enterprise_core::check_view_acceptance(
+        held_revision,
+        &stamp,
+        pinned.contains(signed_by),
+        &&pinned.enterprise,
+        &&pinned.organization,
+    ) {
+        Ok(()) => ViewApplied::Applied(Box::new(incoming.clone())),
+        Err(dropped) => ViewApplied::Dropped(dropped),
     }
-    if *incoming.enterprise() != pinned.enterprise {
-        return ViewApplied::Dropped(Dropped::OtherEnterprise);
-    }
-    if *incoming.organization() != pinned.organization {
-        return ViewApplied::Dropped(Dropped::OtherOrganization);
-    }
-    if let Some(held) = held {
-        if incoming.revision() < held.revision() {
-            return ViewApplied::Dropped(Dropped::Older);
-        }
-        if incoming.revision() == held.revision() && incoming.issued_at_ms() <= held.issued_at_ms()
-        {
-            return ViewApplied::Dropped(Dropped::NotNewer);
-        }
-    }
-    ViewApplied::Applied(Box::new(incoming.clone()))
 }
 
 #[cfg(test)]
@@ -714,5 +684,5 @@ pub(crate) fn apply_view(
 mod tests;
 
 pub fn fresh(held: &EnterpriseView, now_ms: u64) -> bool {
-    now_ms.saturating_sub(held.issued_at_ms()) <= held.max_age_ms()
+    nessa_enterprise_core::is_fresh(held.issued_at_ms(), held.max_age_ms(), now_ms)
 }

@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 
 use super::{

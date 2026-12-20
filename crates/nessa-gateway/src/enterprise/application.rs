@@ -76,10 +76,12 @@ pub struct ViewCache {
     held: Mutex<Held>,
     check: Arc<dyn SignedViewCheck>,
     store: Option<Arc<dyn LinkStateStore>>,
+    view_revisions: tokio::sync::watch::Sender<u64>,
 }
 
 impl ViewCache {
     pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
+        let (view_revisions, _) = tokio::sync::watch::channel(0);
         Self {
             held: Mutex::new(Held {
                 pinned,
@@ -92,6 +94,7 @@ impl ViewCache {
             }),
             check,
             store: None,
+            view_revisions,
         }
     }
 
@@ -129,6 +132,11 @@ impl ViewCache {
             last_view: initial_signed.clone(),
         };
         store.save(&state)?;
+        let initial_rev = initial_view
+            .as_ref()
+            .map(|view| view.revision().get())
+            .unwrap_or(0);
+        let (view_revisions, _) = tokio::sync::watch::channel(initial_rev);
         Ok(Self {
             held: Mutex::new(Held {
                 pinned: initial_pinned,
@@ -141,7 +149,12 @@ impl ViewCache {
             }),
             check,
             store: Some(store),
+            view_revisions,
         })
+    }
+
+    pub fn subscribe_views(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.view_revisions.subscribe()
     }
 
     fn persist_state(&self, state: &PersistedLinkState) -> Result<(), String> {
@@ -233,11 +246,13 @@ impl ViewCache {
                             "the enterprise authority's view key rotated"
                         );
                     }
+                    let applied_rev = view.revision().get();
                     held.pinned = received.pinned;
                     held.view = Some(*view);
                     held.signed = Some(signed.clone());
                     held.tls_root_override = None;
                     held.provisional = false;
+                    let _ = self.view_revisions.send(applied_rev);
                     Offered::Applied
                 }
                 ViewApplied::Dropped(Dropped::NotNewer) => {
@@ -399,6 +414,385 @@ impl ViewCache {
                 let _ = self.persist_state(&state);
             }
         });
+    }
+}
+
+pub struct ViewCachePersonStandings {
+    cache: Arc<ViewCache>,
+    local_issuer: Option<String>,
+}
+
+impl ViewCachePersonStandings {
+    pub fn new(cache: Arc<ViewCache>) -> Self {
+        Self {
+            cache,
+            local_issuer: None,
+        }
+    }
+
+    pub fn with_local_issuer(cache: Arc<ViewCache>, local_issuer: Option<String>) -> Self {
+        Self {
+            cache,
+            local_issuer,
+        }
+    }
+}
+
+impl nessa_auth::application::ports::PersonStandings for ViewCachePersonStandings {
+    fn standing(
+        &self,
+        principal: &PrincipalId,
+    ) -> (nessa_auth::application::ports::PersonStanding, Option<u64>) {
+        use nessa_auth::application::ports::PersonStanding;
+        use nessa_enterprise::domain::Standing;
+        let Some(view) = self.cache.held() else {
+            return (PersonStanding::Unlisted, None);
+        };
+        let rev = Some(view.revision().get());
+        let person = PersonId::new(principal.as_str())
+            .ok()
+            .and_then(|id| view.person(&id))
+            .or_else(|| {
+                let issuer = self.local_issuer.as_deref()?;
+                view.people().iter().find(|each| {
+                    each.bindings().any(|binding| {
+                        binding.issuer.as_str() == issuer
+                            && binding.subject.as_str() == principal.as_str()
+                    })
+                })
+            });
+        let standing = match person.map(|person| person.standing()) {
+            Some(Standing::Active) => PersonStanding::Active,
+            Some(Standing::Suspended) => PersonStanding::Suspended,
+            Some(Standing::Removed) => PersonStanding::Removed,
+            None => PersonStanding::Unlisted,
+        };
+        (standing, rev)
+    }
+}
+
+pub struct EnterpriseLinkSignIn {
+    link: Arc<EnterpriseLink>,
+}
+
+impl EnterpriseLinkSignIn {
+    pub fn new(link: Arc<EnterpriseLink>) -> Self {
+        Self { link }
+    }
+
+    fn is_admissible_for_org(
+        view: &EnterpriseView,
+        organization: &OrganizationId,
+        person_id: &PersonId,
+    ) -> bool {
+        view.of_one() || view.is_member(person_id, organization) || view.is_carried(person_id)
+    }
+
+    fn admit_from_view(
+        view: &EnterpriseView,
+        organization: &OrganizationId,
+        person_id: &PersonId,
+    ) -> nessa_auth::application::identity_verifier::EnterpriseSignInOutcome {
+        use nessa_auth::application::identity_verifier::{
+            EnterprisePerson, EnterpriseSignInOutcome, ExternalRole,
+        };
+        use nessa_enterprise::domain::{ProviderRole, Standing};
+        if !Self::is_admissible_for_org(view, organization, person_id) {
+            return EnterpriseSignInOutcome::Unlisted;
+        }
+        let Some(person) = view.person(person_id) else {
+            return EnterpriseSignInOutcome::Unlisted;
+        };
+        match person.standing() {
+            Standing::Removed => EnterpriseSignInOutcome::Refused,
+            Standing::Suspended => {
+                if view.identity().membership.has_follower() {
+                    EnterpriseSignInOutcome::Unlisted
+                } else {
+                    EnterpriseSignInOutcome::Refused
+                }
+            }
+            Standing::Active => {
+                let Ok(principal) = PrincipalId::new(person.id().as_str()) else {
+                    return EnterpriseSignInOutcome::Unavailable;
+                };
+                let email = person.email().and_then(|email| {
+                    nessa_auth::domain::NormalizedEmail::parse(email.as_str()).ok()
+                });
+                let provider_role = person.provider_role().map(|role| match role {
+                    ProviderRole::Admin => ExternalRole::Admin,
+                    ProviderRole::Member => ExternalRole::Member,
+                });
+                EnterpriseSignInOutcome::Admitted(EnterprisePerson {
+                    person_id: principal,
+                    display_name: person.display_name().clone(),
+                    email,
+                    provider_role,
+                    of_one: view.of_one(),
+                })
+            }
+        }
+    }
+}
+
+impl nessa_auth::application::identity_verifier::EnterpriseSignIn for EnterpriseLinkSignIn {
+    fn sign_in<'a>(
+        &'a self,
+        identity: &'a nessa_auth::application::identity_verifier::ExternalIdentity,
+        client_id: &'a str,
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        nessa_auth::application::identity_verifier::EnterpriseSignInOutcome,
+    > {
+        Box::pin(async move {
+            use nessa_auth::application::identity_verifier::EnterpriseSignInOutcome;
+            use nessa_enterprise::domain::{Binding, VerifiedEmail};
+            let Ok(issuer) = Issuer::new(identity.issuer.as_str()) else {
+                return Ok(EnterpriseSignInOutcome::Refused);
+            };
+            let Ok(client) = ClientId::new(client_id) else {
+                return Ok(EnterpriseSignInOutcome::Refused);
+            };
+            let Ok(subject) = nessa_enterprise::domain::Subject::new(identity.subject.as_str())
+            else {
+                return Ok(EnterpriseSignInOutcome::Refused);
+            };
+            let binding = Binding {
+                issuer,
+                client,
+                subject,
+            };
+            let email = identity
+                .profile
+                .email
+                .as_ref()
+                .and_then(|email| VerifiedEmail::parse(email.as_str()).ok());
+            let display_name = identity
+                .profile
+                .display_name
+                .as_deref()
+                .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
+                .or_else(|| nessa_auth::domain::PersonName::new(identity.subject.as_str()).ok())
+                .unwrap_or_else(|| {
+                    nessa_auth::domain::PersonName::new(super::publication::UNNAMED_MEMBER)
+                        .expect("static fallback name is valid")
+                });
+            let organization = self.link.organization();
+            let held = self.link.cache().held();
+            let bound = held.as_ref().and_then(|view| {
+                let person = view.people().iter().find(|person| {
+                    Self::is_admissible_for_org(view, organization, person.id())
+                        && person.bindings().any(|each| each == &binding)
+                })?;
+                let needs_profile_sync = if !view.identity().membership.has_follower() {
+                    let email_changed = email
+                        .as_ref()
+                        .is_some_and(|next| person.email() != Some(next));
+                    let name_changed = person.display_name() != &display_name
+                        && (email.is_some() || person.email().is_none());
+                    email_changed || name_changed
+                } else {
+                    false
+                };
+                Some((person.id().clone(), needs_profile_sync))
+            });
+            if let Some((person_id, false)) = bound.as_ref() {
+                match self.link.refresh().await {
+                    Refreshed::Applied
+                    | Refreshed::Kept
+                    | Refreshed::Dropped(Dropped::NotNewer) => {
+                        let Some(view) = self.link.cache().held() else {
+                            return Ok(EnterpriseSignInOutcome::Unavailable);
+                        };
+                        if !view.directory_caught_up() {
+                            return Ok(EnterpriseSignInOutcome::Unavailable);
+                        }
+                        return Ok(Self::admit_from_view(&view, organization, person_id));
+                    }
+                    Refreshed::Unreachable => {
+                        let Some(view) = held else {
+                            return Ok(EnterpriseSignInOutcome::Unavailable);
+                        };
+                        return Ok(Self::admit_from_view(&view, organization, person_id));
+                    }
+                    Refreshed::NotHeld | Refreshed::Dropped(_) | Refreshed::PersistFailed => {
+                        return Ok(EnterpriseSignInOutcome::Unavailable);
+                    }
+                }
+            }
+            match self
+                .link
+                .apply()
+                .bind(organization, binding, email, display_name)
+                .await
+            {
+                OrgBindAnswer::Bound { person, revision } => {
+                    let _ = self.link.refresh().await;
+                    let Some(view) = self.link.cache().held() else {
+                        return Ok(EnterpriseSignInOutcome::Unavailable);
+                    };
+                    if view.revision() < revision || !view.directory_caught_up() {
+                        return Ok(EnterpriseSignInOutcome::Unavailable);
+                    }
+                    Ok(Self::admit_from_view(&view, organization, &person))
+                }
+                OrgBindAnswer::Refused(Refusal::PersonRemoved) => {
+                    Ok(EnterpriseSignInOutcome::Refused)
+                }
+                OrgBindAnswer::Busy | OrgBindAnswer::Unreachable => {
+                    if let (Some(view), Some((person_id, _))) = (held, bound) {
+                        return Ok(Self::admit_from_view(&view, organization, &person_id));
+                    }
+                    Ok(EnterpriseSignInOutcome::Unavailable)
+                }
+                OrgBindAnswer::Refused(_) => Ok(EnterpriseSignInOutcome::Unavailable),
+            }
+        })
+    }
+}
+
+pub struct ViewCachePersonNames {
+    linked: Arc<LinkedOrganization>,
+    fallback: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
+}
+
+impl ViewCachePersonNames {
+    pub fn new(
+        linked: Arc<LinkedOrganization>,
+        fallback: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
+    ) -> Self {
+        Self { linked, fallback }
+    }
+}
+
+impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames {
+    fn rename<'a>(
+        &'a self,
+        request: nessa_auth::application::people_admin::PersonRenameRequest,
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        u64,
+        nessa_auth::application::people_admin::PersonAdminError,
+    > {
+        use nessa_auth::application::people_admin::PersonAdminError;
+        Box::pin(async move {
+            let Some(view) = self.linked.link.cache().held() else {
+                return self.fallback.rename(request).await;
+            };
+            if !view.of_one() {
+                return Err(PersonAdminError::Unavailable);
+            }
+            let Some(initiator) = self.linked.local_person(&request.initiator).await else {
+                return Err(PersonAdminError::Unavailable);
+            };
+            let person = match PersonId::new(request.person.as_str()) {
+                Ok(id) => id,
+                Err(_) => match self.linked.local_person(&request.person).await {
+                    Some(id) => id,
+                    None => return Err(PersonAdminError::NotFound),
+                },
+            };
+            let Ok(expected) = Revision::new(request.base_revision) else {
+                return Err(PersonAdminError::RevisionConflict {
+                    revision: view.revision().get(),
+                });
+            };
+            match self
+                .linked
+                .relay_admin(
+                    expected,
+                    AdminCaller::Local(initiator),
+                    AdminChange::Rename {
+                        person,
+                        display_name: request.name,
+                    },
+                )
+                .await
+            {
+                AdminRelayAnswer::Committed(revision) => Ok(revision.get()),
+                AdminRelayAnswer::Refused(Refusal::UnknownPerson) => {
+                    Err(PersonAdminError::NotFound)
+                }
+                AdminRelayAnswer::Conflict => {
+                    let current = self
+                        .linked
+                        .link
+                        .cache()
+                        .held()
+                        .map(|held| held.revision().get())
+                        .unwrap_or_else(|| view.revision().get());
+                    Err(PersonAdminError::RevisionConflict { revision: current })
+                }
+                _ => Err(PersonAdminError::Unavailable),
+            }
+        })
+    }
+
+    fn names<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principals: &'a [PrincipalId],
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+        nessa_auth::application::people_admin::PersonAdminError,
+    > {
+        Box::pin(async move { Ok(self.names_with_revision(organization, principals).await?.0) })
+    }
+
+    fn names_with_revision<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        principals: &'a [PrincipalId],
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        (
+            BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+            Option<u64>,
+        ),
+        nessa_auth::application::people_admin::PersonAdminError,
+    > {
+        Box::pin(async move {
+            let mut found = BTreeMap::new();
+            let mut missing = Vec::new();
+            let mut revision = None;
+            if let Some(view) = self.linked.link.cache().held() {
+                revision = Some(view.revision().get());
+                let local_issuer = self
+                    .linked
+                    .link
+                    .own()
+                    .local_issuer
+                    .as_ref()
+                    .map(|issuer| issuer.as_str());
+                for principal in principals {
+                    let person = PersonId::new(principal.as_str())
+                        .ok()
+                        .and_then(|id| view.person(&id))
+                        .or_else(|| {
+                            let issuer = local_issuer?;
+                            view.people().iter().find(|each| {
+                                each.bindings().any(|binding| {
+                                    binding.issuer.as_str() == issuer
+                                        && binding.subject.as_str() == principal.as_str()
+                                })
+                            })
+                        });
+                    if let Some(person) = person {
+                        found.insert(principal.clone(), person.display_name().clone());
+                    } else {
+                        missing.push(principal.clone());
+                    }
+                }
+            } else {
+                missing.extend(principals.iter().cloned());
+            }
+            if !missing.is_empty() {
+                let fallback_names = self.fallback.names(organization, &missing).await?;
+                found.extend(fallback_names);
+            }
+            Ok((found, revision))
+        })
     }
 }
 
@@ -912,6 +1306,7 @@ pub struct LinkedOrganization {
     pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
     pub connector: Option<Arc<dyn AuthorityConnector>>,
     pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
+    pub policy: Option<Arc<dyn nessa_enterprise::application::EnterprisePolicyEvaluator>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -947,6 +1342,13 @@ impl LinkedOrganization {
 
     pub async fn local_person(&self, principal: &PrincipalId) -> Option<PersonId> {
         let view = self.link.cache().held()?;
+        let resolved = self
+            .registry
+            .person_of(self.link.organization(), principal)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| principal.clone());
         let snapshot = self
             .registry
             .snapshot(self.link.organization())
@@ -958,7 +1360,7 @@ impl LinkedOrganization {
             self.link.own(),
             &snapshot.people,
         );
-        listed.listed.get(principal).cloned()
+        listed.listed.get(&resolved).cloned()
     }
 
     pub async fn join(&self, raw_token: &str) -> JoinOutcome {
@@ -1214,6 +1616,23 @@ impl LinkedOrganization {
         token: &nessa_enterprise::domain::InviteToken,
     ) -> Option<String> {
         self.codec.as_ref()?.encode_invite_token(token)
+    }
+
+    pub async fn admin_people(
+        &self,
+        caller: &PrincipalId,
+        query: Option<&str>,
+        after: Option<&PersonId>,
+        standing: Option<nessa_enterprise::domain::Standing>,
+    ) -> nessa_enterprise::application::AdminPeopleAnswer {
+        use nessa_enterprise::application::AdminPeopleAnswer;
+        let Some(person) = self.local_person(caller).await else {
+            return AdminPeopleAnswer::Refused(Refusal::NotPermitted);
+        };
+        let Some(relay) = self.current_admin_relay() else {
+            return AdminPeopleAnswer::Unavailable;
+        };
+        relay.admin_people(&person, query, after, standing).await
     }
 
     pub async fn leave(&self, request: LeaveRequest) -> Asked {

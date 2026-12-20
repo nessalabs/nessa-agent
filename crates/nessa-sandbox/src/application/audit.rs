@@ -1,6 +1,6 @@
 use std::fmt;
 
-use nessa_deployment::{application::Revision, Epoch};
+use nessa_deployment_core::{Epoch, Revision};
 
 use super::{EgressCandidate, EgressVerdict, SandboxRecord};
 use crate::domain::{InstanceKey, SandboxId, SnapshotRef};

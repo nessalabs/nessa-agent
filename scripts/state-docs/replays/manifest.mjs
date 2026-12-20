@@ -1,9 +1,18 @@
 export const REPLAY_SOURCES = [
+  "src/desktop/installed-apps/model/outside-keys.ts",
+  "src/desktop/issues/model/github-sheet.ts",
+  "src/desktop/issues/model/issue-copy.ts",
+  "src/desktop/issues/model/provider-slot.ts",
+  "src/desktop/org-link/model/offer-plan.ts",
+  "src/desktop/toasts/model/toasts.ts",
+  "src/desktop/widgets/app/model/lifecycle.ts",
   "src/desktop/workspace/model/artifact-draft.ts",
   "src/desktop/workspace/model/artifact-merge.ts",
+  "src/desktop/workspace/model/artifact-thread-asks.ts",
   "src/desktop/workspace/model/artifact-view.ts",
   "src/desktop/workspace/model/changes.ts",
   "src/desktop/workspace/model/chat-details.ts",
+  "src/desktop/workspace/model/decision-reads.ts",
   "src/desktop/workspace/model/retry.ts",
   "verification/eval/src/shrink.ts",
 ]

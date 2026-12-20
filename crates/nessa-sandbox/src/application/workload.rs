@@ -1,7 +1,7 @@
 use std::{fmt, time::Duration};
 
 use async_trait::async_trait;
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use zeroize::Zeroizing;
 
 use crate::domain::InstanceKey;

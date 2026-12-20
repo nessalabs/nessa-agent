@@ -2,7 +2,7 @@
 id: auth-membership-sources
 title: "One membership model for every identity provider"
 kind: statechart
-status: proposed
+status: reference
 parent: auth
 summary: "Nessa keeps one model of a hosted person: who they are (issuer and
   subject), their standing (admin, member, removed) and their name. An identity

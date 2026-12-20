@@ -1,4 +1,4 @@
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use std::future::Future;
 use std::io;
 use std::sync::{Arc, Mutex};

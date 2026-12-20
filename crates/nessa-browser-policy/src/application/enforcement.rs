@@ -5,26 +5,16 @@ use nessa_browser_contracts::page::ConcreteHost;
 use nessa_browser_contracts::policy::{
     AgentAccessMode, BrowserPolicyProvider, ManagedBy, OrgLabel, PolicySnapshot,
 };
+pub use nessa_browser_policy_core::{
+    blocked_document, Cause, Decision, EnforcementRecord, InstallFault, Surface, AUDIT_CAP,
+    BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+};
+use nessa_browser_policy_core::{
+    can_install_revision, finalize_decision, judge_surface, GatePosture,
+};
 use url::Url;
 
 use crate::domain::{AgentAccess, BrowserAccess, BrowserPolicy, PolicySource};
-
-/// How many enforcement records the gate keeps.
-pub const AUDIT_CAP: usize = 4096;
-
-/// Sentence shown when a page or a frame is refused.
-pub const BLOCKED_SITE: &str = "This site is blocked.";
-
-/// Sentence shown when a pop-up is refused.
-pub const BLOCKED_WINDOW: &str = "This window is blocked.";
-
-/// Sentence shown when a download is refused.
-pub const BLOCKED_DOWNLOAD: &str = "This download is blocked.";
-
-/// The document the webview loads after a navigation is refused.
-pub fn blocked_document() -> &'static str {
-    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Blocked</title></head><body><h1>Blocked</h1><p>This site is blocked.</p></body></html>"
-}
 
 /// The one data URL the navigation hook allows through.
 pub fn blocked_page_url() -> &'static str {
@@ -43,141 +33,23 @@ pub fn blocked_page_url() -> &'static str {
     })
 }
 
-/// Which browser surface asked.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Surface {
-    /// Top-level navigation, including a redirect.
-    Navigate,
-    /// A frame that is not the top frame.
-    Frame,
-    /// A pop-up window.
-    Popup,
-    /// A download the page started.
-    Download,
-    /// Publishing a policy document.
-    Publish,
-}
-
-/// Why the gate allowed or refused.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Cause {
-    /// The surface may proceed.
-    Allowed,
-    /// The URL is not `http` or `https`.
-    Scheme,
-    /// The URL carries a username or a password.
-    Userinfo,
-    /// The host or port is not on the allowlist.
-    Host,
-    /// Browser access refuses this surface.
-    Mode,
-    /// No valid policy is published, and the gate is closed.
-    Closed,
-    /// The revision is not strictly later for this source.
-    StaleRevision,
-    /// The document did not decode.
-    InvalidDocument,
-    /// The file could not be read.
-    Unreadable,
-    /// The history could not take another record.
-    AuditFull,
-}
-
-/// One enforcement record. It names the host and port, not the URL.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EnforcementRecord {
-    surface: Surface,
-    host: String,
-    port: u16,
-    revision: u64,
-    allowed: bool,
-    cause: Cause,
-}
-
-impl EnforcementRecord {
-    /// The surface that was judged.
-    pub fn surface(&self) -> Surface {
-        self.surface
-    }
-
-    /// The host, when the URL had one. Empty when it did not.
-    pub fn host(&self) -> &str {
-        &self.host
-    }
-
-    /// The port, or zero when the URL had none.
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
-    /// The published revision, or zero when none is published.
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
-    /// Whether the surface was allowed.
-    pub fn allowed(&self) -> bool {
-        self.allowed
-    }
-
-    /// Why the gate decided as it did.
-    pub fn cause(&self) -> Cause {
-        self.cause
-    }
-}
-
-/// The answer a surface applies. Dropping it drops the decision.
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[must_use = "apply the decision; the history already holds the record when recorded is true"]
-pub struct Decision {
-    allowed: bool,
-    message: &'static str,
-    recorded: bool,
-}
-
-impl Decision {
-    /// Whether the surface may proceed.
-    pub fn allowed(&self) -> bool {
-        self.allowed
-    }
-
-    /// The blocked sentence, or empty when the surface may proceed.
-    pub fn message(&self) -> &'static str {
-        self.message
-    }
-
-    /// Whether the history accepted the record.
-    pub fn recorded(&self) -> bool {
-        self.recorded
-    }
-}
-
-/// Why a document was not published.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InstallFault {
-    /// Same source, and the revision is not strictly later.
-    StaleRevision {
-        /// Whether the refusal was appended.
-        recorded: bool,
-    },
-    /// The text is not a policy document.
-    InvalidDocument {
-        /// Whether the refusal was appended.
-        recorded: bool,
-    },
-    /// The file could not be read.
-    Unreadable {
-        /// Whether the refusal was appended.
-        recorded: bool,
-    },
-    /// The history is full, so the document was not published.
-    AuditFull,
-}
-
 enum Posture {
     Open,
     Closed,
     Published(BrowserPolicy),
+}
+
+impl Posture {
+    fn as_gate_posture(&self) -> GatePosture {
+        match self {
+            Self::Open => GatePosture::Open,
+            Self::Closed => GatePosture::Closed,
+            Self::Published(policy) => GatePosture::Published {
+                browser_access: policy.browser_access(),
+                revision: policy.revision(),
+            },
+        }
+    }
 }
 
 /// The policy snapshot the host is enforcing.
@@ -222,50 +94,54 @@ impl EnforcementGate {
     /// Judge `url` for `surface`. The blocked page URL is allowed only as a navigation or a frame.
     pub fn navigation_allowed(&mut self, surface: Surface, url: &str) -> Decision {
         if url == blocked_page_url() && matches!(surface, Surface::Navigate | Surface::Frame) {
-            return Decision {
-                allowed: true,
-                message: "",
-                recorded: false,
-            };
+            return Decision::new(true, "", false);
         }
         self.decide(surface, url)
     }
 
     /// Judge `url` and append the record when this posture requires one.
     pub fn decide(&mut self, surface: Surface, url: &str) -> Decision {
-        let judged = self.judge(surface, url);
-        if matches!(self.posture, Posture::Open) && judged.allowed {
-            return Decision {
-                allowed: true,
-                message: "",
-                recorded: false,
-            };
-        }
-        let record = EnforcementRecord {
-            surface,
-            host: judged.host,
-            port: judged.port,
-            revision: judged.revision,
-            allowed: judged.allowed,
-            cause: judged.cause,
+        let gate_posture = self.posture.as_gate_posture();
+        let (target_match, host, port) = if matches!(self.posture, Posture::Closed) {
+            (Err(Cause::Closed), String::new(), 0)
+        } else {
+            match Target::parse(url) {
+                Ok(target) => {
+                    let matched = match &self.posture {
+                        Posture::Published(policy) => policy.allows(&target.host, target.port),
+                        Posture::Open => true,
+                        Posture::Closed => false,
+                    };
+                    (Ok(matched), target.host, target.port)
+                }
+                Err(cause) => (Err(cause), String::new(), 0),
+            }
         };
-        let recorded = self.push(record);
-        let allowed = judged.allowed && recorded;
-        Decision {
-            allowed,
-            message: if allowed {
-                ""
-            } else {
-                surface_message(surface)
-            },
-            recorded,
-        }
+        let verdict = judge_surface(gate_posture, surface, target_match);
+        let audit_has_room = if verdict.needs_record {
+            let record = EnforcementRecord::new(
+                surface,
+                host,
+                port,
+                verdict.revision,
+                verdict.allowed,
+                verdict.cause,
+            );
+            self.push(record)
+        } else {
+            false
+        };
+        finalize_decision(surface, verdict, audit_has_room)
     }
 
     /// Publish `next` when its revision may follow the policy already in effect.
     pub fn install(&mut self, next: BrowserPolicy) -> Result<PolicySnapshot, InstallFault> {
         if let Posture::Published(current) = &self.posture {
-            if current.source() == next.source() && !next.revision_follows(current) {
+            if !can_install_revision(
+                Some((current.source(), current.revision())),
+                next.source(),
+                next.revision(),
+            ) {
                 let revision = current.revision().get();
                 let recorded =
                     self.push(self.publish_record(false, Cause::StaleRevision, revision));
@@ -302,21 +178,11 @@ impl EnforcementGate {
     }
 
     fn publish_record(&self, allowed: bool, cause: Cause, revision: u64) -> EnforcementRecord {
-        EnforcementRecord {
-            surface: Surface::Publish,
-            host: String::new(),
-            port: 0,
-            revision,
-            allowed,
-            cause,
-        }
+        EnforcementRecord::new(Surface::Publish, String::new(), 0, revision, allowed, cause)
     }
 
     fn published_revision(&self) -> u64 {
-        match &self.posture {
-            Posture::Published(policy) => policy.revision().get(),
-            Posture::Open | Posture::Closed => 0,
-        }
+        self.posture.as_gate_posture().revision()
     }
 
     fn push(&mut self, record: EnforcementRecord) -> bool {
@@ -325,70 +191,6 @@ impl EnforcementGate {
         }
         self.history.push(record);
         true
-    }
-
-    fn judge(&self, surface: Surface, url: &str) -> Judged {
-        let revision = self.published_revision();
-        if matches!(self.posture, Posture::Closed) {
-            return Judged::deny(Cause::Closed, revision);
-        }
-        let target = match Target::parse(url) {
-            Ok(target) => target,
-            Err(cause) => return Judged::deny(cause, revision),
-        };
-        let Posture::Published(policy) = &self.posture else {
-            return Judged::allow(target, 0);
-        };
-        if policy.browser_access() == BrowserAccess::Off {
-            return Judged::deny_host(Cause::Mode, target, revision);
-        }
-        if !policy.allows(&target.host, target.port) {
-            return Judged::deny_host(Cause::Host, target, revision);
-        }
-        if surface == Surface::Download && policy.browser_access() != BrowserAccess::Full {
-            return Judged::deny_host(Cause::Mode, target, revision);
-        }
-        Judged::allow(target, revision)
-    }
-}
-
-struct Judged {
-    allowed: bool,
-    cause: Cause,
-    host: String,
-    port: u16,
-    revision: u64,
-}
-
-impl Judged {
-    fn allow(target: Target, revision: u64) -> Self {
-        Self {
-            allowed: true,
-            cause: Cause::Allowed,
-            host: target.host,
-            port: target.port,
-            revision,
-        }
-    }
-
-    fn deny(cause: Cause, revision: u64) -> Self {
-        Self {
-            allowed: false,
-            cause,
-            host: String::new(),
-            port: 0,
-            revision,
-        }
-    }
-
-    fn deny_host(cause: Cause, target: Target, revision: u64) -> Self {
-        Self {
-            allowed: false,
-            cause,
-            host: target.host,
-            port: target.port,
-            revision,
-        }
     }
 }
 
@@ -421,15 +223,6 @@ impl Target {
             host: host.to_string(),
             port,
         })
-    }
-}
-
-fn surface_message(surface: Surface) -> &'static str {
-    match surface {
-        Surface::Navigate | Surface::Frame => BLOCKED_SITE,
-        Surface::Popup => BLOCKED_WINDOW,
-        Surface::Download => BLOCKED_DOWNLOAD,
-        Surface::Publish => BLOCKED_SITE,
     }
 }
 

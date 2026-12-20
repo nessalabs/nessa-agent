@@ -203,6 +203,7 @@ export default tseslint.config(
       "src/transcript-preview.tsx",
       // `performanceFocusClock`, the focus search's clock adapter.
       "src/desktop/workspace/adapters/dom/focus.ts",
+      "packages/nessa-client/examples/student-workspace/app/main.tsx",
     ],
     rules: {
       "nessa/one-clock": "off",
@@ -357,6 +358,52 @@ export default tseslint.config(
       // take and the order they are said in. See the rule for why this is here
       // rather than in `scripts/architecture`.
       "nessa/composer-notices": "error",
+    },
+  },
+  {
+    files: ["src/**/model/**/*.ts", "packages/**/model/**/*.ts"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react",
+              message: "Domain model files must be pure and cannot import React.",
+            },
+            {
+              name: "react-dom",
+              message: "Domain model files must be pure and cannot import React DOM.",
+            },
+            ...tauriSeam["no-restricted-imports"][1].paths,
+          ],
+          patterns: [
+            {
+              group: ["react/*", "react-dom/*"],
+              message: "Domain model files must be pure and cannot import React.",
+            },
+            ...tauriSeam["no-restricted-imports"][1].patterns,
+            {
+              group: ["node:*"],
+              message:
+                "Domain model files must be pure and cannot import Node built-ins.",
+            },
+            {
+              group: [
+                "**/ui",
+                "**/ui/*",
+                "**/ui/**",
+                "**/adapters",
+                "**/adapters/*",
+                "**/adapters/**",
+              ],
+              message: "Domain model files cannot depend on ui/ or adapters/.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": ["error", ...evalErasableOnly],
     },
   },
 )

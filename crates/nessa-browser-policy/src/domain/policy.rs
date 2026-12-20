@@ -1,3 +1,5 @@
+use nessa_browser_policy_core::revision_follows;
+pub use nessa_browser_policy_core::PolicyDiff;
 use nessa_host_pattern::{HostPattern, PatternSet, MAX_PATTERNS};
 
 use super::{
@@ -59,71 +61,6 @@ impl Allowlist {
     /// Whether this list covers something `previous` does not.
     pub fn is_growth_of(&self, previous: &Self) -> bool {
         self.0.is_growth_of(&previous.0)
-    }
-}
-
-/// What changed between two policies, for the webview that has to apply it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PolicyDiff {
-    allowlist_shrunk: bool,
-    allowlist_grew: bool,
-    proxy_changed: bool,
-    ca_bundle_changed: bool,
-    agent_access_changed: bool,
-    browser_access_changed: bool,
-    source_changed: bool,
-    revision_advanced: bool,
-}
-
-impl PolicyDiff {
-    /// The new allowlist covers less than the previous one.
-    pub fn allowlist_shrunk(self) -> bool {
-        self.allowlist_shrunk
-    }
-
-    /// The new allowlist permits a host the previous one did not.
-    pub fn allowlist_grew(self) -> bool {
-        self.allowlist_grew
-    }
-
-    /// The proxy endpoint differs.
-    pub fn proxy_changed(self) -> bool {
-        self.proxy_changed
-    }
-
-    /// The CA fingerprint set differs.
-    pub fn ca_bundle_changed(self) -> bool {
-        self.ca_bundle_changed
-    }
-
-    /// Agent access differs.
-    pub fn agent_access_changed(self) -> bool {
-        self.agent_access_changed
-    }
-
-    /// Browser access differs.
-    pub fn browser_access_changed(self) -> bool {
-        self.browser_access_changed
-    }
-
-    /// The source differs.
-    pub fn source_changed(self) -> bool {
-        self.source_changed
-    }
-
-    /// Same source, and the revision is strictly greater.
-    pub fn revision_advanced(self) -> bool {
-        self.revision_advanced
-    }
-
-    /// Close open pages and open them on the new allowlist.
-    pub fn close_and_reopen(self) -> bool {
-        self.allowlist_shrunk
-    }
-
-    /// Close, apply the new proxy or CA bundle, and open again.
-    pub fn close_apply_reopen(self) -> bool {
-        self.proxy_changed || self.ca_bundle_changed
     }
 }
 
@@ -211,20 +148,25 @@ impl BrowserPolicy {
 
     /// Same source, and [`Self::revision`] is strictly later than `previous`.
     pub fn revision_follows(&self, previous: &Self) -> bool {
-        self.source == previous.source && self.revision.is_later_than(previous.revision)
+        revision_follows(
+            &previous.source,
+            previous.revision,
+            &self.source,
+            self.revision,
+        )
     }
 
     /// The diff of applying `self` where `previous` was in effect.
     pub fn diff_from(&self, previous: &Self) -> PolicyDiff {
-        PolicyDiff {
-            allowlist_shrunk: self.is_shrink(previous),
-            allowlist_grew: self.allowlist.is_growth_of(&previous.allowlist),
-            proxy_changed: self.proxy != previous.proxy,
-            ca_bundle_changed: self.ca_bundle != previous.ca_bundle,
-            agent_access_changed: self.agent_access != previous.agent_access,
-            browser_access_changed: self.browser_access != previous.browser_access,
-            source_changed: self.source != previous.source,
-            revision_advanced: self.revision_follows(previous),
-        }
+        PolicyDiff::new(
+            self.is_shrink(previous),
+            self.allowlist.is_growth_of(&previous.allowlist),
+            self.proxy != previous.proxy,
+            self.ca_bundle != previous.ca_bundle,
+            self.agent_access != previous.agent_access,
+            self.browser_access != previous.browser_access,
+            self.source != previous.source,
+            self.revision_follows(previous),
+        )
     }
 }

@@ -2208,6 +2208,7 @@ fn submitted_message(
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
         returns_ask: params.returns_ask.unwrap_or(false),
+        voice_grant_id: params.voice_grant_id.clone(),
         expected_selection: params
             .expected_selection
             .as_ref()
@@ -2272,6 +2273,7 @@ fn submitted_message_from_receipt(
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
         returns_ask: params.returns_ask.unwrap_or(false),
+        voice_grant_id: None,
         expected_selection: None,
         sent_from: None,
         uploads: params
@@ -2836,6 +2838,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         reason: ask.reason,
         asked_at_ms: ask.asked_at_ms,
         shown_at_ms: ask.shown_at_ms,
+        call_pause_ended_at_ms: ask.call_pause_ended_at_ms,
         access: ask.access.map(|access| OwnerAskAccess {
             mode: access.mode().as_str().to_owned(),
             grants: access.grants().map(str::to_owned).to_vec(),

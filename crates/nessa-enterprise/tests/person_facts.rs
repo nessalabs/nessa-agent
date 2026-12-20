@@ -334,6 +334,11 @@ async fn prop_entid_010_sync_unlisting_last_admin_is_not_refused_and_bind_waits_
         StoreAnswer::Committed(_)
     ));
 
+    assert!(matches!(
+        sync.set_caught_up(&enterprise, true).await,
+        StoreAnswer::Committed(_)
+    ));
+
     let (bob, rev) = authority
         .bind(
             &enterprise,

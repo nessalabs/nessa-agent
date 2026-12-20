@@ -10,71 +10,95 @@ use nessa_auth::{
         pairing::{PairingStoreError, PrivateStateError},
         ports::{AccessError, AccessRefusal},
     },
-    domain::pairing::PairingError,
+    domain::pairing::{PairingError, PairingPhase},
+};
+use nessa_routing_core::pairing::{
+    self as core, AccessRefusalKind, PairingPhaseKind, ReceiverErrorKind, StoreErrorKind,
 };
 
-/// A registry failure that refuses the same way on the same records.
-pub fn store_error_recurs(error: PairingStoreError) -> bool {
+pub(crate) fn phase_kind(phase: PairingPhase) -> PairingPhaseKind {
+    match phase {
+        PairingPhase::Available => PairingPhaseKind::Available,
+        PairingPhase::Claimed => PairingPhaseKind::Claimed,
+        PairingPhase::Approved => PairingPhaseKind::Approved,
+        PairingPhase::Staging => PairingPhaseKind::Staging,
+        PairingPhase::Active => PairingPhaseKind::Active,
+        PairingPhase::Terminal => PairingPhaseKind::Terminal,
+    }
+}
+
+pub(crate) fn store_error_kind(error: PairingStoreError) -> StoreErrorKind {
     match error {
-        // The record's own state refuses: the same refusal next time.
-        PairingStoreError::GatewayKeyHistoryExists
-        | PairingStoreError::NotFound
-        | PairingStoreError::Domain(
-            PairingError::Conflict
-            | PairingError::Ineligible
-            | PairingError::WrongActor
-            | PairingError::Expired
-            | PairingError::AttemptsExhausted
-            | PairingError::StaleGeneration
-            // Where approval and cleanup meet them, credential capacity and
-            // revision/history limits never free up: revoked credentials stay.
-            | PairingError::Capacity
-            | PairingError::AvailableSlotOccupied,
-        )
-        | PairingStoreError::PrivateState(
-            PrivateStateError::Corrupt | PrivateStateError::Conflict,
-        ) => true,
-        // `Invalid` is also a clock behind the record (reset before NTP) or an
-        // expired owner credential, both of which clear.
-        PairingStoreError::Domain(PairingError::Invalid)
-        | PairingStoreError::StageOccupied
-        | PairingStoreError::WorkerFault(_)
-        | PairingStoreError::StaleRevision
-        | PairingStoreError::Unavailable
-        | PairingStoreError::PrivateState(
+        PairingStoreError::GatewayKeyHistoryExists => StoreErrorKind::GatewayKeyHistoryExists,
+        PairingStoreError::NotFound => StoreErrorKind::NotFound,
+        PairingStoreError::Domain(PairingError::Conflict) => StoreErrorKind::DomainConflict,
+        PairingStoreError::Domain(PairingError::Ineligible) => StoreErrorKind::DomainIneligible,
+        PairingStoreError::Domain(PairingError::WrongActor) => StoreErrorKind::DomainWrongActor,
+        PairingStoreError::Domain(PairingError::Expired) => StoreErrorKind::DomainExpired,
+        PairingStoreError::Domain(PairingError::AttemptsExhausted) => {
+            StoreErrorKind::DomainAttemptsExhausted
+        }
+        PairingStoreError::Domain(PairingError::StaleGeneration) => {
+            StoreErrorKind::DomainStaleGeneration
+        }
+        PairingStoreError::Domain(PairingError::Capacity) => StoreErrorKind::DomainCapacity,
+        PairingStoreError::Domain(PairingError::AvailableSlotOccupied) => {
+            StoreErrorKind::DomainAvailableSlotOccupied
+        }
+        PairingStoreError::Domain(PairingError::Invalid) => StoreErrorKind::DomainInvalid,
+        PairingStoreError::StageOccupied => StoreErrorKind::StageOccupied,
+        PairingStoreError::WorkerFault(_) => StoreErrorKind::WorkerFault,
+        PairingStoreError::StaleRevision => StoreErrorKind::StaleRevision,
+        PairingStoreError::Unavailable => StoreErrorKind::Unavailable,
+        PairingStoreError::PrivateState(PrivateStateError::Corrupt) => {
+            StoreErrorKind::PrivateStateCorrupt
+        }
+        PairingStoreError::PrivateState(PrivateStateError::Conflict) => {
+            StoreErrorKind::PrivateStateConflict
+        }
+        PairingStoreError::PrivateState(
             PrivateStateError::AuditUnavailable(_)
             | PrivateStateError::Publication(_)
             | PrivateStateError::AuditPublication { .. }
             | PrivateStateError::Locked
             | PrivateStateError::Unavailable
             | PrivateStateError::Uncertain,
-        ) => false,
+        ) => StoreErrorKind::PrivateStateTransient,
     }
 }
 
-/// A receiver-authority failure that refuses the same way on the same journal.
-pub fn receiver_error_recurs(error: ReceiverError) -> bool {
+pub(crate) fn receiver_error_kind(error: ReceiverError) -> ReceiverErrorKind {
     match error {
-        ReceiverError::Conflict
-        | ReceiverError::Missing
-        | ReceiverError::Exhausted
-        | ReceiverError::NotPaired => true,
-        ReceiverError::Unavailable => false,
+        ReceiverError::Conflict => ReceiverErrorKind::Conflict,
+        ReceiverError::Missing => ReceiverErrorKind::Missing,
+        ReceiverError::Exhausted => ReceiverErrorKind::Exhausted,
+        ReceiverError::NotPaired => ReceiverErrorKind::NotPaired,
+        ReceiverError::Unavailable => ReceiverErrorKind::Unavailable,
     }
+}
+
+pub(crate) fn access_refusal_kind(error: AccessError) -> Option<AccessRefusalKind> {
+    error.refusal().map(|refusal| match refusal {
+        AccessRefusal::Denied => AccessRefusalKind::Denied,
+        AccessRefusal::InvalidCredential => AccessRefusalKind::InvalidCredential,
+        AccessRefusal::CredentialRevoked => AccessRefusalKind::CredentialRevoked,
+        AccessRefusal::IdentityMismatch => AccessRefusalKind::IdentityMismatch,
+        AccessRefusal::CredentialExpired => AccessRefusalKind::CredentialExpired,
+        AccessRefusal::InactiveMembership => AccessRefusalKind::InactiveMembership,
+    })
+}
+
+pub fn store_error_recurs(error: PairingStoreError) -> bool {
+    core::store_error_recurs(store_error_kind(error))
+}
+
+pub fn receiver_error_recurs(error: ReceiverError) -> bool {
+    core::receiver_error_recurs(receiver_error_kind(error))
 }
 
 /// An owner authorization failure that cannot clear without a new pairing. An
 /// expired session or an inactive membership can: by signing in again, or an
 /// admin re-enabling the membership.
 pub fn access_error_recurs(error: AccessError) -> bool {
-    match error.refusal() {
-        None => false,
-        Some(
-            AccessRefusal::Denied
-            | AccessRefusal::InvalidCredential
-            | AccessRefusal::CredentialRevoked
-            | AccessRefusal::IdentityMismatch,
-        ) => true,
-        Some(AccessRefusal::CredentialExpired | AccessRefusal::InactiveMembership) => false,
-    }
+    core::access_refusal_recurs(access_refusal_kind(error))
 }

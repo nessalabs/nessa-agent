@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fmt};
 
-use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
 use sha2::{Digest, Sha256};
 
 use super::{Generation, SandboxIdError};

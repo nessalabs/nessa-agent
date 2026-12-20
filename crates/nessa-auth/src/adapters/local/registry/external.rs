@@ -456,6 +456,17 @@ fn set_standing(
     if before == Some(standing) {
         return;
     }
+    push_transition(registry, issuer, subject, before, standing, change);
+}
+
+fn push_transition(
+    registry: &mut Registry,
+    issuer: &str,
+    subject: &str,
+    before: Option<Standing>,
+    after: Standing,
+    change: Change,
+) {
     let sequence = registry
         .external
         .transitions
@@ -467,7 +478,7 @@ fn set_standing(
         issuer: issuer.to_owned(),
         subject: subject.to_owned(),
         before,
-        after: standing,
+        after,
         cause: change.cause,
         initiator: change.initiator,
         at: change.at,
@@ -664,6 +675,22 @@ fn first_name(
         .or_else(|| valid_name(person.and_then(|person| person.display_name.as_deref())))
 }
 
+fn enterprise_standing_active(
+    standings: Option<&dyn crate::application::ports::PersonStandings>,
+    principal_id: &str,
+) -> bool {
+    let Some(standings) = standings else {
+        return true;
+    };
+    let Ok(principal) = PrincipalId::new(principal_id) else {
+        return false;
+    };
+    matches!(
+        standings.standing(&principal).0,
+        crate::application::ports::PersonStanding::Active
+    )
+}
+
 impl LocalCredentialStore {
     fn commit_external(
         &self,
@@ -678,14 +705,14 @@ impl LocalCredentialStore {
         Ok(())
     }
 
-    fn create_external(
+    fn create_external_with_ids(
         &self,
         next: &mut Registry,
         identity: &ExternalIdentity,
-        standing: Standing,
+        (principal_id, membership_id, credential_id): (String, String, String),
+        role: MembershipRoleDto,
         name: Option<&PersonName>,
     ) -> Result<(), AccessError> {
-        let (principal_id, membership_id, credential_id) = ids(&identity.issuer, &identity.subject);
         let organization_id = organization_of(next).map_err(access)?;
         let metadata = CredentialMetadataDto {
             id: credential_id,
@@ -716,7 +743,7 @@ impl LocalCredentialStore {
             id: membership_id,
             principal_id: principal_id.clone(),
             organization_id,
-            role: membership_role(standing),
+            role,
             state: MembershipStateDto::Active,
         };
         let kind = principal_kind(&principal).map_err(access)?;
@@ -761,12 +788,395 @@ impl LocalCredentialStore {
         Ok(())
     }
 
+    fn create_external(
+        &self,
+        next: &mut Registry,
+        identity: &ExternalIdentity,
+        standing: Standing,
+        name: Option<&PersonName>,
+    ) -> Result<(), AccessError> {
+        let (principal_id, membership_id, credential_id) = ids(&identity.issuer, &identity.subject);
+        self.create_external_with_ids(
+            next,
+            identity,
+            (principal_id, membership_id, credential_id),
+            membership_role(standing),
+            name,
+        )
+    }
+
+    fn admit_enterprise_person(
+        &self,
+        identity: &ExternalIdentity,
+        audience: &AudienceId,
+        admission: &Admission,
+        enterprise_person: &crate::application::identity_verifier::EnterprisePerson,
+    ) -> Result<Admitted, AccessError> {
+        let mut slot = self.slot().map_err(access)?;
+        let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
+        if current.gateway_id != audience.as_str() {
+            return Err(AccessError::InvalidCredential);
+        }
+        let principal_id = enterprise_person.person_id.as_str().to_owned();
+        let membership_id = format!("mem_{principal_id}");
+        let credential_id = format!("cred_{principal_id}");
+        let admitted = Admitted::Credential(
+            CredentialId::new(credential_id.clone()).map_err(|_| AccessError::Unavailable)?,
+        );
+        let existing_member = current
+            .memberships
+            .iter()
+            .find(|member| member.principal_id == principal_id);
+        let existing_cred = current
+            .credentials
+            .iter()
+            .any(|cred| cred.metadata.id == credential_id);
+        let role_of = |role: ExternalRole| match role {
+            ExternalRole::Admin => MembershipRoleDto::Admin,
+            ExternalRole::Member => MembershipRoleDto::Member,
+        };
+        let mut used_invite = None;
+        let mut reactivated = false;
+        let desired_role = if let Some(member) = existing_member {
+            if member.state != MembershipStateDto::Active {
+                if admission.source == MembershipSource::Roster {
+                    if let Some(invite) = waiting_invite(&current.external, identity, admission.at)
+                    {
+                        let role = match invite.role {
+                            InvitedRole::Admin => MembershipRoleDto::Admin,
+                            InvitedRole::Member => MembershipRoleDto::Member,
+                        };
+                        used_invite = Some(invite.clone());
+                        reactivated = true;
+                        role
+                    } else {
+                        return Err(AccessError::InactiveMembership);
+                    }
+                } else {
+                    return Err(AccessError::InactiveMembership);
+                }
+            } else {
+                match admission.source {
+                    MembershipSource::Token => {
+                        let prev_iat = current
+                            .external
+                            .person(&identity.issuer, &identity.subject)
+                            .and_then(|person| person.token_issued_at);
+                        if prev_iat.is_none_or(|iat| identity.issued_at > iat) {
+                            role_of(identity.role)
+                        } else {
+                            member.role.clone()
+                        }
+                    }
+                    MembershipSource::Feed | MembershipSource::Listing
+                        if enterprise_person.of_one =>
+                    {
+                        let next_role = enterprise_person
+                            .provider_role
+                            .map(role_of)
+                            .unwrap_or_else(|| member.role.clone());
+                        if member.role == MembershipRoleDto::Admin
+                            && next_role != MembershipRoleDto::Admin
+                        {
+                            let standings = self.current_standings();
+                            let other_admin = current.memberships.iter().any(|other| {
+                                other.principal_id != principal_id
+                                    && other.state == MembershipStateDto::Active
+                                    && other.role == MembershipRoleDto::Admin
+                                    && enterprise_standing_active(
+                                        standings.as_deref(),
+                                        &other.principal_id,
+                                    )
+                            });
+                            if other_admin {
+                                next_role
+                            } else {
+                                MembershipRoleDto::Admin
+                            }
+                        } else {
+                            next_role
+                        }
+                    }
+                    MembershipSource::Feed
+                    | MembershipSource::Listing
+                    | MembershipSource::Roster => member.role.clone(),
+                }
+            }
+        } else {
+            match admission.source {
+                MembershipSource::Roster => {
+                    let Some(invite) = waiting_invite(&current.external, identity, admission.at)
+                    else {
+                        return Ok(Admitted::Unlisted);
+                    };
+                    let role = match invite.role {
+                        InvitedRole::Admin => MembershipRoleDto::Admin,
+                        InvitedRole::Member => MembershipRoleDto::Member,
+                    };
+                    used_invite = Some(invite.clone());
+                    role
+                }
+                MembershipSource::Token => role_of(identity.role),
+                MembershipSource::Feed | MembershipSource::Listing => {
+                    if enterprise_person.of_one {
+                        enterprise_person
+                            .provider_role
+                            .map(role_of)
+                            .unwrap_or(MembershipRoleDto::Member)
+                    } else {
+                        MembershipRoleDto::Member
+                    }
+                }
+            }
+        };
+        let role_changed = existing_member.is_some_and(|member| member.role != desired_role);
+        let token_iat_newer = admission.source == MembershipSource::Token
+            && current
+                .external
+                .person(&identity.issuer, &identity.subject)
+                .and_then(|person| person.token_issued_at)
+                .is_none_or(|iat| identity.issued_at > iat);
+        if existing_member.is_some()
+            && existing_cred
+            && !role_changed
+            && !token_iat_newer
+            && !reactivated
+        {
+            return Ok(admitted);
+        }
+        let mut next = next_of(current).map_err(access)?;
+        if !fenced(&mut next, admission.epoch) {
+            return Err(AccessError::Unavailable);
+        }
+        let invited_name = used_invite
+            .as_ref()
+            .and_then(|invite| valid_name(invite.display_name.as_deref()));
+        let effective_name = invited_name
+            .as_ref()
+            .unwrap_or(&enterprise_person.display_name);
+        if existing_member.is_none() || !existing_cred {
+            self.create_external_with_ids(
+                &mut next,
+                identity,
+                (principal_id.clone(), membership_id, credential_id.clone()),
+                desired_role.clone(),
+                Some(effective_name),
+            )?;
+        } else if role_changed || reactivated {
+            if let Some(member) = next
+                .memberships
+                .iter_mut()
+                .find(|member| member.principal_id == principal_id)
+            {
+                member.state = MembershipStateDto::Active;
+                member.role = desired_role.clone();
+            }
+        }
+        let standing = match desired_role {
+            MembershipRoleDto::Admin => Standing::Admin,
+            MembershipRoleDto::Member => Standing::Member,
+        };
+        let before_standing = if reactivated {
+            Some(Standing::Removed)
+        } else {
+            existing_member.map(|member| match member.role {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            })
+        };
+        if let Some(existing_person) = person_mut(&mut next, &identity.issuer, &identity.subject) {
+            existing_person.standing = standing;
+            existing_person.credential_id = Some(credential_id);
+            if admission.source == MembershipSource::Token
+                && existing_person
+                    .token_issued_at
+                    .is_none_or(|iat| identity.issued_at > iat)
+            {
+                existing_person.token_issued_at = Some(identity.issued_at);
+            }
+        } else {
+            next.external.people.push(ExternalPerson {
+                issuer: identity.issuer.clone(),
+                subject: identity.subject.clone(),
+                standing,
+                credential_id: Some(credential_id),
+                token_issued_at: (admission.source == MembershipSource::Token)
+                    .then_some(identity.issued_at),
+                display_name: Some(effective_name.as_str().to_owned()),
+            });
+        }
+        if before_standing != Some(standing) {
+            let (cause, initiator) = if let Some(used) = &used_invite {
+                (
+                    ExternalCause::Invite {
+                        email: used.email.clone(),
+                    },
+                    used.invited_by.clone(),
+                )
+            } else {
+                let cause = if before_standing.is_none() {
+                    ExternalCause::SignIn
+                } else if admission.source == MembershipSource::Token {
+                    ExternalCause::Token {
+                        issued_at: identity.issued_at,
+                    }
+                } else {
+                    ExternalCause::Listing { cursor: None }
+                };
+                (
+                    cause,
+                    ExternalInitiator::Principal {
+                        id: principal_id.clone(),
+                    },
+                )
+            };
+            push_transition(
+                &mut next,
+                &identity.issuer,
+                &identity.subject,
+                before_standing,
+                standing,
+                Change {
+                    cause,
+                    initiator,
+                    at: admission.at,
+                },
+            );
+        }
+        if let Some(used) = used_invite {
+            let revision = next.revision;
+            next.external.end_invites(
+                revision,
+                &ExternalInitiator::Principal { id: principal_id },
+                admission.at,
+                |invite| {
+                    (invite.id == used.id).then(|| InviteChange::Used {
+                        issuer: identity.issuer.clone(),
+                        subject: identity.subject.clone(),
+                    })
+                },
+            );
+        }
+        self.commit_external(&mut slot, next).map_err(access)?;
+        Ok(admitted)
+    }
+
+    pub fn reconcile_provider_roles(
+        &self,
+        issuer: &str,
+        roles: &[(PrincipalId, ExternalRole)],
+        epoch: u64,
+        at: u64,
+    ) -> Result<usize, AccessError> {
+        let mut slot = self.slot().map_err(access)?;
+        let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
+        let mut pending: Vec<(String, MembershipRoleDto, Standing, Standing)> = Vec::new();
+        for (person_id, role) in roles {
+            let desired = match role {
+                ExternalRole::Admin => MembershipRoleDto::Admin,
+                ExternalRole::Member => MembershipRoleDto::Member,
+            };
+            let Some(member) = current
+                .memberships
+                .iter()
+                .find(|member| member.principal_id == person_id.as_str())
+            else {
+                continue;
+            };
+            if member.state != MembershipStateDto::Active || member.role == desired {
+                continue;
+            }
+            let before = match member.role {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            };
+            let after = match desired {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            };
+            pending.push((person_id.as_str().to_owned(), desired, before, after));
+        }
+        if pending.is_empty() {
+            return Ok(0);
+        }
+        pending.sort_by_key(|(_, desired, _, _)| *desired != MembershipRoleDto::Admin);
+        let mut next = next_of(current).map_err(access)?;
+        if !fenced(&mut next, epoch) {
+            return Err(AccessError::Unavailable);
+        }
+        let standings = self.current_standings();
+        let mut applied = 0usize;
+        for (principal_id, desired, before, after) in pending {
+            if desired == MembershipRoleDto::Member
+                && next
+                    .memberships
+                    .iter()
+                    .filter(|member| {
+                        member.state == MembershipStateDto::Active
+                            && member.role == MembershipRoleDto::Admin
+                            && member.principal_id != principal_id
+                            && enterprise_standing_active(
+                                standings.as_deref(),
+                                &member.principal_id,
+                            )
+                    })
+                    .count()
+                    == 0
+            {
+                continue;
+            }
+            if let Some(member) = next
+                .memberships
+                .iter_mut()
+                .find(|member| member.principal_id == principal_id)
+            {
+                member.role = desired;
+            }
+            let subject = next
+                .credentials
+                .iter()
+                .find(|cred| cred.metadata.principal_id == principal_id)
+                .and_then(|cred| match &cred.verifier {
+                    StoredProof::External(ExternalProof::IdentityToken { subject, .. }) => {
+                        Some(subject.clone())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| principal_id.clone());
+            if let Some(person) = person_mut(&mut next, issuer, &subject) {
+                person.standing = after;
+            }
+            push_transition(
+                &mut next,
+                issuer,
+                &subject,
+                Some(before),
+                after,
+                Change {
+                    cause: ExternalCause::Listing { cursor: None },
+                    initiator: ExternalInitiator::Provider {
+                        issuer: issuer.to_owned(),
+                    },
+                    at,
+                },
+            );
+            applied += 1;
+        }
+        if applied > 0 {
+            self.commit_external(&mut slot, next).map_err(access)?;
+        }
+        Ok(applied)
+    }
+
     fn admit_external(
         &self,
         identity: &ExternalIdentity,
         audience: &AudienceId,
         admission: &Admission,
     ) -> Result<Admitted, AccessError> {
+        if let Some(enterprise_person) = &admission.enterprise_person {
+            return self.admit_enterprise_person(identity, audience, admission, enterprise_person);
+        }
         let mut slot = self.slot().map_err(access)?;
         let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
         if current.gateway_id != audience.as_str() {

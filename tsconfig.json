@@ -77,6 +77,7 @@
   },
   "include": [
     "src",
-    "vite.config.ts"
+    "vite.config.ts",
+    "packages/nessa-client/examples/student-workspace/app"
   ]
 }

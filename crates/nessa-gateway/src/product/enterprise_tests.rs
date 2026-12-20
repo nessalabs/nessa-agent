@@ -98,6 +98,8 @@ fn prepare_change_accepts_each_admin_method_and_rejects_extraneous_fields() {
         policy: None,
         identity: None,
         admins: None,
+        person: None,
+        display_name: None,
     };
 
     let invite_payload = EnterprisePrepareAdminPayload {
@@ -182,6 +184,50 @@ fn prepare_change_accepts_each_admin_method_and_rejects_extraneous_fields() {
             },
         ),
         Some(AdminChange::SetAdmins { .. })
+    ));
+    let sample_person = nessa_enterprise::domain::PersonId::from_random([2; 17])
+        .as_str()
+        .to_owned();
+    assert!(matches!(
+        prepare_change(
+            "enterprise.person.rename",
+            EnterprisePrepareAdminPayload {
+                person: Some(sample_person.clone()),
+                display_name: Some("Alice".to_owned()),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::Rename { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.person.suspend",
+            EnterprisePrepareAdminPayload {
+                person: Some(sample_person.clone()),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::Suspend { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.person.remove",
+            EnterprisePrepareAdminPayload {
+                person: Some(sample_person.clone()),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::Remove { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.person.restore",
+            EnterprisePrepareAdminPayload {
+                person: Some(sample_person),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::Restore { .. })
     ));
     assert!(prepare_change("enterprise.unknown", empty()).is_none());
 }

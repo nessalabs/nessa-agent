@@ -286,6 +286,30 @@ impl crate::application::AuthorityAdmin for ServedAuthority {
         crate::application::admin_relay_answer(answer, expected)
     }
 
+    async fn admin_people(
+        &self,
+        person: &crate::domain::PersonId,
+        query: Option<&str>,
+        after: Option<&crate::domain::PersonId>,
+        standing: Option<crate::domain::Standing>,
+    ) -> crate::application::AdminPeopleAnswer {
+        let Some(answer) = self
+            .send(
+                Call::AdminPeople {
+                    person: person.clone(),
+                    query: query.map(str::to_owned),
+                    after: after.cloned(),
+                    standing,
+                },
+                None,
+            )
+            .await
+        else {
+            return crate::application::AdminPeopleAnswer::Unavailable;
+        };
+        crate::application::admin_people_answer(answer)
+    }
+
     fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
         Some(self.address.origin().clone())
     }

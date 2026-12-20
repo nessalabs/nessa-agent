@@ -2,7 +2,7 @@ use crate::{
     CellPlacement, DeploymentPlacement, HostName, PlacementEpoch, PlacementSnapshot,
     PlacementUpdate, ReplicaWeight, RouteAddress, RouteDecision, RouteKey,
 };
-use nessa_deployment::{CellId, DeploymentId, SlotId};
+use nessa_deployment_core::{CellId, DeploymentId, SlotId};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq)]

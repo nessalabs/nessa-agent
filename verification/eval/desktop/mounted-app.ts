@@ -50,7 +50,7 @@ export async function mountedAppSidebar(
 
   const sidebarRow = page
     .locator(".sidebar-mounted-app")
-    .filter({ hasText: "student-workspace" })
+    .filter({ hasText: "Student workspace" })
   await sidebarRow.waitFor()
   await sidebarRow.click()
 
@@ -61,11 +61,32 @@ export async function mountedAppSidebar(
     'iframe[data-mounted-app-frame="student-workspace"]',
   )
   const innerFrame = outerFrame.frameLocator("iframe")
-  await innerFrame.getByText("Fall 2026").waitFor()
-  await innerFrame.getByText("CS 301").first().waitFor()
+  const course = innerFrame.getByRole("button", { name: /Systems & Algorithms/ })
+  const backToToday = innerFrame.getByRole("button", { name: "Today", exact: true })
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
+  await course.first().waitFor()
+
+  const addBar = innerFrame.getByRole("textbox", { name: "Add to today" })
+  await addBar.fill("CS 220 eval capture task")
+  await addBar.press("Enter")
+  await innerFrame.getByText("CS 220 eval capture task").first().waitFor()
+  assert.equal(await addBar.inputValue(), "", `${engine}: add bar clears after Enter`)
+
+  const views = innerFrame.getByRole("navigation", { name: "Views" })
+  await views.getByRole("button", { name: "Week" }).click()
+  await innerFrame.locator('[data-slot="event-calendar"]').waitFor()
+  const pageScroll = () =>
+    innerFrame.locator(".sw-main").evaluate((main) => main.scrollTop)
+  await innerFrame.locator('[data-slot="event-calendar-day-column"]').first().hover()
+  await page.mouse.wheel(0, 600)
+  await waitFor(pageScroll, (top) => top > 0, abort, `${engine}: Week scrolls the page`)
+  await page.mouse.wheel(0, -1200)
+  await waitFor(pageScroll, (top) => top === 0, abort, `${engine}: Week scrolls back up`)
+  await views.getByRole("button", { name: "Today" }).click()
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
 
   const sandboxCheck = await innerFrame.locator("body").evaluate(() => {
-    const styles = getComputedStyle(document.documentElement)
+    const hostTokens = document.getElementById("nessa-host-tokens")?.textContent ?? ""
     let parentBlocked = false
     try {
       void window.parent.document.title
@@ -73,8 +94,8 @@ export async function mountedAppSidebar(
       parentBlocked = true
     }
     return {
-      hasBgToken: styles.getPropertyValue("--background").trim().length > 0,
-      hasFgToken: styles.getPropertyValue("--foreground").trim().length > 0,
+      hasBgToken: /--background:[^;]+;/.test(hostTokens),
+      hasFgToken: /--foreground:[^;]+;/.test(hostTokens),
       parentBlocked,
     }
   })
@@ -94,19 +115,20 @@ export async function mountedAppSidebar(
     `${engine}: nested iframe isolated from parent`,
   )
 
-  await innerFrame.getByText("CS 301").first().click()
-  await innerFrame.getByText("All courses").waitFor()
+  await course.first().click()
+  await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
+  await backToToday.waitFor()
 
   await page.locator(".sidebar-row").filter({ hasText: "Library" }).first().click()
   await page.locator('[data-cover="place-view"][data-place="library"]').waitFor()
   await sidebarRow.click()
   await page.locator('[data-cover="place-view"][data-place="app"]').waitFor()
-  await innerFrame.getByText("All courses").waitFor()
+  await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
 
-  await innerFrame.getByText("All courses").click()
-  await innerFrame.getByText("Fall 2026").waitFor()
+  await backToToday.click()
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
 
-  await page.locator('[aria-label="Unpin student-workspace"]').click()
+  await page.locator('[aria-label="Unpin Student workspace"]').click()
   await waitFor(
     () => sidebarRow.count(),
     (count) => count === 0,

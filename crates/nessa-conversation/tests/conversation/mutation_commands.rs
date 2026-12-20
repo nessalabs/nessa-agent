@@ -2338,6 +2338,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
                 "unaddressed".into(),
                 SubmittedMessage {
                     returns_ask: true,
+                    voice_grant_id: None,
                     ..message("Rethink")
                 },
                 SubmissionMode::Queue,
@@ -2357,6 +2358,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
                 SubmittedMessage {
                     expected_ask_id: Some("a".repeat(32)),
                     returns_ask: true,
+                    voice_grant_id: None,
                     ..message("   ")
                 },
                 SubmissionMode::Queue,
@@ -2396,6 +2398,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
         shown_at_ms: Some(1_000),
+        call_pause_ended_at_ms: None,
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),

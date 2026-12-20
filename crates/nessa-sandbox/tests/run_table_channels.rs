@@ -1,4 +1,4 @@
-use nessa_deployment::StoreIncarnation;
+use nessa_deployment_core::StoreIncarnation;
 use nessa_protocol::sandbox_runner::{
     Ack, Cleanup, Data, Exited, Killed, Launch, LeaderFrame, McpOpened, Output, OutputClosed,
     RunnerFrame, Started, ACP_CHANNEL,

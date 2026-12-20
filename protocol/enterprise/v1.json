@@ -1078,6 +1078,49 @@
             "proof"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.admin.people"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "person": {
+                  "$ref": "#/$defs/PersonId"
+                },
+                "query": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "after": {
+                  "$ref": "#/$defs/PersonId"
+                },
+                "standing": {
+                  "$ref": "#/$defs/Standing"
+                }
+              },
+              "required": [
+                "person"
+              ],
+              "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -1139,6 +1182,61 @@
         "email",
         "id",
         "providerRole",
+        "standing"
+      ],
+      "additionalProperties": false
+    },
+    "AdminPersonOrg": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "name": {
+          "$ref": "#/$defs/OrgName"
+        }
+      },
+      "required": [
+        "name",
+        "organization"
+      ],
+      "additionalProperties": false
+    },
+    "AdminPerson": {
+      "type": "object",
+      "properties": {
+        "person": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "name": {
+          "$ref": "#/$defs/PersonName"
+        },
+        "email": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Email"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "standing": {
+          "$ref": "#/$defs/Standing"
+        },
+        "organizations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdminPersonOrg"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "email",
+        "name",
+        "organizations",
+        "person",
         "standing"
       ],
       "additionalProperties": false
@@ -1606,6 +1704,37 @@
             "kind",
             "person",
             "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "people"
+            },
+            "people": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AdminPerson"
+              },
+              "maxItems": 32
+            },
+            "after": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/PersonId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "after",
+            "kind",
+            "people"
           ],
           "additionalProperties": false
         }

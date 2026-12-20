@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use async_trait::async_trait;
-use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
 
 use crate::{
     application::{

@@ -1,6 +1,6 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use nessa_deployment::{DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{DeploymentId, StoreIncarnation};
 use x509_parser::{
     extensions::{GeneralName, ParsedExtension},
     pem::Pem,

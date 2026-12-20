@@ -2,7 +2,7 @@ use super::{FactsError, TeamTurnFacts};
 use crate::domain::ProfileId;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts, TurnPrices};
 use nessa_auth::domain::{GroupId, PrincipalId};
-use nessa_deployment::application::Revision;
+use nessa_deployment_core::Revision;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationModelId;
 use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;

@@ -125,6 +125,8 @@ impl World<'_> {
             source: self.source,
             nudge: Some(self.nudges.clone()),
             caught_up: Arc::new(AtomicBool::new(true)),
+            enterprise: std::sync::RwLock::new(None),
+            client_id: String::new(),
         }
     }
 

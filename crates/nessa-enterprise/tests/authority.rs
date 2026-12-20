@@ -84,7 +84,7 @@ impl Place {
     }
 
     fn sql(&self, epoch: u64) -> SqlStore {
-        let epoch = nessa_deployment::Epoch::new(epoch).unwrap();
+        let epoch = nessa_deployment_core::Epoch::new(epoch).unwrap();
         match self {
             Self::Memory => panic!("the memory store has no SQL"),
             Self::Sqlite(directory) => {

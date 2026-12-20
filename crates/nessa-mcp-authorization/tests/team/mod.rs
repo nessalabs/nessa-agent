@@ -5,7 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth_core::{GroupId, OrganizationId};
 use url::Url;
 
 use crate::application::team_connectors::{

@@ -45,6 +45,7 @@ import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
 import { sidebarProjects } from "../model/pinned-projects"
 import "./issues-sidebar.css"
+import { appName } from "../../installed-apps/model/app-name"
 
 type Place = "tasks" | "projects" | { project: string }
 
@@ -176,7 +177,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                 <PlaceRow
                   key={app.appId}
                   glyph="library"
-                  label={app.appId}
+                  label={appName(app.appId)}
                   current={
                     sidebar.state.view === "app" && sidebar.state.appId === app.appId
                   }

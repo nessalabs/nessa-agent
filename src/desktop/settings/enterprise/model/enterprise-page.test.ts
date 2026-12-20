@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
+import { reachableStates } from "../../../model/check-reachable"
 import {
   noRead,
   shownRead,
@@ -61,29 +62,29 @@ type Step =
 
 const keys = ["a", "b"] as const
 
-function* programs(length: number): Generator<readonly Step[]> {
-  function* walk(
-    steps: readonly Step[],
-    asked: readonly string[],
-    open: readonly number[],
-  ): Generator<readonly Step[]> {
-    yield steps
-    if (steps.length === length) return
-    for (const key of keys)
-      yield* walk(
-        [...steps, { kind: "ask", key }],
-        [...asked, key],
-        [...open, asked.length + 1],
-      )
-    for (const seq of open) {
-      const rest = open.filter((each) => each !== seq)
-      for (let value = 0; value < answers.length; value += 1)
-        yield* walk([...steps, { kind: "answer", seq, value }], asked, rest)
-      for (let error = 0; error < errors.length; error += 1)
-        yield* walk([...steps, { kind: "fail", seq, error }], asked, rest)
-    }
-  }
-  yield* walk([], [], [])
+interface OracleState {
+  readonly asked: readonly string[]
+  readonly open: readonly number[]
+  readonly key: string | undefined
+  readonly from: number
+  readonly newest: number
+  readonly value: number | undefined
+  readonly error: number | undefined
+}
+
+interface ProductState {
+  readonly read: TeamRead<EnterpriseStatusResult>
+  readonly oracle: OracleState
+}
+
+const initialOracle: OracleState = {
+  asked: [],
+  open: [],
+  key: undefined,
+  from: 0,
+  newest: 0,
+  value: undefined,
+  error: undefined,
 }
 
 const retry = () => {}
@@ -95,31 +96,34 @@ function event(step: Step): TeamReadEvent<EnterpriseStatusResult> {
   return { type: "fail", seq: step.seq, error: errors[step.error] }
 }
 
-function expected(steps: readonly Step[]): EnterprisePage {
-  const askedKey: string[] = []
-  let key: string | undefined
-  let from = 0
-  let newest = 0
-  let value: EnterpriseStatusResult | undefined
-  let failed: unknown
-  for (const step of steps) {
-    if (step.kind === "ask") {
-      askedKey.push(step.key)
-      if (step.key !== key) {
-        key = step.key
-        from = askedKey.length
-        value = undefined
-        failed = undefined
+function stepOracle(oracle: OracleState, step: Step): OracleState {
+  if (step.kind === "ask") {
+    const asked = [...oracle.asked, step.key]
+    const open = [...oracle.open, asked.length]
+    if (step.key !== oracle.key) {
+      return {
+        asked,
+        open,
+        key: step.key,
+        from: asked.length,
+        newest: oracle.newest,
+        value: undefined,
+        error: undefined,
       }
-      continue
     }
-    if (step.seq < from || step.seq <= newest) continue
-    newest = step.seq
-    if (step.kind === "answer") {
-      value = answers[step.value]
-      failed = undefined
-    } else failed = errors[step.error]
+    return { ...oracle, asked, open }
   }
+  const open = oracle.open.filter((each) => each !== step.seq)
+  if (step.seq < oracle.from || step.seq <= oracle.newest) return { ...oracle, open }
+  if (step.kind === "answer") {
+    return { ...oracle, open, newest: step.seq, value: step.value, error: undefined }
+  }
+  return { ...oracle, open, newest: step.seq, error: step.error }
+}
+
+function expectedPage(oracle: OracleState): EnterprisePage {
+  const value = oracle.value === undefined ? undefined : answers[oracle.value]
+  const failed = oracle.error === undefined ? undefined : errors[oracle.error]
   if (value === undefined) {
     if (failed === undefined) return { kind: "reading" }
     if (failed instanceof NessaRpcError && failed.code === "enterprise_not_configured")
@@ -142,31 +146,53 @@ function expected(steps: readonly Step[]): EnterprisePage {
   }
 }
 
+const explored = reachableStates<ProductState, Step>({
+  initial: { read: noRead(), oracle: initialOracle },
+  maxDepth: 6,
+  maxStates: 50_000,
+  key: ({ read, oracle }) =>
+    JSON.stringify([
+      read.key,
+      read.from,
+      read.asked,
+      read.shown,
+      read.value === undefined ? -1 : answers.indexOf(read.value),
+      read.failed === undefined
+        ? -1
+        : errors.indexOf(read.failed as (typeof errors)[number]),
+      oracle,
+    ]),
+  actions: ({ oracle }) => {
+    const next: Step[] = keys.map((key) => ({ kind: "ask", key }))
+    for (const seq of oracle.open) {
+      for (let value = 0; value < answers.length; value += 1)
+        next.push({ kind: "answer", seq, value })
+      for (let error = 0; error < errors.length; error += 1)
+        next.push({ kind: "fail", seq, error })
+    }
+    return next
+  },
+  step: ({ read, oracle }, step) => ({
+    read: teamReadReducer(read, event(step)),
+    oracle: stepOracle(oracle, step),
+  }),
+})
+
 describe("Settings › Enterprise", () => {
   it("[ENTORG-015|property|newest-read-shown] shows the newest answer of the gateway it asks now, for every order of asks, answers and refusals up to six steps", () => {
-    let checked = 0
-    for (const steps of programs(6)) {
-      let state: TeamRead<EnterpriseStatusResult> = noRead()
-      for (const step of steps) state = teamReadReducer(state, event(step))
-      expect(enterprisePage(shownRead(state, retry), enterpriseFailure)).toEqual(
-        expected(steps),
+    for (const { state } of explored.states) {
+      expect(enterprisePage(shownRead(state.read, retry), enterpriseFailure)).toEqual(
+        expectedPage(state.oracle),
       )
-      checked += 1
     }
-    expect(checked).toBeGreaterThan(10_000)
+    expect(explored.visited).toBeGreaterThan(1_000)
   })
 
   it("[ENTORG-015|property|other-gateway-never-shown] after every step, an enterprise on the page is the answer to an ask about the gateway it asks about now", () => {
-    for (const steps of programs(6)) {
-      let state: TeamRead<EnterpriseStatusResult> = noRead()
-      const askedFor: string[] = []
-      for (const step of steps) {
-        if (step.kind === "ask") askedFor.push(step.key)
-        state = teamReadReducer(state, event(step))
-        const page = enterprisePage(shownRead(state, retry), enterpriseFailure)
-        if (page.kind === "ofOne" || page.kind === "enterprise")
-          expect(askedFor[state.shown - 1]).toBe(askedFor.at(-1))
-      }
+    for (const { state } of explored.states) {
+      const page = enterprisePage(shownRead(state.read, retry), enterpriseFailure)
+      if (page.kind === "ofOne" || page.kind === "enterprise")
+        expect(state.oracle.asked[state.read.shown - 1]).toBe(state.oracle.asked.at(-1))
     }
   })
 

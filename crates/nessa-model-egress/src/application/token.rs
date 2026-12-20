@@ -3,7 +3,7 @@ use std::sync::Arc;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims, TOKEN_PREFIX};
-use nessa_deployment::{DeploymentId, Epoch, LeaseTerm, StoreIncarnation};
+use nessa_deployment_core::{DeploymentId, Epoch, LeaseTerm, StoreIncarnation};
 
 pub const MAX_TOKEN_BYTES: usize = 2048;
 

@@ -30,4 +30,12 @@ pub trait PersonAdmin: Send + Sync {
         organization: &'a OrganizationId,
         people: &'a [PrincipalId],
     ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError>;
+
+    fn names_with_revision<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, (BTreeMap<PrincipalId, PersonName>, Option<u64>), PersonAdminError> {
+        Box::pin(async move { Ok((self.names(organization, people).await?, None)) })
+    }
 }
