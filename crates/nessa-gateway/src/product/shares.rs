@@ -137,20 +137,24 @@ async fn change(
     let granting = matches!(ask.transition, ResourceShareTransition::Grant { .. });
     let now_ms = state.clock.unix_milliseconds();
 
-    let enterprise_share_subject = if let Some(linked_org) = org_of_qualified(subject.id()) {
-        let is_track_g_link = service
-            .org_link()
-            .await
-            .map_err(code)?
-            .is_some_and(|link| link.organization().as_str() == linked_org);
-        if is_track_g_link {
-            None
+    let (is_track_g_link, enterprise_share_subject) =
+        if let Some(linked_org) = org_of_qualified(subject.id()) {
+            let is_track_g_link = service
+                .org_link()
+                .await
+                .map_err(code)?
+                .is_some_and(|link| link.organization().as_str() == linked_org);
+            if is_track_g_link {
+                (true, None)
+            } else {
+                (
+                    false,
+                    resolve_enterprise_share_subject(state, &subject, linked_org, now_ms).await,
+                )
+            }
         } else {
-            resolve_enterprise_share_subject(state, &subject, linked_org, now_ms).await
-        }
-    } else {
-        None
-    };
+            (false, None)
+        };
 
     if enterprise_share_subject.is_some() {
         ask.enterprise_subject = true;
@@ -194,31 +198,89 @@ async fn change(
         ShareAnswer::SubjectNotFound => return Err(ShareErrorCode::ShareSubjectNotFound),
     };
 
-    if let (Some(share_subject), Some(enterprise), Some(visitor_rt)) = (
-        enterprise_share_subject.or_else(|| {
-            if !granting {
-                parse_enterprise_share_subject(&subject)
-            } else {
-                None
-            }
-        }),
-        state.accounts.enterprise.as_ref(),
-        state.accounts.visitor.as_ref(),
-    ) {
-        if granting {
-            let entry = visitor_rt.offers.offer(share_subject.clone());
-            let _ = enterprise.link.offer(share_subject, entry.revision).await;
-        } else if matches!(
-            service
-                .has_live_share_for_subject(&organization, &subject)
-                .await,
-            Ok(false)
+    if !is_track_g_link {
+        if let (Some(share_subject), Some(enterprise), Some(visitor_rt)) = (
+            enterprise_share_subject.or_else(|| {
+                if !granting {
+                    parse_enterprise_share_subject(&subject)
+                } else {
+                    None
+                }
+            }),
+            state.accounts.enterprise.as_ref(),
+            state.accounts.visitor.as_ref(),
         ) {
-            if let Some(entry) = visitor_rt.offers.withdraw(&share_subject) {
-                let _ = enterprise
+            if granting {
+                let entry = visitor_rt.offers.offer(share_subject.clone());
+                let answer = enterprise
                     .link
-                    .withdraw_offer(share_subject, entry.revision)
+                    .offer(share_subject.clone(), entry.revision)
                     .await;
+                if !matches!(
+                    answer,
+                    nessa_enterprise::application::ApplyAnswer::Committed
+                        | nessa_enterprise::application::ApplyAnswer::Unchanged
+                ) {
+                    tracing::warn!(
+                        ?share_subject,
+                        revision = entry.revision,
+                        ?answer,
+                        "enterprise offer publish did not commit"
+                    );
+                }
+            } else {
+                let mut subjects = vec![subject.clone()];
+                if let nessa_enterprise::domain::ShareSubject::Person(person) = &share_subject {
+                    if let Some(view) = enterprise.link.cache().held() {
+                        for org in view.orgs() {
+                            if &org.organization != view.organization()
+                                && view.is_joined(&org.organization)
+                            {
+                                if let Some(qualified) =
+                                    org_qualified(org.organization.as_str(), person.as_str())
+                                {
+                                    if let Ok(principal) = PrincipalId::new(qualified) {
+                                        let candidate = OwnerRef::Person(principal);
+                                        if !subjects.contains(&candidate) {
+                                            subjects.push(candidate);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if matches!(
+                    service
+                        .has_live_share_for_subject(&organization, &subjects, now_ms)
+                        .await,
+                    Ok(false)
+                ) {
+                    let was_live = visitor_rt
+                        .offers
+                        .get(&share_subject)
+                        .is_some_and(|entry| entry.live);
+                    if was_live {
+                        if let Some(entry) = visitor_rt.offers.withdraw(&share_subject) {
+                            let answer = enterprise
+                                .link
+                                .withdraw_offer(share_subject.clone(), entry.revision)
+                                .await;
+                            if !matches!(
+                                answer,
+                                nessa_enterprise::application::ApplyAnswer::Committed
+                                    | nessa_enterprise::application::ApplyAnswer::Unchanged
+                            ) {
+                                tracing::warn!(
+                                    ?share_subject,
+                                    revision = entry.revision,
+                                    ?answer,
+                                    "enterprise withdraw_offer publish did not commit"
+                                );
+                            }
+                        }
+                    }
+                }
             }
         }
     }

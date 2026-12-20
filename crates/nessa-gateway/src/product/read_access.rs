@@ -695,7 +695,7 @@ async fn admit_guest(
     }
 }
 
-async fn shared_standing(
+pub(super) async fn shared_standing(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: &RequestFrame,

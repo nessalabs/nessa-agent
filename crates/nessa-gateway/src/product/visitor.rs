@@ -493,12 +493,36 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             break;
                         }
                     }
+                    "artifact.read" => {
+                        let resp =
+                            super::attachment::dispatch_read(&state, &session.identity, frame)
+                                .await;
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
                     _ => {
+                        let initiation = match super::read_access::shared_standing(
+                            &state,
+                            &session.identity,
+                            &frame,
+                        )
+                        .await
+                        {
+                            Ok(initiation) => initiation,
+                            Err(code) => {
+                                let resp = failure(&frame.id, code);
+                                if send_response(&mut socket, &resp).await.is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                        };
                         let resp = super::conversation::dispatch_from(
                             &state,
                             &session.identity,
                             frame,
-                            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+                            initiation,
                             None,
                         )
                         .await;

@@ -501,6 +501,7 @@ impl VisitorRoster {
             let static_code = static_rule_code(&code);
             if let Some(mut removed) = guard.sessions.remove(slot) {
                 if removed.end_slot.end_once() {
+                    self.sync_closures_locked(&guard);
                     let _ = removed.end_tx.send(Some(cause));
                     drop(guard);
                     let _ = self

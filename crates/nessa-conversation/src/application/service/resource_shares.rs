@@ -240,13 +240,36 @@ impl ConversationService {
     pub async fn has_live_share_for_subject(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
-        subject: &OwnerRef,
+        subjects: &[OwnerRef],
+        now_ms: u64,
     ) -> Result<bool, ConversationError> {
-        let rows = self
-            .resource_shares()?
-            .shared_with(organization, std::slice::from_ref(subject), None, 1)
-            .await?;
-        Ok(!rows.is_empty())
+        if subjects.is_empty() {
+            return Ok(false);
+        }
+        let shares = self.resource_shares()?;
+        let mut after: Option<ReceivedCursor> = None;
+        loop {
+            let rows = shares
+                .shared_with(organization, subjects, after.as_ref(), 64)
+                .await?;
+            if rows
+                .iter()
+                .any(|row| row.ends_at_ms.is_none_or(|ends| ends > now_ms))
+            {
+                return Ok(true);
+            }
+            if rows.len() < 64 {
+                return Ok(false);
+            }
+            let Some(last) = rows.last() else {
+                return Ok(false);
+            };
+            after = Some(ReceivedCursor {
+                kind: last.target.kind,
+                id: last.target.id.clone(),
+                subject: last.subject.clone(),
+            });
+        }
     }
 
     pub async fn shares_on(

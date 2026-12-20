@@ -1811,6 +1811,7 @@ pub async fn keep_fresh(
                 }
             }
         }
+        let _ = views.borrow_and_update();
         let _ = nessa_timer::clock::timeout(wait, async {
             tokio::select! {
                 _ = wake.notified() => {}
