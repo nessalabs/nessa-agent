@@ -1,7 +1,3 @@
-// The app's project through the real conversation service and channel
-// store: a retried setup step finds the project the first attempt made,
-// even after the project defaults changed, and a request id already used
-// for a project made for something else is refused.
 use super::*;
 use crate::conversation::application::ConversationLimits;
 use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
