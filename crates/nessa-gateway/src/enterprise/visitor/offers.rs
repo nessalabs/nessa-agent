@@ -138,6 +138,13 @@ impl OfferLedger {
                         state.entries.insert(subject.clone(), next);
                         changed = true;
                     }
+                    if prev.is_none() {
+                        state.pending_publish.remove(subject);
+                        state
+                            .pending_withdraw
+                            .insert(subject.clone(), next.revision);
+                        to_withdraw.push((subject.clone(), next.revision));
+                    }
                 }
             }
         }

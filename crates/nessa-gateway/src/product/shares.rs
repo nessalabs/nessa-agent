@@ -3890,4 +3890,411 @@ mod tests {
             "confirmed rejoin publish must not re-send"
         );
     }
+
+    #[tokio::test]
+    async fn restart_after_unconfirmed_revoke_retries_withdrawal_when_resource_view_omits_offer() {
+        struct ToggleWithdrawApply {
+            fail_withdraw: AtomicBool,
+            offer_attempts: std::sync::Mutex<Vec<u64>>,
+            withdraw_attempts: std::sync::Mutex<Vec<u64>>,
+            withdraw_commits: AtomicU64,
+        }
+
+        impl ToggleWithdrawApply {
+            fn new(fail_withdraw: bool) -> Self {
+                Self {
+                    fail_withdraw: AtomicBool::new(fail_withdraw),
+                    offer_attempts: std::sync::Mutex::new(Vec::new()),
+                    withdraw_attempts: std::sync::Mutex::new(Vec::new()),
+                    withdraw_commits: AtomicU64::new(0),
+                }
+            }
+        }
+
+        #[async_trait::async_trait]
+        impl AuthorityApply for ToggleWithdrawApply {
+            async fn apply(&self, _organization: &OrganizationId, change: Change) -> ApplyAnswer {
+                match change {
+                    Change::Offer { offer_revision, .. } => {
+                        self.offer_attempts
+                            .lock()
+                            .unwrap()
+                            .push(offer_revision.get());
+                        ApplyAnswer::Committed
+                    }
+                    Change::WithdrawOffer { offer_revision, .. } => {
+                        self.withdraw_attempts
+                            .lock()
+                            .unwrap()
+                            .push(offer_revision.get());
+                        if self.fail_withdraw.load(Ordering::SeqCst) {
+                            return ApplyAnswer::Unreachable;
+                        }
+                        self.withdraw_commits.fetch_add(1, Ordering::SeqCst);
+                        ApplyAnswer::Committed
+                    }
+                    _ => ApplyAnswer::Committed,
+                }
+            }
+
+            async fn bind(
+                &self,
+                _organization: &OrganizationId,
+                _binding: Binding,
+                _email: Option<nessa_enterprise::domain::VerifiedEmail>,
+                _display_name: nessa_auth::domain::PersonName,
+            ) -> OrgBindAnswer {
+                OrgBindAnswer::Unreachable
+            }
+        }
+
+        let now_ms = 1_000_000u64;
+        let clock = Arc::new(FixedClock(AtomicU64::new(now_ms)));
+        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
+        let org_a = OrganizationId::new("org-a").unwrap();
+        let org_b = OrganizationId::new("org-b").unwrap();
+        let kai = PersonId::from_random([12u8; 17]);
+        let share_subject = ShareSubject::Person(kai.clone());
+
+        let authority = AuthoritySigner::ephemeral("org_b").unwrap();
+        let pinned = PinnedKeys::new(enterprise_id.clone(), org_b.clone(), authority.key());
+        let org_a_signer =
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([81u8; 32]))).unwrap();
+        let org_a_key =
+            nessa_auth::adapters::org_statement::StatementSigner::public_key(&org_a_signer);
+        let org_b_signer = Arc::new(
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([82u8; 32]))).unwrap(),
+        );
+        let org_b_key =
+            nessa_auth::adapters::org_statement::StatementSigner::public_key(org_b_signer.as_ref());
+
+        let signed_view = authority
+            .sign_view(EnterpriseView::new(ViewParts {
+                enterprise: enterprise_id,
+                name: EnterpriseName::new("Acme").unwrap(),
+                of_one: false,
+                organization: org_b.clone(),
+                revision: Revision::new(1).unwrap(),
+                issued_at_ms: now_ms,
+                max_age_ms: DEFAULT_MAX_AGE_MS,
+                identity: IdentitySource {
+                    issuer: Issuer::new("https://idp.example").unwrap(),
+                    client: ClientId::new("client-1").unwrap(),
+                    membership: MembershipSource::TokenClaim,
+                },
+                directory_caught_up: true,
+                policy: OrgPolicy::OPEN,
+                orgs: vec![
+                    OrgEntry {
+                        organization: org_a.clone(),
+                        name: OrgName::new("Org A").unwrap(),
+                        keys: OrgKeys::new(vec![org_a_key]).unwrap(),
+                        origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
+                        state: OrgState::Joined,
+                        effective_policy: OrgPolicy::OPEN,
+                    },
+                    OrgEntry {
+                        organization: org_b.clone(),
+                        name: OrgName::new("Org B").unwrap(),
+                        keys: OrgKeys::new(vec![org_b_key]).unwrap(),
+                        origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                        state: OrgState::Joined,
+                        effective_policy: OrgPolicy::OPEN,
+                    },
+                ],
+                people: vec![ViewPerson::from_parts(
+                    kai.clone(),
+                    BTreeSet::new(),
+                    None,
+                    nessa_auth::domain::PersonName::new("Kai").unwrap(),
+                    Standing::Active,
+                    None,
+                    Revision::FIRST,
+                )],
+                memberships: BTreeSet::from([Membership {
+                    person: kai.clone(),
+                    organization: org_a.clone(),
+                }]),
+                carried: BTreeSet::new(),
+                admins: BTreeSet::new(),
+                teams: Vec::new(),
+                team_members: Vec::new(),
+                offers: BTreeSet::new(),
+                recovery: None,
+                authority_tls_roots: AuthorityTlsRoots::single([1u8; DIGEST_BYTES]),
+                invites: Vec::new(),
+            }))
+            .unwrap();
+        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+            pinned,
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let _ = view_cache.offer(&signed_view);
+
+        let dir = tempfile::tempdir().unwrap();
+        let auth_root = dir.path().join("auth");
+        nessa_local_storage::create_directory(&auth_root).unwrap();
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let auth = Arc::new(
+            LocalCredentialStore::open(&auth_root, "credentials.json", policy.clone()).unwrap(),
+        );
+        let issued = auth
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: org_b.as_str().to_owned(),
+                },
+                principal: PrincipalInputDto {
+                    id: "owner".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Owner".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "member".into(),
+                    principal_id: "owner".into(),
+                    organization_id: org_b.as_str().to_owned(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "cred-1".into(),
+                issued_at: 1,
+                expires_at: None,
+                grants: vec![CredentialGrantDto {
+                    action: "server.read".into(),
+                    resource: ResourceDto {
+                        organization_id: org_b.as_str().to_owned(),
+                        id: "gateway".into(),
+                    },
+                }],
+            })
+            .unwrap();
+        let session = AuthenticateSession {
+            policy: policy.as_ref(),
+            verifier: auth.as_ref(),
+            access: auth.as_ref(),
+            clock: clock.as_ref(),
+        }
+        .execute(&issued.evidence, &AudienceId::new("gateway").unwrap())
+        .await
+        .unwrap();
+
+        let conv_dir = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&conv_dir).unwrap();
+        let share_store = Arc::new(
+            LocalConversationStore::open(&conv_dir.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(crate::conversation_test_support::access_policy()),
+        );
+        let (service, _) = crate::conversation_test_support::fixture_with_policy(
+            crate::conversation_test_support::access_policy(),
+        );
+        service.bind_org_links(share_store.clone());
+        service.bind_resource_shares(share_store);
+        let conv_id = ConversationId::new(&uuid::Uuid::from_u128(980).to_string()).unwrap();
+        service
+            .create(
+                conv_id.clone(),
+                ConversationCaller {
+                    organization_id: org_b.clone(),
+                    principal_id: PrincipalId::new("owner").unwrap(),
+                    surface_id: "panel".into(),
+                    action_id: "create".into(),
+                    person: None,
+                },
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let service = Arc::new(service);
+
+        let apply_before = Arc::new(ToggleWithdrawApply::new(false));
+        let link_before = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+            org_b.clone(),
+            crate::enterprise::application::LinkPorts {
+                feed: Arc::new(NoopFeed),
+                apply: apply_before.clone(),
+            },
+            view_cache.clone(),
+            crate::enterprise::publication::OwnFacts {
+                keys: OrgKeys::new(vec![org_b_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
+            },
+        ));
+        let linked_before = Arc::new(crate::enterprise::application::LinkedOrganization {
+            link: link_before,
+            registry: auth.clone(),
+            fence: Arc::new(NoopFence),
+            codec: None,
+            connector: None,
+            admin_relay: std::sync::RwLock::new(None),
+            policy: None,
+        });
+        let offers_before = Arc::new(OfferLedger::new());
+        let visitor_policy: Arc<dyn VisitorPolicyEvaluator> =
+            Arc::new(CedarVisitorPolicy::new().unwrap());
+        let roster_before = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+            view_cache: view_cache.clone(),
+            offers: offers_before.clone(),
+            policy: visitor_policy.clone(),
+            journal: None,
+            clock: clock.clone(),
+            audience: AudienceId::new("gateway").unwrap(),
+            organization: org_b.clone(),
+            started_at_ms: 0,
+        }));
+        let visitor_before = Arc::new(VisitorRuntime {
+            roster: roster_before,
+            offers: offers_before.clone(),
+            policy: visitor_policy.clone(),
+            origin: "https://b.example".to_owned(),
+            statement_signer: org_b_signer.clone(),
+            offer_sync: tokio::sync::Mutex::new(()),
+            offer_reconcile_wake: tokio::sync::Notify::new(),
+        });
+
+        let mut state_before = ProductRouteState::new(
+            ResourceId::new("gateway").unwrap(),
+            org_b.clone(),
+            AudienceId::new("gateway").unwrap(),
+            crate::product::state::ProductDependencies {
+                verifier: auth.clone(),
+                access: auth.clone(),
+                clock: clock.clone(),
+                policy,
+                owner_phone_purpose: auth.clone(),
+                owner_phone_policy: Arc::new(
+                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                        .unwrap(),
+                ),
+                owner_phone_receivers: None,
+                uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
+                agent_probe: Arc::new(NoopProbe),
+            },
+        )
+        .with_conversations(service.clone());
+        state_before.accounts.enterprise = Some(linked_before);
+        state_before.accounts.visitor = Some(visitor_before);
+
+        let grant_frame: RequestFrame = serde_json::from_value(json!({
+            "type": "req",
+            "id": "req-grant",
+            "method": "share.grant",
+            "params": {
+                "requestId": "r1",
+                "resource": { "kind": "conversation", "id": conv_id.to_string() },
+                "subject": {
+                    "kind": "person",
+                    "id": kai.as_str(),
+                    "organizationId": org_a.as_str(),
+                },
+                "access": "use",
+            },
+        }))
+        .unwrap();
+        assert_ok_response(dispatch(&state_before, &session, grant_frame).await);
+        assert_eq!(*apply_before.offer_attempts.lock().unwrap(), vec![1]);
+
+        apply_before.fail_withdraw.store(true, Ordering::SeqCst);
+        let revoke_frame: RequestFrame = serde_json::from_value(json!({
+            "type": "req",
+            "id": "req-revoke",
+            "method": "share.revoke",
+            "params": {
+                "requestId": "r2",
+                "resource": { "kind": "conversation", "id": conv_id.to_string() },
+                "subject": {
+                    "kind": "person",
+                    "id": kai.as_str(),
+                    "organizationId": org_a.as_str(),
+                },
+            },
+        }))
+        .unwrap();
+        assert_ok_response(dispatch(&state_before, &session, revoke_frame).await);
+        assert_eq!(*apply_before.withdraw_attempts.lock().unwrap(), vec![1]);
+        assert_eq!(apply_before.withdraw_commits.load(Ordering::SeqCst), 0);
+
+        let apply_after = Arc::new(ToggleWithdrawApply::new(true));
+        let link_after = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+            org_b.clone(),
+            crate::enterprise::application::LinkPorts {
+                feed: Arc::new(NoopFeed),
+                apply: apply_after.clone(),
+            },
+            view_cache.clone(),
+            crate::enterprise::publication::OwnFacts {
+                keys: OrgKeys::new(vec![org_b_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
+            },
+        ));
+        let linked_after = Arc::new(crate::enterprise::application::LinkedOrganization {
+            link: link_after,
+            registry: auth,
+            fence: Arc::new(NoopFence),
+            codec: None,
+            connector: None,
+            admin_relay: std::sync::RwLock::new(None),
+            policy: None,
+        });
+        let offers_after = Arc::new(OfferLedger::new());
+        let roster_after = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+            view_cache,
+            offers: offers_after.clone(),
+            policy: visitor_policy.clone(),
+            journal: None,
+            clock,
+            audience: AudienceId::new("gateway").unwrap(),
+            organization: org_b.clone(),
+            started_at_ms: 0,
+        }));
+        let visitor_after = Arc::new(VisitorRuntime {
+            roster: roster_after,
+            offers: offers_after.clone(),
+            policy: visitor_policy,
+            origin: "https://b.example".to_owned(),
+            statement_signer: org_b_signer,
+            offer_sync: tokio::sync::Mutex::new(()),
+            offer_reconcile_wake: tokio::sync::Notify::new(),
+        });
+
+        let pending_1 =
+            restore_enterprise_offers(&service, &org_b, &linked_after, &visitor_after, now_ms)
+                .await;
+        assert!(
+            pending_1,
+            "post-restart reconcile must retry unconfirmed withdrawal even when view omits offer"
+        );
+        assert_eq!(apply_after.withdraw_attempts.lock().unwrap().len(), 1);
+        assert_eq!(apply_after.withdraw_commits.load(Ordering::SeqCst), 0);
+        assert!(
+            offers_after
+                .get(&share_subject)
+                .is_some_and(|entry| !entry.live),
+            "restarted ledger must hold non-live entry for withdrawn floor"
+        );
+
+        apply_after.fail_withdraw.store(false, Ordering::SeqCst);
+        let pending_2 =
+            restore_enterprise_offers(&service, &org_b, &linked_after, &visitor_after, now_ms)
+                .await;
+        assert!(
+            !pending_2,
+            "committed post-restart withdrawal must clear pending_retry"
+        );
+        assert_eq!(apply_after.withdraw_attempts.lock().unwrap().len(), 2);
+        assert_eq!(apply_after.withdraw_commits.load(Ordering::SeqCst), 1);
+
+        let pending_3 =
+            restore_enterprise_offers(&service, &org_b, &linked_after, &visitor_after, now_ms)
+                .await;
+        assert!(!pending_3);
+        assert_eq!(
+            apply_after.withdraw_attempts.lock().unwrap().len(),
+            2,
+            "confirmed post-restart withdrawal must not re-send on subsequent reconcile"
+        );
+        assert!(apply_after.offer_attempts.lock().unwrap().is_empty());
+    }
 }
