@@ -88,9 +88,11 @@ impl SessionEvent {
         match self {
             Self::Ended(end) => Some(end.as_str()),
             Self::Refused(code) | Self::VouchRefused(code) => Some(code),
-            Self::Entered | Self::Refreshed | Self::Denied | Self::Vouched | Self::RosterStarted => {
-                None
-            }
+            Self::Entered
+            | Self::Refreshed
+            | Self::Denied
+            | Self::Vouched
+            | Self::RosterStarted => None,
         }
     }
 }

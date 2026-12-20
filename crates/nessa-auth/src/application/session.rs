@@ -117,8 +117,8 @@ impl AuthenticatedSession {
         let StatementBody::VisitorSession { person, .. } = statement.body() else {
             return Err(StatementRefusal::WrongKind);
         };
-        let qualified =
-            org_qualified(statement.organization(), person.as_str()).ok_or(StatementRefusal::Malformed)?;
+        let qualified = org_qualified(statement.organization(), person.as_str())
+            .ok_or(StatementRefusal::Malformed)?;
         let principal = PrincipalId::new(qualified).map_err(|_| StatementRefusal::Malformed)?;
         let membership =
             MembershipId::new(credential_id.as_str()).map_err(|_| StatementRefusal::Malformed)?;

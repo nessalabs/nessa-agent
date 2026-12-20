@@ -55,6 +55,7 @@ pub use view::{
     SIGNATURE_BYTES,
 };
 pub use visitor::{
-    share_path, sibling_facts, visitor_facts, vouch_facts, HeldStatements, SiblingFacts,
-    VisitorClaim, VisitorFacts, VouchFacts,
+    keys_of, share_path, sibling_facts, subject_reaches, visitor_facts, vouch_facts, HeldStatement,
+    HeldStatements, SiblingFacts, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim, VisitorFacts,
+    VisitorVouchFacts, VouchFacts,
 };
