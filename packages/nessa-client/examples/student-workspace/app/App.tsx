@@ -46,12 +46,21 @@ import {
   localIsoDate,
   type WorkspaceItem,
 } from "../workspace"
+import {
+  focusOnGone,
+  IDLE_FOCUS,
+  pressTimer,
+  remainingMs,
+  settleFocus,
+  type FocusSession,
+} from "./focus"
 import { SubjectIcon } from "./subject"
 import {
   calendarItems,
   countdowns,
   courseById,
   courseName,
+  shortCode,
   COURSES,
   courseSummary,
   dueNote,
@@ -61,6 +70,7 @@ import {
   longDate,
   lookFor,
   minutesLabel,
+  parseIso,
   nextLecture,
   relativeDay,
   resourcesFor,
@@ -85,19 +95,12 @@ interface Toast {
   readonly undo?: () => void
 }
 
-const FOCUS_SECONDS = 25 * 60
-
 const HUE_CLASSES = COURSES.map(
   (course) => `.sw-hue-${course.id}{--hue:${lookFor(course.id).hue}}`,
 ).join("")
 
 function hueStyle(courseId: CourseId): React.CSSProperties {
   return { "--hue": lookFor(courseId).hue } as React.CSSProperties
-}
-
-function codeOf(courseId: CourseId): string {
-  const course = courseById(courseId)
-  return course.isLifeHub ? "Life" : course.code
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -453,21 +456,6 @@ function TodayView(
   )
 }
 
-type FocusSession =
-  | { readonly phase: "idle" }
-  | { readonly phase: "running"; readonly itemId: string; readonly endsAt: number }
-  | { readonly phase: "paused"; readonly itemId: string; readonly leftMs: number }
-  | { readonly phase: "finished"; readonly itemId: string }
-
-const IDLE: FocusSession = { phase: "idle" }
-
-function remainingMs(session: FocusSession, now: number): number {
-  if (session.phase === "running") return Math.max(0, session.endsAt - now)
-  if (session.phase === "paused") return session.leftMs
-  if (session.phase === "finished") return 0
-  return FOCUS_SECONDS * 1000
-}
-
 function Dock({
   items,
   next,
@@ -483,16 +471,24 @@ function Dock({
   const clock = useClock()
   const [text, setText] = React.useState("")
   const [tucked, setTucked] = React.useState(false)
-  const [session, setSession] = React.useState<FocusSession>(IDLE)
+  const [session, setSession] = React.useState<FocusSession>(IDLE_FOCUS)
   const [, setTick] = React.useState(0)
   const inputRef = React.useRef<HTMLInputElement>(null)
-  const parsed = text.trim() ? splitBrainDump(text, { defaultPlannedFor: TODAY }) : []
+  const parsed = React.useMemo(
+    () => (text.trim() ? splitBrainDump(text, { defaultPlannedFor: TODAY }) : []),
+    [text, TODAY],
+  )
 
   const sessionItem =
     session.phase === "idle"
       ? null
       : (items.find((entry) => entry.id === session.itemId && !entry.completed) ?? null)
-  if (session.phase !== "idle" && sessionItem === null) setSession(IDLE)
+  const liveIds = React.useMemo(
+    () => new Set(items.filter((entry) => !entry.completed).map((entry) => entry.id)),
+    [items],
+  )
+  const kept = focusOnGone(session, liveIds)
+  if (kept !== session) setSession(kept)
   const item = sessionItem ?? next
   const now = clock()
   const left = Math.ceil(remainingMs(session, now) / 1000)
@@ -500,11 +496,9 @@ function Dock({
   React.useEffect(() => {
     if (session.phase !== "running") return
     const timer = window.setInterval(() => {
-      if (session.endsAt - clock() <= 0) {
-        setSession({ phase: "finished", itemId: session.itemId })
-      } else {
-        setTick((value) => value + 1)
-      }
+      const settled = settleFocus(session, clock())
+      if (settled !== session) setSession(settled)
+      else setTick((value) => value + 1)
     }, 250)
     return () => window.clearInterval(timer)
   }, [session, clock])
@@ -523,19 +517,7 @@ function Dock({
   }, [])
 
   const toggleTimer = () => {
-    if (!item) return
-    const at = clock()
-    if (session.phase === "running") {
-      setSession({ phase: "paused", itemId: session.itemId, leftMs: session.endsAt - at })
-    } else if (session.phase === "paused") {
-      setSession({
-        phase: "running",
-        itemId: session.itemId,
-        endsAt: at + session.leftMs,
-      })
-    } else {
-      setSession({ phase: "running", itemId: item.id, endsAt: at + FOCUS_SECONDS * 1000 })
-    }
+    if (item) setSession(pressTimer(session, item.id, clock()))
   }
 
   const submit = () => {
@@ -586,7 +568,7 @@ function Dock({
           {parsed.map((entry, index) => (
             <li key={`${entry.title}-${index}`} style={hueStyle(entry.courseId)}>
               <SubjectIcon course={courseById(entry.courseId)} />
-              <span className="sw-capture-code">{codeOf(entry.courseId)}</span>
+              <span className="sw-capture-code">{shortCode(entry.courseId)}</span>
               <span className="sw-capture-title">{entry.title}</span>
             </li>
           ))}
@@ -603,7 +585,7 @@ function Dock({
             type="button"
             className="sw-dock-link"
             onClick={() => {
-              setSession(IDLE)
+              setSession(IDLE_FOCUS)
               onDone(sessionItem.id)
             }}
           >
@@ -657,11 +639,14 @@ function Dock({
                   ? `Resume focus, ${time} left`
                   : `Focus 25 minutes on ${item.title}`
             }
-            title={running ? "Pause" : `Focus 25 min on ${item.title}`}
-            onClick={() => {
-              if (session.phase === "finished") setSession(IDLE)
-              else toggleTimer()
-            }}
+            title={
+              running
+                ? "Pause"
+                : session.phase === "paused"
+                  ? "Resume"
+                  : `Focus 25 min on ${item.title}`
+            }
+            onClick={toggleTimer}
           >
             {running ? (
               <Pause size={14} strokeWidth={2} aria-hidden />
@@ -749,7 +734,7 @@ function TaskRow({
             {showCourse && (
               <span className="sw-row-course">
                 <SubjectIcon course={courseById(item.courseId)} />
-                {codeOf(item.courseId)}
+                {shortCode(item.courseId)}
               </span>
             )}
             {meta.map((part) => (
@@ -869,7 +854,7 @@ function WeekView({
           events={events}
           defaultView="week"
           now={now}
-          weekStartsOn={now.getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}
+          weekStartsOn={parseIso(TODAY).getDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6}
           minHour={8}
           maxHour={21}
           hourHeight={48}
@@ -891,7 +876,7 @@ function WeekView({
                   <SubjectIcon course={courseById(entry.courseId)} size={12} />
                   <span className="sw-ev-text">
                     {entry.kind === "task"
-                      ? `${codeOf(entry.courseId)} · ${entry.title}`
+                      ? `${shortCode(entry.courseId)} · ${entry.title}`
                       : entry.title}
                   </span>
                 </span>

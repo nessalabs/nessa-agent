@@ -45,8 +45,10 @@ Sources:
   `packages/nessa-client/examples/student-workspace/` separates planned Do-Date
   from immutable Hard Due-Date, splits compound brain dumps by course/professor,
   spoiler-blurs cited sources during active recall, and packages cleanly as a
-  static `AppPackage`.
-  Required scenarios: student-workspace-core, student-workspace-package
+  static `AppPackage`. Its page folds carried work into one Today list, and
+  its focus timer stays bound to the task it was started on and reads the
+  clock.
+  Required scenarios: student-workspace-core, student-workspace-package, student-workspace-today, student-workspace-focus
 
 ## Verification
 
@@ -57,5 +59,7 @@ Sources:
 - `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`
 - `packages/nessa-client/src/presentation/apps-api.test.ts`
 - `packages/nessa-client/examples/student-workspace/workspace.test.ts`
+- `packages/nessa-client/examples/student-workspace/app/model.test.ts`
+- `packages/nessa-client/examples/student-workspace/app/focus.test.ts`
 - `verification/eval/desktop/stories/mounted-app-sidebar.ts`
 - `verification/eval/desktop/stories/mounted-app-sidebar-webkit.ts`

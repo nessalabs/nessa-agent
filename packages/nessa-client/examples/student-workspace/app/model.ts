@@ -82,6 +82,11 @@ export function courseName(course: Course): string {
   return course.isLifeHub ? "Life & admin" : course.title
 }
 
+export function shortCode(courseId: CourseId): string {
+  const course = courseById(courseId)
+  return course.isLifeHub ? "Life" : course.code
+}
+
 export function lookFor(id: CourseId): CourseLook {
   return Object.hasOwn(COURSE_LOOKS, id)
     ? COURSE_LOOKS[id]
@@ -504,9 +509,7 @@ export function countdowns(
       return {
         id: item.id,
         label: item.title,
-        code: courseById(item.courseId).isLifeHub
-          ? "Life"
-          : courseById(item.courseId).code,
+        code: shortCode(item.courseId),
         courseId: item.courseId,
         when: relativeDay(day, today),
         days: daysBetween(today, day),

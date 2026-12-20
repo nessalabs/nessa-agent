@@ -66,6 +66,25 @@ export async function mountedAppSidebar(
   await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
   await course.first().waitFor()
 
+  const addBar = innerFrame.getByRole("textbox", { name: "Add to today" })
+  await addBar.fill("CS 220 eval capture task")
+  await addBar.press("Enter")
+  await innerFrame.getByText("CS 220 eval capture task").first().waitFor()
+  assert.equal(await addBar.inputValue(), "", `${engine}: add bar clears after Enter`)
+
+  const views = innerFrame.getByRole("navigation", { name: "Views" })
+  await views.getByRole("button", { name: "Week" }).click()
+  await innerFrame.locator('[data-slot="event-calendar"]').waitFor()
+  const pageScroll = () =>
+    innerFrame.locator(".sw-main").evaluate((main) => main.scrollTop)
+  await innerFrame.locator('[data-slot="event-calendar-day-column"]').first().hover()
+  await page.mouse.wheel(0, 600)
+  await waitFor(pageScroll, (top) => top > 0, abort, `${engine}: Week scrolls the page`)
+  await page.mouse.wheel(0, -1200)
+  await waitFor(pageScroll, (top) => top === 0, abort, `${engine}: Week scrolls back up`)
+  await views.getByRole("button", { name: "Today" }).click()
+  await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
+
   const sandboxCheck = await innerFrame.locator("body").evaluate(() => {
     const hostTokens = document.getElementById("nessa-host-tokens")?.textContent ?? ""
     let parentBlocked = false
