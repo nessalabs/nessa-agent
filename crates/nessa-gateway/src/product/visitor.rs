@@ -34,6 +34,7 @@ pub struct VisitorRuntime {
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
     pub offer_sync: tokio::sync::Mutex<()>,
+    pub offer_reconcile_wake: tokio::sync::Notify,
 }
 
 #[derive(Deserialize)]
@@ -1188,6 +1189,7 @@ mod tests {
             origin: "https://a.example".to_owned(),
             statement_signer,
             offer_sync: tokio::sync::Mutex::new(()),
+            offer_reconcile_wake: tokio::sync::Notify::new(),
         }));
         (dir, state, session)
     }

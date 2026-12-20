@@ -41,7 +41,12 @@ impl OfferLedger {
         let mut changed = false;
         {
             let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
+            let mut view_offer_revs: BTreeMap<ShareSubject, u64> = BTreeMap::new();
             for (subject, view_rev) in view_offers {
+                view_offer_revs
+                    .entry(subject.clone())
+                    .and_modify(|existing| *existing = (*existing).max(view_rev))
+                    .or_insert(view_rev);
                 let prev = entries.get(&subject).copied();
                 if let Some(next) = OfferState::seed_from_view(prev, view_rev) {
                     if Some(next) != prev {
@@ -58,17 +63,29 @@ impl OfferLedger {
                     entries.insert(subject.clone(), next);
                     changed = true;
                 }
-                if should_publish {
+                let authority_confirmed = view_offer_revs
+                    .get(subject)
+                    .copied()
+                    .is_some_and(|rev| rev >= next.revision);
+                if should_publish || !authority_confirmed {
                     to_publish.push((subject.clone(), next.revision));
                 }
             }
 
             for (subject, entry) in entries.iter_mut() {
-                if entry.live && !live_shares.contains_key(subject) {
-                    if let Some(next) = OfferState::apply_withdraw(Some(*entry)) {
-                        *entry = next;
-                        to_withdraw.push((subject.clone(), next.revision));
-                        changed = true;
+                if !live_shares.contains_key(subject) {
+                    if entry.live {
+                        if let Some(next) = OfferState::apply_withdraw(Some(*entry)) {
+                            *entry = next;
+                            to_withdraw.push((subject.clone(), next.revision));
+                            changed = true;
+                        }
+                    } else if view_offer_revs
+                        .get(subject)
+                        .copied()
+                        .is_some_and(|view_rev| view_rev <= entry.revision)
+                    {
+                        to_withdraw.push((subject.clone(), entry.revision));
                     }
                 }
             }

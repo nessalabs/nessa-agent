@@ -1287,6 +1287,7 @@ pub(super) async fn product_state(
         origin: visitor_origin,
         statement_signer,
         offer_sync: tokio::sync::Mutex::new(()),
+        offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
@@ -1425,7 +1426,7 @@ pub(super) async fn product_state(
             product.accounts.visitor.as_ref(),
         ) {
             let mut views = enterprise.link.cache().subscribe_views();
-            nessa_gateway::product::restore_enterprise_offers(
+            let mut pending = nessa_gateway::product::restore_enterprise_offers(
                 service,
                 &organization,
                 enterprise,
@@ -1441,8 +1442,28 @@ pub(super) async fn product_state(
             leader.scheduler().spawn(
                 "enterprise_offer_reconcile",
                 Box::pin(async move {
-                    while views.changed().await.is_ok() {
-                        nessa_gateway::product::restore_enterprise_offers(
+                    loop {
+                        if pending {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
+                            }
+                        } else {
+                            tokio::select! {
+                                res = views.changed() => {
+                                    if res.is_err() {
+                                        break;
+                                    }
+                                }
+                                () = visitor_rt.offer_reconcile_wake.notified() => {}
+                            }
+                        }
+                        pending = nessa_gateway::product::restore_enterprise_offers(
                             &service,
                             &organization,
                             &enterprise,
