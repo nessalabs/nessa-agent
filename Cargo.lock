@@ -3871,6 +3871,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-apps-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-attachments"
 version = "0.1.0"
 dependencies = [
