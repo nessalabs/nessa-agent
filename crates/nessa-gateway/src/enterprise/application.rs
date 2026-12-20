@@ -1285,6 +1285,13 @@ impl LinkedOrganization {
 
     pub async fn local_person(&self, principal: &PrincipalId) -> Option<PersonId> {
         let view = self.link.cache().held()?;
+        let resolved = self
+            .registry
+            .person_of(self.link.organization(), principal)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| principal.clone());
         let snapshot = self
             .registry
             .snapshot(self.link.organization())
@@ -1296,7 +1303,7 @@ impl LinkedOrganization {
             self.link.own(),
             &snapshot.people,
         );
-        listed.listed.get(principal).cloned()
+        listed.listed.get(&resolved).cloned()
     }
 
     pub async fn join(&self, raw_token: &str) -> JoinOutcome {
