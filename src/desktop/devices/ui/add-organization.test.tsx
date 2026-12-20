@@ -457,4 +457,12 @@ it("[ORGCARD-001|test|leaves-from-the-first-step-only-on-a-cover] leaves the car
   expect(container.querySelector('[data-organization-action="back"]')).toBeNull()
   expect(container.querySelector('[data-devices-action="back"]')).not.toBeNull()
   expect(fromPage).not.toHaveBeenCalled()
+
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(
+    signInThat(() => Promise.reject(new Error("unused"))),
+  )
+  await type("team.example.com")
+  await press('[data-organization-action="check"]')
+  expect(container.querySelector('[data-organization-action="back"]')).not.toBeNull()
+  expect(container.querySelector('[data-devices-action="back"]')).toBeNull()
 })

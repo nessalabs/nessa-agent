@@ -1,5 +1,3 @@
-/* Join an organization: the card with art across its top (`add-organization.tsx`, `join-art.tsx`). */
-
 .organization-join {
   --organization-accent: oklch(0.72 0.13 28);
   --organization-accent-soft: oklch(0.8 0.1 30);
@@ -38,7 +36,7 @@
 .organization-join[data-surface-kind="cover"] .organization-card {
   width: min(448px, 100%);
   align-self: center;
-  border-radius: 18px;
+  border-radius: var(--desktop-radius-lg);
   background: var(--card);
   box-shadow:
     var(--desktop-card-rim),
@@ -63,6 +61,8 @@
   position: absolute;
   top: 12px;
   left: 12px;
+  width: 32px;
+  height: 32px;
 }
 
 .organization-card-content {
@@ -73,7 +73,7 @@
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 4px 40px 36px;
+  padding: 4px 40px 24px;
   text-align: center;
 }
 
@@ -97,42 +97,26 @@
 }
 
 .organization-card-field {
-  display: flex;
+  position: relative;
   width: min(300px, 100%);
-  height: 40px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px 0 12px;
-  border-radius: 11px;
-  background: var(--organization-field);
-  box-shadow: var(--desktop-card-rim);
-  transition: box-shadow var(--desktop-medium) ease;
-}
-
-.organization-card-field:focus-within {
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--organization-accent) 70%, transparent);
 }
 
 .organization-card-input {
-  min-width: 0;
-  flex: 1;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  outline: none;
+  height: 40px;
+  padding-right: 64px;
+  border-radius: 11px;
+  background: var(--organization-field);
 }
 
-.organization-card-input::placeholder {
-  color: var(--desktop-faint);
+.organization-card-input:focus-visible:not([aria-invalid]) {
+  border-color: color-mix(in oklab, var(--organization-accent) 70%, transparent);
+  box-shadow: none;
 }
 
 .organization-card-join {
-  position: relative;
-  flex: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
 }
 
 .organization-card-join-label[data-hidden] {
@@ -143,6 +127,11 @@
   position: absolute;
   inset: 0;
   margin: auto;
+}
+
+.organization-card-notice-line {
+  min-height: 18px;
+  margin-top: -6px;
 }
 
 .organization-card-notice {
@@ -302,15 +291,4 @@
 
 :root[data-motion="reduced"] .organization-card-spinner {
   animation-duration: 2400ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .join-art-halo,
-  .join-art-beacon-glow {
-    animation: none;
-  }
-
-  .organization-card-spinner {
-    animation-duration: 2400ms;
-  }
 }

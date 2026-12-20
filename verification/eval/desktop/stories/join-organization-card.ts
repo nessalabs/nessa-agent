@@ -78,7 +78,7 @@ export default story(
           }),
         }),
       )
-      const heading = page.locator(`${CARD} h2`)
+      const heading = page.locator(`${CARD} .organization-card-title`)
       const step = () => page.locator(CARD).getAttribute("data-organization-step")
       const type = async (text: string) => {
         await page.locator(FIELD).fill(text)
@@ -88,7 +88,10 @@ export default story(
       const dialog = page.getByRole("dialog", { name: "Join an organization" })
       await dialog.waitFor({ timeout: 15_000 })
       await dialog.locator(ART).waitFor()
-      assert.equal(await dialog.locator("h2").textContent(), "Join an organization")
+      assert.equal(
+        await dialog.locator(".organization-card-title").textContent(),
+        "Join an organization",
+      )
       assert.equal(await dialog.locator(BACK).count(), 0, "the first step has no back")
       assert.equal(await dialog.locator(CHECK).isDisabled(), true, "Join waits for text")
       await page.keyboard.press("Escape")

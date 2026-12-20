@@ -14,7 +14,7 @@ Sources:
 
 ## Requirements
 
-- **ORGCARD-001**: The same card joins an organization from the workspace switcher's dialog, first launch and Devices › Add device › Organization. In the dialog the card is the whole panel, the dialog keeps "Join an organization" as its accessible name, and the dialog's close button and Escape close it. On first launch the back chevron on the first step returns to the choice; on the Devices page "‹ Devices" does, and the card's chevron appears only for its own steps.
+- **ORGCARD-001**: The same card joins an organization from the workspace switcher's dialog, first launch and Devices › Add device › Organization. In the dialog the card is the whole panel, the dialog keeps "Join an organization" as its accessible name, and the dialog's close button and Escape close it. On first launch the back chevron on the first step returns to the choice; on the Devices page "‹ Devices" does. There is one back at a time: from the sign-in step on, the card's chevron replaces "‹ Devices".
   Required scenarios: dialog-is-the-card, leaves-from-the-first-step-only-on-a-cover, first-launch-back-returns-to-the-choice
 - **ORGCARD-002** [property]: The steps are the field ("Join an organization"), the organization's sign-in ("Join {organization}", "Sign in with {provider}"), the browser ("Continue in your browser", with "Open the sign-in page again") and adding ("Signing in to {organization}"). From every reachable state, under every event, only these moves happen: back goes from the sign-in step to the field and from the browser step to the sign-in step (ending that sign-in); an answer for a step the person already left changes nothing; the organization and its sign-in carry from the sign-in step through the browser and adding and back.
   Required scenarios: only-the-drawn-moves, carries-the-organization, a-late-answer-changes-nothing, back-keeps-the-link
@@ -25,6 +25,10 @@ Sources:
 
 - `back-keeps-the-link` (`ORGCARD-002`, eval story `verification/eval/desktop/stories/join-organization-card.ts`, which also covers `dialog-is-the-card` and `a-typed-problem-clears-on-typing`): open the switcher's Join an organization dialog and verify it is named by its title, shows the art, has no back chevron and Join is disabled; close it with Escape. Open Devices › Add device › Organization, type text that is not an address and press Join, verify the notice, type an invite link and verify the notice is gone. Press Join against an organization whose `/.well-known/nessa-identity` names its provider, verify "Join acme.example.test" and "Sign in with idp.example.test", press back and verify the field shows the field step with the link kept, then press Join again and reach the sign-in step.
 - WORKSP-006 (`verification/eval/enterprise/stories/workspaces-first-launch-and-switch.ts`) still joins a hosted organization end to end through the card from first launch.
+
+## Accepted limits
+
+- Back while the address is being checked drops the answer, but the discovery request itself (`HostedSignIn.forGateway`, one GET of `/.well-known/nessa-identity`) runs to its end: it takes no abort signal today. Its answer changes nothing.
 
 ## State
 

@@ -1,5 +1,5 @@
 import { Dialog } from "@nessa-ui/react/dialog"
-import { lazy, Suspense, useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useId, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
   loadAddOrganization,
@@ -55,6 +55,7 @@ export function WorkspaceSwitcher({
   const registry = givenRegistry ?? contextRegistry
   const [joinOpen, setJoinOpen] = useState(false)
 
+  const joinTitleId = useId()
   useEffect(() => {
     const onJoin = () => setJoinOpen(true)
     window.addEventListener(JOIN_ORGANIZATION_EVENT, onJoin)
@@ -152,6 +153,7 @@ export function WorkspaceSwitcher({
           size="md"
           title="Join an organization"
           titleHidden
+          aria-labelledby={joinTitleId}
           className="workspace-join-dialog"
           onOpenChange={(open) => {
             if (!open) setJoinOpen(false)
@@ -163,6 +165,7 @@ export function WorkspaceSwitcher({
               hostedReturn={hostedReturn}
               openInBrowser={openUrl}
               surface="dialog"
+              titleId={joinTitleId}
               onDone={(gatewayId) => {
                 if (gatewayId) controller.joinSucceeded(gatewayId)
                 setJoinOpen(false)

@@ -1,6 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
 import { HostedSignIn } from "@nessa/client"
-import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react"
 import { useClock } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { attempts } from "./attempts"
@@ -58,6 +59,7 @@ export interface AddOrganizationProps {
   onBack?: () => void
   onDone: (gatewayId?: string) => void
   surface: AddOrganizationSurface
+  titleId?: string
 }
 
 function noticeText(notice: JoinNotice): string {
@@ -87,7 +89,10 @@ export function AddOrganization({
   onBack,
   onDone,
   surface,
+  titleId: givenTitleId,
 }: AddOrganizationProps) {
+  const ownTitleId = useId()
+  const titleId = givenTitleId ?? ownTitleId
   const now = useClock()
   const [address, setAddress] = useState(given)
   const [state, dispatch] = useReducer(
@@ -180,9 +185,10 @@ export function AddOrganization({
     } else onBack?.()
   }
 
-  const leavesCard =
-    surface === "cover" && onBack !== undefined && step.kind === "address"
-  const showBack = joinCanGoBack(step) || leavesCard
+  const stepBack = joinCanGoBack(step)
+  const leavesCard = surface === "cover" && onBack !== undefined && !stepBack
+  const showBack = stepBack || leavesCard
+  const pageBack = surface === "page" && onBack !== undefined && !stepBack
 
   return (
     <div
@@ -191,26 +197,28 @@ export function AddOrganization({
       data-devices-page="add-organization"
       data-organization-step={step.kind}
     >
-      {surface === "page" && onBack ? <BackButton onBack={onBack} /> : null}
-      <section className="organization-card" aria-labelledby="organization-card-title">
+      {pageBack ? <BackButton onBack={onBack} /> : null}
+      <section className="organization-card" aria-labelledby={titleId}>
         <div className="organization-card-art">
           <JoinArt />
         </div>
         {showBack ? (
           <Button
             variant="plain"
-            size="icon-sm"
+            size="icon"
             press="scale"
             className="organization-card-back"
             aria-label="Back"
             data-organization-action="back"
             onClick={back}
           >
-            <DesktopIcon name="chevronLeft" size={16} />
+            <DesktopIcon name="chevronLeft" size={18} />
           </Button>
         ) : null}
         <div className="organization-card-content">
           <StepView
+            titleId={titleId}
+            invalid={notice?.kind === "invalid"}
             step={step}
             address={address}
             onAddress={(value) => {
@@ -221,24 +229,26 @@ export function AddOrganization({
             onSignIn={(chosen) => void signIn(chosen)}
             onReopen={(url) => openInBrowser(url)}
           />
-          {notice ? (
-            <p
-              className="organization-card-notice"
-              role="status"
-              data-organization-message
-            >
-              {noticeText(notice)}
-            </p>
-          ) : null}
+          <div className="organization-card-notice-line">
+            {notice ? (
+              <p
+                className="organization-card-notice"
+                role="status"
+                data-organization-message
+              >
+                {noticeText(notice)}
+              </p>
+            ) : null}
+          </div>
         </div>
       </section>
     </div>
   )
 }
 
-function Title({ children }: { children: ReactNode }) {
+function Title({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 className="organization-card-title" id="organization-card-title">
+    <h2 className="organization-card-title" id={id}>
       {children}
     </h2>
   )
@@ -249,6 +259,8 @@ function Spinner() {
 }
 
 function StepView({
+  titleId,
+  invalid,
   step,
   address,
   onAddress,
@@ -256,6 +268,8 @@ function StepView({
   onSignIn,
   onReopen,
 }: {
+  titleId: string
+  invalid: boolean
   step: JoinStep<HostedSignIn>
   address: string
   onAddress: (value: string) => void
@@ -276,9 +290,9 @@ function StepView({
             if (!checking) onCheck()
           }}
         >
-          <Title>Join an organization</Title>
+          <Title id={titleId}>Join an organization</Title>
           <div className="organization-card-field" data-filled={filled || undefined}>
-            <input
+            <Input
               className="organization-card-input"
               value={address}
               aria-label="Invite link or address"
@@ -287,6 +301,7 @@ function StepView({
               spellCheck={false}
               autoFocus
               readOnly={checking}
+              aria-invalid={invalid || undefined}
               onChange={(event) => onAddress(event.target.value)}
               data-organization-address
             />
@@ -315,7 +330,7 @@ function StepView({
     case "ready":
       return (
         <div className="organization-card-step">
-          <Title>Join {step.organization}</Title>
+          <Title id={titleId}>Join {step.organization}</Title>
           <Button
             className="organization-card-primary"
             press="scale"
@@ -331,7 +346,7 @@ function StepView({
       return (
         <div className="organization-card-step">
           <Spinner />
-          <Title>Continue in your browser</Title>
+          <Title id={titleId}>Continue in your browser</Title>
           {step.url !== undefined ? (
             <Button
               variant="plain"
@@ -349,7 +364,7 @@ function StepView({
       return (
         <div className="organization-card-step">
           <Spinner />
-          <Title>Signing in to {step.organization}</Title>
+          <Title id={titleId}>Signing in to {step.organization}</Title>
         </div>
       )
   }
