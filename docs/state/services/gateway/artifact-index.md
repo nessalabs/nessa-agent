@@ -34,7 +34,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "98599c2381361efb3d29e140b33c9b2f94948936"
+sourceRevision: "d3f33a830c9b25566c738c0f50360046c80e003f"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
@@ -227,9 +227,26 @@ case, a final sigma as sigma), and matched as plain text inside the folded
 name of each row the page reads, so a query that matches nothing still reads
 a bounded page.
 
+A first page (no cursor) also names `kinds`: the kinds of every listed
+artifact that passes every filter but `kind`, in the catalog's order, so a
+client's Type filter can offer only kinds there is something of, and
+picking one never hides the rest. They are counted per chat, not by the
+page's walk: the listing gives each chat's distinct media types (the name
+query applied), each chat is admitted as the walk admits it, and the reach
+and project filters apply per chat. So the answer stays whole however many
+artifacts a chat holds, and the page's walk still stops at a full page. A
+gateway listing more than 65,536 artifacts in all, whatever the query
+matches, or with more than 4,096 chats holding a listed artifact that matches
+the query (readable or not), or with one among them the policy could not
+decide, names none rather than a part. Counting them changes neither
+`whole` nor the rows. Later pages name none.
+
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as
-`next`), and at most 4,096 listing rows read. A page that reaches the read
+`next`), and at most 4,096 listing rows read; a first page also reads the
+at most 65,536 listed artifacts and admits at most 4,096 chats, to name
+`kinds`; it first counts the listing up to that bound, so a query that
+matches nothing never reads past it. A page that reaches the read
 bound before it fills may be short, or empty, with `next` set: the reader
 asks again from `next`. So a person who can read few of very many chats
 still gets each page in bounded time. The cost is that the cursor's `seq`,

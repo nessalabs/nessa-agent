@@ -1,12 +1,13 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     artifact_kind, fold_name, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
-    ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
+    KindsBound, ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
 };
 use crate::domain::ChannelId;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 pub const OWNER_ARTIFACT_READ: &str = "owner.artifact_read";
 
@@ -15,6 +16,10 @@ pub const SHARE_READ: &str = "share.read";
 const WALK_BATCH: usize = 256;
 
 pub const LIBRARY_SCAN_BUDGET: usize = 4096;
+
+pub const LIBRARY_KINDS_CHATS: usize = 4096;
+
+pub const LIBRARY_KINDS_ARTIFACTS: usize = 65_536;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryReach {
@@ -67,6 +72,7 @@ pub struct LibraryPage {
     pub rows: Vec<LibraryRow>,
     pub next: Option<ListingPlace>,
     pub whole: bool,
+    pub kinds: Option<Vec<ArtifactKind>>,
 }
 
 #[derive(Clone, Debug)]
@@ -87,6 +93,7 @@ enum Reached {
 struct Admissions {
     decided: HashMap<String, Option<Admitted>>,
     unsure: bool,
+    undecided: HashSet<String>,
 }
 
 impl Admissions {
@@ -109,10 +116,14 @@ impl Admissions {
 impl LibraryAsk {
     fn keeps(&self, row: &ListedArtifact, admitted: &Admitted, name_holds: Option<&str>) -> bool {
         name_holds.is_none_or(|text| row.name_folded.contains(text))
-            && self.reach.is_none_or(|reach| reach == admitted.reach)
             && self
                 .kind
                 .is_none_or(|kind| kind == artifact_kind(&row.media_type))
+            && self.keeps_chat(admitted)
+    }
+
+    fn keeps_chat(&self, admitted: &Admitted) -> bool {
+        self.reach.is_none_or(|reach| reach == admitted.reach)
             && self.channel.as_ref().is_none_or(|channel| {
                 admitted
                     .channel
@@ -234,12 +245,78 @@ impl ConversationService {
                 break;
             }
         }
+        let whole = whole && !admissions.unsure;
+        let kinds = match ask.cursor {
+            None => {
+                self.library_kinds(caller, &ask, name_holds, &mut admissions)
+                    .await?
+            }
+            Some(_) => None,
+        };
         Ok(LibraryPage {
             incarnation,
             rows,
             next,
-            whole: whole && !admissions.unsure,
+            whole,
+            kinds,
         })
+    }
+
+    async fn library_kinds(
+        &self,
+        caller: &ConversationCaller,
+        ask: &LibraryAsk,
+        name_holds: Option<String>,
+        admissions: &mut Admissions,
+    ) -> Result<Option<Vec<ArtifactKind>>, ConversationError> {
+        let index = self
+            .inner
+            .artifact_listing
+            .get()
+            .cloned()
+            .ok_or(ConversationError::MethodUnavailable)?;
+        let Some(chats) = index
+            .store()
+            .chat_media_types(
+                name_holds,
+                KindsBound {
+                    chats: LIBRARY_KINDS_CHATS,
+                    artifacts: LIBRARY_KINDS_ARTIFACTS,
+                },
+            )
+            .await?
+        else {
+            return Ok(None);
+        };
+        let mut met = [false; ArtifactKind::ALL.len()];
+        for chunk in chats.chunks(WALK_BATCH) {
+            let asked = admissions.undecided(chunk.iter().map(|chat| chat.conversation.as_str()));
+            self.admit_library(caller, asked, admissions).await?;
+            for chat in chunk {
+                if admissions.undecided.contains(&chat.conversation) {
+                    return Ok(None);
+                }
+                let Some(admitted) = admissions.admitted(&chat.conversation) else {
+                    continue;
+                };
+                if !ask.keeps_chat(admitted) {
+                    continue;
+                }
+                for media_type in &chat.media_types {
+                    let kind = artifact_kind(media_type);
+                    if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
+                        met[at] = true;
+                    }
+                }
+            }
+        }
+        Ok(Some(
+            ArtifactKind::ALL
+                .into_iter()
+                .zip(met)
+                .filter_map(|(kind, met)| met.then_some(kind))
+                .collect(),
+        ))
     }
 
     async fn admit_library(
@@ -276,6 +353,7 @@ impl ConversationService {
                 Reached::Not => continue,
                 Reached::Unsure => {
                     admissions.unsure = true;
+                    admissions.undecided.insert(conversation.clone());
                     continue;
                 }
             };

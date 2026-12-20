@@ -18,6 +18,7 @@ import type {
   LibraryWireRow,
 } from "../../model/artifact-library"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { libraryKinds } from "../../model/artifact-library"
 
 export interface SeededListing {
   readonly kind: LibraryKind
@@ -287,7 +288,7 @@ export function inMemoryArtifacts({
       if (gatewayId !== LOCAL_GATEWAY_ID) return { rows: [], whole: true }
       const query = ask.query?.toLocaleLowerCase()
       const recent = ask.sort === "recent"
-      const rows = [...held.values()]
+      const everyKind = [...held.values()]
         .flatMap((found): LibraryWireRow[] => {
           const listed = found.listed
           if (!listed || found.gone) return []
@@ -327,9 +328,10 @@ export function inMemoryArtifacts({
           (row) =>
             (ask.channelId === undefined || row.channelId === ask.channelId) &&
             (ask.reach === undefined || row.reach === ask.reach) &&
-            (ask.kind === undefined || row.kind === ask.kind) &&
             (query === undefined || row.name.toLocaleLowerCase().includes(query)),
         )
+      const rows = everyKind
+        .filter((row) => ask.kind === undefined || row.kind === ask.kind)
         .sort((a, b) =>
           recent ? (b.recentAt ?? 0) - (a.recentAt ?? 0) : b.recordedAt - a.recordedAt,
         )
@@ -346,6 +348,13 @@ export function inMemoryArtifacts({
             }
           : {}),
         whole: true,
+        ...(ask.cursor
+          ? {}
+          : {
+              kinds: libraryKinds.filter((kind) =>
+                everyKind.some((row) => row.kind === kind),
+              ),
+            }),
       }
       return page
     },
