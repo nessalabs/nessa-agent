@@ -274,7 +274,7 @@ export function useTalkBridge({
 
   const knownAsks = useRef<Map<string, string> | null>(null)
   useEffect(() => {
-    if (!source || !live) {
+    if (!source || !on) {
       knownAsks.current = null
       sentAsks.current.clear()
       return
@@ -288,8 +288,12 @@ export function useTalkBridge({
       }
     }
     const previous = knownAsks.current
+    if (previous === null) {
+      knownAsks.current = current
+      return
+    }
+    if (!live) return
     knownAsks.current = current
-    if (previous === null) return
     for (const [askId, question] of current) {
       if (!previous.has(askId)) {
         const brief = briefs.get(askId)
@@ -312,6 +316,7 @@ export function useTalkBridge({
     }
   }, [
     source,
+    on,
     live,
     listed,
     viewer.answered,

@@ -272,6 +272,64 @@ it("[DSCR-001|test|talk-through] Talk through and V start one call over the queu
   expect(call.end).toHaveBeenCalledTimes(2)
 })
 
+it("[DSCR-001|test|talk-through] reconciles asks added or answered elsewhere while the call is connecting", async () => {
+  const call = new FakeCall()
+  call.start = vi.fn(() => {
+    call.apply({ kind: "connecting" })
+    return Promise.resolve("started" as const)
+  })
+  const source = await open({ call })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("c", "desktop", 300, "needs-you", { ask: ask("three", "easy") }),
+        revision: 2,
+      },
+    })
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("b", "desktop", 350, "idle"),
+        revision: 2,
+      },
+    })
+  })
+  await act(async () => {
+    call.apply({ kind: "live", atMs: 0 })
+  })
+  expect(call.told).toContainEqual(
+    expect.objectContaining({
+      kind: "added",
+      askId: "three",
+      brief: expect.stringContaining("1. Yes three [recommended, undo: easy]"),
+    }),
+  )
+  expect(call.told).toContainEqual(
+    expect.objectContaining({
+      kind: "answered-elsewhere",
+      askId: "two",
+    }),
+  )
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("b", "desktop", 400, "needs-you", { ask: ask("four", "costly") }),
+        revision: 3,
+      },
+    })
+  })
+  expect(call.told).toContainEqual(
+    expect.objectContaining({
+      kind: "added",
+      askId: "four",
+      brief: expect.stringContaining("1. Yes four [recommended, undo: costly]"),
+    }),
+  )
+})
+
 it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it through the hold only when it is easy to undo, and undo takes it back", async () => {
   const call = new FakeCall()
   const source = await open({ call, holdMs: 60_000 })
