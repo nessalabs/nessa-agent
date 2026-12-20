@@ -303,6 +303,8 @@ async fn stored_say(stored: &Stored, id: &ConversationId, text: &str, at: u64) {
         stored.store.as_ref(),
         id,
         ConversationSummary::after_message(None, text, None, at),
+        "default",
+        None,
     )
     .await
     .unwrap();

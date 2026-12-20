@@ -148,21 +148,30 @@ async function open({
   insights,
   holdMs = 0,
   confirms = true,
+  extra = [],
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
   insights?: DecisionInsightsSource
   holdMs?: number
   confirms?: boolean
+  extra?: readonly { readonly sessionId: string; readonly askId: string }[]
 } = {}) {
   const index = testIndex()
-  const sessions = index.sessions.map((session) =>
-    session.id === "a"
-      ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", undo) })
-      : session.id === "b"
-        ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "easy") })
-        : session,
-  )
+  const sessions = [
+    ...index.sessions.map((session) =>
+      session.id === "a"
+        ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", undo) })
+        : session.id === "b"
+          ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "easy") })
+          : session,
+    ),
+    ...extra.map(({ sessionId, askId }, at) =>
+      summary(sessionId, "desktop", 300 + at * 100, "needs-you", {
+        ask: ask(askId, "easy"),
+      }),
+    ),
+  ]
   const source = fakeSource({ ...index, sessions })
   const records: DecisionSource = {
     decisions: async (sessionId) => {
@@ -656,6 +665,121 @@ it("[DSCR-005|test|why-against-recommendation] a half-typed reason survives leav
   await click('[data-decisions-place="queue"]')
   await act(async () => settle(20))
   expect(find<HTMLInputElement>("[data-decisions-why]").value).toBe("Stopping is cheaper")
+})
+
+it("[DOVR-003|test|why-cap-per-session] asks why at most three times per window session and suppresses the fourth", async () => {
+  const source = await open({
+    insights: insightsWithRule(),
+    extra: [
+      { sessionId: "e", askId: "three" },
+      { sessionId: "f", askId: "four" },
+    ],
+  })
+  for (const askId of ["one", "two", "three"]) {
+    await click(`[data-decisions-choice="No ${askId}"]`)
+    await click("[data-decisions-send]")
+    await act(async () => settle(20))
+    expect(document.querySelector("[data-decisions-why]")).not.toBeNull()
+    await click("[data-decisions-why-skip]")
+  }
+  await click('[data-decisions-choice="No four"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  expect(sends(source)).toHaveLength(4)
+  expect(document.querySelector("[data-decisions-why]")).toBeNull()
+})
+
+it("[DSCR-009|test|overview] switching workspace with all-projects scope clears prior workspace Overview during reload and on failure", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const initial = await sample.read(null)
+  const listeners = new Set<() => void>()
+  let workspace = "org-alpha"
+  let rejectNext: ((reason?: unknown) => void) | undefined
+  const insights: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => workspace,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    read: (projectId) => {
+      if (workspace === "org-alpha") return Promise.resolve(initial)
+      if (projectId !== null) return Promise.reject(new Error("unexpected scope"))
+      return new Promise((_, reject) => {
+        rejectNext = reject
+      })
+    },
+  }
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await act(async () => settle(10))
+  expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("all")
+  expect(find("[data-decisions-tiles]").textContent).toContain("Decided46")
+
+  workspace = "org-beta"
+  await act(async () => {
+    listeners.forEach((listener) => listener())
+  })
+  expect(document.querySelector("[data-decisions-tiles]")).toBeNull()
+  expect(find("[data-decisions-overview]").textContent).toContain(
+    "Reading your decisions…",
+  )
+
+  await act(async () => {
+    rejectNext?.(new Error("offline"))
+    await settle(10)
+  })
+  expect(document.querySelector("[data-decisions-tiles]")).toBeNull()
+  expect(find("[data-decisions-overview]").textContent).toContain(
+    "Could not read your decisions.",
+  )
+})
+
+it("[DSCR-009|test|overview] an unknown projectId scope stays project-scoped instead of labeling the overview All projects", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const base = await sample.read(null)
+  const emptyTotals = {
+    decided: 0,
+    byYou: 0,
+    byHelper: 0,
+    against: 0,
+    sentBack: 0,
+    guessed: 0,
+    predicted: 0,
+    rules: 0,
+  }
+  const insights: DecisionInsightsSource = {
+    ...sample,
+    read: async (projectId) => {
+      if (projectId === null) return base
+      return {
+        ...base,
+        projectId,
+        totals: emptyTotals,
+        days: base.days.map((day) => ({ ...day, byYou: 0, byHelper: 0 })),
+        projects: [],
+        recent: [],
+        proposals: [],
+        guesses: [],
+      }
+    },
+    rules: async () => [],
+  }
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await act(async () => settle(10))
+  await click('[data-decisions-project-row="payments"] button')
+  await act(async () => settle(10))
+  expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
+  expect(find(".decisions-overview-title").textContent).toBe("#payments")
+  expect(find("[data-decisions-project-button]").textContent).toContain("#payments")
+  expect(find("[data-decisions-tiles]").textContent).toContain("Rules")
+  expect(find("[data-decisions-overview]").textContent).toContain(
+    "Nothing decided here yet.",
+  )
+  expect(document.querySelector("[data-decisions-projects]")).toBeNull()
 })
 
 it("[DSCR-009|test|overview] a rule edit saves against the revision it started from", async () => {

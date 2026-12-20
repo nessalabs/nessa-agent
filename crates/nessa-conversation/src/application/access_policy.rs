@@ -193,6 +193,8 @@ pub enum AccessAction {
     /// See and answer a question an agent asked, asked on the conversation
     /// with the person it was asked of.
     Settle,
+    Explain,
+    DecisionRead,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
@@ -214,7 +216,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 53] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -253,6 +255,8 @@ impl AccessAction {
         Self::PlanWrite,
         Self::OwnerTransfer,
         Self::Settle,
+        Self::Explain,
+        Self::DecisionRead,
         Self::ShareGrant,
         Self::ShareManage,
         Self::ProfileRead,
@@ -309,6 +313,8 @@ impl AccessAction {
             Self::PlanWrite => "plan.write",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
+            Self::Explain => "decision.explain",
+            Self::DecisionRead => "decision.read",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
             Self::ProfileRead => "profile.read",
@@ -468,6 +474,26 @@ pub struct RequestShape<'a> {
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
     pub settle: Option<SettleFact>,
+    pub explain: Option<ExplainFact<'a>>,
+}
+
+pub use nessa_conversation_core::decision_explain::EXPLAIN_WINDOW_MS;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExplainFact<'a> {
+    pub settled: bool,
+    pub settler: Option<&'a str>,
+    pub now_ms: u64,
+    pub settled_at_ms: Option<u64>,
+    pub window_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExplainAdmission {
+    Allowed,
+    AskNotSettled,
+    WindowExpired,
+    Refused,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -880,6 +906,73 @@ impl<'a> OwnerAccess<'a> {
         fact: SettleFact,
     ) -> Result<Option<AskedOf>, ConversationRefusal> {
         self.settle(conversation, asked_of, caller, Some(fact))
+    }
+
+    pub fn may_read_decision(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationRefusal> {
+        let mut ask = AccessAsk::person(
+            AccessAction::DecisionRead,
+            conversation,
+            &caller.organization_id,
+            caller.answerer(),
+        );
+        ask.resource = AccessResource::asked(conversation, asked_of);
+        match answer(self.policy, &ask) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    pub fn may_explain(
+        &self,
+        conversation: &Conversation,
+        caller: &ConversationCaller,
+        fact: ExplainFact<'_>,
+    ) -> Result<bool, ConversationRefusal> {
+        let mut ask = AccessAsk::person(
+            AccessAction::Explain,
+            conversation,
+            &caller.organization_id,
+            caller.answerer(),
+        );
+        ask.request.explain = Some(fact);
+        match answer(self.policy, &ask) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    pub fn admit_explain(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+        fact: ExplainFact<'_>,
+    ) -> Result<ExplainAdmission, ConversationRefusal> {
+        if self.may_explain(conversation, caller, fact)? {
+            return Ok(ExplainAdmission::Allowed);
+        }
+        if !fact.settled {
+            return Ok(if self.may_read_decision(conversation, asked_of, caller)? {
+                ExplainAdmission::AskNotSettled
+            } else {
+                ExplainAdmission::Refused
+            });
+        }
+        let in_window = ExplainFact {
+            settled_at_ms: Some(fact.now_ms),
+            ..fact
+        };
+        if self.may_explain(conversation, caller, in_window)? {
+            return Ok(ExplainAdmission::WindowExpired);
+        }
+        Ok(ExplainAdmission::Refused)
     }
 
     fn settle(

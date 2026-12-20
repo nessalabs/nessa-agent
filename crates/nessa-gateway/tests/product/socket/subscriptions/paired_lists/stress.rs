@@ -267,7 +267,7 @@ async fn run(seed: u64, cycles: usize) {
                                 false,
                             )
                             .unwrap(),
-                        )
+                        "default", None)
                         .await
                         .unwrap();
                     client.quiet(&subscription).await;
@@ -307,7 +307,7 @@ async fn run(seed: u64, cycles: usize) {
                             .record(
                                 archived,
                                 ConversationSummary::new(None, None, 0, is_archived).unwrap(),
-                            )
+                            "default", None)
                             .await
                             .unwrap();
                         if is_archived {

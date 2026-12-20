@@ -1492,6 +1492,8 @@ impl ConversationSummaries for MemorySummaries {
         &self,
         id: &ConversationId,
         summary: ConversationSummary,
+        _project_id: &str,
+        _settled_by_principal: Option<&str>,
     ) -> ConversationFuture<'_, ()> {
         let id = id.clone();
         Box::pin(async move {

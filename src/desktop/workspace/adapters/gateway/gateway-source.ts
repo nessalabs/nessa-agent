@@ -3142,6 +3142,8 @@ function reasonFor(
     case ConversationErrorCode.OutputsFull:
     case ConversationErrorCode.CommentTargetGone:
     case ConversationErrorCode.RateLimited:
+    case ConversationErrorCode.AskNotSettled:
+    case ConversationErrorCode.ExplainWindowExpired:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before
     // injection. The attempt is settled, so it is not a clean refusal.

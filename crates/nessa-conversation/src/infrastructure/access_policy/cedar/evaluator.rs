@@ -855,6 +855,20 @@ fn context(
         }
         pairs.push(("settle".to_owned(), record(fields)?));
     }
+    if let Some(explain) = ask.request.explain {
+        let mut fields = vec![
+            ("settled", RestrictedExpression::new_bool(explain.settled)),
+            ("nowMs", long(explain.now_ms)?),
+            ("windowMs", long(explain.window_ms)?),
+        ];
+        if let Some(settler) = explain.settler {
+            fields.push(("settler", string(settler)));
+        }
+        if let Some(settled_at_ms) = explain.settled_at_ms {
+            fields.push(("settledAtMs", long(settled_at_ms)?));
+        }
+        pairs.push(("explain".to_owned(), record(fields)?));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),

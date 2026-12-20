@@ -543,6 +543,27 @@
       "destructive": false
     },
     {
+      "name": "decision.explain",
+      "params": "DecisionExplainParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decision.log",
+      "params": "DecisionLogParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decision.overview",
+      "params": "DecisionOverviewParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "conversation.delete",
       "params": "ConversationDeleteParams",
       "grant": "conversation.write",

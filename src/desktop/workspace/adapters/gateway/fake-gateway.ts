@@ -81,6 +81,9 @@ export type FakeGatewayClient = {
         | "pauseAutoPick"
         | "decisionSettings"
         | "setDecisionSettings"
+        | "explainDecision"
+        | "decisionLog"
+        | "decisionOverview"
       >
   }
 
@@ -145,6 +148,9 @@ type Method =
   | "pauseAutoPick"
   | "decisionSettings"
   | "setDecisionSettings"
+  | "explainDecision"
+  | "decisionLog"
+  | "decisionOverview"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -189,6 +195,9 @@ export const fakeCallMethods = {
   pauseAutoPick: "conversation.pauseAutoPick",
   decisionSettings: "conversation.decisionSettings",
   setDecisionSettings: "conversation.setDecisionSettings",
+  explainDecision: "decision.explain",
+  decisionLog: "decision.log",
+  decisionOverview: "decision.overview",
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
@@ -1073,6 +1082,32 @@ export function fakeGateway(
           decisionSettings = { ...args[0] }
           return { ...decisionSettings }
         }) as never,
+      explainDecision: (...args) =>
+        answer("explainDecision", args, () => ({
+          askId: args[0],
+          reason: args[1],
+          explainedAtMs: 0,
+        })) as never,
+      decisionLog: (...args) =>
+        answer("decisionLog", args, () => ({ rows: [] })) as never,
+      decisionOverview: (...args) =>
+        answer("decisionOverview", args, () => ({
+          ...(args[0] === undefined ? {} : { projectId: args[0] }),
+          days: [],
+          totals: {
+            decided: 0,
+            byYou: 0,
+            byHelper: 0,
+            against: 0,
+            sentBack: 0,
+            guessed: 0,
+            predicted: 0,
+            rules: 0,
+          },
+          projects: [],
+          recent: [],
+          truncated: false,
+        })) as never,
     },
     agents: {
       list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,

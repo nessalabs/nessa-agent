@@ -2654,6 +2654,156 @@ export interface OwnerDecisionOutcome {
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
+/** Attach or replace a short reason on a settled decision within 10 minutes of confirmation. */
+export interface DecisionExplainParams {
+  /** Ask identifier in the project decision log. */
+  askId: string
+  /** Why the person decided as they did. */
+  reason: string
+  /** Optional conversation UUID where the ask originated. */
+  conversationId?: string
+}
+/** Recorded explanation on a settled decision. */
+export interface DecisionExplainResult {
+  /** Ask identifier in the project decision log. */
+  askId: string
+  /** Recorded reason for the decision. */
+  reason: string
+  /** Unix epoch milliseconds when the reason was recorded. */
+  explainedAtMs: number
+}
+/** A follow-up change note attached to a confirmed decision. */
+export interface DecisionChangeNote {
+  /** Follow-up change note text. */
+  text: string
+  /** Unix epoch milliseconds when the change note was recorded. */
+  atMs: number
+}
+/** Page the caller's project decision log, newest first. */
+export interface DecisionLogParams {
+  /** Optional project identifier to filter log rows. */
+  projectId?: string
+  /** Opaque cursor from the previous page of log rows. */
+  cursor?: string
+  /** Maximum number of log rows to return. */
+  limit?: number
+}
+/** One row in the project decision log. */
+export interface DecisionLogRow {
+  /** Ask identifier in the project decision log. */
+  askId: string
+  /** Project identifier that owns this decision. */
+  projectId: string
+  /** Conversation UUID where the ask originated, if still available. */
+  conversationId?: string
+  /** The owner ask presented for this decision. */
+  ask: OwnerAsk
+  /** Recorded settlement outcome, if settled. */
+  outcome?: OwnerDecisionOutcome
+  /** Whether the settled choice went against the agent's recommendation. */
+  againstRecommendation: boolean
+  /** Optional reason recorded by the person who settled the decision. */
+  reason?: string
+  /** Unix epoch milliseconds when the reason was recorded. */
+  explainedAtMs?: number
+  /** Follow-up change notes attached after confirmation. */
+  changes: DecisionChangeNote[]
+  /** Unix epoch milliseconds when the agent asked. */
+  askedAtMs: number
+  /** Unix epoch milliseconds when the ask was surfaced to the person. */
+  shownAtMs?: number
+  /** Unix epoch milliseconds when the decision was settled. */
+  decidedAtMs?: number
+}
+/** One page of the caller's project decision log. */
+export interface DecisionLogResult {
+  /** Decision log rows ordered newest first. */
+  rows: DecisionLogRow[]
+  /** Opaque cursor to fetch the next older page, omitted at the end. */
+  cursor?: string
+}
+/** Compute Overview statistics across all projects or one project directly from the project decision log. */
+export interface DecisionOverviewParams {
+  /** Optional project identifier to scope overview statistics. */
+  projectId?: string
+}
+/** Aggregate decision counts for an overview scope. */
+export interface DecisionOverviewTotals {
+  /** Total settled decisions. */
+  decided: number
+  /** Decisions settled by the person. */
+  byYou: number
+  /** Decisions settled by the helper or auto-pick. */
+  byHelper: number
+  /** Decisions settled against the agent's recommendation. */
+  against: number
+  /** Asks returned to the agent without settling. */
+  sentBack: number
+  /** Decisions where the helper's prediction matched the person's choice. */
+  guessed: number
+  /** Decisions with a recorded helper prediction. */
+  predicted: number
+  /** Confirmed project rules in scope. */
+  rules: number
+}
+/** Daily settled decision counts in the overview window. */
+export interface DecisionDayBucket {
+  /** UTC midnight Unix epoch milliseconds for the day bucket. */
+  dayMs: number
+  /** Decisions settled by the person on this day. */
+  byYou: number
+  /** Decisions settled by the helper or auto-pick on this day. */
+  byHelper: number
+}
+/** Per-project decision totals shown in the overview. */
+export interface DecisionProjectSummary {
+  /** Project identifier. */
+  projectId: string
+  /** Display name of the project. */
+  name: string
+  /** Aggregate decision counts for this project. */
+  totals: DecisionOverviewTotals
+  /** Whether the project has a vision document configured. */
+  vision: boolean
+}
+/** Actor category for a recent overview decision row. */
+export const DecisionRecentActor = {
+  You: "you",
+  Helper: "helper",
+  SentBack: "sent-back",
+} as const
+export type DecisionRecentActor =
+  (typeof DecisionRecentActor)[keyof typeof DecisionRecentActor]
+/** Summary of one recent settled decision in the overview. */
+export interface DecisionRecentRow {
+  /** Ask identifier in the project decision log. */
+  askId: string
+  /** Question text of the ask. */
+  question: string
+  /** Chosen answer label or text. */
+  answer: string
+  /** Actor category that settled or returned the ask. */
+  by: DecisionRecentActor
+  /** Whether the settled choice went against the agent's recommendation. */
+  against: boolean
+  /** Short summary of what the decision taught, if a reason was given. */
+  taught?: string
+}
+/** Overview statistics computed from the caller's project decision log. */
+export interface DecisionOverviewResult {
+  /** Scoped project identifier, or omitted for all projects. */
+  projectId?: string
+  /** Daily decision counts across the overview window. */
+  days: DecisionDayBucket[]
+  /** Aggregate decision counts for the requested scope. */
+  totals: DecisionOverviewTotals
+  /** Per-project decision summaries. */
+  projects: DecisionProjectSummary[]
+  /** Most recent settled decisions in the requested scope. */
+  recent: DecisionRecentRow[]
+  /** Whether projects or recent rows were capped to the protocol limit. */
+  truncated: boolean
+}
 /** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
 export interface ConversationPlanProgress {
   /** Steps the agent has finished. */
@@ -4122,6 +4272,8 @@ export const ConversationErrorCode = {
   ContextNotRestored: "context_not_restored",
   AgentExited: "agent_exited",
   SelectionChanged: "selection_changed",
+  ExplainWindowExpired: "explain_window_expired",
+  AskNotSettled: "ask_not_settled",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -9919,7 +10071,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 350,
+  maxReadyMethods: 353,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10216,6 +10368,9 @@ export const ProductMethod = {
   ConversationDecisionSettings: "conversation.decisionSettings",
   ConversationPauseAutoPick: "conversation.pauseAutoPick",
   ConversationSetDecisionSettings: "conversation.setDecisionSettings",
+  DecisionExplain: "decision.explain",
+  DecisionLog: "decision.log",
+  DecisionOverview: "decision.overview",
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
@@ -10591,6 +10746,9 @@ export const productReadyMethods = [
   "conversation.decisionSettings",
   "conversation.pauseAutoPick",
   "conversation.setDecisionSettings",
+  "decision.explain",
+  "decision.log",
+  "decision.overview",
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
@@ -10945,6 +11103,9 @@ export const productMethodGrants = {
   "conversation.decisionSettings": "conversation.write",
   "conversation.pauseAutoPick": "conversation.write",
   "conversation.setDecisionSettings": "conversation.write",
+  "decision.explain": "conversation.write",
+  "decision.log": "conversation.write",
+  "decision.overview": "conversation.write",
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",

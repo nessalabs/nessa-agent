@@ -2776,6 +2776,139 @@ pub struct OwnerDecisionOutcome {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionExplainParams {
+    pub ask_id: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionExplainResult {
+    pub ask_id: String,
+    pub reason: String,
+    pub explained_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionChangeNote {
+    pub text: String,
+    pub at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionLogParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionLogRow {
+    pub ask_id: String,
+    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub ask: OwnerAsk,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<OwnerDecisionOutcome>,
+    pub against_recommendation: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explained_at_ms: Option<u64>,
+    pub changes: Vec<DecisionChangeNote>,
+    pub asked_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionLogResult {
+    pub rows: Vec<DecisionLogRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionOverviewParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionOverviewTotals {
+    pub decided: u64,
+    pub by_you: u64,
+    pub by_helper: u64,
+    pub against: u64,
+    pub sent_back: u64,
+    pub guessed: u64,
+    pub predicted: u64,
+    pub rules: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionDayBucket {
+    pub day_ms: u64,
+    pub by_you: u64,
+    pub by_helper: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionProjectSummary {
+    pub project_id: String,
+    pub name: String,
+    pub totals: DecisionOverviewTotals,
+    pub vision: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DecisionRecentActor {
+    #[serde(rename = "you")]
+    You,
+    #[serde(rename = "helper")]
+    Helper,
+    #[serde(rename = "sent-back")]
+    SentBack,
+}
+impl DecisionRecentActor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::You => "you",
+            Self::Helper => "helper",
+            Self::SentBack => "sent-back",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionRecentRow {
+    pub ask_id: String,
+    pub question: String,
+    pub answer: String,
+    pub by: DecisionRecentActor,
+    pub against: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taught: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionOverviewResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub days: Vec<DecisionDayBucket>,
+    pub totals: DecisionOverviewTotals,
+    pub projects: Vec<DecisionProjectSummary>,
+    pub recent: Vec<DecisionRecentRow>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPlanProgress {
     pub completed: u64,
     pub in_progress: u64,
@@ -11197,6 +11330,9 @@ pub mod product_method {
     pub const CONVERSATION_DECISION_SETTINGS: &str = "conversation.decisionSettings";
     pub const CONVERSATION_PAUSE_AUTO_PICK: &str = "conversation.pauseAutoPick";
     pub const CONVERSATION_SET_DECISION_SETTINGS: &str = "conversation.setDecisionSettings";
+    pub const DECISION_EXPLAIN: &str = "decision.explain";
+    pub const DECISION_LOG: &str = "decision.log";
+    pub const DECISION_OVERVIEW: &str = "decision.overview";
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
@@ -11702,7 +11838,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 350
+                items.len() <= 353
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11785,6 +11921,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.decisionSettings",
     "conversation.pauseAutoPick",
     "conversation.setDecisionSettings",
+    "decision.explain",
+    "decision.log",
+    "decision.overview",
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
@@ -12203,6 +12342,9 @@ pub enum ProductMethod {
     ConversationDecisionSettings,
     ConversationPauseAutoPick,
     ConversationSetDecisionSettings,
+    DecisionExplain,
+    DecisionLog,
+    DecisionOverview,
     ConversationDelete,
     ConversationReorder,
     ArtifactRead,
@@ -12559,6 +12701,9 @@ impl ProductMethod {
         ProductMethod::ConversationDecisionSettings,
         ProductMethod::ConversationPauseAutoPick,
         ProductMethod::ConversationSetDecisionSettings,
+        ProductMethod::DecisionExplain,
+        ProductMethod::DecisionLog,
+        ProductMethod::DecisionOverview,
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
@@ -12918,6 +13063,9 @@ impl ProductMethod {
             "conversation.setDecisionSettings" => {
                 Some(ProductMethod::ConversationSetDecisionSettings)
             }
+            "decision.explain" => Some(ProductMethod::DecisionExplain),
+            "decision.log" => Some(ProductMethod::DecisionLog),
+            "decision.overview" => Some(ProductMethod::DecisionOverview),
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
@@ -13282,6 +13430,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisionSettings => "conversation.decisionSettings",
             ProductMethod::ConversationPauseAutoPick => "conversation.pauseAutoPick",
             ProductMethod::ConversationSetDecisionSettings => "conversation.setDecisionSettings",
+            ProductMethod::DecisionExplain => "decision.explain",
+            ProductMethod::DecisionLog => "decision.log",
+            ProductMethod::DecisionOverview => "decision.overview",
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
@@ -13642,6 +13793,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisionSettings => Some("conversation.write"),
             ProductMethod::ConversationPauseAutoPick => Some("conversation.write"),
             ProductMethod::ConversationSetDecisionSettings => Some("conversation.write"),
+            ProductMethod::DecisionExplain => Some("conversation.write"),
+            ProductMethod::DecisionLog => Some("conversation.write"),
+            ProductMethod::DecisionOverview => Some("conversation.write"),
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
@@ -14001,6 +14155,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisionSettings => false,
             ProductMethod::ConversationPauseAutoPick => false,
             ProductMethod::ConversationSetDecisionSettings => false,
+            ProductMethod::DecisionExplain => false,
+            ProductMethod::DecisionLog => false,
+            ProductMethod::DecisionOverview => false,
             ProductMethod::ConversationDelete => false,
             ProductMethod::ConversationReorder => false,
             ProductMethod::ArtifactRead => true,
@@ -14358,6 +14515,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisionSettings => ProductLane::Requests,
             ProductMethod::ConversationPauseAutoPick => ProductLane::Requests,
             ProductMethod::ConversationSetDecisionSettings => ProductLane::Requests,
+            ProductMethod::DecisionExplain => ProductLane::Requests,
+            ProductMethod::DecisionLog => ProductLane::Requests,
+            ProductMethod::DecisionOverview => ProductLane::Requests,
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
@@ -14722,6 +14882,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisionSettings => Some(&["DecisionSettings"]),
             ProductMethod::ConversationPauseAutoPick => Some(&["ConversationPauseAutoPickResult"]),
             ProductMethod::ConversationSetDecisionSettings => Some(&["DecisionSettings"]),
+            ProductMethod::DecisionExplain => Some(&["DecisionExplainResult"]),
+            ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
+            ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
             ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
             ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
@@ -15223,6 +15386,15 @@ impl ProductMethod {
                     serde_json::from_value(params).map_err(|_| ParamsRefused)?,
                 )
             }
+            ProductMethod::DecisionExplain => ProductParams::DecisionExplain(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionLog => ProductParams::DecisionLog(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionOverview => ProductParams::DecisionOverview(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationDelete => ProductParams::ConversationDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16242,6 +16414,9 @@ pub enum ProductParams {
     ConversationDecisionSettings(ConversationDecisionSettingsParams),
     ConversationPauseAutoPick(ConversationPauseAutoPickParams),
     ConversationSetDecisionSettings(DecisionSettings),
+    DecisionExplain(DecisionExplainParams),
+    DecisionLog(DecisionLogParams),
+    DecisionOverview(DecisionOverviewParams),
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
@@ -16609,6 +16784,9 @@ impl ProductParams {
             ProductParams::ConversationSetDecisionSettings(_) => {
                 ProductMethod::ConversationSetDecisionSettings
             }
+            ProductParams::DecisionExplain(_) => ProductMethod::DecisionExplain,
+            ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
+            ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,

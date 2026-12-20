@@ -2360,6 +2360,8 @@ async fn record_ask<S: crate::application::ConversationSummaries + ?Sized>(
             kept.as_ref(),
             ask.clone(),
         ),
+        "default",
+        None,
     )
     .await
     .unwrap();
@@ -2455,6 +2457,32 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         } => (settled_by, choice),
         other => panic!("an answer decides, got {other:?}"),
     };
+    struct LiveVoiceGrant;
+    impl crate::application::VoiceLeaseAuthority for LiveVoiceGrant {
+        fn grant_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+            grant_id: &str,
+        ) -> bool {
+            grant_id == "voice-grant-1"
+        }
+        fn lease_live(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> bool {
+            false
+        }
+        fn expired_lease_end_ms(
+            &self,
+            _organization_id: &nessa_auth::domain::OrganizationId,
+            _principal_id: &PrincipalId,
+        ) -> Option<u64> {
+            None
+        }
+    }
+    service.bind_voice_lease_authority(Arc::new(LiveVoiceGrant));
     let answer = |execution: &str, key: &str, text: &str, spoken: Option<bool>| {
         service.submit(
             source.clone(),
@@ -2466,7 +2494,9 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                     client: "nessa-browser".into(),
                     spoken,
                 }),
-                voice_grant_id: None,
+                voice_grant_id: spoken
+                    .filter(|flag| *flag)
+                    .map(|_| "voice-grant-1".to_owned()),
                 ..message(text)
             },
             SubmissionMode::Queue,
@@ -4195,4 +4225,1068 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
         .await;
     assert_eq!(retried["isError"], false, "{retried}");
     drop(release);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dset_010_explain_cedar_and_service_rules() {
+    use crate::application::{ConversationSummaries, DecisionRecentActor, EXPLAIN_WINDOW_MS};
+    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "start").await;
+
+    let choice = |label: &str, undo: AskUndo| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label}."),
+        undo: Some(undo),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask_id = "11111111111111111111111111111111".to_owned();
+    let ask = OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id: ask_id.clone(),
+        question: "Ship on Friday?".into(),
+        choices: vec![
+            choice("Ship Friday", AskUndo::Easy),
+            choice("Monday instead", AskUndo::Easy),
+        ],
+        recommended: 0,
+        reason: "Fastest".into(),
+        asked_at_ms: 100_000,
+        shown_at_ms: Some(100_000),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    record_ask(&service, metadata.as_ref(), &source, &ask).await;
+
+    let other_org_unsettled = service
+        .explain_decision(
+            ConversationCaller {
+                organization_id: OrganizationId::new("other-org").unwrap(),
+                ..caller("explain-other-org-unsettled")
+            },
+            None,
+            ask_id.clone(),
+            "Cross-org probe".into(),
+        )
+        .await;
+    assert!(
+        matches!(other_org_unsettled, Err(ConversationError::NotFound)),
+        "{other_org_unsettled:?}"
+    );
+
+    let unsettled = service
+        .explain_decision(
+            caller("explain-unsettled"),
+            Some(source.clone()),
+            ask_id.clone(),
+            "Too early".into(),
+        )
+        .await;
+    assert!(
+        matches!(unsettled, Err(ConversationError::AskNotSettled)),
+        "{unsettled:?}"
+    );
+
+    service
+        .submit(
+            source.clone(),
+            caller("pill-answer"),
+            "pill-answer".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask_id.clone()),
+                ..message("Monday instead")
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+
+    let wrong_conv = service
+        .explain_decision(
+            caller("explain-wrong-conv"),
+            Some(ConversationId::new("00000000-0000-4000-8000-000000000099").unwrap()),
+            ask_id.clone(),
+            "Wrong chat".into(),
+        )
+        .await;
+    assert!(
+        matches!(wrong_conv, Err(ConversationError::NotFound)),
+        "{wrong_conv:?}"
+    );
+
+    let first = service
+        .explain_decision(
+            caller("explain-1"),
+            Some(source.clone()),
+            ask_id.clone(),
+            "Nobody watches Friday releases".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.ask_id, ask_id);
+    assert_eq!(first.reason, "Nobody watches Friday releases");
+
+    let second = service
+        .explain_decision(
+            caller("explain-2"),
+            None,
+            ask_id.clone(),
+            "Keep Fridays quiet".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.reason, "Keep Fridays quiet");
+
+    let other_caller = ConversationCaller {
+        principal_id: PrincipalId::new("someone-else").unwrap(),
+        ..caller("explain-other")
+    };
+    let denied = service
+        .explain_decision(other_caller, None, ask_id.clone(), "Other person".into())
+        .await;
+    assert!(
+        matches!(denied, Err(ConversationError::NotFound)),
+        "{denied:?}"
+    );
+
+    let row_after =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&source), &ask_id)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(row_after.reason.as_deref(), Some("Keep Fridays quiet"));
+
+    let overview = service
+        .decision_overview(caller("overview"), None)
+        .await
+        .unwrap();
+    assert_eq!(overview.totals.decided, 1);
+    assert_eq!(overview.totals.by_you, 1);
+    assert_eq!(overview.totals.against, 1);
+    assert_eq!(overview.recent.len(), 1);
+    assert!(!overview.truncated);
+    assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+    assert_eq!(overview.recent[0].answer, "Monday instead");
+    assert_eq!(
+        overview.recent[0].taught.as_deref(),
+        Some("Said \u{201C}Keep Fridays quiet\u{201D}")
+    );
+
+    let log_page = service
+        .decision_log(caller("log"), None, None, Some(10))
+        .await
+        .unwrap();
+    assert_eq!(log_page.rows.len(), 1);
+    assert!(log_page.rows[0].against_recommendation);
+    assert_eq!(
+        log_page.rows[0].row.reason.as_deref(),
+        Some("Keep Fridays quiet")
+    );
+
+    let old_ask_id = "22222222222222222222222222222222".to_owned();
+    let old_ask = OwnerAsk {
+        ask_id: old_ask_id.clone(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        ..ask.clone()
+    };
+    let old_summary = nessa_protocol::conversation::domain::ConversationSummary::after_asking(
+        None,
+        old_ask.clone(),
+    )
+    .answering(
+        Some(&old_ask_id),
+        "Monday instead",
+        nessa_protocol::conversation::view::Settlement::decided(
+            nessa_protocol::conversation::view::DecisionActor::Pill,
+        ),
+        2_000,
+    );
+    ConversationSummaries::record(
+        metadata.as_ref(),
+        &source,
+        old_summary,
+        "default",
+        Some("person"),
+    )
+    .await
+    .unwrap();
+    let late = service
+        .explain_decision(caller("explain-late"), None, old_ask_id, "Too late".into())
+        .await;
+    assert!(
+        matches!(late, Err(ConversationError::ExplainWindowExpired)),
+        "expected ExplainWindowExpired past {EXPLAIN_WINDOW_MS}ms, got {late:?}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite() {
+    use crate::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
+    use nessa_protocol::conversation::domain::ConversationSummary;
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let first_chat = id();
+    let other_chat = id();
+    opened(&service, &provider, &first_chat).await;
+    settled_send(&service, &first_chat, "first-turn", "start").await;
+    opened(&service, &provider, &other_chat).await;
+    settled_send(&service, &other_chat, "other-turn", "start").await;
+
+    let now_ms = service.inner.clock.unix_milliseconds();
+    let base_ms = now_ms.saturating_sub(200_000);
+    let make_ask = |ask_id: String, question: String, asked_at_ms: u64| OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id,
+        question,
+        choices: vec![
+            OwnerAskChoice {
+                label: "Ship Friday".into(),
+                consequence: "Fastest.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "Monday instead".into(),
+                consequence: "Safer.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "Fastest".into(),
+        asked_at_ms,
+        shown_at_ms: Some(asked_at_ms),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+
+    let ask_1_id = format!("{:032x}", 1_u32);
+    let ask_1 = make_ask(ask_1_id.clone(), "Oldest ask settled last?".into(), base_ms);
+    record_ask(&service, metadata.as_ref(), &first_chat, &ask_1).await;
+
+    for index in 2..=21_u32 {
+        let ask_id = format!("{index:032x}");
+        let asked_at_ms = base_ms + u64::from(index) * 1_000;
+        let settled_at_ms = asked_at_ms + 500;
+        let ask = make_ask(ask_id.clone(), format!("Newer ask {index}?"), asked_at_ms);
+        let summary = ConversationSummary::after_asking(None, ask).answering(
+            Some(&ask_id),
+            "Ship Friday",
+            Settlement::decided(DecisionActor::Pill),
+            settled_at_ms,
+        );
+        ConversationSummaries::record(
+            metadata.as_ref(),
+            &other_chat,
+            summary,
+            "default",
+            Some("person"),
+        )
+        .await
+        .unwrap();
+    }
+
+    service
+        .submit(
+            first_chat.clone(),
+            caller("settle-oldest"),
+            "settle-oldest".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask_1_id.clone()),
+                ..message("Monday instead")
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+
+    service
+        .explain_decision(
+            caller("explain-oldest"),
+            Some(first_chat.clone()),
+            ask_1_id.clone(),
+            "Keep Fridays quiet".into(),
+        )
+        .await
+        .unwrap();
+
+    let overview = service
+        .decision_overview(caller("overview-after-late-settle"), None)
+        .await
+        .unwrap();
+    assert_eq!(overview.totals.decided, 21);
+    assert_eq!(overview.recent.len(), MAX_OVERVIEW_RECENT);
+    assert!(overview.truncated);
+    assert_eq!(overview.recent[0].ask_id, ask_1_id);
+    assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+    assert_eq!(overview.recent[0].answer, "Monday instead");
+    assert!(overview.recent[0].against);
+    assert_eq!(
+        overview.recent[0].taught.as_deref(),
+        Some("Said \u{201C}Keep Fridays quiet\u{201D}")
+    );
+    let mut expected_ids = vec![ask_1_id];
+    for index in (3..=21_u32).rev() {
+        expected_ids.push(format!("{index:032x}"));
+    }
+    let actual_ids: Vec<String> = overview.recent.iter().map(|r| r.ask_id.clone()).collect();
+    assert_eq!(actual_ids, expected_ids);
+}
+
+#[cfg(unix)]
+struct FailingChannelLookupStore {
+    inner: Arc<crate::infrastructure::LocalChannelStore>,
+    fail_channel_of: Arc<AtomicBool>,
+    fail_list: Arc<AtomicBool>,
+}
+
+#[cfg(unix)]
+impl crate::application::ChannelStore for FailingChannelLookupStore {
+    fn create(
+        &self,
+        channel: crate::domain::Channel,
+    ) -> ConversationFuture<'_, crate::domain::Channel> {
+        self.inner.create(channel)
+    }
+
+    fn by_request(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        request_id: &str,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.by_request(owner, request_id)
+    }
+
+    fn list(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+    ) -> ConversationFuture<'_, Vec<crate::domain::Channel>> {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.list(owner)
+    }
+
+    fn get(
+        &self,
+        id: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.get(id)
+    }
+
+    fn place(
+        &self,
+        conversation: &ConversationId,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, ()> {
+        self.inner.place(conversation, channel)
+    }
+
+    fn channel_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<crate::domain::ChannelId>> {
+        if self.fail_channel_of.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.channel_of(conversation)
+    }
+
+    fn channels_of(
+        &self,
+        conversations: Vec<ConversationId>,
+    ) -> ConversationFuture<'_, std::collections::HashMap<ConversationId, crate::domain::ChannelId>>
+    {
+        self.inner.channels_of(conversations)
+    }
+
+    fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()> {
+        self.inner.forget(conversation)
+    }
+
+    fn set_coordinator_on(
+        &self,
+        channel: &crate::domain::ChannelId,
+        on: bool,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.set_coordinator_on(channel, on)
+    }
+
+    fn default_coordinator(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.default_coordinator(organization, owner)
+    }
+
+    fn set_default_coordinator_on(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        on: bool,
+    ) -> ConversationFuture<'_, crate::domain::DefaultCoordinator> {
+        self.inner
+            .set_default_coordinator_on(organization, owner, on)
+    }
+
+    fn default_coordinator_of(
+        &self,
+        conversation: &ConversationId,
+    ) -> ConversationFuture<'_, Option<(OrganizationId, PrincipalId)>> {
+        self.inner.default_coordinator_of(conversation)
+    }
+
+    fn channel_place(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, crate::domain::ChannelPlace> {
+        self.inner.channel_place(owner, channel)
+    }
+
+    fn channel_places(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+    ) -> ConversationFuture<
+        '_,
+        std::collections::HashMap<crate::domain::ChannelId, crate::domain::ChannelPlace>,
+    > {
+        if self.fail_list.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::Metadata) });
+        }
+        self.inner.channel_places(owner)
+    }
+
+    fn set_channel_place(
+        &self,
+        owner: &nessa_auth::domain::Owner,
+        channel: &crate::domain::ChannelId,
+        expected_version: u64,
+        home: Option<crate::domain::ChannelTwin>,
+    ) -> ConversationFuture<'_, crate::application::PlaceWrite> {
+        self.inner
+            .set_channel_place(owner, channel, expected_version, home)
+    }
+
+    fn is_home_box(&self, box_id: &crate::domain::PlaceBox) -> ConversationFuture<'_, bool> {
+        self.inner.is_home_box(box_id)
+    }
+
+    fn transfer(
+        &self,
+        channel: &crate::domain::ChannelId,
+        transfer: &crate::application::OwnerTransfer,
+        moving: &nessa_auth::application::owner_moves::OwnerMoving,
+    ) -> ConversationFuture<'_, bool> {
+        self.inner.transfer(channel, transfer, moving)
+    }
+
+    fn conversations_in(
+        &self,
+        channel: &crate::domain::ChannelId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.inner.conversations_in(channel)
+    }
+}
+
+#[cfg(unix)]
+async fn channel_lookup_harness() -> (
+    tempfile::TempDir,
+    Arc<ProviderFactory>,
+    ConversationService,
+    Arc<LocalConversationStore>,
+    crate::domain::Channel,
+    Arc<AtomicBool>,
+    ConversationId,
+    ConversationId,
+) {
+    use crate::application::ChannelStore;
+    use crate::domain::{
+        Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+        ChannelParts, ChannelPath, ChannelResources,
+    };
+    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+    let fail_channel_of = Arc::new(AtomicBool::new(false));
+    let failing_store = Arc::new(FailingChannelLookupStore {
+        inner: channel_store.clone(),
+        fail_channel_of: fail_channel_of.clone(),
+        fail_list: Arc::new(AtomicBool::new(false)),
+    });
+    let channel_dir = directory.path().join("project-folder");
+    std::fs::create_dir_all(&channel_dir).unwrap();
+    let channel = Channel::new(
+        ChannelId::from_random([42; 10]),
+        caller("channel").owner(),
+        ChannelParts {
+            name: ChannelName::new("Payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(channel_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "channel-lookup-fixture".into(),
+        10_000,
+    )
+    .unwrap();
+    channel_store.create(channel.clone()).await.unwrap();
+    service.bind_channels(
+        failing_store,
+        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+    );
+
+    let channel_chat = id();
+    opened(&service, &provider, &channel_chat).await;
+    channel_store
+        .place(&channel_chat, channel.id())
+        .await
+        .unwrap();
+
+    let default_chat = id();
+    opened(&service, &provider, &default_chat).await;
+
+    (
+        directory,
+        provider,
+        service,
+        metadata,
+        channel,
+        fail_channel_of,
+        channel_chat,
+        default_chat,
+    )
+}
+
+#[cfg(unix)]
+fn sample_channel_lookup_ask(ask_id: &str) -> nessa_protocol::conversation::view::OwnerAsk {
+    use nessa_protocol::conversation::view::{AskUndo, OwnerAsk, OwnerAskChoice};
+    OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id: ask_id.to_owned(),
+        question: "Ship the payments patch?".into(),
+        choices: vec![
+            OwnerAskChoice {
+                label: "Ship".into(),
+                consequence: "Rolls out now.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "Hold".into(),
+                consequence: "Waits for review.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "Checks passed.".into(),
+        asked_at_ms: 100_000,
+        shown_at_ms: Some(100_000),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_ask_owner_propagates_channel_lookup_failure_without_default_fallback() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+
+    let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
+        channel_lookup_harness().await;
+    let person = caller("ask-owner");
+    let ask = sample_channel_lookup_ask("aaaa1111111111111111111111111111");
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let err = service
+        .ask_owner(&channel_chat, &person.principal_id, ask.clone())
+        .await;
+    assert!(
+        matches!(err, Err(ConversationError::Metadata)),
+        "expected Metadata error when channel_of fails, got {err:?}"
+    );
+    assert!(
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), None, &ask.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(channel.id().as_str()),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+    assert!(
+        ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+            .await
+            .unwrap()
+            .and_then(|summary| summary.ask().cloned())
+            .is_none()
+    );
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .ask_owner(&channel_chat, &person.principal_id, ask.clone())
+        .await
+        .unwrap();
+    let row =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&channel_chat), &ask.ask_id)
+            .await
+            .unwrap()
+            .expect("decision row persisted after channel lookup recovers");
+    assert_eq!(row.project_id, channel.id().as_str());
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_record_summary_and_withdraw_propagate_channel_lookup_failure() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+    use nessa_protocol::conversation::domain::ConversationSummary;
+    use nessa_protocol::conversation::view::{DecisionActor, OwnerDecisionOutcome, Settlement};
+
+    let (_dir, _provider, service, metadata, channel, fail_channel_of, channel_chat, _default_chat) =
+        channel_lookup_harness().await;
+    let person = caller("settle-and-withdraw");
+
+    let settled_ask = sample_channel_lookup_ask("bbbb2222222222222222222222222222");
+    let settled_summary = ConversationSummary::after_asking(None, settled_ask.clone()).answering(
+        Some(&settled_ask.ask_id),
+        "Ship",
+        Settlement::decided(DecisionActor::Pill),
+        200_000,
+    );
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let record_err = service
+        .record_summary(&channel_chat, settled_summary.clone(), Some("person"))
+        .await;
+    assert!(
+        matches!(record_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from record_summary when channel_of fails, got {record_err:?}"
+    );
+    assert!(
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), None, &settled_ask.ask_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .record_summary(&channel_chat, settled_summary, Some("person"))
+        .await
+        .unwrap();
+    let settled_row = ConversationSummaries::decision_by_ask(
+        metadata.as_ref(),
+        Some(&channel_chat),
+        &settled_ask.ask_id,
+    )
+    .await
+    .unwrap()
+    .expect("settled row written with real channel project_id");
+    assert_eq!(settled_row.project_id, channel.id().as_str());
+    assert!(matches!(
+        settled_row.outcome,
+        Some(OwnerDecisionOutcome::Decided { .. })
+    ));
+
+    let withdraw_ask = sample_channel_lookup_ask("cccc3333333333333333333333333333");
+    service
+        .ask_owner(&channel_chat, &person.principal_id, withdraw_ask.clone())
+        .await
+        .unwrap();
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let withdraw_err = service.withdraw_asks_of(&channel_chat, "person").await;
+    assert!(
+        matches!(withdraw_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from withdraw_asks_of when channel_of fails, got {withdraw_err:?}"
+    );
+    let still_open = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary still present");
+    assert_eq!(
+        still_open.ask().map(|ask| ask.ask_id.as_str()),
+        Some(withdraw_ask.ask_id.as_str())
+    );
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    service
+        .withdraw_asks_of(&channel_chat, "person")
+        .await
+        .unwrap();
+    let withdrawn_row = ConversationSummaries::decision_by_ask(
+        metadata.as_ref(),
+        Some(&channel_chat),
+        &withdraw_ask.ask_id,
+    )
+    .await
+    .unwrap()
+    .expect("withdrawn row written with real channel project_id");
+    assert_eq!(withdrawn_row.project_id, channel.id().as_str());
+    assert!(matches!(
+        withdrawn_row.outcome,
+        Some(OwnerDecisionOutcome::Withdrawn { .. })
+    ));
+    assert!(ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap()
+    .is_empty());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_archive_and_rename_propagate_channel_lookup_failure() {
+    use crate::application::ConversationSummaries;
+    use nessa_protocol::conversation::domain::ConversationTitle;
+
+    let (
+        _dir,
+        _provider,
+        service,
+        metadata,
+        _channel,
+        fail_channel_of,
+        channel_chat,
+        _default_chat,
+    ) = channel_lookup_harness().await;
+    settled_send(&service, &channel_chat, "first-turn", "hello").await;
+    let renamed = ConversationTitle::new("Payments release").unwrap();
+
+    fail_channel_of.store(true, Ordering::SeqCst);
+    let archive_err = service
+        .archive(channel_chat.clone(), caller("archive-fail"), true)
+        .await;
+    assert!(
+        matches!(archive_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from archive when channel_of fails, got {archive_err:?}"
+    );
+    let rename_err = service
+        .rename(channel_chat.clone(), caller("rename-fail"), renamed.clone())
+        .await;
+    assert!(
+        matches!(rename_err, Err(ConversationError::Metadata)),
+        "expected Metadata error from rename when channel_of fails, got {rename_err:?}"
+    );
+    let unchanged = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary exists");
+    assert!(!unchanged.archived());
+    assert_ne!(unchanged.title(), Some(&renamed));
+
+    fail_channel_of.store(false, Ordering::SeqCst);
+    assert!(service
+        .archive(channel_chat.clone(), caller("archive-ok"), true)
+        .await
+        .unwrap());
+    assert!(service
+        .rename(channel_chat.clone(), caller("rename-ok"), renamed.clone())
+        .await
+        .unwrap());
+    let updated = ConversationSummaries::load(metadata.as_ref(), &channel_chat)
+        .await
+        .unwrap()
+        .expect("summary updated");
+    assert!(updated.archived());
+    assert_eq!(updated.title(), Some(&renamed));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_default_channel_ok_none_records_default_project_id() {
+    use crate::application::ConversationSummaries;
+    use crate::domain::ChannelId;
+
+    let (
+        _dir,
+        _provider,
+        service,
+        metadata,
+        _channel,
+        _fail_channel_of,
+        _channel_chat,
+        default_chat,
+    ) = channel_lookup_harness().await;
+    let person = caller("default-ask");
+    let ask = sample_channel_lookup_ask("dddd4444444444444444444444444444");
+
+    service
+        .ask_owner(&default_chat, &person.principal_id, ask.clone())
+        .await
+        .unwrap();
+    let row =
+        ConversationSummaries::decision_by_ask(metadata.as_ref(), Some(&default_chat), &ask.ask_id)
+            .await
+            .unwrap()
+            .expect("default channel ask persisted");
+    assert_eq!(row.project_id, ChannelId::DEFAULT);
+    let default_rows = ConversationSummaries::decision_log_all(
+        metadata.as_ref(),
+        &person.organization_id,
+        &person.principal_id,
+        Some(ChannelId::DEFAULT),
+    )
+    .await
+    .unwrap();
+    assert_eq!(default_rows.len(), 1);
+    assert_eq!(default_rows[0].ask.ask_id, ask.ask_id);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn decision_overview_propagates_channel_store_failure_without_dropping_project_filter() {
+    use crate::application::ChannelStore;
+    use crate::domain::{
+        Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes,
+        ChannelParts, ChannelPath, ChannelResources,
+    };
+    use crate::infrastructure::{LocalChannelFolders, LocalChannelStore};
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::domain::{
+        ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    };
+    use nessa_protocol::conversation::view::{DecisionActor, Settlement};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, _metadata) = fixture(&root, provider.clone());
+    let channel_store = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
+    let fail_list = Arc::new(AtomicBool::new(false));
+    let failing_store = Arc::new(FailingChannelLookupStore {
+        inner: channel_store.clone(),
+        fail_channel_of: Arc::new(AtomicBool::new(false)),
+        fail_list: fail_list.clone(),
+    });
+
+    let payments_dir = directory.path().join("payments-folder");
+    let billing_dir = directory.path().join("billing-folder");
+    std::fs::create_dir_all(&payments_dir).unwrap();
+    std::fs::create_dir_all(&billing_dir).unwrap();
+    let owner = caller("overview-setup").owner();
+    let payments = Channel::new(
+        ChannelId::from_random([51; 10]),
+        owner.clone(),
+        ChannelParts {
+            name: ChannelName::new("Payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(payments_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "overview-payments".into(),
+        10_000,
+    )
+    .unwrap();
+    let billing = Channel::new(
+        ChannelId::from_random([52; 10]),
+        owner,
+        ChannelParts {
+            name: ChannelName::new("Billing").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(billing_dir).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-5").unwrap(),
+                mode: ConversationApprovalMode::Ask,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "overview-billing".into(),
+        10_001,
+    )
+    .unwrap();
+    channel_store.create(payments.clone()).await.unwrap();
+    channel_store.create(billing.clone()).await.unwrap();
+    service.bind_channels(
+        failing_store,
+        Arc::new(LocalChannelFolders::with_system(&root, None, vec![]).unwrap()),
+    );
+
+    let billing_chat = id();
+    opened(&service, &provider, &billing_chat).await;
+    channel_store
+        .place(&billing_chat, billing.id())
+        .await
+        .unwrap();
+
+    let billing_ask = sample_channel_lookup_ask("eeee5555555555555555555555555555");
+    let settled_summary = ConversationSummary::after_asking(None, billing_ask.clone()).answering(
+        Some(&billing_ask.ask_id),
+        "Ship",
+        Settlement::decided(DecisionActor::Pill),
+        service.inner.clock.unix_milliseconds(),
+    );
+    service
+        .record_summary(&billing_chat, settled_summary, Some("person"))
+        .await
+        .unwrap();
+
+    fail_list.store(true, Ordering::SeqCst);
+    let filtered_err = service
+        .decision_overview(
+            caller("overview-filtered-fail"),
+            Some(payments.id().as_str().to_owned()),
+        )
+        .await;
+    assert!(
+        matches!(filtered_err, Err(ConversationError::Metadata)),
+        "expected Metadata error for filtered decision_overview when channel listing fails, got {filtered_err:?}"
+    );
+    let unfiltered_err = service
+        .decision_overview(caller("overview-unfiltered-fail"), None)
+        .await;
+    assert!(
+        matches!(unfiltered_err, Err(ConversationError::Metadata)),
+        "expected Metadata error for unfiltered decision_overview when channel listing fails, got {unfiltered_err:?}"
+    );
+
+    fail_list.store(false, Ordering::SeqCst);
+    let overview = service
+        .decision_overview(
+            caller("overview-filtered-ok"),
+            Some(payments.id().as_str().to_owned()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(overview.project_id.as_deref(), Some(payments.id().as_str()));
+    assert_eq!(overview.totals.decided, 0);
+    assert_eq!(overview.totals.by_you, 0);
+    assert!(overview.recent.is_empty());
+    let payments_summary = overview
+        .projects
+        .iter()
+        .find(|project| project.project_id == payments.id().as_str())
+        .expect("payments project present");
+    assert_eq!(payments_summary.name, "Payments");
+    assert_eq!(payments_summary.totals.decided, 0);
+    let billing_summary = overview
+        .projects
+        .iter()
+        .find(|project| project.project_id == billing.id().as_str())
+        .expect("billing project present");
+    assert_eq!(billing_summary.name, "Billing");
+    assert_eq!(billing_summary.totals.decided, 1);
 }

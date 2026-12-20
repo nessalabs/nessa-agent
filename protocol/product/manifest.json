@@ -357,6 +357,24 @@
       "lane": "requests",
       "result": "DecisionSettings"
     },
+    "decision.explain": {
+      "params": "DecisionExplainParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionExplainResult"
+    },
+    "decision.log": {
+      "params": "DecisionLogParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionLogResult"
+    },
+    "decision.overview": {
+      "params": "DecisionOverviewParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionOverviewResult"
+    },
     "conversation.delete": {
       "params": "ConversationDeleteParams",
       "grant": "conversation.write",

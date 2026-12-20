@@ -3518,6 +3518,13 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
         due_ms: Some(310_000),
     };
     let settles = |actor: DecisionActor, auto_pick: Option<AutoPickFact>| {
+        let voice =
+            (actor == DecisionActor::Voice).then_some(crate::application::VoiceSettleFact {
+                grant_live: true,
+                choice_easy: true,
+                own_words: false,
+                access: false,
+            });
         access
             .may_settle(
                 &record,
@@ -3527,7 +3534,7 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                     actor,
                     kind: nessa_protocol::conversation::view::SettleKind::Decided,
                     auto_pick,
-                    voice: None,
+                    voice,
                 },
             )
             .unwrap()
@@ -3598,5 +3605,55 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
             ),
             "{actor:?}"
         );
+    }
+}
+
+#[test]
+fn spec_dset_010_explain_cedar_policy_matrix() {
+    use crate::application::{ExplainFact, EXPLAIN_WINDOW_MS};
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    for deleted in [false, true] {
+        let record = conversation("org", "owner", deleted);
+        for caller_org in ["org", "other-org"] {
+            for caller_id in ["owner", "other"] {
+                let caller = crate::application::ConversationCaller {
+                    organization_id: organization(caller_org),
+                    principal_id: principal(caller_id),
+                    surface_id: "desktop".into(),
+                    action_id: "explain".into(),
+                    person: None,
+                };
+                for settled in [false, true] {
+                    for settler in [None, Some("owner"), Some("other")] {
+                        for elapsed in [0_u64, EXPLAIN_WINDOW_MS, EXPLAIN_WINDOW_MS + 1] {
+                            let settled_at_ms = settled.then_some(1_000_000_u64);
+                            let now_ms = 1_000_000_u64 + elapsed;
+                            let allowed = access
+                                .may_explain(
+                                    &record,
+                                    &caller,
+                                    ExplainFact {
+                                        settled,
+                                        settler,
+                                        settled_at_ms,
+                                        now_ms,
+                                        window_ms: EXPLAIN_WINDOW_MS,
+                                    },
+                                )
+                                .unwrap();
+                            let expected = caller_org == "org"
+                                && settled
+                                && settler == Some(caller_id)
+                                && elapsed <= EXPLAIN_WINDOW_MS;
+                            assert_eq!(
+                                allowed, expected,
+                                "deleted={deleted} caller_org={caller_org} caller_id={caller_id} settled={settled} settler={settler:?} elapsed={elapsed}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

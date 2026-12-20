@@ -113,6 +113,11 @@ export {
   type DecisionsClient,
 } from "./adapters/gateway/decisions-gateway"
 export {
+  asDecisionInsightsClient,
+  decisionInsightsGateway,
+  type DecisionInsightsClient,
+} from "./adapters/gateway/decision-insights-gateway"
+export {
   asChangesClient,
   changesGateway,
   type ChangesClient,

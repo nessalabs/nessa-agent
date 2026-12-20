@@ -7,8 +7,19 @@ import type {
   ConversationObserveResult,
   ConversationSummary,
   ConversationDecisionsResult,
+  DecisionChangeNote,
+  DecisionDayBucket,
+  DecisionExplainResult,
+  DecisionLogResult,
+  DecisionLogRow,
+  DecisionOverviewResult,
+  DecisionOverviewTotals,
+  DecisionProjectSummary,
+  DecisionRecentActor,
+  DecisionRecentRow,
   OwnerAsk,
   OwnerDecision,
+  OwnerDecisionOutcome,
   DecisionSettings,
   ConversationView,
   ConversationEarlier,
@@ -58,6 +69,7 @@ import {
   validSize,
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
+import type { ProductShapeName } from "../generated/product-shapes.js"
 import { mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
@@ -1697,6 +1709,73 @@ function settlerOf(
   return settledBy
 }
 
+function decisionOutcome(ask: OwnerAsk, rawOutcome: unknown): OwnerDecisionOutcome {
+  const outcome = record(rawOutcome)
+  const atMs = time(outcome, "atMs")
+  if (outcome.state === "decided") {
+    if (outcome.by !== undefined || outcome.reason !== undefined)
+      throw new Error("Invalid conversation decision")
+    const settledBy = settlerOf(outcome)
+    const said = text(outcome, "text", 1024)
+    const choice = outcome.choice
+    if (
+      choice !== undefined &&
+      (!Number.isSafeInteger(choice) ||
+        (choice as number) < 0 ||
+        (choice as number) >= ask.choices.length)
+    )
+      throw new Error("Invalid conversation decision choice")
+    if (
+      settledBy === "auto_pick" &&
+      (choice !== ask.recommended || ask.autoPick !== "allowed")
+    )
+      throw new Error("Invalid conversation decision settledBy")
+    return {
+      state: "decided",
+      text: said,
+      ...(choice === undefined ? {} : { choice: choice as number }),
+      settledBy,
+      atMs,
+    }
+  }
+  if (outcome.state === "returned") {
+    if (
+      outcome.text !== undefined ||
+      outcome.choice !== undefined ||
+      outcome.by !== undefined
+    )
+      throw new Error("Invalid conversation decision")
+    const settledBy = settlerOf(outcome)
+    const reason = text(outcome, "reason", shapeBytes("OwnerDecisionOutcome", "reason"))
+    return { state: "returned", reason, settledBy, atMs }
+  }
+  if (outcome.state === "replaced") {
+    if (
+      outcome.reason !== undefined ||
+      outcome.text !== undefined ||
+      outcome.choice !== undefined ||
+      outcome.settledBy !== undefined
+    )
+      throw new Error("Invalid conversation decision")
+    const by = text(outcome, "by", 32, false)
+    if (!validOwnerAskId(by) || by === ask.askId)
+      throw new Error("Invalid conversation decision")
+    return { state: "replaced", by, atMs }
+  }
+  if (outcome.state === "withdrawn") {
+    if (
+      outcome.reason !== undefined ||
+      outcome.text !== undefined ||
+      outcome.choice !== undefined ||
+      outcome.by !== undefined ||
+      outcome.settledBy !== undefined
+    )
+      throw new Error("Invalid conversation decision")
+    return { state: "withdrawn", atMs }
+  }
+  throw new Error("Invalid conversation decision state")
+}
+
 export function conversationDecisions(value: unknown): ConversationDecisionsResult {
   const item = record(value)
   const seen = new Set<string>()
@@ -1705,8 +1784,6 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     if (seen.has(ask.askId)) throw new Error("Conversation decision listed twice")
     seen.add(ask.askId)
     if (entry.outcome === undefined) {
-      // A pause and a due time are only for one still waiting, and a paused
-      // one is not due.
       const paused = entry.autoPickPaused
       if (paused !== undefined && paused !== true)
         throw new Error("Invalid conversation autoPickPaused")
@@ -1718,78 +1795,174 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     if (entry.autoPickPaused !== undefined || entry.autoPickDueAtMs !== undefined)
       throw new Error("Invalid conversation decision")
-    const outcome = record(entry.outcome)
-    const atMs = time(outcome, "atMs")
-    if (outcome.state === "decided") {
-      if (outcome.by !== undefined || outcome.reason !== undefined)
-        throw new Error("Invalid conversation decision")
-      const settledBy = settlerOf(outcome)
-      const said = text(outcome, "text", 1024)
-      const choice = outcome.choice
-      if (
-        choice !== undefined &&
-        (!Number.isSafeInteger(choice) ||
-          (choice as number) < 0 ||
-          (choice as number) >= ask.choices.length)
-      )
-        throw new Error("Invalid conversation decision choice")
-      // Auto-pick sends the recommended choice, and only where it was allowed.
-      if (
-        settledBy === "auto_pick" &&
-        (choice !== ask.recommended || ask.autoPick !== "allowed")
-      )
-        throw new Error("Invalid conversation decision settledBy")
-      return {
-        ask,
-        outcome: {
-          state: "decided",
-          text: said,
-          ...(choice === undefined ? {} : { choice: choice as number }),
-          settledBy,
-          atMs,
-        },
-      }
-    }
-    if (outcome.state === "returned") {
-      if (
-        outcome.text !== undefined ||
-        outcome.choice !== undefined ||
-        outcome.by !== undefined
-      )
-        throw new Error("Invalid conversation decision")
-      const settledBy = settlerOf(outcome)
-      const reason = text(outcome, "reason", shapeBytes("OwnerDecisionOutcome", "reason"))
-      return { ask, outcome: { state: "returned", reason, settledBy, atMs } }
-    }
-    if (outcome.state === "replaced") {
-      if (
-        outcome.reason !== undefined ||
-        outcome.text !== undefined ||
-        outcome.choice !== undefined ||
-        outcome.settledBy !== undefined
-      )
-        throw new Error("Invalid conversation decision")
-      const by = text(outcome, "by", 32, false)
-      if (!validOwnerAskId(by) || by === ask.askId)
-        throw new Error("Invalid conversation decision")
-      return { ask, outcome: { state: "replaced", by, atMs } }
-    }
-    if (outcome.state === "withdrawn") {
-      if (
-        outcome.reason !== undefined ||
-        outcome.text !== undefined ||
-        outcome.choice !== undefined ||
-        outcome.by !== undefined ||
-        outcome.settledBy !== undefined
-      )
-        throw new Error("Invalid conversation decision")
-      return { ask, outcome: { state: "withdrawn", atMs } }
-    }
-    throw new Error("Invalid conversation decision state")
+    return { ask, outcome: decisionOutcome(ask, entry.outcome) }
   })
   if (typeof item.complete !== "boolean")
     throw new Error("Invalid conversation decisions complete")
   return { decisions, complete: item.complete }
+}
+
+function count(item: Record<string, unknown>, key: string): number {
+  const value = item[key]
+  if (!Number.isSafeInteger(value) || (value as number) < 0)
+    throw new Error(`Invalid decision ${key}`)
+  return value as number
+}
+
+function decisionTotals(value: unknown): DecisionOverviewTotals {
+  const item = record(value)
+  return {
+    decided: count(item, "decided"),
+    byYou: count(item, "byYou"),
+    byHelper: count(item, "byHelper"),
+    against: count(item, "against"),
+    sentBack: count(item, "sentBack"),
+    guessed: count(item, "guessed"),
+    predicted: count(item, "predicted"),
+    rules: count(item, "rules"),
+  }
+}
+
+function shapeMaxItems(shape: string, field: string): number {
+  const bound = productShape(shape)?.properties?.[field]?.maxItems
+  if (bound === undefined) throw new Error(`${shape}.${field} has no count bound`)
+  return bound
+}
+
+function schemaText(
+  item: Record<string, unknown>,
+  key: string,
+  shape: ProductShapeName,
+): string {
+  const properties = productShape(shape)?.properties
+  const rule = properties && Object.hasOwn(properties, key) ? properties[key] : undefined
+  if (rule === undefined) throw new Error(`${shape}.${key} has no schema rule`)
+  const value = Object.hasOwn(item, key) ? item[key] : undefined
+  if (typeof value !== "string" || mismatch(value, rule, `${shape}.${key}`) !== undefined)
+    throw new Error(`Invalid conversation ${key}`)
+  return value
+}
+
+function optionalSchemaText(
+  item: Record<string, unknown>,
+  key: string,
+  shape: ProductShapeName,
+): string | undefined {
+  if (!Object.hasOwn(item, key) || item[key] === undefined) return undefined
+  return schemaText(item, key, shape)
+}
+
+export function decisionExplain(value: unknown): DecisionExplainResult {
+  const item = record(value)
+  const askId = schemaText(item, "askId", "DecisionExplainResult")
+  const reason = schemaText(item, "reason", "DecisionExplainResult")
+  const explainedAtMs = time(item, "explainedAtMs")
+  return { askId, reason, explainedAtMs }
+}
+
+export function decisionLog(value: unknown): DecisionLogResult {
+  const item = record(value)
+  const rows = items(item, "rows", shapeMaxItems("DecisionLogResult", "rows")).map(
+    (entry): DecisionLogRow => {
+      const ask = ownerAsk(entry.ask)
+      const askId = schemaText(entry, "askId", "DecisionLogRow")
+      if (askId !== ask.askId) throw new Error("Invalid decision log askId")
+      const projectId = schemaText(entry, "projectId", "DecisionLogRow")
+      const convId = optionalSchemaText(entry, "conversationId", "DecisionLogRow")
+      const outcome =
+        entry.outcome === undefined ? undefined : decisionOutcome(ask, entry.outcome)
+      flag(entry, "againstRecommendation")
+      const reason = optionalSchemaText(entry, "reason", "DecisionLogRow")
+      const explainedAtMs =
+        entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
+      const changes = items(
+        entry,
+        "changes",
+        shapeMaxItems("DecisionLogRow", "changes"),
+      ).map((change): DecisionChangeNote => ({
+        text: schemaText(change, "text", "DecisionChangeNote"),
+        atMs: time(change, "atMs"),
+      }))
+      const askedAtMs = time(entry, "askedAtMs")
+      const shownAtMs =
+        entry.shownAtMs === undefined ? undefined : time(entry, "shownAtMs")
+      const decidedAtMs =
+        entry.decidedAtMs === undefined ? undefined : time(entry, "decidedAtMs")
+      return {
+        askId,
+        projectId,
+        ...(convId === undefined ? {} : { conversationId: convId }),
+        ask,
+        ...(outcome === undefined ? {} : { outcome }),
+        againstRecommendation: entry.againstRecommendation as boolean,
+        ...(reason === undefined ? {} : { reason }),
+        ...(explainedAtMs === undefined ? {} : { explainedAtMs }),
+        changes,
+        askedAtMs,
+        ...(shownAtMs === undefined ? {} : { shownAtMs }),
+        ...(decidedAtMs === undefined ? {} : { decidedAtMs }),
+      }
+    },
+  )
+  const cursor = optionalSchemaText(item, "cursor", "DecisionLogResult")
+  return {
+    rows,
+    ...(cursor === undefined ? {} : { cursor }),
+  }
+}
+
+export function decisionOverview(value: unknown): DecisionOverviewResult {
+  const item = record(value)
+  const projectId = optionalSchemaText(item, "projectId", "DecisionOverviewResult")
+  const days = items(item, "days", shapeMaxItems("DecisionOverviewResult", "days")).map(
+    (entry): DecisionDayBucket => ({
+      dayMs: time(entry, "dayMs"),
+      byYou: count(entry, "byYou"),
+      byHelper: count(entry, "byHelper"),
+    }),
+  )
+  const totals = decisionTotals(item.totals)
+  const projects = items(
+    item,
+    "projects",
+    shapeMaxItems("DecisionOverviewResult", "projects"),
+  ).map((entry): DecisionProjectSummary => {
+    flag(entry, "vision")
+    return {
+      projectId: schemaText(entry, "projectId", "DecisionProjectSummary"),
+      name: schemaText(entry, "name", "DecisionProjectSummary"),
+      totals: decisionTotals(entry.totals),
+      vision: entry.vision as boolean,
+    }
+  })
+  const recent = items(
+    item,
+    "recent",
+    shapeMaxItems("DecisionOverviewResult", "recent"),
+  ).map((entry): DecisionRecentRow => {
+    const by = entry.by
+    if (by !== "you" && by !== "helper" && by !== "sent-back")
+      throw new Error("Invalid decision recent actor")
+    flag(entry, "against")
+    const taught = optionalSchemaText(entry, "taught", "DecisionRecentRow")
+    return {
+      askId: schemaText(entry, "askId", "DecisionRecentRow"),
+      question: schemaText(entry, "question", "DecisionRecentRow"),
+      answer: schemaText(entry, "answer", "DecisionRecentRow"),
+      by: by as DecisionRecentActor,
+      against: entry.against as boolean,
+      ...(taught === undefined ? {} : { taught }),
+    }
+  })
+  flag(item, "truncated")
+  return {
+    ...(projectId === undefined ? {} : { projectId }),
+    days,
+    totals,
+    projects,
+    recent,
+    truncated: item.truncated as boolean,
+  }
 }
 
 /**

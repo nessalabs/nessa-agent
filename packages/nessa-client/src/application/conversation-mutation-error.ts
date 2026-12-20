@@ -227,6 +227,8 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.ModelAccountMissing:
     case ConversationErrorCode.OwnerRequired:
     case ConversationErrorCode.SandboxResetDenied:
+    case ConversationErrorCode.AskNotSettled:
+    case ConversationErrorCode.ExplainWindowExpired:
       return true
     case ConversationErrorCode.MethodUnavailable:
       return true

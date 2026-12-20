@@ -4741,6 +4741,7 @@ dependencies = [
  "jsonschema",
  "nessa-agent-launch",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-local-storage",
  "nessa-sync",
  "nessa-types",

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest"
+import { checkReachable } from "../../model/check-reachable"
 import {
   callClock,
   callIdle,
@@ -68,6 +69,43 @@ it("[DSCR-002|test|call-transitions] keeps only the newest lines", () => {
   expect(state.lines[0]?.text).toBe("5")
   expect(callOn(state)).toBe(true)
   expect(callOn(callNext(state, { kind: "dropped", notice: "Gone" }))).toBe(false)
+})
+
+it("[DSCR-002|test|call-transitions] preserves all reachable call state invariants (BFS)", () => {
+  const result = checkReachable<CallState, CallEvent>({
+    initial: callIdle,
+    actions: events,
+    step: (state, event) => callNext(state, event),
+    key: (state) =>
+      `${state.phase}|${state.startedAtMs ?? ""}|${state.notice ?? ""}|${state.lines.length}`,
+    maxStates: 2_000,
+    invariants: [
+      {
+        name: "lines bounded by callLinesKept",
+        check: (state) => state.lines.length <= callLinesKept,
+      },
+      {
+        name: "startedAtMs only set while live",
+        check: (state) => (state.startedAtMs !== undefined) === callLive(state),
+      },
+      {
+        name: "notice only set when dropped",
+        check: (state) => (state.notice !== undefined) === (state.phase === "dropped"),
+      },
+      {
+        name: "idle has no lines",
+        check: (state) => state.phase !== "idle" || state.lines.length === 0,
+      },
+      {
+        name: "callLive implies callOn",
+        check: (state) => !callLive(state) || callOn(state),
+      },
+    ],
+  })
+  expect(result.violation).toBeUndefined()
+  expect(result.ok).toBe(true)
+  expect(result.truncated).toBe(false)
+  expect(result.visited).toBeGreaterThan(10)
 })
 
 const ask = (undo: ("easy" | "costly" | "no" | undefined)[]): OwnerAsk => ({

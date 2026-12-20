@@ -112,6 +112,7 @@ export interface DecisionInsights {
   readonly guesses: readonly AgentGuess[]
   readonly nextQuestion?: RuleQuestion
   readonly recent: readonly RecentDecision[]
+  readonly truncated?: boolean
 }
 
 export interface HelperAnswer {

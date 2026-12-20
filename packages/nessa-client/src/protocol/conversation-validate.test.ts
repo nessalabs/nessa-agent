@@ -7,6 +7,9 @@ import {
   conversationReceipt as readConversationReceipt,
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
+  decisionExplain,
+  decisionLog,
+  decisionOverview,
   decisionWordsKept,
   maxPolicyRevision,
   minExpectedPolicyRevision,
@@ -2222,5 +2225,130 @@ describe("decision words kept", () => {
     expect(
       new TextEncoder().encode(decisionWordsKept("😀".repeat(400), "decided")).length,
     ).toBe(1024)
+  })
+})
+
+describe("decision schema string validation", () => {
+  const askId = "a".repeat(32)
+  const totals = {
+    decided: 1,
+    byYou: 1,
+    byHelper: 0,
+    against: 0,
+    sentBack: 0,
+    guessed: 0,
+    predicted: 0,
+    rules: 0,
+  }
+  const overview = (overrides: Record<string, unknown> = {}) => ({
+    days: [{ dayMs: 86_400_000, byYou: 1, byHelper: 0 }],
+    totals,
+    projects: [
+      {
+        projectId: "payments",
+        name: "payments",
+        totals,
+        vision: false,
+      },
+    ],
+    recent: [
+      {
+        askId,
+        question: "Ship Friday?",
+        answer: "Wait",
+        by: "you",
+        against: false,
+      },
+    ],
+    truncated: false,
+    ...overrides,
+  })
+
+  it("validates DecisionProjectSummary.name by Unicode code-point count", () => {
+    for (const name of ["語".repeat(50), "語".repeat(80), "語".repeat(128)]) {
+      const parsed = decisionOverview(
+        overview({
+          projects: [{ projectId: "payments", name, totals, vision: false }],
+        }),
+      )
+      expect(parsed.projects[0]?.name).toBe(name)
+    }
+    for (const name of ["", "a".repeat(129), "語".repeat(129)]) {
+      expect(() =>
+        decisionOverview(
+          overview({
+            projects: [{ projectId: "payments", name, totals, vision: false }],
+          }),
+        ),
+      ).toThrow("Invalid conversation name")
+    }
+  })
+
+  it("enforces DecisionRecentRow.answer minLength and UTF-8 byte bounds", () => {
+    expect(
+      decisionOverview(
+        overview({
+          recent: [
+            {
+              askId,
+              question: "Ship Friday?",
+              answer: "語".repeat(341),
+              by: "you",
+              against: false,
+            },
+          ],
+        }),
+      ).recent[0]?.answer,
+    ).toBe("語".repeat(341))
+    for (const answer of ["", "語".repeat(342)]) {
+      expect(() =>
+        decisionOverview(
+          overview({
+            recent: [
+              {
+                askId,
+                question: "Ship Friday?",
+                answer,
+                by: "you",
+                against: false,
+              },
+            ],
+          }),
+        ),
+      ).toThrow("Invalid conversation answer")
+    }
+  })
+
+  it("applies schema bounds and patterns across decision overview, log, and explain", () => {
+    expect(() =>
+      decisionOverview(
+        overview({
+          recent: [
+            {
+              askId: "not-a-hex-ask-id",
+              question: "Ship Friday?",
+              answer: "Wait",
+              by: "you",
+              against: false,
+            },
+          ],
+        }),
+      ),
+    ).toThrow("Invalid conversation askId")
+    expect(() =>
+      decisionExplain({ askId: "not-a-hex-ask-id", reason: "Because", explainedAtMs: 1 }),
+    ).toThrow("Invalid conversation askId")
+    expect(
+      decisionLog({
+        rows: [],
+        cursor: "語".repeat(80),
+      }).cursor,
+    ).toBe("語".repeat(80))
+    expect(() =>
+      decisionLog({
+        rows: [],
+        cursor: "語".repeat(129),
+      }),
+    ).toThrow("Invalid conversation cursor")
   })
 })

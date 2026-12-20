@@ -1940,7 +1940,7 @@ async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
             .await
             .unwrap();
         let said = ConversationSummary::after_message(None, "said", None, created as u64 + 1);
-        fixture.metadata.record(&id, said).await.unwrap();
+        fixture.metadata.record(&id, said, "default", None).await.unwrap();
         oldest.get_or_insert(id);
     }
     let oldest = oldest.unwrap();
