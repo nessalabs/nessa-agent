@@ -312,7 +312,7 @@ function Teams({
               setOpen(undefined)
             }
           } finally {
-            changed(left)
+            changed(change.kind === "renamePerson" ? undefined : left)
           }
         }}
       />
