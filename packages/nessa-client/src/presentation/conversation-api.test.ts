@@ -3310,4 +3310,35 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
   expect(request).toHaveBeenNthCalledWith(3, "decision.overview", {
     projectId: "payments",
   })
+
+  for (const name of ["語".repeat(50), "語".repeat(80), "語".repeat(128)]) {
+    const cjkOverview = {
+      ...overviewResult,
+      projects: [{ ...overviewResult.projects[0]!, name }],
+    }
+    request.mockResolvedValueOnce(cjkOverview)
+    await expect(api.decisionOverview("payments")).resolves.toEqual(cjkOverview)
+  }
+
+  for (const bad of [
+    {
+      ...overviewResult,
+      projects: [{ ...overviewResult.projects[0]!, name: "" }],
+    },
+    {
+      ...overviewResult,
+      projects: [{ ...overviewResult.projects[0]!, name: "a".repeat(129) }],
+    },
+    {
+      ...overviewResult,
+      projects: [{ ...overviewResult.projects[0]!, name: "語".repeat(129) }],
+    },
+    {
+      ...overviewResult,
+      recent: [{ ...overviewResult.recent[0]!, answer: "" }],
+    },
+  ]) {
+    request.mockResolvedValueOnce(bad)
+    await expect(api.decisionOverview("payments")).rejects.toThrow()
+  }
 })

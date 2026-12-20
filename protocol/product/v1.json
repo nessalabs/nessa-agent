@@ -7123,15 +7123,22 @@
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
-          "pattern": "^[0-9a-f]{32}$"
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier in the project decision log."
         },
         "reason": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1024,
-          "x-utf8MaxBytes": 1024
+          "x-utf8MaxBytes": 1024,
+          "description": "Recorded reason for the decision."
         },
-        "explainedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "explainedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the reason was recorded."
+        }
       },
       "required": ["askId", "reason", "explainedAtMs"]
     },
@@ -7144,9 +7151,15 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 1024,
-          "x-utf8MaxBytes": 1024
+          "x-utf8MaxBytes": 1024,
+          "description": "Follow-up change note text."
         },
-        "atMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the change note was recorded."
+        }
       },
       "required": ["text", "atMs"]
     },
@@ -7155,9 +7168,24 @@
       "additionalProperties": false,
       "description": "Page the caller's project decision log, newest first.",
       "properties": {
-        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "cursor": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional project identifier to filter log rows."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Opaque cursor from the previous page of log rows."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Maximum number of log rows to return."
+        }
       },
       "required": []
     },
@@ -7170,33 +7198,71 @@
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
-          "pattern": "^[0-9a-f]{32}$"
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier in the project decision log."
         },
-        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Project identifier that owns this decision."
+        },
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation UUID where the ask originated, if still available."
         },
-        "ask": { "$ref": "#/$defs/OwnerAsk" },
-        "outcome": { "$ref": "#/$defs/OwnerDecisionOutcome" },
-        "againstRecommendation": { "type": "boolean" },
+        "ask": {
+          "$ref": "#/$defs/OwnerAsk",
+          "description": "The owner ask presented for this decision."
+        },
+        "outcome": {
+          "$ref": "#/$defs/OwnerDecisionOutcome",
+          "description": "Recorded settlement outcome, if settled."
+        },
+        "againstRecommendation": {
+          "type": "boolean",
+          "description": "Whether the settled choice went against the agent's recommendation."
+        },
         "reason": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1024,
-          "x-utf8MaxBytes": 1024
+          "x-utf8MaxBytes": 1024,
+          "description": "Optional reason recorded by the person who settled the decision."
         },
-        "explainedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "explainedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the reason was recorded."
+        },
         "changes": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/DecisionChangeNote" }
+          "items": { "$ref": "#/$defs/DecisionChangeNote" },
+          "description": "Follow-up change notes attached after confirmation."
         },
-        "askedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "shownAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "decidedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "askedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the agent asked."
+        },
+        "shownAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the ask was surfaced to the person."
+        },
+        "decidedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch milliseconds when the decision was settled."
+        }
       },
       "required": [
         "askId",
@@ -7215,13 +7281,15 @@
         "rows": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/DecisionLogRow" }
+          "items": { "$ref": "#/$defs/DecisionLogRow" },
+          "description": "Decision log rows ordered newest first."
         },
         "cursor": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "x-continues": "rows"
+          "x-continues": "rows",
+          "description": "Opaque cursor to fetch the next older page, omitted at the end."
         }
       },
       "required": ["rows"]
@@ -7231,22 +7299,68 @@
       "additionalProperties": false,
       "description": "Compute Overview statistics across all projects or one project directly from the project decision log.",
       "properties": {
-        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Optional project identifier to scope overview statistics."
+        }
       },
       "required": []
     },
     "DecisionOverviewTotals": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Aggregate decision counts for an overview scope.",
       "properties": {
-        "decided": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "byYou": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "byHelper": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "against": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "sentBack": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "guessed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "predicted": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "rules": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "decided": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total settled decisions."
+        },
+        "byYou": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions settled by the person."
+        },
+        "byHelper": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions settled by the helper or auto-pick."
+        },
+        "against": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions settled against the agent's recommendation."
+        },
+        "sentBack": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Asks returned to the agent without settling."
+        },
+        "guessed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions where the helper's prediction matched the person's choice."
+        },
+        "predicted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions with a recorded helper prediction."
+        },
+        "rules": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Confirmed project rules in scope."
+        }
       },
       "required": [
         "decided",
@@ -7262,54 +7376,102 @@
     "DecisionDayBucket": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Daily settled decision counts in the overview window.",
       "properties": {
-        "dayMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "byYou": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "byHelper": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "dayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "UTC midnight Unix epoch milliseconds for the day bucket."
+        },
+        "byYou": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions settled by the person on this day."
+        },
+        "byHelper": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Decisions settled by the helper or auto-pick on this day."
+        }
       },
       "required": ["dayMs", "byYou", "byHelper"]
     },
     "DecisionProjectSummary": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Per-project decision totals shown in the overview.",
       "properties": {
-        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "totals": { "$ref": "#/$defs/DecisionOverviewTotals" },
-        "vision": { "type": "boolean" }
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Project identifier."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Display name of the project."
+        },
+        "totals": {
+          "$ref": "#/$defs/DecisionOverviewTotals",
+          "description": "Aggregate decision counts for this project."
+        },
+        "vision": {
+          "type": "boolean",
+          "description": "Whether the project has a vision document configured."
+        }
       },
       "required": ["projectId", "name", "totals", "vision"]
     },
-    "DecisionRecentActor": { "type": "string", "enum": ["you", "helper", "sent-back"] },
+    "DecisionRecentActor": {
+      "type": "string",
+      "enum": ["you", "helper", "sent-back"],
+      "description": "Actor category for a recent overview decision row."
+    },
     "DecisionRecentRow": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Summary of one recent settled decision in the overview.",
       "properties": {
         "askId": {
           "type": "string",
           "minLength": 32,
           "maxLength": 32,
-          "pattern": "^[0-9a-f]{32}$"
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier in the project decision log."
         },
         "question": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1024,
-          "x-utf8MaxBytes": 1024
+          "x-utf8MaxBytes": 1024,
+          "description": "Question text of the ask."
         },
         "answer": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1024,
-          "x-utf8MaxBytes": 1024
+          "x-utf8MaxBytes": 1024,
+          "description": "Chosen answer label or text."
         },
-        "by": { "$ref": "#/$defs/DecisionRecentActor" },
-        "against": { "type": "boolean" },
+        "by": {
+          "$ref": "#/$defs/DecisionRecentActor",
+          "description": "Actor category that settled or returned the ask."
+        },
+        "against": {
+          "type": "boolean",
+          "description": "Whether the settled choice went against the agent's recommendation."
+        },
         "taught": {
           "type": "string",
           "minLength": 1,
           "maxLength": 1088,
-          "x-utf8MaxBytes": 1088
+          "x-utf8MaxBytes": 1088,
+          "description": "Short summary of what the decision taught, if a reason was given."
         }
       },
       "required": ["askId", "question", "answer", "by", "against"]
@@ -7317,28 +7479,41 @@
     "DecisionOverviewResult": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Overview statistics computed from the caller's project decision log.",
       "properties": {
-        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Scoped project identifier, or omitted for all projects."
+        },
         "days": {
           "type": "array",
           "maxItems": 14,
           "x-whole": "crates/nessa-conversation/src/application/service/decision_log.rs#OVERVIEW_DAYS",
-          "items": { "$ref": "#/$defs/DecisionDayBucket" }
+          "items": { "$ref": "#/$defs/DecisionDayBucket" },
+          "description": "Daily decision counts across the overview window."
         },
-        "totals": { "$ref": "#/$defs/DecisionOverviewTotals" },
+        "totals": {
+          "$ref": "#/$defs/DecisionOverviewTotals",
+          "description": "Aggregate decision counts for the requested scope."
+        },
         "projects": {
           "type": "array",
           "maxItems": 256,
-          "items": { "$ref": "#/$defs/DecisionProjectSummary" }
+          "items": { "$ref": "#/$defs/DecisionProjectSummary" },
+          "description": "Per-project decision summaries."
         },
         "recent": {
           "type": "array",
           "maxItems": 20,
-          "items": { "$ref": "#/$defs/DecisionRecentRow" }
+          "items": { "$ref": "#/$defs/DecisionRecentRow" },
+          "description": "Most recent settled decisions in the requested scope."
         },
         "truncated": {
           "type": "boolean",
-          "x-continues": "projects recent"
+          "x-continues": "projects recent",
+          "description": "Whether projects or recent rows were capped to the protocol limit."
         }
       },
       "required": ["days", "totals", "projects", "recent", "truncated"]

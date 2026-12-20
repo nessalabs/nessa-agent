@@ -69,6 +69,7 @@ import {
   validSize,
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
+import type { ProductShapeName } from "../generated/product-shapes.js"
 import { mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
@@ -1828,28 +1829,33 @@ function shapeMaxItems(shape: string, field: string): number {
   return bound
 }
 
-function shapeMaxLength(shape: string, field: string): number {
-  const prop = productShape(shape)?.properties?.[field]
-  const bound = prop?.["x-utf8MaxBytes"] ?? prop?.maxLength
-  if (bound === undefined) throw new Error(`${shape}.${field} has no length bound`)
-  return bound
+function schemaText(
+  item: Record<string, unknown>,
+  key: string,
+  shape: ProductShapeName,
+): string {
+  const properties = productShape(shape)?.properties
+  const rule = properties && Object.hasOwn(properties, key) ? properties[key] : undefined
+  if (rule === undefined) throw new Error(`${shape}.${key} has no schema rule`)
+  const value = Object.hasOwn(item, key) ? item[key] : undefined
+  if (typeof value !== "string" || mismatch(value, rule, `${shape}.${key}`) !== undefined)
+    throw new Error(`Invalid conversation ${key}`)
+  return value
+}
+
+function optionalSchemaText(
+  item: Record<string, unknown>,
+  key: string,
+  shape: ProductShapeName,
+): string | undefined {
+  if (!Object.hasOwn(item, key) || item[key] === undefined) return undefined
+  return schemaText(item, key, shape)
 }
 
 export function decisionExplain(value: unknown): DecisionExplainResult {
   const item = record(value)
-  const askId = text(
-    item,
-    "askId",
-    shapeMaxLength("DecisionExplainResult", "askId"),
-    false,
-  )
-  if (!validOwnerAskId(askId)) throw new Error("Invalid decision askId")
-  const reason = text(
-    item,
-    "reason",
-    shapeBytes("DecisionExplainResult", "reason"),
-    false,
-  )
+  const askId = schemaText(item, "askId", "DecisionExplainResult")
+  const reason = schemaText(item, "reason", "DecisionExplainResult")
   const explainedAtMs = time(item, "explainedAtMs")
   return { askId, reason, explainedAtMs }
 }
@@ -1859,30 +1865,14 @@ export function decisionLog(value: unknown): DecisionLogResult {
   const rows = items(item, "rows", shapeMaxItems("DecisionLogResult", "rows")).map(
     (entry): DecisionLogRow => {
       const ask = ownerAsk(entry.ask)
-      const askId = text(entry, "askId", shapeMaxLength("DecisionLogRow", "askId"), false)
+      const askId = schemaText(entry, "askId", "DecisionLogRow")
       if (askId !== ask.askId) throw new Error("Invalid decision log askId")
-      const projectId = text(
-        entry,
-        "projectId",
-        shapeMaxLength("DecisionLogRow", "projectId"),
-        false,
-      )
-      const convId =
-        entry.conversationId === undefined
-          ? undefined
-          : text(
-              entry,
-              "conversationId",
-              shapeMaxLength("DecisionLogRow", "conversationId"),
-              false,
-            )
+      const projectId = schemaText(entry, "projectId", "DecisionLogRow")
+      const convId = optionalSchemaText(entry, "conversationId", "DecisionLogRow")
       const outcome =
         entry.outcome === undefined ? undefined : decisionOutcome(ask, entry.outcome)
       flag(entry, "againstRecommendation")
-      const reason =
-        entry.reason === undefined
-          ? undefined
-          : text(entry, "reason", shapeBytes("DecisionLogRow", "reason"), false)
+      const reason = optionalSchemaText(entry, "reason", "DecisionLogRow")
       const explainedAtMs =
         entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
       const changes = items(
@@ -1890,7 +1880,7 @@ export function decisionLog(value: unknown): DecisionLogResult {
         "changes",
         shapeMaxItems("DecisionLogRow", "changes"),
       ).map((change): DecisionChangeNote => ({
-        text: text(change, "text", shapeBytes("DecisionChangeNote", "text"), false),
+        text: schemaText(change, "text", "DecisionChangeNote"),
         atMs: time(change, "atMs"),
       }))
       const askedAtMs = time(entry, "askedAtMs")
@@ -1914,10 +1904,7 @@ export function decisionLog(value: unknown): DecisionLogResult {
       }
     },
   )
-  const cursor =
-    item.cursor === undefined
-      ? undefined
-      : text(item, "cursor", shapeMaxLength("DecisionLogResult", "cursor"), false)
+  const cursor = optionalSchemaText(item, "cursor", "DecisionLogResult")
   return {
     rows,
     ...(cursor === undefined ? {} : { cursor }),
@@ -1926,15 +1913,7 @@ export function decisionLog(value: unknown): DecisionLogResult {
 
 export function decisionOverview(value: unknown): DecisionOverviewResult {
   const item = record(value)
-  const projectId =
-    item.projectId === undefined
-      ? undefined
-      : text(
-          item,
-          "projectId",
-          shapeMaxLength("DecisionOverviewResult", "projectId"),
-          false,
-        )
+  const projectId = optionalSchemaText(item, "projectId", "DecisionOverviewResult")
   const days = items(item, "days", shapeMaxItems("DecisionOverviewResult", "days")).map(
     (entry): DecisionDayBucket => ({
       dayMs: time(entry, "dayMs"),
@@ -1950,13 +1929,8 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
   ).map((entry): DecisionProjectSummary => {
     flag(entry, "vision")
     return {
-      projectId: text(
-        entry,
-        "projectId",
-        shapeMaxLength("DecisionProjectSummary", "projectId"),
-        false,
-      ),
-      name: text(entry, "name", shapeMaxLength("DecisionProjectSummary", "name"), false),
+      projectId: schemaText(entry, "projectId", "DecisionProjectSummary"),
+      name: schemaText(entry, "name", "DecisionProjectSummary"),
       totals: decisionTotals(entry.totals),
       vision: entry.vision as boolean,
     }
@@ -1970,19 +1944,11 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     if (by !== "you" && by !== "helper" && by !== "sent-back")
       throw new Error("Invalid decision recent actor")
     flag(entry, "against")
-    const taught =
-      entry.taught === undefined
-        ? undefined
-        : text(entry, "taught", shapeBytes("DecisionRecentRow", "taught"), false)
+    const taught = optionalSchemaText(entry, "taught", "DecisionRecentRow")
     return {
-      askId: text(entry, "askId", shapeMaxLength("DecisionRecentRow", "askId"), false),
-      question: text(
-        entry,
-        "question",
-        shapeBytes("DecisionRecentRow", "question"),
-        false,
-      ),
-      answer: text(entry, "answer", shapeBytes("DecisionRecentRow", "answer")),
+      askId: schemaText(entry, "askId", "DecisionRecentRow"),
+      question: schemaText(entry, "question", "DecisionRecentRow"),
+      answer: schemaText(entry, "answer", "DecisionRecentRow"),
       by: by as DecisionRecentActor,
       against: entry.against as boolean,
       ...(taught === undefined ? {} : { taught }),

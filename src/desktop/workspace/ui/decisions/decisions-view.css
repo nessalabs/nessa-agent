@@ -716,7 +716,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 
 .decision-doc-facts ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   list-style: disc;
 }
 
