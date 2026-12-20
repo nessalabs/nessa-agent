@@ -208,6 +208,29 @@ impl PreparedNative {
     }
 }
 
+pub(super) async fn restore_statement_signer(
+    namespace: &Path,
+    registry: Arc<LocalCredentialStore>,
+    clock: Arc<dyn nessa_auth::application::ports::Clock>,
+) -> Result<Arc<dyn StatementSigner>, RunError> {
+    #[cfg(unix)]
+    let root = namespace
+        .canonicalize()
+        .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+    #[cfg(not(unix))]
+    let root = namespace.to_path_buf();
+    nessa_local_storage::create_directory_beneath(&root, Path::new(PRIVATE_DIRECTORY))
+        .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+    let keys = Arc::new(
+        FilePairingState::open(&root, Path::new(PRIVATE_DIRECTORY))
+            .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
+    );
+    let identity = restore_gateway_identity(registry, keys, clock, OsEntropy)
+        .await
+        .map_err(|error| RunError::Native(NativeFailure::Identity(error)))?;
+    Ok(Arc::new(identity))
+}
+
 /// Prepare native pairing before either socket is bound (design rows S3–S8):
 /// the private directory and state, then the gateway key (restored, or first
 /// published through Auth's guarded publication), then `GatewayPairing::open`,

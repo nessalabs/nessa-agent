@@ -1119,19 +1119,12 @@ pub(super) async fn product_state(
         match native.as_ref() {
             Some((prepared, _, _)) => prepared.statement_signer(),
             None => {
-                let mut seed = [0u8; 32];
-                getrandom::fill(&mut seed).map_err(|error| {
-                    RunError::Agent(format!("enterprise signer entropy unavailable: {error}"))
-                })?;
-                let identity = nessa_auth::adapters::pairing::NativeIdentity::restore(
-                    nessa_auth::application::pairing::PrivateKeyMaterial::new(
-                        zeroize::Zeroizing::new(seed),
-                    ),
+                super::native_pairing::restore_statement_signer(
+                    namespace,
+                    org_registry.clone(),
+                    Arc::new(SystemClock),
                 )
-                .map_err(|error| {
-                    RunError::Agent(format!("enterprise signer unavailable: {error}"))
-                })?;
-                Arc::new(identity)
+                .await?
             }
         };
     let enterprise_identity: Option<Arc<dyn nessa_deployment::application::WorkloadIdentity>> =
