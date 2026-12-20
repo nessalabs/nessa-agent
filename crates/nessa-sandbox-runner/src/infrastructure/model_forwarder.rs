@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_deployment::{DeploymentId, EgressEndpoint};
+use nessa_deployment_core::{DeploymentId, EgressEndpoint};
 use rustls::{
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName},
     ClientConfig, RootCertStore,

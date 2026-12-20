@@ -70,8 +70,11 @@ export interface LibraryPage {
 export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"
 
 export class LibraryRefused extends Error {
-  constructor(readonly refusal: LibraryRefusal) {
+  readonly refusal: LibraryRefusal
+
+  constructor(refusal: LibraryRefusal) {
     super(refusal)
+    this.refusal = refusal
     this.name = "LibraryRefused"
   }
 }

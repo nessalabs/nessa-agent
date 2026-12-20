@@ -6,8 +6,8 @@ use crate::domain::{
 };
 use crate::infrastructure::wire::{device_key, encode_bytes, milliseconds};
 use async_trait::async_trait;
-use nessa_deployment::application::Initiator;
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
+use nessa_deployment_core::Initiator;
 use nessa_sql::{params, SqlError, Tx};
 use serde::{Deserialize, Serialize};
 

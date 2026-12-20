@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth_core::OrganizationId;
 use nessa_sql::{params, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, Semaphore};
@@ -1077,7 +1077,7 @@ mod binding_tests {
     use super::{decode, encode};
     use crate::application::team_connectors::ConnectorId;
     use crate::domain::ConnectorRow;
-    use nessa_auth::domain::OrganizationId;
+    use nessa_auth_core::OrganizationId;
 
     #[test]
     fn a_row_opens_only_for_its_own_connector() {

@@ -90,7 +90,7 @@ impl Place {
     }
 
     fn open(&self, clock: &Arc<TestClock>) -> Arc<dyn Stores> {
-        let epoch = nessa_deployment::Epoch::new(1).unwrap();
+        let epoch = nessa_deployment_core::Epoch::new(1).unwrap();
         let sql = match self {
             Self::Memory => {
                 return Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone()));

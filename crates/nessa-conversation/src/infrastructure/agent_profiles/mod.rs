@@ -9,7 +9,7 @@ use crate::domain::ProfileId;
 use async_trait::async_trait;
 use nessa_agent_launch::spec::EgressProvider;
 use nessa_auth::domain::{GroupId, OrganizationId};
-use nessa_deployment::application::Revision;
+use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
     ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
     TeamConnector, TeamConnectors, TeamStoreError,

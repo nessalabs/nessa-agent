@@ -1,4 +1,8 @@
 use crate::Projection;
+use nessa_projection_core::pagination::{
+    fit_tool_cap, next_fit_budget, resolve_transcript_end, PageStep, TranscriptPageStepper,
+    TRANSCRIPT_PAGE_BYTES as PAGE_BYTES,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 pub use nessa_protocol::product::generated::{
     SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
@@ -9,7 +13,6 @@ use nessa_sdk::application::agent_execution::sessions::{
 };
 use nessa_sdk::domain::common::value_objects::MediaType;
 
-const PAGE_BYTES: usize = 30 * 1024;
 pub enum PageError {
     InvalidCursor,
     Unavailable,
@@ -111,10 +114,7 @@ fn fit(turn: &mut TranscriptTurn) -> Result<usize, PageError> {
             return Ok(size);
         }
         turn.clipped = true;
-        budget /= 2;
-        if budget == 0 {
-            return Err(PageError::Unavailable);
-        }
+        budget = next_fit_budget(budget).ok_or(PageError::Unavailable)?;
         let clip = |text: &mut String| *text = crate::clipped(text, budget);
         clip(&mut turn.said);
         clip(&mut turn.reply);
@@ -126,7 +126,7 @@ fn fit(turn: &mut TranscriptTurn) -> Result<usize, PageError> {
             }
         }
         if let Some(tools) = &mut turn.tools {
-            tools.truncate((budget / 256).max(1));
+            tools.truncate(fit_tool_cap(budget));
             for tool in tools {
                 clip(&mut tool.input);
                 clip(&mut tool.details);
@@ -171,11 +171,8 @@ pub fn page(
         });
     let copied = fork.map_or(&[][..], |(_, history)| history.turns());
     let records = snapshot.map_or(&[][..], |s| s.invocations.as_slice());
-    let total = copied.len() + records.len();
-    let end = before.unwrap_or(total as u64);
-    if end > total as u64 {
-        return Err(PageError::InvalidCursor);
-    }
+    let end = resolve_transcript_end(copied.len(), records.len(), before)
+        .map_err(|_| PageError::InvalidCursor)?;
     let (root_conversation_id, parent_conversation_id) = lineage(id, snapshot);
     let mut result = TranscriptPage {
         conversation_id: id.to_string(),
@@ -185,10 +182,10 @@ pub fn page(
         turns: Vec::new(),
         next: None,
     };
-    let mut remaining = PAGE_BYTES;
-    for (scanned, index) in (0..end as usize).rev().enumerate() {
-        if result.turns.len() == limit as usize || scanned == 256 {
-            result.next = Some(index as u64 + 1);
+    let mut stepper = TranscriptPageStepper::for_transcript(limit);
+    for index in (0..end).rev() {
+        if let PageStep::Stop { next } = stepper.before_visit(index) {
+            result.next = Some(next);
             break;
         }
         let mut turn = if let Some(previous) = copied.get(index) {
@@ -212,11 +209,10 @@ pub fn page(
             continue;
         }
         let size = fit(&mut turn)?;
-        if size > remaining {
-            result.next = Some(index as u64 + 1);
+        if let PageStep::Stop { next } = stepper.accept_turn(index, size) {
+            result.next = Some(next);
             break;
         }
-        remaining -= size;
         result.turns.push(turn);
     }
     Ok(result)

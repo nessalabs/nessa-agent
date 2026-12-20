@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::{Epoch, StoreIncarnation};
+use nessa_deployment_core::{Epoch, StoreIncarnation};
 use nessa_sql::{params, Dialect, Row, SqlError, SqlSchema, SqlStore, Tx};
 
 use crate::application::{

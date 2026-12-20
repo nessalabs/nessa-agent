@@ -1,5 +1,5 @@
 use futures_util::StreamExt;
-use nessa_deployment::{CellId, SlotId};
+use nessa_deployment_core::{CellId, SlotId};
 use nessa_placement::application::contract_tests::{placement_contract, CONTRACT_DOMAIN};
 use nessa_placement::application::{PlacementFeed, PlacementStore};
 use nessa_placement::infrastructure::wire::WireSnapshot;

@@ -3,7 +3,7 @@ export const STORE_OWNERS = [
     fact: "whether an epoch is deposed by a fence",
     pattern:
       /\bfence\w*(?:\.get\(\))?\s*(?:>=?|<=?|!=|==)\s*(?:mine|epoch|self\.0)\b|\b(?:mine|epoch(?:\.get\(\))?)\s*(?:>=?|<=?|!=|==)\s*[a-z_.]*fence\b/,
-    owners: ["crates/nessa-deployment/src/domain/epoch.rs"],
+    owners: ["crates/nessa-deployment-core/src/epoch.rs"],
   },
   {
     fact: "the epoch fence's raise and check statements",

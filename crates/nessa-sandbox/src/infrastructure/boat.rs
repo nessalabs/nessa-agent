@@ -11,7 +11,7 @@ use boat_client::{
     Api, ClientConfig, CreateOptions, CreateSandboxRequest, DeletionOperation, RetryConfig,
     Sandbox, SandboxFile, SandboxState, SandboxesQuery, UpdateSandboxRequest,
 };
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use sha2::{Digest, Sha256};
 
 use crate::{

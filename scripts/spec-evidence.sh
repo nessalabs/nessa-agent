@@ -3,13 +3,15 @@ set -euo pipefail
 
 : "${SPEC_TEST_REF:?}"
 : "${REVISION:?}"
-: "${PROBES:?}"
 root="$(pwd)"
 scratch="$(mktemp -d)"
 out="${EVIDENCE_DIR:-$scratch/evidence}"
 mkdir -p "$out"
 out="$(realpath "$out")"
-probes="$(realpath "$PROBES")"
+
+KANI_VERSION="0.68.0"
+KANI_ONLY="${KANI_ONLY:-0}"
+SKIP_KANI="${SKIP_KANI:-0}"
 
 echo "HEAD $(git rev-parse HEAD), expected $REVISION"
 git status --porcelain --untracked-files=normal
@@ -19,9 +21,52 @@ if [ "$(git rev-parse HEAD)" != "$REVISION" ] || [ -n "$(git status --porcelain 
   stamp=()
 fi
 
-pipx install --force "git+https://github.com/Varuas37/spec-test@${SPEC_TEST_REF}" >/dev/null
+ensure_kani() {
+  if ! command -v cargo-kani >/dev/null 2>&1 || ! cargo kani --version 2>/dev/null | grep -q "${KANI_VERSION}"; then
+    cargo install --locked kani-verifier --version "${KANI_VERSION}"
+  fi
+  if [ ! -d "${HOME}/.kani/kani-${KANI_VERSION}" ]; then
+    cargo kani setup
+  fi
+}
 
-mapfile -t proved < <(grep -rl --include='*.rs' '#\[kani::proof\]' crates | sed -E 's|^crates/([^/]+)/.*|\1|' | sort -u)
+ensure_spec_test() {
+  local stamp_file="${HOME}/.cache/spec-test-ref"
+  if command -v spec-test >/dev/null 2>&1 && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file")" = "${SPEC_TEST_REF}" ]; then
+    return 0
+  fi
+  pipx install --force "git+https://github.com/Varuas37/spec-test@${SPEC_TEST_REF}" >/dev/null
+  mkdir -p "$(dirname "$stamp_file")"
+  printf '%s' "${SPEC_TEST_REF}" > "$stamp_file"
+}
+
+ensure_spec_test
+
+if [ -n "${KANI_CRATES+x}" ]; then
+  if [ -n "${KANI_CRATES}" ]; then
+    read -ra proved <<< "$KANI_CRATES"
+  else
+    proved=()
+  fi
+else
+  mapfile -t proved < <(grep -rl --include='*.rs' '#\[kani::proof\]' crates | sed -E 's|^crates/([^/]+)/.*|\1|' | sort -u)
+fi
+
+if [ "$KANI_ONLY" = "1" ]; then
+  if [ "${#proved[@]}" -eq 0 ]; then
+    echo "no Kani crates requested"
+    exit 0
+  fi
+  ensure_kani
+  for crate in "${proved[@]}"; do
+    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
+  done
+  exit 0
+fi
+
+: "${PROBES:?}"
+probes="$(realpath "$PROBES")"
+
 mapfile -t tested < <(grep -rlE --include='*.rs' 'fn (spec|prop)_[a-z][a-z0-9]*_[0-9]+' crates | sed -E 's|^crates/([^/]+)/.*|\1|' | sort -u)
 
 evidence=()
@@ -33,15 +78,25 @@ if [ "${#tested[@]}" -gt 0 ]; then
   evidence+=(--evidence "$out/nextest.json")
 fi
 
-if [ "${#proved[@]}" -gt 0 ]; then
-  cargo install --locked kani-verifier --version 0.68.0
-  cargo kani setup
+if [ -n "${VITEST_JUNIT:-}" ] && [ -f "${VITEST_JUNIT}" ]; then
+  vitest_junit="$(realpath "$VITEST_JUNIT")"
+  spec-test receipt junit "$vitest_junit" --runner vitest "${stamp[@]}" -o "$out/vitest.json"
+  evidence+=(--evidence "$out/vitest.json")
 fi
 
-for crate in "${proved[@]}"; do
-  spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
-  evidence+=(--evidence "$out/kani-$crate.json")
-done
+if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
+  ensure_kani
+  for crate in "${proved[@]}"; do
+    spec-test receipt kani --root "crates/$crate" "${stamp[@]}" -o "$out/kani-$crate.json"
+    evidence+=(--evidence "$out/kani-$crate.json")
+  done
+else
+  for receipt in "$out"/kani-*.json; do
+    if [ -f "$receipt" ]; then
+      evidence+=(--evidence "$receipt")
+    fi
+  done
+fi
 
 spec-test receipt model "$probes" "${stamp[@]}" -o "$out/model.json"
 evidence+=(--evidence "$out/model.json")

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+pub use nessa_deployment_core::Initiator;
 use std::io;
 
 pub const DEPLOYMENT_RECREATED: &str = "deployment.recreated";
@@ -12,25 +13,6 @@ pub struct AuditEvent {
     pub kind: &'static str,
     pub initiator: Initiator,
     pub fields: Vec<(&'static str, String)>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Initiator(String);
-
-impl Initiator {
-    pub fn operator(login: &str) -> Option<Self> {
-        let login = login.trim();
-        (!login.is_empty() && !login.chars().any(char::is_control))
-            .then(|| Self(format!("operator:{login}")))
-    }
-
-    pub fn recorded(initiator: &str) -> Option<Self> {
-        initiator.strip_prefix("operator:").and_then(Self::operator)
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
 
 impl AuditEvent {

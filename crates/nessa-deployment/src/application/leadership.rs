@@ -166,42 +166,58 @@ impl Standing {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Belief {
-    ttl: Duration,
-    until: Instant,
+    origin: Instant,
+    core: nessa_deployment_core::LeaseBelief,
 }
 
+impl PartialEq for Belief {
+    fn eq(&self, other: &Self) -> bool {
+        self.core.ttl() == other.core.ttl() && self.until() == other.until()
+    }
+}
+
+impl Eq for Belief {}
+
 impl Belief {
+    fn offset_nanos(origin: Instant, instant: Instant) -> u64 {
+        u64::try_from(instant.saturating_duration_since(origin).as_nanos()).unwrap_or(u64::MAX)
+    }
+
+    fn duration_nanos(duration: Duration) -> u64 {
+        u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
+    }
+
     pub(crate) fn granted(sent: Instant, ttl: Duration) -> Self {
         Self {
-            ttl,
-            until: sent + trusted(ttl),
+            origin: sent,
+            core: nessa_deployment_core::LeaseBelief::granted(0, Self::duration_nanos(ttl)),
         }
     }
 
     pub(crate) fn renewed(self, sent: Instant) -> Self {
         Self {
-            until: self.until.max(sent + trusted(self.ttl)),
-            ..self
+            origin: self.origin,
+            core: self.core.renewed(Self::offset_nanos(self.origin, sent)),
         }
     }
 
     pub(crate) fn holds_at(self, now: Instant) -> bool {
-        now < self.until
+        self.core.holds_at(Self::offset_nanos(self.origin, now))
     }
 
     pub(crate) fn until(self) -> Instant {
-        self.until
+        self.origin + Duration::from_nanos(self.core.until())
     }
 
     pub(crate) fn next_renewal(self, sent: Instant) -> Instant {
-        sent + self.ttl / 4
+        self.origin
+            + Duration::from_nanos(
+                self.core
+                    .next_renewal(Self::offset_nanos(self.origin, sent)),
+            )
     }
-}
-
-fn trusted(ttl: Duration) -> Duration {
-    ttl - ttl / 5
 }
 
 async fn keep(

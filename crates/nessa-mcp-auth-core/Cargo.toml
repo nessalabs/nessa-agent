@@ -1,0 +1,10 @@
+[package]
+name = "nessa-mcp-auth-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure MCP consent and team connector authorization state machine: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

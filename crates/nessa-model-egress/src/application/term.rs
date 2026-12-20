@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_deployment::LeaseTerm;
+use nessa_deployment_core::LeaseTerm;
 
 #[async_trait]
 pub trait EpochView: Send + Sync + 'static {

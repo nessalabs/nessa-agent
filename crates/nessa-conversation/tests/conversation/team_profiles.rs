@@ -7,7 +7,7 @@ use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamReg
 use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_auth::domain::{GroupId, MembershipRole};
-use nessa_deployment::application::Revision;
+use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};

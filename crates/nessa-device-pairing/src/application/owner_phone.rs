@@ -1,4 +1,5 @@
 //! Signed first-party consent reuses the original registry intent on every replay.
+use super::recurrence::phase_kind;
 use super::{Approval, FreshStage, OwnerError, PairingOwner};
 use nessa_auth::{
     application::{
@@ -10,9 +11,10 @@ use nessa_auth::{
     },
     domain::pairing::{
         ConsentClass, ConsentIntent, ConsentIntentId, InvitationId, OwnerPhoneRequestId,
-        OwnerPhoneSource, PairingError, PairingPhase, PairingRecord,
+        OwnerPhoneSource, PairingError, PairingRecord,
     },
 };
+use nessa_routing_core::pairing::{plan_owner_phone_stage, OwnerPhoneStagePlan};
 use std::net::SocketAddr;
 
 /// Caller-generated identities are candidates only; the first registry commit owns them.
@@ -43,13 +45,10 @@ impl PairingOwner<'_> {
         // An exact replay of a stored stage or an active receipt draws nothing.
         // A first commit already minted its stage. Only an approved record that
         // still has none asks the generator, and only for that stage.
-        let stage = if current.phase() == PairingPhase::Approved {
-            Some(match staged {
-                Some(stage) => stage,
-                None => mint()?.1,
-            })
-        } else {
-            None
+        let stage = match plan_owner_phone_stage(phase_kind(current.phase()), staged.is_some()) {
+            OwnerPhoneStagePlan::ReuseStaged => staged,
+            OwnerPhoneStagePlan::MintStage => Some(mint()?.1),
+            OwnerPhoneStagePlan::NoStageNeeded => None,
         };
         self.activate_approved(session, current, stage).await
     }

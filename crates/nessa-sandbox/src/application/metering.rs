@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use nessa_protocol::sandbox_runner::{Hello, RefusedReason};
 
 use super::{

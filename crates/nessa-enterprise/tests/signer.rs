@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 use nessa_enterprise::application::Answer;
 use nessa_enterprise::application::{EnterpriseSigner, SignedView};
 use nessa_enterprise::domain::AuthorityRotation;

@@ -187,27 +187,46 @@ impl SqlOutbox {
             if current != expected {
                 return Err(OutboxError::Conflict);
             }
-            let Some(prior) = current else {
-                return Ok(0);
-            };
-            if prior.reset_required {
-                return Err(OutboxError::ResetRequired);
+            let current_state =
+                current
+                    .as_ref()
+                    .map(|prior| nessa_routing_core::webhooks::CursorState {
+                        position: prior.position,
+                        reset_required: prior.reset_required,
+                    });
+            let same_source = current
+                .as_ref()
+                .is_some_and(|prior| codec::same_source(&prior.scope, &observed));
+            match nessa_routing_core::webhooks::evaluate_source_after(current_state, same_source) {
+                Ok(nessa_routing_core::webhooks::SourceAfterDecision::ResumeAt(pos)) => Ok(pos),
+                Ok(nessa_routing_core::webhooks::SourceAfterDecision::ObserveSourceReset) => {
+                    let prior = current.expect("ObserveSourceReset requires a prior cursor");
+                    super::source_reset::observe(
+                        &transaction,
+                        registration,
+                        &conversation,
+                        &prior,
+                        &observed,
+                        initiator,
+                        at_ms,
+                    )?;
+                    super::journal::commit(transaction, Some(registration), at_ms)?;
+                    super::publication::publish(connection, audit)?;
+                    Err(OutboxError::ResetRequired)
+                }
+                Err(nessa_routing_core::webhooks::CursorError::ResetRequired) => {
+                    Err(OutboxError::ResetRequired)
+                }
+                Err(nessa_routing_core::webhooks::CursorError::Invalid) => {
+                    Err(OutboxError::Invalid)
+                }
+                Err(nessa_routing_core::webhooks::CursorError::Conflict) => {
+                    Err(OutboxError::Conflict)
+                }
+                Err(nessa_routing_core::webhooks::CursorError::Capacity) => {
+                    Err(OutboxError::Capacity)
+                }
             }
-            if codec::same_source(&prior.scope, &observed) {
-                return Ok(prior.position);
-            }
-            super::source_reset::observe(
-                &transaction,
-                registration,
-                &conversation,
-                &prior,
-                &observed,
-                initiator,
-                at_ms,
-            )?;
-            super::journal::commit(transaction, Some(registration), at_ms)?;
-            super::publication::publish(connection, audit)?;
-            Err(OutboxError::ResetRequired)
         })
         .await
     }

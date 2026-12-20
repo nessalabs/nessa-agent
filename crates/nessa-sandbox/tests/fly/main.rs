@@ -476,7 +476,7 @@ async fn every_spec_field_reaches_the_machine_or_is_refused() {
             spec.labels.deployment = Fixture::new().other_deployment
         }),
         ("cell label", |spec| {
-            spec.labels.cell = nessa_deployment::CellId::new("cell-other").unwrap()
+            spec.labels.cell = nessa_deployment_core::CellId::new("cell-other").unwrap()
         }),
     ];
     let refused_changes: Vec<(&str, Change, SandboxError)> = vec![

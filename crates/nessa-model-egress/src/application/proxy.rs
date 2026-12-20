@@ -5,7 +5,7 @@ use bytes::Bytes;
 use futures_util::stream::{self, BoxStream, StreamExt};
 use nessa_agent_launch::protocol::{TokenRefusal, TurnTokenClaims};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::LeaseTerm;
+use nessa_deployment_core::LeaseTerm;
 use serde_json::json;
 
 use super::gateway::{

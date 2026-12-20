@@ -1,0 +1,10 @@
+[package]
+name = "nessa-projection-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure pagination, cursor/window bounds, and change-guide invariants: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

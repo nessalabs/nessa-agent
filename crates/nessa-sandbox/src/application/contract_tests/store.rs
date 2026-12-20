@@ -1,4 +1,4 @@
-use nessa_deployment::{application::Applied, Epoch, Fenced, StoreIncarnation};
+use nessa_deployment_core::{Applied, Epoch, Fenced, StoreIncarnation};
 
 use crate::{
     application::{ProviderKind, SandboxRecord, SandboxState, SandboxStore},
@@ -22,7 +22,7 @@ fn record(conversation: &str, generation: u64, state: SandboxState) -> SandboxRe
     }
 }
 
-fn committed(applied: Applied) -> nessa_deployment::application::Revision {
+fn committed(applied: Applied) -> nessa_deployment_core::Revision {
     match applied {
         Applied::Committed(revision) => revision,
         other => panic!("expected a commit, got {other:?}"),

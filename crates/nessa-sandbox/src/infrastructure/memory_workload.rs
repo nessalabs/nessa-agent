@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use rcgen::{CertificateParams, Issuer, KeyPair};
 
 use super::workload_signing::{generate_root, issue_leaf};

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 use ring::{
     rand::SystemRandom,
     signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519, ED25519_PUBLIC_KEY_LEN},

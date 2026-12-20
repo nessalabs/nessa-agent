@@ -10,6 +10,7 @@ publish = false
 contract-tests = []
 
 [dependencies]
+nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-local-storage = { path = "../nessa-local-storage" }

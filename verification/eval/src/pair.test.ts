@@ -126,7 +126,7 @@ test("the planned stop and the replica name are the product's own", () => {
   assert.ok(leader.includes("replica {}/{} now holds the lease; stopping"))
   assert.ok(leader.includes("the deployment lease is no longer held; stopping"))
   const label = readFileSync(
-    join(repoRoot, "crates/nessa-deployment/src/domain/label.rs"),
+    join(repoRoot, "crates/nessa-deployment-core/src/label.rs"),
     "utf8",
   )
   assert.match(label, /format!\("\{\}\.replicas\.nessa\.internal"/)

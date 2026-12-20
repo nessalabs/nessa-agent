@@ -5,14 +5,15 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::Semaphore;
 
-pub const FRESH_WHILE_RUNNING_MS: i64 = 30_000;
-pub const FRESH_MS: i64 = 300_000;
-pub const REFRESH_FLOOR_MS: i64 = 10_000;
-pub const RATE_LIMIT_PAUSE_MS: i64 = 60_000;
-pub const MAX_FETCHES: usize = 4;
-pub const MAX_HELD: usize = 256;
-pub const MAX_CHANGES: usize = 64;
-pub const MAX_MARKED_REPOSITORIES: usize = 64;
+pub use nessa_issues_core::linked_work::{
+    Refresh, SignInMark, MAX_CHANGES, MAX_FETCHES, MAX_HELD, MAX_MARKED_REPOSITORIES,
+};
+
+pub const FRESH_WHILE_RUNNING_MS: i64 =
+    nessa_issues_core::linked_work::FRESH_WHILE_RUNNING_MS as i64;
+pub const FRESH_MS: i64 = nessa_issues_core::linked_work::FRESH_MS as i64;
+pub const REFRESH_FLOOR_MS: i64 = nessa_issues_core::linked_work::REFRESH_FLOOR_MS as i64;
+pub const RATE_LIMIT_PAUSE_MS: i64 = nessa_issues_core::linked_work::RATE_LIMIT_PAUSE_MS as i64;
 
 pub const LINKED_WORK_EVENTS: [&str; 5] = [
     "pull_request",
@@ -22,8 +23,6 @@ pub const LINKED_WORK_EVENTS: [&str; 5] = [
     "pull_request_review",
 ];
 
-pub type SignInMark = (u64, u64);
-
 pub trait LinkedWorkSource: Send + Sync {
     fn generation(&self) -> Option<SignInMark>;
     fn read<'a>(&'a self, links: &'a [GithubIssueRef]) -> SourceFuture<'a, LinkedWork>;
@@ -31,12 +30,6 @@ pub trait LinkedWorkSource: Send + Sync {
 
 pub trait LinkedWorkNotifier: Send + Sync {
     fn changed(&self, owner: &Owner, project: &ProjectId);
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Refresh {
-    Cached,
-    Now,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,10 +223,11 @@ impl LinkedWorkReads {
         let state = self.lock();
         let mut seen: Vec<IssueId> = Vec::new();
         let changes = state.changes.get(&project_key(owner, project));
-        let gap = changes
-            .and_then(|changes| changes.front())
-            .is_some_and(|(first, _)| *first > after + 1)
-            && changes.is_some_and(|changes| changes.len() == MAX_CHANGES);
+        let gap = nessa_issues_core::linked_work::has_change_gap(
+            changes.and_then(|c| c.front().map(|(first, _)| *first)),
+            changes.map_or(0, VecDeque::len),
+            after,
+        );
         if gap {
             for ((held_owner, issue), held) in &state.held {
                 if &held.project == project && held_owner == owner {
@@ -276,38 +270,46 @@ impl LinkedWorkReads {
         let mut state = self.lock();
         let current = self.source.generation();
         Self::fence(&mut state, current);
-        if current != Some(generation) {
-            return Look::SignedOut;
-        }
         let held = state.held.get(key).filter(|held| held.links == links);
-        if let Some(held) = held.filter(|held| !state.marked(held)) {
-            let age = now.saturating_sub(held.read_at);
-            let window = match refresh {
-                Refresh::Now => REFRESH_FLOOR_MS,
-                Refresh::Cached if held.work.running() => FRESH_WHILE_RUNNING_MS,
-                Refresh::Cached => FRESH_MS,
-            };
-            if age < window {
-                return Look::Answer(LinkedRead {
+        let held_meta = held.map(|held| nessa_issues_core::linked_work::HeldMeta {
+            read_at: u64::try_from(held.read_at).unwrap_or(0),
+            running: held.work.running(),
+            marked: state.marked(held),
+        });
+        let now_u64 = u64::try_from(now).unwrap_or(0);
+        let limited_until_u64 = u64::try_from(state.limited_until).unwrap_or(0);
+        match nessa_issues_core::linked_work::decide_cache_lookup(
+            current,
+            generation,
+            now_u64,
+            limited_until_u64,
+            held_meta,
+            refresh,
+        ) {
+            nessa_issues_core::linked_work::CacheDecision::SignedOut => Look::SignedOut,
+            nessa_issues_core::linked_work::CacheDecision::ServeFresh => {
+                let held = held.expect("ServeFresh requires held entry");
+                Look::Answer(LinkedRead {
                     work: held.work.clone(),
                     read_at: held.read_at,
                     fresh: true,
                     retry_at: None,
-                });
+                })
             }
-        }
-        if now < state.limited_until {
-            return match held {
-                Some(held) => Look::Answer(LinkedRead {
+            nessa_issues_core::linked_work::CacheDecision::ServeStaleRateLimited { .. } => {
+                let held = held.expect("ServeStaleRateLimited requires held entry");
+                Look::Answer(LinkedRead {
                     work: held.work.clone(),
                     read_at: held.read_at,
                     fresh: false,
                     retry_at: Some(state.limited_until),
-                }),
-                None => Look::Limited(state.limited_until),
-            };
+                })
+            }
+            nessa_issues_core::linked_work::CacheDecision::RateLimited { .. } => {
+                Look::Limited(state.limited_until)
+            }
+            nessa_issues_core::linked_work::CacheDecision::Fetch => Look::Fetch,
         }
-        Look::Fetch
     }
 
     fn flight(&self, key: &Key) -> Arc<tokio::sync::Mutex<()>> {
@@ -396,7 +398,11 @@ impl LinkedWorkReads {
                 let now = self.clock.now_millis();
                 let retry_at = {
                     let mut state = self.lock();
-                    state.limited_until = state.limited_until.max(now + RATE_LIMIT_PAUSE_MS);
+                    let next = nessa_issues_core::linked_work::next_rate_limit_until(
+                        u64::try_from(state.limited_until).unwrap_or(0),
+                        u64::try_from(now).unwrap_or(0),
+                    );
+                    state.limited_until = i64::try_from(next).unwrap_or(i64::MAX);
                     state.limited_until
                 };
                 match self.held_answer(&key, links) {

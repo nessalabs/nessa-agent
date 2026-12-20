@@ -1,7 +1,4 @@
-use nessa_deployment::{
-    application::{Applied, Revision},
-    Epoch, Fenced, StoreIncarnation,
-};
+use nessa_deployment_core::{Applied, Epoch, Fenced, Revision, StoreIncarnation};
 use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
 use serde::{Deserialize, Serialize};
 

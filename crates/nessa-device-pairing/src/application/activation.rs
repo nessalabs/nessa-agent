@@ -14,7 +14,7 @@
 use super::cleanup::{CleanupError, SettleCleanup};
 use super::owner::{OwnerError, PairingOwner};
 use super::receivers::{ReceiverDispatch, ReceiverError, ReceiverRequest};
-use super::recurrence::{access_error_recurs, receiver_error_recurs, store_error_recurs};
+use super::recurrence::{access_refusal_kind, phase_kind, receiver_error_kind, store_error_kind};
 use nessa_auth::{
     application::{
         pairing::{OwnerDecision, PairingStoreError, StageOwnership},
@@ -24,6 +24,9 @@ use nessa_auth::{
         pairing::{AttemptId, DeviceKey, InvitationId, PairingError, PairingPhase, PairingRecord},
         CredentialId,
     },
+};
+use nessa_routing_core::pairing::{
+    activation_failure_retryable, plan_activation, ActivationFailureKind, ActivationPlan,
 };
 
 /// Server-minted identities for a stage, used only if the record has none yet.
@@ -57,16 +60,26 @@ impl ActivationError {
     /// way needs a cancel and a new pairing. An ended enrollment's unfinished
     /// cleanup follows the same rule as startup's restart policy.
     pub fn retryable(&self) -> bool {
-        !match self {
-            Self::Owner(OwnerError::Authorization(error)) => access_error_recurs(*error),
-            Self::Owner(OwnerError::Enrollment(error)) => store_error_recurs(*error),
-            Self::Owner(OwnerError::Domain(_)) => true,
+        let kind = match self {
+            Self::Owner(OwnerError::Authorization(error)) => {
+                ActivationFailureKind::Access(access_refusal_kind(*error))
+            }
+            Self::Owner(OwnerError::Enrollment(error)) => {
+                ActivationFailureKind::Store(store_error_kind(*error))
+            }
+            Self::Owner(OwnerError::Domain(_)) => ActivationFailureKind::Domain,
             // A generator that failed can succeed on the next approval.
-            Self::Owner(OwnerError::Entropy) => false,
-            Self::Receiver(error) => receiver_error_recurs(*error),
-            Self::ReceiverNotCurrent => true,
-            Self::Cleanup(error) => error.recurs(),
-        }
+            Self::Owner(OwnerError::Entropy) => ActivationFailureKind::Entropy,
+            Self::Receiver(error) => ActivationFailureKind::Receiver(receiver_error_kind(*error)),
+            Self::ReceiverNotCurrent => ActivationFailureKind::ReceiverNotCurrent,
+            Self::Cleanup(CleanupError::Enrollment(error)) => {
+                ActivationFailureKind::CleanupStore(store_error_kind(*error))
+            }
+            Self::Cleanup(CleanupError::Receiver(error)) => {
+                ActivationFailureKind::CleanupReceiver(receiver_error_kind(*error))
+            }
+        };
+        activation_failure_retryable(kind)
     }
 }
 
@@ -107,24 +120,17 @@ impl PairingOwner<'_> {
         fresh: Option<FreshStage>,
     ) -> Result<Approval, OwnerError> {
         let id = decided.id();
-        let retrying_link =
-            decided.phase() == PairingPhase::Active && decided.intent().same_person();
-        if !retrying_link
-            && !matches!(
-                decided.phase(),
-                PairingPhase::Approved | PairingPhase::Staging
-            )
-        {
-            return Ok(Approval {
-                record: decided,
-                stopped: None,
-            });
-        }
-        let result = if retrying_link {
-            self.publish_current(session, id).await
-        } else {
-            self.activate(session, decided, fresh).await
-        };
+        let result =
+            match plan_activation(phase_kind(decided.phase()), decided.intent().same_person()) {
+                ActivationPlan::ReturnReceipt => {
+                    return Ok(Approval {
+                        record: decided,
+                        stopped: None,
+                    });
+                }
+                ActivationPlan::RetrySamePersonLink => self.publish_current(session, id).await,
+                ActivationPlan::Activate { .. } => self.activate(session, decided, fresh).await,
+            };
         match result {
             Ok(record) => Ok(Approval {
                 record,

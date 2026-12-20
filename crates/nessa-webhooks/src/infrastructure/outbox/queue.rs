@@ -15,8 +15,11 @@ pub(super) fn queue(
     record: QueuedRecord,
 ) -> Result<Uuid, OutboxError> {
     if record.body.len() > MAX_BODY_BYTES
-        || record.position == 0
-        || record.expected_after.checked_add(1) != Some(record.position)
+        || nessa_routing_core::webhooks::check_queue_position(
+            record.expected_after,
+            record.position,
+        )
+        .is_err()
         || record.scope.access_epoch().as_str() != format!("epoch-{}", record.epoch)
     {
         return Err(OutboxError::Invalid);
@@ -44,30 +47,43 @@ pub(super) fn queue(
     if let Some(expected) = &record.expected_source {
         cursor::check_identity(&registration, &conversation, expected)?;
     }
-    if let Some(current) = &current {
-        if current.reset_required {
-            return Err(OutboxError::ResetRequired);
-        }
-        if current.reset != record.capture
-            || (!codec::same_source(&current.scope, &record.scope)
-                && !record
-                    .expected_source
-                    .as_ref()
-                    .is_some_and(|expected| codec::same_source(&current.scope, expected)))
-        {
-            return Err(OutboxError::Conflict);
-        }
-    } else if record.capture.is_some() {
-        return Err(OutboxError::Conflict);
-    }
-    if let Some(current) = &current {
-        let old = &current.scope;
-        if !codec::same_source(old, &record.scope) {
+    let current_state = current
+        .as_ref()
+        .map(|prior| nessa_routing_core::webhooks::CursorState {
+            position: prior.position,
+            reset_required: prior.reset_required,
+        });
+    let same_source = current
+        .as_ref()
+        .is_some_and(|prior| codec::same_source(&prior.scope, &record.scope));
+    let expected_matches_current_source = current.as_ref().is_some_and(|prior| {
+        record
+            .expected_source
+            .as_ref()
+            .is_some_and(|expected| codec::same_source(&prior.scope, expected))
+    });
+    let capture_matches_reset = current
+        .as_ref()
+        .is_some_and(|prior| prior.reset == record.capture);
+    match nessa_routing_core::webhooks::evaluate_cursor_source_for_queue(
+        current_state,
+        same_source,
+        expected_matches_current_source,
+        capture_matches_reset,
+        record.capture.is_some(),
+    )
+    .map_err(cursor_error)?
+    {
+        nessa_routing_core::webhooks::CursorSourceDecision::Continue => {}
+        nessa_routing_core::webhooks::CursorSourceDecision::ObserveSourceReset => {
+            let prior = current
+                .as_ref()
+                .expect("ObserveSourceReset requires a prior cursor");
             super::source_reset::observe(
                 &transaction,
                 record.registration,
                 &record.conversation,
-                current,
+                prior,
                 &record.scope,
                 record.initiator,
                 record.observed_at_ms,
@@ -96,16 +112,19 @@ pub(super) fn queue(
         }
         return Ok(existing.delivery.id());
     }
-    if let Some(current) = &current {
-        if current.position != record.expected_after {
-            return Err(OutboxError::Conflict);
-        }
-    } else if record.expected_after != 0 {
-        return Err(OutboxError::Conflict);
-    }
-    if current.is_none() {
-        super::capacity::admit_cursor(&transaction, record.registration)?;
-    }
+    let current_cursor_count = if current.is_none() {
+        super::capacity::cursor_count(&transaction, record.registration)?
+    } else {
+        0
+    };
+    nessa_routing_core::webhooks::evaluate_cursor_advance_for_queue(
+        current_state,
+        record.expected_after,
+        record.position,
+        current_cursor_count,
+        crate::application::MAX_CURSORS,
+    )
+    .map_err(cursor_error)?;
     let delivery = Delivery::queued(record.id, record.epoch);
     transaction.execute(
         "INSERT INTO deliveries(id,registration,conversation,incarnation,position,scope,body,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
@@ -131,4 +150,13 @@ pub(super) fn queue(
     )?;
     publish(connection, audit)?;
     Ok(record.id)
+}
+
+fn cursor_error(error: nessa_routing_core::webhooks::CursorError) -> OutboxError {
+    match error {
+        nessa_routing_core::webhooks::CursorError::Invalid => OutboxError::Invalid,
+        nessa_routing_core::webhooks::CursorError::Conflict => OutboxError::Conflict,
+        nessa_routing_core::webhooks::CursorError::ResetRequired => OutboxError::ResetRequired,
+        nessa_routing_core::webhooks::CursorError::Capacity => OutboxError::Capacity,
+    }
 }

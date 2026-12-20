@@ -1,0 +1,10 @@
+[package]
+name = "nessa-issues-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure issue lifecycle, lead/helper exclusion, tree depth, and generation fencing: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

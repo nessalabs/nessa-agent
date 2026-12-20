@@ -13,6 +13,7 @@ contract-tests = []
 [dependencies]
 async-trait = "0.1"
 getrandom = "0.3"
+nessa-deployment-core = { path = "../nessa-deployment-core" }
 tokio = { version = "1", features = ["sync", "time", "rt"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 

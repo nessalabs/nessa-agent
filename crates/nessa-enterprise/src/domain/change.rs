@@ -775,20 +775,29 @@ fn start_leave(
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
     }
-    if draft
+    let current = draft
         .orgs
         .get(organization)
-        .is_some_and(|row| row.state == OrgState::Leaving)
-    {
-        return Ok(None);
-    }
+        .map(|row| nessa_enterprise_core::LeaveStatus {
+            state: row.state,
+            leave_due_at_ms: row.leave_due_at_ms.map(Milliseconds::into_core),
+        });
+    let due = match nessa_enterprise_core::decide_start_leave(
+        current,
+        facts.now_ms,
+        facts.max_age_ms,
+        LEAVE_MARGIN_MS,
+    ) {
+        nessa_enterprise_core::StartLeaveDecision::AlreadyLeaving => return Ok(None),
+        nessa_enterprise_core::StartLeaveDecision::NotJoined => return Err(Refusal::NotJoined),
+        nessa_enterprise_core::StartLeaveDecision::DueTimeOverflow => {
+            return Err(Refusal::RevisionExhausted);
+        }
+        nessa_enterprise_core::StartLeaveDecision::Started { due_at_ms } => {
+            Milliseconds::from_core(due_at_ms)
+        }
+    };
     let row = joined_row(&mut draft, organization)?;
-    let due = facts
-        .now_ms
-        .checked_add(facts.max_age_ms)
-        .and_then(|sum| sum.checked_add(LEAVE_MARGIN_MS))
-        .and_then(|sum| Milliseconds::new(sum).ok())
-        .ok_or(Refusal::RevisionExhausted)?;
     row.state = OrgState::Leaving;
     row.leave_due_at_ms = Some(due);
     let published = draft.members_of(organization);
@@ -817,16 +826,27 @@ fn finish_leave(
     next_of_one: &EnterpriseId,
     now_ms: u64,
 ) -> Step {
+    let current = draft
+        .orgs
+        .get(organization)
+        .map(|row| nessa_enterprise_core::LeaveStatus {
+            state: row.state,
+            leave_due_at_ms: row.leave_due_at_ms.map(Milliseconds::into_core),
+        });
+    match nessa_enterprise_core::decide_finish_leave(current, now_ms) {
+        nessa_enterprise_core::FinishLeaveDecision::NotLeaving => {
+            return Err(Refusal::NotLeaving);
+        }
+        nessa_enterprise_core::FinishLeaveDecision::NotDue => return Err(Refusal::LeaveNotDue),
+        nessa_enterprise_core::FinishLeaveDecision::Finished => {}
+    }
     let row = match draft.orgs.get_mut(organization) {
-        Some(row) if row.state == OrgState::Leaving => {
-            if row.leave_due_at_ms.is_none_or(|due| now_ms <= due.get()) {
-                return Err(Refusal::LeaveNotDue);
-            }
+        Some(row) => {
             row.state = OrgState::Left;
             row.leave_due_at_ms = None;
             row.clone()
         }
-        _ => return Err(Refusal::NotLeaving),
+        None => return Err(Refusal::NotLeaving),
     };
     if *next_of_one == draft.id {
         return Err(Refusal::EnterpriseIdTaken);

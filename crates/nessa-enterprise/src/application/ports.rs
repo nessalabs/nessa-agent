@@ -9,7 +9,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
-use nessa_deployment::application::Initiator;
+use nessa_deployment_core::Initiator;
 use nessa_types::http_origin::HttpOrigin;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {

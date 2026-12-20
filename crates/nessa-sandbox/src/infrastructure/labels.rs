@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
 
 use crate::domain::{Generation, InstanceKey, SandboxId, SandboxSpec, SecretRef};
 

@@ -1,7 +1,7 @@
 use nessa_auth::domain::{DomainError, NormalizedEmail};
+pub use nessa_enterprise_core::{OrgState, MAX_REVISION};
 use std::collections::BTreeSet;
 
-pub const MAX_REVISION: u64 = (1 << 53) - 1;
 pub const MAX_ID_BYTES: usize = 128;
 pub const MAX_SUBJECT_BYTES: usize = 255;
 pub const MAX_NAME_CHARS: usize = 64;
@@ -151,40 +151,59 @@ impl PersonId {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct Revision(u64);
+pub struct Revision(nessa_enterprise_core::Revision);
 
 impl Revision {
-    pub const FIRST: Self = Self(1);
+    pub const FIRST: Self = Self(nessa_enterprise_core::Revision::FIRST);
 
     pub fn new(value: u64) -> Result<Self, DomainError> {
-        if value == 0 || value > MAX_REVISION {
-            return invalid("revision", "must be 1 to 2^53-1");
-        }
-        Ok(Self(value))
+        nessa_enterprise_core::Revision::new(value)
+            .map(Self)
+            .ok_or(DomainError::InvalidValue {
+                field: "revision",
+                reason: "must be 1 to 2^53-1",
+            })
     }
 
     pub const fn get(self) -> u64 {
-        self.0
+        self.0.get()
     }
 
-    pub fn next(self) -> Option<Self> {
-        (self.0 < MAX_REVISION).then_some(Self(self.0 + 1))
+    pub const fn next(self) -> Option<Self> {
+        match self.0.next() {
+            Some(next) => Some(Self(next)),
+            None => None,
+        }
+    }
+
+    pub(crate) const fn into_core(self) -> nessa_enterprise_core::Revision {
+        self.0
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct Milliseconds(u64);
+pub struct Milliseconds(nessa_enterprise_core::Milliseconds);
 
 impl Milliseconds {
     pub fn new(value: u64) -> Result<Self, DomainError> {
-        if value > MAX_REVISION {
-            return invalid("milliseconds", "must be 0 to 2^53-1");
-        }
-        Ok(Self(value))
+        nessa_enterprise_core::Milliseconds::new(value)
+            .map(Self)
+            .ok_or(DomainError::InvalidValue {
+                field: "milliseconds",
+                reason: "must be 0 to 2^53-1",
+            })
     }
 
     pub const fn get(self) -> u64 {
+        self.0.get()
+    }
+
+    pub(crate) const fn into_core(self) -> nessa_enterprise_core::Milliseconds {
         self.0
+    }
+
+    pub(crate) const fn from_core(value: nessa_enterprise_core::Milliseconds) -> Self {
+        Self(value)
     }
 }
 
@@ -223,25 +242,6 @@ impl Standing {
             Self::Active => "active",
             Self::Suspended => "suspended",
             Self::Removed => "removed",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum OrgState {
-    Joined,
-    Leaving,
-    Left,
-}
-
-impl OrgState {
-    pub const ALL: [Self; 3] = [Self::Joined, Self::Leaving, Self::Left];
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Joined => "joined",
-            Self::Leaving => "leaving",
-            Self::Left => "left",
         }
     }
 }

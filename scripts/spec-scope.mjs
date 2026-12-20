@@ -10,14 +10,15 @@ const MODELS = /^(docs\/state\/|scripts\/state-docs\/)/
 const EVIDENCE =
   /^(design\/features\/|scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$|\.config\/nextest\.toml$)|_proofs\.rs$/
 const CHECK = "fn (spec|prop|proof)_[a-z][a-z0-9]*_[0-9]+"
+const KANI_PROOF = "#\\[kani::proof\\]"
 const BINDING = /^\s*Model rules:\s*(.+)$/
 
-export function checkedCrates(root) {
+function grepCrates(root, pattern) {
   let listed = ""
   try {
     listed = execFileSync(
       "git",
-      ["-C", root, "grep", "-lE", CHECK, "--", "crates/*.rs"],
+      ["-C", root, "grep", "-lE", pattern, "--", "crates/*.rs"],
       { encoding: "utf8" },
     )
   } catch (error) {
@@ -31,6 +32,14 @@ export function checkedCrates(root) {
         .map((file) => file.split("/")[1]),
     ),
   ].sort()
+}
+
+export function checkedCrates(root) {
+  return grepCrates(root, CHECK)
+}
+
+export function provedCrates(root) {
+  return grepCrates(root, KANI_PROOF)
 }
 
 function featureFiles(directory) {
@@ -53,7 +62,9 @@ export function boundPages(root) {
   return [...pages].filter(Boolean).sort()
 }
 
-export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES) {
+const KANI_TOOLING = /^(scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$)/
+
+export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES, kani = []) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||
@@ -67,23 +78,29 @@ export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES) {
     models || pages.length === 0
       ? "--registered"
       : pages.map((page) => `--page=${page}`).join(" ")
-  return { models, evidence, probes }
+  const kaniCrates = changed.some((file) => KANI_TOOLING.test(file))
+    ? [...kani]
+    : kani.filter((crate) => changed.some((file) => file.startsWith(`crates/${crate}/`)))
+  return { models, evidence, probes, kaniCrates }
 }
 
-export function outputs({ models, evidence, probes }) {
-  return `models=${models}\nevidence=${evidence}\nprobes=${probes}\n`
+export function outputs({ models, evidence, probes, kaniCrates = [] }) {
+  return `models=${models}\nevidence=${evidence}\nprobes=${probes}\nkani_crates=${kaniCrates.join(" ")}\n`
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd()
   const [list] = process.argv.slice(2)
+  const proved = provedCrates(root)
   const result =
     list === "--all"
-      ? { models: true, evidence: true, probes: "--registered" }
+      ? { models: true, evidence: true, probes: "--registered", kaniCrates: proved }
       : scope(
           readFileSync(list, "utf8").split("\n").filter(Boolean),
           checkedCrates(root),
           boundPages(root),
+          REPLAY_SOURCES,
+          proved,
         )
   process.stdout.write(outputs(result))
 }
