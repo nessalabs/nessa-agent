@@ -19,7 +19,7 @@ use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
 use nessa_protocol::product::generated::{VisitorStatementParams, VisitorStatementResult};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
@@ -112,14 +112,14 @@ pub async fn handle_vouch(
     };
 
     let caller_principal = session.context().principal_id();
-    let now_ms = state.clock.unix_milliseconds();
-    let view = enterprise.link.cache().held();
     let resolved_person = enterprise.local_person(caller_principal).await;
     let snapshot = enterprise
         .registry
         .snapshot(enterprise.link.organization())
         .await
         .ok();
+    let now_ms = state.clock.unix_milliseconds();
+    let view = enterprise.link.cache().held();
     let registry_revision = snapshot.as_ref().map_or(0, |snap| snap.revision);
 
     let (vouch_check, person_id, target_origin, effective_sharing_in, view_ent, view_rev) =
@@ -289,7 +289,9 @@ pub async fn visitor_session_upgrade(
     if state.accounts.visitor.is_none() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    ws.on_upgrade(move |socket| serve_visitor_socket(socket, state))
+    ws.max_message_size(MAX_PAYLOAD_BYTES as usize)
+        .max_frame_size(MAX_PAYLOAD_BYTES as usize)
+        .on_upgrade(move |socket| serve_visitor_socket(socket, state))
         .into_response()
 }
 
@@ -750,5 +752,602 @@ mod tests {
         assert_eq!(refused.initiator.as_ref(), Some(&caller));
         assert_eq!(refused.principal.as_ref(), Some(&caller));
         assert_eq!(refused.method.as_deref(), Some("visitor.statement"));
+    }
+
+    struct TestClock(std::sync::atomic::AtomicU64);
+
+    impl TestClock {
+        fn new(now_ms: u64) -> Self {
+            Self(std::sync::atomic::AtomicU64::new(now_ms))
+        }
+        fn set(&self, now_ms: u64) {
+            self.0.store(now_ms, std::sync::atomic::Ordering::Release);
+        }
+    }
+
+    impl nessa_auth::application::ports::Clock for TestClock {
+        fn unix_milliseconds(&self) -> u64 {
+            self.0.load(std::sync::atomic::Ordering::Acquire)
+        }
+    }
+
+    struct NoopProbe;
+    impl crate::agents::application::AgentProbe for NoopProbe {
+        fn evidence(
+            &self,
+            _agent: nessa_protocol::agents::AgentId,
+        ) -> Option<crate::agents::application::AgentProbeEvidence> {
+            None
+        }
+    }
+
+    struct NoopFeed;
+    #[async_trait::async_trait]
+    impl nessa_enterprise::application::AuthorityFeed for NoopFeed {
+        async fn view(
+            &self,
+            _organization: &OrganizationId,
+            _after: Option<nessa_enterprise::domain::HeldMark>,
+        ) -> nessa_enterprise::application::FeedAnswer {
+            nessa_enterprise::application::FeedAnswer::Unreachable
+        }
+    }
+
+    struct NoopApply;
+    #[async_trait::async_trait]
+    impl nessa_enterprise::application::AuthorityApply for NoopApply {
+        async fn apply(
+            &self,
+            _organization: &OrganizationId,
+            _change: nessa_enterprise::domain::Change,
+        ) -> nessa_enterprise::application::ApplyAnswer {
+            nessa_enterprise::application::ApplyAnswer::Unreachable
+        }
+
+        async fn bind(
+            &self,
+            _organization: &OrganizationId,
+            _binding: nessa_enterprise::domain::Binding,
+            _email: Option<nessa_enterprise::domain::VerifiedEmail>,
+            _display_name: nessa_auth::domain::PersonName,
+        ) -> nessa_enterprise::application::OrgBindAnswer {
+            nessa_enterprise::application::OrgBindAnswer::Unreachable
+        }
+    }
+
+    struct NoopFence;
+    impl nessa_auth::application::ports::RegistryFence for NoopFence {
+        fn steady(&self) -> nessa_auth::application::ports::PortFuture<'_, Box<dyn Send>> {
+            Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+        }
+    }
+
+    struct ShiftingRegistry {
+        snapshot: nessa_auth::application::org_publication::OrganizationSnapshot,
+        calls: std::sync::atomic::AtomicUsize,
+        on_second_snapshot: Option<Box<dyn Fn() + Send + Sync>>,
+    }
+
+    impl nessa_auth::application::org_publication::OrganizationRegistry for ShiftingRegistry {
+        fn snapshot<'a>(
+            &'a self,
+            _organization: &'a OrganizationId,
+        ) -> nessa_auth::application::ports::PortFuture<
+            'a,
+            nessa_auth::application::org_publication::OrganizationSnapshot,
+        > {
+            let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            if call == 1 {
+                if let Some(hook) = self.on_second_snapshot.as_ref() {
+                    hook();
+                }
+            }
+            let snap = self.snapshot.clone();
+            Box::pin(async move { Ok(snap) })
+        }
+
+        fn set_rule<'a>(
+            &'a self,
+            _request: nessa_auth::application::org_publication::RuleChangeRequest,
+        ) -> nessa_auth::application::ports::PortFuture<
+            'a,
+            u64,
+            nessa_auth::application::org_publication::RuleChangeError,
+        > {
+            Box::pin(async {
+                Err(nessa_auth::application::org_publication::RuleChangeError::Unavailable)
+            })
+        }
+
+        fn note_leave<'a>(
+            &'a self,
+            _request: nessa_auth::application::org_publication::LeaveRequest,
+        ) -> nessa_auth::application::ports::PortFuture<
+            'a,
+            u64,
+            nessa_auth::application::org_publication::RuleChangeError,
+        > {
+            Box::pin(async {
+                Err(nessa_auth::application::org_publication::RuleChangeError::Unavailable)
+            })
+        }
+
+        fn settle_leave<'a>(
+            &'a self,
+            _organization: &'a OrganizationId,
+            _noted: u64,
+            _outcome: nessa_auth::application::org_publication::LeaveOutcome,
+        ) -> nessa_auth::application::ports::PortFuture<
+            'a,
+            u64,
+            nessa_auth::application::org_publication::RuleChangeError,
+        > {
+            Box::pin(async {
+                Err(nessa_auth::application::org_publication::RuleChangeError::Unavailable)
+            })
+        }
+    }
+
+    struct TestSigner(nessa_auth::adapters::pairing::NativeIdentity);
+
+    impl StatementSigner for TestSigner {
+        fn public_key(&self) -> DeviceKey {
+            StatementSigner::public_key(&self.0)
+        }
+
+        fn sign(
+            &self,
+            kind: nessa_auth::domain::org_statement::StatementKind,
+            body: &[u8],
+        ) -> Result<[u8; 64], nessa_auth::adapters::org_statement::SignerError> {
+            StatementSigner::sign(&self.0, kind, body)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_signed_view(
+        authority: &nessa_enterprise::infrastructure::signer::AuthoritySigner,
+        enterprise_id: &nessa_enterprise::domain::EnterpriseId,
+        org_a: &OrganizationId,
+        org_b: &OrganizationId,
+        person_id: &PersonId,
+        signer_key: DeviceKey,
+        revision: u64,
+        issued_at_ms: u64,
+        standing: nessa_enterprise::domain::Standing,
+    ) -> nessa_enterprise::application::SignedView {
+        use nessa_enterprise::domain::{
+            AuthorityTlsRoots, Binding, ClientId, EnterpriseName, EnterpriseView, IdentitySource,
+            Issuer, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState,
+            Revision, Subject, ViewParts, ViewPerson, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
+        };
+        use nessa_types::http_origin::HttpOrigin;
+        use std::collections::BTreeSet;
+
+        let people = vec![ViewPerson::from_parts(
+            person_id.clone(),
+            BTreeSet::from([Binding {
+                issuer: Issuer::new("https://idp.example").unwrap(),
+                client: ClientId::new("client-1").unwrap(),
+                subject: Subject::new("sub-ada").unwrap(),
+            }]),
+            None,
+            nessa_auth::domain::PersonName::new("Ada").unwrap(),
+            standing,
+            None,
+            Revision::FIRST,
+        )];
+        let memberships = BTreeSet::from([Membership {
+            person: person_id.clone(),
+            organization: org_a.clone(),
+        }]);
+        let orgs = vec![
+            OrgEntry {
+                organization: org_a.clone(),
+                name: OrgName::new("Org A").unwrap(),
+                state: OrgState::Joined,
+                keys: OrgKeys::new(vec![signer_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
+                effective_policy: OrgPolicy::OPEN,
+            },
+            OrgEntry {
+                organization: org_b.clone(),
+                name: OrgName::new("Org B").unwrap(),
+                state: OrgState::Joined,
+                keys: OrgKeys::new(vec![DeviceKey::new([2u8; 32])]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                effective_policy: OrgPolicy::OPEN,
+            },
+        ];
+        let view = EnterpriseView::new(ViewParts {
+            enterprise: enterprise_id.clone(),
+            name: EnterpriseName::new("Acme").unwrap(),
+            of_one: false,
+            organization: org_a.clone(),
+            revision: Revision::new(revision).unwrap(),
+            issued_at_ms,
+            max_age_ms: DEFAULT_MAX_AGE_MS,
+            identity: IdentitySource {
+                issuer: Issuer::new("https://idp.example").unwrap(),
+                client: ClientId::new("client-1").unwrap(),
+                membership: MembershipSource::TokenClaim,
+            },
+            directory_caught_up: true,
+            policy: OrgPolicy::OPEN,
+            orgs,
+            people,
+            memberships,
+            carried: BTreeSet::new(),
+            admins: BTreeSet::new(),
+            teams: Vec::new(),
+            team_members: Vec::new(),
+            offers: BTreeSet::new(),
+            recovery: None,
+            authority_tls_roots: AuthorityTlsRoots::single([1u8; DIGEST_BYTES]),
+            invites: Vec::new(),
+        });
+        authority.sign_view(view).unwrap()
+    }
+
+    async fn vouch_fixture(
+        clock: Arc<TestClock>,
+        view_cache: Arc<crate::enterprise::application::ViewCache>,
+        registry: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
+        org_a: &OrganizationId,
+        signer_key: DeviceKey,
+        statement_signer: Arc<dyn StatementSigner>,
+    ) -> (tempfile::TempDir, ProductRouteState, AuthenticatedSession) {
+        use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
+        use nessa_auth::application::dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        };
+        use nessa_auth::application::session::AuthenticateSession;
+        use nessa_auth::domain::{AudienceId, ResourceId};
+        use nessa_types::http_origin::HttpOrigin;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("auth");
+        nessa_local_storage::create_directory(&root).unwrap();
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let auth = Arc::new(
+            LocalCredentialStore::open(&root, "credentials.json", policy.clone()).unwrap(),
+        );
+        let issued = auth
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: org_a.as_str().to_owned(),
+                },
+                principal: PrincipalInputDto {
+                    id: "owner".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "member".into(),
+                    principal_id: "owner".into(),
+                    organization_id: org_a.as_str().to_owned(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "cred-1".into(),
+                issued_at: 1,
+                expires_at: None,
+                grants: vec![CredentialGrantDto {
+                    action: "server.read".into(),
+                    resource: ResourceDto {
+                        organization_id: org_a.as_str().to_owned(),
+                        id: "gateway".into(),
+                    },
+                }],
+            })
+            .unwrap();
+        let session = AuthenticateSession {
+            policy: policy.as_ref(),
+            verifier: auth.as_ref(),
+            access: auth.as_ref(),
+            clock: clock.as_ref(),
+        }
+        .execute(&issued.evidence, &AudienceId::new("gateway").unwrap())
+        .await
+        .unwrap();
+
+        let mut state = ProductRouteState::new(
+            ResourceId::new("gateway").unwrap(),
+            org_a.clone(),
+            AudienceId::new("gateway").unwrap(),
+            crate::product::state::ProductDependencies {
+                verifier: auth.clone(),
+                access: auth.clone(),
+                clock: clock.clone(),
+                policy,
+                owner_phone_purpose: auth,
+                owner_phone_policy: Arc::new(
+                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                        .unwrap(),
+                ),
+                owner_phone_receivers: None,
+                uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
+                agent_probe: Arc::new(NoopProbe),
+            },
+        );
+        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+            org_a.clone(),
+            crate::enterprise::application::LinkPorts {
+                feed: Arc::new(NoopFeed),
+                apply: Arc::new(NoopApply),
+            },
+            view_cache.clone(),
+            crate::enterprise::publication::OwnFacts {
+                keys: nessa_enterprise::domain::OrgKeys::new(vec![signer_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
+                local_issuer: Some(
+                    nessa_enterprise::domain::Issuer::new("https://idp.example").unwrap(),
+                ),
+            },
+        ));
+        state.accounts.enterprise = Some(Arc::new(
+            crate::enterprise::application::LinkedOrganization {
+                link,
+                registry,
+                fence: Arc::new(NoopFence),
+                codec: None,
+                connector: None,
+                admin_relay: std::sync::RwLock::new(None),
+                policy: None,
+            },
+        ));
+        let offers = Arc::new(OfferLedger::new());
+        let visitor_policy: Arc<dyn VisitorPolicyEvaluator> =
+            Arc::new(nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().unwrap());
+        let roster = Arc::new(VisitorRoster::new(
+            crate::enterprise::visitor::VisitorRosterConfig {
+                view_cache,
+                offers: offers.clone(),
+                policy: visitor_policy.clone(),
+                journal: None,
+                clock,
+                audience: AudienceId::new("gateway").unwrap(),
+                organization: org_a.clone(),
+                started_at_ms: 0,
+            },
+        ));
+        state.accounts.visitor = Some(Arc::new(VisitorRuntime {
+            roster,
+            offers,
+            policy: visitor_policy,
+            origin: "https://a.example".to_owned(),
+            statement_signer,
+        }));
+        (dir, state, session)
+    }
+
+    #[tokio::test]
+    async fn handle_vouch_resamples_clock_and_view_after_registry_reads() {
+        use nessa_auth::adapters::pairing::NativeIdentity;
+        use nessa_auth::application::org_publication::{
+            ExternalSignIn, OrganizationSnapshot, RegistryPerson,
+        };
+        use nessa_auth::application::pairing::PrivateKeyMaterial;
+        use nessa_enterprise::domain::{EnterpriseId, PinnedKeys, Standing, DEFAULT_MAX_AGE_MS};
+        use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+        use zeroize::Zeroizing;
+
+        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
+        let org_a = OrganizationId::new("org_a").unwrap();
+        let org_b = OrganizationId::new("org_b").unwrap();
+        let person_id = PersonId::from_random([9u8; 17]);
+        let signer = Arc::new(TestSigner(
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([3u8; 32]))).unwrap(),
+        ));
+        let authority = AuthoritySigner::ephemeral("org_a").unwrap();
+        let pinned = PinnedKeys::new(enterprise_id.clone(), org_a.clone(), authority.key());
+        let snapshot = OrganizationSnapshot {
+            revision: 1,
+            people: vec![RegistryPerson {
+                principal: PrincipalId::new("owner").unwrap(),
+                admin: false,
+                sign_in: Some(ExternalSignIn {
+                    issuer: "https://idp.example".to_owned(),
+                    subject: "sub-ada".to_owned(),
+                }),
+                name: None,
+            }],
+            teams: Vec::new(),
+            rule: None,
+        };
+
+        let vouch_frame = || -> RequestFrame {
+            serde_json::from_value(json!({
+                "type": "req",
+                "id": "r1",
+                "method": "visitor.statement",
+                "params": {
+                    "toward": "org_b",
+                    "windowKey": hex_encode(&[5u8; 32]),
+                }
+            }))
+            .unwrap()
+        };
+
+        let clock_expired = Arc::new(TestClock::new(1_000));
+        let cache_expired = Arc::new(crate::enterprise::application::ViewCache::new(
+            pinned.clone(),
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let _ = cache_expired.offer(&build_signed_view(
+            &authority,
+            &enterprise_id,
+            &org_a,
+            &org_b,
+            &person_id,
+            signer.public_key(),
+            1,
+            1_000,
+            Standing::Active,
+        ));
+        let clock_hook = clock_expired.clone();
+        let reg_expired = Arc::new(ShiftingRegistry {
+            snapshot: snapshot.clone(),
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            on_second_snapshot: Some(Box::new(move || {
+                clock_hook.set(1_000 + DEFAULT_MAX_AGE_MS + 1);
+            })),
+        });
+        let (_dir1, state1, session1) = vouch_fixture(
+            clock_expired,
+            cache_expired,
+            reg_expired,
+            &org_a,
+            signer.public_key(),
+            signer.clone(),
+        )
+        .await;
+        let resp1 = handle_vouch(&state1, &session1, true, vouch_frame()).await;
+        match resp1 {
+            OutgoingMessage::Response(frame) => {
+                assert_eq!(
+                    frame.error.as_ref().map(|e| e.code.as_str()),
+                    Some("view_too_old")
+                );
+            }
+            OutgoingMessage::Event(_) => panic!("expected response frame"),
+        }
+
+        let clock_suspended = Arc::new(TestClock::new(1_000));
+        let cache_suspended = Arc::new(crate::enterprise::application::ViewCache::new(
+            pinned,
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let _ = cache_suspended.offer(&build_signed_view(
+            &authority,
+            &enterprise_id,
+            &org_a,
+            &org_b,
+            &person_id,
+            signer.public_key(),
+            1,
+            1_000,
+            Standing::Active,
+        ));
+        let suspended_view = build_signed_view(
+            &authority,
+            &enterprise_id,
+            &org_a,
+            &org_b,
+            &person_id,
+            signer.public_key(),
+            2,
+            1_000,
+            Standing::Suspended,
+        );
+        let cache_hook = cache_suspended.clone();
+        let reg_suspended = Arc::new(ShiftingRegistry {
+            snapshot,
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            on_second_snapshot: Some(Box::new(move || {
+                let _ = cache_hook.offer(&suspended_view);
+            })),
+        });
+        let (_dir2, state2, session2) = vouch_fixture(
+            clock_suspended,
+            cache_suspended,
+            reg_suspended,
+            &org_a,
+            signer.public_key(),
+            signer,
+        )
+        .await;
+        let resp2 = handle_vouch(&state2, &session2, true, vouch_frame()).await;
+        match resp2 {
+            OutgoingMessage::Response(frame) => {
+                assert_eq!(
+                    frame.error.as_ref().map(|e| e.code.as_str()),
+                    Some("not_active_member")
+                );
+            }
+            OutgoingMessage::Event(_) => panic!("expected response frame"),
+        }
+    }
+
+    #[tokio::test]
+    async fn visitor_session_upgrade_rejects_oversized_payload() {
+        use futures_util::SinkExt;
+        use nessa_auth::adapters::pairing::NativeIdentity;
+        use nessa_auth::application::org_publication::OrganizationSnapshot;
+        use nessa_auth::application::pairing::PrivateKeyMaterial;
+        use nessa_enterprise::domain::{EnterpriseId, PinnedKeys};
+        use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+        use zeroize::Zeroizing;
+
+        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
+        let org_a = OrganizationId::new("org_a").unwrap();
+        let signer = Arc::new(TestSigner(
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([6u8; 32]))).unwrap(),
+        ));
+        let authority = AuthoritySigner::ephemeral("org_a").unwrap();
+        let cache = Arc::new(crate::enterprise::application::ViewCache::new(
+            PinnedKeys::new(enterprise_id, org_a.clone(), authority.key()),
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let reg = Arc::new(ShiftingRegistry {
+            snapshot: OrganizationSnapshot {
+                revision: 1,
+                people: Vec::new(),
+                teams: Vec::new(),
+                rule: None,
+            },
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            on_second_snapshot: None,
+        });
+        let (_dir, state, _session) = vouch_fixture(
+            Arc::new(TestClock::new(1_000)),
+            cache,
+            reg,
+            &org_a,
+            signer.public_key(),
+            signer,
+        )
+        .await;
+
+        let app = axum::Router::new()
+            .route(
+                "/visitor/session",
+                axum::routing::get(visitor_session_upgrade),
+            )
+            .with_state(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/visitor/session"))
+            .await
+            .unwrap();
+        let first = ws.next().await.unwrap().unwrap();
+        assert!(matches!(first, tungstenite::Message::Text(_)));
+
+        let oversized = json!({
+            "type": "req",
+            "id": "r-oversized",
+            "method": "other.method",
+            "params": { "pad": "x".repeat(MAX_PAYLOAD_BYTES as usize) },
+        })
+        .to_string();
+        assert!(oversized.len() > MAX_PAYLOAD_BYTES as usize);
+        let _ = ws.send(tungstenite::Message::Text(oversized.into())).await;
+        let next = ws.next().await;
+        assert!(
+            matches!(
+                next,
+                None | Some(Err(_)) | Some(Ok(tungstenite::Message::Close(_)))
+            ),
+            "expected oversized payload to close connection, got {next:?}"
+        );
+
+        server.abort();
     }
 }
