@@ -626,12 +626,97 @@ impl VisitorRoster {
             dialed_revision: existing.dialed_revision,
             rule: None,
         });
-        if !self
-            .record_with_bounded_wait(refreshed_record, "refresh")
-            .await
-        {
-            return Err(VisitorAdmitError::Unavailable);
-        }
+        let Some(existing) = guard.sessions.remove(slot) else {
+            return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
+        };
+        let existing = if let Some(journal) = self.journal.as_ref() {
+            let cancel_end_record = build_visitor_record(VisitorRecordInput {
+                event: SessionEvent::Ended(SessionEnd::Closed),
+                session_id: credential_id.as_str(),
+                credential: Some(credential_id.clone()),
+                principal: Some(identity.context().principal_id().clone()),
+                organization: &self.organization,
+                initiator: None,
+                method: None,
+                claim: &claim,
+                b_view_revision: view.revision().get(),
+                subject: &existing.subject,
+                dialed_revision: existing.dialed_revision,
+                rule: None,
+            });
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let (result_tx, result_rx) = oneshot::channel();
+                let (committed_tx, committed_rx) = oneshot::channel::<()>();
+                let journal_owned = journal.clone();
+                handle.spawn(async move {
+                    let outcome = journal_owned.record(refreshed_record).await;
+                    if outcome.is_err() {
+                        tracing::error!(
+                            cause = "refresh",
+                            "visitor session record was not journaled"
+                        );
+                    }
+                    let _ = result_tx.send(outcome.is_ok());
+                    if committed_rx.await.is_err()
+                        && journal_owned.record(cancel_end_record).await.is_err()
+                    {
+                        tracing::error!(
+                            cause = "closed",
+                            "visitor session record was not journaled"
+                        );
+                    }
+                });
+                let end_guard = RefreshEndGuard {
+                    session: Some(existing),
+                    committed_tx: Some(committed_tx),
+                };
+                match nessa_timer::clock::timeout(self.journal_wait, result_rx).await {
+                    Ok(Ok(true)) => end_guard.disarm(),
+                    Ok(Ok(false)) => {
+                        let existing = end_guard.disarm();
+                        guard.sessions.insert(*slot, existing);
+                        drop(guard);
+                        return Err(VisitorAdmitError::Unavailable);
+                    }
+                    Ok(Err(_)) => {
+                        tracing::error!(
+                            cause = "refresh",
+                            "visitor session journal task exited without reporting outcome"
+                        );
+                        drop(end_guard);
+                        drop(guard);
+                        self.roster_gen.fetch_add(1, Ordering::AcqRel);
+                        self.wake_sweep();
+                        return Err(VisitorAdmitError::Unavailable);
+                    }
+                    Err(_) => {
+                        tracing::error!(
+                            cause = "refresh",
+                            wait_ms =
+                                u64::try_from(self.journal_wait.as_millis()).unwrap_or(u64::MAX),
+                            "visitor session journal wait timed out; closing session and reconciling in background"
+                        );
+                        drop(end_guard);
+                        drop(guard);
+                        self.roster_gen.fetch_add(1, Ordering::AcqRel);
+                        self.wake_sweep();
+                        return Err(VisitorAdmitError::Unavailable);
+                    }
+                }
+            } else if journal.record(refreshed_record).await.is_err() {
+                tracing::error!(
+                    cause = "refresh",
+                    "visitor session record was not journaled"
+                );
+                guard.sessions.insert(*slot, existing);
+                drop(guard);
+                return Err(VisitorAdmitError::Unavailable);
+            } else {
+                existing
+            }
+        } else {
+            existing
+        };
 
         guard.held = guard.held.keep(&claim);
         let updated = VisitorSession {
@@ -1052,6 +1137,33 @@ impl VisitorRoster {
             bridge: None,
         };
         let _ = self.record_with_bounded_wait(record, input.rule).await;
+    }
+}
+
+struct RefreshEndGuard {
+    session: Option<VisitorSession>,
+    committed_tx: Option<oneshot::Sender<()>>,
+}
+
+impl RefreshEndGuard {
+    fn disarm(mut self) -> VisitorSession {
+        if let Some(tx) = self.committed_tx.take() {
+            let _ = tx.send(());
+        }
+        self.session
+            .take()
+            .expect("refresh end guard disarmed with active session")
+    }
+}
+
+impl Drop for RefreshEndGuard {
+    fn drop(&mut self) {
+        if let Some(mut session) = self.session.take() {
+            if session.end_slot.end_once() {
+                let _ = session.end_tx.send(Some(SessionEnd::Closed));
+            }
+        }
+        drop(self.committed_tx.take());
     }
 }
 

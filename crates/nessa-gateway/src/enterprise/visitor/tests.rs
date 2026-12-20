@@ -1311,6 +1311,7 @@ struct StallingRefreshJournal {
     refresh_stalled: tokio::sync::Notify,
     release_refresh: tokio::sync::Notify,
     refresh_committed: tokio::sync::Notify,
+    closed_committed: tokio::sync::Notify,
     committed: Mutex<Vec<SessionRecord>>,
 }
 
@@ -1321,6 +1322,7 @@ impl StallingRefreshJournal {
             refresh_stalled: tokio::sync::Notify::new(),
             release_refresh: tokio::sync::Notify::new(),
             refresh_committed: tokio::sync::Notify::new(),
+            closed_committed: tokio::sync::Notify::new(),
             committed: Mutex::new(Vec::new()),
         }
     }
@@ -1338,6 +1340,7 @@ impl SessionJournal for StallingRefreshJournal {
     fn record(&self, record: SessionRecord) -> PortFuture<'_, ()> {
         let should_stall = record.event == SessionEvent::Refreshed
             && self.stall_next_refresh.swap(false, Ordering::AcqRel);
+        let is_closed = record.event == SessionEvent::Ended(SessionEnd::Closed);
         Box::pin(async move {
             if should_stall {
                 self.refresh_stalled.notify_one();
@@ -1346,6 +1349,9 @@ impl SessionJournal for StallingRefreshJournal {
                 self.refresh_committed.notify_one();
             } else {
                 self.committed.lock().unwrap().push(record);
+                if is_closed {
+                    self.closed_committed.notify_one();
+                }
             }
             Ok(())
         })
@@ -1373,47 +1379,74 @@ async fn spec_visit007_stalled_refresh_journal_bounds_lock_hold_and_allows_sweep
     let subject = ShareSubject::Person(fx.person_id.clone());
     let offer = fx.offers.offer(subject.clone());
 
-    let win_key = id_from_seed(43).device_key();
-    let stmt1 = fx.sign_statement(win_key, 1, now, now + 10_000, vec![]);
-    let admitted = roster
-        .admit(&stmt1, &win_key, subject, offer.revision, true)
+    let win_key1 = id_from_seed(43).device_key();
+    let stmt1 = fx.sign_statement(win_key1, 1, now, now + 10_000, vec![]);
+    let admitted1 = roster
+        .admit(&stmt1, &win_key1, subject.clone(), offer.revision, true)
         .await
         .unwrap();
-    assert_eq!(roster.live_count().await, 1);
+
+    let win_key2 = id_from_seed(44).device_key();
+    let stmt2 = fx.sign_statement(win_key2, 2, now, now + 10_000, vec![]);
+    let admitted2 = roster
+        .admit(&stmt2, &win_key2, subject, offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(roster.live_count().await, 2);
 
     journal.arm_stall_next_refresh();
     fx.clock.set(now + 5_000);
-    let stmt2 = fx.sign_statement(win_key, 2, now + 5_000, now + 40_000, vec![]);
+    let stmt1_refresh = fx.sign_statement(win_key1, 3, now + 5_000, now + 40_000, vec![]);
     let err = roster
-        .refresh(&admitted.session.slot, &stmt2, &win_key, true)
+        .refresh(&admitted1.session.slot, &stmt1_refresh, &win_key1, true)
         .await
         .unwrap_err();
     assert_eq!(err, VisitorAdmitError::Unavailable);
     journal.refresh_stalled.notified().await;
+    assert!(admitted1.session.is_ended());
+    assert_eq!(
+        *admitted1.session.end_watch().borrow(),
+        Some(SessionEnd::Closed)
+    );
+    assert!(!admitted2.session.is_ended());
     assert_eq!(roster.live_count().await, 1);
-    assert!(!admitted.session.is_ended());
+
+    let cred1 = admitted1.session.identity.context().credential_id();
+    let principal1 = admitted1.session.identity.context().principal_id();
+    assert!(!journal.committed_records().iter().any(|record| {
+        record.session == cred1.as_str() && matches!(record.event, SessionEvent::Ended(_))
+    }));
 
     fx.clock.set(now + 15_000);
     let sweep = roster.sweep(true).await;
     assert_eq!(sweep.released.len(), 1);
-    assert_eq!(sweep.released[0].session.slot, admitted.session.slot);
+    assert_eq!(sweep.released[0].session.slot, admitted2.session.slot);
     assert_eq!(sweep.released[0].cause, SessionEnd::Expired);
     assert!(sweep.released[0].journaled);
-    assert!(admitted.session.is_ended());
+    assert!(admitted2.session.is_ended());
     assert_eq!(roster.live_count().await, 0);
 
     journal.release_refresh.notify_one();
     journal.refresh_committed.notified().await;
+    journal.closed_committed.notified().await;
 
-    let cred = admitted.session.identity.context().credential_id();
-    let principal = admitted.session.identity.context().principal_id();
-    let refreshed: Vec<SessionRecord> = journal
+    let session1_records: Vec<SessionRecord> = journal
         .committed_records()
         .into_iter()
-        .filter(|record| record.event == SessionEvent::Refreshed)
+        .filter(|record| record.session == cred1.as_str())
         .collect();
-    assert_eq!(refreshed.len(), 1);
-    assert_eq!(refreshed[0].session, cred.as_str());
-    assert_eq!(refreshed[0].credential.as_ref(), Some(cred));
-    assert_eq!(refreshed[0].initiator.as_ref(), Some(principal));
+    let session1_events: Vec<SessionEvent> =
+        session1_records.iter().map(|record| record.event).collect();
+    assert_eq!(
+        session1_events,
+        vec![
+            SessionEvent::Entered,
+            SessionEvent::Refreshed,
+            SessionEvent::Ended(SessionEnd::Closed),
+        ]
+    );
+    assert_eq!(session1_records[1].credential.as_ref(), Some(cred1));
+    assert_eq!(session1_records[1].initiator.as_ref(), Some(principal1));
+    assert_eq!(session1_records[2].credential.as_ref(), Some(cred1));
+    assert_eq!(session1_records[2].initiator, None);
 }
