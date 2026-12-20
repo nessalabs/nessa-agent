@@ -741,23 +741,24 @@ fn parent_refused(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .map_err(failed)?;
-    if loops {
-        return Ok(Some(CommitRefusal::ParentCycle));
-    }
-    let height: i64 = match moving {
-        None => 0,
-        Some(moving) => transaction
-            .query_row(
-                "WITH RECURSIVE down (id, height) AS ( \
-                   SELECT id, 1 FROM issues WHERE parent = ?1 \
-                   UNION ALL \
-                   SELECT i.id, down.height + 1 FROM issues i JOIN down ON i.parent = down.id \
-                   WHERE down.height < ?2) \
-                 SELECT coalesce(max(height), 0) FROM down",
-                params![moving.as_str(), i64::from(WALK_LIMIT)],
-                |row| row.get(0),
-            )
-            .map_err(failed)?,
+    let height: i64 = if loops {
+        0
+    } else {
+        match moving {
+            None => 0,
+            Some(moving) => transaction
+                .query_row(
+                    "WITH RECURSIVE down (id, height) AS ( \
+                       SELECT id, 1 FROM issues WHERE parent = ?1 \
+                       UNION ALL \
+                       SELECT i.id, down.height + 1 FROM issues i JOIN down ON i.parent = down.id \
+                       WHERE down.height < ?2) \
+                     SELECT coalesce(max(height), 0) FROM down",
+                    params![moving.as_str(), i64::from(WALK_LIMIT)],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?,
+        }
     };
     let parent_depth = u32::try_from(depth).unwrap_or(u32::MAX);
     let subtree_height = u32::try_from(height).unwrap_or(u32::MAX);
@@ -772,10 +773,9 @@ fn parent_refused(
             Ok(Some(CommitRefusal::ParentOtherProject))
         }
         Err(nessa_issues_core::tree::ParentRefusal::Cycle) => Ok(Some(CommitRefusal::ParentCycle)),
-        Err(
-            nessa_issues_core::tree::ParentRefusal::TooDeep
-            | nessa_issues_core::tree::ParentRefusal::OwnParent,
-        ) => Ok(Some(CommitRefusal::ParentTooDeep)),
+        Err(nessa_issues_core::tree::ParentRefusal::TooDeep) => {
+            Ok(Some(CommitRefusal::ParentTooDeep))
+        }
     }
 }
 fn event_json(event: &IssueEvent) -> Value {
