@@ -95,7 +95,7 @@ pub struct Review {
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
     /// What it asks for on this computer, in the order Settings names them.
-    pub desktop: Vec<&'static str>,
+    pub desktop: Vec<DesktopRequest>,
     /// Where it asks to be shown, if anywhere.
     pub place: Option<&'static str>,
 }
@@ -116,7 +116,6 @@ impl Review {
             desktop: DesktopRequest::ALL
                 .into_iter()
                 .filter(|request| manifest.desktop().contains(request))
-                .map(DesktopRequest::as_str)
                 .collect(),
             place: manifest.place().map(AppPlace::as_str),
         }

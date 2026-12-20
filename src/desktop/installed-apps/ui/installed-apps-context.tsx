@@ -3,12 +3,21 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
 } from "react"
-import type { InstalledApp } from "@nessa/client"
-import { canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import { AppCapability, type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
+import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import {
+  closedSheet,
+  setupAnswer,
+  sheetReducer,
+  type SetupAnswer,
+  type SheetEvent,
+} from "../model/setup-sheet"
+import { SetupSheet } from "./setup-sheet"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
@@ -34,6 +43,13 @@ export interface InstalledAppsContextValue {
     appId: string,
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
+  /**
+   * The one ask (PLUGIN-003): the setup sheet for `review`, then, on Set up,
+   * the computer told what was left on, the app installed with its own
+   * project, what was turned off kept off, and the app pinned where it asked.
+   * Answers whether it was set up; Cancel is false.
+   */
+  readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
 }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
@@ -47,7 +63,14 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   refresh: () => {},
   markChanged: () => {},
   setMounted: async () => undefined,
+  setUp: async () => false,
 })
+
+const CAPABILITIES: readonly string[] = Object.values(AppCapability)
+
+function isCapability(name: string): name is AppCapability {
+  return CAPABILITIES.includes(name)
+}
 
 export function InstalledAppsProvider({
   gateway,
@@ -157,6 +180,69 @@ export function InstalledAppsProvider({
     [makeRequestId],
   )
 
+  const [sheet, dispatchSheet] = useReducer(sheetReducer, closedSheet)
+  const sheetRef = useRef(sheet)
+  sheetRef.current = sheet
+  const pending = useRef<
+    { readonly seq: number; readonly resolve: (answer: SetupAnswer | undefined) => void } | undefined
+  >(undefined)
+  const settle = useCallback((answer: SetupAnswer | undefined) => {
+    const waiting = pending.current
+    pending.current = undefined
+    waiting?.resolve(answer)
+  }, [])
+  const sheetEvent = useCallback(
+    (event: SheetEvent) => {
+      const current = sheetRef.current
+      if (event.type === "setUp") {
+        const answer = setupAnswer(current)
+        if (answer && pending.current?.seq === answer.seq) settle(answer)
+      }
+      if (event.type === "cancel" && current.kind === "open") settle(undefined)
+      dispatchSheet(event)
+    },
+    [settle],
+  )
+  const ask = useCallback(
+    (review: AppReview) =>
+      new Promise<SetupAnswer | undefined>((resolve) => {
+        settle(undefined)
+        pending.current = { seq: sheetRef.current.seq + 1, resolve }
+        dispatchSheet({
+          type: "open",
+          appId: review.appId,
+          digest: review.digest,
+          asks: [...review.requestedCapabilities, ...review.desktop],
+          place: review.place,
+          trust: "local",
+        })
+      }),
+    [settle],
+  )
+  useEffect(() => () => settle(undefined), [settle])
+
+  const setUp = useCallback(
+    async (pkg: AppPackage, review: AppReview): Promise<boolean> => {
+      const targetGateway = gatewayRef.current
+      if (!targetGateway || !canInstall) return false
+      const answer = await ask(review)
+      if (!answer) return false
+      changes.current += 1
+      await acceptAppSetup(review, pkg, answer.computer)
+      const project = await targetGateway.projectDefaults()
+      try {
+        await targetGateway.install(pkg, review.digest, makeRequestId(), project)
+        for (const permission of answer.turnedOff.filter(isCapability))
+          await targetGateway.setPermission(review.appId, permission, false, makeRequestId())
+      } finally {
+        refresh()
+      }
+      if (answer.pin) await setMounted(review.appId, true)
+      return true
+    },
+    [ask, canInstall, makeRequestId, refresh, setMounted],
+  )
+
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -177,6 +263,7 @@ export function InstalledAppsProvider({
       refresh,
       markChanged,
       setMounted,
+      setUp,
     }),
     [
       gateway,
@@ -189,12 +276,14 @@ export function InstalledAppsProvider({
       refresh,
       markChanged,
       setMounted,
+      setUp,
     ],
   )
 
   return (
     <InstalledAppsContext.Provider value={value}>
       {children}
+      <SetupSheet state={sheet} dispatch={sheetEvent} />
     </InstalledAppsContext.Provider>
   )
 }

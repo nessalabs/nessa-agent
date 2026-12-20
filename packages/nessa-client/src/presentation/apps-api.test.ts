@@ -102,6 +102,7 @@ const review = {
   assetCount: 1,
   digest,
   requestedCapabilities: ["list", "create"],
+  desktop: [],
 }
 const pkg = { manifest: "e30=", assets: [{ path: "index.html", bytes: "PHA+" }] }
 

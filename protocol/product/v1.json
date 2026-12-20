@@ -9550,7 +9550,7 @@
         },
         "desktop": {
           "type": "array",
-          "items": { "type": "string", "enum": ["localCode", "notifications", "tray"] },
+          "items": { "$ref": "#/$defs/AppDesktopRequest" },
           "maxItems": 3,
           "uniqueItems": true,
           "description": "What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once."
@@ -9589,6 +9589,11 @@
         }
       },
       "required": ["entry", "runtime"]
+    },
+    "AppDesktopRequest": {
+      "type": "string",
+      "enum": ["localCode", "notifications", "tray"],
+      "description": "Something an app asks for on this computer: running its own program, notifications, or a tray item."
     },
     "AppServerRuntime": {
       "type": "string",

@@ -462,8 +462,8 @@ describe("a live world", { skip: noGateway }, () => {
         const hosted = await owner.window("chromium", { host: "desktop" })
         const host = hosted.host
         assert.ok(host)
-        await host.answerApps([true])
         await create(hosted.page, "hosted-app")
+        await hosted.page.locator('[data-setup-sheet="hosted-app"] [data-setup-accept]').click()
         const asked = await waitFor(
           () => host.asked(),
           (seen) => seen.appPlaced.some((each) => each.appId === "hosted-app"),

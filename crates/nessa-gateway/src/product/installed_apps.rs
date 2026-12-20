@@ -37,19 +37,19 @@ use crate::installed_apps::application::{
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use nessa_app_package::{fits_inline, InlineAsset, InlinePackage, ServerRuntime};
+use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime};
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
-    AppSetupView, AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult,
-    AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult,
-    AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
-    AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
-    AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
-    AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
-    AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
-    InstalledApp,
+    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
+    AppServerRuntime, AppSetupView, AppTransfer, AppsErrorCode, AppsInstallParams,
+    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
+    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
+    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
+    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
+    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
+    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
+    AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -619,7 +619,15 @@ fn wire_review(review: Review) -> AppReview {
                 ServerRuntime::Bun => AppServerRuntime::Bun,
             },
         }),
-        desktop: review.desktop.into_iter().map(str::to_owned).collect(),
+        desktop: review
+            .desktop
+            .into_iter()
+            .map(|request| match request {
+                DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
+                DesktopRequest::Notifications => AppDesktopRequest::Notifications,
+                DesktopRequest::Tray => AppDesktopRequest::Tray,
+            })
+            .collect(),
         place: review.place.map(str::to_owned),
     }
 }

@@ -3583,7 +3583,7 @@ export interface AppReview {
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
   server?: AppServer
   /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
-  desktop: "localCode" | "notifications" | "tray"[]
+  desktop: AppDesktopRequest[]
   /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
   place?: "sidebar"
 }
@@ -3594,6 +3594,13 @@ export interface AppServer {
   /** The runtime that starts it. */
   runtime: AppServerRuntime
 }
+/** Something an app asks for on this computer: running its own program, notifications, or a tray item. */
+export const AppDesktopRequest = {
+  LocalCode: "localCode",
+  Notifications: "notifications",
+  Tray: "tray",
+} as const
+export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDesktopRequest]
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]

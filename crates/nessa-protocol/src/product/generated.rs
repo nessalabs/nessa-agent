@@ -3761,7 +3761,7 @@ pub struct AppReview {
     pub requested_capabilities: Vec<AppCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServer>,
-    pub desktop: Vec<String>,
+    pub desktop: Vec<AppDesktopRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
@@ -3770,6 +3770,24 @@ pub struct AppReview {
 pub struct AppServer {
     pub entry: String,
     pub runtime: AppServerRuntime,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppDesktopRequest {
+    #[serde(rename = "localCode")]
+    LocalCode,
+    #[serde(rename = "notifications")]
+    Notifications,
+    #[serde(rename = "tray")]
+    Tray,
+}
+impl AppDesktopRequest {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalCode => "localCode",
+            Self::Notifications => "notifications",
+            Self::Tray => "tray",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppServerRuntime {

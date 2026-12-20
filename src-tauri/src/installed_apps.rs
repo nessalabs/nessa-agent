@@ -2,16 +2,18 @@
 //! install, and each installed app as an app of its own.
 //!
 //! ```text
-//! desktop page ──installed_app_confirm──▶ native dialog ──▶ Install | Cancel
+//! desktop page ──installed_app_accept (package, digest, accepted)──▶ verify
+//!     ──▶ held until those bytes are placed: only what the package asks for
+//!     and the person left on at setup (the setup sheet, PLUGIN-004)
 //! desktop page ──installed_app_place (package, digest)──▶ verify again
 //!     ──▶ launcher (app_launchers.rs): its own .app / folder, icon, menu entry
 //! desktop page ──installed_app_open──▶ place, then run it: its own process
 //!     (nessa-app-host), its own Dock or taskbar entry, no network
 //! desktop page ──installed_app_stop──▶ that process ended
 //! desktop page ──installed_app_remove──▶ launcher and menu entry gone
-//! Install pressed ── the next place of those bytes ──▶ grants.json: what the
-//!     app asks for on this computer (notifications, a tray item, running
-//!     its own program) is granted
+//! Set up pressed ── the next place of those bytes ──▶ grants.json: what the
+//!     person accepted of what the app asks for on this computer
+//!     (notifications, a tray item, running its own program) is granted
 //! desktop page ──installed_app_set_grant──▶ grants.json, read by the app's
 //!     own host within a quarter second: what goes is taken back at once.
 //!     Running its own program is turned on only after its own dialog, and
@@ -186,8 +188,8 @@ fn names(requests: &BTreeSet<DesktopRequest>) -> Vec<&'static str> {
 /// Why an app's grants changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantCause {
-    /// The person pressed Install in the dialog that named them.
-    InstallDialog,
+    /// The person pressed Set up on the sheet that named them.
+    SetupSheet,
     /// The person turned a switch in Settings.
     Settings,
     /// Other bytes were placed: what was granted for the old ones is gone.
@@ -200,7 +202,7 @@ pub enum GrantCause {
 impl GrantCause {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::InstallDialog => "installDialog",
+            Self::SetupSheet => "setupSheet",
             Self::Settings => "settings",
             Self::NewBytes => "newBytes",
             Self::Removed => "removed",
@@ -211,7 +213,7 @@ impl GrantCause {
     /// keeping grants pinned to the bytes they were made for.
     pub fn initiator(self) -> &'static str {
         match self {
-            Self::InstallDialog | Self::Settings => "person",
+            Self::SetupSheet | Self::Settings => "person",
             Self::NewBytes | Self::Removed => "nessa",
         }
     }
@@ -274,9 +276,9 @@ pub struct InstalledApps {
     /// One change to the launchers at a time, so a reconcile never removes a
     /// launcher placed while it ran.
     changing: Mutex<()>,
-    /// The digest each app's person pressed Install for, until those bytes
-    /// are placed: what they were shown it asks for is then granted.
-    approved: Mutex<HashMap<String, String>>,
+    /// The digest each app's person pressed Set up for, with what they left
+    /// on, until those bytes are placed: that is then granted.
+    approved: Mutex<HashMap<String, (String, BTreeSet<DesktopRequest>)>>,
 }
 
 impl InstalledApps {
@@ -304,46 +306,30 @@ impl InstalledApps {
         self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The person's Install or Cancel for `package`, once it verifies as
-    /// the one `digest` names. What the dialog says the app does is read
-    /// from those verified bytes, never from what the page says of them.
-    pub async fn confirm(
+    /// Hold what the person accepted on the setup sheet for `package`, once
+    /// it verifies as the one `digest` names. Only what those verified bytes
+    /// ask for can be accepted: the page can narrow the grant, never widen it.
+    pub fn accept(
         &self,
         app_id: &str,
         package: HandedPackage,
         digest: &str,
-    ) -> Result<bool, String> {
+        accepted: &[String],
+    ) -> Result<(), String> {
         let verified = verify_handed(app_id, package, digest).map_err(|refusal| refusal.words())?;
-        let manifest = verified.manifest();
-        let capabilities: Vec<String> = manifest
-            .requested_capabilities()
-            .iter()
-            .map(|capability| capability.as_str().to_owned())
-            .collect();
-        let allowed = capability_sentence(&capabilities)?;
-        let desktop = desktop_sentence(manifest.desktop());
-        let runs = runs_sentence(manifest);
-        let version = manifest.package_version();
-        let short = &digest[..12];
-        let (answer, asked) = tokio::sync::oneshot::channel();
-        self.system.ask(
-            "Install app",
-            format!(
-                "Install {app_id} {version}?\n\nPackage {short}… is the one you reviewed. {runs}{allowed}{desktop}"
-            ),
-            "Install",
-            Box::new(move |yes| {
-                let _ = answer.send(yes);
-            }),
-        );
-        let yes = asked.await.unwrap_or(false);
-        if yes {
-            self.approved
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(app_id.to_owned(), digest.to_owned());
+        let asks = verified.manifest().desktop();
+        let mut granted = BTreeSet::new();
+        for name in accepted {
+            let request = DesktopRequest::from_name(name)
+                .filter(|request| asks.contains(request))
+                .ok_or_else(|| format!("{app_id} does not ask for {name}"))?;
+            granted.insert(request);
         }
-        Ok(yes)
+        self.approved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(app_id.to_owned(), (digest.to_owned(), granted));
+        Ok(())
     }
 
     /// The grants file `app`'s launcher holds, when one reads.
@@ -434,13 +420,13 @@ impl InstalledApps {
         let approved = {
             let mut approved = self.approved.lock().unwrap_or_else(PoisonError::into_inner);
             match approved.get(app) {
-                Some(named) if *named == digest => approved.remove(app).is_some(),
-                _ => false,
+                Some((named, _)) if *named == digest => approved.remove(app),
+                _ => None,
             }
         };
-        if approved {
-            let granted = DesktopGrants::new(digest, package.manifest().desktop().clone());
-            return self.change_grants(app, Some(granted), GrantCause::InstallDialog);
+        if let Some((_, accepted)) = approved {
+            let granted = DesktopGrants::new(digest, accepted);
+            return self.change_grants(app, Some(granted), GrantCause::SetupSheet);
         }
         match self.held_grants(app) {
             Some(held) if held.digest() != digest => self.change_grants(
@@ -854,59 +840,21 @@ fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
         .ok_or_else(|| "apps can't be placed on this computer".into())
 }
 
-/// The system's Install/Cancel for installing the reviewed package.
+/// What the person accepted on the setup sheet for the reviewed package.
 #[tauri::command]
-pub async fn installed_app_confirm(
+pub async fn installed_app_accept(
     window: WebviewWindow,
     deps: State<'_, HostDependencies>,
     app_id: String,
     package: HandedPackage,
     digest: String,
-) -> Result<bool, String> {
+    accepted: Vec<String>,
+) -> Result<(), String> {
     only_desktop(&window)?;
-    let apps = installed(&deps)?;
-    apps.confirm(&app_id, package, &digest).await
-}
-
-/// What installing lets the app do in Nessa, as the Install dialog says it:
-/// empty for an app that asks for nothing. A name the gateway does not
-/// define is refused, so the dialog never leaves one out.
-fn capability_sentence(capabilities: &[String]) -> Result<String, String> {
-    let mut verbs = Vec::new();
-    for capability in capabilities {
-        let verb = match capability.as_str() {
-            "list" => "list",
-            "read" => "read",
-            "create" => "start",
-            "subscribe" => "follow",
-            "stop" => "stop",
-            "send" => "send messages in",
-            _ => return Err("not an app to install".into()),
-        };
-        if verbs.contains(&verb) {
-            return Err("not an app to install".into());
-        }
-        verbs.push(verb);
-    }
-    let Some((last, rest)) = verbs.split_last() else {
-        return Ok(String::new());
-    };
-    let joined = if rest.is_empty() {
-        (*last).to_owned()
-    } else {
-        format!("{} and {last}", rest.join(", "))
-    };
-    let runs = if capabilities
-        .iter()
-        .any(|capability| capability == "create" || capability == "send")
-    {
-        " Agents in them can read and change files on this computer."
-    } else {
-        ""
-    };
-    Ok(format!(
-        "\n\nIt can also {joined} its own Nessa conversations.{runs} It never sees yours."
-    ))
+    blocking(&deps, move |apps| {
+        apps.accept(&app_id, package, &digest, &accepted)
+    })
+    .await
 }
 
 /// The action Cedar is asked for each request.
@@ -932,31 +880,6 @@ fn runs_sentence(manifest: &PackageManifest) -> String {
             )
         }
     }
-}
-
-/// What installing lets the app do on this computer, as the Install dialog
-/// says it: empty for an app that asks for nothing here.
-fn desktop_sentence(requests: &BTreeSet<DesktopRequest>) -> String {
-    let tray = if cfg!(target_os = "macos") {
-        "keep an item in the menu bar"
-    } else {
-        "keep an item in the system tray"
-    };
-    let asked: Vec<&str> = requests
-        .iter()
-        .filter_map(|request| match request {
-            DesktopRequest::Notifications => Some("show notifications"),
-            DesktopRequest::Tray => Some(tray),
-            DesktopRequest::LocalCode => None,
-        })
-        .collect();
-    if asked.is_empty() {
-        return String::new();
-    }
-    format!(
-        "\n\nOn this computer it can {}. You can turn each off in Settings.",
-        asked.join(" and ")
-    )
 }
 
 /// Run `work` off the main thread: placing copies a binary, Open waits for
@@ -1162,25 +1085,19 @@ mod tests {
     }
 
     #[test]
-    fn install_grants_what_the_dialog_named_and_settings_can_take_it_back() {
-        tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap()
-            .block_on(install_grants_what_was_named());
-    }
-
-    async fn install_grants_what_was_named() {
+    fn setup_grants_what_the_sheet_accepted_and_settings_can_take_it_back() {
         let (dir, system, apps) = host();
         let (package, digest) = asking("notes", "1.0.0");
-        *system.answer.lock().unwrap() = Some(true);
-        assert_eq!(
-            apps.confirm("notes", package.clone(), &digest).await,
-            Ok(true)
-        );
-        let asked = system.asked.lock().unwrap()[0].clone();
+        apps.accept(
+            "notes",
+            package.clone(),
+            &digest,
+            &["notifications".into(), "tray".into()],
+        )
+        .unwrap();
         assert!(
-            asked.contains("show notifications and keep an item"),
-            "{asked}"
+            system.asked.lock().unwrap().is_empty(),
+            "setup asks once, on the sheet"
         );
 
         apps.place("notes", package.clone(), &digest).unwrap();
@@ -1257,7 +1174,7 @@ mod tests {
         assert_eq!(
             kept.causes(),
             [
-                (GrantCause::InstallDialog, vec!["notifications", "tray"]),
+                (GrantCause::SetupSheet, vec!["notifications", "tray"]),
                 (GrantCause::Settings, vec!["notifications"]),
                 (GrantCause::NewBytes, vec![]),
                 (GrantCause::NewBytes, vec![]),
@@ -1493,12 +1410,17 @@ mod tests {
         Arc::new(CedarAppDesktopPolicy::new().unwrap())
     }
 
-    /// Place `package` as the bytes its person pressed Install for here.
+    /// Place `package` as the bytes its person set up here, with all it asks for.
     fn place_installed(apps: &InstalledApps, app: &str, package: HandedPackage, digest: &str) {
+        let asks = verify_handed(app, package.clone(), digest)
+            .unwrap()
+            .manifest()
+            .desktop()
+            .clone();
         apps.approved
             .lock()
             .unwrap()
-            .insert(app.into(), digest.into());
+            .insert(app.into(), (digest.into(), asks));
         apps.place(app, package, digest).unwrap();
     }
 
@@ -1616,67 +1538,20 @@ mod tests {
     }
 
     #[test]
-    fn install_is_yes_only_when_the_person_chooses_install() {
-        tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap()
-            .block_on(install_is_yes_only_on_install());
-    }
-
-    async fn install_is_yes_only_on_install() {
-        let (_dir, system, apps) = host();
-        let (package, digest) = starter("notes");
-        *system.answer.lock().unwrap() = Some(true);
-        assert_eq!(
-            apps.confirm("notes", package.clone(), &digest).await,
-            Ok(true)
-        );
-        let asked = system.asked.lock().unwrap()[0].clone();
-        assert!(asked.contains(&digest[..12]), "{asked}");
-        assert!(asked.starts_with("Install notes 1.0.0?"), "{asked}");
-        assert!(asked.contains("with no network access."), "{asked}");
-        *system.answer.lock().unwrap() = Some(false);
-        assert_eq!(
-            apps.confirm("notes", package.clone(), &digest).await,
-            Ok(false)
-        );
-        // Dismissed, the dialog is a Cancel.
-        *system.answer.lock().unwrap() = None;
-        assert_eq!(
-            apps.confirm("notes", package.clone(), &digest).await,
-            Ok(false)
-        );
-        // Nothing is asked about bytes that are not the package named.
-        assert!(apps
-            .confirm("other", package.clone(), &digest)
-            .await
-            .is_err());
-        assert!(apps
-            .confirm("notes", package, &"0".repeat(64))
-            .await
-            .is_err());
-        assert_eq!(system.asked.lock().unwrap().len(), 3);
-    }
-
-    #[test]
-    fn the_dialog_names_what_an_app_may_do_and_nothing_unknown() {
-        let asks = |names: &[&str]| {
-            names
-                .iter()
-                .map(|name| (*name).to_owned())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(capability_sentence(&[]), Ok(String::new()));
-        assert!(capability_sentence(&asks(&["list", "create", "send"]))
-            .unwrap()
-            .ends_with(
-                "It can also list, start and send messages in its own Nessa conversations. Agents in them can read and change files on this computer. It never sees yours."
-            ));
-        assert!(capability_sentence(&asks(&["read"]))
-            .unwrap()
-            .ends_with("It can also read its own Nessa conversations. It never sees yours."));
-        assert!(capability_sentence(&asks(&["everything"])).is_err());
-        assert!(capability_sentence(&asks(&["read", "read"])).is_err());
+    fn spec_plugin_004_the_sheet_narrows_what_the_bytes_ask_for_and_never_widens_it() {
+        let (_dir, _system, apps) = host();
+        let (package, digest) = asking("notes", "1.0.0");
+        apps.accept("notes", package.clone(), &digest, &["tray".into()])
+            .unwrap();
+        apps.place("notes", package.clone(), &digest).unwrap();
+        assert_eq!(apps.grants("notes").unwrap().granted, ["tray"]);
+        for refused in ["camera", "localCode"] {
+            assert!(apps
+                .accept("notes", package.clone(), &digest, &[refused.into()])
+                .is_err());
+        }
+        assert!(apps.accept("other", package.clone(), &digest, &[]).is_err());
+        assert!(apps.accept("notes", package, &"0".repeat(64), &[]).is_err());
     }
 
     #[test]
@@ -1690,11 +1565,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dynamic_app_says_it_runs_a_program_and_keeps_its_credential_private() {
-        tokio::runtime::Builder::new_current_thread()
-            .build()
-            .unwrap()
-            .block_on(a_dynamic_app_says_so());
+    fn a_dynamic_app_keeps_its_credential_private() {
         let (dir, _system, apps) = host();
         // No launcher, nowhere to keep it.
         assert!(apps
@@ -1744,25 +1615,6 @@ mod tests {
         assert!(!kept.exists());
         assert!(!apps.has_credential("notes"));
         assert!(!apps.has_credential("Not An App"));
-    }
-
-    async fn a_dynamic_app_says_so() {
-        let (_dir, system, apps) = host();
-        let (package, digest) = starter_with("notes", Some(ServerRuntime::Bun));
-        *system.answer.lock().unwrap() = Some(true);
-        assert_eq!(apps.confirm("notes", package, &digest).await, Ok(true));
-        let asked = system.asked.lock().unwrap()[0].clone();
-        assert!(
-            asked.contains("runs its own program with Bun while it is open. That program can use this computer as you can: your files and the network."),
-            "{asked}"
-        );
-        assert!(
-            asked.contains(
-                "It can also list, read, start and send messages in its own Nessa conversations."
-            ),
-            "{asked}"
-        );
-        assert!(!asked.contains("no network access"), "{asked}");
     }
 
     #[test]

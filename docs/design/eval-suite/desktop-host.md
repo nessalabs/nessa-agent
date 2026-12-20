@@ -84,9 +84,13 @@ a script, so the fake only records: a step that wants the page laid out as
 the zoomed webview lays it out narrows the viewport by the zoom itself.
 
 Every page's host keeps installed apps as `src-tauri/src/installed_apps.rs`
-does. The system's Install/Cancel dialog (`installed_app_confirm`) answers
-from `window.__fakeHostAppAnswers`, each taken once, in order, Cancel when
-none is queued; each ask is kept in `window.__fakeHostAppConfirms`. Placing
+does. What the person accepted on the setup sheet (`installed_app_accept`)
+is kept in `window.__fakeHostAppConfirms` as `{appId, digest, accepted}`,
+refused when it names something the package does not ask for, and granted
+when those bytes are placed. The program's own dialog (turning running its
+program on from Settings) answers from `window.__fakeHostAppAnswers`, each
+taken once, in order, Cancel when none is queued, and is kept there too as
+`{appId, localCode: true}`. Placing
 a launcher (`installed_app_place`, and `installed_app_open` before it runs
 the app) is kept in `window.__fakeHostAppPlaced`; an app opened is running
 until `installed_app_stop`, and each open is kept in

@@ -5,9 +5,12 @@
  */
 import {
   NessaRpcError,
+  type AppCapability,
   type AppPackage,
+  type AppProjectDefaults,
   type AppReview,
   type AppServerRuntime,
+  type AgentsApi,
   type AppsApi,
   type AppsIssueCredentialResult,
   type CheckedAppPackage,
@@ -26,10 +29,12 @@ export interface InstalledAppsClient {
     | "read"
     | "uninstall"
     | "setMounted"
+    | "setPermission"
     | "issueCredential"
     | "revokeCredentials"
     | "stop"
   >
+  readonly agents: Pick<AgentsApi, "list">
 }
 
 export interface InstalledAppsGateway {
@@ -48,16 +53,26 @@ export interface InstalledAppsGateway {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
+    project?: AppProjectDefaults,
   ): Promise<InstalledApp>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  /** Turn one of what the app asks for off or on; what is off now. */
+  setPermission(
+    appId: string,
+    permission: AppCapability,
+    on: boolean,
+    requestId: string,
+  ): Promise<readonly AppCapability[]>
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
   stop(appId: string, requestId: string): Promise<number>
+  /** What an app's own project starts on: the gateway's default agent and its model. */
+  projectDefaults(): Promise<AppProjectDefaults>
 }
 
 export function installedAppsGateway(
@@ -69,19 +84,27 @@ export function installedAppsGateway(
     pageStarter: async (appId, version, page) =>
       (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId) =>
-      (await connected()).apps.install(pkg, digest, requestId),
+    install: async (pkg, digest, requestId, project) =>
+      (await connected()).apps.install(pkg, digest, requestId, project),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
       (await connected()).apps.setMounted(appId, sidebar, requestId),
+    setPermission: async (appId, permission, on, requestId) =>
+      (await connected()).apps.setPermission(appId, permission, on, requestId),
     issueCredential: async (appId, requestId) =>
       (await connected()).apps.issueCredential(appId, requestId),
     revokeCredentials: async (appId, requestId) =>
       (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
+    projectDefaults: async () => {
+      const catalog = await (await connected()).agents.list()
+      const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
+      if (!agent) throw new Error("The gateway has no agent to start an app's project on")
+      return { agent: agent.agent, model: agent.defaultModel }
+    },
   }
 }
 

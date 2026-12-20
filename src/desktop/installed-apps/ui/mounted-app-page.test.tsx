@@ -102,6 +102,7 @@ async function buildStaticPackage(
       assetCount: manifestAssets.length,
       digest,
       requestedCapabilities: [],
+      desktop: [],
       ...(server ? { server } : {}),
     },
   }
@@ -348,6 +349,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             refresh: vi.fn(),
             markChanged: vi.fn(),
             setMounted: vi.fn(),
+            setUp: vi.fn(),
           }}
         >
           <MountedAppPage appId={appId} />

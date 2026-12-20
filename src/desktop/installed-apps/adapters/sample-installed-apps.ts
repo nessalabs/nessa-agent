@@ -38,6 +38,7 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
       assetCount: parsed.assets.length,
       digest,
       requestedCapabilities: [],
+      desktop: [],
     },
   }
 }
@@ -98,10 +99,14 @@ export function sampleInstalledApps(): InstalledAppsGateway {
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },
+    setPermission: async () => {
+      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
+    },
     issueCredential: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
     },
     revokeCredentials: async () => 0,
     stop: async () => 0,
+    projectDefaults: async () => ({ agent: "claude", model: "claude-sonnet-5-5" }),
   }
 }

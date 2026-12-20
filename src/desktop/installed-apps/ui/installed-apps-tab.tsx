@@ -2,7 +2,6 @@ import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
-  confirmAppInstall,
   installedAppGrants,
   onInstalledAppsChanged,
   openInstalledApp,
@@ -37,9 +36,11 @@ import { InstalledAppsContext } from "./installed-apps-context"
  * name and Open, and one row to make a new app.
  *
  * ```text
- * New app {id} ── apps.starter ──▶ native Install/Cancel (host, names the digest)
+ * New app {id} ── apps.starter ──▶ the setup sheet, the one ask (PLUGIN-004)
  *     Cancel ──▶ nothing is sent, nothing kept
- *     Install ──▶ apps.install {package, reviewedDigest} ── gateway verifies again
+ *     Set up ──▶ host told what was left on ──▶ apps.install {package,
+ *         reviewedDigest, project} ── gateway verifies again, makes its project
+ *         ──▶ what was turned off kept off (apps.setPermission) ──▶ pinned if asked
  *         ──▶ host places its launcher (an app of its own, with its icon)
  *         ──▶ a dynamic app (it runs node or bun): apps.issueCredential ──▶ host keeps
  *             the credential in its launcher, for its own server to sign in with
@@ -59,25 +60,18 @@ import { InstalledAppsContext } from "./installed-apps-context"
  */
 /**
  * Installs an HTML page a chat published as a static app of its own, through
- * the same steps as New app: the gateway's starter, the system's dialog naming
- * the digest, install, the launcher placed, then opened. Answers whether it
+ * the same steps as New app: the gateway's starter, the setup sheet, install,
+ * the launcher placed, then opened. Answers whether it
  * was installed; Cancel is false. `undefined` where apps cannot be installed:
  * no gateway, or no desktop host to place them.
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, installable, requestId, markChanged, refresh } =
-    useContext(InstalledAppsContext)
+  const { gateway, installable, setUp } = useContext(InstalledAppsContext)
   if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
-    if (!(await confirmAppInstall(review, pkg))) return false
-    markChanged()
-    try {
-      await gateway.install(pkg, review.digest, requestId())
-    } finally {
-      refresh()
-    }
+    if (!(await setUp(pkg, review))) return false
     await stopInstalledApp(review.appId)
     await placeInstalledApp(review.appId, pkg, review.digest)
     await openInstalledApp(review.appId, pkg, review.digest)
@@ -98,7 +92,7 @@ const KINDS: readonly { id: Kind; label: string }[] = [
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted } =
+  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted, setUp } =
     useContext(InstalledAppsContext)
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
@@ -144,8 +138,6 @@ export function InstalledAppsTab() {
     }
   }
 
-  // Made from the starter and installed in one step: the system's own
-  // dialog, which names the package's digest, is the review.
   const create = () =>
     run("create", async () => {
       if (!gateway) return
@@ -154,12 +146,7 @@ export function InstalledAppsTab() {
         "1.0.0",
         kind === "page" ? undefined : kind,
       )
-      if (!(await confirmAppInstall(review, pkg))) return
-      try {
-        await gateway.install(pkg, review.digest, requestId())
-      } finally {
-        reread()
-      }
+      if (!(await setUp(pkg, review))) return
       // Installed again over an app that is open, it stops: issuing ends
       // the credential its server holds.
       await stopInstalledApp(review.appId)
