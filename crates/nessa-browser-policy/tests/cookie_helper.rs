@@ -1,7 +1,7 @@
 use nessa_browser_policy::{
-    decode_enterprise_auth, encode_cookie_audit, ApplyFault, EnterpriseFault, Finished, HelperDesk,
-    HelperHost, Navigated, RunFault, RunId, SameSite, HELPER_RETRY_MS, MAX_COOKIE_VALUE_BYTES,
-    MAX_HELPER_COOKIES, MAX_HELPER_OUTPUT_BYTES,
+    decode_enterprise_auth, encode_cookie_audit, ApplyFault, CookieAudit, EnterpriseFault,
+    Finished, HelperDesk, HelperHost, Navigated, RunFault, RunId, SameSite, APPLY_LIMIT_MS,
+    HELPER_RETRY_MS, MAX_COOKIE_VALUE_BYTES, MAX_HELPER_COOKIES, MAX_HELPER_OUTPUT_BYTES,
 };
 
 const TOKEN: &str = "tok-7f3a9c1e";
@@ -375,6 +375,23 @@ fn spec_bcookie_006_output_lines() {
 }
 
 #[test]
+fn spec_bcookie_002_lost_apply_report_ends() {
+    let mut desk = desk_for(&["sso.example.com"]);
+    let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
+    assert!(matches!(
+        desk.finished(run, Ok(LINE.as_bytes()), 10),
+        Finished::Inject(_)
+    ));
+    assert_eq!(
+        desk.navigate("tab", "https://sso.example.com/", 10 + APPLY_LIMIT_MS - 1),
+        Navigated::Waiting
+    );
+    let next = started(desk.navigate("tab", "https://sso.example.com/", 10 + APPLY_LIMIT_MS));
+    assert_ne!(next, run);
+    assert_eq!(desk.applied(run, 10 + APPLY_LIMIT_MS + 1), None);
+}
+
+#[test]
 fn spec_bcookie_002_replace_during_apply_reloads_nothing() {
     let mut desk = desk_for(&["sso.example.com"]);
     let run = started(desk.navigate("tab", "https://sso.example.com/", 0));
@@ -390,8 +407,14 @@ fn spec_bcookie_002_replace_during_apply_reloads_nothing() {
 #[test]
 fn spec_bcookie_004_audit_without_value() {
     let host = HelperHost::parse("sso.example.com").expect("host");
-    let set = encode_cookie_audit(&host, "device_posture", Ok(()));
-    let failed = encode_cookie_audit(&host, "device_posture", Err(RunFault::Timeout));
+    let set = encode_cookie_audit(&host, "device_posture", CookieAudit::Set);
+    let setting = encode_cookie_audit(&host, "device_posture", CookieAudit::Setting);
+    let failed = encode_cookie_audit(
+        &host,
+        "device_posture",
+        CookieAudit::Failed(RunFault::Timeout),
+    );
+    assert!(setting.contains("\"setting\""));
     let parsed: serde_json::Value = serde_json::from_str(&set).expect("json");
     assert_eq!(parsed["host"], "sso.example.com");
     assert_eq!(parsed["cookie"], "device_posture");

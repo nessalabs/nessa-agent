@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use nessa_browser_policy::{
-    encode_cookie_audit, ApplyFault, CookieHelpers, Finished, HelperDesk, HelperHost,
+    encode_cookie_audit, ApplyFault, CookieAudit, CookieHelpers, Finished, HelperDesk, HelperHost,
     InjectedCookie, Injection, Navigated, RunFault, RunId, SameSite,
 };
 use nessa_timer::clock;
@@ -191,7 +191,7 @@ impl CookieHelperSession {
             } => {
                 for host in &hosts {
                     for name in &names {
-                        write_audit(root.as_deref(), host, name, Err(fault));
+                        write_audit(root.as_deref(), host, name, CookieAudit::Failed(fault));
                     }
                 }
             }
@@ -265,11 +265,16 @@ fn apply(
 ) -> Result<(), ApplyFault> {
     let total = injection.hosts.len() * injection.cookies.len();
     let written = pairs(injection)
-        .take_while(|(host, each)| write_audit(root, host, &each.name, Ok(())))
+        .take_while(|(host, each)| write_audit(root, host, &each.name, CookieAudit::Setting))
         .count();
     if written < total {
         for (host, each) in pairs(injection).take(written) {
-            write_audit(root, host, &each.name, Err(RunFault::NotSet));
+            write_audit(
+                root,
+                host,
+                &each.name,
+                CookieAudit::Failed(RunFault::NotSet),
+            );
         }
         return Err(ApplyFault::NotSet);
     }
@@ -279,9 +284,12 @@ fn apply(
     let stored = with_jar(&injection.waiting, &|jar| put_all(jar, injection, &built));
     if let Err(fault) = stored {
         for (host, each) in pairs(injection) {
-            write_audit(root, host, &each.name, Err(fault.code()));
+            write_audit(root, host, &each.name, CookieAudit::Failed(fault.code()));
         }
         return Err(fault);
+    }
+    for (host, each) in pairs(injection) {
+        write_audit(root, host, &each.name, CookieAudit::Set);
     }
     Ok(())
 }
@@ -313,11 +321,14 @@ fn put_all(
 }
 
 /// Delete every declared cookie on every listed host, whatever run left it.
-/// Some stores delete by name, domain and path, and WebKitGTK also by value,
-/// so each cookie is deleted as built and as the store returns it: an older
-/// value never stays beside a missing new one.
+/// WebKitGTK deletes a cookie only when the value matches, so each cookie is
+/// first overwritten with this run's value (a set replaces any value under
+/// the same name, domain and path), then deleted with it; what the store
+/// still returns is deleted too. A cookie the store widened to a domain
+/// cookie is out of reach: wry passes the domain without its leading dot.
 fn clear(jar: &dyn CookieJar, injection: &Injection<HelperSurface>, built: &[Built]) {
     for (_, each) in built {
+        jar.set(each);
         jar.delete(each);
     }
     for host in &injection.hosts {
@@ -410,12 +421,7 @@ pub(super) fn on_host(url: Option<String>, hosts: &[HelperHost]) -> bool {
         })
 }
 
-fn write_audit(
-    root: Option<&Path>,
-    host: &HelperHost,
-    name: &str,
-    result: Result<(), RunFault>,
-) -> bool {
+fn write_audit(root: Option<&Path>, host: &HelperHost, name: &str, result: CookieAudit) -> bool {
     append_audit_line(root, AUDIT_FILE, &encode_cookie_audit(host, name, result))
 }
 
@@ -450,6 +456,10 @@ mod tests {
     struct FakeJar {
         kept: Cell<Vec<wry::cookie::Cookie<'static>>>,
         refuse: Option<&'static str>,
+        /// Refuses this name once, then takes it.
+        refuse_once: Cell<Option<&'static str>>,
+        /// Every read fails.
+        blind: bool,
         drop: Option<&'static str>,
         widen: Option<&'static str>,
         widened: Cell<Vec<String>>,
@@ -482,6 +492,10 @@ mod tests {
             if self.refuse == Some(cookie.name()) {
                 return false;
             }
+            if *self.refuse_once.borrow() == Some(cookie.name()) {
+                *self.refuse_once.borrow_mut() = None;
+                return false;
+            }
             if self.drop == Some(cookie.name()) {
                 return true;
             }
@@ -496,16 +510,21 @@ mod tests {
         }
 
         fn delete(&self, cookie: &wry::cookie::Cookie<'static>) {
-            // Like libsoup: only a cookie with the same value is deleted.
-            self.kept
-                .borrow_mut()
-                .retain(|each| !(same_key(each, cookie) && each.value() == cookie.value()));
+            // Like libsoup: only a cookie with the same value is deleted. A
+            // widened (domain) cookie cannot be named through wry at all.
+            let widened = self.widened.borrow().contains(&cookie.name().to_owned());
+            self.kept.borrow_mut().retain(|each| {
+                widened || !(same_key(each, cookie) && each.value() == cookie.value())
+            });
         }
 
         /// Like the platform stores: a host cookie goes to its host only, a
         /// domain cookie also to its subdomains. `domain()` hides the
         /// leading dot, as the `cookie` crate does.
         fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
+            if self.blind {
+                return None;
+            }
             let host = tauri::Url::parse(url).ok()?.host_str()?.to_owned();
             let domain_of = |each: &&wry::cookie::Cookie<'static>| {
                 self.widened.borrow().contains(&each.name().to_owned())
@@ -603,8 +622,10 @@ mod tests {
         let reloaded = settle_into(&session, &jar, Ok(OUTPUT));
         assert_eq!(reloaded, vec![HelperSurface::Tab("web:1".to_owned())]);
         let lines = audit(dir.path());
-        assert_eq!(lines.len(), HOSTS.len() * NAMES.len());
+        assert_eq!(lines.len(), 2 * HOSTS.len() * NAMES.len());
+        assert_eq!(results(&lines, "setting"), 6);
         assert_eq!(results(&lines, "set"), 6);
+        assert!(lines[..6].iter().all(|line| line["result"] == "setting"));
         for host in HOSTS {
             for name in NAMES {
                 assert!(lines
@@ -648,7 +669,9 @@ mod tests {
         }
 
         // A store that keeps the __Host- cookie as a domain cookie (its
-        // subdomains get it) fails the run and keeps none of the cookies.
+        // subdomains get it) fails the run. The other cookies are deleted;
+        // the widened one is out of reach through wry and stays until it
+        // expires (the documented limit).
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(dir.path());
         let jar = FakeJar {
@@ -656,7 +679,13 @@ mod tests {
             ..FakeJar::default()
         };
         assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
-        assert!(jar.kept.borrow().is_empty());
+        let left: Vec<_> = jar
+            .kept
+            .borrow()
+            .iter()
+            .map(|each| each.name().to_owned())
+            .collect();
+        assert_eq!(left, vec!["__Host-session", "__Host-session"]);
         let lines = audit(dir.path());
         assert_eq!(results(&lines, "notStored"), 6);
         assert_eq!(
@@ -694,6 +723,28 @@ mod tests {
     }
 
     #[test]
+    fn spec_bcookie_007_unreadable_store_still_clears_old_values() {
+        let dir = tempfile::tempdir().expect("dir");
+        let session = new_session(dir.path());
+        let jar = FakeJar::default();
+        settle_into(&session, &jar, Ok(OUTPUT));
+        expire(&session, dir.path());
+        // The store deletes only by matching value and cannot be read, and
+        // refuses one cookie once: overwriting before deleting still clears
+        // the earlier run's values on every host.
+        let flaky = FakeJar {
+            kept: Cell::new(jar.kept.borrow().clone()),
+            refuse_once: Cell::new(Some("device_posture")),
+            blind: true,
+            ..FakeJar::default()
+        };
+        let later = "session=s-51\n__Host-session=h-52\ndevice_posture=p-53\n";
+        assert!(settle_into(&session, &flaky, Ok(later)).is_empty());
+        assert!(flaky.kept.borrow().is_empty(), "{:?}", flaky.kept.borrow());
+        assert_eq!(results(&audit(dir.path()), "notSet"), 6);
+    }
+
+    #[test]
     fn spec_bcookie_007_silent_drop_removes_all() {
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(dir.path());
@@ -702,7 +753,7 @@ mod tests {
             ..FakeJar::default()
         };
         assert!(settle_into(&session, &jar, Ok(OUTPUT)).is_empty());
-        assert_eq!(*jar.sets.borrow(), 6);
+        assert_eq!(*jar.sets.borrow(), 12, "six sets, then six overwrites before deleting");
         assert!(jar.kept.borrow().is_empty());
         assert_eq!(results(&audit(dir.path()), "notStored"), 6);
     }

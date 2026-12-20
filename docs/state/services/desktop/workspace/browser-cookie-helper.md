@@ -64,6 +64,7 @@ stateDiagram-v2
     Applying --> Failed: a cookie was not kept, all are deleted
     Running --> Failed: this run failed, nothing is set
     Applying --> Cold: the helper list changes
+    Applying --> Running: no end reported for five minutes, a navigation starts a new run
     Fresh --> Cold: the cache time passes
     Failed --> Cold: the retry time passes
     Running --> Cold: the helper list changes

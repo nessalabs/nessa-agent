@@ -29,9 +29,9 @@ export const probes = [
   },
   {
     document,
-    name: "a refusal deletes each cookie only by this run's value",
+    name: "a refusal deletes each cookie by this run's value without overwriting it first",
     expectedRules: ["AllOrNone"],
-    mutate: drop("DeletesWhatStoreHolds"),
+    mutate: drop("OverwritesBeforeDelete"),
   },
   {
     document,

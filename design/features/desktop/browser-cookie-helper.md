@@ -82,21 +82,30 @@ The rest of the enterprise file stays in
 - A refused set or a read-back that does not match deletes every declared
   cookie on every listed host, including ones an earlier run left, so an old
   token never stays beside a missing new one. WebKitGTK deletes a cookie only
-  when the value matches, so each is deleted as set and again as the store
-  returns it.
+  when the value matches, so each cookie is first set again with this run's
+  value, which replaces any older value, then deleted; what the store still
+  returns is deleted too. A cookie a store widened to a domain cookie cannot
+  be deleted: wry hands the store a domain without its leading dot. Such a
+  run fails as `notStored` and the widened cookie stays until it expires, at
+  most the cache time later. Neither tested store widens.
 - The store calls wait on the main loop, so a view can navigate while a run
   is being applied. The desk holds the run until the apply ends; a view that
-  reaches a listed host meanwhile waits and reloads with the others.
+  reaches a listed host meanwhile waits and reloads with the others. A
+  request sent in the middle of an apply carries whatever cookies are set so
+  far, so all-or-none holds for the store between applies, not for what a
+  server sees during one. If the host never reports the end, the desk lets a
+  navigation start a new run after five minutes.
 - A name or host removed from the file is not cleaned up: cookies an earlier
   run set under it stay until they expire, at most the cache time later.
 - Navigation is never held or refused for a helper. On a cold cache the page
   loads, the helper runs, and the views that waited and are still on that
   host reload once after the cookie is set. A failed, timed-out, missing, or
   stale run sets nothing and reloads nothing.
-- The token is never logged. Each run writes one audit line per listed host
-  per declared cookie with the host, the cookie name, and the result, never
-  the value. Every line is written before any cookie is set; if one cannot be
-  written no cookie is set.
+- The token is never logged. Before any cookie is set, a run writes one
+  audit line per listed host per declared cookie with the host, the cookie
+  name, and `setting`, never the value; if one cannot be written no cookie is
+  set. When the run ends it writes one more line per pair with the result:
+  `set` or the fault.
 - Settings lists each helper's hosts with "Ready", "Helper not found" or
   "Last run failed". With no helpers, Settings shows nothing new.
 
@@ -108,13 +117,13 @@ The rest of the enterprise file stays in
   Required scenarios: cold-cache-reload-once, stale-result-dropped, navigation-during-apply
 - **BCOOKIE-003**: The adapter runs the command with no stdin and a timeout, kills it at the timeout (with its process group on Unix), and reads at most the output cap. The desk accepts only one `name=value` line for each declared cookie, each value cookie-octet within the size cap. A missing command fails as missing without starting a process.
   Required scenarios: helper-timeout, helper-bad-output
-- **BCOOKIE-004**: There is one audit line per host per declared cookie, naming the host, the cookie name, and the result. It never contains a value. A line that cannot be written stops every cookie.
+- **BCOOKIE-004**: Each run writes one `setting` audit line per host per declared cookie before setting any, and one line per pair with the result when it ends, each naming the host, the cookie name, and the result. No line contains a value. A `setting` line that cannot be written stops every cookie.
   Required scenarios: audit-without-value
 - **BCOOKIE-005**: Settings › Browser lists each configured helper with its status, and lists nothing when none is configured.
   Required scenarios: settings-helper-status
 - **BCOOKIE-006**: The decoder accepts `cookies` with 1 to 8 entries, each a distinct name of token characters with a `sameSite` of none, lax or strict and a boolean `httpOnly`. An entry with a repeated or invalid name, no `cookies`, more than 8, or the old singular `cookie` key is dropped with a fault code that holds no text from the file.
   Required scenarios: several-cookies-shape, output-lines
-- **BCOOKIE-007** [model]: After a run every declared cookie is on every listed host with this run's value, or none of the helper's cookies is in the store; a view reloads only after all of them are confirmed. A refused or silently dropped cookie deletes all of them, old ones included, on a store that deletes only by matching value too. Checked by `BrowserCookieSet.tla`.
+- **BCOOKIE-007** [model]: After a run every declared cookie is on every listed host with this run's value, or none of the helper's cookies is in the store; a view reloads only after all of them are confirmed. A refused or silently dropped cookie deletes all of them, old ones included, on a store that deletes only by matching value and when a read fails. Checked by `BrowserCookieSet.tla`.
   Required scenarios: partial-set-removes-all, silent-drop-removes-all
 - **BCOOKIE-008**: Every helper cookie, `__Host-` names included, is set host-only with no leading dot, `Secure` and path `/`, and read back from the store. A cookie missing on the host, stored with another path, `Secure` flag or value, or given to a subdomain, fails the run as `notStored` and nothing stays set.
   Required scenarios: host-only-read-back

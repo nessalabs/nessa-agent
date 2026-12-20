@@ -2,6 +2,10 @@ use crate::domain::{cookie_values, CookieHelpers, HelperHost, SameSite};
 
 /// How long a failed helper waits before a navigation may run it again.
 pub const HELPER_RETRY_MS: u64 = 30_000;
+/// How long the desk waits for the host to report the end of an apply
+/// before a navigation may start a new run. The host always reports; this
+/// is an end the desk reaches on its own if a report is lost.
+pub const APPLY_LIMIT_MS: u64 = 300_000;
 
 /// One helper run, named by the desk. Ids never repeat in one desk.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -187,6 +191,7 @@ enum Phase<S> {
     Applying {
         run: RunId,
         waiting: Vec<S>,
+        since: u64,
     },
     Fresh {
         until: u64,
@@ -254,8 +259,10 @@ impl<S: Clone + Eq> HelperDesk<S> {
             return Navigated::Nothing;
         };
         let slot = &mut self.slots[index];
+        let lost = matches!(slot.phase, Phase::Applying { since, .. }
+            if now >= since.saturating_add(APPLY_LIMIT_MS));
         match &mut slot.phase {
-            Phase::Running { waiting, .. } | Phase::Applying { waiting, .. } => {
+            Phase::Running { waiting, .. } | Phase::Applying { waiting, .. } if !lost => {
                 if !waiting.contains(&surface) {
                     waiting.push(surface);
                 }
@@ -313,6 +320,7 @@ impl<S: Clone + Eq> HelperDesk<S> {
                 slot.phase = Phase::Applying {
                     run,
                     waiting: Vec::new(),
+                    since: now,
                 };
                 Finished::Inject(Injection {
                     run,

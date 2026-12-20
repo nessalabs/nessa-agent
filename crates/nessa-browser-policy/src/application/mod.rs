@@ -15,7 +15,7 @@ mod enforcement;
 
 pub use cookie_helper::{
     ApplyFault, Finished, HelperDesk, HelperRun, HelperStatus, InjectedCookie, Injection,
-    Navigated, RunFault, RunId, HELPER_RETRY_MS,
+    Navigated, RunFault, RunId, APPLY_LIMIT_MS, HELPER_RETRY_MS,
 };
 pub use enforcement::{
     blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,

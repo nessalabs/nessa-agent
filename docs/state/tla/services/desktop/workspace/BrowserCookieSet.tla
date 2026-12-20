@@ -8,7 +8,10 @@
 \* interleaves, but the store calls spin the main loop, so a view can
 \* navigate in the middle of an apply. A store can keep a cookie, refuse it
 \* with an error, or report success and keep nothing. Some stores delete a
-\* cookie only when the value matches (WebKitGTK).
+\* cookie only when the value matches (WebKitGTK), and a read can fail.
+\* Assumed, and checked on real stores: a store that keeps a cookie keeps it
+\* under the host it was given. A store that widened one to a domain cookie
+\* is outside this model; through wry such a cookie cannot be deleted.
 \* The flags below are the probes' seams. Each is TRUE here.
 EXTENDS Naturals
 
@@ -24,7 +27,7 @@ vars == <<store, issued, applying, audited, placed, reloaded,
 
 AuditsFirst == TRUE
 ReadsBack == TRUE
-DeletesWhatStoreHolds == TRUE
+OverwritesBeforeDelete == TRUE
 WaitsDuringApply == TRUE
 
 Runs == 0..MaxRun
@@ -48,11 +51,12 @@ End == applying' = 0 /\ audited' = {} /\ placed' = {}
 View == <<on, navDuring, waits>>
 Flags == <<setUnaudited, unconfirmedReload, missed>>
 
-\* Delete every declared cookie. Deleting each cookie as built only removes
-\* the pairs holding this run's value on a store that matches values; also
-\* deleting what the store returns removes every pair.
+\* Delete every declared cookie. On a store that matches values, deleting a
+\* cookie as built removes only a pair holding this run's value. Setting it
+\* first (a set replaces any value under the same key) makes every pair hold
+\* this run's value, so the delete removes every pair, with no read needed.
 Cleared ==
-  [p \in Pairs |-> IF DeletesWhatStoreHolds \/ store[p] = applying THEN 0 ELSE store[p]]
+  [p \in Pairs |-> IF OverwritesBeforeDelete \/ store[p] = applying THEN 0 ELSE store[p]]
 
 \* The desk accepts a run's output: every declared name was printed once,
 \* with a valid value. The view, if on a listed host, waited for this run.

@@ -19,9 +19,9 @@ model:
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T23:58:58.364Z
+  date: 2026-12-20T00:08:45.536Z
   config: tla/services/desktop/workspace/BrowserCookieSet.cfg
-  modelDigest: cb3bedabe938d090b6f228839916c6936daf092bfb497918f820c7f9e7fead09
+  modelDigest: 4b5b391ad00fb18846a53e34cd6126413f9348bb3d83160e02f387f8a5ff425b
   states: 130
   held:
     - TypeOK
@@ -47,9 +47,9 @@ No other run's apply interleaves with this one, but each store call waits
 on the main loop, so a view can navigate in the middle of an apply. The desk
 holds the run as applying until the host reports the end, so such a view
 waits and is reloaded with the others. Why every cookie is read back, and
-why the delete goes through what the store returns, is in the feature file's
-invariants (the stores refuse without an error, and WebKitGTK deletes only a
-cookie whose value matches).
+why each cookie is set again before it is deleted, is in the feature file's
+invariants, with the limit for a cookie a store widened to a domain cookie,
+which this model leaves out.
 
 ```mermaid
 stateDiagram-v2
@@ -62,7 +62,7 @@ stateDiagram-v2
     Setting --> Reading: every cookie was handed over
     Reading --> Reloading: each cookie is back, Secure, path /, this value, none on a subdomain
     Reading --> Deleting: one is missing or different
-    Deleting --> [*]: every declared cookie on every listed host is deleted, as set and as read back
+    Deleting --> [*]: each declared cookie on each listed host is set again with this value, then deleted
     Reloading --> [*]: views still on a listed host reload once, with any that navigated meanwhile
 ```
 
@@ -77,9 +77,9 @@ one view that can navigate at any time.
 - **NoViewMissed.** A view that reached a listed host during a successful
   apply is reloaded at its end.
 - **AllOrNone.** Between applies, every pair holds the same run's value, or
-  no pair holds any. Deleting each cookie only as this run set it would break
-  this on a store that matches values: a cookie an earlier run left would
-  stay beside a missing new one.
+  no pair holds any. Deleting each cookie by this run's value without setting
+  it again first would break this on a store that matches values: a cookie
+  an earlier run left would stay beside a missing new one.
 
 ## What this model leaves out
 
@@ -98,5 +98,5 @@ turns one flag off and breaks only the rules it names.
 | --- | --- |
 | a cookie is set before every audit line is written | AuditBeforeSet |
 | a cookie the store dropped without an error is not read back | ReloadAfterEveryCookie, AllOrNone |
-| a refusal deletes each cookie only by this run's value | AllOrNone |
+| a refusal deletes each cookie by this run's value without overwriting it first | AllOrNone |
 | a view that navigates during the apply is not reloaded | NoViewMissed |
