@@ -108,7 +108,7 @@ it("chooses the local workspace and dismisses the cover when Work on this Mac is
   controller.dispose()
 })
 
-it("transitions to AddOrganization, supports Back, and switches to the joined org on success", async () => {
+it("[ORGCARD-001|test|first-launch-back-returns-to-the-choice] transitions to AddOrganization, supports Back, and switches to the joined org on success", async () => {
   const { registry, add } = makeRegistry()
   const store = memoryActiveWorkspaceStore()
   const controller = createActiveWorkspaceController({ registry, store })
@@ -166,11 +166,14 @@ it("transitions to AddOrganization, supports Back, and switches to the joined or
       ?.getAttribute("data-workspace-first-launch"),
   ).toBe("join")
 
-  const backButton = container.querySelector<HTMLButtonElement>(
-    '[data-first-launch-action="back"]',
-  )
-  expect(backButton).not.toBeNull()
-  await act(async () => backButton?.click())
+  const backButton = await vi.waitFor(() => {
+    const found = container.querySelector<HTMLButtonElement>(
+      '[data-organization-action="back"]',
+    )
+    if (!found) throw new Error("no back chevron")
+    return found
+  })
+  await act(async () => backButton.click())
   expect(
     container
       .querySelector('[data-cover="workspace-first-launch"]')

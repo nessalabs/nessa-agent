@@ -1,35 +1,27 @@
-/**
- * "Add device › Organization": join a hosted organization gateway by
- * signing in with the identity provider it names
- * (`docs/state/services/auth/auth-hosted-sign-in.md`). The person types the
- * gateway's address; the window reads which provider it uses, opens that
- * provider in the person's browser, takes the answer back on its return
- * address (`../adapters/hosted-return.ts`), exchanges the code with its
- * PKCE verifier, and adds the gateway with the provider's tokens as its
- * credential. Those tokens are only ever sent to that gateway.
- */
 import { Button } from "@nessa-ui/react/button"
-import { PageHeader } from "@nessa-ui/react/page-header"
 import { HostedSignIn } from "@nessa/client"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react"
 import { useClock } from "../../../clock"
+import { DesktopIcon } from "../../ui/icons"
 import { attempts } from "./attempts"
 import { BackButton } from "./back-button"
+import { JoinArt } from "./join-art"
 import { hostedCredential } from "../../workspace/adapters/gateway/hosted-credential"
 import type { GatewayRegistryPort } from "../../workspace/application/gateway-registry"
 import { normalizeGatewayUrl } from "../../workspace/model/gateway-id"
 import type { HostedReturn, HostedReturnPort } from "../adapters/hosted-return"
-
-type Step =
-  | { readonly kind: "address" }
-  | { readonly kind: "checking" }
-  | { readonly kind: "ready"; readonly signIn: HostedSignIn; readonly provider: string }
-  | { readonly kind: "waiting"; readonly provider: string; readonly url?: string }
-  | { readonly kind: "adding" }
+import {
+  joinCanGoBack,
+  joinStart,
+  joinStep,
+  type JoinNotice,
+  type JoinStep,
+} from "../model/join-organization"
+import "./join-organization.css"
 
 export function organizationOrigin(typed: string): string | undefined {
   const text = typed.trim()
-  if (text === "") return undefined
+  if (text === "" || /\s/.test(text)) return undefined
   let url: URL
   try {
     url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`)
@@ -56,6 +48,8 @@ export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
+export type AddOrganizationSurface = "dialog" | "cover" | "page"
+
 export interface AddOrganizationProps {
   registry: GatewayRegistryPort | undefined
   hostedReturn: HostedReturnPort
@@ -63,7 +57,26 @@ export interface AddOrganizationProps {
   address?: string
   onBack?: () => void
   onDone: (gatewayId?: string) => void
-  embedded?: boolean
+  surface: AddOrganizationSurface
+}
+
+function noticeText(notice: JoinNotice): string {
+  switch (notice.kind) {
+    case "invalid":
+      return "That isn’t an invite link or an organization’s address."
+    case "notOrganization":
+      return "That address doesn’t sign people in with an organization. Add it as a gateway instead."
+    case "unreachable":
+      return "Nessa couldn’t reach that address. Check it and try again."
+    case "failed":
+      return notice.reason ?? "Sign-in was cancelled."
+  }
+}
+
+function failureReason(error: unknown): string | undefined {
+  return error instanceof Error && error.message !== "cancelled"
+    ? error.message
+    : undefined
 }
 
 export function AddOrganization({
@@ -73,14 +86,18 @@ export function AddOrganization({
   address: given = "",
   onBack,
   onDone,
-  embedded = false,
+  surface,
 }: AddOrganizationProps) {
   const now = useClock()
   const [address, setAddress] = useState(given)
-  const [step, setStep] = useState<Step>({ kind: "address" })
-  const [message, setMessage] = useState("")
+  const [state, dispatch] = useReducer(
+    joinStep<HostedSignIn>,
+    undefined,
+    joinStart<HostedSignIn>,
+  )
   const pending = useRef<HostedReturn | undefined>(undefined)
   const [tracker] = useState(attempts)
+  const { step, notice } = state
   useEffect(
     () => () => {
       tracker.end()
@@ -89,39 +106,41 @@ export function AddOrganization({
     [tracker],
   )
 
+  function letGo() {
+    tracker.end()
+    pending.current?.cancel()
+    pending.current = undefined
+  }
+
   async function check() {
     const origin = organizationOrigin(address)
     if (!origin) {
-      setMessage(
-        "Enter the organization's address or invite link, such as team.example.com.",
-      )
+      dispatch({ type: "invalid" })
       return
     }
     const attempt = tracker.begin()
-    setMessage("")
-    setStep({ kind: "checking" })
+    dispatch({ type: "check" })
     try {
       const signIn = await attempt.step(HostedSignIn.forGateway(origin, { now }))
       if (!signIn) {
-        setStep({ kind: "address" })
-        setMessage(
-          "That gateway does not sign people in with an organization. Add it as a gateway instead.",
-        )
+        dispatch({ type: "notOrganization" })
         return
       }
-      setStep({ kind: "ready", signIn, provider: new URL(signIn.descriptor.issuer).host })
+      dispatch({
+        type: "found",
+        signIn,
+        organization: new URL(signIn.origin).host,
+        provider: new URL(signIn.descriptor.issuer).host,
+      })
     } catch {
-      if (!attempt.live()) return
-      setStep({ kind: "address" })
-      setMessage("Nessa could not reach that gateway. Check the address and try again.")
+      if (attempt.live()) dispatch({ type: "unreachable" })
     }
   }
 
-  async function signIn(signIn: HostedSignIn, provider: string) {
+  async function signIn(signIn: HostedSignIn) {
     if (!registry) return
     const attempt = tracker.begin()
-    setMessage("")
-    setStep({ kind: "waiting", provider })
+    dispatch({ type: "signIn" })
     pending.current?.cancel()
     pending.current = undefined
     try {
@@ -131,12 +150,12 @@ export function AddOrganization({
         signIn.verifyRedirect(back.redirectUri, { probe: back.probeRedirect }),
       )
       const { url, request } = await attempt.step(signIn.authorization(back.redirectUri))
-      setStep({ kind: "waiting", provider, url })
+      dispatch({ type: "opened", url })
       openInBrowser(url)
       const answered = await attempt.step(back.wait(request.state))
       pending.current = undefined
       const tokens = await attempt.step(signIn.complete(request, answered))
-      setStep({ kind: "adding" })
+      dispatch({ type: "signedIn" })
       const added = await attempt.step(
         registry.add({
           label: new URL(signIn.origin).hostname,
@@ -150,113 +169,188 @@ export function AddOrganization({
       if (!attempt.live()) return
       pending.current?.cancel()
       pending.current = undefined
-      setStep({ kind: "ready", signIn, provider })
-      setMessage(
-        error instanceof Error && error.message !== "cancelled"
-          ? error.message
-          : "Sign-in was cancelled.",
-      )
+      dispatch({ type: "failed", reason: failureReason(error) })
     }
   }
 
-  function cancel() {
-    tracker.end()
-    pending.current?.cancel()
-    pending.current = undefined
-    setStep({ kind: "address" })
+  function back() {
+    if (joinCanGoBack(step)) {
+      letGo()
+      dispatch({ type: "back" })
+    } else onBack?.()
   }
+
+  const leavesCard =
+    surface === "cover" && onBack !== undefined && step.kind === "address"
+  const showBack = joinCanGoBack(step) || leavesCard
 
   return (
     <div
-      className={embedded ? "devices-add-embedded" : "devices-page devices-add-page"}
+      className="organization-join"
+      data-surface-kind={surface}
       data-devices-page="add-organization"
       data-organization-step={step.kind}
     >
-      {onBack ? <BackButton onBack={onBack} /> : null}
-      {!embedded ? (
-        <div className="devices-heading">
-          <PageHeader title="Join an organization" />
-          <p className="devices-muted">
-            Your organization decides who can join and who is an admin.
-          </p>
+      {surface === "page" && onBack ? <BackButton onBack={onBack} /> : null}
+      <section className="organization-card" aria-labelledby="organization-card-title">
+        <div className="organization-card-art">
+          <JoinArt />
         </div>
-      ) : null}
-      {(step.kind === "address" || step.kind === "checking") && (
+        {showBack ? (
+          <Button
+            variant="plain"
+            size="icon-sm"
+            press="scale"
+            className="organization-card-back"
+            aria-label="Back"
+            data-organization-action="back"
+            onClick={back}
+          >
+            <DesktopIcon name="chevronLeft" size={16} />
+          </Button>
+        ) : null}
+        <div className="organization-card-content">
+          <StepView
+            step={step}
+            address={address}
+            onAddress={(value) => {
+              setAddress(value)
+              dispatch({ type: "edited" })
+            }}
+            onCheck={() => void check()}
+            onSignIn={(chosen) => void signIn(chosen)}
+            onReopen={(url) => openInBrowser(url)}
+          />
+          {notice ? (
+            <p
+              className="organization-card-notice"
+              role="status"
+              data-organization-message
+            >
+              {noticeText(notice)}
+            </p>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function Title({ children }: { children: ReactNode }) {
+  return (
+    <h2 className="organization-card-title" id="organization-card-title">
+      {children}
+    </h2>
+  )
+}
+
+function Spinner() {
+  return <span className="organization-card-spinner" aria-hidden="true" />
+}
+
+function StepView({
+  step,
+  address,
+  onAddress,
+  onCheck,
+  onSignIn,
+  onReopen,
+}: {
+  step: JoinStep<HostedSignIn>
+  address: string
+  onAddress: (value: string) => void
+  onCheck: () => void
+  onSignIn: (signIn: HostedSignIn) => void
+  onReopen: (url: string) => void
+}) {
+  switch (step.kind) {
+    case "address":
+    case "checking": {
+      const checking = step.kind === "checking"
+      const filled = address.trim() !== ""
+      return (
         <form
-          className={embedded ? "devices-card devices-card-embedded" : "devices-card"}
+          className="organization-card-step"
           onSubmit={(event) => {
             event.preventDefault()
-            void check()
+            if (!checking) onCheck()
           }}
         >
-          <label className="devices-gateway-field">
-            Organization address or invite link
+          <Title>Join an organization</Title>
+          <div className="organization-card-field" data-filled={filled || undefined}>
             <input
-              className="devices-gateway-input"
+              className="organization-card-input"
               value={address}
-              placeholder="team.example.com or invite link"
+              aria-label="Invite link or address"
+              placeholder="Invite link or address"
               autoComplete="off"
               spellCheck={false}
               autoFocus
-              disabled={step.kind === "checking"}
-              onChange={(event) => setAddress(event.target.value)}
+              readOnly={checking}
+              onChange={(event) => onAddress(event.target.value)}
               data-organization-address
             />
-          </label>
-          <div className="devices-actions">
-            <Button type="submit" disabled={step.kind === "checking" || !address.trim()}>
-              {step.kind === "checking" ? "Checking…" : "Continue"}
+            <Button
+              type="submit"
+              size="30"
+              press="scale"
+              variant={filled ? "default" : "plain"}
+              className="organization-card-join"
+              disabled={!filled}
+              aria-busy={checking || undefined}
+              data-organization-action="check"
+            >
+              {checking ? <Spinner /> : null}
+              <span
+                className="organization-card-join-label"
+                data-hidden={checking || undefined}
+              >
+                Join
+              </span>
             </Button>
           </div>
         </form>
-      )}
-      {step.kind === "ready" && (
-        <div className="devices-card">
-          <p>
-            {new URL(step.signIn.origin).host} signs people in with {step.provider}.
-          </p>
-          <div className="devices-actions">
+      )
+    }
+    case "ready":
+      return (
+        <div className="organization-card-step">
+          <Title>Join {step.organization}</Title>
+          <Button
+            className="organization-card-primary"
+            press="scale"
+            autoFocus
+            onClick={() => onSignIn(step.signIn)}
+            data-organization-action="sign-in"
+          >
+            Sign in with {step.provider}
+          </Button>
+        </div>
+      )
+    case "waiting":
+      return (
+        <div className="organization-card-step">
+          <Spinner />
+          <Title>Continue in your browser</Title>
+          {step.url !== undefined ? (
             <Button
-              onClick={() => void signIn(step.signIn, step.provider)}
-              data-organization-action="sign-in"
+              variant="plain"
+              size="28"
+              press="scale"
+              data-organization-action="open-provider"
+              onClick={() => step.url !== undefined && onReopen(step.url)}
             >
-              Sign in with {step.provider}
+              Open the sign-in page again
             </Button>
-            <Button variant="ghost" onClick={cancel}>
-              Use another address
-            </Button>
-          </div>
+          ) : null}
         </div>
-      )}
-      {step.kind === "waiting" && (
-        <div className="devices-card">
-          <p>Finish signing in with {step.provider} in your browser.</p>
-          <div className="devices-actions">
-            {step.url !== undefined && (
-              <Button
-                variant="ghost"
-                data-organization-action="open-provider"
-                onClick={() => step.url !== undefined && openInBrowser(step.url)}
-              >
-                Open the sign-in page
-              </Button>
-            )}
-            <Button variant="ghost" onClick={cancel}>
-              Cancel
-            </Button>
-          </div>
+      )
+    case "adding":
+      return (
+        <div className="organization-card-step">
+          <Spinner />
+          <Title>Signing in to {step.organization}</Title>
         </div>
-      )}
-      {step.kind === "adding" && (
-        <div className="devices-card">
-          <p>Signed in. Adding the gateway…</p>
-        </div>
-      )}
-      {message && (
-        <p className="devices-muted" role="status" data-organization-message>
-          {message}
-        </p>
-      )}
-    </div>
-  )
+      )
+  }
 }

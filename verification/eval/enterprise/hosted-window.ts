@@ -290,7 +290,7 @@ export async function completeAddOrganizationSignIn(
 
   try {
     await page.locator("[data-organization-address]").fill(gatewayUrl)
-    await page.getByRole("button", { name: "Continue", exact: true }).click()
+    await page.locator('[data-organization-action="check"]').click()
 
     const signIn = page.locator('[data-organization-action="sign-in"]')
     try {

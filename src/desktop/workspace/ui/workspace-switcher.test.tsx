@@ -181,7 +181,7 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
   controller.dispose()
 })
 
-it("opens the Join Organization dialog on nessa:join-organization and switches on success", async () => {
+it("[ORGCARD-001|test|dialog-is-the-card] opens the Join Organization dialog on nessa:join-organization and switches on success", async () => {
   const { registry, add } = makeRegistry([localGateway])
   const store = memoryActiveWorkspaceStore({
     activeWorkspaceId: LOCAL_GATEWAY_ID,
@@ -243,7 +243,16 @@ it("opens the Join Organization dialog on nessa:join-organization and switches o
     if (!found) throw new Error("no address input")
     return found
   })
-  expect(input).not.toBeNull()
+  const dialog = document.body.querySelector('[role="dialog"]')
+  expect(dialog?.getAttribute("aria-labelledby")).toBeTruthy()
+  expect(
+    document.getElementById(dialog?.getAttribute("aria-labelledby") ?? "")?.textContent,
+  ).toBe("Join an organization")
+  expect(dialog?.querySelector('[data-slot="dialog-header"]')?.className).toContain(
+    "sr-only",
+  )
+  expect(dialog?.querySelector(".organization-card-art svg")).not.toBeNull()
+  expect(dialog?.querySelector('[data-organization-action="back"]')).toBeNull()
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
     set?.call(input, "https://gamma.example.com/join?token=tok")

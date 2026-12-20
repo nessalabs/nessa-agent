@@ -20,6 +20,7 @@ sources:
   - crates/nessa-gateway/src/cli/infrastructure/hosted.rs
   - crates/nessa-device-client/src/native_hosted.rs
   - src/desktop/devices/ui/add-organization.tsx
+  - src/desktop/devices/model/join-organization.ts
   - packages/nessa-client/src/application/hosted-sign-in.ts
 diagramLinks: {}
 model:
@@ -75,7 +76,7 @@ modelCheck:
 | A web window's tokens for a gateway | `HostedSignIn` in `@nessa/client`, per place the tokens are kept (the store's `place`: a store that names none is the window's one place, and each `MemoryHostedTokenStore` is a place of its own): every read and write of a gateway's tokens in that place waits for the one before it, whichever connection it came through, so a refresh is held from its read through its write the same way, and `signOut()` waits for it. |
 | Which refresh tokens still work | the identity provider. A refresh token is spent once; the provider answers with a new one. Only its `invalid_grant` answer says a refresh token no longer works, so only that answer forgets the sign-in. A rate limit (429), an outage (5xx), any other error or an answer without a token leaves the tokens as they were, and the refresh is tried again while the token lasts. |
 | Whether a code exchange may hold its tokens | `HostedSignIn` in `@nessa/client`: each gateway's tokens in a place have a generation that every sign-in and sign-out moves on. `complete()` reads it before the exchange goes out and holds the answer only if it has not moved, so an exchange that answers after a sign-out or a newer sign-in is refused (`superseded`) and writes nothing. |
-| The desktop's sign-in attempt | `Attempts` in `add-organization.tsx`: the current attempt. A cancel, a newer attempt or leaving the page ends it. |
+| The desktop's sign-in attempt | `Attempts` in `add-organization.tsx`: the current attempt. The card's back chevron (the cancel), a newer attempt or leaving the card ends it. Which step the card shows, and that an answer for a step the person already left moves nothing, is `joinStep` in `src/desktop/devices/model/join-organization.ts` ([Join an organization card](../../../../design/features/desktop/join-organization-card.md)). |
 | The desktop's saved tokens for a gateway | the gateway's registry entry, for the entry's whole life, not one connection's. Each connection reads the entry's saved credential every time it takes the tokens, and a refresh's answer is saved to the entry, whichever connection made it; both the read and the write go through the entry's one credential slot and happen only while the entry lives, so a connection of an entry the gateway was re-paired over finds no tokens and cannot spend the new entry's refresh token. A reconnect waits for the refresh the last connection has out (the `@nessa/client` holder is per gateway in the window, not per connection) and then reads what it wrote. |
 
 ## The CLI and the phone: one holder per gateway
