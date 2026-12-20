@@ -2,18 +2,12 @@
 //! install, and each installed app as an app of its own.
 //!
 //! ```text
-//! desktop page ──installed_app_accept (package, digest, accepted)──▶ verify
-//!     ──▶ held until those bytes are placed: only what the package asks for
-//!     and the person left on at setup (the setup sheet, PLUGIN-004)
 //! desktop page ──installed_app_place (package, digest)──▶ verify again
 //!     ──▶ launcher (app_launchers.rs): its own .app / folder, icon, menu entry
 //! desktop page ──installed_app_open──▶ place, then run it: its own process
 //!     (nessa-app-host), its own Dock or taskbar entry, no network
 //! desktop page ──installed_app_stop──▶ that process ended
 //! desktop page ──installed_app_remove──▶ launcher and menu entry gone
-//! Set up pressed ── the next place of those bytes ──▶ grants.json: what the
-//!     person accepted of what the app asks for on this computer
-//!     (notifications, a tray item, running its own program) is granted
 //! desktop page ──installed_app_set_grant──▶ grants.json, read by the app's
 //!     own host within a quarter second: what goes is taken back at once.
 //!     Running its own program is turned on only after its own dialog, and
@@ -188,7 +182,6 @@ fn names(requests: &BTreeSet<DesktopRequest>) -> Vec<&'static str> {
 /// Why an app's grants changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrantCause {
-    /// The person pressed Set up on the sheet that named them.
     SetupSheet,
     /// The person turned a switch in Settings.
     Settings,
@@ -276,8 +269,6 @@ pub struct InstalledApps {
     /// One change to the launchers at a time, so a reconcile never removes a
     /// launcher placed while it ran.
     changing: Mutex<()>,
-    /// The digest each app's person pressed Set up for, with what they left
-    /// on, until those bytes are placed: that is then granted.
     approved: Mutex<HashMap<String, (String, BTreeSet<DesktopRequest>)>>,
 }
 
@@ -306,9 +297,6 @@ impl InstalledApps {
         self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Hold what the person accepted on the setup sheet for `package`, once
-    /// it verifies as the one `digest` names. Only what those verified bytes
-    /// ask for can be accepted: the page can narrow the grant, never widen it.
     pub fn accept(
         &self,
         app_id: &str,
@@ -840,7 +828,6 @@ fn installed(deps: &HostDependencies) -> Result<Arc<InstalledApps>, String> {
         .ok_or_else(|| "apps can't be placed on this computer".into())
 }
 
-/// What the person accepted on the setup sheet for the reviewed package.
 #[tauri::command]
 pub async fn installed_app_accept(
     window: WebviewWindow,
@@ -1410,7 +1397,6 @@ mod tests {
         Arc::new(CedarAppDesktopPolicy::new().unwrap())
     }
 
-    /// Place `package` as the bytes its person set up here, with all it asks for.
     fn place_installed(apps: &InstalledApps, app: &str, package: HandedPackage, digest: &str) {
         let asks = verify_handed(app, package.clone(), digest)
             .unwrap()

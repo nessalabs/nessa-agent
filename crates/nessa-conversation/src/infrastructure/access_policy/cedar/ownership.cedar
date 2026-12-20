@@ -377,8 +377,6 @@ when {
     principal.organization == resource.organization
 };
 
-// An installed app starts conversations in the one project its setup made
-// for it, and in no other channel.
 @id("app.channel_use")
 permit (
     principal is NessaConversation::Person,

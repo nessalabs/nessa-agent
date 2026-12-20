@@ -9550,6 +9550,7 @@
         },
         "desktop": {
           "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/desktop.rs#DesktopRequest",
           "items": { "$ref": "#/$defs/AppDesktopRequest" },
           "maxItems": 3,
           "uniqueItems": true,
@@ -9878,6 +9879,7 @@
           "description": "Stable action identifier retained for retries of one logical command."
         },
         "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "maxItems": 11,
           "items": { "$ref": "#/$defs/AppCapability" },

@@ -104,7 +104,7 @@ function frame(
               refresh: () => {},
               markChanged: () => {},
               setMounted: async () => undefined,
-    setUp: async () => false,
+              setUp: async () => false,
             }}
           >
             <MountedAppPage appId={appId} />

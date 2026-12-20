@@ -8,7 +8,6 @@
 //!
 //! One line per change, appended and synced to disk before `record`
 //! returns: the app, the digest the grants were for before and after, what
-//! was held before and after, why (`setupSheet`, `settings`, `newBytes`,
 //! `removed`) and who (`person` or `nessa`), with when it was kept. Lines are
 //! never rewritten. A record that cannot be kept is an error the caller
 //! reports; the file survives uninstall, so an app's history outlives it.

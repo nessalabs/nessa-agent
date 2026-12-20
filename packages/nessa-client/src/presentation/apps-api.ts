@@ -68,9 +68,7 @@ export type AppsApi = {
    * Install `pkg`, only if its digest is `reviewedDigest`, the one the owner
    * was shown and approved. The package goes to the gateway in parts, and the
    * gateway verifies the bytes again; a package whose digest differs is
-   * refused `app_review_stale` and nothing is kept. With `project`, the
-   * app's own project and conversation are made on that agent and model,
-   * and a retry of the same request resumes where setup stopped.
+   * refused `app_review_stale` and nothing is kept.
    */
   install(
     pkg: AppPackage,
@@ -92,11 +90,6 @@ export type AppsApi = {
    */
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
-  /**
-   * Turn one of what `appId` asks for off or on. Every credential it holds
-   * is revoked, and the next one issued holds only what is on. Answers what
-   * is turned off now.
-   */
   setPermission(
     appId: string,
     permission: AppCapability,

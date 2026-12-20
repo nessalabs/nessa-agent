@@ -259,8 +259,6 @@ pub(super) async fn serve<S>(
     }
 }
 
-/// The project the app's setup made, as the installed-app store records it
-/// now: `None` before its setup made one, or when it cannot be read.
 async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
     let apps = state.accounts.apps.as_ref()?;
     let app = session.binding().app().clone();

@@ -35,7 +35,6 @@ pub enum PackageError {
     InvalidServer,
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
-    /// A `place` Nessa does not offer.
     InvalidPlace,
     InvalidDigest,
     MissingAsset,
@@ -43,23 +42,18 @@ pub enum PackageError {
     AssetIntegrity(AssetIntegrityError),
 }
 
-/// Where a package asks to be shown. Asking places nothing: the person
-/// accepts it on the setup sheet, and the mount records it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppPlace {
-    /// The sidebar's top row, beside Library and Projects.
     Sidebar,
 }
 
 impl AppPlace {
-    /// The place as a manifest names it.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sidebar => "sidebar",
         }
     }
 
-    /// The place a manifest's `place` word names, if Nessa offers it.
     pub fn from_declaration(value: &str) -> Option<Self> {
         match value {
             "sidebar" => Some(Self::Sidebar),
@@ -78,15 +72,10 @@ pub enum RequestedCapability {
     Stop,
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
-    /// Open an issue in the app's own project, with an agent lead, and read its issues.
     Issues,
-    /// Save an artifact listed under the app's name.
     Artifacts,
-    /// Open tabs and chats in the app's own project.
     Tabs,
-    /// Read the person's other projects and chats.
     ReadOthers,
-    /// Have Nessa make GitHub calls with the person's sign-in; the token never reaches the app.
     Github,
 }
 
@@ -236,7 +225,6 @@ impl PackageManifest {
         &self.desktop
     }
 
-    /// Where the package asks to be shown, if anywhere.
     pub fn place(&self) -> Option<AppPlace> {
         self.place
     }

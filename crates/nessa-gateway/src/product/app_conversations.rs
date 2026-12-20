@@ -119,18 +119,12 @@ pub(super) fn of(state: &super::state::ProductRouteState) -> Option<ServiceAppCo
         })
 }
 
-/// Where an app's setup makes its project and its own conversation, over
-/// the conversation service: the project as the owner's, the conversation
-/// as the app's own. Each is made under the request id the setup derived
-/// from the install, so a step run twice finds what the first made.
 pub(super) struct ServiceAppProjects {
     service: Arc<ConversationService>,
     agent: AgentId,
     model: ConversationModelId,
 }
 
-/// The project maker this gateway can reach, starting projects on
-/// `defaults`, when it runs conversations and the agent is one it offers.
 pub(super) fn projects(
     state: &super::state::ProductRouteState,
     defaults: AppProjectDefaults,

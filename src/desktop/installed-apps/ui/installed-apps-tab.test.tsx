@@ -203,7 +203,6 @@ it("[PLUGIN-004|unit|cancel-keeps-nothing] installs nothing when the person canc
   expect(gateway.install).not.toHaveBeenCalled()
   expect(host.placeInstalledApp).not.toHaveBeenCalled()
   expect(container.querySelector("[data-installed-app]")).toBeNull()
-  // Settings draws no app: the sheet is the review.
   expect(container.querySelector("iframe")).toBeNull()
 })
 
@@ -321,12 +320,10 @@ it("hands a new app with a server its credential, and only that app", async () =
     expect.anything(),
     [],
   )
-  expect(gateway.install).toHaveBeenCalledWith(
-    expect.anything(),
-    "a".repeat(64),
-    "req",
-    { agent: "claude", model: "sonnet" },
-  )
+  expect(gateway.install).toHaveBeenCalledWith(expect.anything(), "a".repeat(64), "req", {
+    agent: "claude",
+    model: "sonnet",
+  })
   // Placed first, so the credential has its launcher to go in.
   expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(

@@ -58,9 +58,7 @@ pub enum StoreError {
     AlreadyInstalled,
     /// The exact app identity has no installed record to remove.
     NotInstalled,
-    /// A setup step was recorded out of order, or for a blocked trust.
     StepOutOfOrder,
-    /// The install generation cannot move any further.
     GenerationExhausted,
     /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
@@ -100,7 +98,6 @@ impl InstalledApp {
     }
 }
 
-/// Where one installed app's setup stands, and its install generation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppSetup {
     pub install_id: String,
@@ -109,7 +106,6 @@ pub struct AppSetup {
     pub trust: VersionTrust,
     pub project_id: Option<String>,
     pub conversation_id: Option<String>,
-    /// The permissions the person turned off after setup, by name.
     pub turned_off: Vec<String>,
 }
 
@@ -169,13 +165,6 @@ impl InstalledAppStore {
         self.install_with(package, VersionTrust::Local, &install_id)
     }
 
-    /// Install as [`Self::install`] does, recording the setup's first step
-    /// and the version's trust in the same transaction.
-    ///
-    /// # Errors
-    ///
-    /// Refuses a blocked version or an existing app identity, or returns the
-    /// database failure.
     pub fn install_with(
         &mut self,
         package: &VerifiedPackage,
@@ -212,11 +201,6 @@ impl InstalledAppStore {
         Ok(())
     }
 
-    /// Where `app`'s setup stands, or nothing when it is not installed.
-    ///
-    /// # Errors
-    ///
-    /// Returns the database failure or a damaged row.
     pub fn setup(&self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreError> {
         let row = self
             .connection
@@ -264,14 +248,6 @@ impl InstalledAppStore {
         }))
     }
 
-    /// Record that `app`'s setup reached `step`, with the project or the
-    /// conversation that step made. A step is recorded only once, in order:
-    /// recording the step already recorded with the same ids is a no-op.
-    ///
-    /// # Errors
-    ///
-    /// Refuses a step out of order, a missing app, or returns the database
-    /// failure.
     pub fn record_step(
         &mut self,
         app: &ExtensionAppId,
@@ -313,15 +289,6 @@ impl InstalledAppStore {
         self.setup(app)?.ok_or(StoreError::NotInstalled)
     }
 
-    /// Turn `permission` off, or back on, for `app`, and move its install
-    /// generation on in the same transaction: the credential issued under
-    /// the old generation is revoked by the caller before the next is
-    /// issued.
-    ///
-    /// # Errors
-    ///
-    /// Refuses a missing app or an exhausted generation, or returns the
-    /// database failure.
     pub fn set_permission(
         &mut self,
         app: &ExtensionAppId,
@@ -353,13 +320,6 @@ impl InstalledAppStore {
         self.setup(app)?.ok_or(StoreError::NotInstalled)
     }
 
-    /// Move `app`'s install generation on by one, as a permission change or
-    /// an approved update does.
-    ///
-    /// # Errors
-    ///
-    /// Refuses a missing app or an exhausted generation, or returns the
-    /// database failure.
     pub fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreError> {
         let Some(setup) = self.setup(app)? else {
             return Err(StoreError::NotInstalled);

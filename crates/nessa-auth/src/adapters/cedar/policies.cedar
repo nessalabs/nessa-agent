@@ -340,9 +340,6 @@ forbid (
     action == Nessa::Action::"appCredential.call",
     resource is Nessa::Resource
 )
-// A call that names no asks at all is refused too. A conversation in the
-// app's own project, made at its setup, is the app's to start when the
-// person granted it tabs on the setup sheet.
 unless {
     resource has appAsks &&
     !resource.appAsks.containsAny(["fullAccess", "channel", "environment", "linkedFiles"]) &&
@@ -447,9 +444,6 @@ when {
     ["conversation.send", "conversation.steer"].contains(resource.appMethod)
 };
 
-// Issues in the app's own project, with an agent lead when it starts one:
-// the person granted it issues on the setup sheet. Which project is the
-// app's is the conversation policy's (`app.channel_use`).
 @id("app_call.issues")
 permit (
     principal is Nessa::Actor,

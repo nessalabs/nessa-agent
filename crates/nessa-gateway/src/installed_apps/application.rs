@@ -94,9 +94,7 @@ pub struct Review {
     /// A dynamic app's program: its entry, and what runs it. None for a
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
-    /// What it asks for on this computer, in the order Settings names them.
     pub desktop: Vec<DesktopRequest>,
-    /// Where it asks to be shown, if anywhere.
     pub place: Option<&'static str>,
 }
 
@@ -250,11 +248,7 @@ pub trait AppConversations: Send + Sync {
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
-/// The project and the conversation an app's setup makes, each found again
-/// by its request id when a step runs twice.
 pub trait AppProjects: Send + Sync {
-    /// The owner's project for `app`, named `name`, made for it so only it
-    /// and its owner start conversations there.
     fn make_project<'a>(
         &'a self,
         owner: &'a AppsCaller,
@@ -263,7 +257,6 @@ pub trait AppProjects: Send + Sync {
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
 
-    /// The app's own conversation in `project`.
     fn make_conversation<'a>(
         &'a self,
         app: &'a AppActor,
@@ -340,17 +333,14 @@ pub enum AppsEvent {
     UninstallFailed {
         reason: &'static str,
     },
-    /// The person turned a permission off or on; the generation moved.
     PermissionChanged {
         permission: &'static str,
         on: bool,
         generation: u64,
     },
-    /// Setup recorded a step.
     SetupStepped {
         step: &'static str,
     },
-    /// Setup stopped before its next step; a retry resumes there.
     SetupFailed {
         reason: &'static str,
     },
@@ -436,10 +426,6 @@ impl InstalledApps {
         super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
 
-    /// Run `app`'s setup from its recorded step to live. Each step is
-    /// recorded before the next starts, and the project and conversation
-    /// are made under request ids derived from the install, so a retry
-    /// after any failure resumes and finds what the first attempt made.
     pub async fn set_up(
         &self,
         caller: &AppsCaller,
@@ -530,7 +516,6 @@ impl InstalledApps {
         Ok(setup)
     }
 
-    /// Where `app`'s setup stands.
     pub async fn read_setup(&self, app: &ExtensionAppId) -> Result<AppSetup, AppsError> {
         let held = app.clone();
         self.with_store(move |store| store.setup(&held))
@@ -643,9 +628,6 @@ impl InstalledApps {
     /// Revoke every credential `app` holds, then stop what it left
     /// running: nothing it started goes on once it cannot sign in. How many
     /// credentials were live.
-    /// Turn one of `app`'s permissions off, or back on, from its settings.
-    /// The store moves the generation with the change, then every live
-    /// credential is revoked, so the next one issued holds only what is on.
     pub async fn set_permission(
         &self,
         caller: AppsCaller,
@@ -1254,7 +1236,6 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
     }
 }
 
-/// A setup step's name, as the audit records it.
 pub fn step_name(step: SetupStep) -> &'static str {
     match step {
         SetupStep::Row => "row",

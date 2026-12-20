@@ -140,7 +140,6 @@ pub enum AppCallAsk {
     FullAccess,
     /// A new conversation in one of the owner's channels.
     Channel,
-    /// A new conversation in the app's own project, made at its setup.
     OwnProject,
     /// A new conversation in a named environment.
     Environment,

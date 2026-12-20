@@ -150,11 +150,6 @@ pub(super) async fn dispatch(
     }
 }
 
-/// Issue methods as an installed app calls them, admitted by Cedar
-/// (`app_call.issues`) for the app's own project: the board is that
-/// project's owner's, the author is the app, and every project the call
-/// touches is checked with the app's own identity, so `app.channel_use`
-/// keeps it inside the project made for it.
 pub(super) async fn dispatch_for_app(
     state: &ProductRouteState,
     app: &AuthenticatedSession,

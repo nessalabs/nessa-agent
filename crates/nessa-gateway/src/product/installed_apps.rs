@@ -11,8 +11,6 @@
 //! apps.uninstall {requestId, appId}    ──▶ revoke its credentials ──▶ audited remove ──▶ { appId }
 //! apps.issueCredential {requestId, appId}
 //!     ──▶ installed? ──▶ revoke the old ──▶ issue exactly its requested capabilities
-//! apps.setPermission {requestId, appId, permission, on}
-//!     ──▶ store turns it off/on, generation +1 ──▶ revoke every credential ──▶ { turnedOff }
 //! apps.revokeCredentials {requestId, appId} ──▶ { revoked }  then stops its running chats
 //! apps.stop {requestId, appId}         ──▶ { stopped }  its running chats, nothing else
 //! apps.transferBegin / transferWrite   ──▶ bytes past one frame, held for this connection

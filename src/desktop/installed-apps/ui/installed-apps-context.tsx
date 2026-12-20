@@ -8,7 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { AppCapability, type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
+import {
+  AppCapability,
+  type AppPackage,
+  type AppReview,
+  type InstalledApp,
+} from "@nessa/client"
 import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
 import {
   closedSheet,
@@ -43,12 +48,6 @@ export interface InstalledAppsContextValue {
     appId: string,
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
-  /**
-   * The one ask (PLUGIN-003): the setup sheet for `review`, then, on Set up,
-   * the computer told what was left on, the app installed with its own
-   * project, what was turned off kept off, and the app pinned where it asked.
-   * Answers whether it was set up; Cancel is false.
-   */
   readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
 }
 
@@ -184,7 +183,11 @@ export function InstalledAppsProvider({
   const sheetRef = useRef(sheet)
   sheetRef.current = sheet
   const pending = useRef<
-    { readonly seq: number; readonly resolve: (answer: SetupAnswer | undefined) => void } | undefined
+    | {
+        readonly seq: number
+        readonly resolve: (answer: SetupAnswer | undefined) => void
+      }
+    | undefined
   >(undefined)
   const settle = useCallback((answer: SetupAnswer | undefined) => {
     const waiting = pending.current
@@ -233,7 +236,12 @@ export function InstalledAppsProvider({
       try {
         await targetGateway.install(pkg, review.digest, makeRequestId(), project)
         for (const permission of answer.turnedOff.filter(isCapability))
-          await targetGateway.setPermission(review.appId, permission, false, makeRequestId())
+          await targetGateway.setPermission(
+            review.appId,
+            permission,
+            false,
+            makeRequestId(),
+          )
       } finally {
         refresh()
       }

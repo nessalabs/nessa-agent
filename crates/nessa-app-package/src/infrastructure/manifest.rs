@@ -26,7 +26,6 @@ struct Manifest {
     /// What the app asks for on this computer; absent asks for nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desktop: Option<Vec<String>>,
-    /// Where the app asks to be shown; absent asks for nowhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<String>,
     assets: Vec<Object<Asset>>,

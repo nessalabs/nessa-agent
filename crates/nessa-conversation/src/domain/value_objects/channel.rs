@@ -273,8 +273,6 @@ pub struct Channel {
     /// is kept, with its threads, but the channel no longer opens it as its
     /// main chat; on again, the same conversation is its coordinator.
     coordinator_on: bool,
-    /// The installed app this channel is the own project of: only that app
-    /// may start conversations in it besides its owner.
     made_for: Option<PrincipalId>,
 }
 
@@ -333,7 +331,6 @@ impl Channel {
         })
     }
 
-    /// The same channel, as the own project of the app `app`.
     pub fn made_for(self, app: Option<PrincipalId>) -> Self {
         Self {
             made_for: app,
@@ -514,8 +511,6 @@ pub struct ChannelRequest {
     /// retry is not told apart by it.
     pub coordinator_on: bool,
     pub twin_of: Option<TwinOf>,
-    /// The installed app whose own project this is, when an app's setup
-    /// makes it.
     pub made_for: Option<PrincipalId>,
 }
 

@@ -10,7 +10,7 @@ import {
   type AppProjectDefaults,
   type AppReview,
   type AppServerRuntime,
-  type AgentsApi,
+  type AgentsListResult,
   type AppsApi,
   type AppsIssueCredentialResult,
   type CheckedAppPackage,
@@ -34,7 +34,6 @@ export interface InstalledAppsClient {
     | "revokeCredentials"
     | "stop"
   >
-  readonly agents: Pick<AgentsApi, "list">
 }
 
 export interface InstalledAppsGateway {
@@ -59,7 +58,6 @@ export interface InstalledAppsGateway {
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
-  /** Turn one of what the app asks for off or on; what is off now. */
   setPermission(
     appId: string,
     permission: AppCapability,
@@ -71,12 +69,12 @@ export interface InstalledAppsGateway {
   revokeCredentials(appId: string, requestId: string): Promise<number>
   /** Stop every running conversation the app started; how many. */
   stop(appId: string, requestId: string): Promise<number>
-  /** What an app's own project starts on: the gateway's default agent and its model. */
-  projectDefaults(): Promise<AppProjectDefaults>
+  projectDefaults(): Promise<AppProjectDefaults | undefined>
 }
 
 export function installedAppsGateway(
   connected: () => Promise<InstalledAppsClient>,
+  agents: () => Promise<AgentsListResult>,
 ): InstalledAppsGateway {
   return {
     starter: async (appId, version, server) =>
@@ -100,10 +98,9 @@ export function installedAppsGateway(
       (await connected()).apps.revokeCredentials(appId, requestId),
     stop: async (appId, requestId) => (await connected()).apps.stop(appId, requestId),
     projectDefaults: async () => {
-      const catalog = await (await connected()).agents.list()
+      const catalog = await agents()
       const agent = catalog.agents.find((entry) => entry.agent === catalog.defaultAgent)
-      if (!agent) throw new Error("The gateway has no agent to start an app's project on")
-      return { agent: agent.agent, model: agent.defaultModel }
+      return agent && { agent: agent.agent, model: agent.defaultModel }
     },
   }
 }

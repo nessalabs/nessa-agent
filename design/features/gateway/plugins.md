@@ -40,13 +40,17 @@ Sources:
 - One owner per permission kind. Gateway permissions are values of the
   generated `AppCapability` enum (`nessa-protocol`, mirrored in
   `nessa-auth`'s app credential), extended here with open tabs, issues,
-  artifacts, notify, read other projects and use your GitHub sign-in. The
-  set the person accepted is owned by the credential binding
-  (`ApprovedAppIssue.capabilities`); `issue_credential` takes that set
-  instead of everything the package requests. Desktop permissions (local
-  code, notifications, tray) stay in the launcher's `grants.json` under
-  APPGRANT; the setup sheet is the one place both are asked, and it writes
-  each to its own owner.
+  artifacts, read other projects and use your GitHub sign-in. What the
+  person turned off is owned by the store (`installed_app_setup.turned_off`),
+  because a revoked credential cannot hold it; `issue_credential` issues
+  the package's requests less that set, so each credential's binding is a
+  derived copy. Desktop permissions (local code, notifications, tray) stay
+  in the launcher's `grants.json` under APPGRANT; the setup sheet is the one
+  place both are asked, and it writes each to its own owner: the computer
+  is handed what was left on (`installed_app_accept`) and grants only what
+  the verified bytes ask for, so the page can narrow a grant and never
+  widen it. The sheet replaces the system's Install dialog (Saurav,
+  2026-12-20, decision card "Sheet replaces the dialog").
 - The app principal is the existing `app:<hash>` with its gate
   (`AppPrincipalGate`) and its end (`AppPrincipalTeardown`).
   `AppSetupGrants` is a separate model that composes with both: it holds the
@@ -67,32 +71,35 @@ Sources:
   anything else (local app). A team app's version the team has not approved
   is a local version.
 - Placement reuses today's slots (`docs/design/mounted-apps.md`): the
-  manifest asks for `sidebar_place` or none, and the existing `set_mounted`
+  manifest asks for `"place": "sidebar"` or none, and the existing `set_mounted`
   path records what the person accepted. Every app's own project is listed
   under Projects, so "seen in projects" needs no slot.
 - The project and the app's own conversation take ids derived from the
   install id, so a retried step finds them and a reinstall gets new ones.
-- `plugins.call` is one product method behind the MCP Apps extension
-  `com.nessa/host`; it is never an MCP server and never shows in an agent's
-  tool list. Calls that use the person's GitHub sign-in are made by the
-  host; the token never reaches the app.
+- App calls are the app session's own methods (`APP_METHODS` in
+  `product/app_session.rs`), each admitted by Cedar `appCredential.call`
+  (`app_call.*`) on the app's capabilities and what the request asks for
+  (`ownProject` when it names the app's own project). There is no separate
+  plugin method and no MCP server; nothing shows in an agent's tool list.
+  Calls that use the person's GitHub sign-in are made by the host; the token
+  never reaches the app.
 
 ## Requirements
 
 - **PLUGIN-001**: Only bytes whose digest was approved ever load; a swapped file is refused at load. Extends `apps.install(reviewed_digest)` and APPGRANT-001 to updates.
   Required scenarios: setup-runs-approved-bytes, swapped-asset-refused
-- **PLUGIN-002**: A plugins.call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
+- **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
 - **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability.
   Required scenarios: get-help-without-asking, save-study-sheet-without-asking
 - **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
-  Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open
+  Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
 - **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. A live app whose source becomes blocked is ended through the teardown, audited. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source
-- **PLUGIN-007**: An app may ask for the sidebar top row (`sidebar_place`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
-  Required scenarios: slot-top-row, slot-none-project-only
+- **PLUGIN-007**: An app may ask for the sidebar top row (`"place": "sidebar"`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
+  Required scenarios: slot-top-row, slot-none-project-only, place-accepted
 - **PLUGIN-008**: Setting an app up makes one project and one conversation for that install, its view the first tab; a retried setup finds the same ones; a reinstall makes new ones.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats.
@@ -101,7 +108,7 @@ Sources:
   Required scenarios: artifact-by-app, issue-by-app
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and conversation.
   Required scenarios: uninstall-leaves-nothing
-- **PLUGIN-012**: plugins.call is reachable only from the app's own frame session or its own credential; agents and other apps can't reach it.
+- **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
 - **PLUGIN-013**: A setup that stops at any step resumes from its recorded step, never shows the app half made, and finishes.
   Required scenarios: setup-crash-resumes
@@ -149,4 +156,26 @@ Cores, bounds and reused parts, before code.
 
 ## Verification
 
-Filled in as each check lands.
+Checks that have landed:
+
+- PLUGIN-001, 002, 005, 006, 008, 011, 013: `AppSetupGrants.tla` (1,378
+  states) with ten caught probes; `nessa-apps-core` Kani proofs
+  (`setup_proofs.rs`, `update_proofs.rs`, `generation_proofs.rs`).
+- PLUGIN-002: `spec_plugin_002_*` in `crates/nessa-app-package/tests/installed_store.rs`
+  and `tests/product/socket/installed_apps.rs` (turned off, credentials
+  revoked, next credential holds only what is on).
+- PLUGIN-004: `setup-sheet.test.ts` (every reachable sheet state, fold past
+  five, critical never folded), `installed-apps-tab.test.tsx`
+  (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
+  `spec_plugin_004_*` in `src-tauri/src/installed_apps.rs` (the computer
+  narrows, never widens).
+- PLUGIN-007: `spec_plugin_007_*` in `crates/nessa-app-package/tests/static_package.rs`.
+- PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`.
+- PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
+  (`app.channel_use`), and the `app_call` policy table rows for
+  `ownProject` and `issues`.
+
+Not built yet: the frame bridge a static app's page needs to call its own
+methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and
+domain blocks (PLUGIN-006 beyond the model), updates asking again
+(PLUGIN-005 beyond the model), and the Library's by-app filter.

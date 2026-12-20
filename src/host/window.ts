@@ -1618,11 +1618,6 @@ export function canInstallApps(): boolean {
   return inTauri
 }
 
-/**
- * Hands the host what the person left on at setup for `pkg`: the setup sheet
- * (PLUGIN-004) is the only ask. The host verifies the bytes and keeps only
- * what they ask for, so this can narrow a grant and never widen it.
- */
 export async function acceptAppSetup(
   review: { readonly appId: string; readonly digest: string },
   pkg: HostAppPackage,

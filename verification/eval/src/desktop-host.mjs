@@ -260,8 +260,12 @@ export function gatewayHost({
       }
       if (command === "installed_app_accept") {
         const manifest = JSON.parse(atob(args.package.manifest))
-        if (manifest.appId !== args.appId) return Promise.reject("the package is not the one named")
-        const asks = [...(manifest.desktop ?? []), ...(manifest.server ? ["localCode"] : [])]
+        if (manifest.appId !== args.appId)
+          return Promise.reject("the package is not the one named")
+        const asks = [
+          ...(manifest.desktop ?? []),
+          ...(manifest.server ? ["localCode"] : []),
+        ]
         if (!args.accepted.every((each) => asks.includes(each)))
           return Promise.reject(`${args.appId} does not ask for that`)
         window.__fakeHostAppConfirms.push({
@@ -269,7 +273,10 @@ export function gatewayHost({
           digest: args.digest,
           accepted: [...args.accepted],
         })
-        approvedApps.set(args.appId, { digest: args.digest, accepted: [...args.accepted] })
+        approvedApps.set(args.appId, {
+          digest: args.digest,
+          accepted: [...args.accepted],
+        })
         return Promise.resolve(null)
       }
       if (command === "installed_app_place")

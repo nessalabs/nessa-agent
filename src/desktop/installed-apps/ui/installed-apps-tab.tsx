@@ -36,14 +36,6 @@ import { InstalledAppsContext } from "./installed-apps-context"
  * name and Open, and one row to make a new app.
  *
  * ```text
- * New app {id} ── apps.starter ──▶ the setup sheet, the one ask (PLUGIN-004)
- *     Cancel ──▶ nothing is sent, nothing kept
- *     Set up ──▶ host told what was left on ──▶ apps.install {package,
- *         reviewedDigest, project} ── gateway verifies again, makes its project
- *         ──▶ what was turned off kept off (apps.setPermission) ──▶ pinned if asked
- *         ──▶ host places its launcher (an app of its own, with its icon)
- *         ──▶ a dynamic app (it runs node or bun): apps.issueCredential ──▶ host keeps
- *             the credential in its launcher, for its own server to sign in with
  * Open ── apps.read ──▶ host verifies again, places, runs it (own process; a
  *         dynamic app's server is the one thing its page reaches) ── a dynamic
  *         app whose launcher holds no credential is issued one first
@@ -57,13 +49,6 @@ import { InstalledAppsContext } from "./installed-apps-context"
  *
  * The gateway is the one authority on what is installed; the host on which
  * apps are running. This tab only asks them and shows their answers.
- */
-/**
- * Installs an HTML page a chat published as a static app of its own, through
- * the same steps as New app: the gateway's starter, the setup sheet, install,
- * the launcher placed, then opened. Answers whether it
- * was installed; Cancel is false. `undefined` where apps cannot be installed:
- * no gateway, or no desktop host to place them.
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
@@ -92,8 +77,16 @@ const KINDS: readonly { id: Kind; label: string }[] = [
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted, setUp } =
-    useContext(InstalledAppsContext)
+  const {
+    gateway,
+    outsideKeys,
+    requestId,
+    listing,
+    refresh,
+    markChanged,
+    setMounted,
+    setUp,
+  } = useContext(InstalledAppsContext)
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()

@@ -12,11 +12,6 @@ import {
 } from "../model/setup-sheet"
 import "./setup-sheet.css"
 
-/**
- * The one ask an app makes (PLUGIN-004): its trust tag, the place it asks
- * for, what it may do as lines (grouped past five) and critical asks as red
- * cards. Every switch starts on; the person turns off what they do not want.
- */
 export function SetupSheet({
   state,
   dispatch,
@@ -78,40 +73,42 @@ export function SetupSheet({
             data={{ "data-setup-place": "sidebar" }}
           />
         )}
-        {layout.normal.kind === "flat" ? (
-          layout.normal.lines.length > 0 && (
-            <section className="setup-sheet-group">
-              {layout.normal.lines.map((line) => (
-                <AskRow
-                  key={line.name}
-                  label={line.facts.label}
-                  checked={on(line)}
-                  disabled={blocked}
-                  onChange={(next) => turn(line, next)}
-                  data={{ "data-setup-ask": line.name }}
-                />
-              ))}
-            </section>
-          )
-        ) : (
-          layout.normal.groups.map((group) => (
-            <section key={group.name} className="setup-sheet-group">
-              <h3 className="setup-sheet-group-name">{group.name}</h3>
-              {group.lines.map((line) => (
-                <AskRow
-                  key={line.name}
-                  label={line.facts.label}
-                  checked={on(line)}
-                  disabled={blocked}
-                  onChange={(next) => turn(line, next)}
-                  data={{ "data-setup-ask": line.name }}
-                />
-              ))}
-            </section>
-          ))
-        )}
+        {layout.normal.kind === "flat"
+          ? layout.normal.lines.length > 0 && (
+              <section className="setup-sheet-group">
+                {layout.normal.lines.map((line) => (
+                  <AskRow
+                    key={line.name}
+                    label={line.facts.label}
+                    checked={on(line)}
+                    disabled={blocked}
+                    onChange={(next) => turn(line, next)}
+                    data={{ "data-setup-ask": line.name }}
+                  />
+                ))}
+              </section>
+            )
+          : layout.normal.groups.map((group) => (
+              <section key={group.name} className="setup-sheet-group">
+                <h3 className="setup-sheet-group-name">{group.name}</h3>
+                {group.lines.map((line) => (
+                  <AskRow
+                    key={line.name}
+                    label={line.facts.label}
+                    checked={on(line)}
+                    disabled={blocked}
+                    onChange={(next) => turn(line, next)}
+                    data={{ "data-setup-ask": line.name }}
+                  />
+                ))}
+              </section>
+            ))}
         {layout.critical.map((line) => (
-          <div key={line.name} className="setup-sheet-critical" data-setup-critical={line.name}>
+          <div
+            key={line.name}
+            className="setup-sheet-critical"
+            data-setup-critical={line.name}
+          >
             <AskRow
               label={line.facts.label}
               detail="Only allow this if you trust where the app came from."
