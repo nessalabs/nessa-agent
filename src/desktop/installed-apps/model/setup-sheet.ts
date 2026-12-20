@@ -239,7 +239,7 @@ export function trustWords(trust: Trust): string {
 
 export type SetupStepName = "row" | "project" | "live"
 
-export function hostGrantsFollow(
+export function setupIsLive(
   setup: { readonly step: SetupStepName } | undefined,
 ): boolean {
   return setup === undefined || setup.step === "live"

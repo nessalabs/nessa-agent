@@ -667,3 +667,27 @@ it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: o
   expect(gateway.setPermission).not.toHaveBeenCalled()
   expect(gateway.setMounted).not.toHaveBeenCalled()
 })
+
+it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose setup didn't finish, only Uninstall", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    setup: { step: "row", trust: "local" },
+  })
+  gateway.installed_.set("maps", {
+    appId: "maps",
+    packageVersion: "1.0.0",
+    setup: { step: "live", trust: "local" },
+  })
+  draw(gateway)
+  await settle()
+  const notes = container.querySelector('[data-installed-app="notes"]')
+  expect(notes?.hasAttribute("data-installed-app-unset")).toBe(true)
+  expect(notes?.textContent).toContain("Setup didn’t finish")
+  expect(container.querySelector('[data-installed-app-open="notes"]')).toBeNull()
+  expect(container.querySelector('[data-installed-app-mount="notes"]')).toBeNull()
+  expect(container.querySelector('[data-installed-app-uninstall="notes"]')).not.toBeNull()
+  expect(container.querySelector('[data-installed-app-open="maps"]')).not.toBeNull()
+  expect(container.querySelector('[data-installed-app-mount="maps"]')).not.toBeNull()
+})

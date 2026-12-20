@@ -9,7 +9,7 @@ import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
-  hostGrantsFollow,
+  setupIsLive,
   setupAnswer,
   sheetLayout,
   sheetReducer,
@@ -218,9 +218,9 @@ describe("setup sheet", () => {
 describe("host grants", () => {
   it("are kept only for an install the gateway set up to live", () => {
     expectTypeOf<SetupStepName>().toEqualTypeOf<AppSetupView["step"]>()
-    expect(hostGrantsFollow({ step: "live" })).toBe(true)
-    expect(hostGrantsFollow(undefined)).toBe(true)
+    expect(setupIsLive({ step: "live" })).toBe(true)
+    expect(setupIsLive(undefined)).toBe(true)
     for (const step of ["row", "project"] as const)
-      expect(hostGrantsFollow({ step })).toBe(false)
+      expect(setupIsLive({ step })).toBe(false)
   })
 })

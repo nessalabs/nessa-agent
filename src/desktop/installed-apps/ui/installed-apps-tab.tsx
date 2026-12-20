@@ -29,6 +29,7 @@ import {
 } from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
 import { appName } from "../model/app-name"
+import { setupIsLive } from "../model/setup-sheet"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 /**
@@ -238,29 +239,33 @@ export function InstalledAppsTab() {
         {apps.map((app) => {
           const open_ = running.includes(app.appId)
           const running_ = open_ || !!app.running
+          const live = setupIsLive(app.setup)
           return (
             <ItemRow
               key={app.appId}
               leading={<AppTile name={app.appId} />}
               label={appName(app.appId)}
-              detail={chats(app)}
+              detail={live ? chats(app) : "Setup didn’t finish"}
               data-installed-app={app.appId}
+              data-installed-app-unset={live ? undefined : ""}
               data-installed-app-running={running_ ? "" : undefined}
               data-installed-app-chats={app.conversations?.toString()}
               data-installed-app-chats-running={app.running?.toString()}
               control={
                 <span className="settings-installed-app-actions">
-                  <AppGrants
-                    appId={app.appId}
-                    settled={settled}
-                    busy={!!busy}
-                    turn={(request, on) =>
-                      void run(`grant:${app.appId}`, async () => {
-                        await turnGrant(app.appId, request, on)
-                      })
-                    }
-                  />
-                  {running_ ? (
+                  {live && (
+                    <AppGrants
+                      appId={app.appId}
+                      settled={settled}
+                      busy={!!busy}
+                      turn={(request, on) =>
+                        void run(`grant:${app.appId}`, async () => {
+                          await turnGrant(app.appId, request, on)
+                        })
+                      }
+                    />
+                  )}
+                  {!live ? null : running_ ? (
                     <RowAction
                       disabled={!!busy}
                       onClick={() => void stop(app)}
@@ -277,17 +282,19 @@ export function InstalledAppsTab() {
                       {busy === `open:${app.appId}` ? "Opening…" : "Open"}
                     </RowAction>
                   )}
-                  <RowAction
-                    disabled={!!busy}
-                    onClick={() =>
-                      void run(`mount:${app.appId}`, async () => {
-                        await setMounted(app.appId, !app.mountedSidebar)
-                      })
-                    }
-                    data-installed-app-mount={app.appId}
-                  >
-                    {app.mountedSidebar ? "Unpin" : "Pin"}
-                  </RowAction>
+                  {live && (
+                    <RowAction
+                      disabled={!!busy}
+                      onClick={() =>
+                        void run(`mount:${app.appId}`, async () => {
+                          await setMounted(app.appId, !app.mountedSidebar)
+                        })
+                      }
+                      data-installed-app-mount={app.appId}
+                    >
+                      {app.mountedSidebar ? "Unpin" : "Pin"}
+                    </RowAction>
+                  )}
                   <RowAction
                     icon="delete"
                     disabled={!!busy}

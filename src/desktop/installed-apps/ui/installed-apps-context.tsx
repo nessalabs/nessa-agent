@@ -12,7 +12,7 @@ import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/clien
 import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
 import {
   closedSheet,
-  hostGrantsFollow,
+  setupIsLive,
   setupAnswer,
   sheetReducer,
   type SetupAnswer,
@@ -236,7 +236,7 @@ export function InstalledAppsProvider({
             mountedSidebar: answer.pin,
           },
         )
-        if (hostGrantsFollow(installed.setup))
+        if (setupIsLive(installed.setup))
           await acceptAppSetup(review, pkg, answer.computer)
       } finally {
         refresh()
