@@ -116,6 +116,8 @@ struct RosterInner {
     next_generation: u64,
 }
 
+const DEFAULT_JOURNAL_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub struct VisitorRoster {
     roster_id: Uuid,
     view_cache: Arc<ViewCache>,
@@ -126,6 +128,7 @@ pub struct VisitorRoster {
     audience: AudienceId,
     organization: OrganizationId,
     started_at_ms: u64,
+    journal_wait: std::time::Duration,
     inner: Mutex<RosterInner>,
     roster_gen: AtomicU64,
     sweep_wake: watch::Sender<u64>,
@@ -155,6 +158,7 @@ impl VisitorRoster {
             audience: config.audience,
             organization: config.organization,
             started_at_ms: config.started_at_ms,
+            journal_wait: DEFAULT_JOURNAL_WAIT,
             inner: Mutex::new(RosterInner {
                 sessions: BTreeMap::new(),
                 held: HeldStatements::default(),
@@ -163,6 +167,12 @@ impl VisitorRoster {
             roster_gen: AtomicU64::new(0),
             sweep_wake,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_journal_wait(mut self, wait: std::time::Duration) -> Self {
+        self.journal_wait = wait;
+        self
     }
 
     pub fn warm_up_until_ms(&self) -> u64 {
@@ -196,9 +206,9 @@ impl VisitorRoster {
     }
 
     pub async fn mark_started(&self) {
-        let Some(journal) = self.journal.as_ref() else {
+        if self.journal.is_none() {
             return;
-        };
+        }
         let record = SessionRecord {
             event: SessionEvent::RosterStarted,
             kind: SessionKind::Visitor,
@@ -212,7 +222,9 @@ impl VisitorRoster {
             visitor: None,
             bridge: None,
         };
-        let _ = journal.record(record).await;
+        let _ = self
+            .record_with_bounded_wait(record, "roster_started")
+            .await;
     }
 
     pub async fn admit(
@@ -892,9 +904,9 @@ impl VisitorRoster {
     }
 
     async fn journal_release(&self, released: &ReleasedVisitor) -> bool {
-        let Some(journal) = self.journal.as_ref() else {
+        if self.journal.is_none() {
             return true;
-        };
+        }
         let b_view_rev = self
             .view_cache
             .held()
@@ -913,14 +925,49 @@ impl VisitorRoster {
             dialed_revision: released.session.dialed_revision,
             rule: released.rule,
         });
-        if journal.record(record).await.is_err() {
-            tracing::error!(
-                cause = released.cause.as_str(),
-                "visitor session end was not journaled"
-            );
-            return false;
+        self.record_with_bounded_wait(record, released.cause.as_str())
+            .await
+    }
+
+    async fn record_with_bounded_wait(&self, record: SessionRecord, cause: &'static str) -> bool {
+        let Some(journal) = self.journal.as_ref() else {
+            return true;
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let (result_tx, result_rx) = oneshot::channel();
+            let journal_owned = journal.clone();
+            handle.spawn(async move {
+                let outcome = journal_owned.record(record).await;
+                if outcome.is_err() {
+                    tracing::error!(cause, "visitor session end was not journaled");
+                }
+                let _ = result_tx.send(outcome.is_ok());
+            });
+            match nessa_timer::clock::timeout(self.journal_wait, result_rx).await {
+                Ok(Ok(true)) => true,
+                Ok(Ok(false)) => false,
+                Ok(Err(_)) => {
+                    tracing::error!(
+                        cause,
+                        "visitor session journal task exited without reporting outcome"
+                    );
+                    false
+                }
+                Err(_) => {
+                    tracing::error!(
+                        cause,
+                        wait_ms = u64::try_from(self.journal_wait.as_millis()).unwrap_or(u64::MAX),
+                        "visitor session journal wait timed out; persistence continues in background"
+                    );
+                    false
+                }
+            }
+        } else if journal.record(record).await.is_err() {
+            tracing::error!(cause, "visitor session end was not journaled");
+            false
+        } else {
+            true
         }
-        true
     }
 
     async fn journal_validation_refusal(&self, input: ValidationRefusalInput<'_>) {

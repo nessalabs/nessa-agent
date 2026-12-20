@@ -1181,3 +1181,127 @@ async fn spec_visit007_cancelled_admit_omits_ended_when_entered_fails() {
     assert!(journal.committed_records().is_empty());
     assert_eq!(journal.attempted_events(), vec![SessionEvent::Entered]);
 }
+
+struct StallingEndJournal {
+    stall_next_ended: AtomicBool,
+    ended_stalled: tokio::sync::Notify,
+    release_ended: tokio::sync::Notify,
+    ended_committed: tokio::sync::Notify,
+    committed: Mutex<Vec<SessionRecord>>,
+}
+
+impl StallingEndJournal {
+    fn new() -> Self {
+        Self {
+            stall_next_ended: AtomicBool::new(false),
+            ended_stalled: tokio::sync::Notify::new(),
+            release_ended: tokio::sync::Notify::new(),
+            ended_committed: tokio::sync::Notify::new(),
+            committed: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn arm_stall_next_ended(&self) {
+        self.stall_next_ended.store(true, Ordering::Release);
+    }
+
+    fn committed_records(&self) -> Vec<SessionRecord> {
+        self.committed.lock().unwrap().clone()
+    }
+}
+
+impl SessionJournal for StallingEndJournal {
+    fn record(&self, record: SessionRecord) -> PortFuture<'_, ()> {
+        let should_stall = matches!(record.event, SessionEvent::Ended(_))
+            && self.stall_next_ended.swap(false, Ordering::AcqRel);
+        Box::pin(async move {
+            if should_stall {
+                self.ended_stalled.notify_one();
+                self.release_ended.notified().await;
+                self.committed.lock().unwrap().push(record);
+                self.ended_committed.notify_one();
+            } else {
+                self.committed.lock().unwrap().push(record);
+            }
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_visit007_stalled_sweep_journal_times_out_continues_sweeping_and_completes_write() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let journal = Arc::new(StallingEndJournal::new());
+    let started_at_ms = now.saturating_sub(MAX_SESSION_LIFE_MS + CLOCK_SKEW_MS + 1_000);
+    let roster = VisitorRoster::new(VisitorRosterConfig {
+        view_cache: fx.view_cache.clone(),
+        offers: fx.offers.clone(),
+        policy: Arc::new(CedarVisitorPolicy::new().unwrap()),
+        journal: Some(journal.clone()),
+        clock: fx.clock.clone(),
+        audience: AudienceId::new("org-b").unwrap(),
+        organization: fx.org_b.clone(),
+        started_at_ms,
+    })
+    .with_journal_wait(std::time::Duration::from_millis(20));
+
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+
+    let win_key1 = id_from_seed(41).device_key();
+    let stmt1 = fx.sign_statement(win_key1, 1, now, now + 10_000, vec![]);
+    let admitted1 = roster
+        .admit(&stmt1, &win_key1, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+
+    let win_key2 = id_from_seed(42).device_key();
+    let stmt2 = fx.sign_statement(win_key2, 2, now, now + 30_000, vec![]);
+    let admitted2 = roster
+        .admit(&stmt2, &win_key2, subject, offer.revision, true)
+        .await
+        .unwrap();
+    assert_eq!(roster.live_count().await, 2);
+
+    journal.arm_stall_next_ended();
+    fx.clock.set(now + 15_000);
+    let sweep1 = roster.sweep(true).await;
+    journal.ended_stalled.notified().await;
+
+    assert_eq!(sweep1.released.len(), 1);
+    assert_eq!(sweep1.released[0].session.slot, admitted1.session.slot);
+    assert_eq!(sweep1.released[0].cause, SessionEnd::Expired);
+    assert!(!sweep1.released[0].journaled);
+    assert!(admitted1.session.is_ended());
+    assert!(!admitted2.session.is_ended());
+    assert_eq!(roster.live_count().await, 1);
+    assert_eq!(sweep1.next_deadline_ms, Some(now + 30_000));
+
+    fx.clock.set(now + 35_000);
+    let sweep2 = roster.sweep(true).await;
+    assert_eq!(sweep2.released.len(), 1);
+    assert_eq!(sweep2.released[0].session.slot, admitted2.session.slot);
+    assert_eq!(sweep2.released[0].cause, SessionEnd::Expired);
+    assert!(sweep2.released[0].journaled);
+    assert!(admitted2.session.is_ended());
+    assert_eq!(roster.live_count().await, 0);
+
+    journal.release_ended.notify_one();
+    journal.ended_committed.notified().await;
+
+    let ended: Vec<SessionRecord> = journal
+        .committed_records()
+        .into_iter()
+        .filter(|record| record.event == SessionEvent::Ended(SessionEnd::Expired))
+        .collect();
+    assert_eq!(ended.len(), 2);
+    let cred1 = admitted1.session.identity.context().credential_id();
+    let cred2 = admitted2.session.identity.context().credential_id();
+    assert!(ended.iter().any(
+        |record| record.session == cred1.as_str() && record.credential.as_ref() == Some(cred1)
+    ));
+    assert!(ended.iter().any(
+        |record| record.session == cred2.as_str() && record.credential.as_ref() == Some(cred2)
+    ));
+}
