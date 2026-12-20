@@ -8,141 +8,69 @@ must apply these merge gates together with [AGENTS.md](AGENTS.md),
 
 ## Gates
 
-1. **Failures are typed.** Branch on typed outcomes and failure variants — not on
-   parsing `Display` / `message` strings. Expected teardown and unexpected
-   faults are distinct types (or variants), not different substrings.
-2. **Names match how we talk.** Domain types use the product vocabulary
-   (tabs, conversation, turn) — not internal metaphors outsiders would not say.
-   Use plain words for types, fields, and methods. Name the domain concept or
-   action directly; avoid jargon such as “disposition” when “session state” says
-   what the code holds. Explain necessary lifecycle distinctions in the owning
-   documentation and verify them in tests.
-3. **Boundaries hold.** The change sits in the module that owns the rule. No
-   new leaks across host / shell / domain / platform (see
-   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
-4. **Diff matches the claim.** No drive-by refactors. Unrelated cleanup is
-   another PR.
-5. **Failure modes are tested.** New error or reject paths have tests on the
+1. **Failures are typed.** Branch on typed outcomes and failure variants, never
+   on `Display` / message substrings. Expected teardown and unexpected faults
+   are distinct types or variants.
+2. **Names match how we talk.** Use product vocabulary (`tabs`, `conversation`,
+   `turn`) and plain words for types, fields, and methods — no opaque jargon.
+3. **Boundaries hold.** Put changes in the owning module; no leaks across
+   host / shell / domain / platform ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+4. **Diff matches the claim.** No drive-by refactors; unrelated cleanup belongs
+   in its own PR.
+5. **Failure modes are tested.** New error and reject paths have tests on the
    typed cases.
-6. **Checks that touch the change pass.** Formatters, linters, and the relevant
-   `cargo` / `pnpm` suites for what you edited. `pnpm install` turns on a
-   pre-push hook ([scripts/pre-push.mjs](scripts/pre-push.mjs)) that runs the
-   quick checks [scripts/push-plan.mjs](scripts/push-plan.mjs) selects for the
-   changed paths and refuses the push when one fails; CI runs the suites. A Rust rule every crate holds goes in the `[workspace.lints]` table of
-   the root [Cargo.toml](Cargo.toml), with one line on why.
+6. **Checks that touch the change pass.** Formatters, linters, and affected
+   `cargo` / `pnpm` suites pass. `pnpm install` enables the pre-push hook
+   ([scripts/pre-push.mjs](scripts/pre-push.mjs), planned by
+   [scripts/push-plan.mjs](scripts/push-plan.mjs)). Workspace-wide Rust lints
+   live in `[workspace.lints]` in root [Cargo.toml](Cargo.toml) with a one-line
+   reason.
 7. **Degrade honestly.** Survivable edge failures stay survivable (log and
-   continue). Apply [feature failure isolation](#feature-failure-isolation) at the owning boundary. Missing capabilities stay explicit no-ops — no fake success.
-8. **Organization is reviewed.** Put changes in the owning feature and layer;
-   keep source, tests, and documentation navigable by the same vocabulary.
-   Follow the [repository-wide organization checks](#organization-across-the-repository).
-   Update module diagrams and links when ownership or paths change.
-9. **Outside data sits behind a seam.** Reads from outside the process —
-   network, filesystem, subprocess, OS service, clock — go through a trait or
-   interface owned by the calling side, injected from composition, with a
-   substitute in tests. Every crate and package, the Tauri host included; in the
-   host, composition is the bundle `main`'s `setup` assembles, and logic takes
-   what it needs as parameters rather than looking anything up. What the process
-   was *started* with is not one of these reads, and developer tooling under
-   `scripts/` is not bound; both are spelled out in
-   [seams at the process boundary](#seams-at-the-process-boundary), which this
-   gate is read together with.
-
-10. **A guarantee names its enforcer.** A comment, docstring, or test name that
-    says *never, always, cannot, exactly, every,* or *compile error* cites the
-    test or the type that makes it so — or it does not make the claim. Prose is
-    written from intent, and intent is what the author holds in their head while
-    the code moves underneath it. A claim nothing checks is worse than silence,
-    because the next reader is told not to look.
-11. **Construction over enumeration.** Where a value becomes syntax or selects
-    behaviour, constrain what may appear rather than listing what may not:
-    percent-encode to an allowed alphabet instead of refusing the characters
-    that have bitten you; a total `Record`/`match` instead of a partial map with
-    a fallback; a newtype that cannot hold the bad value instead of a check at
-    each call site. A list of known-bad cases is a record of what has already
-    gone wrong, not a rule.
-12. **Identity, not attributes.** Durable state is keyed on an identity minted
-    when the thing began — never on a name, a file list, the active tab, or any
-    other attribute that can change, repeat, or be recycled while the state
-    lives. An attribute is stale the moment it is written down.
-13. **One owner of a decision. Never two.** Every rule has exactly one
-    implementation, in the layer that owns it. A second implementation is a
-    defect on sight — not a safeguard, not defence in depth, not a harmless
-    convenience — and the fix is to delete it, not to keep the copies in step.
-    This holds however reasonable the copy looks: a stricter subset, a quick
-    pre-check, a friendlier message, a validation the other side "also" does.
-    Two authorities over one decision will disagree, and the disagreement
-    surfaces as a refusal nobody can explain.
-
-    An earlier layer may still refuse early, and should, so a person can act
-    while it is cheap — but only by *asking* the owner, or by consuming
-    something the owner publishes: a compiled pattern, a generated constant, a
-    shared schema. Published, never retyped. Where the owner cannot be reached
-    in time, publish the rule as data and derive both sides from it.
-
-    A feature kept in its own folder is no exception. Isolation means its code
-    lives there and reaches owners through what they publish; it never means
-    rebuilding an owner inside the folder — its own client for a gateway
-    method family the window already reads, its own retry, its own copy of a
-    limit. When the owner lacks what the feature needs, the change adds it to
-    the owner. The [authority review](#authority-review) asks this before every
-    push, and `pnpm architecture` refuses the shapes it can see: a second
-    window module opening a gateway stream, or the subscriptions API, that
-    another module owns (`scripts/architecture/stream-owners.mjs`), and an
-    answer list with no way to say there is more and no cap that keeps it whole
-    (`scripts/architecture/answer-lists.mjs`; it confirms the named cap exists
-    and fits `maxItems`, and review confirms writes enforce it).
-
-    The test, and it is not optional: change the rule where it is owned and see
-    what fails. If nothing does, the copies are already lying. #122's review
-    caught a path bound counted in code points by the schema, UTF-8 bytes by the
-    client and the domain, and UTF-16 units by the panel; and a control
-    character one layer accepted and the next refused, which would have put the
-    refusal after send with no sentence, because the layer meant to speak first
-    had quietly said nothing. Both began as helpful early checks.
-
-14. **A gate runs where it claims to run.** Each check declares the environment
-    it must survive — bare Node with no `node_modules`, every supported target's
-    `-D warnings`, the CI package selection, contention — and something enforces
-    that declaration. "It passed" is not a result without "where, and under what
-    load"; a green run in the wrong environment has told you nothing.
-
+   continue). Apply [feature failure isolation](#feature-failure-isolation) at
+   the owning boundary; missing capabilities stay explicit no-ops.
+8. **Organization is reviewed.** Keep source, tests, and docs navigable by the
+   same feature/layer vocabulary
+   ([organization across the repository](#organization-across-the-repository));
+   update module maps and links when paths or ownership move.
+9. **Outside data sits behind a seam.** Network, filesystem, subprocess, OS
+   services, and clocks go through a caller-owned trait/interface injected from
+   composition with a test substitute — in every crate and package including
+   `src-tauri` ([seams at the process boundary](#seams-at-the-process-boundary)).
+   Startup config and `scripts/` tooling are exempt as spelled out there.
+10. **A guarantee names its enforcer.** Any comment, docstring, or test name
+    claiming *never, always, cannot, exactly, every,* or *compile error* must
+    cite the test or type enforcing it.
+11. **Construction over enumeration.** Constrain allowed values by construction
+    (percent-encoding, total `Record`/`match`, validated newtypes) rather than
+    blocklisting known-bad cases.
+12. **Identity, not attributes.** Key durable state on an immutable identity
+    minted at creation — never on mutable or recyclable attributes (names,
+    active tab, file lists).
+13. **One owner of a decision. Never two.** Every rule has one implementation
+    in its owning layer; a duplicate check is a defect on sight (delete it, do
+    not sync copies). Earlier layers may reject early only by asking the owner
+    or consuming published artifacts (compiled pattern, generated constant,
+    shared schema). Enforced by [authority review](#authority-review) and
+    `pnpm architecture` (`stream-owners.mjs`, `answer-lists.mjs`). Verification
+    test: change the rule at its owner — if nothing fails, a hidden copy exists.
+14. **A gate runs where it claims to run.** Each check declares and enforces
+    its target environment (bare Node, per-target `-D warnings`, CI package
+    selection, contention).
 15. **Design the order before the code.** Anything with retries, lost answers,
-    or more than one action in flight on the same thing is designed before it
-    is built: its states, the events that move between them, and the orderings
-    that can arrive, written as a table in the ADR or design document. Before
-    drawing a new machine, list the machines that already own the same record
-    or lifecycle (a chat's loading, live and access-ended states are the chat
-    view's; a shared state name alone is not the same owner): the design adds
-    events to those rather than a second machine,
-    since a model of a copy proves only that the copy agrees with itself. Tests
-    are written from that table, one row at least one test. A new state or
-    ordering found later goes back into the table before it goes into code;
-    patching the code alone grows a machine nobody wrote down.
-16. **The simplest honest behaviour first.** Prefer the least behaviour that
-    tells the truth — "not confirmed; the list shows where it stands" — over a
-    precise account that has to infer what happened. A more precise design is
-    built only after its owner agrees it is worth the states it adds, and the
-    agreement is recorded in the ADR. Precision nobody asked for is where the
-    edge cases live.
-17. **A user-facing change is measured in a real browser.** A change in the
-    scope of [browser verification](#browser-verification-for-ui) merges only
-    with the scripts that section requires and their numbers in the PR. A number
-    that does not meet its contract is a failed gate, not a note.
-18. **Cedar decides policy.** Whether someone may do something to something —
-    a person, a paired device, a peer gateway, an environment peer, or the turn
-    an agent runs for — is a Cedar policy, evaluated behind a port. Rust
-    gathers the facts and acts on the answer; it does not compare roles,
-    scan grants, or match names to reach the answer itself. What counts as
-    policy, what does not, and what enforces this are in
-    [policy goes through Cedar](#policy-goes-through-cedar).
-19. **A feature is flexed in the evaluation suite.** A change that adds or
-    alters what a person or an agent can do through a conversation — sending,
-    stopping, permissions and access modes, reviews and questions, threads,
-    resumption, anything the gateway or the window does with a turn — adds a
-    check under `verification/eval/<area>/` tied to its rule, or shows which
-    existing check already drives it. Its tests alone do not count: each of
-    the bugs the suite was built for had unit tests that passed. How is in
-    [evaluation checks](#evaluation-checks).
+    or concurrent in-flight actions gets a state/event/ordering table in its
+    ADR or design doc before coding — extending existing owners rather than
+    building a second machine — with at least one test per row.
+16. **The simplest honest behaviour first.** Prefer honest minimal reporting
+    over inferred precision; add extra states only when agreed in the ADR.
+17. **A user-facing change is measured in a real browser.** UI changes merge
+    only with required [browser verification](#browser-verification-for-ui)
+    scripts and their measured numbers in the PR.
+18. **Cedar decides policy.** Every authorization decision ("may principal X
+    do action Y on resource Z?") goes through a Cedar port, never hand-written
+    role/grant checks in Rust ([policy goes through Cedar](#policy-goes-through-cedar)).
+19. **A feature is flexed in the evaluation suite.** Conversation-facing
+    changes add or cite a check under `verification/eval/<area>/` tied to its
+    rule ([evaluation checks](#evaluation-checks)).
 
 If a gate fails, fix it in the same PR.
 
@@ -165,432 +93,205 @@ why stopping the affected operation alone is insufficient.
 
 ## Local code review gate
 
-Use this gate when reviewing changes locally, including reviews delegated to
-subagents. Review the implementation against these standards, not just the PR
-summary or a previous reviewer’s conclusions. CI and coverage percentages are
-supporting evidence, not proof that a lifecycle contract holds.
+Apply this gate to every local and delegated subagent review. Review the
+implementation against these standards, not just the PR summary; CI and
+coverage percentages do not prove lifecycle contracts.
 
 ### Required review brief
 
-Give each reviewer the actual checkout, exact base and head, intended behavior,
-owned review scope, and this document. Include uncommitted changes explicitly;
-a head SHA alone does not identify a dirty working tree. Freeze the tree for final
-verification and do not restack, move fixtures, or invalidate shared build artifacts
-while checks are running. In a stack, review each PR against its
-intended base and verify the assembled behavior across the stack. Identify known
-findings to avoid duplicate reports, but require reviewers to test adjacent paths
-rather than assuming a prior fix covers them. Reviewers must disclose which
-files, boundaries, and checks they inspected and what remains unverified.
+Provide each reviewer with the checkout, exact base and head, uncommitted
+changes, intended behavior, owned scope, and this document. Freeze the tree
+during final verification. In a stack, review each PR against its intended base
+and verify the assembled stack. Disclose inspected files, boundaries, checks,
+and unverified gaps.
 
-Group independent reviewers by responsibility where useful: domain/API ownership;
-application and persistence correctness; and adversarial lifecycle/adapter tests.
-The adversarial reviewer must try to falsify the claimed guarantees with concrete
-inputs and interleavings. Keep ownership of code edits explicit so parallel
-reviewers do not overwrite each other. The coordinating agent verifies the final
-combined tree and each intermediate PR against its own required checks. Combined
-coverage does not prove an earlier domain-only slice meets its coverage gate.
-Check supported platform and feature combinations; test helpers must compile only
-where they are used. Run the CI package selection as well as isolated crate checks:
-Cargo can unify shared dependency features differently. Tests that depend on wire
-field order must construct that order explicitly rather than assume a serializer's
-default map order. Read effective package metadata and explicit inheritance when
-checking toolchain support; a workspace default alone does not establish every
-member package's minimum version. Verify a claimed mismatch at the reviewed head.
+Group reviewers by responsibility when useful (domain/API ownership,
+application/persistence, adversarial lifecycle/adapters). Adversarial reviewers
+must falsify claimed guarantees with concrete inputs and interleavings. Keep
+edit ownership explicit so parallel reviewers do not collide. Run the CI
+package selection alongside isolated crate checks (Cargo feature unification
+differs), verify platform/feature combinations, construct wire field order
+explicitly in tests, and check effective package metadata rather than assuming
+workspace defaults.
 
 ### Before handing off
 
-The implementer runs this gate on their own diff before asking anyone else to
-review it, and hands over the result with the change:
+The implementer runs this gate before requesting review:
 
-- The [authority review](#authority-review), first, before every push.
-- Every applicable dimension below, the agreement check, and gates 15, 16 and 17.
-- **Break it on purpose.** Change each rule the diff adds or touches — one at a
-  time — and confirm a test fails, as a revert probe under
-  [evidence and closure](#evidence-and-closure). A rule that fails no test is
-  untested: add the test, or the rule is not load-bearing and goes. This is for
-  rules the code enforces; a rule about how the work is done — the review
-  loop's rounds, tracking on the board — is held by the reviewer and the
-  board, not by a test.
-- The checks from gate 6, run on the tree being handed over.
-- For a UI change, the [browser verification](#browser-verification-for-ui)
-  scripts that cover it, extended to cover what the change adds, and the
-  [visual coherence review](#visual-coherence-review).
-
-A reviewer is the second pair of eyes, not the first.
+- [Authority review](#authority-review) first, before every push.
+- Applicable [review dimensions](#review-dimensions),
+  [agreement across fields and layers](#agreement-across-fields-and-layers), and
+  gates 15–17.
+- **Break it on purpose.** Temporarily revert each added/changed code rule one
+  at a time (revert probe under [evidence and closure](#evidence-and-closure))
+  and confirm a test fails; otherwise add a test or remove the dead rule.
+- Gate 6 checks on the handed-over tree.
+- For UI changes: [browser verification](#browser-verification-for-ui) scripts
+  and [visual coherence review](#visual-coherence-review).
 
 ### Authority review
 
-Most review findings are symptoms of one fact with two owners: a second client
-for something the window already reads, a limit retyped, a yes/no decided in
-code where Cedar decides, a new concept that the sites built on the old one
-never heard about. Each copy breaks in its own way, so a reviewer finds them
-one round at a time. This review looks for the copy itself, before any other
-review, because removing it removes its bugs.
-
-Before every push, a fresh subagent runs it. Give it the base and head, what
-the change is for, and this section, but not your reasoning: you wrote the copy
-because you did not see the owner, so you are the wrong one to look. It
-answers, with a path for every claim:
+Before every push, a fresh subagent (given base, head, intent, and this section
+— not the author's rationale) answers each question with file paths:
 
 1. **What does the diff read, keep, decide, or follow?** Every fact, stream,
-   client, limit, policy question, and state the diff adds or touches.
-2. **Who already owns each one?** Search the whole repository — the gateway
-   method family, the store slice, the schema field, the Cedar action, the
-   state page — not only the folder the change sits in. "No owner" needs the
-   search that showed it.
-3. **Does the diff make a second one?** A second module that reads or
-   follows the same record, with its own snapshot, retry or access-ended
-   handling; a copy of a bound; a local permit or refusal where Cedar decides
-   (gate 18); a second state machine over a record or lifecycle another one owns (gate 15).
-   Each is a blocker, fixed by using or extending the owner, never by keeping
-   the two in step.
-4. **Did the diff change an assumption others build on?** A new kind of owner,
-   a new way to reach a record (a share, a group), a new page of something
-   once whole: list every site that decided on the old assumption, decide each,
-   and prefer one type the compiler makes every site handle.
-5. **Does every list it answers or reads say whether it is whole?** A summary
-   or count is made from the whole source, never from the part that fit.
-6. **When each await in the diff resumes, is it still acting for the owner
-   it started for?** A request, a connection, a sign-in attempt, a registry
-   entry, a lock holder: name the exact owner each continuation was started
-   for (its attempt, its entry, its `state`, its lock) and show where it
-   checks that owner before it reads or writes anything shared. A match on a
-   coarser key (the gateway id, an origin, a shared channel) is not that
-   check. Every owner that can be replaced while the await is out is a
-   variable in the state model, with a negative control for the unchecked
-   resume.
-7. **Does every answer from outside mean one thing everywhere?** For each
-   external answer the diff interprets (a provider's status and body, a
-   token's claims, a file another program wrote), the meanings live in one
-   table, and every reader in every language is tested against that table,
-   including the answers that are not success. A key repeated in a
-   policy-bearing object is refused, never resolved by whichever copy the
-   decoder kept.
-8. **What fails if a second owner appears tomorrow?** For each owner the diff
-   relies on or creates: a row in `scripts/architecture/stream-owners.mjs`, an
-   `x-whole` cap, a type, or a test. Where nothing can, say why.
+   client, limit, policy question, and state touched.
+2. **Who already owns each one?** Search the whole repo (gateway methods, store
+   slices, schema fields, Cedar actions, state pages); "no owner" requires the
+   search that proved it.
+3. **Does the diff make a second owner?** Duplicate stream/snapshot reader,
+   retyped limit, local policy check outside Cedar (gate 18), or second state
+   machine over an existing lifecycle (gate 15) — each is a blocker, fixed by
+   using or extending the owner.
+4. **Did the diff change an assumption others rely on?** List every site built
+   on the old assumption and prefer a compiler-enforced type change.
+5. **Does every list state whether it is whole?** Summaries/counts come from the
+   whole source, never a truncated page.
+6. **When each `await` resumes, does it still own what it started for?** Check
+   the exact owner (attempt, entry, `state`, lock — not a coarser key) before
+   reading/writing shared state. Replaceable owners across awaits belong in the
+   state model with a negative control.
+7. **Does every external answer mean one thing everywhere?** One table of
+   meanings tested across all readers/languages (including non-success); reject
+   duplicate keys in policy-bearing objects.
+8. **What fails if a second owner appears tomorrow?** Cite the guard
+   (`stream-owners.mjs`, `x-whole` cap, type, or test), or state why none can.
 
-The result is the pull request's **Who owns what** table: each fact, its owner,
-and whether the change used it, extended it, or is the new owner and why. A
-push waits until the review reports no second owner. When the external review
-then finds one, the fix adds the check from question 8 in the same change, so
-the next agent meets the check before the reviewer.
+Publish the result in the PR's **Who owns what** table (fact, owner,
+used/extended/new). Do not push with an unresolved second owner. If external
+review later finds one, add the question 8 guard in the same fix.
 
 ### Visual coherence review
 
-A screen can pass every behaviour check and still look like it came from
-another app: text in one card starts 4 px left of the card above it, an icon
-floats between the two lines of its row, Rename and Remove sit on every row
-while the rest of the app keeps them behind ⋯. Nobody is the owner of "looks
-like the rest" unless a review is, so a reviewer finds these one screenshot at
-a time, after the person does. This review looks at the screens before they
-are pushed.
+Before every push touching files in
+[`scripts/visual-review/ui-sources.mjs`](scripts/visual-review/ui-sources.mjs),
+a fresh subagent (`.claude/agents/visual-coherence-review.md` in Claude Code)
+reviews the screens without the author's visual commentary:
 
-Before every push that changes a file
-[`scripts/visual-review/ui-sources.mjs`](scripts/visual-review/ui-sources.mjs)
-counts as UI, a fresh subagent runs it: `.claude/agents/visual-coherence-review.md`
-for Claude Code, the same brief for any other agent. Give it the base and
-head, what the change is for, the agreed mock if there is one, and this
-section, but not your view of how it looks.
+1. **Shoot changed screens.** Run `node verification/eval/desktop/coherence.ts
+   --shots <dir>` (dark + light, hovered row). All printed findings are
+   blockers: 1–6 px near-miss column edges, icons off the first line of a
+   two-line row (framing tiles center on the text block), or rows showing >1
+   action (single-item dialogs allow up to 2 icon tools). Add missing screens
+   to `lib/coherence-screens.mjs` in the same change.
+2. **Compare against existing app screens & mock.** Verify with measured
+   numbers or crops:
+   - **Same component** (Nessa UI / `src/desktop/ui/`, no local copies).
+   - **Same pattern** (row actions in `⋯`, standard add/destructive flows).
+   - **One grid** (shared icon/text edges, icon sizes, tree indent, alignment).
+   - **Tokens** (spacing, type, colour, radius from tokens; light and dark).
+   - **Emil's eye** ([emil-design-eng](.claude/skills/emil-design-eng/SKILL.md))
+     and any gaps vs. the agreed mock.
+3. **Report.** Findings table + `**Verdict:** clean` (or `**Verdict:** no
+   visible change: <reason>`) + `**Reviewed head:** <sha>` in the PR's **Looks
+   like the app** section (text only, no screenshots).
 
-1. **Shoot the screens.** `node verification/eval/desktop/coherence.ts
-   --shots <dir>` shoots every screen the branch changes, in dark and light,
-   with a row hovered, and measures their rows. Each finding it prints is a
-   blocker: near-miss edges (text or icons of rows in one column that start
-   1-6 px apart), an icon off the first line of a two-line row or card (a tile
-   that frames every line is held to the middle of the text block instead), and a row
-   showing more than one action (a single item's dialog may show up to two
-   icon tools on a row, such as copy and change for a path). A screen owns only the files whose view it
-   actually opens (its `open` step clicks through to a sheet or dialog), never
-   a whole folder. A changed file no screen shows is not run: add the screen to
-   `lib/coherence-screens.mjs` in the same change.
-2. **Shoot what it should look like.** For each changed screen, the nearest
-   screens the app already has with the same parts (a list of rows, a page
-   header, a picker, a dialog), and the mock's shots when there is a mock.
-3. **Compare, part by part,** and answer with a measured number or a crop the
-   reviewer looked at for every claim:
-   - **Same part, same component.** Is each row, button, menu, field, header
-     and empty state the one the app already draws (Nessa UI or
-     `src/desktop/ui/`), or a local copy? A local copy is a blocker, fixed by
-     using the owner, the visual form of the [authority review](#authority-review).
-   - **Same pattern.** Row actions live in the row's ⋯ menu, as session rows
-     have them (a row in a single item's dialog may keep up to two icon tools
-     for its value); an add action is an icon button where the app's other lists
-     use one; a destructive action asks the way the app already asks.
-   - **One grid.** Rows in one column share their icon and text edges; icons
-     share a size; nested rows indent by the step the app's trees use; a
-     two-line row keeps its icon on the first line, unless the icon is a
-     tile that frames every line, which is centred on the text block.
-   - **Tokens.** Spacing, type, colour and corner radius come from the
-     window's tokens, never fixed values; light and dark both read.
-   - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)
-     skill's questions on hierarchy, density, alignment and states.
-   - **The mock.** Every gap between a screen and its mock shot.
-4. **Report.** A table of findings (screen, where on it, what differs, the screen it
-   should match, blocker/major/minor), then a verdict: `clean`, or the open
-   findings. A push waits until the verdict is clean; a finding is fixed or
-   written down as a decision the person made, never left open.
-
-The result is the pull request's **Looks like the app** section, in text with
-no screenshots: the review's table, the line `**Verdict:** clean`, and the line
-`**Reviewed head:**` with the commit the review looked at. A change to such a file that alters nothing on screen (a
-renamed prop) says `**Verdict:** no visible change:` and why, instead, with the
-same reviewed head. The `Visual coherence review` workflow fails a pull request
-that changes UI sources without one of the two verdicts, or whose reviewed
-head is not the pull request's head: every push after the review needs the
-review again, so a green check never carries over to code nobody looked at. When a person or a later review still finds a
-visual inconsistency, the fix adds a probe to
-`verification/eval/desktop/coherence-measure.ts` or a screen to
-`coherence-screens.mjs` in the same change, so the next branch meets the check
-before the person.
+The `Visual coherence review` workflow fails UI PRs without a valid verdict
+matching the PR's current head; re-run after every push. When a visual bug
+escapes, add a probe to `verification/eval/desktop/coherence-measure.ts` or a
+screen to `coherence-screens.mjs` in the fix.
 
 ### The review loop
 
-- **Priority.** Findings are addressed in order — blocker, major, minor, nit.
-  That every priority is addressed is [evidence and closure](#evidence-and-closure)'s rule.
-- **Scope holds.** A fix stays inside what the change claims (gate 4). A finding
-  outside that claim becomes its own issue or task with a disposition, not part
-  of this fix.
-- **Design before patch.** A fix that adds a state, an ordering, or a rule goes
-  through gate 15's table first. Every round, before patching, ask whether its
-  findings and the earlier ones share one cause (the list under bounded rounds
-  below), and fix that cause when they do. When two rounds in a row find new
-  cases in the same component, stop patching it: revisit its design with its
-  owner, and prefer removing behaviour to adding it.
-- **Stop rule.** The loop ends when a full round reports nothing at any
-  priority. Each round gets a fresh reviewer and the current dispositions.
-- **Bounded rounds.** A code review runs at most three rounds. Findings still
-  open after the third mean something is structurally wrong: stop patching.
-  A separate agent, given every finding so far (fixed and open) and the code
-  but not the patcher's view of it, writes down what is mostly producing them
-  (an ownership in the wrong place, a missing type, one rule in two places, a
-  design that fights the codebase), starting from the
-  [authority review](#authority-review)'s questions, and the simpler design
-  that removes them.
-  Make that structural change, and review again — at most two more rounds.
-  Still open after those, the work stops: push what is done to its branch —
-  never `main` — and hand it off in a draft pull request and on its issue —
-  what is done, what is
-  not, the open findings with their evidence, the diagnosis, and the suggested
-  next step — for a person to take up. Review loops are for code; a design
-  record gets one round, and detail it cannot settle goes to its slices' tests.
+- **Priority:** Fix blocker → major → minor → nit; every priority requires a
+  disposition ([evidence and closure](#evidence-and-closure)).
+- **Scope holds:** Out-of-scope findings become separate issues (gate 4).
+- **Design before patch:** New states/orderings go into gate 15's table first.
+  If two consecutive rounds find new cases in one component, stop patching and
+  revisit the design with its owner.
+- **Bounded rounds:** Stop when a full round reports zero findings. Run at most
+  **3 rounds**. If findings remain, a separate agent diagnoses the root
+  structural cause (starting from [authority review](#authority-review)), apply
+  the structural fix, and run at most **2 more rounds**. If still open, push to
+  the branch (never `main`) and hand off in a draft PR + issue comment with
+  open findings, diagnosis, and next step. Design records get one review round.
 
 ### Agreement across fields and layers
 
-This is a required check in every local review, including focused subagent reviews
-and the final combined review. Individually valid fields or records do not prove
-that their combination describes a possible execution.
+Individually valid fields do not prove a valid execution. Every review must
+check cross-field/cross-layer invariants and state which boundaries were tested:
 
-- Identify the related facts: identity/owner, stage/cause/result, actor/authority,
-  delivery/cleanup status, and live versus retained resource accounting. Name the
-  authoritative source for each and where their relationship is enforced.
-- Trace those facts together through domain decisions, application mapping,
-  adapter effects, persistence, restoration, and the consuming API/UI where those
-  layers exist. Check the enclosing record before declaring evidence missing;
-  do not duplicate authoritative data merely to make each fragment standalone.
-- Construct contradictions from otherwise valid values: a failed dispatch with
-  a successful result, evidence for another session, or uncertain cleanup without
-  retained resource ownership. Validate a returned result's claimed origin against
-  evidence already owned before applying its state changes; a report must not
-  create the very cancellation or authority needed to validate itself. Test rejection before effects or replacement of
-  prior evidence, including custom adapters and restored data.
-- Follow allowed replacements with later evidence, not only a checkpoint: after
-  success becomes local failure, test same and conflicting provider/terminal
-  outcomes and save/reload between steps. Check admission, dispatch, and terminal
-  prerequisites in both evidence orders.
-- Also prove valid combinations remain accepted. Distinct facts need not be equal:
-  a local close and a later provider failure can have different causes, and a saved
-  result may precede the final scheduling write. Preserve those meanings.
-- Every review report must state which relationships and boundaries were checked,
-  the enforcing code and regression evidence, and explicit exclusions. A review
-  fails this gate if it only lists individually validated types or isolated tests.
-- **Lifecycle transitions have one owner.** Name the owner of each transition and
-  test the same guarantees across every delivery mode that uses it. This is
-  [gate 13](#gates) applied to transitions: a second flag, error walker, or
-  cleanup path is not an independent implementation of the same authority. Test
-  each of the following against the ordering matrix rather than one failing
-  example — stop before first poll, stop while pending, acknowledgement before
-  stop, and both ready in one poll.
-
-  - _A cause outlives the event that set it._ Correlate a stop with the admission
-    of the work it affects; historical cleanup cannot become the cancellation
-    cause of a later input. When further close requests arrive, preserve the first
-    cause for each owner already stopped and attribute only newly stopped waiters
-    to the new caller — an explicit close joining an automatic stop does both at
-    once. Distinguish waiting work that survives provider cleanup from active work
-    that must stop.
-  - _Acknowledgement, local decision, and confirmed effect are separate facts._
-    Keep provider acknowledgement apart from local validation and persistence
-    waits; a later cancellation cannot erase a result already received. For
-    interrupted native steering, compare the saved transition against the owning
-    work permit, including automatic stops that never notify explicit-close
-    listeners, and test retry, restoration, and a genuine delivery failure with no
-    earlier stop.
-  - _A diagnostic is not a decision._ Transport rejection, provider settlement,
-    local cancellation, physical cleanup, and audit acknowledgement each require
-    an explicit fact; an error's shape decides neither admission nor resource
-    ownership. Waiting receipts settle, or stay eligible to run, by their own work
-    permits and never by an error-name allowlist. Cross identical diagnostics with
-    different provider and physical states, and different diagnostics with the
-    same state.
-  - _Release has an owner, and a report of release is not release._ Assert the
-    provider cleanup calls and what ownership is retained, not merely a successful
-    close result, and follow operation-reported cleanup through the resource
-    owner, outstanding close waiters, the final returned result, and the
-    last-handle drop. Restoration and cleanup serialize attachment ownership, not
-    only admission: a concurrent close must own an attachment before reporting its
-    release, so pause between retiring a cached cleanup report and arming the next
-    one. Retired work can still report release of the same attachment, and a
-    restored attachment has a different owner; test both, with competing uncertain
-    cleanup and with audit failure. Cross physical release with audit success and
-    failure, for reported and locally performed cleanup alike — released resources
-    must not turn a retained failure into an acknowledgement — covering cached
-    reports and reports arriving through provider operations as well as a direct
-    close. Before a closed runner exits, every stopped receipt settles without
-    depending on another explicit close or on one particular control path.
-  - _Reconciliation and publication are atomic with respect to incoming evidence._
-    Repeating them must not duplicate failures or grow the report.
-  - _Ownership outlives the caller._ At gateway boundaries, extend these tests
-    through caller disconnect and reconnect: a detached command keeps bounded
-    admission ownership, and permission and close controls stay available under
-    normal-request pressure. Compare live projections against saved terminal
-    evidence in both arrival orders; a replacement view must not revive removed
-    server state or duplicate output.
-- Identity among siblings. A key names an element among the children it sits
-  with, not the data it is about. Two children of one parent under one key are
-  one child to the renderer. React warns and does not refuse; what follows
-  depends on the rest of the array, and it is worse than it looks. With a
-  sibling earlier in the same children array that renders nothing — a notice
-  that is usually absent, a conditional block — React 19 leaks one subtree per
-  render rather than reusing it: copies accumulate, each frozen at the state it
-  was born with, none removed when the thing they described goes away, and
-  their effect cleanups never run. Without that sibling the same duplicate keys
-  behave correctly, which is why this survives review: the simplest case a
-  reviewer tries will not reproduce it.
-  So when several elements are keyed by the same value because they concern the
-  same conversation, request, or row, give each a name of its own. Read the
-  whole sibling set rather than the line being changed — a defect of this kind
-  exists only in the relationship between lines and is invisible in a diff.
-  Prove it with a test that renders the real sibling set across several renders
-  and asserts the count, including a case that fails without the fix; the
-  renderer's warning is a development-build console line, so it cannot be the
-  guard.
-- Verify lossless mapping of those facts, including every field of compound
-  reports, through persistence and restoration. Test known provider outcomes
-  alongside later hook, audit, and storage failures. Shared contract fixtures must
-  conform by default; each adversarial test must name the contract it deliberately
-  violates. Coverage and a growing list of individual regressions do not replace
-  this shared lifecycle contract.
-
-- Exercise repeated writes against existing evidence, not just construction from
-  an empty record. Enumerate idempotent repeats, conflicting outcomes, and allowed
-  success-to-failure updates. A later record must not hide an invalid earlier one.
-- Inventory every public command that owns a receipt or consequential write,
-  including withdrawal and bulk cancellation during close. Verify its supervision covers removal from pending work,
-  persistence before/after commit, and final receipt delivery; do not infer coverage
-  from the invocation runner alone. Inject failure on an early item and verify
-  every remaining item retains its owner, causal evidence, and receipt.
-- Check failed preparation followed by attempted dispatch, and failed cleanup
-  followed by restoration or a later successful report. Work admission does not
-  imply provider readiness: fence controls during cleanup/restoration and at each
-  poll of already-admitted operations. Preserve cancellation attribution even
-  when input was saved but never reached provider dispatch.
-- Trace total phase deadlines through every nested await, including replies to
-  provider-originated requests. An outer select cannot enforce its deadline while
-  a selected handler awaits an independently timed write. Reads and writes must
-  select the same owning phase: shutdown supersedes earlier operation timers.
-  Carry the remaining budget into fallback paths; only successful completion may
-  clear a temporary budget. Keep separately promised audit delivery attempts
-  intact rather than cancelling them inside a transport timeout.
-- For competing asynchronous results and observations, test simultaneous readiness
-  in the same poll as well as separately gated arrival orders. Inspect biased
-  selection and continuously ready streams: unread ready evidence must not permit
-  reuse, and draining must not postpone required cleanup indefinitely. Once
-  contradictory evidence is known, fence controls before any awaited validation
-  or persistence; a storage barrier must not delay failure authority. Readiness
-  probes must distinguish cooperative task/decoder yields from absent input; test
-  inherited budget exhaustion as well as long ready streams. Once cleanup is
-  unconfirmed, ready output must not starve settlement or cleanup retry; retain an
-  already-ready result without continuing an unbounded observation drain.
+- **Trace related facts together** (identity/owner, stage/cause/result,
+  actor/authority, delivery/cleanup, live vs. retained accounting) across
+  domain, application, adapters, persistence, restoration, and API/UI.
+- **Construct contradictions from valid values:** failed dispatch with success
+  result, cross-session evidence, uncertain cleanup without retained ownership,
+  self-authorizing reports. Reject before effects or overwriting prior evidence
+  (including custom adapters and restored data), and verify valid distinct
+  combinations remain accepted.
+- **Lifecycle transitions have one owner ([gate 13](#gates)).** Test across all
+  delivery modes against the ordering matrix (stop before first poll, stop
+  while pending, ack before stop, both ready in one poll):
+  - *Cause outlives the event:* correlate stops with admission; preserve first
+    cause on already-stopped owners while attributing newly stopped waiters to
+    the new caller.
+  - *Ack, local decision, and confirmed effect are distinct:* later
+    cancellation never erases an already-received result; verify retries,
+    restoration, and genuine delivery failure.
+  - *Diagnostics are not decisions:* admission, settlement, and cleanup require
+    explicit typed facts, never error-string allowlists.
+  - *Release has an owner:* assert actual provider cleanup and retained
+    ownership through close waiters, final result, and last-handle drop;
+    serialize restoration and cleanup attachment ownership; cross physical
+    release with audit success/failure.
+  - *Atomic reconciliation & caller-independent ownership:* repeated
+    reconciliation must not duplicate failures; detached gateway commands keep
+    bounded ownership across disconnect/reconnect, and live vs. saved terminal
+    evidence must agree in both arrival orders.
+- **React sibling key uniqueness:** duplicate keys among siblings (especially
+  after a conditional `null` sibling in React 19) leak frozen subtrees whose
+  cleanups never run. Inspect the whole sibling set and assert element counts
+  across multiple renders in tests.
+- **Repeated writes, supervision & deadlines:** test idempotent repeats,
+  conflicting outcomes, and success-to-failure updates against existing
+  evidence; verify bulk supervision when an early item fails; fence controls
+  during cleanup/restoration; propagate outer phase deadlines into nested
+  awaits (shutdown supersedes operation timers, without cancelling promised
+  audit delivery); test simultaneous poll readiness so ready output cannot
+  starve settlement or cleanup retry.
 
 ### Review dimensions
 
 | Dimension | Required questions and evidence |
 | --- | --- |
-| Feature failure isolation | For each changed failure boundary, inject a representative failure and exercise the [isolation contract](#feature-failure-isolation). Can a user still complete an independent action, retry or dismiss the failed feature, and keep working after a stale callback or cleanup failure? Identify the process that survived and any fatal paths the test did not exercise. For intentional termination, challenge the stated critical invariant. |
-| Authority and identity | Can Clone, restoration, a detached handle, or a public constructor create another mutable dispatch/decision authority? Does every delayed command identify its intended execution, including bulk operations? Can an old callback affect a reused identity in a later run? Read-only evidence may be shared; mutable authority must have one owner — see gate 13, which holds for any rule, not only for authority objects. |
-| Domain invariants | Are legal transitions, sequence continuity, and stable correlation validated by their owning domain? Are cause/initiator combinations validated at the boundary that owns attribution? A valid individual record does not make a valid history. Enumerate accepted causes for each operation separately (permission cancellation, execution finish, session close); one valid cause enum is not valid at every lifecycle boundary. Execution-specific causes require execution correlation; idle attachment failures need their own meaning. Retain the first transition evidence needed to validate later settlement; a boolean closed flag loses the original cause. Keep a local closure distinct from a later independent execution failure: preserve both causes rather than requiring equality or leaving active state stranded. Check state after settlement as well as before it. Invalid input must leave authoritative state and prior evidence unchanged. |
-| Admission and concurrency | Identify the point at which the SDK owns a submitted command and the point at which close excludes new work. Exercise accepted commands overtaken by close, dropped waiters, queued work, native steering, preparation, hooks, and cleanup. Check incoming observations after close as well as outgoing commands; retaining an active execution for settlement does not authorize new state mutation. Inspect async lock waiters across select branches: handling one branch must not wait behind a suspended sibling future that only this task can poll. Cancellation between authority changes and their effects must not leave stale authority. Error publication belongs to that boundary too: a delayed old-generation failure must not revoke confirmed recovery of a new generation. Separate admission, delivery, and confirmed external effects. Trace every explicit and automatic shutdown caller through the same coordinator; test already-admitted controls as well as late arrivals. A control awaiting teardown must not prevent teardown from starting. Dropping a waiter must not release dispatch authority while provider work can continue; test both caller cancellation and task panic. |
-| Failure and cleanup | Raise admission barriers before asynchronous cleanup starts. Inspect direct and wrapped uncertain-cleanup results for every provider operation (preparation, execution, steering, answers, cancellation, and shutdown), repeated close, and successful recovery. No input may reach a context undergoing teardown; reopening requires confirmed cleanup. Include constructor failure and cancellation: ownership and exclusive leases must outlive any unconfirmed attachment, with a documented recovery path. Preserve the primary typed failure alongside audit and cleanup failures, including three-way failures; do not replace its cause with a generic runtime label. |
-| Observations and restoration | Check zero, one, duplicate, and contradictory terminal observations against settlement. Correlate cancellation/answer evidence with the exact earlier request, options, input, session, and execution; reject fabricated or repeated decisions. Test custom storage as well as built-in adapters so substitution cannot bypass validation. Before restoring a provider generation, account for its pending observations and failure delivery; an old reader failure must not be discovered only after replacement work is dispatched. Preserve diagnostic failure evidence without presenting it as successful authoritative history. Apply live count and payload limits to restored evidence. A terminal scheduling claim must retain its result, while a result saved before the terminal transition remains valid. State which transitions are absent from snapshots and validate only what the retained evidence can prove; never fabricate missing answers or reject a feasible sequential history as concurrent. |
-| Audit | Apply the [audit gate](#audit-evidence-is-part-of-the-behavior) to idle and active paths, empty collections, bulk cleanup, deadlines, provider loss, and dropped handles. Verify exact target, before/after meaning, cause, and known initiator. Test sink rejection/timeout and combined transport/cleanup failure; a returned object or UI event is not delivery to the required sink. |
-| Representation boundaries | Exercise external input before side effects: malformed or unsupported variants, non-UTF-8 OS paths, serialization failures, and platform differences. Filesystem names must preserve domain identity equality on case-insensitive filesystems and respect component limits; test distinct IDs concurrently and after reopen. Validate before spawning or dispatching; a panic or dropped task must not replace a typed configuration error. Reject duplicate or contradictory policy-bearing keys before selecting their values, including nested JSON keys before map decoding can collapse them; test both entry orders and repeated equal values. Round trips alone do not cover hostile input. Inspect notifications during startup and restoration RPCs, not only the steady-state reader: ordering must not bypass negotiated model or permission policy. |
-| Resource bounds | Include retained identity text, collection elements, spare capacity where retained, and repeated copies (including collection keys separately from entity IDs) in budget analysis. Compare initial admission with sparse updates, replacement, and release. Validate or account for every retained identity at its owning boundary, including session identities copied into evidence; a text-length limit must not retain unbounded spare allocation capacity. Keep bounded pending capacity distinct from intentionally retained identity/history growth. Treat caller-supplied size/token estimates as untrusted: enforce actual retained-byte bounds before cloning, saving, or queueing external input, and test exact limits with multibyte text. Inspect constructor complexity before any later budget gate: avoid quadratic duplicate scans over untrusted collections. Compact immutable collections as well as their element text, and cover provider metadata and streamed output alongside input. Include recursive error diagnostics before their first clone or persistence; bounding diagnostics must preserve typed cleanup and failure meaning. |
-| Covers and layers (UI) | Apply [Covers](#covers) to anything drawn over something that stays painted beneath it. Is it opaque from its first frame, with only its contents arriving? Does what it hides move with it on every motion (a fold, a resize, a panel), or is it left where it lands while the cover slides? Does a setting change (motion, theme, layout) restart an animation on what is already shown? A crossfade between two stacked surfaces, a translucent cover, or a hidden layer kept painted under a moving one is a finding unless the change shows the sampler run over it. |
-| Public surface and organization | Follow the naming, DDD, imports, module maps, and [SDK documentation gate](#sdk-api-documentation). Check every exported type, field, variant, method, and port, not just entry points. Public enum payloads are public mutable fields too: a value object must not expose owned String/Vec data that callers can grow through a mutable pattern match. Prefer private immutable storage with borrowed inspection; replacement remains explicit. Use scoped missing_docs enforcement. Remove unused dependencies and speculative abstractions; test real adapter substitution. |
+| Feature failure isolation | Inject representative failures at changed boundaries; verify independent actions, retry/dismiss, stale-callback discard, and surviving process ([isolation contract](#feature-failure-isolation)). Challenge any intentional termination invariant. |
+| Authority and identity | Can `Clone`, restoration, detached handles, or constructors duplicate mutable authority? Does every delayed/bulk command name its exact execution? Mutable authority has one owner (gate 13). |
+| Domain invariants | Are transitions, sequence continuity, correlation, and cause/initiator pairs validated by the owning domain? Enumerate valid causes per boundary; retain first-transition evidence; reject invalid input without mutating state. |
+| Admission and concurrency | Pinpoint admission vs. close exclusion. Test close overtaking accepted work, dropped waiters, panics, post-close observations, async lock waiters across `select!` branches, old-generation failures vs. new-generation recovery, and shared shutdown coordination. |
+| Failure and cleanup | Raise admission barriers before async cleanup; test uncertain-cleanup results across all operations, constructor failure/cancellation retaining protective leases, and preserving primary typed failures alongside cleanup/audit failures. |
+| Observations and restoration | Test zero/one/duplicate/contradictory terminal observations, exact request correlation, custom storage adapters, pending observations before generation restore, live limits on restored evidence, and snapshot validation without fabricating history. |
+| Audit | Apply the [audit gate](#audit-evidence-is-part-of-the-behavior) to idle, active, bulk, timeout, provider-loss, and drop paths. Test sink rejection/timeout and combined failures; returned objects are not sink delivery. |
+| Representation boundaries | Test malformed/unsupported variants, non-UTF-8 paths, case-insensitive FS collisions, validation before spawn/dispatch, duplicate/contradictory policy-bearing JSON keys before map decoding, and startup/restoration notifications. |
+| Resource bounds | Account for retained IDs, spare capacity, keys, metadata, streamed output, and recursive diagnostics before first clone/save. Treat caller size estimates as untrusted; avoid quadratic duplicate scans in constructors. |
+| Covers and layers (UI) | Apply [Covers](#covers): opaque first frame, hidden region moves with cover, settings changes do not replay animations, no live crossfades without sampler evidence. |
+| Public surface and organization | Check every exported type, field, variant, method, and port (no public mutable `String`/`Vec` in value-object enum payloads). Enforce scoped `missing_docs`, remove unused deps/speculative abstractions, and test real adapter substitution. |
 
 ### Evidence and closure
 
-- For each finding, report severity, exact location, reachable trigger, violated
-  contract, expected versus actual behavior, and a minimal reproduction or clear
-  source path. When a probe proves a test load-bearing by reverting
-  its fix, verify the edit landed before trusting the run — print the hunk, or
-  assert the file changed — and restore the tree afterwards. A revert that
-  silently fails to apply reads exactly like a test that does not bite, and a
-  green run then retires a guarantee nobody checked. Give a restored file a
-  fresh modification time, so a build cache cannot keep the broken version. A
-  regression should exercise the reported trigger and distinguish
-  the broken behavior from the fix; assert typed outcomes and authoritative state,
-  not merely completion without a panic. Label uncertain hypotheses; a plausible narrative alone is not a
-  confirmed bug. Do not infer repository-wide absence from one file or one PR.
-- Test both sides of a boundary: before/after admission, before/after execution
-  completion, and before/during/after cleanup. For buffered callbacks or events,
-  preload invalid evidence before the next effect starts and assert the downstream
-  call count stays unchanged; detecting the same evidence after dispatch is a
-  separate case. Preserve valid trailing evidence in a positive counterpart.
-  Use deterministic gates and
-  controlled clocks; seeded jitter may supplement these tests. Compile-fail
-  examples can protect ownership restrictions. For supervised tasks, inject the
-  first panic at each effect-bearing phase, including admission/dispatch saves,
-  provider polling, and terminal persistence; a protected inner future does not
-  establish supervision of its outer task or receipt. Initialization must retain
-  protective leases when an opening adapter panics without returning a cleanup
-  handle; a join error does not prove that external work stopped. Keep recovery
-  ownership outside the entire initialization transaction, including storage
-  after provider opening. Verify the returned error exposes that owner when the
-  caller survives, and the final owner hands off unfinished cleanup when the
-  caller disappears. Inject an unconfirmed first cleanup and prove a later retry
-  confirms release; a best-effort drop kill is not confirmation. Never add
-  production test switches merely to make a race reproducible.
-- For every fix, check the neighboring variants and other entry paths that enforce
-  the same contract: singular/bulk, direct/queued/steered, live/restored,
-  built-in/custom adapter, caller/provider/runtime, and success/failure/drop.
-  Apply only the dimensions relevant to the change and state exclusions. For a
-  shared dispatcher or validator, enumerate the variants it actually handles; a
-  helper name or one passing variant is not evidence that all payloads are checked.
-  Trace checks relative to the first clone, save, or effect at each entry point.
-- Address findings at every priority. Keep a disposition for each: fixed with
-  evidence, already covered with a precise source/test, or rejected with a
-  concrete explanation. Never dismiss a finding solely because it is low priority
-  or a suggested fix is inconvenient. Do not add unnecessary architecture merely
-  to satisfy an incorrect premise.
-- Re-run the failing reproduction after the fix and the appropriate affected
-  suites on the combined tree. Update callers, contracts, docs, and review links
-  together. A response claiming a fix must cite its implementation and validation;
-  resolve a review thread only after verifying that disposition.
-- A pull request that changes UI, gateway, ACP, or MCP behavior includes the
-  scripted-run summary defined in
-  [Browser verification for UI](#browser-verification-for-ui).
-- A clean review report states the exact reviewed head, dimensions tested,
-  remaining limits, and unresolved findings. When external review is requested,
-  track its result against the current head; a prior-head approval or a human
-  reaction is not an automated approval of later changes.
-- When the external reviewer cannot review the pull request — Codex out of
-  credits or otherwise unavailable, or a review bot declining — the review runs
-  locally instead: a fresh reviewer, given the
-  [required review brief](#required-review-brief), under this gate, at the
-  current head. Its report and its dispositions go on the pull request in the
-  external review's place. An external review that did not run is not a pass.
+- Report each finding with severity, exact location, reachable trigger,
+  violated contract, expected vs. actual behavior, and minimal repro. Label
+  hypotheses; do not infer repo-wide absence from one file.
+- **Revert probes:** verify the revert edit landed (print hunk or assert file
+  changed), confirm the test fails, then restore the file with a fresh mtime so
+  build caches cannot retain the broken object.
+- **Boundary & supervision tests:** test both sides of admission, completion,
+  and cleanup; preload invalid buffered events before next effect and assert
+  downstream call counts stay unchanged; use deterministic gates and controlled
+  clocks (no production test switches). For supervised tasks, inject panics at
+  each effect-bearing phase and keep recovery leases outside initialization
+  transactions; prove cleanup retries confirm release.
+- **Neighboring paths:** check singular/bulk, direct/queued/steered,
+  live/restored, built-in/custom adapters, and success/failure/drop; trace
+  checks before first clone, save, or effect.
+- **Dispositions & closure:** address every priority (`fixed` with
+  implementation + validation citations, `already covered` with exact
+  source/test, or `rejected` with concrete rationale). Re-run repros and
+  affected suites on the combined tree before resolving threads. Include the
+  scripted-run summary for UI/gateway/ACP/MCP PRs.
+- **External review fallback:** track external reviews against the current head.
+  If an external reviewer (e.g. Codex) is unavailable or out of credits, run a
+  fresh local reviewer under this gate at the current head and post its report
+  and dispositions on the PR — an unrun external review is not a pass.
 
 ## GitHub updates
 
@@ -658,84 +359,64 @@ TypeScript, backend and frontend, tests, scripts, configuration, and docs.
 
 ## Tracking work on the project board
 
-Every issue in progress is on the
-[Nessa Agents project](https://github.com/orgs/nessalabs/projects/1), and its
-**Status** says where the work stands. Whoever works on an issue moves it
-there themselves: a person, an agent, and each agent a coordinator delegates
-to. The board is only true if the one doing the work updates it at each step,
-not someone reconstructing it afterwards.
+Every active issue lives on the
+[Nessa Agents project](https://github.com/orgs/nessalabs/projects/1). Whoever
+does the work (human, agent, or delegated subagent) updates **Status** at each
+step:
 
 | When | Status |
 | --- | --- |
-| An issue is filed | **Backlog**. File it on the board: `gh issue create --project "Nessa Agents"` |
-| It is scoped and nothing blocks it | **Ready** |
-| Work on it begins: its branch or worktree is made, or its first commit | **In progress** |
-| Its pull request is opened | **In review** |
-| Its pull request merges, or the issue is closed as done | **Done** |
-| Work stops before it is done | Back to **Ready** or **Backlog**, with a comment on the issue saying where it was left and why |
-| Work is handed off after the review loop's bounded rounds, in a draft pull request | **In review** — a person takes it up from the draft; the handoff comment on the issue says so. This row, not the one above, applies |
+| Filed | **Backlog** (`gh issue create --project "Nessa Agents"`) |
+| Scoped and unblocked | **Ready** |
+| Branch/worktree or first commit created | **In progress** |
+| PR opened (or draft handoff after bounded review rounds) | **In review** |
+| PR merged or issue closed | **Done** |
+| Work paused before completion | **Ready** or **Backlog** with a status comment |
 
-Whoever works on an issue also keeps its description current, not only its
-Status: a **Status** section at the top of the body naming the remote
-branch(es) that hold the work, its pull request, a Mermaid sequence diagram of
-the flow as it is now implemented, and its **Blockers** — each field saying
-"none yet" until it exists, so a branch not yet pushed or a flow not yet built
-is said truthfully. It is updated when work starts, when a branch is pushed and
-the pull request opens, whenever the design moves, and when work stops or is
-handed off (the review loop's bounded rounds).
+Keep a **Status** section at the top of the issue body naming remote
+branch(es), PR, a Mermaid sequence diagram of the implemented flow, and
+**Blockers** (saying `"none yet"` until real). Link PRs with `Refs #N` or
+`Closes #N`; cross-repo issues (e.g. `nessa_ui`) go on the board too.
 
-- An issue that belongs to another repository (nessa_ui owns the UI package)
-  is filed there and added to the board all the same.
-- A pull request names its issue (`Refs #N` or `Closes #N`), so the board links
-  the two.
-- Moving an item needs the `project` scope on the GitHub CLI
-  (`gh auth refresh -s project`). Find the item by its issue, never by listing
-  the board: `gh project item-list` returns only 30 items unless given
-  `--limit`, so a busy board hides the issue. The lookup returns the item id
-  directly, with no board-size limit:
+Moving an item requires `gh auth refresh -s project`. Look up the item ID via
+GraphQL (never `gh project item-list`, which truncates at 30):
 
-  ```sh
-  gh api graphql -F n=<issue> -f query='query($n:Int!){repository(owner:"nessalabs",name:"nessa-agent"){issue(number:$n){projectItems(first:20){nodes{id project{number}}}}}}' \
-    --jq '.data.repository.issue.projectItems.nodes[] | select(.project.number == 1) | .id'
-  ```
+```sh
+gh api graphql -F n=<issue> -f query='query($n:Int!){repository(owner:"nessalabs",name:"nessa-agent"){issue(number:$n){projectItems(first:20){nodes{id project{number}}}}}}' \
+  --jq '.data.repository.issue.projectItems.nodes[] | select(.project.number == 1) | .id'
+```
 
-  For an issue in another repository, change `name` (and `owner` if it differs).
-  Get the project id with `gh project view 1 --owner nessalabs --format json
-  --jq .id`, and the **Status** field id and option ids with `gh project
-  field-list 1 --owner nessalabs --format json`. Then `gh project item-edit
-  --project-id <project id> --id <item id> --field-id <Status field id>
-  --single-select-option-id <option id>` sets the Status. A move that fails is
-  reported to the person, not skipped silently.
+Fetch project/field/option IDs via `gh project view 1 --owner nessalabs --format json --jq .id`
+and `gh project field-list 1 --owner nessalabs --format json`, then update with
+`gh project item-edit`. Report move failures instead of skipping them silently.
 
 ## Domain-driven design boundaries
 
-Follow pure domain-driven design. New backend contexts are organized into
-`domain`, `application`, and `infrastructure` layers. Existing `adapters`
-directories are infrastructure boundaries; their names do not change the
-dependency rules.
+Follow pure domain-driven design with a functional core / imperative shell split.
+Backend contexts organize into `domain`, `application`, and `infrastructure`
+(`adapters` directories are infrastructure boundaries).
 
-- Model domain concepts explicitly: value objects for identities and constrained
-  values, entities for identity-bearing concepts, and aggregate roots where a
-  consistency boundary must protect related state. Use the domain language in
-  type and file names. Do not invent aggregates, repositories, or events for
-  concepts that have no such responsibility.
-- The domain owns invariants and decisions, and is their single owner under
-  [gate 13](#gates). Keep invariant-bearing fields private; expose validated
-  constructors and behavior that preserve those invariants. Application DTOs must
+- **Pure functional cores.** Extract pure state machines and decision logic into
+  zero-I/O `nessa-*-core` crates (Rust, enforced by
+  `scripts/architecture/core-crates.mjs`) and pure `src/**/model/**` modules
+  (TypeScript, enforced by `eslint.config.js`). No I/O, network, filesystem,
+  framework, serialization derives, transport/provider types, or ambient clocks
+  in domain code.
+- **Single owner of invariants ([gate 13](#gates)).** Keep invariant-bearing
+  fields private; expose validated constructors and behavior. Application DTOs
   never serve as domain entities or authoritative state.
-- Domain code depends only on the domain and pure language/library facilities. No
-  application DTOs, serialization derives, transport/provider types, filesystem,
-  network, framework, clock reads, or infrastructure imports in the domain.
-- Application use cases coordinate domain behavior and effects through narrow
-  application-owned ports. They own boundary DTOs and explicit DTO/domain mapping;
-  they must not duplicate or become the sole owner of domain rules.
-- Infrastructure implements adapters and ports: JSON, persistence, provider APIs,
-  transport, and OS effects. Parse external representations there and route valid
-  input through application mapping and domain constructors. Composition wires
-  concrete dependencies; dependency direction always points inward.
-- Test domain invariants directly without JSON, databases, providers, or an
-  application runtime. Test application orchestration/projections separately, and
-  test infrastructure parsing and substitution at its boundary.
+- **Inward dependencies & contract-only hubs.** Application use cases coordinate
+  domain behavior through narrow application-owned ports and own boundary DTO
+  mapping. Infrastructure implements adapters, parsing, and OS effects;
+  composition wires concrete dependencies. Keep shared crates/modules
+  contract-only (types, traits, pure helpers) so leaf changes do not widen the
+  blast radius across unrelated crates.
+- **Time and memory complexity.** State expected `O(...)` time and space
+  complexity up front for non-trivial domain and application algorithms; prefer
+  incremental or indexed updates over repeated linear/quadratic scans.
+- **Layer-matched tests.** Test domain invariants directly with no I/O or
+  runtime; test application orchestration and infrastructure boundary parsing
+  separately.
 
 Value objects have their own gate in [value objects](#value-objects), and
 lifecycle evidence its own in
@@ -743,32 +424,17 @@ lifecycle evidence its own in
 
 ### Where domain code lives
 
-- Group domain code by feature/context first (for example,
-  `domain/model_metadata/`), then by DDD role: `value_objects/`, `entities/`, and
-  `aggregates/` where those roles exist. The folder should make each type's role
-  clear.
-- Within a large context, group by responsibility before DDD role (for example,
-  `agent_execution/tools/entities/`). Use the same feature vocabulary in
-  application, infrastructure, tests, and documentation where that responsibility
-  exists; do not invent empty counterparts or split one consistency boundary into
-  independent aggregates.
+- Group by feature/context first (`domain/model_metadata/`), then by
+  responsibility (`agent_execution/tools/`), then by DDD role
+  (`value_objects/`, `entities/`, `aggregates/`) only where those roles exist.
+  Do not invent empty mirrored folders or split one consistency boundary.
 - Reserve `mod.rs` for module documentation, declarations, and re-exports. Put
-  structs, enums, functions, implementations, and tests in named files. Describe
-  each module in plain English: what it owns, why it exists, and how it connects
-  to the surrounding system. Include a small ASCII diagram where it clarifies
-  dependencies, ownership, or data flow, and explain what its arrows mean.
-- Look for reusable domain primitives before introducing feature-specific value
-  objects. Put values with shared meaning and invariants in
-  `domain/common/value_objects/` (for example, calendar dates). Keep common code
-  independent of feature types and errors; features add their own restrictions.
-  Prefer established pure libraries for date/time and URL parsing instead of
-  handwritten calendar or URL validation. Wrap them in domain value objects;
-  parsing libraries are allowed in the domain, infrastructure effects are not.
-  Preserve meaning and precision: a date is not automatically a timestamp. Avoid
-  speculative generic wrappers or a catch-all utilities module.
-- Combine closely related types in cohesive files; do not require one file per
-  type. Avoid a flat domain directory that mixes unrelated features. Moving a DTO
-  into a `domain` directory or adding empty layer folders is not a DDD refactor.
+  types, implementations, and tests in named files. Include a plain-English
+  summary and a small ASCII diagram where it clarifies ownership or data flow.
+- Put shared domain primitives in `domain/common/value_objects/` independent of
+  feature types. Wrap established pure parsing libraries (date/time, URL) in
+  domain value objects rather than hand-rolling parsers. Avoid flat catch-all
+  modules or speculative wrappers.
 
 ## Rust imports and type names
 
@@ -1368,82 +1034,88 @@ the step or action with a receipt, like every other old place.
 
 ## Rules and their evidence
 
-A plan is checkable when each thing the person asked for is a rule, and each
-rule names the check that proves it. A new feature's plan is a feature file,
-`design/features/<area>/<feature>.md`, written before the code with the
+A plan is checkable when each requirement is a rule naming the check that proves
+it. A new feature's plan is `design/features/<area>/<feature>.md`, written
+before code with the
 [spec-test skill](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/SKILL.md)
-(its [rules and evidence](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/references/rules-and-evidence.md)
-reference says which check fits which risk). `spec-test verify` fails a rule
-that has no passing check of its kind; a skipped, retried or vacuous check does
-not count. [design/features/host/update-run.md](design/features/host/update-run.md)
-is the worked example.
+(its
+[rules and evidence](https://github.com/nessalabs/skills/blob/wip/skills/engineering/spec-test/references/rules-and-evidence.md)
+reference maps risks to checks). `spec-test verify` fails any rule without a
+passing check of its kind; skipped, retried, or vacuous checks do not count.
+[design/features/host/update-run.md](design/features/host/update-run.md) is the
+worked example.
 
-- **Interleavings** are `[model]` rules. `Model rules:` names the state page's
-  TLA+ invariants as `page-id#Invariant`, and each one needs a negative control
-  in `scripts/state-docs/probes/` that breaks it. The state page still owns the
-  chart and the model; the feature links to it.
-- **Decisions** live in a pure step, in a crate with no I/O dependencies
-  (`nessa-host-core` is the example). Check the step once from every state
-  that holds its invariant, which covers every run length. When its values are
-  numbers and enums, prove it with Kani as a `[provable]` rule: a harness named
-  `proof_<prefix>_<number>` in a `#[cfg(kani)]` `*_proofs.rs` module, with a
-  `kani::cover!` for each case it is written for. When it carries text (ids,
-  versions), Kani is too slow; enumerate a small finite domain in a test named
-  `prop_<prefix>_<number>` as a `[property]` rule instead.
-- **Behavior** is a plain rule with `Required scenarios:`. Name a Rust test
-  `spec_<prefix>_<number>_<scenario>` and a TypeScript or Playwright test
-  `[ID|test|scenario] title`. App behavior still needs its
+- **Interleavings (`[model]`).** `Model rules:` names the state page's TLA+
+  invariants as `page-id#Invariant`, each with a negative control in
+  `scripts/state-docs/probes/` that breaks it. The state page owns the chart and
+  model; the feature links to it.
+- **Rust decisions (`[provable]` / `[property]`).** Pure decision logic lives in
+  zero-I/O `nessa-*-core` crates (enforced by
+  `scripts/architecture/core-crates.mjs`). Prove state transitions inductively
+  from arbitrary valid states with Kani (`[provable]`): a harness named
+  `proof_<prefix>_<number>` in a `#[cfg(kani)]` `*_proofs.rs` module with a
+  `kani::cover!` per branch. Parameterize opaque identifiers (`FooCore<Id>`) so
+  `#[cfg(kani)]` instantiates `Id = u8` while production uses domain IDs —
+  reserving `prop_<prefix>_<number>` (`[property]`) for logic that inspects
+  string contents or parses text.
+- **TypeScript decisions.** Pure frontend/client state machines live under
+  `src/**/model/**`, where `eslint.config.js` forbids React, DOM, I/O, and
+  ambient clocks. Exhaustively explore bounded state spaces in Vitest with
+  `src/desktop/model/check-reachable.ts`, and check bounded correspondence
+  against TLA+ specs via live TLC trace replay + negative controls in
+  `scripts/state-docs/replays/`.
+- **Behavior.** Plain rules with `Required scenarios:`. Name Rust tests
+  `spec_<prefix>_<number>_<scenario>` and TypeScript/Playwright tests
+  `[ID|test|scenario] title`. Conversation-facing behavior still requires its
   [evaluation check](#evaluation-checks).
 
-The `state-models` job runs `scripts/spec-evidence.sh` when a feature file, a
-`*_proofs.rs` file or a state page changes. While rule evidence is new, that
-step is advisory: it reports a red result without failing the job. A feature
-that existed before its file needs one only when it changes.
+The `state-models` job runs `scripts/spec-scope.mjs` and
+`scripts/spec-evidence.sh` on diff-affected feature files, `*_proofs.rs` crates,
+and state pages. Kani proofs are a required cached CI check (not advisory). A
+feature that predates its feature file needs one only when it changes.
 
 ## Adding a check to CI
 
 `.github/workflows/local-auth.yml` is the gate every pull request waits on, and
-almost all of its time is `rustc`. A check added carelessly is not free: it is
-paid on every push, and on three runners if it lands in the matrix.
+most of its time is `rustc`. Every new check is paid on every push (and across
+three runners if placed in the matrix).
 
-- Put a new check in a job that already exists. A new job pays the whole setup
-  again — runner, checkout, toolchain, a cold dependency graph — to do work that
-  is often seconds long. `gateway-contract` is where a Linux-only or
-  platform-independent check belongs; the `local-auth` matrix is for checks whose
-  answer genuinely differs by platform. A check that reads the pull request's
-  title or description is the exception: it must run again when that text is
-  edited, which `local-auth.yml` does not do, so it is a small workflow of its
-  own on `edited` (`phase-lane.yml`, `visual-review.yml`).
-- Do not run the same check in more than one place; this is [gate 13](#gates) for
-  CI. `cargo fmt --all` in `gateway-contract` covers every crate on every
-  platform, because rustfmt does not read the platform. Before adding a per-crate
-  variant, ask what a second runner would learn.
-- Lint before test. Both compile the crate, and only one of them takes minutes to
-  report a `-D warnings` failure it could have reported first.
-- Build caches are written only from `main`. A pull request reads the tip's
-  artifacts and never evicts them, so a run on a branch is as warm as `main` was
-  and no warmer. Nothing needs doing for this; it is why a first run after a
-  dependency bump is slow.
-- Prose is not checked, and `scripts/documentation-only.mjs` is what lets a
-  documentation-only pull request skip the compile-heavy jobs. If you make
-  anything read a Markdown file — a crate embedding its README with
-  `include_str!`, a check that parses a document — that rule stops being true and
-  has to change with it. `documentation-only.test.mjs` fails with instructions
-  when the Rust half of it breaks; the rest is on you to notice.
-- A code change runs only the Rust suites it can reach. `scripts/ci-plan.mjs`
-  reads the pull request's files and diffs: a file in a crate reaches that crate
-  and every crate depending on it; a file under `src/`, `packages/`,
-  `verification/`, `docs/` or `experiments/`, a web or config file at the root,
-  or Markdown a Rust test reads reaches a crate only when a string literal in
-  its Rust names it (a path cited in a comment does not count); a crate's
-  `Cargo.toml` and anything else reach everything. Every leg still builds the
-  full crate list, so features unify as on `main`; Linux runs only the reached
-  crates' test binaries. macOS and Windows always run clippy, and run their test
-  suites only when a reached Rust file is platform code (a platform `cfg`,
-  `target_os`, `std::os`, a system crate, a module declared under a platform
-  `cfg`, a platform-named path, or a changed line naming one), or a reached data
-  file is named by platform code. Shared code that behaves differently per
-  system without naming one waits for the push to `main`, which runs
-  everything. If you make Rust read a frontend file by a path it does not spell
-  out (built with `join`, found by walking a folder), name the file in a string
-  literal next to the read, or the plan will not see the dependency.
+- **Reuse existing jobs.** Add Linux-only or platform-independent checks to
+  `gateway-contract`; reserve the `local-auth` matrix for platform-dependent
+  checks. Only checks triggered on PR title/body edits need a standalone
+  workflow on `edited` (`phase-lane.yml`, `visual-review.yml`).
+- **One runner per fact ([gate 13](#gates)).** `cargo fmt --all` in
+  `gateway-contract` covers every platform. Lint before test so `-D warnings`
+  fails fast. Build caches write only from `main`; PRs read `main`'s cache.
+- **Docs-only fast path.** `scripts/documentation-only.mjs` lets docs-only PRs
+  skip compile-heavy jobs. If Rust embeds a Markdown file (`include_str!`),
+  update `documentation-only.mjs` (`documentation-only.test.mjs` enforces the
+  Rust half).
+- **Diff-scoped CI selection:**
+  - **Rust (`scripts/ci-plan.mjs`).** A changed file reaches its crate and
+    reverse dependents; non-Rust files reach a crate only when a Rust string
+    literal names them; `Cargo.toml` and shared configs reach everything. Every
+    leg compiles the workspace for feature unification; Linux runs only reached
+    crates' tests. macOS/Windows always run clippy and run tests only when a
+    reached file touches platform code. When adding a new server-reaching
+    `nessa-*-core` crate, register it in `RUST_TEST_PACKAGES` in
+    `scripts/ci-plan.mjs` and `.github/workflows/local-auth.yml`.
+  - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected
+    `vitest related` suites plus `CROSS_BOUNDARY_TESTS` when shared contracts or
+    configs change.
+  - **Kani & TLA+ (`scripts/spec-scope.mjs`).** Selects only the affected
+    `nessa-*-core` Kani crates and TLA+ state pages/replays for the diff.
+- **Local diff-scoped checks (`just test`).** `just test` (backed by
+  `scripts/just-test.mjs`, delegating to `ci-plan.mjs`, `ts-plan.mjs`, and
+  `spec-scope.mjs`) runs only what your diff affects and prints step timings:
+  ```sh
+  just test plan     # dry-run: list affected Rust crates, TS suites, Kani & TLA+
+  just test unit     # fastest inner loop: affected Rust tests + vitest related
+  just test          # default (changed): unit + affected Kani & TLA+
+  just test ci       # local PR gate for your diff (fmt, clippy, lint, arch, tests)
+  just test kani     # affected nessa-*-core Kani proofs (--all for all)
+  just test models   # affected TLA+ checks, probes, and live TLC replays
+  just test all      # full pnpm check
+  ```
+  (Without `just`, run `node scripts/just-test.mjs <subcommand>`.)
+

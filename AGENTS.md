@@ -29,7 +29,8 @@ examples.
   Check it again before reporting completion: inspect the resulting layout and
   verify module maps, moved links, and checks.
 - [Domain-driven design boundaries](CODING_STANDARDS.md#domain-driven-design-boundaries)
-  — layers, what each may depend on, and where domain code lives.
+  — layers, zero-I/O `nessa-*-core` crates, pure `src/**/model/**`, contract-only
+  hubs, and upfront `O(...)` complexity.
 - [Policy goes through Cedar](CODING_STANDARDS.md#policy-goes-through-cedar)
   — every policy and authorization decision, in every crate. Read it before
   adding or changing any check of who may do what.
@@ -43,7 +44,8 @@ examples.
   an `#[allow]` or an `eslint.config.js` entry to get past them.
 - [Rules and their evidence](CODING_STANDARDS.md#rules-and-their-evidence)
   — a new feature's plan is a feature file whose rules each name their check
-  (model, Kani proof, test). Write it before the code.
+  (TLA+ model, generic-ID Kani proof, TS pure-model BFS/replay, test). Write it
+  before the code.
 - [One current contract](CODING_STANDARDS.md#one-current-contract) — no
   compatibility shims, aliases, or version bumps without an explicit request.
 - [Numbering a decision record](docs/adr/README.md#numbering-open-the-issue-first)
@@ -91,8 +93,9 @@ examples.
   changed feature a person or an agent reaches through a conversation, and
   [gate 19](CODING_STANDARDS.md#gates): where its check goes and how it is
   written.
-- [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — before you
-  add a job.
+- [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
+  new `nessa-*-core` crate registration, and diff-scoped local checks
+  (`just test plan|unit|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no
 screenshots, only the short log lines that prove the check. Which lines to
