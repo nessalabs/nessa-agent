@@ -1794,6 +1794,7 @@ pub async fn keep_fresh(
             noted(link.refresh().await);
             refreshed_at = Some(now);
         }
+        let _ = views.borrow_and_update();
         let inputs = (registry.revisions.revision().ok(), held_revision(&link));
         let mut wait = every;
         if inputs.0.is_none() || passed.as_ref() != Some(&inputs) {
@@ -1811,7 +1812,6 @@ pub async fn keep_fresh(
                 }
             }
         }
-        let _ = views.borrow_and_update();
         let _ = nessa_timer::clock::timeout(wait, async {
             tokio::select! {
                 _ = wake.notified() => {}
