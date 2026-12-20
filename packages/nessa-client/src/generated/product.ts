@@ -3642,6 +3642,24 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
+  /** What the app's own project starts on. Given, setup runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. Absent, the app is installed and its setup waits at its first step. */
+  project?: AppProjectDefaults
+}
+/** The agent and model an installed app's own project starts on, as the person picked them on the setup sheet. */
+export interface AppProjectDefaults {
+  /** The agent a new conversation in the app's project starts on. */
+  agent: string
+  /** The model a new conversation in the app's project starts on. */
+  model: string
+}
+/** Where an installed app's setup stands. */
+export interface AppSetupView {
+  /** The last step recorded: row (installed), project (its project made), own (its own conversation made), live (set up). */
+  step: "row" | "project" | "own" | "live"
+  /** The app's own project, once made. */
+  projectId?: string
+  /** Who vouches for the installed version: made by Nessa, approved by the person's team, or a local app. */
+  trust: "nessa" | "team" | "local"
 }
 /** One installed app. */
 export interface InstalledApp {
@@ -3655,6 +3673,8 @@ export interface InstalledApp {
   running?: number
   /** Whether this app is pinned into the desktop sidebar. */
   mountedSidebar?: boolean
+  /** Where its setup stands. Absent when it could not be read. */
+  setup?: AppSetupView
 }
 /** Pin or unpin an installed app in the desktop sidebar (apps.setMounted). */
 export interface AppsSetMountedParams {

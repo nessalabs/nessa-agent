@@ -384,8 +384,6 @@ pub struct InstalledApps {
     audit: Arc<dyn AppsAudit>,
     /// The credential store, when this gateway issues app credentials.
     credentials: Option<Arc<dyn AppCredentialAuthority>>,
-    /// Where setup makes the app's project and conversation.
-    projects: Option<Arc<dyn AppProjects>>,
     /// One install or uninstall at a time, from its first read to its last
     /// record: what a change read is still there when it changes it.
     changes: tokio::sync::Mutex<()>,
@@ -405,7 +403,6 @@ impl InstalledApps {
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
-            projects: None,
             changes: tokio::sync::Mutex::new(()),
             transfer_room: Arc::default(),
         }
@@ -416,12 +413,6 @@ impl InstalledApps {
         super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
 
-    /// Make each app's project and own conversation through `projects`.
-    pub fn with_projects(mut self, projects: Arc<dyn AppProjects>) -> Self {
-        self.projects = Some(projects);
-        self
-    }
-
     /// Run `app`'s setup from its recorded step to live. Each step is
     /// recorded before the next starts, and the project and conversation
     /// are made under request ids derived from the install, so a retry
@@ -429,6 +420,7 @@ impl InstalledApps {
     pub async fn set_up(
         &self,
         caller: &AppsCaller,
+        projects: &dyn AppProjects,
         app: &ExtensionAppId,
     ) -> Result<AppSetup, AppsError> {
         let operation_id = Uuid::new_v4().to_string();
@@ -444,10 +436,6 @@ impl InstalledApps {
                 SetupEffect::Done => return Ok(setup),
                 SetupEffect::GoLive => None,
                 SetupEffect::MakeProject => {
-                    let projects = self
-                        .projects
-                        .as_ref()
-                        .ok_or(AppsError::ConversationsUnavailable)?;
                     let request_id = format!("{}:project", setup.install_id);
                     match projects
                         .make_project(caller, request_id, app.as_str().to_owned())
@@ -469,10 +457,6 @@ impl InstalledApps {
                     }
                 }
                 SetupEffect::MakeOwnConversation => {
-                    let projects = self
-                        .projects
-                        .as_ref()
-                        .ok_or(AppsError::ConversationsUnavailable)?;
                     let actor = self
                         .actor(caller, app)?
                         .ok_or(AppsError::CredentialsUnavailable)?;

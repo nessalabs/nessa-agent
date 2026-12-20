@@ -3863,6 +3863,22 @@ pub struct AppsInstallParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
     pub reviewed_digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<AppProjectDefaults>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppProjectDefaults {
+    pub agent: String,
+    pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppSetupView {
+    pub step: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub trust: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3875,6 +3891,8 @@ pub struct InstalledApp {
     pub running: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<AppSetupView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

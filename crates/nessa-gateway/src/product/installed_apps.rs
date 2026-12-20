@@ -40,9 +40,9 @@ use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AppCapability, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
-    AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
-    AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult, AppsReadParams,
-    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppSetupView, AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult,
+    AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult,
+    AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
     AppsSetMountedParams, AppsSetMountedResult, AppsStarterParams, AppsStopParams, AppsStopResult,
     AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
     AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
@@ -126,7 +126,7 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
-            match apps
+            let installed = match apps
                 .install(
                     caller_of(session),
                     params.request_id.clone(),
@@ -135,15 +135,28 @@ pub(super) async fn dispatch(
                 )
                 .await
             {
-                Ok(app) => success(
-                    &id,
-                    &AppsInstallResult {
-                        request_id: params.request_id,
-                        app: wire_app(app, None),
-                    },
-                ),
-                Err(error) => failure(&id, code(error).as_str()),
+                Ok(app) => app,
+                Err(error) => return failure(&id, code(error).as_str()),
+            };
+            let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
+                return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
+            };
+            if let Some(defaults) = params.project {
+                let Some(projects) = super::app_conversations::projects(state, defaults) else {
+                    return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str());
+                };
+                if let Err(error) = apps.set_up(&caller_of(session), &projects, &app_id).await {
+                    return failure(&id, code(error).as_str());
+                }
             }
+            let setup = apps.read_setup(&app_id).await.ok();
+            success(
+                &id,
+                &AppsInstallResult {
+                    request_id: params.request_id,
+                    app: wire_app(installed, None, setup),
+                },
+            )
         }
         "apps.installed" => {
             if !(frame.params.is_null() || frame.params == json!({})) {
@@ -154,13 +167,22 @@ pub(super) async fn dispatch(
                     let activity = apps
                         .activity(&caller_of(session), conversations, &listed)
                         .await;
+                    let mut setups = Vec::with_capacity(listed.len());
+                    for app in &listed {
+                        let setup = match ExtensionAppId::new(app.app_id.clone()) {
+                            Ok(app_id) => apps.read_setup(&app_id).await.ok(),
+                            Err(_) => None,
+                        };
+                        setups.push(setup);
+                    }
                     success(
                         &id,
                         &AppsInstalledResult {
                             apps: listed
                                 .into_iter()
                                 .zip(activity)
-                                .map(|(app, activity)| wire_app(app, activity))
+                                .zip(setups)
+                                .map(|((app, activity), setup)| wire_app(app, activity, setup))
                                 .collect(),
                         },
                     )
@@ -228,7 +250,7 @@ pub(super) async fn dispatch(
                     &id,
                     &AppsSetMountedResult {
                         request_id: params.request_id,
-                        app: wire_app(updated, None),
+                        app: wire_app(updated, None, None),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -545,13 +567,32 @@ fn wire_review(review: Review) -> AppReview {
     }
 }
 
-fn wire_app(app: Installed, activity: Option<AppActivity>) -> InstalledApp {
+fn wire_app(
+    app: Installed,
+    activity: Option<AppActivity>,
+    setup: Option<nessa_app_package::AppSetup>,
+) -> InstalledApp {
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
         mounted_sidebar: app.mounted_sidebar.then_some(true),
+        setup: setup.map(wire_setup),
+    }
+}
+
+fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {
+    use nessa_apps_core::update::VersionTrust;
+    AppSetupView {
+        step: crate::installed_apps::application::step_name(setup.step).to_owned(),
+        project_id: setup.project_id,
+        trust: match setup.trust {
+            VersionTrust::MadeByNessa => "nessa",
+            VersionTrust::ApprovedByTeam => "team",
+            VersionTrust::Local | VersionTrust::Blocked => "local",
+        }
+        .to_owned(),
     }
 }
 

@@ -9681,9 +9681,60 @@
           "maxLength": 64,
           "pattern": "^[0-9a-f]{64}$",
           "description": "The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale."
+        },
+        "project": {
+          "$ref": "#/$defs/AppProjectDefaults",
+          "description": "What the app's own project starts on. Given, setup runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. Absent, the app is installed and its setup waits at its first step."
         }
       },
       "required": ["requestId", "reviewedDigest"]
+    },
+    "AppProjectDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agent and model an installed app's own project starts on, as the person picked them on the setup sheet.",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent a new conversation in the app's project starts on."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model a new conversation in the app's project starts on."
+        }
+      },
+      "required": ["agent", "model"]
+    },
+    "AppSetupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where an installed app's setup stands.",
+      "properties": {
+        "step": {
+          "type": "string",
+          "enum": ["row", "project", "own", "live"],
+          "description": "The last step recorded: row (installed), project (its project made), own (its own conversation made), live (set up)."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The app's own project, once made."
+        },
+        "trust": {
+          "type": "string",
+          "enum": ["nessa", "team", "local"],
+          "description": "Who vouches for the installed version: made by Nessa, approved by the person's team, or a local app."
+        }
+      },
+      "required": ["step", "trust"]
     },
     "InstalledApp": {
       "type": "object",
@@ -9718,6 +9769,10 @@
         "mountedSidebar": {
           "type": "boolean",
           "description": "Whether this app is pinned into the desktop sidebar."
+        },
+        "setup": {
+          "$ref": "#/$defs/AppSetupView",
+          "description": "Where its setup stands. Absent when it could not be read."
         }
       },
       "required": ["appId", "packageVersion"]
