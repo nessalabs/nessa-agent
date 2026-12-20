@@ -640,7 +640,7 @@ impl VisitorRoster {
         let Some(existing) = guard.sessions.remove(slot) else {
             return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
         };
-        let existing = if let Some(journal) = self.journal.as_ref() {
+        let (existing, mut guard) = if let Some(journal) = self.journal.as_ref() {
             let cancel_end_record = build_visitor_record(VisitorRecordInput {
                 event: SessionEvent::Ended(SessionEnd::Closed),
                 session_id: credential_id.as_str(),
@@ -678,13 +678,15 @@ impl VisitorRoster {
                     }
                 });
                 let end_guard = RefreshEndGuard {
+                    roster: self,
+                    guard: Some(guard),
                     session: Some(existing),
                     committed_tx: Some(committed_tx),
                 };
                 match nessa_timer::clock::timeout(self.journal_wait, result_rx).await {
                     Ok(Ok(true)) => end_guard.disarm(),
                     Ok(Ok(false)) => {
-                        let existing = end_guard.disarm();
+                        let (existing, mut guard) = end_guard.disarm();
                         guard.sessions.insert(*slot, existing);
                         drop(guard);
                         return Err(VisitorAdmitError::Unavailable);
@@ -695,7 +697,6 @@ impl VisitorRoster {
                             "visitor session journal task exited without reporting outcome"
                         );
                         drop(end_guard);
-                        drop(guard);
                         self.roster_gen.fetch_add(1, Ordering::AcqRel);
                         self.wake_sweep();
                         return Err(VisitorAdmitError::Unavailable);
@@ -708,7 +709,6 @@ impl VisitorRoster {
                             "visitor session journal wait timed out; closing session and reconciling in background"
                         );
                         drop(end_guard);
-                        drop(guard);
                         self.roster_gen.fetch_add(1, Ordering::AcqRel);
                         self.wake_sweep();
                         return Err(VisitorAdmitError::Unavailable);
@@ -723,10 +723,10 @@ impl VisitorRoster {
                 drop(guard);
                 return Err(VisitorAdmitError::Unavailable);
             } else {
-                existing
+                (existing, guard)
             }
         } else {
-            existing
+            (existing, guard)
         };
 
         guard.held = guard.held.keep(&claim);
@@ -1159,27 +1159,38 @@ impl VisitorRoster {
     }
 }
 
-struct RefreshEndGuard {
+struct RefreshEndGuard<'a> {
+    roster: &'a VisitorRoster,
+    guard: Option<tokio::sync::MutexGuard<'a, RosterInner>>,
     session: Option<VisitorSession>,
     committed_tx: Option<oneshot::Sender<()>>,
 }
 
-impl RefreshEndGuard {
-    fn disarm(mut self) -> VisitorSession {
+impl<'a> RefreshEndGuard<'a> {
+    fn disarm(mut self) -> (VisitorSession, tokio::sync::MutexGuard<'a, RosterInner>) {
         if let Some(tx) = self.committed_tx.take() {
             let _ = tx.send(());
         }
-        self.session
+        let session = self
+            .session
             .take()
-            .expect("refresh end guard disarmed with active session")
+            .expect("refresh end guard disarmed with active session");
+        let guard = self
+            .guard
+            .take()
+            .expect("refresh end guard disarmed with active lock");
+        (session, guard)
     }
 }
 
-impl Drop for RefreshEndGuard {
+impl Drop for RefreshEndGuard<'_> {
     fn drop(&mut self) {
         if let Some(mut session) = self.session.take() {
             if session.end_slot.end_once() {
                 let _ = session.end_tx.send(Some(SessionEnd::Closed));
+            }
+            if let Some(guard) = self.guard.as_ref() {
+                self.roster.sync_closures_locked(guard);
             }
         }
         drop(self.committed_tx.take());
