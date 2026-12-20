@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Page } from "playwright"
-import type { StoryContext } from "../src/index.ts"
+import type { CheckContext } from "../src/index.ts"
 import { chat } from "../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../turns/turns.ts"
 
@@ -31,35 +31,47 @@ interface A11yAuditResult {
   readonly unnamed: readonly string[]
   readonly smallTargets: readonly string[]
   readonly lowContrast: readonly string[]
-  readonly overflowPx: number
+  readonly docOverflowPx: number
+  readonly rootOverflowPx: number
 }
 
-async function auditOverviewA11y(
-  page: Page,
-  viewportWidth: number,
-): Promise<A11yAuditResult> {
-  return page.evaluate((width) => {
-    const root = document.querySelector<HTMLElement>("[data-decisions-overview]")
+async function auditRegionA11y(page: Page, selector: string): Promise<A11yAuditResult> {
+  return page.evaluate((targetSelector) => {
+    const root = document.querySelector<HTMLElement>(targetSelector)
     if (!root) {
       return {
-        unnamed: ["missing [data-decisions-overview]"],
+        unnamed: [`missing ${targetSelector}`],
         smallTargets: [],
         lowContrast: [],
-        overflowPx: 0,
+        docOverflowPx: 0,
+        rootOverflowPx: 0,
       }
     }
 
-    const parseRgba = (raw: string): [number, number, number, number] | null => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })
+
+    const parseColor = (raw: string): [number, number, number, number] | null => {
       const match = raw.match(
         /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/,
       )
-      if (!match) return null
-      return [
-        Number(match[1]),
-        Number(match[2]),
-        Number(match[3]),
-        match[4] === undefined ? 1 : Number(match[4]),
-      ]
+      if (match) {
+        return [
+          Number(match[1]),
+          Number(match[2]),
+          Number(match[3]),
+          match[4] === undefined ? 1 : Number(match[4]),
+        ]
+      }
+      if (!ctx || !raw || raw === "transparent") return null
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = "rgba(0, 0, 0, 0)"
+      ctx.fillStyle = raw
+      ctx.fillRect(0, 0, 1, 1)
+      const data = ctx.getImageData(0, 0, 1, 1).data
+      return [data[0], data[1], data[2], data[3] / 255]
     }
 
     const blend = (
@@ -78,7 +90,7 @@ async function auditOverviewA11y(
       const layers: [number, number, number, number][] = []
       let current: HTMLElement | null = element
       while (current) {
-        const bg = parseRgba(getComputedStyle(current).backgroundColor)
+        const bg = parseColor(getComputedStyle(current).backgroundColor)
         if (bg && bg[3] > 0) layers.push(bg)
         current = current.parentElement
       }
@@ -108,10 +120,17 @@ async function auditOverviewA11y(
       return (lighter + 0.05) / (darker + 0.05)
     }
 
+    const isDisabled = (element: HTMLElement): boolean =>
+      element.matches(":disabled") ||
+      element.getAttribute("aria-disabled") === "true" ||
+      element.closest(':disabled, [aria-disabled="true"]') !== null
+
     const unnamed: string[] = []
     const smallTargets: string[] = []
-    const controls = root.querySelectorAll<HTMLElement>(
-      'button, input, select, textarea, a[href], [role="button"], [role="switch"], [role="option"]',
+    const controls = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button, input, select, textarea, a[href], [role="button"], [role="switch"], [role="option"]',
+      ),
     )
     const visibleControls: { el: HTMLElement; rect: DOMRect; label: string }[] = []
     for (const control of controls) {
@@ -136,9 +155,8 @@ async function auditOverviewA11y(
       visibleControls.push({ el: control, rect, label: label || control.tagName })
     }
     for (const { el, rect, label } of visibleControls) {
-      const isChartBar = el.hasAttribute("data-decisions-day")
-      const minW = isChartBar && width <= 360 ? 12 : 24
-      if (rect.width >= minW - 0.5 && rect.height >= 24 - 0.5) continue
+      if (isDisabled(el)) continue
+      if (rect.width >= 24 - 0.5 && rect.height >= 24 - 0.5) continue
       if (el.getAttribute("role") === "switch") {
         const cx = rect.left + rect.width / 2
         const cy = rect.top + rect.height / 2
@@ -154,16 +172,23 @@ async function auditOverviewA11y(
     }
 
     const lowContrast: string[] = []
-    const textNodes = root.querySelectorAll<HTMLElement>(
-      "h3, h4, p, td, th, .decisions-overview-tile, [data-decisions-day-shown], [data-decisions-recent] li",
+    const textNodes = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'h3, h4, p, td, th, button, input, .decisions-overview-tile, [data-slot="stat-caption"], [data-slot="stat-value"], [data-slot="settings-row-label"], [data-slot="settings-row-detail"], [data-slot="settings-group-footnote"], .decisions-overview-faint, .decisions-overview-tag, [data-decisions-day-shown], [data-decisions-recent] li, [data-decisions-recent] span',
+      ),
     )
     for (const node of textNodes) {
+      if (isDisabled(node)) continue
       const rect = node.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) continue
-      const text = node.textContent?.trim()
-      if (!text) continue
       const style = getComputedStyle(node)
-      const fg = parseRgba(style.color)
+      if (style.visibility === "hidden" || style.display === "none") continue
+      const text =
+        node instanceof HTMLInputElement
+          ? node.value.trim()
+          : (node.textContent?.trim() ?? "")
+      if (!text) continue
+      const fg = parseColor(style.color)
       if (!fg) continue
       const bg = effectiveBg(node)
       const blendedFg = blend(fg, bg)
@@ -179,20 +204,36 @@ async function auditOverviewA11y(
       }
     }
 
-    const overflowPx = Math.max(0, root.scrollWidth - root.clientWidth)
-    return { unnamed, smallTargets, lowContrast, overflowPx }
-  }, viewportWidth)
+    const docOverflowPx = Math.max(
+      0,
+      document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    const rootOverflowPx = Math.max(0, root.scrollWidth - root.clientWidth)
+    return { unnamed, smallTargets, lowContrast, docOverflowPx, rootOverflowPx }
+  }, selector)
+}
+
+function assertCleanA11y(audit: A11yAuditResult, label: string) {
+  assert.deepEqual(audit.unnamed, [], `${label} unnamed controls`)
+  assert.deepEqual(audit.smallTargets, [], `${label} small targets`)
+  assert.deepEqual(audit.lowContrast, [], `${label} low contrast`)
+  assert.equal(audit.docOverflowPx, 0, `${label} document horizontal overflow`)
+  assert.ok(
+    audit.rootOverflowPx <= 2,
+    `${label} root horizontal overflow ${audit.rootOverflowPx}px`,
+  )
 }
 
 export async function runDecisionOverviewStory(
   browser: "chromium" | "webkit",
-  { world, people, abort }: StoryContext,
+  { world, people, abort }: CheckContext,
 ) {
   const client = await people.owner.app()
   const codex = world.agent("codex")
   const catalog = await client.agents.list()
-  const codexAgent = catalog.agents.find((each) => each.id === "codex")
-  const model = codexAgent?.models[0]?.id ?? "gpt-6-astra"
+  const codexAgent = catalog.agents.find((each) => each.agent === "codex")
+  const model =
+    codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
   const createdChannel = await client.channels.create({
     requestId: `payments-${browser}-${randomUUID()}`,
     name: "payments",
@@ -284,9 +325,24 @@ export async function runDecisionOverviewStory(
       "answer turn to complete",
     )
 
+    const whyPrompt = view.locator('[data-decisions-reason-step="why"]')
     const whyInput = view.locator("[data-decisions-why]")
     await whyInput.waitFor({ state: "visible", timeout: STEP_MS })
     await whyInput.fill("Nobody watches Friday releases")
+
+    assertCleanA11y(
+      await auditRegionA11y(window.page, '[data-decisions-reason-step="why"]'),
+      `why 1280px (${browser})`,
+    )
+    await window.page.setViewportSize({ width: 320, height: 700 })
+    await whyPrompt.waitFor({ state: "visible", timeout: STEP_MS })
+    assertCleanA11y(
+      await auditRegionA11y(window.page, '[data-decisions-reason-step="why"]'),
+      `why 320px (${browser})`,
+    )
+    await window.page.setViewportSize({ width: 1280, height: 800 })
+    await whyPrompt.waitFor({ state: "visible", timeout: STEP_MS })
+
     await view.locator("[data-decisions-why-save]").click({ timeout: STEP_MS })
     await view
       .locator("[data-decisions-reason-saved]")
@@ -313,10 +369,10 @@ export async function runDecisionOverviewStory(
     await window.page.keyboard.press("End")
     assert.equal(await bars.nth(13).getAttribute("aria-pressed"), "true")
 
-    const a11yWide = await auditOverviewA11y(window.page, 1280)
-    assert.deepEqual(a11yWide.unnamed, [], `1280px unnamed controls (${browser})`)
-    assert.deepEqual(a11yWide.smallTargets, [], `1280px small targets (${browser})`)
-    assert.deepEqual(a11yWide.lowContrast, [], `1280px low contrast (${browser})`)
+    assertCleanA11y(
+      await auditRegionA11y(window.page, "[data-decisions-overview]"),
+      `overview 1280px (${browser})`,
+    )
 
     const projectBtn = overview.locator("[data-decisions-project-button]")
     await projectBtn.focus()
@@ -347,13 +403,9 @@ export async function runDecisionOverviewStory(
 
     await window.page.setViewportSize({ width: 320, height: 700 })
     await scopedOverview.waitFor({ state: "visible", timeout: STEP_MS })
-    const a11yNarrow = await auditOverviewA11y(window.page, 320)
-    assert.deepEqual(a11yNarrow.unnamed, [], `320px unnamed controls (${browser})`)
-    assert.deepEqual(a11yNarrow.smallTargets, [], `320px small targets (${browser})`)
-    assert.deepEqual(a11yNarrow.lowContrast, [], `320px low contrast (${browser})`)
-    assert.ok(
-      a11yNarrow.overflowPx <= 2,
-      `320px horizontal overflow ${a11yNarrow.overflowPx}px (${browser})`,
+    assertCleanA11y(
+      await auditRegionA11y(window.page, "[data-decisions-overview]"),
+      `overview 320px (${browser})`,
     )
   } finally {
     await window.close()

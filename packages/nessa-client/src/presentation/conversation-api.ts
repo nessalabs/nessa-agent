@@ -1554,6 +1554,8 @@ export function createConversationApi(
       if (conversationId !== undefined) {
         params.conversationId = validConversationId(conversationId)
       }
+      if (!fitsProductShape(params, "DecisionExplainParams"))
+        throw new TypeError("Invalid decision explain params")
       return decisionExplain(await session.request(ProductMethod.DecisionExplain, params))
     },
     decisionLog: async (options = {}) => {
@@ -1568,6 +1570,8 @@ export function createConversationApi(
     decisionOverview: async (projectId) => {
       const params: { projectId?: string } = {}
       if (projectId !== undefined) params.projectId = projectId
+      if (!fitsProductShape(params, "DecisionOverviewParams"))
+        throw new TypeError("Invalid decision overview params")
       return decisionOverview(
         await session.request(ProductMethod.DecisionOverview, params),
       )

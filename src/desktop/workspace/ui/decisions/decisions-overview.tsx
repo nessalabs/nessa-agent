@@ -136,7 +136,15 @@ export function DecisionsOverview({
         )}
       </section>
     )
-  const project = insights.projects.find((each) => each.projectId === insights.projectId)
+  const project: ProjectRow | undefined =
+    insights.projectId === null
+      ? undefined
+      : (insights.projects.find((each) => each.projectId === insights.projectId) ?? {
+          projectId: insights.projectId,
+          name: insights.projectId,
+          totals: insights.totals,
+          vision: false,
+        })
   return (
     <section
       className="decisions-view-page decisions-overview"
@@ -206,7 +214,9 @@ function ProjectFilter({
       decided: each.totals.decided as number | undefined,
     })),
   ]
-  const current = items.find((each) => each.projectId === (value ?? "")) ?? all
+  const current =
+    items.find((each) => each.projectId === (value ?? "")) ??
+    (value ? { projectId: value, name: `#${value}`, decided: undefined } : all)
   useEffect(() => {
     if (!open) return
     holder.current?.querySelector<HTMLInputElement>("input")?.focus()

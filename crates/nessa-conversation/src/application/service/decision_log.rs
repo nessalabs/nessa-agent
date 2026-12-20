@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    DecisionActor, OwnerAsk, OwnerDecisionOutcome, MAX_DECISION_ANSWER_BYTES,
+    is_interaction_key, DecisionActor, OwnerAsk, OwnerDecisionOutcome, MAX_DECISION_ANSWER_BYTES,
 };
 
 use super::{
@@ -19,6 +19,8 @@ pub const MAX_OVERVIEW_RECENT: usize = 20;
 const DEFAULT_LOG_LIMIT: usize = 50;
 pub const MAX_LOG_LIMIT: usize = 100;
 pub const MAX_DECISION_TAUGHT_BYTES: usize = 1088;
+pub(crate) const MAX_DECISION_PROJECT_ID_CHARS: usize = 128;
+pub(crate) const MAX_DECISION_CURSOR_CHARS: usize = 128;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionExplainOutcome {
@@ -102,6 +104,15 @@ pub struct ProjectOverviewMeta {
 
 pub fn cut_decision_reason(raw: &str) -> Option<String> {
     cut_utf8_prefix(raw, MAX_DECISION_ANSWER_BYTES).map(ToOwned::to_owned)
+}
+
+fn validate_project_id(project_id: Option<&str>) -> Result<(), ConversationError> {
+    if let Some(id) = project_id {
+        if id.is_empty() || id.chars().count() > MAX_DECISION_PROJECT_ID_CHARS {
+            return Err(ConversationError::InvalidInput);
+        }
+    }
+    Ok(())
 }
 
 pub fn is_against_recommendation(ask: &OwnerAsk, outcome: Option<&OwnerDecisionOutcome>) -> bool {
@@ -238,6 +249,11 @@ fn recent_row(candidate: RecentCandidate<'_>) -> DecisionRecentRow {
                 .and_then(|idx| row.ask.choices.get(usize::from(idx)))
                 .map(|c| c.label.clone())
                 .unwrap_or_else(|| text.to_owned());
+            let label = if label.trim().is_empty() {
+                "Answered".to_owned()
+            } else {
+                label
+            };
             let actor = if is_person_actor(settled_by) {
                 DecisionRecentActor::You
             } else {
@@ -246,7 +262,7 @@ fn recent_row(candidate: RecentCandidate<'_>) -> DecisionRecentRow {
             (label, actor)
         }
         RecentOutcome::Returned { reason } => {
-            let text = if reason.is_empty() {
+            let text = if reason.trim().is_empty() {
                 "Sent back".to_owned()
             } else {
                 reason.to_owned()
@@ -324,8 +340,7 @@ pub fn fold_overview(
             .then_with(|| left.project_id.cmp(&right.project_id))
     });
 
-    let active_filter = project_filter
-        .filter(|target| projects.iter().any(|project| project.project_id == *target));
+    let active_filter = project_filter;
     let projects_truncated = projects.len() > MAX_OVERVIEW_PROJECTS;
     if projects_truncated {
         if let Some(target) = active_filter {
@@ -410,8 +425,7 @@ impl ConversationService {
     ) -> Result<DecisionExplainOutcome, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
-        let ask_id = ask_id.trim().to_owned();
-        if ask_id.is_empty() {
+        if !is_interaction_key(&ask_id) {
             return Err(ConversationError::InvalidInput);
         }
         let Some(kept) = cut_decision_reason(&reason) else {
@@ -486,8 +500,16 @@ impl ConversationService {
     ) -> Result<DecisionLogPageResult, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        validate_project_id(project_id.as_deref())?;
         let cursor_rowid = match cursor {
             Some(raw) => {
+                if raw.is_empty()
+                    || raw.starts_with('0')
+                    || raw.chars().count() > MAX_DECISION_CURSOR_CHARS
+                    || !raw.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    return Err(ConversationError::InvalidInput);
+                }
                 let parsed = raw
                     .parse::<i64>()
                     .map_err(|_| ConversationError::InvalidInput)?;
@@ -540,6 +562,7 @@ impl ConversationService {
     ) -> Result<DecisionOverview, ConversationError> {
         let admission = self.admit().await?;
         caller.actor()?;
+        validate_project_id(project_id.as_deref())?;
         let raw_rows = self
             .inner
             .summaries
@@ -1042,6 +1065,79 @@ mod tests {
         );
     }
 
+    #[test]
+    fn spec_dovr_002_fold_overview_preserves_unknown_project_filter_scope() {
+        let now_ms = 20 * DAY_MS + 12_345;
+        let mut payments_row = stored_row(
+            2,
+            "pay-01",
+            Some(OwnerDecisionOutcome::Decided {
+                text: "Plan A".into(),
+                choice: Some(0),
+                at_ms: now_ms - DAY_MS,
+                settled_by: DecisionActor::Pill,
+            }),
+            Some(now_ms - DAY_MS),
+            None,
+        );
+        payments_row.project_id = "payments".into();
+        let default_row = stored_row(
+            1,
+            "def-01",
+            Some(OwnerDecisionOutcome::Decided {
+                text: "Plan B".into(),
+                choice: Some(1),
+                at_ms: now_ms - 2 * DAY_MS,
+                settled_by: DecisionActor::Chat,
+            }),
+            Some(now_ms - 2 * DAY_MS),
+            None,
+        );
+        let rows = vec![payments_row, default_row];
+        let known_projects = vec![
+            ProjectOverviewMeta {
+                project_id: "default".into(),
+                name: "general".into(),
+                vision: false,
+            },
+            ProjectOverviewMeta {
+                project_id: "payments".into(),
+                name: "Payments".into(),
+                vision: false,
+            },
+        ];
+
+        let overview = fold_overview(&rows, &known_projects, Some("missing"), now_ms);
+        assert_eq!(overview.project_id.as_deref(), Some("missing"));
+        assert_eq!(overview.totals, DecisionOverviewTotals::default());
+        assert_eq!(overview.days.len(), OVERVIEW_DAYS);
+        assert!(overview
+            .days
+            .iter()
+            .all(|day| day.by_you == 0 && day.by_helper == 0));
+        assert!(overview.recent.is_empty());
+        assert_eq!(overview.projects.len(), 2);
+        assert!(overview
+            .projects
+            .iter()
+            .any(|project| project.project_id == "payments" && project.totals.decided == 1));
+        assert!(overview
+            .projects
+            .iter()
+            .any(|project| project.project_id == "default" && project.totals.decided == 1));
+
+        let forbidden_overview = fold_overview(&rows, &[], Some("missing"), now_ms);
+        assert_eq!(forbidden_overview.project_id.as_deref(), Some("missing"));
+        assert_eq!(forbidden_overview.totals, DecisionOverviewTotals::default());
+        assert_eq!(forbidden_overview.days.len(), OVERVIEW_DAYS);
+        assert!(forbidden_overview
+            .days
+            .iter()
+            .all(|day| day.by_you == 0 && day.by_helper == 0));
+        assert!(forbidden_overview.recent.is_empty());
+        assert_eq!(forbidden_overview.projects.len(), 2);
+    }
+
     struct GatedSummaries {
         inner: std::sync::Arc<crate::conversation_test_support::MemorySummaries>,
         gate: std::sync::Mutex<
@@ -1287,5 +1383,243 @@ mod tests {
             .unwrap();
         drop(hold);
         assert!(service.admit().await.is_ok());
+    }
+
+    fn validation_test_service_and_caller() -> (ConversationService, ConversationCaller) {
+        use std::sync::Arc;
+
+        use crate::application::{ConversationDependencies, ConversationLimits};
+        use crate::conversation_test_support::{
+            access_policy, claude_erasers, in_process_environment, only,
+            runtime_message_commit_clock, AcceptingCreationAudit, AcceptingDeletionAudit,
+            AcceptingModeAudit, InMemoryStorage, MemoryListing, MemoryRepository, MemorySummaries,
+            Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+            DELETION_BUDGETS,
+        };
+        use nessa_auth::domain::{OrganizationId, PrincipalId};
+
+        let provider = Arc::new(ProviderFactory::default());
+        let repository = Arc::new(MemoryRepository::default());
+        let storage = Arc::new(InMemoryStorage::new());
+        let summaries = Arc::new(MemorySummaries::default());
+        let service = ConversationService::new(
+            ConversationDependencies {
+                input_files: None,
+                access_policy: access_policy(),
+                agents: only(Arc::new(Provider::new(provider))),
+                storage,
+                metadata: repository.clone(),
+                mode_audit: Arc::new(AcceptingModeAudit),
+                creation_audit: Arc::new(AcceptingCreationAudit),
+                file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                attachments: None,
+                summaries: summaries.clone(),
+                listing: Arc::new(MemoryListing {
+                    repository,
+                    summaries,
+                }),
+                deletion_audit: Arc::new(AcceptingDeletionAudit),
+                provider_sessions: claude_erasers(),
+                deletion_budgets: DELETION_BUDGETS,
+                message_commit_clock: runtime_message_commit_clock(),
+                clock: Arc::new(TestClock),
+                environment: in_process_environment(),
+            },
+            ConversationLimits::default(),
+            Some("/workspace".into()),
+        )
+        .unwrap();
+        let caller = ConversationCaller {
+            organization_id: OrganizationId::new("org").unwrap(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "desktop".into(),
+            action_id: "decision-validation-test".into(),
+            person: None,
+        };
+        (service, caller)
+    }
+
+    #[tokio::test]
+    async fn decision_overview_validates_project_id_bounds() {
+        let (service, caller) = validation_test_service_and_caller();
+        assert!(matches!(
+            service
+                .decision_overview(caller.clone(), Some(String::new()))
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        assert!(matches!(
+            service
+                .decision_overview(
+                    caller.clone(),
+                    Some("a".repeat(MAX_DECISION_PROJECT_ID_CHARS + 1)),
+                )
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        let max_valid = "a".repeat(MAX_DECISION_PROJECT_ID_CHARS);
+        let overview = service
+            .decision_overview(caller, Some(max_valid.clone()))
+            .await
+            .expect("128-char projectId should be accepted");
+        assert_eq!(overview.project_id.as_deref(), Some(max_valid.as_str()));
+    }
+
+    #[tokio::test]
+    async fn decision_log_validates_project_id_and_cursor_bounds() {
+        let (service, caller) = validation_test_service_and_caller();
+        assert!(matches!(
+            service
+                .decision_log(caller.clone(), Some(String::new()), None, None)
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        assert!(matches!(
+            service
+                .decision_log(
+                    caller.clone(),
+                    Some("a".repeat(MAX_DECISION_PROJECT_ID_CHARS + 1)),
+                    None,
+                    None,
+                )
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        assert!(matches!(
+            service
+                .decision_log(caller.clone(), None, Some(String::new()), None)
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        assert!(matches!(
+            service
+                .decision_log(
+                    caller.clone(),
+                    None,
+                    Some(format!("{}1", "0".repeat(MAX_DECISION_CURSOR_CHARS))),
+                    None,
+                )
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+        let padded_leading_zero = format!("{}1", "0".repeat(MAX_DECISION_CURSOR_CHARS - 1));
+        for invalid_cursor in [
+            "0",
+            "01",
+            padded_leading_zero.as_str(),
+            "-1",
+            " 1 ",
+            "+1",
+            "9999999999999999999999999",
+            "9223372036854775808",
+        ] {
+            assert!(
+                matches!(
+                    service
+                        .decision_log(caller.clone(), None, Some(invalid_cursor.to_string()), None)
+                        .await,
+                    Err(ConversationError::InvalidInput)
+                ),
+                "cursor {invalid_cursor:?} should be rejected"
+            );
+        }
+        let max_project = "a".repeat(MAX_DECISION_PROJECT_ID_CHARS);
+        let max_cursor = i64::MAX.to_string();
+        let page = service
+            .decision_log(caller, Some(max_project), Some(max_cursor), None)
+            .await
+            .expect("128-char projectId and i64::MAX cursor should be accepted");
+        assert!(page.rows.is_empty());
+    }
+
+    #[test]
+    fn spec_dovr_002_overview_recent_uses_non_empty_fallback_for_blank_settlements() {
+        let rows = vec![
+            stored_row(
+                4,
+                "00000000000000000000000000000004",
+                Some(OwnerDecisionOutcome::Decided {
+                    text: String::new(),
+                    choice: None,
+                    at_ms: 400,
+                    settled_by: DecisionActor::Chat,
+                }),
+                Some(400),
+                None,
+            ),
+            stored_row(
+                3,
+                "00000000000000000000000000000003",
+                Some(OwnerDecisionOutcome::Decided {
+                    text: "   ".into(),
+                    choice: None,
+                    at_ms: 300,
+                    settled_by: DecisionActor::Chat,
+                }),
+                Some(300),
+                None,
+            ),
+            stored_row(
+                2,
+                "00000000000000000000000000000002",
+                Some(OwnerDecisionOutcome::Returned {
+                    reason: String::new(),
+                    at_ms: 200,
+                    settled_by: DecisionActor::Pill,
+                }),
+                Some(200),
+                None,
+            ),
+            stored_row(
+                1,
+                "00000000000000000000000000000001",
+                Some(OwnerDecisionOutcome::Returned {
+                    reason: "   ".into(),
+                    at_ms: 100,
+                    settled_by: DecisionActor::Pill,
+                }),
+                Some(100),
+                None,
+            ),
+        ];
+
+        let overview = fold_overview(&rows, &[], None, 1_000);
+        assert_eq!(overview.recent.len(), 4);
+        assert_eq!(overview.recent[0].answer, "Answered");
+        assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+        assert_eq!(overview.recent[1].answer, "Answered");
+        assert_eq!(overview.recent[1].by, DecisionRecentActor::You);
+        assert_eq!(overview.recent[2].answer, "Sent back");
+        assert_eq!(overview.recent[2].by, DecisionRecentActor::SentBack);
+        assert_eq!(overview.recent[3].answer, "Sent back");
+        assert_eq!(overview.recent[3].by, DecisionRecentActor::SentBack);
+    }
+
+    #[tokio::test]
+    async fn explain_decision_rejects_malformed_ask_id() {
+        let (service, caller) = validation_test_service_and_caller();
+        let valid_hex = "a".repeat(32);
+        let invalid_ids = [
+            String::new(),
+            format!("  {valid_hex}  "),
+            format!(" {valid_hex}"),
+            format!("{valid_hex} "),
+            "A".repeat(32),
+            "not-a-valid-hex-id".to_owned(),
+            "a".repeat(31),
+            "a".repeat(33),
+        ];
+        for invalid_id in invalid_ids {
+            assert!(
+                matches!(
+                    service
+                        .explain_decision(caller.clone(), None, invalid_id.clone(), "Reason".into())
+                        .await,
+                    Err(ConversationError::InvalidInput)
+                ),
+                "ask_id {invalid_id:?} should be rejected with InvalidInput"
+            );
+        }
     }
 }

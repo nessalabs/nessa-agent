@@ -3294,7 +3294,12 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
     reason: "Keep Fridays quiet",
     conversationId,
   })
+  const callsBeforeInvalidExplain = request.mock.calls.length
   await expect(api.explainDecision(askId, "   ")).rejects.toThrow()
+  await expect(api.explainDecision(askId, "x".repeat(1025))).rejects.toThrow(TypeError)
+  await expect(api.explainDecision(askId, "語".repeat(342))).rejects.toThrow(TypeError)
+  await expect(api.explainDecision(askId, "\uD800")).rejects.toThrow(TypeError)
+  expect(request).toHaveBeenCalledTimes(callsBeforeInvalidExplain)
 
   await expect(
     api.decisionLog({ projectId: "payments", cursor: "99", limit: 25 }),
@@ -3310,6 +3315,10 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
   expect(request).toHaveBeenNthCalledWith(3, "decision.overview", {
     projectId: "payments",
   })
+  const callsBeforeInvalidOverview = request.mock.calls.length
+  await expect(api.decisionOverview("")).rejects.toThrow(TypeError)
+  await expect(api.decisionOverview("a".repeat(129))).rejects.toThrow(TypeError)
+  expect(request).toHaveBeenCalledTimes(callsBeforeInvalidOverview)
 
   for (const name of ["語".repeat(50), "語".repeat(80), "語".repeat(128)]) {
     const cjkOverview = {

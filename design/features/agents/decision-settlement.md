@@ -40,10 +40,9 @@ Sources:
   that names a project rule comes with project rules (phase 4b).
 - A Change after an ask is settled (`followUpOf`) comes with the helper's
   answers (phase 6): Rethink names its own ask through `expectedAskId`.
-- The decision log stays per chat in this phase; the project view of it is
-  phase 4's. `conversation.decisions` lists the newest 100 of a chat and
-  says `complete: false` when older rows exist; the window shows that
-  newest 100, as it did before, and paging the log comes with phase 4.
+- `conversation.decisions` stays a per-chat newest-100 view (reporting
+  `complete: false` when older rows exist) without cursor paging;
+  project-scoped log queries and cursor paging live on `decision.log`.
 
 ## Requirements
 
@@ -55,7 +54,7 @@ Sources:
   Required scenarios: refused-send-waits-again, restart-repairs-from-turn
 - **DSET-004**: A decided outcome records who settled it (`settledBy`: chat, pill, voice, auto_pick) and the choice.
   Required scenarios: by-recorded-for-each-writer
-- **DSET-005**: The decision log keeps every settled ask of a chat, with no per-chat cap, until the chat is deleted.
+- **DSET-005**: The decision log keeps every settled ask of a chat, with no per-chat cap, even after the chat is deleted, until removed by the person or with the project (matching `DSET-009`).
   Required scenarios: more-than-a-hundred-kept
 - **DSET-006**: A newer ask replaces a live one and losing the chat withdraws it, each in one write under the summary lock.
   Required scenarios: newer-ask-replaces, lost-access-withdraws

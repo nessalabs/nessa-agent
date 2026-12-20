@@ -69,7 +69,7 @@ Sources:
 | --- | --- | --- |
 | DOVR-001 | log-pages-newest-first, group-project-filters-asked-of | `crates/nessa-conversation` decision log store & service tests |
 | DOVR-002 | overview-equals-log-fold, overview-filters-by-project | `crates/nessa-conversation` property tests folding arbitrary decision logs |
-| DOVR-003 | why-saves-reason, why-cap-per-session | `decision-overview.ts` eval story + `decisions-v2.test.tsx` |
+| DOVR-003 | why-saves-reason, why-cap-per-session | `verification/eval/desktop/stories/decision-overview.ts` + `decisions-v2.test.tsx` (`[DOVR-003|test|why-cap-per-session]`) |
 | DOVR-004 | overview-shows-counts-and-reason, overview-project-filter | `verification/eval/desktop/stories/decision-overview.ts` |
 | DOVR-005 | chat-delete-keeps-rows, project-delete-drops-rows | `crates/nessa-conversation` store tests |
 | DOVR-006 | overview-a11y-chromium-webkit | `verification/eval/desktop/stories/decision-overview.ts` (1280 & 320 px, Chromium & WebKit) |

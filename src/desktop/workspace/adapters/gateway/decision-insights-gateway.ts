@@ -67,6 +67,8 @@ export function decisionInsightsGateway({
   }
 
   return {
+    workspaceId: () => activeWorkspaceId(),
+
     async read(projectId: string | null): Promise<DecisionInsights> {
       const target =
         projectId === null

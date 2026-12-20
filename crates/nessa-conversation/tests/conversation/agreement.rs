@@ -317,14 +317,30 @@ fn a_share_states_the_policy_revision_bound_the_gateway_keeps() {
 #[test]
 fn decision_log_and_overview_bounds_match_schema() {
     use crate::application::{
-        MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
-        OVERVIEW_DAYS,
+        MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS, MAX_DECISION_TAUGHT_BYTES,
+        MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
     };
     let schema = schema();
     let defs = &schema["$defs"];
     assert_eq!(
         defs["DecisionExplainParams"]["properties"]["reason"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_DECISION_ANSWER_BYTES as u64)
+    );
+    assert_eq!(
+        defs["DecisionLogParams"]["properties"]["projectId"]["minLength"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        defs["DecisionLogParams"]["properties"]["projectId"]["maxLength"].as_u64(),
+        Some(MAX_DECISION_PROJECT_ID_CHARS as u64)
+    );
+    assert_eq!(
+        defs["DecisionLogParams"]["properties"]["cursor"]["minLength"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        defs["DecisionLogParams"]["properties"]["cursor"]["maxLength"].as_u64(),
+        Some(MAX_DECISION_CURSOR_CHARS as u64)
     );
     assert_eq!(
         defs["DecisionLogParams"]["properties"]["limit"]["maximum"].as_u64(),
@@ -335,8 +351,24 @@ fn decision_log_and_overview_bounds_match_schema() {
         Some(MAX_LOG_LIMIT as u64)
     );
     assert_eq!(
+        defs["DecisionOverviewParams"]["properties"]["projectId"]["minLength"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        defs["DecisionOverviewParams"]["properties"]["projectId"]["maxLength"].as_u64(),
+        Some(MAX_DECISION_PROJECT_ID_CHARS as u64)
+    );
+    assert_eq!(
         defs["DecisionRecentRow"]["properties"]["taught"]["x-utf8MaxBytes"].as_u64(),
         Some(MAX_DECISION_TAUGHT_BYTES as u64)
+    );
+    assert_eq!(
+        defs["DecisionOverviewResult"]["properties"]["projectId"]["minLength"].as_u64(),
+        Some(1)
+    );
+    assert_eq!(
+        defs["DecisionOverviewResult"]["properties"]["projectId"]["maxLength"].as_u64(),
+        Some(MAX_DECISION_PROJECT_ID_CHARS as u64)
     );
     assert_eq!(
         defs["DecisionOverviewResult"]["properties"]["days"]["maxItems"].as_u64(),

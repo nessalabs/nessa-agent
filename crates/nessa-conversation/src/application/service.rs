@@ -22,6 +22,8 @@ pub use decision_log::{
     DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
     MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
 };
+#[cfg(test)]
+pub(crate) use decision_log::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 mod decision_traces;
 mod directory_tools;
 mod folder_copies;
