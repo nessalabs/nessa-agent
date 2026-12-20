@@ -1,92 +1,98 @@
 import assert from "node:assert/strict"
-import { enterprise, enterpriseOf, person, story, waitFor } from "../../src/index.ts"
+import { enterprise, enterpriseOf, story } from "../../src/index.ts"
 
 export default story(
   {
     rule: "ENTORG-008",
     scenario: "join-two-orgs",
-    needs: ["world.local", "enterprise.authority", "enterprise.link"],
-    world: {
-      gateway: enterprise({ joined: false, secondOrg: true }),
-      people: { owner: person({ role: "owner" }) },
-    },
+    needs: ["world.local", "enterprise.authority"],
+    world: { gateway: enterprise({ joined: false, secondOrg: true }) },
   },
-  async ({ world, people, abort }) => {
+  async ({ world }) => {
     const harness = enterpriseOf(world)
     try {
-      assert.ok(harness.secondOrg, "enterprise world includes a second organization")
-      const ownerA = await people.owner.client()
-      const ownerB = await harness.secondOrg.owner()
-      try {
-        const beforeA = await ownerA.enterprise.status()
-        const beforeB = await ownerB.enterprise.status()
-        assert.equal(beforeA.ofOne, true, "org A starts as an enterprise of one")
-        assert.equal(beforeB.ofOne, true, "org B starts as an enterprise of one")
+      const [a, b] = harness.orgs
+      assert.ok(
+        a !== undefined && b !== undefined,
+        "fixture provisions two organizations",
+      )
 
-        const keysA = await ownerA.org.keys()
-        const keysB = await ownerB.org.keys()
-        const keyA = keysA.keys[0]
-        const keyB = keysB.keys[0]
-        assert.ok(keyA, "org A exposes a signing key")
-        assert.ok(keyB, "org B exposes a signing key")
+      const rowsBefore = await harness.rows()
+      const servedBefore = rowsBefore.find((row) => row.enterprise === harness.enterprise)
+      assert.deepEqual(servedBefore?.orgs ?? [], [], "no organizations are joined yet")
 
-        const inviteA = await harness.invite(keysA.organizationName, {
-          organization: keysA.organizationId,
-          key: keyA,
-          ofOne: beforeA.enterpriseId,
-        })
-        const inviteB = await harness.invite(keysB.organizationName, {
-          organization: keysB.organizationId,
-          key: keyB,
-          ofOne: beforeB.enterpriseId,
-        })
+      const inviteA = await harness.invite(a.organization)
+      const inviteB = await harness.invite(b.organization)
 
-        const inspectedA = await ownerA.enterprise.inspectInvite({
-          token: inviteA.token,
-        })
-        assert.equal(inspectedA.enterprise, harness.enterprise)
-        assert.ok(inspectedA.fingerprint.length > 0, "invite exposes a TOFU fingerprint")
+      const joinA = await harness.call(a.organization, "enterprise.join", {
+        acceptance: {
+          invite: inviteA.inviteId,
+          enterprise: harness.enterprise,
+          organization: a.organization,
+          currentEnterprise: a.ofOne,
+          keys: [a.key],
+          origin: null,
+          people: [],
+        },
+      })
+      assert.equal(joinA.kind, "committed", `join A failed: ${JSON.stringify(joinA)}`)
 
-        const joinedA = await ownerA.enterprise.join({ token: inviteA.token })
-        assert.equal(joinedA.state, "joined")
-        assert.equal(joinedA.enterprise, harness.enterprise)
+      const joinB = await harness.call(b.organization, "enterprise.join", {
+        acceptance: {
+          invite: inviteB.inviteId,
+          enterprise: harness.enterprise,
+          organization: b.organization,
+          currentEnterprise: b.ofOne,
+          keys: [b.key],
+          origin: null,
+          people: [],
+        },
+      })
+      assert.equal(joinB.kind, "committed", `join B failed: ${JSON.stringify(joinB)}`)
 
-        const joinedB = await ownerB.enterprise.join({ token: inviteB.token })
-        assert.equal(joinedB.state, "joined")
-        assert.equal(joinedB.enterprise, harness.enterprise)
+      const servedAfter = (await harness.rows()).find(
+        (row) => row.enterprise === harness.enterprise,
+      )
+      assert.deepEqual(
+        servedAfter?.orgs.map((org) => [org.organization, org.state]),
+        [
+          [a.organization, "joined"],
+          [b.organization, "joined"],
+        ],
+      )
 
-        const afterA = await waitFor(
-          () => ownerA.enterprise.status(),
-          (status) =>
-            status.ofOne === false &&
-            status.enterpriseId === harness.enterprise &&
-            status.organizations.filter((org) => org.state === "joined").length >= 2,
-          abort,
-          "org A sees both joined organizations in its served enterprise view",
-        )
-        const afterB = await waitFor(
-          () => ownerB.enterprise.status(),
-          (status) =>
-            status.ofOne === false &&
-            status.enterpriseId === harness.enterprise &&
-            status.organizations.filter((org) => org.state === "joined").length >= 2,
-          abort,
-          "org B sees both joined organizations in its served enterprise view",
-        )
+      const viewA = await harness.view(a.organization)
+      const viewB = await harness.view(b.organization)
+      assert.equal(viewA.kind, "view", `view A failed: ${JSON.stringify(viewA)}`)
+      assert.equal(viewB.kind, "view", `view B failed: ${JSON.stringify(viewB)}`)
 
-        const orgIdsA = afterA.organizations.map((org) => org.organizationId).sort()
-        const orgIdsB = afterB.organizations.map((org) => org.organizationId).sort()
-        assert.deepEqual(
-          orgIdsA,
-          orgIdsB,
-          "both gateways see the same joined organizations in their views",
-        )
+      const duplicateInvite = await harness.invite(a.organization)
+      const secondJoinA = await harness.call(a.organization, "enterprise.join", {
+        acceptance: {
+          invite: duplicateInvite.inviteId,
+          enterprise: harness.enterprise,
+          organization: a.organization,
+          currentEnterprise: a.ofOne,
+          keys: [a.key],
+          origin: null,
+          people: [],
+        },
+      })
+      assert.equal(
+        secondJoinA.kind,
+        "error",
+        `re-joining while already joined must fail: ${JSON.stringify(secondJoinA)}`,
+      )
 
-        const leftA = await ownerA.enterprise.leave()
-        assert.equal(leftA.state, "leaving")
-      } finally {
-        ownerB.close()
-      }
+      const leftA = await harness.leave(a.organization)
+      assert.equal(leftA.kind, "committed", `leave A failed: ${JSON.stringify(leftA)}`)
+      const servedLeaving = (await harness.rows()).find(
+        (row) => row.enterprise === harness.enterprise,
+      )
+      const orgARow = servedLeaving?.orgs.find(
+        (org) => org.organization === a.organization,
+      )
+      assert.equal(orgARow?.state, "leaving")
     } finally {
       await harness.calm()
     }

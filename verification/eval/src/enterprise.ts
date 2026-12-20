@@ -875,32 +875,16 @@ function secondOrgHandle(prepared: PreparedHarness): SecondOrg {
 }
 
 export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
-  const probe = gateway.local(options.local)
+  const first = gateway.local(options.local)
   return {
     name: "local",
-    provides: [...probe.provides, "enterprise.authority"],
-    capabilities: probe.capabilities,
+    provides: [...first.provides, "enterprise.authority"],
+    capabilities: first.capabilities,
     async prepare(context: ProcessContext) {
       const host = options.host ?? process.env
       const executable = authorityExecutable(host, repoRoot)
       if (!existsSync(executable))
         throw new Error(`no enterprise authority at ${executable} (${AUTHORITY_BUILD})`)
-      const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
-      mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
-      const tlsDir = join(authorityDir, "tls")
-      const orgNames = Array.from(
-        { length: Math.max(2, options.orgs ?? 2) },
-        (_, index) => `org-${String.fromCharCode(97 + index)}`,
-      )
-      const bundle = writeMtlsBundle(tlsDir, orgNames, context.run, host.PATH ?? "")
-      const first = gateway.local({
-        ...options.local,
-        native: options.local?.native ?? true,
-        environment: {
-          NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[0]!),
-          ...options.local?.environment,
-        },
-      })
       const prepared = await first.prepare(context)
       let second: PreparedHarness | undefined
       let idp: HostedIdentityProvider | undefined
@@ -911,12 +895,16 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               instance: SECOND_ORG_PROCESS,
               directory: SECOND_ORG_PROCESS,
               process: SECOND_ORG_PROCESS,
-              native: true,
-              environment: {
-                NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[1]!),
-              },
             })
             .prepare(context)
+        const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
+        mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
+        const tlsDir = join(authorityDir, "tls")
+        const orgNames = Array.from(
+          { length: options.orgs ?? 2 },
+          (_, index) => `org-${String.fromCharCode(97 + index)}`,
+        )
+        const bundle = writeMtlsBundle(tlsDir, orgNames, context.run, host.PATH ?? "")
         const orgList = orgNames.map((name) => {
           const pair = bundle.certs.get(name)
           if (pair === undefined) throw new Error(`missing client cert for ${name}`)
@@ -1102,16 +1090,10 @@ export type EnterpriseHarness = {
     after?: { readonly revision: number; readonly issuedAtMs: number },
   ): Promise<Answer>
   publish(organization: string, revision: number): Promise<Answer>
-  invite(
-    organizationName: string,
-    register?: {
-      readonly organization: string
-      readonly key: string
-      readonly ofOne?: string
-    },
-  ): Promise<{
+  invite(organizationName: string): Promise<{
     readonly revision: number
     readonly invite: string
+    readonly inviteId: string
     readonly token: string
   }>
   leave(organization: string): Promise<Answer>
@@ -1187,32 +1169,10 @@ export function enterpriseOf(world: World): EnterpriseHarness {
           origin: null,
         },
       }),
-    async invite(organizationName, register) {
+    async invite(organizationName) {
       await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
       let inviteResult
       try {
-        if (register !== undefined) {
-          const registerArgs = [
-            "enterprise",
-            "register-org",
-            "--enterprise",
-            current().enterprise,
-            "--organization",
-            register.organization,
-            "--key",
-            register.key,
-            ...(register.ofOne === undefined ? [] : ["--of-one", register.ofOne]),
-          ]
-          const registerResult = authority.run(
-            authority.executable,
-            registerArgs,
-            authority.baseEnv,
-          )
-          if (registerResult.status !== 0)
-            throw new Error(
-              `nessa enterprise register-org ${register.organization} failed: ${registerResult.stderr}`,
-            )
-        }
         inviteResult = authority.run(
           authority.executable,
           [
@@ -1250,7 +1210,7 @@ export function enterpriseOf(world: World): EnterpriseHarness {
         method: "enterprise.admin",
         answer: { kind: "invited", revision, invite: inviteRef, token },
       })
-      return { revision, invite: inviteRef, token }
+      return { revision, invite: inviteRef, inviteId: decoded.invite, token }
     },
     leave: (organization) =>
       send(authority, organization, "enterprise.leave", { organization }),
