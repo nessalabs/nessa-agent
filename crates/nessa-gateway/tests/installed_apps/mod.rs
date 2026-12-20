@@ -1154,6 +1154,56 @@ async fn spec_plugin_013_setup_records_each_step_under_its_install_and_goes_live
 }
 
 #[tokio::test]
+async fn spec_plugin_013_a_request_never_sets_up_the_install_that_replaced_its_own() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_folder, apps, _audit) = apps_with_credentials();
+    let first = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let (_, made) = apps
+        .install_new(
+            owner(),
+            "install-first".into(),
+            &first.package,
+            &first.review.digest,
+            SetupChoice::default(),
+        )
+        .await
+        .unwrap();
+    let made = made.expect("a new install names its row");
+    apps.uninstall(owner(), None, "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    let second = apps.starter("notes".into(), "1.0.1".into(), None).unwrap();
+    let (_, replaced) = apps
+        .install_new(
+            owner(),
+            "install-second".into(),
+            &second.package,
+            &second.review.digest,
+            SetupChoice::default(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(replaced.as_deref(), Some(made.as_str()));
+
+    let rooms = Rooms::default();
+    assert_eq!(
+        apps.set_up_install(&owner(), &rooms, &id("notes"), Some(&made))
+            .await,
+        Err(AppsError::NotInstalled)
+    );
+    assert!(rooms.made.lock().unwrap().is_empty());
+    assert_eq!(
+        apps.read_setup(&id("notes")).await.unwrap().step,
+        SetupStep::Row
+    );
+    let setup = apps
+        .set_up_install(&owner(), &rooms, &id("notes"), replaced.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(setup.step, SetupStep::Live);
+}
+
+#[tokio::test]
 async fn spec_plugin_013_a_step_whose_record_cannot_be_kept_is_not_kept_and_the_retry_finishes() {
     use nessa_apps_core::setup::SetupStep;
     let (_folder, apps, audit) = apps_with_credentials();

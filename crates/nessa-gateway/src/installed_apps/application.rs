@@ -453,8 +453,24 @@ impl InstalledApps {
         projects: &dyn AppProjects,
         app: &ExtensionAppId,
     ) -> Result<AppSetup, AppsError> {
+        self.set_up_install(caller, projects, app, None).await
+    }
+
+    /// Set up `app` as `set_up` does, only while its row is still the
+    /// install `expected` names: a request never advances or reports the
+    /// setup of an install that replaced the one it made.
+    pub async fn set_up_install(
+        &self,
+        caller: &AppsCaller,
+        projects: &dyn AppProjects,
+        app: &ExtensionAppId,
+        expected: Option<&str>,
+    ) -> Result<AppSetup, AppsError> {
         let _change = self.changes.lock().await;
         let mut setup = self.read_setup(app).await?;
+        if expected.is_some_and(|expected| expected != setup.install_id) {
+            return Err(AppsError::NotInstalled);
+        }
         let install_id = setup.install_id.clone();
         for _ in SetupStep::ALL {
             let facts = SetupFacts {
@@ -969,6 +985,21 @@ impl InstalledApps {
         reviewed_digest: &str,
         choice: SetupChoice,
     ) -> Result<Installed, AppsError> {
+        self.install_new(caller, request_id, package, reviewed_digest, choice)
+            .await
+            .map(|(installed, _)| installed)
+    }
+
+    /// Install as `install` does, and say which install row the request
+    /// made or found, when one has a setup record.
+    pub async fn install_new(
+        &self,
+        caller: AppsCaller,
+        request_id: String,
+        package: &InlinePackage,
+        reviewed_digest: &str,
+        choice: SetupChoice,
+    ) -> Result<(Installed, Option<String>), AppsError> {
         let verified = verify_inline_package(package)?;
         let review = Review::of(&verified);
         if review.digest != reviewed_digest {
@@ -1039,10 +1070,13 @@ impl InstalledApps {
                         digest: review.digest,
                     },
                 )?;
-                return Ok(Installed {
-                    mounted_sidebar,
-                    ..installed
-                });
+                return Ok((
+                    Installed {
+                        mounted_sidebar,
+                        ..installed
+                    },
+                    chosen.map(|chosen| chosen.install_id),
+                ));
             }
             Ok(Some(_)) => return Err(AppsError::AlreadyInstalled),
             Ok(None) => {}
@@ -1111,7 +1145,7 @@ impl InstalledApps {
                 digest: review.digest,
             },
         )?;
-        Ok(installed)
+        Ok((installed, Some(operation_id)))
     }
 
     /// Every installed app, in identity order.

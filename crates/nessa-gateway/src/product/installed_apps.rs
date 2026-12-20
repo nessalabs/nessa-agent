@@ -148,8 +148,8 @@ pub(super) async fn dispatch(
                     .collect(),
                 sidebar: params.mounted_sidebar.unwrap_or(false),
             };
-            let installed = match apps
-                .install(
+            let (installed, install_id) = match apps
+                .install_new(
                     caller_of(session),
                     params.request_id.clone(),
                     &package,
@@ -164,12 +164,25 @@ pub(super) async fn dispatch(
             let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
                 return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
             };
-            if let Some(projects) = projects {
-                if let Err(error) = apps.set_up(&caller_of(session), &projects, &app_id).await {
-                    return failure(&id, code(error).as_str());
-                }
-            }
-            let setup = apps.read_setup(&app_id).await.ok();
+            let setup = match projects {
+                Some(projects) => match apps
+                    .set_up_install(
+                        &caller_of(session),
+                        &projects,
+                        &app_id,
+                        install_id.as_deref(),
+                    )
+                    .await
+                {
+                    Ok(setup) => Some(setup),
+                    Err(error) => return failure(&id, code(error).as_str()),
+                },
+                None => apps.read_setup(&app_id).await.ok().filter(|setup| {
+                    install_id
+                        .as_deref()
+                        .is_none_or(|id| id == setup.install_id)
+                }),
+            };
             success(
                 &id,
                 &AppsInstallResult {
