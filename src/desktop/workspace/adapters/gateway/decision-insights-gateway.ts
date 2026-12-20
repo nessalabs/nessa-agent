@@ -11,6 +11,11 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../../model/gateway-id"
+import { channelIdFrom, gatewayChannelRef } from "./gateway-views"
+
+function workspaceProjectId(gatewayId: string, projectId: string): string {
+  return qualifyEntityId(gatewayId, channelIdFrom(projectId))
+}
 
 export interface DecisionInsightsClient {
   readonly conversation: Pick<
@@ -68,17 +73,19 @@ export function decisionInsightsGateway({
           ? { gatewayId: activeWorkspaceId(), rawId: undefined }
           : parseQualifiedId(projectId)
       const { conversation } = await connected(target.gatewayId)
-      const overview = await conversation.decisionOverview(target.rawId)
+      const overview = await conversation.decisionOverview(
+        target.rawId === undefined ? undefined : gatewayChannelRef(target.rawId),
+      )
       return {
         projectId:
           overview.projectId === undefined
             ? null
-            : qualifyEntityId(target.gatewayId, overview.projectId),
+            : workspaceProjectId(target.gatewayId, overview.projectId),
         days: overview.days,
         totals: overview.totals,
         projects: overview.projects.map((project) => ({
           ...project,
-          projectId: qualifyEntityId(target.gatewayId, project.projectId),
+          projectId: workspaceProjectId(target.gatewayId, project.projectId),
         })),
         helper: {
           defaults: phase4Defaults,

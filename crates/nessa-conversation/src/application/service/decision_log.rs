@@ -536,7 +536,7 @@ impl ConversationService {
         caller: ConversationCaller,
         project_id: Option<String>,
     ) -> Result<DecisionOverview, ConversationError> {
-        let _admission = self.admit().await?;
+        let admission = self.admit().await?;
         caller.actor()?;
         let raw_rows = self
             .inner
@@ -545,7 +545,7 @@ impl ConversationService {
             .await?;
         let rows = self.admit_decision_rows(&caller, raw_rows).await?;
         let mut known_projects = Vec::new();
-        match self.list_channels(&caller).await {
+        match self.list_channels_admitted(&caller, &admission).await {
             Ok(listing) => {
                 if listing.default.is_some() {
                     known_projects.push(ProjectOverviewMeta {
@@ -1022,5 +1022,252 @@ mod tests {
                 "tie-low-decided",
             ]
         );
+    }
+
+    struct GatedSummaries {
+        inner: std::sync::Arc<crate::conversation_test_support::MemorySummaries>,
+        gate: std::sync::Mutex<
+            Option<(
+                tokio::sync::oneshot::Sender<()>,
+                tokio::sync::oneshot::Receiver<()>,
+            )>,
+        >,
+    }
+
+    impl crate::application::ConversationSummaries for GatedSummaries {
+        fn bind_answer(
+            &self,
+            id: &ConversationId,
+            ask_id: &str,
+            attempt: crate::application::AnswerAttempt,
+        ) -> crate::application::ConversationFuture<'_, ()> {
+            self.inner.bind_answer(id, ask_id, attempt)
+        }
+
+        fn answer_attempt(
+            &self,
+            id: &ConversationId,
+            ask_id: &str,
+        ) -> crate::application::ConversationFuture<'_, Option<crate::application::AnswerAttempt>>
+        {
+            self.inner.answer_attempt(id, ask_id)
+        }
+
+        fn load(
+            &self,
+            id: &ConversationId,
+        ) -> crate::application::ConversationFuture<
+            '_,
+            Option<nessa_protocol::conversation::domain::ConversationSummary>,
+        > {
+            self.inner.load(id)
+        }
+
+        fn record(
+            &self,
+            id: &ConversationId,
+            summary: nessa_protocol::conversation::domain::ConversationSummary,
+            project_id: &str,
+            settled_by_principal: Option<&str>,
+        ) -> crate::application::ConversationFuture<'_, ()> {
+            self.inner
+                .record(id, summary, project_id, settled_by_principal)
+        }
+
+        fn erase(&self, id: &ConversationId) -> crate::application::ConversationFuture<'_, ()> {
+            self.inner.erase(id)
+        }
+
+        fn decisions(
+            &self,
+            id: &ConversationId,
+        ) -> crate::application::ConversationFuture<'_, crate::application::DecisionsRead> {
+            self.inner.decisions(id)
+        }
+
+        fn auto_picks_waiting(
+            &self,
+        ) -> crate::application::ConversationFuture<'_, Vec<crate::application::WaitingAutoPick>>
+        {
+            self.inner.auto_picks_waiting()
+        }
+
+        fn asks_waiting(
+            &self,
+        ) -> crate::application::ConversationFuture<
+            '_,
+            Vec<(ConversationId, nessa_auth::domain::PrincipalId)>,
+        > {
+            self.inner.asks_waiting()
+        }
+
+        fn pause_auto_pick(
+            &self,
+            id: &ConversationId,
+            ask_id: &str,
+            paused_at_ms: Option<u64>,
+        ) -> crate::application::ConversationFuture<'_, bool> {
+            self.inner.pause_auto_pick(id, ask_id, paused_at_ms)
+        }
+
+        fn stamp_call_pause_ended(
+            &self,
+            organization: &nessa_auth::domain::OrganizationId,
+            owner: &nessa_auth::domain::PrincipalId,
+            ended_at_ms: u64,
+        ) -> crate::application::ConversationFuture<'_, Vec<ConversationId>> {
+            self.inner
+                .stamp_call_pause_ended(organization, owner, ended_at_ms)
+        }
+
+        fn waiting_asks_for_person(
+            &self,
+            organization: &nessa_auth::domain::OrganizationId,
+            person: &nessa_auth::domain::PrincipalId,
+        ) -> crate::application::ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>>
+        {
+            self.inner.waiting_asks_for_person(organization, person)
+        }
+
+        fn decision_settings(
+            &self,
+            organization: &nessa_auth::domain::OrganizationId,
+            owner: &nessa_auth::domain::PrincipalId,
+        ) -> crate::application::ConversationFuture<
+            '_,
+            nessa_protocol::conversation::view::DecisionSettings,
+        > {
+            self.inner.decision_settings(organization, owner)
+        }
+
+        fn save_decision_settings(
+            &self,
+            organization: &nessa_auth::domain::OrganizationId,
+            owner: &nessa_auth::domain::PrincipalId,
+            settings: nessa_protocol::conversation::view::DecisionSettings,
+        ) -> crate::application::ConversationFuture<'_, ()> {
+            self.inner
+                .save_decision_settings(organization, owner, settings)
+        }
+
+        fn decision_log_all(
+            &self,
+            organization: &nessa_auth::domain::OrganizationId,
+            principal: &nessa_auth::domain::PrincipalId,
+            project_id: Option<&str>,
+        ) -> crate::application::ConversationFuture<'_, Vec<StoredDecisionLogRow>> {
+            let gate = self.gate.lock().unwrap().take();
+            let organization = organization.clone();
+            let principal = principal.clone();
+            let project_id = project_id.map(ToOwned::to_owned);
+            let inner = std::sync::Arc::clone(&self.inner);
+            Box::pin(async move {
+                if let Some((entered, release)) = gate {
+                    let _ = entered.send(());
+                    let _ = release.await;
+                }
+                inner
+                    .decision_log_all(&organization, &principal, project_id.as_deref())
+                    .await
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_dovr_002_decision_overview_does_not_deadlock_behind_export_hold() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        use crate::application::{ConversationDependencies, ConversationLimits};
+        use crate::conversation_test_support::{
+            access_policy, claude_erasers, in_process_environment, only,
+            runtime_message_commit_clock, AcceptingCreationAudit, AcceptingDeletionAudit,
+            AcceptingModeAudit, InMemoryStorage, MemoryListing, MemoryRepository, MemorySummaries,
+            Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
+            DELETION_BUDGETS,
+        };
+        use nessa_auth::domain::{OrganizationId, PrincipalId};
+
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+
+        let provider = Arc::new(ProviderFactory::default());
+        let repository = Arc::new(MemoryRepository::default());
+        let storage = Arc::new(InMemoryStorage::new());
+        let inner_summaries = Arc::new(MemorySummaries::default());
+        let gated_summaries = Arc::new(GatedSummaries {
+            inner: Arc::clone(&inner_summaries),
+            gate: std::sync::Mutex::new(Some((entered_tx, release_rx))),
+        });
+        let service = ConversationService::new(
+            ConversationDependencies {
+                input_files: None,
+                access_policy: access_policy(),
+                agents: only(Arc::new(Provider::new(provider))),
+                storage,
+                metadata: repository.clone(),
+                mode_audit: Arc::new(AcceptingModeAudit),
+                creation_audit: Arc::new(AcceptingCreationAudit),
+                file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
+                turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
+                attachments: None,
+                summaries: gated_summaries,
+                listing: Arc::new(MemoryListing {
+                    repository,
+                    summaries: inner_summaries,
+                }),
+                deletion_audit: Arc::new(AcceptingDeletionAudit),
+                provider_sessions: claude_erasers(),
+                deletion_budgets: DELETION_BUDGETS,
+                message_commit_clock: runtime_message_commit_clock(),
+                clock: Arc::new(TestClock),
+                environment: in_process_environment(),
+            },
+            ConversationLimits::default(),
+            Some("/workspace".into()),
+        )
+        .unwrap();
+
+        let caller = ConversationCaller {
+            organization_id: OrganizationId::new("org").unwrap(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "desktop".into(),
+            action_id: "overview-deadlock-test".into(),
+            person: None,
+        };
+
+        let overview_service = service.clone();
+        let overview_task =
+            tokio::spawn(async move { overview_service.decision_overview(caller, None).await });
+
+        entered_rx.await.unwrap();
+
+        let export_service = service.clone();
+        let export_task = tokio::spawn(async move { export_service.hold_for_export().await });
+
+        while service.inner.admission.try_read().is_ok() {
+            tokio::task::yield_now().await;
+        }
+        assert!(!export_task.is_finished());
+
+        release_tx.send(()).unwrap();
+
+        let overview = tokio::time::timeout(Duration::from_secs(2), overview_task)
+            .await
+            .expect("decision_overview deadlocked behind hold_for_export")
+            .unwrap()
+            .unwrap();
+        assert!(overview
+            .projects
+            .iter()
+            .any(|project| project.project_id == ChannelId::DEFAULT && project.name == "general"));
+
+        let hold = tokio::time::timeout(Duration::from_secs(2), export_task)
+            .await
+            .expect("hold_for_export timed out after decision_overview")
+            .unwrap()
+            .unwrap();
+        drop(hold);
+        assert!(service.admit().await.is_ok());
     }
 }

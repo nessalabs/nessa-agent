@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { NessaRpcError, type DecisionOverviewResult } from "@nessa/client"
+import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
+import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
   decisionInsightsGateway,
   type DecisionInsightsClient,
@@ -188,9 +190,178 @@ describe("decisionInsightsGateway", () => {
 
     const localInsights = await gateway.read(null)
     expect(localOverview).toHaveBeenCalledWith(undefined)
-    expect(localInsights.projects[0]?.projectId).toBe("default")
+    expect(localInsights.projects[0]?.projectId).toBe(DEFAULT_CHANNEL_ID)
 
     unsubscribe()
     expect(wsListeners.size).toBe(0)
+  })
+
+  it("translates default and named channel IDs for local workspace overview and waiting counts", async () => {
+    const decisionOverview = vi
+      .fn()
+      .mockResolvedValueOnce(
+        makeOverview({
+          projects: [
+            {
+              projectId: "default",
+              name: "general",
+              totals: {
+                decided: 1,
+                byYou: 1,
+                byHelper: 0,
+                against: 0,
+                sentBack: 0,
+                guessed: 0,
+                predicted: 0,
+                rules: 0,
+              },
+              vision: false,
+            },
+            {
+              projectId: "payments",
+              name: "payments",
+              totals: {
+                decided: 2,
+                byYou: 2,
+                byHelper: 0,
+                against: 0,
+                sentBack: 0,
+                guessed: 0,
+                predicted: 0,
+                rules: 0,
+              },
+              vision: false,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(makeOverview({ projectId: "default" }))
+      .mockResolvedValueOnce(makeOverview({ projectId: "payments" }))
+
+    const client: DecisionInsightsClient = {
+      conversation: {
+        explainDecision: vi.fn(),
+        decisionLog: vi.fn(),
+        decisionOverview,
+      },
+    }
+    const gateway = decisionInsightsGateway({ connected: async () => client })
+
+    const all = await gateway.read(null)
+    expect(decisionOverview).toHaveBeenNthCalledWith(1, undefined)
+    expect(all.projects.map((project) => project.projectId)).toEqual([
+      DEFAULT_CHANNEL_ID,
+      "payments",
+    ])
+
+    const waiting = [
+      { sessionId: "session-1", item: "ask-1", channelId: DEFAULT_CHANNEL_ID },
+      { sessionId: "session-2", item: "ask-2", channelId: DEFAULT_CHANNEL_ID },
+      { sessionId: "session-3", item: "ask-3", channelId: "payments" },
+    ]
+    expect(questionsWaitingIn(waiting, all.projects[0]!.projectId)).toBe(2)
+    expect(questionsWaitingIn(waiting, all.projects[1]!.projectId)).toBe(1)
+
+    const defaultFiltered = await gateway.read(DEFAULT_CHANNEL_ID)
+    expect(decisionOverview).toHaveBeenNthCalledWith(2, "default")
+    expect(defaultFiltered.projectId).toBe(DEFAULT_CHANNEL_ID)
+    expect(defaultFiltered.projects[0]?.projectId).toBe(DEFAULT_CHANNEL_ID)
+
+    const namedFiltered = await gateway.read("payments")
+    expect(decisionOverview).toHaveBeenNthCalledWith(3, "payments")
+    expect(namedFiltered.projectId).toBe("payments")
+  })
+
+  it("translates default and named channel IDs for remote workspace overview and waiting counts", async () => {
+    const orgOverview = vi
+      .fn()
+      .mockResolvedValueOnce(
+        makeOverview({
+          projects: [
+            {
+              projectId: "default",
+              name: "general",
+              totals: {
+                decided: 1,
+                byYou: 1,
+                byHelper: 0,
+                against: 0,
+                sentBack: 0,
+                guessed: 0,
+                predicted: 0,
+                rules: 0,
+              },
+              vision: false,
+            },
+            {
+              projectId: "payments",
+              name: "payments",
+              totals: {
+                decided: 3,
+                byYou: 3,
+                byHelper: 0,
+                against: 0,
+                sentBack: 0,
+                guessed: 0,
+                predicted: 0,
+                rules: 0,
+              },
+              vision: false,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(makeOverview({ projectId: "default" }))
+      .mockResolvedValueOnce(makeOverview({ projectId: "payments" }))
+
+    const connected = vi.fn(async (gatewayId: string): Promise<DecisionInsightsClient> => {
+      if (gatewayId !== "org-acme") {
+        throw new Error(`unexpected gateway ${gatewayId}`)
+      }
+      return {
+        conversation: {
+          explainDecision: vi.fn(),
+          decisionLog: vi.fn(),
+          decisionOverview: orgOverview,
+        },
+      }
+    })
+    const gateway = decisionInsightsGateway({
+      connected,
+      activeWorkspaceId: () => "org-acme",
+    })
+
+    const all = await gateway.read(null)
+    expect(orgOverview).toHaveBeenNthCalledWith(1, undefined)
+    expect(all.projects.map((project) => project.projectId)).toEqual([
+      `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
+      "gw:org-acme:payments",
+    ])
+
+    const waiting = [
+      {
+        sessionId: "gw:org-acme:session-1",
+        item: "ask-1",
+        channelId: `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
+      },
+      {
+        sessionId: "gw:org-acme:session-2",
+        item: "ask-2",
+        channelId: "gw:org-acme:payments",
+      },
+    ]
+    expect(questionsWaitingIn(waiting, all.projects[0]!.projectId)).toBe(1)
+    expect(questionsWaitingIn(waiting, all.projects[1]!.projectId)).toBe(1)
+
+    const defaultFiltered = await gateway.read(`gw:org-acme:${DEFAULT_CHANNEL_ID}`)
+    expect(connected).toHaveBeenLastCalledWith("org-acme")
+    expect(orgOverview).toHaveBeenNthCalledWith(2, "default")
+    expect(defaultFiltered.projectId).toBe(`gw:org-acme:${DEFAULT_CHANNEL_ID}`)
+    expect(defaultFiltered.projects[0]?.projectId).toBe(`gw:org-acme:${DEFAULT_CHANNEL_ID}`)
+
+    const namedFiltered = await gateway.read("gw:org-acme:payments")
+    expect(connected).toHaveBeenLastCalledWith("org-acme")
+    expect(orgOverview).toHaveBeenNthCalledWith(3, "payments")
+    expect(namedFiltered.projectId).toBe("gw:org-acme:payments")
   })
 })
