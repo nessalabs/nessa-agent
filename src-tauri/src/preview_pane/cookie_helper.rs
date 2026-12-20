@@ -19,18 +19,12 @@ use super::{BrowserCommands, Request};
 const AUDIT_FILE: &str = "enterprise-cookie-audit.jsonl";
 pub(super) const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The kept profile's cookie store, as the helper apply uses it.
 pub(super) trait CookieJar {
-    /// Hand one cookie to the store. `false` when it refused with an error.
     fn set(&self, cookie: &wry::cookie::Cookie<'static>) -> bool;
-    /// Remove one cookie. Stores match name, domain and path; WebKitGTK also
-    /// the value.
     fn delete(&self, cookie: &wry::cookie::Cookie<'static>);
-    /// The cookies the store would send to `url`, or `None` if it cannot say.
     fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>>;
 }
 
-/// A kept-profile view's cookie store through wry.
 pub(super) struct WryJar<'a>(pub(super) &'a wry::WebView);
 
 impl CookieJar for WryJar<'_> {
@@ -47,10 +41,6 @@ impl CookieJar for WryJar<'_> {
         self.0.cookies_for_url(url).ok()
     }
 
-    /// wry's WKWebView `cookies_for_url` compares against the URL's domain,
-    /// which an IPv4 URL has none of, so match the URL's host here. A
-    /// subdomain URL gets nothing: through wry, WKWebView cannot tell a host
-    /// cookie from a domain cookie (see the feature file).
     #[cfg(target_os = "macos")]
     fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
         let host = tauri::Url::parse(url).ok()?.host_str()?.to_owned();
@@ -156,12 +146,6 @@ impl CookieHelperSession {
         }
     }
 
-    /// Apply the end of `run`. `with_jar` lends the kept profile's cookie
-    /// store, preferring a waiting view's, and answers [`ApplyFault::NotSet`]
-    /// when no kept-profile view is open. The wry calls inside it spin the
-    /// main loop, so navigations can run meanwhile; the desk holds the run as
-    /// applying until it ends, and the views that navigated meanwhile reload
-    /// with the others.
     pub(super) fn settle(
         &self,
         run: RunId,
@@ -242,7 +226,6 @@ impl CookieHelperSession {
     }
 }
 
-/// Every (host, cookie) pair of `injection`, host by host.
 fn pairs(
     injection: &Injection<HelperSurface>,
 ) -> impl Iterator<Item = (&HelperHost, &InjectedCookie)> {
@@ -252,9 +235,6 @@ fn pairs(
         .flat_map(|host| injection.cookies.iter().map(move |each| (host, each)))
 }
 
-/// Write every audit line, then set every cookie, read each back, or delete
-/// every declared cookie on every host (see `BrowserCookieSet.tla`).
-/// Nothing is set until every line is written.
 fn apply(
     root: Option<&Path>,
     injection: &Injection<HelperSurface>,
@@ -281,8 +261,6 @@ fn apply(
     let built: Vec<_> = pairs(injection)
         .map(|(host, each)| (host.clone(), cookie(host, each, injection.max_age)))
         .collect();
-    // The result lines are written while the store is still lent, so a line
-    // that cannot be written undoes the cookies like any other failure.
     let stored = with_jar(&injection.waiting, &|jar| {
         put_all(jar, injection, &built)?;
         let recorded = pairs(injection)
@@ -305,8 +283,6 @@ fn apply(
 
 type Built = (HelperHost, wry::cookie::Cookie<'static>);
 
-/// Set every cookie, then read every host back. On a refusal or a mismatch,
-/// delete every declared cookie on every host.
 fn put_all(
     jar: &dyn CookieJar,
     injection: &Injection<HelperSurface>,
@@ -329,12 +305,6 @@ fn put_all(
     outcome
 }
 
-/// Delete every declared cookie on every listed host, whatever run left it.
-/// WebKitGTK deletes a cookie only when the value matches, so each cookie is
-/// first overwritten with this run's value (a set replaces any value under
-/// the same name, domain and path), then deleted with it; what the store
-/// still returns is deleted too. A cookie the store widened to a domain
-/// cookie is out of reach: wry passes the domain without its leading dot.
 fn clear(jar: &dyn CookieJar, injection: &Injection<HelperSurface>, built: &[Built]) {
     for (_, each) in built {
         jar.set(each);
@@ -361,15 +331,8 @@ fn host_url(host: &HelperHost) -> String {
     format!("https://{}/", host.as_str())
 }
 
-/// A label no real host uses, to ask the store which cookies a subdomain of
-/// a listed host would get.
 const SUBDOMAIN_PROBE: &str = "nessa-host-only-check";
 
-/// Whether the store holds every cookie built for `host` with its name,
-/// value, domain, path and `Secure` flag, and gives none of them to a
-/// subdomain: what a `__Host-` name needs, checked for every name. The
-/// `cookie` crate drops a leading dot from a read-back domain, so the
-/// subdomain read is what tells a host cookie from a domain cookie.
 fn read_back(jar: &dyn CookieJar, host: &HelperHost, built: &[Built]) -> bool {
     let mine: Vec<_> = built
         .iter()
@@ -458,22 +421,16 @@ mod tests {
         }
     }
 
-    /// A store keyed by (domain, path, name), like the platform stores. It
-    /// can refuse a name with an error, keep nothing for a name while
-    /// reporting success, or store a name as a domain cookie.
     #[derive(Default)]
     struct FakeJar {
         kept: Cell<Vec<wry::cookie::Cookie<'static>>>,
         refuse: Option<&'static str>,
-        /// Refuses this name once, then takes it.
         refuse_once: Cell<Option<&'static str>>,
-        /// Every read fails.
         blind: bool,
         drop: Option<&'static str>,
         widen: Option<&'static str>,
         widened: Cell<Vec<String>>,
         sets: Cell<usize>,
-        /// Runs inside each set, as the main loop does while wry waits.
         during: Option<Box<dyn Fn()>>,
     }
 
@@ -519,17 +476,12 @@ mod tests {
         }
 
         fn delete(&self, cookie: &wry::cookie::Cookie<'static>) {
-            // Like libsoup: only a cookie with the same value is deleted. A
-            // widened (domain) cookie cannot be named through wry at all.
             let widened = self.widened.borrow().contains(&cookie.name().to_owned());
             self.kept.borrow_mut().retain(|each| {
                 widened || !(same_key(each, cookie) && each.value() == cookie.value())
             });
         }
 
-        /// Like the platform stores: a host cookie goes to its host only, a
-        /// domain cookie also to its subdomains. `domain()` hides the
-        /// leading dot, as the `cookie` crate does.
         fn read(&self, url: &str) -> Option<Vec<wry::cookie::Cookie<'static>>> {
             if self.blind {
                 return None;
@@ -584,7 +536,6 @@ mod tests {
         }
     }
 
-    /// Run one helper to the end against `jar`; the views reloaded.
     fn settle_into(
         session: &CookieHelperSession,
         jar: &FakeJar,
@@ -616,7 +567,6 @@ mod tests {
         lines.iter().filter(|line| line["result"] == result).count()
     }
 
-    /// A new helper list starts the helper cold, as a passed cache would.
     fn expire(session: &CookieHelperSession, root: &Path) {
         let fresh = new_session(root);
         let helpers = fresh.desk.borrow().clone();
@@ -677,10 +627,6 @@ mod tests {
             assert_eq!(posture.same_site(), Some(wry::cookie::SameSite::Lax));
         }
 
-        // A store that keeps the __Host- cookie as a domain cookie (its
-        // subdomains get it) fails the run. The other cookies are deleted;
-        // the widened one is out of reach through wry and stays until it
-        // expires (the documented limit).
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(dir.path());
         let jar = FakeJar {
@@ -711,8 +657,6 @@ mod tests {
         settle_into(&session, &jar, Ok(OUTPUT));
         assert_eq!(jar.kept.borrow().len(), 6);
 
-        // A later run whose last cookie the store refuses: the earlier
-        // run's cookies must not stay beside the missing one.
         expire(&session, dir.path());
         let refusing = FakeJar {
             kept: Cell::new(jar.kept.borrow().clone()),
@@ -738,9 +682,6 @@ mod tests {
         let jar = FakeJar::default();
         settle_into(&session, &jar, Ok(OUTPUT));
         expire(&session, dir.path());
-        // The store deletes only by matching value and cannot be read, and
-        // refuses one cookie once: overwriting before deleting still clears
-        // the earlier run's values on every host.
         let flaky = FakeJar {
             kept: Cell::new(jar.kept.borrow().clone()),
             refuse_once: Cell::new(Some("device_posture")),
@@ -755,9 +696,6 @@ mod tests {
 
     #[test]
     fn spec_bcookie_007_store_that_keeps_refusing_and_cannot_be_read() {
-        // The documented limit: a store that refuses one cookie every time
-        // and cannot be read keeps that name's older value, since the
-        // overwrite before the delete is refused too.
         let dir = tempfile::tempdir().expect("dir");
         let session = new_session(dir.path());
         let jar = FakeJar::default();
@@ -793,8 +731,6 @@ mod tests {
         let audit_file = dir.path().join(AUDIT_FILE);
         let lines_before_set = Rc::new(Cell::new(0usize));
         let watch = Rc::clone(&lines_before_set);
-        // Once every `setting` line is written and the first cookie is
-        // being set, the audit file becomes unwritable.
         let path = audit_file.clone();
         let jar = FakeJar {
             during: Some(Box::new(move || {

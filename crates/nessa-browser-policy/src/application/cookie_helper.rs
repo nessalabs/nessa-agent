@@ -270,8 +270,6 @@ impl<S: Clone + Eq> HelperDesk<S> {
             }
             Phase::Fresh { until } | Phase::Failed { until } if now < *until => Navigated::Nothing,
             phase => {
-                // Views that waited on an apply that never reported wait on
-                // the new run instead.
                 let mut waiting = match phase {
                     Phase::Applying { waiting, .. } => std::mem::take(waiting),
                     _ => Vec::new(),
