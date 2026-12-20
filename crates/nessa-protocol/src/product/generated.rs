@@ -3907,17 +3907,9 @@ pub struct AppsInstallParams {
     pub transfer: Option<String>,
     pub reviewed_digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<AppProjectDefaults>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned_off: Option<Vec<AppCapability>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AppProjectDefaults {
-    pub agent: String,
-    pub model: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

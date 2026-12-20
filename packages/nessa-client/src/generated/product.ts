@@ -3654,7 +3654,7 @@ export interface AppsReviewParams {
   /** A complete transfer holding the package's JSON, in place of package. */
   transfer?: string
 }
-/** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. */
+/** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. The app's own project starts on the gateway's default agent and a model that agent lists; an install the gateway can't make a project for is refused app_conversations_unavailable before anything is kept. Setup then runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. A gateway that runs no conversations installs the app and its setup waits at its first step. */
 export interface AppsInstallParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -3663,19 +3663,10 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
-  /** What the app's own project starts on. Absent, it starts on the gateway's default agent and that agent's default model. Setup runs to live: the project, the app's own conversation, then live, each step recorded so a retry of this request resumes it. A gateway that runs no agent installs the app and its setup waits at its first step. */
-  project?: AppProjectDefaults
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
   turnedOff?: AppCapability[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
-}
-/** The agent and model an installed app's own project starts on, as the person picked them on the setup sheet. */
-export interface AppProjectDefaults {
-  /** The agent a new conversation in the app's project starts on. */
-  agent: string
-  /** The model a new conversation in the app's project starts on. */
-  model: string
 }
 /** Where an installed app's setup stands. */
 export interface AppSetupView {

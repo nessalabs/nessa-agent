@@ -39,15 +39,15 @@ use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage,
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppProjectDefaults, AppReview,
-    AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode,
-    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
-    AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
-    AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
-    AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
-    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
-    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
-    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
+    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
+    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode, AppsInstallParams,
+    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
+    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
+    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
+    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
+    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
+    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
+    AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -127,6 +127,17 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
+            let projects = match state.conversation.service.is_some() {
+                false => None,
+                true => match project_defaults(state)
+                    .and_then(|defaults| super::app_conversations::projects(state, defaults))
+                {
+                    Some(projects) => Some(projects),
+                    None => {
+                        return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str())
+                    }
+                },
+            };
             let choice = SetupChoice {
                 turned_off: params
                     .turned_off
@@ -152,14 +163,7 @@ pub(super) async fn dispatch(
             let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
                 return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
             };
-            if state.conversation.service.is_some() {
-                let Some(projects) = params
-                    .project
-                    .or_else(|| project_defaults(state))
-                    .and_then(|defaults| super::app_conversations::projects(state, defaults))
-                else {
-                    return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str());
-                };
+            if let Some(projects) = projects {
                 if let Err(error) = apps.set_up(&caller_of(session), &projects, &app_id).await {
                     return failure(&id, code(error).as_str());
                 }
@@ -679,7 +683,9 @@ fn wire_trust(trust: nessa_apps_core::update::VersionTrust) -> AppTrust {
     }
 }
 
-fn project_defaults(state: &ProductRouteState) -> Option<AppProjectDefaults> {
+fn project_defaults(
+    state: &ProductRouteState,
+) -> Option<super::app_conversations::ProjectDefaults> {
     let listing = state.agents_listing()?;
     let agent = listing
         .agents
@@ -688,7 +694,7 @@ fn project_defaults(state: &ProductRouteState) -> Option<AppProjectDefaults> {
     let model = std::iter::once(&agent.default_model)
         .chain(agent.models.iter().map(|model| &model.model_id))
         .find(|id| agent.models.iter().any(|model| &model.model_id == *id))?;
-    Some(AppProjectDefaults {
+    Some(super::app_conversations::ProjectDefaults {
         agent: agent.agent.clone(),
         model: model.clone(),
     })

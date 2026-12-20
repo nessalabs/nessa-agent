@@ -1312,6 +1312,20 @@ export const screens = [
     ],
   },
   {
+    name: "settings-apps",
+    page: "/settings-preview.html?view=apps",
+    ready: "[data-outside-key-open]:not([disabled])",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/installed-apps/ui/installed-apps-tab.tsx"],
+  },
+  {
+    name: "apps-mounted-app-ready",
+    page: "/__lightbox/?state=apps-mounted-app--ready",
+    ready: "[data-mounted-app]",
+    size: { width: 1280, height: 800 },
+    sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
+  },
+  {
     name: "settings-outside-key",
     page: "/settings-preview.html?view=apps",
     ready: "[data-outside-key-open]:not([disabled])",

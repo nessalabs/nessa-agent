@@ -80,6 +80,17 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_permission",
             json!({ "permission": permission, "before": switch(*before), "after": switch(*on), "generation": generation }),
         ),
+        AppsEvent::PermissionChangeFailed {
+            permission,
+            before,
+            on,
+            reason,
+            stored,
+        } => (
+            "failed",
+            "app_permission",
+            json!({ "permission": permission, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
+        ),
         AppsEvent::SetupStepped { step } => {
             ("setup_stepped", "app_setup", json!({ "after": step }))
         }

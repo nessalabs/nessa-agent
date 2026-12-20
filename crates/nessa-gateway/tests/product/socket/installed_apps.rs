@@ -823,6 +823,35 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_014_a_permission_change_whose_revoke_fails_is_recorded_failed() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list", "send"]).await;
+        fixture.store.revoke_fails.store(true, Ordering::SeqCst);
+        let refused = fixture
+            .call(
+                "apps.setPermission",
+                json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+            )
+            .await;
+        assert!(!code_of(refused).is_empty());
+        let kept: Vec<AppsEvent> = fixture
+            .kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event.clone())
+            .collect();
+        assert!(kept.iter().any(|event| matches!(
+            event,
+            AppsEvent::PermissionChangeFailed { permission: "send", before: true, on: false, stored: true, .. }
+        )), "{kept:?}");
+        assert!(!kept
+            .iter()
+            .any(|event| matches!(event, AppsEvent::PermissionChanged { .. })));
+    }
+
+    #[tokio::test]
     async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
         let fixture = fixture().await;
         fixture.install("notes", &["list", "send"]).await;

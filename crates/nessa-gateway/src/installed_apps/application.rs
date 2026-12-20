@@ -356,6 +356,13 @@ pub enum AppsEvent {
         on: bool,
         generation: u64,
     },
+    PermissionChangeFailed {
+        permission: &'static str,
+        before: bool,
+        on: bool,
+        reason: &'static str,
+        stored: bool,
+    },
     SetupStepped {
         step: &'static str,
     },
@@ -679,12 +686,34 @@ impl InstalledApps {
             },
         )?;
         let held = app.clone();
-        let setup = self
+        let changed = self
             .with_store(move |store| store.set_permission(&held, permission, on))
-            .await?
-            .map_err(store_error)?;
-        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
-            .await?;
+            .await
+            .and_then(|outcome| outcome.map_err(store_error));
+        let ended = match &changed {
+            Ok(_) => self
+                .revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+                .await
+                .map(|_| ()),
+            Err(error) => Err(*error),
+        };
+        if let Err(error) = ended {
+            self.record_or_log(
+                &operation_id,
+                &request_id,
+                app.as_str(),
+                &caller,
+                AppsEvent::PermissionChangeFailed {
+                    permission: permission.as_str(),
+                    before,
+                    on,
+                    reason: reason(error),
+                    stored: changed.is_ok(),
+                },
+            );
+            return Err(error);
+        }
+        let setup = changed?;
         self.record(
             &operation_id,
             &request_id,

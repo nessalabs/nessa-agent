@@ -343,7 +343,6 @@ export {
   AppCapability,
   type AppPackage,
   type AppPackageAsset,
-  type AppProjectDefaults,
   type AppReview,
   type AppDesktopRequest,
   type AppTrust,

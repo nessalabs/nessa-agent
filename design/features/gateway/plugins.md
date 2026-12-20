@@ -170,6 +170,9 @@ Checks that have landed:
   (`sheet-writes-each-owner`, `cancel-keeps-nothing`), and
   `spec_plugin_004_*` in `src-tauri/src/installed_apps.rs` (the computer
   narrows, never widens).
+- PLUGIN-014: `spec_plugin_014_*` in `tests/product/socket/installed_apps.rs`
+  (a permission change is requested with before and after, then changed
+  with the generation, or recorded failed with whether the store changed).
 - PLUGIN-007: `spec_plugin_007_*` in `crates/nessa-app-package/tests/static_package.rs`.
 - PLUGIN-008, 011, 013: `spec_plugin_008/011/013_*` in `installed_store.rs`.
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
@@ -188,4 +191,6 @@ place, `trust_of` in the gateway, and is `local` for every version until a
 shipped list and team approval exist. Refusing a blocked version is meant
 to be a Cedar decision in the gateway before anything is audited
 (PLUGIN-006); until it exists the store's refusal of a blocked trust is only
-a guard, and it can't be reached.
+a guard, and it can't be reached. A retry of the same install request
+with the same bytes answers as the first install did and keeps the choices
+the first one stored.

@@ -35,7 +35,6 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
-use nessa_protocol::product::generated::AppProjectDefaults;
 use sha2::{Digest, Sha256};
 
 pub(super) struct ServiceAppConversations {
@@ -125,9 +124,14 @@ pub(super) struct ServiceAppProjects {
     model: ConversationModelId,
 }
 
+pub(super) struct ProjectDefaults {
+    pub(super) agent: String,
+    pub(super) model: String,
+}
+
 pub(super) fn projects(
     state: &super::state::ProductRouteState,
-    defaults: AppProjectDefaults,
+    defaults: ProjectDefaults,
 ) -> Option<ServiceAppProjects> {
     let agent = AgentId::parse(&defaults.agent)?;
     state.agents.gateway_catalog.current().agents().get(agent)?;
