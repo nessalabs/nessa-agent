@@ -237,7 +237,7 @@ async fn change(
                                 && view.is_joined(&org.organization)
                             {
                                 if let Some(qualified) =
-                                    org_qualified(org.organization.as_str(), person.as_str())
+                                    org_qualified(&org.organization, person.as_str())
                                 {
                                     if let Ok(principal) = PrincipalId::new(qualified) {
                                         let candidate = OwnerRef::Person(principal);

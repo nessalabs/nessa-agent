@@ -575,3 +575,25 @@ async fn the_link_is_read_with_the_org_people_and_teams_that_hold_a_live_share_h
     store.unlink_org(&boss, 20).await.unwrap();
     assert_eq!(store.org_link_shares(2_000, 8).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn enterprise_subject_grants_without_org_link() {
+    use crate::application::OrgLinkStore;
+    let opened = opened();
+    let store = &opened.store;
+    let mut change = grant("c1", person("org:sibling/kai"), ShareRole::Read, "r-ent");
+    change.enterprise_subject = true;
+    change.transition = ResourceShareTransition::Grant {
+        role: ShareRole::Read,
+        ends_at_ms: Some(2_000),
+    };
+    let receipt = store.change_share(change).await.unwrap();
+    assert!(receipt.applied);
+    let page = store
+        .shared_with(&org(), &[person("org:sibling/kai")], None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].ends_at_ms, Some(2_000));
+    assert_eq!(store.org_link_shares(1_500, 8).await.unwrap(), None);
+}
