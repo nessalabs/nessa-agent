@@ -440,14 +440,6 @@
         background: var(--sw-hover);
       }
 
-      .sw-brand-sub {
-        color: var(--sw-faint);
-        font-size: 12px;
-        font-weight: 400;
-        letter-spacing: -0.005em;
-        font-variant-numeric: tabular-nums;
-      }
-
       .sw-back-btn {
         display: inline-flex;
         align-items: center;
@@ -471,14 +463,6 @@
       .sw-back-btn:hover {
         background: var(--sw-hover);
         color: var(--sw-fg);
-      }
-
-      .sw-topbar-crumb {
-        font-size: 12.5px;
-        color: var(--sw-faint);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
 
       .sw-topbar-right {
@@ -512,6 +496,26 @@
       .sw-capture-btn:hover {
         background: var(--sw-hover);
         color: var(--sw-fg);
+      }
+
+      .sw-capture-btn {
+        margin-right: 4px;
+        padding: 0 10px 0 8px;
+        background: var(--sw-fg);
+        color: var(--sw-bg);
+        font-weight: 520;
+        transition: transform 160ms var(--sw-ease), opacity 120ms ease;
+      }
+
+      .sw-capture-btn:hover {
+        background: var(--sw-fg);
+        color: var(--sw-bg);
+        opacity: 0.88;
+      }
+
+      .sw-capture-btn:active,
+      .sw-study-btn:active {
+        transform: scale(0.97);
       }
 
       .sw-study-count {
@@ -769,8 +773,8 @@
 
       .sw-courses-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
       }
 
       .sw-course-card {
@@ -778,40 +782,41 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
+        gap: 6px;
         text-align: left;
-        padding: 14px 16px;
+        padding: 12px 14px 13px 17px;
         border: 1px solid color-mix(in oklab, var(--sw-fg) 8%, transparent);
-        border-radius: 8px;
-        background: color-mix(in oklab, var(--sw-fg) 2.5%, var(--sw-bg));
+        border-radius: 10px;
+        background: var(--sw-card-surface);
+        box-shadow: var(--sw-elevated-shadow);
+        overflow: hidden;
         cursor: pointer;
         transition:
-          background 120ms ease,
-          border-color 120ms ease;
+          border-color 120ms ease,
+          transform 160ms var(--sw-ease);
+      }
+
+      .sw-course-card::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 3px;
+        background: var(--card-dot);
       }
 
       .sw-course-card:hover {
-        background: color-mix(in oklab, var(--sw-fg) 4.5%, var(--sw-bg));
         border-color: color-mix(in oklab, var(--sw-fg) 16%, transparent);
       }
 
-      .sw-course-card:focus-visible {
-        outline: 1.5px solid color-mix(in oklab, var(--sw-fg) 30%, transparent);
-        outline-offset: 2px;
+      .sw-course-card:active {
+        transform: scale(0.985);
       }
 
       .sw-card-top {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: space-between;
         gap: 8px;
-        width: 100%;
-      }
-
-      .sw-card-code-wrap {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
       }
 
       .sw-dot {
@@ -824,33 +829,32 @@
 
       .sw-card-code {
         font-size: 11px;
-        font-weight: 500;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
+        font-weight: 560;
+        letter-spacing: 0.03em;
         color: var(--sw-muted);
         white-space: nowrap;
       }
 
-      .sw-card-meta {
-        font-size: 11px;
-        font-weight: 400;
-        line-height: 1.3;
-        color: var(--sw-faint);
-        font-variant-numeric: tabular-nums;
+      .sw-card-when {
+        font-size: 11.5px;
+        color: var(--sw-muted);
         white-space: nowrap;
-        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
-      .sw-card-body {
-        margin-top: 12px;
-        margin-bottom: 14px;
-        min-width: 0;
+      .sw-card-when[data-tone="urgent"] {
+        color: var(--sw-danger);
+        font-weight: 520;
+      }
+
+      .sw-card-when[data-tone="soon"] {
+        color: var(--sw-warn);
       }
 
       .sw-card-title {
         margin: 0;
-        font-size: 13.5px;
-        font-weight: 500;
+        font-size: 14px;
+        font-weight: 540;
         line-height: 1.3;
         letter-spacing: -0.01em;
         color: var(--sw-fg);
@@ -859,32 +863,14 @@
         text-overflow: ellipsis;
       }
 
-      .sw-card-prof {
-        margin: 2px 0 0;
-        font-size: 12px;
-        font-weight: 400;
-        color: var(--sw-muted);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
       .sw-card-foot {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: auto;
-        padding-top: 10px;
-        border-top: 1px solid color-mix(in oklab, var(--sw-fg) 6%, transparent);
-        width: 100%;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 4px;
       }
 
       .sw-card-status {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
         font-size: 11.5px;
         color: var(--sw-muted);
         font-variant-numeric: tabular-nums;
@@ -893,25 +879,138 @@
         text-overflow: ellipsis;
       }
 
-      .sw-ring {
-        width: 12px;
-        height: 12px;
-        display: block;
-        flex-shrink: 0;
-      }
-
-      .sw-card-arrow {
-        display: inline-flex;
+      .sw-life-link {
+        display: flex;
         align-items: center;
-        flex-shrink: 0;
-        color: var(--sw-fg);
-        opacity: 0;
-        transition: opacity 120ms ease;
+        gap: 6px;
+        width: 100%;
+        height: 34px;
+        margin-top: 8px;
+        padding: 0 12px 0 14px;
+        border: 1px dashed color-mix(in oklab, var(--sw-fg) 14%, transparent);
+        border-radius: 10px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 12.5px;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
       }
 
-      .sw-course-card:hover .sw-card-arrow,
-      .sw-course-card:focus-visible .sw-card-arrow {
+      .sw-life-link:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-life-arrow {
+        display: inline-flex;
+        margin-left: auto;
         opacity: 0.6;
+      }
+
+      /* ——— Home layout ——— */
+
+      .sw-week-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--sw-muted);
+      }
+
+      .sw-hero {
+        margin: 4px 0 26px;
+      }
+
+      .sw-hero-title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.022em;
+        line-height: 1.2;
+        color: var(--sw-fg);
+      }
+
+      .sw-hero-sub {
+        margin: 6px 0 0;
+        font-size: 13.5px;
+        color: var(--sw-muted);
+      }
+
+      .sw-home-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 36px;
+        align-items: start;
+      }
+
+      .sw-courses {
+        position: sticky;
+        top: 0;
+      }
+
+      .sw-day-groups {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .sw-day-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0 2px 8px;
+      }
+
+      .sw-day-label {
+        font-size: 12.5px;
+        font-weight: 560;
+        color: var(--sw-fg);
+      }
+
+      .sw-day-group[data-day="overdue"] .sw-day-label {
+        color: var(--sw-danger);
+      }
+
+      .sw-day-group[data-day="done"] .sw-day-label {
+        color: var(--sw-muted);
+      }
+
+      .sw-day-sub {
+        font-size: 12px;
+        color: var(--sw-faint);
+      }
+
+      .sw-day-count {
+        margin-left: auto;
+        font-size: 11.5px;
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-capture-card {
+        margin-top: 20px;
+      }
+
+      .sw-due {
+        font-size: 12px;
+        color: var(--sw-muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-due[data-urgency="imminent"] {
+        color: var(--sw-warn);
+        font-weight: 520;
+      }
+
+      .sw-due[data-urgency="critical"] {
+        color: var(--sw-danger);
+        font-weight: 520;
+      }
+
+      .sw-field-hint {
+        font-size: 12px;
+        color: var(--sw-muted);
       }
 
       /* Kept for Course Hub readiness bar */
@@ -931,32 +1030,6 @@
       }
 
       /* ——— Organized Week & Up Next Section ——— */
-
-      .sw-week-section {
-        margin-top: 34px;
-      }
-
-      .sw-week-header {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        margin-bottom: 13px;
-      }
-
-      .sw-week-sub {
-        margin: 2px 0 0;
-        font-size: 12px;
-        color: var(--sw-muted);
-        font-variant-numeric: tabular-nums;
-      }
-
-      .sw-week-controls {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
 
       .sw-chip-btn {
         display: inline-flex;
@@ -989,120 +1062,6 @@
         color: var(--sw-fg);
       }
 
-      /* 7-day flat bar */
-
-      .sw-week-strip {
-        display: grid;
-        grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 0;
-        padding: 0;
-        border: 1px solid color-mix(in oklab, var(--sw-fg) 8%, transparent);
-        border-radius: 8px;
-        background: transparent;
-        overflow: hidden;
-        margin-bottom: 18px;
-      }
-
-      .sw-day-cell {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 3px;
-        padding: 9px 6px 8px;
-        border: 0;
-        border-right: 1px solid color-mix(in oklab, var(--sw-fg) 7%, transparent);
-        border-radius: 0;
-        background: transparent;
-        color: var(--sw-muted);
-        cursor: pointer;
-        transition:
-          background 120ms ease,
-          color 120ms ease;
-      }
-
-      .sw-day-cell:last-child {
-        border-right: 0;
-      }
-
-      .sw-day-cell:hover {
-        background: color-mix(in oklab, var(--sw-fg) 3%, transparent);
-        color: var(--sw-ink-2);
-      }
-
-      .sw-week-strip[data-has-selection="false"] .sw-day-cell[data-today="true"],
-      .sw-day-cell[data-selected="true"] {
-        background: color-mix(in oklab, var(--sw-fg) 6%, transparent);
-        color: var(--sw-fg);
-      }
-
-      .sw-week-strip[data-has-selection="true"]
-        .sw-day-cell[data-today="true"]:not([data-selected="true"]) {
-        background: color-mix(in oklab, var(--sw-fg) 2.5%, transparent);
-      }
-
-      .sw-day-cell[data-selected="true"] {
-        box-shadow: inset 0 -1.5px 0 color-mix(in oklab, var(--sw-fg) 42%, transparent);
-      }
-
-      .sw-day-name {
-        font-size: 10.5px;
-        font-weight: 480;
-        letter-spacing: 0.02em;
-        color: var(--sw-faint);
-      }
-
-      .sw-day-cell[data-today="true"] .sw-day-name,
-      .sw-day-cell[data-selected="true"] .sw-day-name {
-        color: var(--sw-muted);
-      }
-
-      .sw-day-num-row {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .sw-day-num {
-        font-size: 14px;
-        font-weight: 500;
-        line-height: 1.25;
-        font-variant-numeric: tabular-nums;
-        color: var(--sw-ink-2);
-      }
-
-      .sw-week-strip[data-has-selection="false"]
-        .sw-day-cell[data-today="true"]
-        .sw-day-num,
-      .sw-day-cell[data-selected="true"] .sw-day-num {
-        color: var(--sw-fg);
-        font-weight: 560;
-      }
-
-      .sw-day-cell[data-today="true"] .sw-day-num {
-        color: var(--sw-fg);
-      }
-
-      .sw-day-dots {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 3.5px;
-        min-height: 6px;
-        margin-top: 2px;
-      }
-
-      .sw-day-dot {
-        width: 4.5px;
-        height: 4.5px;
-        border-radius: 50%;
-      }
-
-      .sw-day-dot[data-done="true"] {
-        opacity: 0.3;
-      }
-
       /* ——— Up Next Hairline Task List ——— */
 
       .sw-list-card {
@@ -1127,23 +1086,6 @@
         color: var(--sw-faint);
         letter-spacing: 0.02em;
         font-variant-numeric: tabular-nums;
-      }
-
-      .sw-col-labels {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        flex-shrink: 0;
-      }
-
-      .sw-col-do {
-        width: 78px;
-        text-align: right;
-      }
-
-      .sw-col-due {
-        width: 84px;
-        text-align: right;
       }
 
       .sw-row-wrap {
@@ -1177,8 +1119,7 @@
         color: var(--sw-muted);
       }
 
-      .sw-row-wrap[data-done="true"] .sw-row-meta,
-      .sw-row-wrap[data-done="true"] .sw-date-col {
+      .sw-row-wrap[data-done="true"] .sw-row-meta {
         opacity: 0.52;
       }
 
@@ -1228,13 +1169,6 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-      }
-
-      .sw-row-lock-glyph {
-        display: inline-flex;
-        align-items: center;
-        color: var(--sw-faint);
-        flex-shrink: 0;
       }
 
       .sw-row-meta {
@@ -1290,52 +1224,6 @@
       .sw-row-wrap[data-expanded="true"] .sw-row-hover-actions {
         opacity: 1;
         pointer-events: auto;
-      }
-
-      .sw-date-col {
-        display: inline-flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 4px;
-        font-size: 12px;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-
-      .sw-date-do {
-        width: 78px;
-        color: var(--sw-ink-2);
-      }
-
-      .sw-date-due {
-        width: 84px;
-        color: var(--sw-muted);
-      }
-
-      .sw-date-due[data-urgency="imminent"] {
-        color: var(--sw-warn);
-        font-weight: 520;
-      }
-
-      .sw-date-due[data-urgency="critical"] {
-        color: var(--sw-danger);
-        font-weight: 520;
-      }
-
-      .sw-date-empty {
-        color: var(--sw-faint);
-      }
-
-      .sw-chevron {
-        display: inline-flex;
-        align-items: center;
-        color: var(--sw-faint);
-        transition: transform 160ms var(--sw-ease);
-      }
-
-      .sw-row-wrap[data-expanded="true"] .sw-chevron {
-        transform: rotate(90deg);
-        color: var(--sw-muted);
       }
 
       /* ——— Expanded Task Drawer ——— */
@@ -2277,7 +2165,14 @@
 
       /* ——— Responsive ——— */
 
-      @media (max-width: 880px) {
+      @media (max-width: 920px) {
+        .sw-home-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .sw-courses {
+          position: static;
+          order: -1;
+        }
         .sw-courses-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
@@ -2294,18 +2189,6 @@
         .sw-container {
           padding-inline: 16px;
         }
-        .sw-brand-sub {
-          display: none;
-        }
-        .sw-week-strip {
-          overflow-x: auto;
-        }
-        .sw-day-cell {
-          padding: 8px 3px;
-        }
-        .sw-col-labels {
-          display: none;
-        }
         .sw-row {
           grid-template-columns: 18px minmax(0, 1fr);
           row-gap: 6px;
@@ -2313,11 +2196,6 @@
         }
         .sw-row-right {
           grid-column: 2;
-          justify-content: flex-start;
-        }
-        .sw-date-do,
-        .sw-date-due {
-          width: auto;
           justify-content: flex-start;
         }
         .sw-row-hover-actions {
@@ -2384,6 +2262,15 @@
           "Saturday",
         ]
         var WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        var WEEKDAYS_LONG = [
+          "Sunday",
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+        ]
         var WEEKDAYS_LOWER = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
         function todayIsoDate() {
@@ -2432,17 +2319,6 @@
           var d = parseIsoDate(iso)
           return (
             WEEKDAYS[d.getUTCDay()] +
-            ", " +
-            MONTHS[d.getUTCMonth()] +
-            " " +
-            d.getUTCDate()
-          )
-        }
-
-        function formatTopbarDate(iso) {
-          var d = parseIsoDate(iso)
-          return (
-            WEEKDAYS_SHORT[d.getUTCDay()] +
             ", " +
             MONTHS[d.getUTCMonth()] +
             " " +
@@ -3253,46 +3129,32 @@
               return a.dueAt.localeCompare(b.dueAt)
             })[0]
 
-          var badgeText = "Clear"
+          var badgeText = "Nothing due"
           var badgeTone = "calm"
           var nextEventLine = null
+
+          function inDays(days) {
+            return days === 0 ? "today" : days === 1 ? "tomorrow" : "in " + days + " days"
+          }
 
           if (nextExam) {
             var examDate = nextExam.dueAt.slice(0, 10)
             var examDays = diffDays(TODAY, examDate)
-            badgeText =
-              examDays === 0
-                ? "Exam · Today"
-                : examDays === 1
-                  ? "Exam · 1d"
-                  : examDays > 0
-                    ? "Midterm · " + examDays + "d"
-                    : "Exam · Past"
-            badgeTone = "accent"
-            nextEventLine = "Midterm · " + formatShortDate(examDate)
+            badgeText = examDays < 0 ? "Exam passed" : "Exam " + inDays(examDays)
+            badgeTone = examDays <= 2 ? "urgent" : examDays <= 4 ? "soon" : "calm"
+            nextEventLine = "Exam " + formatShortDate(examDate)
           } else if (nextDue) {
             var dueDate = nextDue.dueAt.slice(0, 10)
             var dueDays = diffDays(TODAY, dueDate)
-            if (nextDue.kind === "shift" && dueDays === 0) {
-              badgeText = "Shift · Today"
-              badgeTone = "accent"
-              nextEventLine = "Shift · Today"
-            } else if (dueDays === 0) {
-              badgeText = "Due today"
-              badgeTone = "accent"
-              nextEventLine = "Due today"
-            } else if (dueDays === 1) {
-              badgeText = "1 due · 1d"
-              badgeTone = "accent"
-              nextEventLine = "Next due · " + formatShortDate(dueDate)
-            } else if (dueDays > 1) {
-              var dueCount = openItems.filter(function (i) {
-                return i.dueAt
-              }).length
-              badgeText = dueCount + " due"
-              badgeTone = "accent"
-              nextEventLine = "Next due · " + formatShortDate(dueDate)
+            var noun = nextDue.kind === "shift" ? "Shift" : "Due"
+            if (dueDays < 0) {
+              badgeText = "Overdue"
+              badgeTone = "urgent"
+            } else {
+              badgeText = noun + " " + inDays(dueDays)
+              badgeTone = dueDays <= 1 ? "urgent" : dueDays <= 2 ? "soon" : "calm"
             }
+            nextEventLine = noun + " " + formatShortDate(dueDate)
           }
 
           var totalUnits = 0
@@ -3322,11 +3184,9 @@
           )
 
           var countParts = []
-          countParts.push(
-            openItems.length + (openItems.length === 1 ? " task" : " tasks"),
-          )
+          countParts.push(openItems.length > 0 ? openItems.length + " to do" : "All done")
           if (activeWeak.length > 0) {
-            countParts.push(activeWeak.length + " weak")
+            countParts.push(activeWeak.length + " to review")
           }
 
           return {
@@ -3623,9 +3483,29 @@
             metaChildren.push(
               h("span", {
                 className: "sw-meta-danger",
-                text: "Planned past due",
+                text: "Planned after it's due",
               }),
             )
+          }
+
+          var dueText = null
+          if (!item.completed && dueDate) {
+            var dueNoun = item.kind === "exam" ? "Exam" : item.kind === "shift" ? "Shift" : "Due"
+            var dueDays = diffDays(TODAY, dueDate)
+            dueText =
+              isFixedTime(item.kind) && dueDate === item.plannedFor
+                ? dueNoun
+                : dueDays < 0
+                ? "Overdue"
+                : dueNoun +
+                  " " +
+                  (dueDays === 0
+                    ? "today"
+                    : dueDays === 1
+                      ? "tomorrow"
+                      : dueDays < 7
+                        ? WEEKDAYS_SHORT[parseIsoDate(dueDate).getUTCDay()]
+                        : formatShortDate(dueDate))
           }
 
           var hoverAction =
@@ -3634,8 +3514,8 @@
                   type: "button",
                   className: "sw-btn sw-btn-ghost sw-btn-compact",
                   disabled: item.plannedFor === TOMORROW,
-                  text: item.plannedFor === TOMORROW ? "Tmrw" : "→ Tmrw",
-                  title: "Move Do-Date to tomorrow",
+                  text: "Do tomorrow",
+                  title: "Work on this tomorrow instead",
                   onClick: function (event) {
                     event.stopPropagation()
                     moveDoDate(item.id, TOMORROW)
@@ -3687,42 +3567,28 @@
               h("div", { className: "sw-row-main" }, [
                 h("div", { className: "sw-row-title-line" }, [
                   h("span", { className: "sw-row-title", text: item.title }),
-                  fixed
-                    ? h(
-                        "span",
-                        {
-                          className: "sw-row-lock-glyph",
-                          title: "Fixed-time event — cannot be moved",
-                        },
-                        [icon("lock", 11)],
-                      )
-                    : null,
                 ]),
                 metaChildren.length > 0
                   ? h("div", { className: "sw-row-meta" }, metaChildren)
                   : null,
               ]),
               h("div", { className: "sw-row-right" }, [
-                h("div", { className: "sw-row-hover-actions" }, [hoverAction]),
-                h("span", {
-                  className: "sw-date-col sw-date-do",
-                  title: "Planned Do-Date",
-                  text: formatShortDate(item.plannedFor),
-                }),
-                h(
-                  "span",
-                  {
-                    className:
-                      "sw-date-col sw-date-due" + (dueDate ? "" : " sw-date-empty"),
-                    dataset: { urgency: dueUrgency },
-                    title: dueDate ? "Hard Due-Date (locked)" : "No hard deadline",
-                  },
-                  [
-                    dueDate ? icon("lock", 10) : null,
-                    h("span", { text: formatShortDate(dueDate) }),
-                  ],
-                ),
-                h("span", { className: "sw-chevron" }, [icon("chevron", 12)]),
+                h("div", { className: "sw-row-hover-actions" }, [
+                  item.plannedFor === TOMORROW ? null : hoverAction,
+                ]),
+                dueText
+                  ? h("span", {
+                      className: "sw-due",
+                      dataset: {
+                        urgency:
+                          isFixedTime(item.kind) && dueDate === item.plannedFor
+                            ? undefined
+                            : dueUrgency,
+                      },
+                      title: dueDate + " " + (item.dueAt.slice(11, 16) || "23:59") + " UTC",
+                      text: dueText,
+                    })
+                  : null,
               ]),
             ],
           )
@@ -3731,26 +3597,22 @@
             ? h("div", { className: "sw-drawer" }, [
                 h("div", { className: "sw-drawer-grid" }, [
                   h("div", {}, [
-                    h("div", { className: "sw-field-label", text: "Do-Date (movable)" }),
+                    h("div", { className: "sw-field-label", text: fixed ? "When" : "Work on it" }),
                     h("div", { className: "sw-field-row" }, [
                       h("input", {
                         type: "date",
                         className: "sw-date-input",
                         value: item.plannedFor,
                         disabled: fixed,
-                        "aria-label": "Do-Date for " + item.title,
+                        "aria-label": "Work on " + item.title + " on",
                         onChange: function (event) {
                           moveDoDate(item.id, event.target.value)
                         },
                       }),
                       fixed
-                        ? h("button", {
-                            type: "button",
-                            className: "sw-btn sw-btn-ghost sw-btn-compact",
-                            text: "Locked rule",
-                            onClick: function () {
-                              moveDoDate(item.id, TOMORROW)
-                            },
+                        ? h("span", {
+                            className: "sw-field-hint",
+                            text: "Fixed time, can't be moved",
                           })
                         : h("button", {
                             type: "button",
@@ -3777,17 +3639,15 @@
                   h("div", {}, [
                     h("div", {
                       className: "sw-field-label",
-                      text: "Hard Due-Date (locked)",
+                      text: "Due",
                     }),
                     h("div", { className: "sw-field-static" }, [
-                      dueDate ? icon("lock", 11) : null,
                       h("span", {
                         text: dueDate
-                          ? dueDate +
-                            " · " +
-                            (item.dueAt.slice(11, 16) || "23:59") +
-                            " UTC"
-                          : "Flexible · No LMS deadline",
+                          ? formatHeadingDate(dueDate) +
+                            " at " +
+                            (item.dueAt.slice(11, 16) || "23:59")
+                          : "No deadline",
                       }),
                     ]),
                   ]),
@@ -3989,156 +3849,95 @@
           ])
         }
 
-        function renderProgressRing(percent, color, label) {
-          var r = 4.5
-          var c = 2 * Math.PI * r
-          var clamped = Math.max(0, Math.min(100, percent))
-          var offset = c * (1 - clamped / 100)
-          var svg = svgEl("svg", {
-            class: "sw-ring",
-            width: 12,
-            height: 12,
-            viewBox: "0 0 12 12",
-            role: "img",
-            "aria-label": label,
-          })
-          svg.appendChild(
-            svgEl("circle", {
-              cx: 6,
-              cy: 6,
-              r: r,
-              fill: "none",
-              style: "stroke:color-mix(in oklab, var(--sw-fg) 13%, transparent)",
-              "stroke-width": 1.5,
-            }),
-          )
-          svg.appendChild(
-            svgEl("circle", {
-              cx: 6,
-              cy: 6,
-              r: r,
-              fill: "none",
-              style: "stroke:" + color,
-              "stroke-width": 1.5,
-              "stroke-linecap": "round",
-              "stroke-dasharray": c.toFixed(2),
-              "stroke-dashoffset": offset.toFixed(2),
-              transform: "rotate(-90 6 6)",
-            }),
-          )
-          return svg
-        }
-
         function renderCourseCard(course) {
           var stats = computeCourseStats(course)
-          var mutedDot = "color-mix(in oklab, " + course.dot + " 70%, var(--sw-muted))"
           return h(
             "button",
             {
               type: "button",
               className: "sw-course-card",
+              style: "--card-dot:" + course.dot + ";",
+              "aria-label":
+                course.code + ", " + course.title + ". " + stats.badgeText + ". " +
+                stats.summaryLine + ". " + stats.readiness + "% ready",
               onClick: function () {
                 openCourse(course.id, "tasks")
               },
             },
             [
               h("div", { className: "sw-card-top" }, [
-                h("span", { className: "sw-card-code-wrap" }, [
-                  h("span", { className: "sw-dot", style: "background:" + mutedDot }),
-                  h("span", { className: "sw-card-code", text: course.code }),
-                ]),
-                h("span", { className: "sw-card-meta", text: stats.badgeText }),
-              ]),
-              h("div", { className: "sw-card-body" }, [
-                h("h3", {
-                  className: "sw-card-title",
-                  text: course.shortTitle || course.title,
+                h("span", { className: "sw-card-code", text: course.code }),
+                h("span", {
+                  className: "sw-card-when",
+                  dataset: { tone: stats.badgeTone },
+                  text: stats.badgeText,
                 }),
-                h("p", { className: "sw-card-prof", text: course.professor }),
               ]),
+              h("h3", {
+                className: "sw-card-title",
+                text: course.shortTitle || course.title,
+              }),
               h("div", { className: "sw-card-foot" }, [
-                h("span", { className: "sw-card-status" }, [
-                  renderProgressRing(
-                    stats.readiness,
-                    mutedDot,
-                    course.code + " readiness " + stats.readiness + "%",
-                  ),
-                  h("span", { text: stats.summaryLine }),
+                h("div", { className: "sw-progress-track" }, [
+                  h("div", {
+                    className: "sw-progress-fill",
+                    style: "width:" + stats.readiness + "%",
+                  }),
                 ]),
-                h("span", { className: "sw-card-arrow" }, [icon("arrow-right", 12)]),
+                h("span", { className: "sw-card-status", text: stats.summaryLine }),
               ]),
             ],
           )
         }
 
-        function renderWeekStrip() {
-          var days = []
-          for (var offset = -1; offset <= 5; offset++) {
-            days.push(addDays(TODAY, offset))
-          }
+        function dayLabel(iso) {
+          if (iso < TODAY) return "Overdue"
+          if (iso === TODAY) return "Today"
+          if (iso === TOMORROW) return "Tomorrow"
+          var d = parseIsoDate(iso)
+          return WEEKDAYS_LONG[d.getUTCDay()]
+        }
+
+        function renderDayGroups(items, opts) {
+          var groups = []
+          items.forEach(function (item) {
+            var key = item.completed ? "done" : item.plannedFor < TODAY ? "overdue" : item.plannedFor
+            var last = groups[groups.length - 1]
+            if (last && last.key === key) last.items.push(item)
+            else groups.push({ key: key, items: [item] })
+          })
           return h(
             "div",
-            {
-              className: "sw-week-strip",
-              role: "group",
-              "aria-label": "Filter week by day",
-              dataset: { hasSelection: state.selectedDay ? "true" : "false" },
-            },
-            days.map(function (iso) {
-              var d = parseIsoDate(iso)
-              var isToday = iso === TODAY
-              var isSelected = state.selectedDay === iso
-              var dayItems = state.items.filter(function (item) {
-                var due = item.dueAt ? item.dueAt.slice(0, 10) : null
-                return item.plannedFor === iso || due === iso
-              })
-              var visibleDots = dayItems.slice(0, 4)
-
+            { className: "sw-day-groups" },
+            groups.map(function (group) {
+              var label =
+                group.key === "done"
+                  ? "Done"
+                  : group.key === "overdue"
+                    ? "Overdue"
+                    : dayLabel(group.key)
+              var sub =
+                group.key !== "done" && group.key !== "overdue" && group.key > TOMORROW
+                  ? formatShortDate(group.key)
+                  : ""
               return h(
-                "button",
+                "section",
                 {
-                  type: "button",
-                  className: "sw-day-cell",
-                  dataset: {
-                    today: isToday ? "true" : "false",
-                    selected: isSelected ? "true" : "false",
-                  },
-                  "aria-pressed": isSelected ? "true" : "false",
-                  "aria-label":
-                    formatHeadingDate(iso) +
-                    (isToday ? ", Today" : "") +
-                    ", " +
-                    dayItems.length +
-                    (dayItems.length === 1 ? " item" : " items"),
-                  onClick: function () {
-                    state.selectedDay = isSelected ? null : iso
-                    render()
-                  },
+                  className: "sw-day-group",
+                  dataset: { day: group.key === TODAY ? "today" : group.key },
+                  "aria-label": label,
                 },
                 [
-                  h("span", {
-                    className: "sw-day-name",
-                    text: WEEKDAYS_SHORT[d.getUTCDay()],
-                  }),
-                  h("span", { className: "sw-day-num-row" }, [
-                    h("span", {
-                      className: "sw-day-num",
-                      text: String(d.getUTCDate()),
-                    }),
+                  h("div", { className: "sw-day-head" }, [
+                    h("span", { className: "sw-day-label", text: label }),
+                    sub ? h("span", { className: "sw-day-sub", text: sub }) : null,
+                    h("span", { className: "sw-day-count", text: String(group.items.length) }),
                   ]),
                   h(
                     "div",
-                    { className: "sw-day-dots" },
-                    visibleDots.map(function (it) {
-                      var course = courseById(it.courseId)
-                      return h("span", {
-                        className: "sw-day-dot",
-                        dataset: { done: it.completed ? "true" : "false" },
-                        style:
-                          "background:color-mix(in oklab, " +
-                          course.dot +
-                          " 70%, var(--sw-muted))",
-                      })
+                    { className: "sw-list-card" },
+                    group.items.map(function (it) {
+                      return renderTaskRow(it, opts)
                     }),
                   ),
                 ],
@@ -4148,170 +3947,117 @@
         }
 
         function renderHomeView() {
-          var weekStart = YESTERDAY
-          var weekEnd = addDays(TODAY, 5)
-          var weekOpen = state.items.filter(function (i) {
-            return !i.completed && i.plannedFor >= TODAY && i.plannedFor <= weekEnd
+          var weekEnd = addDays(TODAY, 6)
+          var openItems = state.items.filter(function (i) {
+            return !i.completed
+          })
+          var todayCount = openItems.filter(function (i) {
+            return i.plannedFor <= TODAY
           }).length
 
-          var filtered = state.items.filter(function (item) {
-            if (!state.showCompleted && item.completed) return false
-            if (state.selectedDay) {
-              var due = item.dueAt ? item.dueAt.slice(0, 10) : null
-              return item.plannedFor === state.selectedDay || due === state.selectedDay
-            }
-            var inWeek = item.plannedFor >= weekStart && item.plannedFor <= weekEnd
+          var shown = state.items.filter(function (item) {
+            if (item.completed) return state.showCompleted
             var dueDate = item.dueAt ? item.dueAt.slice(0, 10) : null
-            var dueInWeek = dueDate !== null && dueDate >= weekStart && dueDate <= weekEnd
-            return inWeek || dueInWeek
+            return item.plannedFor <= weekEnd || (dueDate !== null && dueDate <= weekEnd)
           })
-
-          filtered.sort(function (a, b) {
+          shown.sort(function (a, b) {
             if (a.completed !== b.completed) return a.completed ? 1 : -1
-            if (a.plannedFor !== b.plannedFor) {
-              return a.plannedFor.localeCompare(b.plannedFor)
-            }
-            var aDue = a.dueAt || "9999"
-            var bDue = b.dueAt || "9999"
-            return aDue.localeCompare(bDue)
+            if (a.plannedFor !== b.plannedFor) return a.plannedFor.localeCompare(b.plannedFor)
+            return (a.dueAt || "9999").localeCompare(b.dueAt || "9999")
           })
 
-          var completedCount = state.items.filter(function (i) {
-            return i.completed
-          }).length
-
+          var completedCount = state.items.length - openItems.length
           var academicCourses = COURSES.filter(function (c) {
             return !c.isLifeHub
           })
           var lifeCourse = COURSES.filter(function (c) {
             return c.isLifeHub
           })[0]
-          var lifeStats = lifeCourse ? computeCourseStats(lifeCourse) : null
 
-          var coursesSection = h("section", { "aria-label": "Courses" }, [
+          var nextExam = openItems
+            .filter(function (i) {
+              return i.kind === "exam" && i.dueAt && i.dueAt.slice(0, 10) >= TODAY
+            })
+            .sort(function (a, b) {
+              return a.dueAt.localeCompare(b.dueAt)
+            })[0]
+          var summary = [
+            todayCount === 0
+              ? "Nothing left for today"
+              : todayCount + (todayCount === 1 ? " thing to do today" : " things to do today"),
+          ]
+          if (nextExam) {
+            var examDays = diffDays(TODAY, nextExam.dueAt.slice(0, 10))
+            summary.push(
+              courseById(nextExam.courseId).code +
+                " exam " +
+                (examDays === 0 ? "today" : examDays === 1 ? "tomorrow" : "in " + examDays + " days"),
+            )
+          }
+
+          var hero = h("div", { className: "sw-hero" }, [
+            h("h1", { className: "sw-hero-title", text: formatHeadingDate(TODAY) }),
+            h("p", { className: "sw-hero-sub", text: summary.join(" · ") }),
+          ])
+
+          var plan = h("section", { className: "sw-plan", "aria-label": "This week" }, [
             h("div", { className: "sw-section-head" }, [
-              h("h2", { className: "sw-section-heading", text: "Courses" }),
-              lifeCourse && lifeStats
-                ? h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "sw-section-link",
-                      onClick: function () {
-                        openCourse(lifeCourse.id, "tasks")
-                      },
+              h("h2", { className: "sw-section-heading-lg", text: "This week" }),
+              completedCount > 0
+                ? h("button", {
+                    type: "button",
+                    className: "sw-chip-btn",
+                    "aria-pressed": state.showCompleted ? "true" : "false",
+                    text: state.showCompleted ? "Hide done" : "Show done (" + completedCount + ")",
+                    onClick: function () {
+                      state.showCompleted = !state.showCompleted
+                      render()
                     },
-                    [
-                      h("span", { text: lifeCourse.title }),
-                      h("span", {
-                        className: "sw-section-link-count",
-                        text: "(" + lifeStats.openCount + ")",
-                      }),
-                    ],
-                  )
+                  })
                 : null,
             ]),
-            h(
-              "div",
-              { className: "sw-courses-grid" },
-              academicCourses.map(renderCourseCard),
-            ),
-          ])
-
-          var listTitle = state.selectedDay
-            ? formatHeadingDate(state.selectedDay) +
-              (state.selectedDay === TODAY ? " · Today" : "") +
-              "  " +
-              filtered.length
-            : "Up Next  " + filtered.length
-
-          var listBody =
-            filtered.length > 0
-              ? h(
-                  "div",
-                  {},
-                  filtered.map(function (it) {
-                    return renderTaskRow(it, { hideCourse: false })
-                  }),
-                )
+            shown.length > 0
+              ? renderDayGroups(shown, { hideCourse: false })
               : renderEmpty(
-                  state.selectedDay
-                    ? "Clear day on " + formatShortDate(state.selectedDay)
-                    : "All caught up for this week",
-                  "Nothing open here. Drop a note below to add a task or view the full week.",
-                  state.selectedDay
-                    ? h("button", {
-                        type: "button",
-                        className: "sw-btn",
-                        text: "Show all this week",
-                        onClick: function () {
-                          state.selectedDay = null
-                          render()
-                        },
-                      })
-                    : null,
-                )
-
-          var weekSection = h("section", { className: "sw-week-section" }, [
-            h("div", { className: "sw-week-header" }, [
-              h("div", {}, [
-                h("h2", { className: "sw-section-heading-lg", text: "This Week" }),
-                h("p", {
-                  className: "sw-week-sub",
-                  text:
-                    formatHeadingDate(TODAY) +
-                    " · " +
-                    weekOpen +
-                    " open · Do-Dates move freely, hard deadlines stay locked",
-                }),
-              ]),
-              h("div", { className: "sw-week-controls" }, [
-                h("button", {
-                  type: "button",
-                  className: "sw-chip-btn",
-                  "aria-pressed": state.selectedDay === null ? "true" : "false",
-                  text: "All this week",
-                  onClick: function () {
-                    state.selectedDay = null
-                    render()
-                  },
-                }),
-                completedCount > 0
-                  ? h("button", {
-                      type: "button",
-                      className: "sw-chip-btn",
-                      "aria-pressed": state.showCompleted ? "true" : "false",
-                      text: state.showCompleted
-                        ? "Hide done"
-                        : "Done (" + completedCount + ")",
-                      onClick: function () {
-                        state.showCompleted = !state.showCompleted
-                        render()
-                      },
-                    })
-                  : null,
-              ]),
-            ]),
-            renderWeekStrip(),
-            h("div", { className: "sw-list-card" }, [
-              h("div", { className: "sw-group-head" }, [
-                h("span", { className: "sw-group-title", text: listTitle }),
-                h("div", { className: "sw-col-labels sw-group-title" }, [
-                  h("span", { className: "sw-col-do", text: "Do" }),
-                  h("span", { className: "sw-col-due", text: "Due" }),
-                  h("span", { style: "width:12px;" }),
-                ]),
-              ]),
-              listBody,
-              renderInlineCaptureRow(
-                null,
-                "Drop a syllabus or jot a quick note…",
-                state.selectedDay || TODAY,
-              ),
+                  "You're all caught up",
+                  "Nothing due this week. Add a task below when something comes up.",
+                ),
+            h("div", { className: "sw-list-card sw-capture-card" }, [
+              renderInlineCaptureRow(null, "Add a task, e.g. read ch. 5 for BIO 104 by Friday", TODAY),
             ]),
           ])
 
-          return h("div", { className: "sw-view-enter" }, [coursesSection, weekSection])
+          var courses = h("aside", { className: "sw-courses", "aria-label": "Courses" }, [
+            h("div", { className: "sw-section-head" }, [
+              h("h2", { className: "sw-section-heading-lg", text: "Courses" }),
+            ]),
+            h("div", { className: "sw-courses-grid" }, academicCourses.map(renderCourseCard)),
+            lifeCourse
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "sw-life-link",
+                    onClick: function () {
+                      openCourse(lifeCourse.id, "tasks")
+                    },
+                  },
+                  [
+                    h("span", { text: lifeCourse.title }),
+                    h("span", {
+                      className: "sw-section-link-count",
+                      text: String(computeCourseStats(lifeCourse).openCount),
+                    }),
+                    h("span", { className: "sw-life-arrow" }, [icon("arrow-right", 12)]),
+                  ],
+                )
+              : null,
+          ])
+
+          return h("div", { className: "sw-view-enter" }, [
+            hero,
+            h("div", { className: "sw-home-grid" }, [plan, courses]),
+          ])
         }
 
         function renderWeakRow(ws) {
@@ -5007,38 +4753,20 @@
               renderWeakSpotsBlock(courseId, course.code + " Weak Spots"),
             ])
           } else {
-            var taskRows =
+            tabBody = h("div", {}, [
               courseItems.length > 0
-                ? h(
-                    "div",
-                    {},
-                    courseItems.map(function (it) {
-                      return renderTaskRow(it, { hideCourse: true })
-                    }),
-                  )
+                ? renderDayGroups(courseItems, { hideCourse: true })
                 : renderEmpty(
                     "No tasks in " + course.code,
                     "Add an assignment, lab, or reading below.",
-                  )
-
-            tabBody = h("div", { className: "sw-list-card" }, [
-              h("div", { className: "sw-group-head" }, [
-                h("span", {
-                  className: "sw-group-title",
-                  text: "Deliverables & schedule  " + courseItems.length,
-                }),
-                h("div", { className: "sw-col-labels sw-group-title" }, [
-                  h("span", { className: "sw-col-do", text: "Do" }),
-                  h("span", { className: "sw-col-due", text: "Due" }),
-                  h("span", { style: "width:12px;" }),
-                ]),
+                  ),
+              h("div", { className: "sw-list-card sw-capture-card" }, [
+                renderInlineCaptureRow(
+                  course.id,
+                  "Add a task or deadline for " + course.code + "…",
+                  TODAY,
+                ),
               ]),
-              taskRows,
-              renderInlineCaptureRow(
-                course.id,
-                "Add a task or deadline for " + course.code + "…",
-                TODAY,
-              ),
             ])
           }
 
@@ -5100,7 +4828,7 @@
           if (entries.length === 0) {
             return h("div", {
               className: "sw-preview-empty",
-              text: "Type a messy thought or paste lines — we split courses, professor surnames, Do-Dates, and Hard Due-Dates live.",
+              text: "Type or paste a few things at once, like \"pset 3 for CS 220 due Monday and read ch. 5 for Patel\". Each one lands in the right course.",
             })
           }
           return h(
@@ -5128,13 +4856,13 @@
                 ]),
                 h("div", { className: "sw-row-right", style: "gap:10px;" }, [
                   h("span", {
-                    className: "sw-date-col",
+                    className: "sw-due",
                     style: "color:var(--sw-ink-2);font-size:11.5px;",
                     text: formatShortDate(entry.plannedFor),
                   }),
                   entry.dueDate
                     ? h("span", {
-                        className: "sw-date-col",
+                        className: "sw-due",
                         style: "color:var(--sw-warn);font-size:11.5px;",
                         text: "Due " + formatShortDate(entry.dueDate),
                       })
@@ -5339,12 +5067,8 @@
                     render()
                   },
                 },
-                [icon("arrow-left", 13), h("span", { text: "Fall 2026" })],
+                [icon("arrow-left", 13), h("span", { text: "All courses" })],
               ),
-              h("span", {
-                className: "sw-topbar-crumb",
-                text: "/ " + courseById(state.selectedCourseId).code,
-              }),
             ])
           } else if (state.screen === "study") {
             var backLabel =
@@ -5386,7 +5110,6 @@
                 },
                 [h("span", { text: "Fall 2026" })],
               ),
-              h("span", { className: "sw-brand-sub", text: formatTopbarDate(TODAY) }),
             ])
           }
 
@@ -5407,7 +5130,7 @@
                       focusModalInput()
                     },
                   },
-                  [icon("plus", 12), h("span", { text: "Capture" })],
+                  [icon("plus", 12), h("span", { text: "Add" })],
                 )
               : null,
             state.screen !== "study"
