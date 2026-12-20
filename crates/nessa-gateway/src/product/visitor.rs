@@ -188,33 +188,22 @@ pub async fn handle_vouch(
                 .as_ref()
                 .and_then(|pid| PrincipalId::new(pid.as_str()).ok())
                 .unwrap_or_else(|| caller_principal.clone());
-            let _ = journal
-                .record(SessionRecord {
-                    event: SessionEvent::VouchRefused(static_code),
-                    kind: session.kind(),
-                    session: session.context().credential_id().as_str().to_owned(),
-                    credential: Some(session.context().credential_id().clone()),
-                    principal: Some(caller_principal.clone()),
-                    organization: Some(enterprise.link.organization().clone()),
-                    initiator: None,
-                    method: Some("visitor.statement".to_owned()),
-                    guest: None,
-                    visitor: Some(VisitorRecordFacts {
-                        signer: enterprise.link.organization().clone(),
-                        person: person_principal,
-                        window_key,
-                        enterprise: view_ent,
-                        statement_view_revision: view_rev,
-                        registry_revision,
-                        b_view_revision: 0,
-                        subject: format!("org:{}", toward.as_str()),
-                        dialed_revision: 0,
-                        rule: Some(static_code),
-                        until_ms: 0,
-                    }),
-                    bridge: None,
-                })
-                .await;
+            let record = build_vouch_record(VouchRecordInput {
+                event: SessionEvent::VouchRefused(static_code),
+                kind: session.kind(),
+                credential: session.context().credential_id(),
+                caller_principal,
+                organization: enterprise.link.organization(),
+                person: person_principal,
+                window_key,
+                enterprise: view_ent,
+                statement_view_revision: view_rev,
+                registry_revision,
+                toward: &toward,
+                rule: Some(static_code),
+                until_ms: 0,
+            });
+            let _ = journal.record(record).await;
         }
         return failure(&frame.id, &code);
     }
@@ -263,31 +252,21 @@ pub async fn handle_vouch(
     };
 
     if let Some(journal) = state.accounts.sessions.as_ref() {
-        let record = SessionRecord {
+        let record = build_vouch_record(VouchRecordInput {
             event: SessionEvent::Vouched,
             kind: SessionKind::Person,
-            session: session.context().credential_id().as_str().to_owned(),
-            credential: Some(session.context().credential_id().clone()),
-            principal: Some(caller_principal.clone()),
-            organization: Some(enterprise.link.organization().clone()),
-            initiator: None,
-            method: Some("visitor.statement".to_owned()),
-            guest: None,
-            visitor: Some(VisitorRecordFacts {
-                signer: enterprise.link.organization().clone(),
-                person: person_principal,
-                window_key,
-                enterprise: view.enterprise().as_str().to_owned(),
-                statement_view_revision: view.revision().get(),
-                registry_revision,
-                b_view_revision: 0,
-                subject: format!("org:{}", toward.as_str()),
-                dialed_revision: 0,
-                rule: None,
-                until_ms,
-            }),
-            bridge: None,
-        };
+            credential: session.context().credential_id(),
+            caller_principal,
+            organization: enterprise.link.organization(),
+            person: person_principal,
+            window_key,
+            enterprise: view.enterprise().as_str().to_owned(),
+            statement_view_revision: view.revision().get(),
+            registry_revision,
+            toward: &toward,
+            rule: None,
+            until_ms,
+        });
         if journal.record(record).await.is_err() {
             return failure(&frame.id, "unavailable");
         }
@@ -675,5 +654,101 @@ fn vouch_code(code: &str) -> &'static str {
         "sharing_in_off" => "sharing_in_off",
         "target_has_no_origin" => "target_has_no_origin",
         _ => "denied",
+    }
+}
+
+struct VouchRecordInput<'a> {
+    event: SessionEvent,
+    kind: SessionKind,
+    credential: &'a nessa_auth::domain::CredentialId,
+    caller_principal: &'a PrincipalId,
+    organization: &'a OrganizationId,
+    person: PrincipalId,
+    window_key: DeviceKey,
+    enterprise: String,
+    statement_view_revision: u64,
+    registry_revision: u64,
+    toward: &'a OrganizationId,
+    rule: Option<&'static str>,
+    until_ms: u64,
+}
+
+fn build_vouch_record(input: VouchRecordInput<'_>) -> SessionRecord {
+    SessionRecord {
+        event: input.event,
+        kind: input.kind,
+        session: input.credential.as_str().to_owned(),
+        credential: Some(input.credential.clone()),
+        principal: Some(input.caller_principal.clone()),
+        organization: Some(input.organization.clone()),
+        initiator: Some(input.caller_principal.clone()),
+        method: Some("visitor.statement".to_owned()),
+        guest: None,
+        visitor: Some(VisitorRecordFacts {
+            signer: input.organization.clone(),
+            person: input.person,
+            window_key: input.window_key,
+            enterprise: input.enterprise,
+            statement_view_revision: input.statement_view_revision,
+            registry_revision: input.registry_revision,
+            b_view_revision: 0,
+            subject: format!("org:{}", input.toward.as_str()),
+            dialed_revision: 0,
+            rule: input.rule,
+            until_ms: input.until_ms,
+        }),
+        bridge: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vouch_records_attribute_initiator_to_caller_principal() {
+        let credential = nessa_auth::domain::CredentialId::new("cred_1").unwrap();
+        let caller = PrincipalId::new("person_caller").unwrap();
+        let org_a = OrganizationId::new("org_a").unwrap();
+        let org_b = OrganizationId::new("org_b").unwrap();
+        let window_key = DeviceKey::new([7u8; 32]);
+
+        let vouched = build_vouch_record(VouchRecordInput {
+            event: SessionEvent::Vouched,
+            kind: SessionKind::Person,
+            credential: &credential,
+            caller_principal: &caller,
+            organization: &org_a,
+            person: caller.clone(),
+            window_key,
+            enterprise: "ent_1".to_owned(),
+            statement_view_revision: 3,
+            registry_revision: 2,
+            toward: &org_b,
+            rule: None,
+            until_ms: 900_000,
+        });
+        assert_eq!(vouched.initiator.as_ref(), Some(&caller));
+        assert_eq!(vouched.principal.as_ref(), Some(&caller));
+        assert_eq!(vouched.method.as_deref(), Some("visitor.statement"));
+
+        let refused = build_vouch_record(VouchRecordInput {
+            event: SessionEvent::VouchRefused("sharing_in_off"),
+            kind: SessionKind::Person,
+            credential: &credential,
+            caller_principal: &caller,
+            organization: &org_a,
+            person: caller.clone(),
+            window_key,
+            enterprise: "ent_1".to_owned(),
+            statement_view_revision: 3,
+            registry_revision: 2,
+            toward: &org_b,
+            rule: Some("sharing_in_off"),
+            until_ms: 0,
+        });
+        assert_eq!(refused.initiator.as_ref(), Some(&caller));
+        assert_eq!(refused.principal.as_ref(), Some(&caller));
+        assert_eq!(refused.method.as_deref(), Some("visitor.statement"));
     }
 }

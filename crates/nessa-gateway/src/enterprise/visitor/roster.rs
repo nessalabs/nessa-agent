@@ -215,8 +215,10 @@ impl VisitorRoster {
         dialed_revision: u64,
         b_sharing_out: bool,
     ) -> Result<AdmittedVisitor, VisitorAdmitError> {
+        let mut guard = self.inner.lock().await;
         let now_ms = self.clock.unix_milliseconds();
         let Some(view) = self.view_cache.held() else {
+            drop(guard);
             self.journal_validation_refusal(ValidationRefusalInput {
                 event: SessionEvent::Refused("view_too_old"),
                 existing: None,
@@ -237,6 +239,7 @@ impl VisitorRoster {
             Ok(proof) => proof,
             Err(refusal) => {
                 let code = statement_refusal_code(refusal);
+                drop(guard);
                 self.journal_validation_refusal(ValidationRefusalInput {
                     event: SessionEvent::Refused(code),
                     existing: None,
@@ -253,6 +256,7 @@ impl VisitorRoster {
             }
         };
         let Ok(claim) = VisitorClaim::from_proof(&proof) else {
+            drop(guard);
             self.journal_validation_refusal(ValidationRefusalInput {
                 event: SessionEvent::Refused("statement_malformed"),
                 existing: None,
@@ -268,7 +272,6 @@ impl VisitorRoster {
             return Err(VisitorAdmitError::Refused("statement_malformed".to_owned()));
         };
 
-        let mut guard = self.inner.lock().await;
         guard.held = guard.held.prune(now_ms);
         let offer = self.offers.get(&subject);
         let vf = visitor_facts(&view, &guard.held, &claim, now_ms);
@@ -409,30 +412,27 @@ impl VisitorRoster {
         proved_key: &DeviceKey,
         b_sharing_out: bool,
     ) -> Result<VisitorSession, VisitorAdmitError> {
-        let now_ms = self.clock.unix_milliseconds();
-        let Some(view) = self.view_cache.held() else {
-            let existing = self.inner.lock().await.sessions.get(slot).cloned();
-            if let Some(existing) = existing {
-                self.journal_validation_refusal(ValidationRefusalInput {
-                    event: SessionEvent::Denied,
-                    existing: Some(&existing),
-                    method: Some("visitor.refresh"),
-                    verified,
-                    proved_key,
-                    subject: &existing.subject,
-                    dialed_revision: existing.dialed_revision,
-                    b_view_revision: 0,
-                    rule: "view_too_old",
-                })
-                .await;
-            }
-            return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
-        };
-
         let mut guard = self.inner.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
         guard.held = guard.held.prune(now_ms);
         let Some(existing) = guard.sessions.get(slot).cloned() else {
             return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
+        };
+        let Some(view) = self.view_cache.held() else {
+            drop(guard);
+            self.journal_validation_refusal(ValidationRefusalInput {
+                event: SessionEvent::Denied,
+                existing: Some(&existing),
+                method: Some("visitor.refresh"),
+                verified,
+                proved_key,
+                subject: &existing.subject,
+                dialed_revision: existing.dialed_revision,
+                b_view_revision: 0,
+                rule: "view_too_old",
+            })
+            .await;
+            return Err(VisitorAdmitError::Refused("view_too_old".to_owned()));
         };
 
         let current_call_facts =
