@@ -10,5 +10,6 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["src", "examples/**/*.ts"]
+  "include": ["src", "examples/**/*.ts"],
+  "exclude": ["examples/student-workspace/app"]
 }
