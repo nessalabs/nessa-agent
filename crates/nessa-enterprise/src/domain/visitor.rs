@@ -6,6 +6,10 @@ use nessa_auth::domain::org_statement::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId};
+pub use nessa_enterprise_core::visitor::{
+    is_visitor_past_age, visitor_session_deadline_ms, GateFastPath, OfferState, StatementStamp,
+    VisitorEndSlot, VisitorGateState,
+};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

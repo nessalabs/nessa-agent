@@ -1,20 +1,9 @@
-use nessa_enterprise::domain::ShareSubject;
+use nessa_enterprise::domain::{OfferState, ShareSubject};
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 use tokio::sync::watch;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct OfferEntry {
-    pub revision: u64,
-    pub live: bool,
-    pub mark: u64,
-}
-
-impl OfferEntry {
-    pub const fn admits(&self, dialed_revision: u64) -> bool {
-        self.live && self.mark < dialed_revision && dialed_revision <= self.revision
-    }
-}
+pub type OfferEntry = OfferState;
 
 pub struct OfferLedger {
     entries: RwLock<BTreeMap<ShareSubject, OfferEntry>>,
@@ -39,33 +28,28 @@ impl OfferLedger {
     pub fn offer(&self, subject: ShareSubject) -> OfferEntry {
         let entry = {
             let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
-            let entry = entries.entry(subject).or_insert(OfferEntry {
-                revision: 0,
-                live: false,
-                mark: 0,
-            });
-            if !entry.live {
-                entry.revision = entry.revision.saturating_add(1);
-                entry.live = true;
-            }
-            *entry
+            let next = OfferState::apply_offer(entries.get(&subject).copied());
+            entries.insert(subject, next);
+            next
         };
         self.raise_generation();
         entry
     }
 
     pub fn withdraw(&self, subject: &ShareSubject) -> Option<OfferEntry> {
-        let updated = {
+        let (updated, changed) = {
             let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
-            let entry = entries.get_mut(subject)?;
-            if !entry.live {
-                return Some(*entry);
+            let prev = entries.get(subject).copied()?;
+            let next = OfferState::apply_withdraw(Some(prev))?;
+            let changed = next != prev;
+            if changed {
+                entries.insert(subject.clone(), next);
             }
-            entry.live = false;
-            entry.mark = entry.revision;
-            *entry
+            (next, changed)
         };
-        self.raise_generation();
+        if changed {
+            self.raise_generation();
+        }
         Some(updated)
     }
 
@@ -74,8 +58,9 @@ impl OfferLedger {
             let mut entries = self.entries.write().unwrap_or_else(|e| e.into_inner());
             let mut out = Vec::new();
             for (subject, entry) in entries.iter_mut() {
-                if entry.live {
-                    entry.revision = entry.revision.saturating_add(1);
+                let next = entry.apply_rejoin_resend();
+                if next.live && next.revision != entry.revision {
+                    *entry = next;
                     out.push((subject.clone(), entry.revision));
                 }
             }

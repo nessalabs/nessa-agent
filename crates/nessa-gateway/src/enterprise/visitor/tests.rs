@@ -292,14 +292,24 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
     assert_eq!(fx.roster.live_count().await, 1);
     assert!(fx
         .roster
-        .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+        .check_call(
+            &admitted.session.slot,
+            &mut admitted.gate,
+            "visitor.status",
+            true
+        )
         .await
         .is_ok());
 
     fx.offers.withdraw(&subject);
     assert_eq!(
         fx.roster
-            .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+            .check_call(
+                &admitted.session.slot,
+                &mut admitted.gate,
+                "visitor.status",
+                true
+            )
             .await,
         Err("no_offer".to_owned())
     );
@@ -335,7 +345,13 @@ async fn spec_visit006_two_windows_and_replayed_older_statement_refused() {
     assert_eq!(fx.roster.live_count().await, 2);
     assert_ne!(a1.session.slot, a2.session.slot);
 
-    let older_stmt = fx.sign_statement(id_from_seed(23).device_key(), 4, now + 200, now + 60_200, vec![]);
+    let older_stmt = fx.sign_statement(
+        id_from_seed(23).device_key(),
+        4,
+        now + 200,
+        now + 60_200,
+        vec![],
+    );
     let err = fx
         .roster
         .admit(
@@ -347,7 +363,10 @@ async fn spec_visit006_two_windows_and_replayed_older_statement_refused() {
         )
         .await
         .unwrap_err();
-    assert_eq!(err, VisitorAdmitError::Refused("older_statement".to_owned()));
+    assert_eq!(
+        err,
+        VisitorAdmitError::Refused("older_statement".to_owned())
+    );
 }
 
 #[tokio::test]
@@ -380,7 +399,13 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
     let stmt_dropped_group = fx.sign_statement(win2, 3, now + 35_000, now + 95_000, vec![]);
     let _ = fx
         .roster
-        .admit(&stmt_dropped_group, &win2, team_subject, offer.revision, true)
+        .admit(
+            &stmt_dropped_group,
+            &win2,
+            team_subject,
+            offer.revision,
+            true,
+        )
         .await;
     let sweep = fx.roster.sweep(true).await;
     assert!(sweep.released.is_empty());
@@ -397,7 +422,12 @@ async fn spec_visit006_statement_refreshed_before_expiry_and_subject_gone_closes
     );
     assert!(fx
         .roster
-        .check_call(&admitted.session.slot, &mut admitted.gate, "visitor.status", true)
+        .check_call(
+            &admitted.session.slot,
+            &mut admitted.gate,
+            "visitor.status",
+            true
+        )
         .await
         .is_ok());
 }
@@ -499,4 +529,137 @@ async fn spec_visit007_journal_down_on_admission_and_sweep() {
     assert_eq!(sweep.released.len(), 1);
     assert!(admitted.session.is_ended());
     assert_eq!(fx.roster.live_count().await, 0);
+}
+
+#[tokio::test]
+async fn spec_visit006_new_share_keeps_session() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer1 = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(30).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let mut admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer1.revision, true)
+        .await
+        .unwrap();
+
+    let offer2 = fx.offers.offer(subject.clone());
+    assert_eq!(offer2.revision, offer1.revision);
+    assert!(offer2.live);
+
+    let sweep = fx.roster.sweep(true).await;
+    assert!(sweep.released.is_empty());
+    assert!(!admitted.session.is_ended());
+    assert!(fx
+        .roster
+        .check_call(
+            &admitted.session.slot,
+            &mut admitted.gate,
+            "visitor.status",
+            true
+        )
+        .await
+        .is_ok());
+}
+
+#[test]
+fn spec_visit008_visitor_reaches_only_visitor_methods() {
+    use crate::product::visitor::dispatch_visitor_method;
+
+    assert!(dispatch_visitor_method("visitor.status"));
+    assert!(dispatch_visitor_method("visitor.refresh"));
+    assert!(dispatch_visitor_method("visitor.hangUp"));
+
+    for disallowed in [
+        "visitor.statement",
+        "conversation.list",
+        "conversation.create",
+        "channel.list",
+        "enterprise.status",
+        "enterprise.people",
+        "directory.search",
+        "terminal.open",
+        "vault.read",
+        "guest.refresh",
+        "org.unlink",
+        "issues.list",
+    ] {
+        assert!(
+            !dispatch_visitor_method(disallowed),
+            "visitor must not reach {disallowed}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_visit008_unlink_leaves_visitors() {
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(31).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let mut admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject.clone(), offer.revision, true)
+        .await
+        .unwrap();
+
+    let other_subject = ShareSubject::Person(PersonId::from_random([99; 17]));
+    fx.offers.offer(other_subject.clone());
+    fx.offers.withdraw(&other_subject);
+
+    let sweep = fx.roster.sweep(true).await;
+    assert!(sweep.released.is_empty());
+    assert_eq!(fx.roster.live_count().await, 1);
+    assert!(fx
+        .roster
+        .check_call(
+            &admitted.session.slot,
+            &mut admitted.gate,
+            "visitor.status",
+            true
+        )
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn spec_visit013_kind_sites_exhaustive() {
+    use nessa_auth::application::session::{SessionKind, VISITOR_CREDENTIAL_PREFIX};
+
+    let now = 1_000_000;
+    let fx = Fixture::new(now).await;
+    let subject = ShareSubject::Person(fx.person_id.clone());
+    let offer = fx.offers.offer(subject.clone());
+    let win_key = id_from_seed(32).device_key();
+    let stmt = fx.sign_statement(win_key, 1, now, now + 60_000, vec![]);
+
+    let admitted = fx
+        .roster
+        .admit(&stmt, &win_key, subject, offer.revision, true)
+        .await
+        .unwrap();
+
+    let kind = admitted.session.identity.kind();
+    assert_eq!(kind, SessionKind::Visitor);
+    assert!(admitted
+        .session
+        .identity
+        .context()
+        .credential_id()
+        .as_str()
+        .starts_with(VISITOR_CREDENTIAL_PREFIX));
+
+    let label = match kind {
+        SessionKind::Person => "person",
+        SessionKind::Guest => "guest",
+        SessionKind::Visitor => "visitor",
+        SessionKind::App => "app",
+    };
+    assert_eq!(label, "visitor");
 }

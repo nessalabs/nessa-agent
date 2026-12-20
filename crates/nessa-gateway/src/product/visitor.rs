@@ -15,11 +15,9 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
-use nessa_enterprise::domain::{
-    vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts,
-};
+use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
@@ -287,7 +285,10 @@ pub async fn visitor_session_upgrade(
 }
 
 pub fn dispatch_visitor_method(method: &str) -> bool {
-    matches!(method, "visitor.refresh" | "visitor.hangUp" | "visitor.status")
+    matches!(
+        method,
+        "visitor.refresh" | "visitor.hangUp" | "visitor.status"
+    )
 }
 
 async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
@@ -314,7 +315,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
         return;
     }
 
-    let proved = match tokio::time::timeout(
+    let proved = match nessa_timer::clock::timeout(
         PROVE_TIMEOUT,
         read_prove_and_auth(&mut socket, &nonce, &visitor_rt, &state),
     )

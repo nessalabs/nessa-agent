@@ -13,8 +13,9 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
-    fresh, keys_of, sibling_facts, subject_reaches, visitor_facts, EnterpriseView, HeldStatements,
-    ShareSubject, Sharing, VisitorAdmitFacts, VisitorCallFacts, VisitorClaim,
+    fresh, keys_of, sibling_facts, subject_reaches, visitor_facts, visitor_session_deadline_ms,
+    EnterpriseView, GateFastPath, HeldStatements, ShareSubject, Sharing, VisitorAdmitFacts,
+    VisitorCallFacts, VisitorClaim, VisitorGateState,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,7 +30,8 @@ pub struct VisitorSlot {
 
 impl Ord for VisitorSlot {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.window_key.bytes(), self.generation).cmp(&(other.window_key.bytes(), other.generation))
+        (self.window_key.bytes(), self.generation)
+            .cmp(&(other.window_key.bytes(), other.generation))
     }
 }
 
@@ -80,19 +82,7 @@ pub struct ReleasedVisitor {
     pub rule: Option<&'static str>,
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct VisitorGate {
-    cached_gen: Option<u64>,
-    cached_until_ms: u64,
-    denied_gen: Option<u64>,
-    denied_count: u64,
-}
-
-impl VisitorGate {
-    pub const fn denied_count(&self) -> u64 {
-        self.denied_count
-    }
-}
+pub type VisitorGate = VisitorGateState;
 
 #[derive(Clone, Debug)]
 pub struct AdmittedVisitor {
@@ -370,7 +360,8 @@ impl VisitorRoster {
             return Err(VisitorAdmitError::Refused("session_closed".to_owned()));
         };
 
-        let current_call_facts = self.call_facts_locked(&view, &guard.held, &existing, now_ms, b_sharing_out);
+        let current_call_facts =
+            self.call_facts_locked(&view, &guard.held, &existing, now_ms, b_sharing_out);
         if let VisitorDecision::Deny(code) = self.policy.evaluate_call(&current_call_facts) {
             let cause = end_cause_for_rule(&code);
             let static_code = static_rule_code(&code);
@@ -422,8 +413,7 @@ impl VisitorRoster {
             offer_live: offer.is_some_and(|entry| entry.live),
             not_withdrawn_since_dial: offer
                 .is_some_and(|entry| entry.mark < existing.dialed_revision),
-            not_dial_ahead: offer
-                .is_some_and(|entry| existing.dialed_revision <= entry.revision),
+            not_dial_ahead: offer.is_some_and(|entry| existing.dialed_revision <= entry.revision),
             subject_reaches: subject_reaches(
                 &existing.subject,
                 &claim.signer,
@@ -529,8 +519,13 @@ impl VisitorRoster {
                 let deny_code = match view.as_ref() {
                     None => Some("view_too_old".to_owned()),
                     Some(view) => {
-                        let facts =
-                            self.call_facts_locked(view, &guard.held, &session, now_ms, b_sharing_out);
+                        let facts = self.call_facts_locked(
+                            view,
+                            &guard.held,
+                            &session,
+                            now_ms,
+                            b_sharing_out,
+                        );
                         match self.policy.evaluate_call(&facts) {
                             VisitorDecision::Allow => None,
                             VisitorDecision::Deny(code) => Some(code),
@@ -587,7 +582,7 @@ impl VisitorRoster {
     ) -> Result<(), String> {
         let now_ms = self.clock.unix_milliseconds();
         let gen_before = self.combined_generation();
-        if gate.cached_gen == Some(gen_before) && now_ms < gate.cached_until_ms {
+        if gate.decide_fast_path(gen_before, now_ms) == GateFastPath::AllowCached {
             let live = self.inner.lock().await.sessions.contains_key(slot);
             if live {
                 return Ok(());
@@ -608,16 +603,16 @@ impl VisitorRoster {
         };
         match self.policy.evaluate_call(&facts) {
             VisitorDecision::Allow => {
-                let view_deadline = view.issued_at_ms().saturating_add(view.max_age_ms());
-                gate.cached_gen = Some(gen_before);
-                gate.cached_until_ms = view_deadline.min(session.claim.until_ms);
+                let until_ms = visitor_session_deadline_ms(
+                    session.claim.until_ms,
+                    view.issued_at_ms(),
+                    view.max_age_ms(),
+                );
+                gate.record_allow(gen_before, until_ms);
                 Ok(())
             }
             VisitorDecision::Deny(code) => {
-                gate.cached_gen = None;
-                gate.denied_count = gate.denied_count.saturating_add(1);
-                if gate.denied_gen != Some(gen_before) {
-                    gate.denied_gen = Some(gen_before);
+                if gate.record_deny(gen_before) {
                     let static_code = static_rule_code(&code);
                     if let Some(journal) = self.journal.as_ref() {
                         let record = build_visitor_record(VisitorRecordInput {
@@ -666,12 +661,8 @@ impl VisitorRoster {
             same_enterprise: session.claim.enterprise == *view.enterprise(),
             signer_joined: sibling.signer_joined,
             active_member_of_signer: sibling.active_member_of_signer,
-            current: statement_current(
-                session.claim.issued_at_ms,
-                session.claim.until_ms,
-                now_ms,
-            )
-            .is_ok(),
+            current: statement_current(session.claim.issued_at_ms, session.claim.until_ms, now_ms)
+                .is_ok(),
             view_fresh: fresh(view, now_ms),
             signer_sharing_in: signer_entry
                 .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),
@@ -843,7 +834,7 @@ pub async fn run_age_timer<F, Fut>(
         match sleep_dur {
             Some(dur) => {
                 tokio::select! {
-                    _ = tokio::time::sleep(dur) => {}
+                    _ = nessa_timer::clock::sleep(dur) => {}
                     changed = wake_rx.changed() => {
                         if changed.is_err() {
                             break;

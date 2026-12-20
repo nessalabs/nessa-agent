@@ -1290,15 +1290,13 @@ pub(super) async fn product_state(
         crate::core::served_origin::ServedOrigin::Public(origin) => origin.as_str().to_owned(),
         crate::core::served_origin::ServedOrigin::Loopback => String::new(),
     };
-    product = product.with_visitor(Arc::new(
-        nessa_gateway::product::visitor::VisitorRuntime {
-            roster: visitor_roster,
-            offers: visitor_offers,
-            policy: visitor_policy,
-            origin: visitor_origin,
-            statement_signer,
-        },
-    ));
+    product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
+        roster: visitor_roster,
+        offers: visitor_offers,
+        policy: visitor_policy,
+        origin: visitor_origin,
+        statement_signer,
+    }));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
             linked.clone(),
