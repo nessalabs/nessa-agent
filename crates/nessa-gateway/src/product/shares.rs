@@ -160,6 +160,26 @@ async fn change(
         ask.enterprise_subject = true;
     }
 
+    let enterprise_offer_subject = if !is_track_g_link {
+        enterprise_share_subject.clone().or_else(|| {
+            if !granting {
+                parse_enterprise_share_subject(&subject)
+            } else {
+                None
+            }
+        })
+    } else {
+        None
+    };
+
+    let _offer_sync = match (
+        enterprise_offer_subject.is_some(),
+        state.accounts.visitor.as_ref(),
+    ) {
+        (true, Some(visitor_rt)) => Some(visitor_rt.offer_sync.lock().await),
+        _ => None,
+    };
+
     let eligible = async {
         if let Some(linked) = org_of_qualified(subject.id()) {
             if enterprise_share_subject.is_some() {
@@ -198,97 +218,89 @@ async fn change(
         ShareAnswer::SubjectNotFound => return Err(ShareErrorCode::ShareSubjectNotFound),
     };
 
-    if !is_track_g_link {
-        if let (Some(share_subject), Some(enterprise), Some(visitor_rt)) = (
-            enterprise_share_subject.or_else(|| {
-                if !granting {
-                    parse_enterprise_share_subject(&subject)
-                } else {
-                    None
-                }
-            }),
-            state.accounts.enterprise.as_ref(),
-            state.accounts.visitor.as_ref(),
-        ) {
-            if granting {
-                if matches!(
-                    service
-                        .has_live_share_for_subject(
-                            &organization,
-                            std::slice::from_ref(&subject),
-                            now_ms
-                        )
-                        .await,
-                    Ok(true)
+    if let (Some(share_subject), Some(enterprise), Some(visitor_rt)) = (
+        enterprise_offer_subject,
+        state.accounts.enterprise.as_ref(),
+        state.accounts.visitor.as_ref(),
+    ) {
+        if granting {
+            if matches!(
+                service
+                    .has_live_share_for_subject(
+                        &organization,
+                        std::slice::from_ref(&subject),
+                        now_ms
+                    )
+                    .await,
+                Ok(true)
+            ) {
+                let entry = visitor_rt.offers.offer(share_subject.clone());
+                let answer = enterprise
+                    .link
+                    .offer(share_subject.clone(), entry.revision)
+                    .await;
+                if !matches!(
+                    answer,
+                    nessa_enterprise::application::ApplyAnswer::Committed
+                        | nessa_enterprise::application::ApplyAnswer::Unchanged
                 ) {
-                    let entry = visitor_rt.offers.offer(share_subject.clone());
-                    let answer = enterprise
-                        .link
-                        .offer(share_subject.clone(), entry.revision)
-                        .await;
-                    if !matches!(
-                        answer,
-                        nessa_enterprise::application::ApplyAnswer::Committed
-                            | nessa_enterprise::application::ApplyAnswer::Unchanged
-                    ) {
-                        tracing::warn!(
-                            ?share_subject,
-                            revision = entry.revision,
-                            ?answer,
-                            "enterprise offer publish did not commit"
-                        );
-                    }
+                    tracing::warn!(
+                        ?share_subject,
+                        revision = entry.revision,
+                        ?answer,
+                        "enterprise offer publish did not commit"
+                    );
                 }
-            } else {
-                let mut subjects = vec![subject.clone()];
-                if let nessa_enterprise::domain::ShareSubject::Person(person) = &share_subject {
-                    if let Some(view) = enterprise.link.cache().held() {
-                        for org in view.orgs() {
-                            if &org.organization != view.organization()
-                                && view.is_joined(&org.organization)
+            }
+        } else {
+            let mut subjects = vec![subject.clone()];
+            if let nessa_enterprise::domain::ShareSubject::Person(person) = &share_subject {
+                if let Some(view) = enterprise.link.cache().held() {
+                    for org in view.orgs() {
+                        if &org.organization != view.organization()
+                            && view.is_joined(&org.organization)
+                        {
+                            if let Some(qualified) =
+                                org_qualified(&org.organization, person.as_str())
                             {
-                                if let Some(qualified) =
-                                    org_qualified(&org.organization, person.as_str())
-                                {
-                                    if let Ok(principal) = PrincipalId::new(qualified) {
-                                        let candidate = OwnerRef::Person(principal);
-                                        if !subjects.contains(&candidate) {
-                                            subjects.push(candidate);
-                                        }
+                                if let Ok(principal) = PrincipalId::new(qualified) {
+                                    let candidate = OwnerRef::Person(principal);
+                                    if !subjects.contains(&candidate) {
+                                        subjects.push(candidate);
                                     }
                                 }
                             }
                         }
                     }
                 }
-                if matches!(
-                    service
-                        .has_live_share_for_subject(&organization, &subjects, now_ms)
-                        .await,
-                    Ok(false)
-                ) {
-                    let was_live = visitor_rt
-                        .offers
-                        .get(&share_subject)
-                        .is_some_and(|entry| entry.live);
-                    if was_live {
-                        if let Some(entry) = visitor_rt.offers.withdraw(&share_subject) {
-                            let answer = enterprise
-                                .link
-                                .withdraw_offer(share_subject.clone(), entry.revision)
-                                .await;
-                            if !matches!(
-                                answer,
-                                nessa_enterprise::application::ApplyAnswer::Committed
-                                    | nessa_enterprise::application::ApplyAnswer::Unchanged
-                            ) {
-                                tracing::warn!(
-                                    ?share_subject,
-                                    revision = entry.revision,
-                                    ?answer,
-                                    "enterprise withdraw_offer publish did not commit"
-                                );
-                            }
+            }
+            if matches!(
+                service
+                    .has_live_share_for_subject(&organization, &subjects, now_ms)
+                    .await,
+                Ok(false)
+            ) {
+                let was_live = visitor_rt
+                    .offers
+                    .get(&share_subject)
+                    .is_some_and(|entry| entry.live);
+                if was_live {
+                    if let Some(entry) = visitor_rt.offers.withdraw(&share_subject) {
+                        let answer = enterprise
+                            .link
+                            .withdraw_offer(share_subject.clone(), entry.revision)
+                            .await;
+                        if !matches!(
+                            answer,
+                            nessa_enterprise::application::ApplyAnswer::Committed
+                                | nessa_enterprise::application::ApplyAnswer::Unchanged
+                        ) {
+                            tracing::warn!(
+                                ?share_subject,
+                                revision = entry.revision,
+                                ?answer,
+                                "enterprise withdraw_offer publish did not commit"
+                            );
                         }
                     }
                 }
@@ -326,6 +338,98 @@ fn parse_enterprise_share_subject(
     }
 }
 
+pub async fn restore_enterprise_offers(
+    service: &crate::conversation::application::ConversationService,
+    organization: &OrganizationId,
+    enterprise: &crate::enterprise::application::LinkedOrganization,
+    visitor_rt: &super::visitor::VisitorRuntime,
+    now_ms: u64,
+) {
+    let _offer_sync = visitor_rt.offer_sync.lock().await;
+    let track_g_org = service
+        .org_link()
+        .await
+        .ok()
+        .flatten()
+        .map(|link| link.organization().clone());
+    let live_rows = match service
+        .live_org_qualified_share_subjects(organization, now_ms)
+        .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "could not read live cross-org shares at startup; enterprise offers not restored"
+            );
+            return;
+        }
+    };
+    let mut live_shares: std::collections::BTreeMap<nessa_enterprise::domain::ShareSubject, u64> =
+        std::collections::BTreeMap::new();
+    for (owner_ref, rev) in live_rows {
+        if let (Some(track_g), Some(org_str)) = (&track_g_org, org_of_qualified(owner_ref.id())) {
+            if track_g.as_str() == org_str {
+                continue;
+            }
+        }
+        if let Some(share_subject) = parse_enterprise_share_subject(&owner_ref) {
+            live_shares
+                .entry(share_subject)
+                .and_modify(|existing| *existing = (*existing).max(rev))
+                .or_insert(rev);
+        }
+    }
+    let view_offers: Vec<(nessa_enterprise::domain::ShareSubject, u64)> = enterprise
+        .link
+        .cache()
+        .held()
+        .map(|view| {
+            view.offers()
+                .iter()
+                .filter(|offer| &offer.resource_org == organization)
+                .map(|offer| (offer.subject.clone(), offer.offer_revision))
+                .collect()
+        })
+        .unwrap_or_default();
+    let plan = visitor_rt
+        .offers
+        .restore_from_view_and_shares(view_offers, &live_shares);
+    for (share_subject, revision) in plan.to_publish {
+        let answer = enterprise.link.offer(share_subject.clone(), revision).await;
+        if !matches!(
+            answer,
+            nessa_enterprise::application::ApplyAnswer::Committed
+                | nessa_enterprise::application::ApplyAnswer::Unchanged
+        ) {
+            tracing::warn!(
+                ?share_subject,
+                revision,
+                ?answer,
+                "startup enterprise offer publish did not commit"
+            );
+        }
+    }
+    for (share_subject, revision) in plan.to_withdraw {
+        let answer = enterprise
+            .link
+            .withdraw_offer(share_subject.clone(), revision)
+            .await;
+        if !matches!(
+            answer,
+            nessa_enterprise::application::ApplyAnswer::Committed
+                | nessa_enterprise::application::ApplyAnswer::Unchanged
+        ) {
+            tracing::warn!(
+                ?share_subject,
+                revision,
+                ?answer,
+                "startup enterprise withdraw_offer publish did not commit"
+            );
+        }
+    }
+}
+
 async fn resolve_enterprise_share_subject(
     state: &ProductRouteState,
     subject: &OwnerRef,
@@ -333,49 +437,52 @@ async fn resolve_enterprise_share_subject(
     now_ms: u64,
 ) -> Option<nessa_enterprise::domain::ShareSubject> {
     let enterprise = state.accounts.enterprise.as_ref()?;
-    let view = enterprise.link.cache().held()?;
-    if !nessa_enterprise::domain::fresh(&view, now_ms) {
-        return None;
-    }
-    if !crate::enterprise::visitor::sharing_out_now(enterprise).await {
-        return None;
-    }
+    let visitor_rt = state.accounts.visitor.as_ref()?;
     let sibling_org = OrganizationId::new(sibling_org_str).ok()?;
-    if sibling_org == *view.organization() || !view.is_joined(&sibling_org) {
-        return None;
-    }
-    let sibling_entry = view.org(&sibling_org)?;
-    if sibling_entry.effective_policy.sharing_in != nessa_enterprise::domain::Sharing::On {
-        return None;
-    }
     let share_subject = parse_enterprise_share_subject(subject)?;
-    match &share_subject {
-        nessa_enterprise::domain::ShareSubject::Person(person) => {
-            let facts =
-                nessa_enterprise::domain::sibling_facts(&view, &sibling_org, person, now_ms);
-            if facts.active_member_of_signer {
-                Some(share_subject)
-            } else {
-                None
+    let sharing_out = crate::enterprise::visitor::sharing_out_now(enterprise).await;
+    let facts = match enterprise.link.cache().held() {
+        Some(view) => {
+            let sibling_joined =
+                sibling_org != *view.organization() && view.is_joined(&sibling_org);
+            let sibling_sharing_in = view.org(&sibling_org).is_some_and(|entry| {
+                entry.effective_policy.sharing_in == nessa_enterprise::domain::Sharing::On
+            });
+            let subject_present = match &share_subject {
+                nessa_enterprise::domain::ShareSubject::Person(person) => {
+                    nessa_enterprise::domain::sibling_facts(&view, &sibling_org, person, now_ms)
+                        .active_member_of_signer
+                }
+                nessa_enterprise::domain::ShareSubject::Team {
+                    organization,
+                    group,
+                } => {
+                    organization == &sibling_org
+                        && view
+                            .teams()
+                            .iter()
+                            .any(|team| team.organization == sibling_org && team.group == *group)
+                }
+            };
+            nessa_enterprise::domain::VisitorShareGrantFacts {
+                view_fresh: nessa_enterprise::domain::fresh(&view, now_ms),
+                sharing_out,
+                sibling_joined,
+                sibling_sharing_in,
+                subject_present,
             }
         }
-        nessa_enterprise::domain::ShareSubject::Team {
-            organization,
-            group,
-        } => {
-            if organization != &sibling_org {
-                return None;
-            }
-            if view
-                .teams()
-                .iter()
-                .any(|team| team.organization == sibling_org && team.group == *group)
-            {
-                Some(share_subject)
-            } else {
-                None
-            }
-        }
+        None => nessa_enterprise::domain::VisitorShareGrantFacts {
+            view_fresh: false,
+            sharing_out,
+            sibling_joined: false,
+            sibling_sharing_in: false,
+            subject_present: false,
+        },
+    };
+    match visitor_rt.policy.evaluate_share_grant(&facts) {
+        nessa_enterprise::application::VisitorDecision::Allow => Some(share_subject),
+        nessa_enterprise::application::VisitorDecision::Deny(_) => None,
     }
 }
 
@@ -1101,6 +1208,7 @@ mod tests {
             policy: visitor_policy,
             origin: "https://b.example".to_owned(),
             statement_signer: signer,
+            offer_sync: tokio::sync::Mutex::new(()),
         }));
 
         let share_subject = ShareSubject::Person(kai.clone());
@@ -1158,5 +1266,596 @@ mod tests {
         );
         assert_eq!(apply.offers.load(Ordering::SeqCst), 1);
         assert_eq!(apply.withdraws.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn concurrent_revoke_and_grant_serialize_enterprise_offer_reconciliation() {
+        let now_ms = 1_000_000u64;
+        let clock = Arc::new(FixedClock(AtomicU64::new(now_ms)));
+        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
+        let org_a = OrganizationId::new("org-a").unwrap();
+        let org_b = OrganizationId::new("org-b").unwrap();
+        let kai = PersonId::from_random([4u8; 17]);
+
+        let authority = AuthoritySigner::ephemeral("org_b").unwrap();
+        let pinned = PinnedKeys::new(enterprise_id.clone(), org_b.clone(), authority.key());
+        let signer = Arc::new(
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([9u8; 32]))).unwrap(),
+        );
+        let signer_key =
+            nessa_auth::adapters::org_statement::StatementSigner::public_key(signer.as_ref());
+
+        let view = EnterpriseView::new(ViewParts {
+            enterprise: enterprise_id,
+            name: EnterpriseName::new("Acme").unwrap(),
+            of_one: false,
+            organization: org_b.clone(),
+            revision: Revision::new(1).unwrap(),
+            issued_at_ms: now_ms,
+            max_age_ms: DEFAULT_MAX_AGE_MS,
+            identity: IdentitySource {
+                issuer: Issuer::new("https://idp.example").unwrap(),
+                client: ClientId::new("client-1").unwrap(),
+                membership: MembershipSource::TokenClaim,
+            },
+            directory_caught_up: true,
+            policy: OrgPolicy::OPEN,
+            orgs: vec![
+                OrgEntry {
+                    organization: org_a.clone(),
+                    name: OrgName::new("Org A").unwrap(),
+                    keys: OrgKeys::new(vec![signer_key]).unwrap(),
+                    origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
+                    state: OrgState::Joined,
+                    effective_policy: OrgPolicy::OPEN,
+                },
+                OrgEntry {
+                    organization: org_b.clone(),
+                    name: OrgName::new("Org B").unwrap(),
+                    keys: OrgKeys::new(vec![signer_key]).unwrap(),
+                    origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                    state: OrgState::Joined,
+                    effective_policy: OrgPolicy::OPEN,
+                },
+            ],
+            people: vec![ViewPerson::from_parts(
+                kai.clone(),
+                BTreeSet::new(),
+                None,
+                nessa_auth::domain::PersonName::new("Kai").unwrap(),
+                Standing::Active,
+                None,
+                Revision::new(1).unwrap(),
+            )],
+            memberships: BTreeSet::from([Membership {
+                person: kai.clone(),
+                organization: org_a.clone(),
+            }]),
+            carried: BTreeSet::new(),
+            admins: BTreeSet::new(),
+            teams: Vec::new(),
+            team_members: Vec::new(),
+            offers: BTreeSet::new(),
+            recovery: None,
+            authority_tls_roots: AuthorityTlsRoots::single([1u8; DIGEST_BYTES]),
+            invites: Vec::new(),
+        });
+        let signed_view = authority.sign_view(view).unwrap();
+        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+            pinned,
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let _ = view_cache.offer(&signed_view);
+
+        let dir = tempfile::tempdir().unwrap();
+        let auth_root = dir.path().join("auth");
+        nessa_local_storage::create_directory(&auth_root).unwrap();
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let auth = Arc::new(
+            LocalCredentialStore::open(&auth_root, "credentials.json", policy.clone()).unwrap(),
+        );
+        let issued = auth
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: org_b.as_str().to_owned(),
+                },
+                principal: PrincipalInputDto {
+                    id: "owner".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Owner".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "member".into(),
+                    principal_id: "owner".into(),
+                    organization_id: org_b.as_str().to_owned(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "cred-1".into(),
+                issued_at: 1,
+                expires_at: None,
+                grants: vec![CredentialGrantDto {
+                    action: "server.read".into(),
+                    resource: ResourceDto {
+                        organization_id: org_b.as_str().to_owned(),
+                        id: "gateway".into(),
+                    },
+                }],
+            })
+            .unwrap();
+        let session = AuthenticateSession {
+            policy: policy.as_ref(),
+            verifier: auth.as_ref(),
+            access: auth.as_ref(),
+            clock: clock.as_ref(),
+        }
+        .execute(&issued.evidence, &AudienceId::new("gateway").unwrap())
+        .await
+        .unwrap();
+
+        let conv_dir = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&conv_dir).unwrap();
+        let share_store = Arc::new(
+            LocalConversationStore::open(&conv_dir.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(crate::conversation_test_support::access_policy()),
+        );
+        let (service, _) = crate::conversation_test_support::fixture_with_policy(
+            crate::conversation_test_support::access_policy(),
+        );
+        service.bind_org_links(share_store.clone());
+        service.bind_resource_shares(share_store);
+        let conv_1 = ConversationId::new(&uuid::Uuid::from_u128(902).to_string()).unwrap();
+        let conv_2 = ConversationId::new(&uuid::Uuid::from_u128(903).to_string()).unwrap();
+        for (idx, cid) in [&conv_1, &conv_2].into_iter().enumerate() {
+            service
+                .create(
+                    cid.clone(),
+                    ConversationCaller {
+                        organization_id: org_b.clone(),
+                        principal_id: PrincipalId::new("owner").unwrap(),
+                        surface_id: "panel".into(),
+                        action_id: format!("create-{idx}"),
+                        person: None,
+                    },
+                    RequestedConversation::default(),
+                )
+                .await
+                .unwrap();
+        }
+
+        let apply = Arc::new(RecordingApply::new());
+        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+            org_b.clone(),
+            crate::enterprise::application::LinkPorts {
+                feed: Arc::new(NoopFeed),
+                apply: apply.clone(),
+            },
+            view_cache.clone(),
+            crate::enterprise::publication::OwnFacts {
+                keys: OrgKeys::new(vec![signer_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
+            },
+        ));
+        let offers = Arc::new(OfferLedger::new());
+        let visitor_policy: Arc<dyn VisitorPolicyEvaluator> =
+            Arc::new(CedarVisitorPolicy::new().unwrap());
+        let roster = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+            view_cache,
+            offers: offers.clone(),
+            policy: visitor_policy.clone(),
+            journal: None,
+            clock: clock.clone(),
+            audience: AudienceId::new("gateway").unwrap(),
+            organization: org_b.clone(),
+            started_at_ms: 0,
+        }));
+
+        let mut state = ProductRouteState::new(
+            ResourceId::new("gateway").unwrap(),
+            org_b.clone(),
+            AudienceId::new("gateway").unwrap(),
+            crate::product::state::ProductDependencies {
+                verifier: auth.clone(),
+                access: auth.clone(),
+                clock,
+                policy,
+                owner_phone_purpose: auth.clone(),
+                owner_phone_policy: Arc::new(
+                    crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
+                        .unwrap(),
+                ),
+                owner_phone_receivers: None,
+                uptime_clock: crate::app::dependencies::RuntimeDependencies::default().clock,
+                agent_probe: Arc::new(NoopProbe),
+            },
+        )
+        .with_conversations(Arc::new(service));
+        state.accounts.enterprise = Some(Arc::new(
+            crate::enterprise::application::LinkedOrganization {
+                link,
+                registry: auth,
+                fence: Arc::new(NoopFence),
+                codec: None,
+                connector: None,
+                admin_relay: std::sync::RwLock::new(None),
+                policy: None,
+            },
+        ));
+        state.accounts.visitor = Some(Arc::new(VisitorRuntime {
+            roster,
+            offers: offers.clone(),
+            policy: visitor_policy,
+            origin: "https://b.example".to_owned(),
+            statement_signer: signer,
+            offer_sync: tokio::sync::Mutex::new(()),
+        }));
+
+        let grant_1: RequestFrame = serde_json::from_value(json!({
+            "type": "req",
+            "id": "req-g1",
+            "method": "share.grant",
+            "params": {
+                "requestId": "g1",
+                "resource": { "kind": "conversation", "id": conv_1.to_string() },
+                "subject": {
+                    "kind": "person",
+                    "id": kai.as_str(),
+                    "organizationId": org_a.as_str(),
+                },
+                "access": "use",
+            },
+        }))
+        .unwrap();
+        assert_ok_response(dispatch(&state, &session, grant_1).await);
+
+        let revoke_1: RequestFrame = serde_json::from_value(json!({
+            "type": "req",
+            "id": "req-r1",
+            "method": "share.revoke",
+            "params": {
+                "requestId": "r1",
+                "resource": { "kind": "conversation", "id": conv_1.to_string() },
+                "subject": {
+                    "kind": "person",
+                    "id": kai.as_str(),
+                    "organizationId": org_a.as_str(),
+                },
+            },
+        }))
+        .unwrap();
+        let grant_2: RequestFrame = serde_json::from_value(json!({
+            "type": "req",
+            "id": "req-g2",
+            "method": "share.grant",
+            "params": {
+                "requestId": "g2",
+                "resource": { "kind": "conversation", "id": conv_2.to_string() },
+                "subject": {
+                    "kind": "person",
+                    "id": kai.as_str(),
+                    "organizationId": org_a.as_str(),
+                },
+                "access": "use",
+            },
+        }))
+        .unwrap();
+
+        let (r_resp, g_resp) = tokio::join!(
+            dispatch(&state, &session, revoke_1),
+            dispatch(&state, &session, grant_2),
+        );
+        assert_ok_response(r_resp);
+        assert_ok_response(g_resp);
+
+        let share_subject = ShareSubject::Person(kai);
+        assert!(
+            offers.get(&share_subject).is_some_and(|entry| entry.live),
+            "concurrent revoke of conv_1 and grant of conv_2 must leave a live enterprise offer"
+        );
+    }
+
+    #[tokio::test]
+    async fn restore_enterprise_offers_rebuilds_live_offers_preserving_revision_fences_and_admits_visitors(
+    ) {
+        let now_ms = 1_000_000u64;
+        let clock = Arc::new(FixedClock(AtomicU64::new(now_ms)));
+        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
+        let org_a = OrganizationId::new("org-a").unwrap();
+        let org_b = OrganizationId::new("org-b").unwrap();
+        let kai = PersonId::from_random([5u8; 17]);
+        let share_subject = ShareSubject::Person(kai.clone());
+
+        let authority = AuthoritySigner::ephemeral("org_b").unwrap();
+        let pinned = PinnedKeys::new(enterprise_id.clone(), org_b.clone(), authority.key());
+        let org_a_signer =
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([11u8; 32]))).unwrap();
+        let org_a_key =
+            nessa_auth::adapters::org_statement::StatementSigner::public_key(&org_a_signer);
+        let org_b_signer = Arc::new(
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([12u8; 32]))).unwrap(),
+        );
+        let org_b_key =
+            nessa_auth::adapters::org_statement::StatementSigner::public_key(org_b_signer.as_ref());
+        let window_identity =
+            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([13u8; 32]))).unwrap();
+        let window_key = window_identity.device_key();
+
+        let existing_revision = 5u64;
+        let view = EnterpriseView::new(ViewParts {
+            enterprise: enterprise_id.clone(),
+            name: EnterpriseName::new("Acme").unwrap(),
+            of_one: false,
+            organization: org_b.clone(),
+            revision: Revision::new(3).unwrap(),
+            issued_at_ms: now_ms,
+            max_age_ms: DEFAULT_MAX_AGE_MS,
+            identity: IdentitySource {
+                issuer: Issuer::new("https://idp.example").unwrap(),
+                client: ClientId::new("client-1").unwrap(),
+                membership: MembershipSource::TokenClaim,
+            },
+            directory_caught_up: true,
+            policy: OrgPolicy::OPEN,
+            orgs: vec![
+                OrgEntry {
+                    organization: org_a.clone(),
+                    name: OrgName::new("Org A").unwrap(),
+                    keys: OrgKeys::new(vec![org_a_key]).unwrap(),
+                    origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
+                    state: OrgState::Joined,
+                    effective_policy: OrgPolicy::OPEN,
+                },
+                OrgEntry {
+                    organization: org_b.clone(),
+                    name: OrgName::new("Org B").unwrap(),
+                    keys: OrgKeys::new(vec![org_b_key]).unwrap(),
+                    origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                    state: OrgState::Joined,
+                    effective_policy: OrgPolicy::OPEN,
+                },
+            ],
+            people: vec![ViewPerson::from_parts(
+                kai.clone(),
+                BTreeSet::new(),
+                None,
+                nessa_auth::domain::PersonName::new("Kai").unwrap(),
+                Standing::Active,
+                None,
+                Revision::new(1).unwrap(),
+            )],
+            memberships: BTreeSet::from([Membership {
+                person: kai.clone(),
+                organization: org_a.clone(),
+            }]),
+            carried: BTreeSet::new(),
+            admins: BTreeSet::new(),
+            teams: Vec::new(),
+            team_members: Vec::new(),
+            offers: BTreeSet::from([nessa_enterprise::domain::ViewOffer {
+                resource_org: org_b.clone(),
+                subject: share_subject.clone(),
+                offer_revision: existing_revision,
+            }]),
+            recovery: None,
+            authority_tls_roots: AuthorityTlsRoots::single([1u8; DIGEST_BYTES]),
+            invites: Vec::new(),
+        });
+        let signed_view = authority.sign_view(view).unwrap();
+        let view_cache = Arc::new(crate::enterprise::application::ViewCache::new(
+            pinned,
+            Arc::new(Ed25519ViewCheck),
+        ));
+        let _ = view_cache.offer(&signed_view);
+
+        let dir = tempfile::tempdir().unwrap();
+        let auth_root = dir.path().join("auth");
+        nessa_local_storage::create_directory(&auth_root).unwrap();
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let auth = Arc::new(
+            LocalCredentialStore::open(&auth_root, "credentials.json", policy.clone()).unwrap(),
+        );
+        let _ = auth
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: org_b.as_str().to_owned(),
+                },
+                principal: PrincipalInputDto {
+                    id: "owner".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Owner".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "member".into(),
+                    principal_id: "owner".into(),
+                    organization_id: org_b.as_str().to_owned(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "cred-1".into(),
+                issued_at: 1,
+                expires_at: None,
+                grants: vec![CredentialGrantDto {
+                    action: "server.read".into(),
+                    resource: ResourceDto {
+                        organization_id: org_b.as_str().to_owned(),
+                        id: "gateway".into(),
+                    },
+                }],
+            })
+            .unwrap();
+
+        let conv_dir = dir.path().join("conversations");
+        nessa_local_storage::create_directory(&conv_dir).unwrap();
+        let share_store = Arc::new(
+            LocalConversationStore::open(&conv_dir.join("metadata.sqlite3"))
+                .unwrap()
+                .with_access_policy(crate::conversation_test_support::access_policy()),
+        );
+        let (service, _) = crate::conversation_test_support::fixture_with_policy(
+            crate::conversation_test_support::access_policy(),
+        );
+        service.bind_org_links(share_store.clone());
+        service.bind_resource_shares(share_store);
+        let conv_id = ConversationId::new(&uuid::Uuid::from_u128(904).to_string()).unwrap();
+        let owner_caller = ConversationCaller {
+            organization_id: org_b.clone(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "panel".into(),
+            action_id: "create".into(),
+            person: None,
+        };
+        service
+            .create(
+                conv_id.clone(),
+                owner_caller.clone(),
+                RequestedConversation::default(),
+            )
+            .await
+            .unwrap();
+        let qualified = org_qualified(&org_a, kai.as_str()).unwrap();
+        let _ = service
+            .share_change(
+                &ConversationCaller {
+                    action_id: "grant-before-restart".into(),
+                    ..owner_caller
+                },
+                ShareAsk {
+                    kind: SharedKind::Conversation,
+                    id: conv_id.to_string(),
+                    subject: OwnerRef::Person(PrincipalId::new(qualified).unwrap()),
+                    transition: ResourceShareTransition::Grant {
+                        role: ShareRole::Use,
+                        ends_at_ms: None,
+                    },
+                    expected_revision: None,
+                    enterprise_subject: true,
+                },
+                now_ms,
+                async { Ok(true) },
+            )
+            .await
+            .unwrap();
+
+        let apply = Arc::new(RecordingApply::new());
+        let link = Arc::new(crate::enterprise::application::EnterpriseLink::new(
+            org_b.clone(),
+            crate::enterprise::application::LinkPorts {
+                feed: Arc::new(NoopFeed),
+                apply: apply.clone(),
+            },
+            view_cache.clone(),
+            crate::enterprise::publication::OwnFacts {
+                keys: OrgKeys::new(vec![org_b_key]).unwrap(),
+                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
+                local_issuer: Some(Issuer::new("https://idp.example").unwrap()),
+            },
+        ));
+        let linked = crate::enterprise::application::LinkedOrganization {
+            link,
+            registry: auth,
+            fence: Arc::new(NoopFence),
+            codec: None,
+            connector: None,
+            admin_relay: std::sync::RwLock::new(None),
+            policy: None,
+        };
+
+        let fresh_offers = Arc::new(OfferLedger::new());
+        let visitor_policy: Arc<dyn VisitorPolicyEvaluator> =
+            Arc::new(CedarVisitorPolicy::new().unwrap());
+        let fresh_roster = Arc::new(VisitorRoster::new(VisitorRosterConfig {
+            view_cache,
+            offers: fresh_offers.clone(),
+            policy: visitor_policy.clone(),
+            journal: None,
+            clock: clock.clone(),
+            audience: AudienceId::new("gateway").unwrap(),
+            organization: org_b.clone(),
+            started_at_ms: 0,
+        }));
+        let fresh_visitor_rt = VisitorRuntime {
+            roster: fresh_roster.clone(),
+            offers: fresh_offers.clone(),
+            policy: visitor_policy,
+            origin: "https://b.example".to_owned(),
+            statement_signer: org_b_signer,
+            offer_sync: tokio::sync::Mutex::new(()),
+        };
+
+        restore_enterprise_offers(&service, &org_b, &linked, &fresh_visitor_rt, now_ms).await;
+
+        let restored = fresh_offers
+            .get(&share_subject)
+            .expect("restored offer must exist after restart");
+        assert!(restored.live, "restored offer must be live");
+        assert!(
+            restored.revision >= existing_revision,
+            "restored offer must preserve existing revision fence (got {}, expected >= {})",
+            restored.revision,
+            existing_revision
+        );
+        assert!(
+            !restored.admits(existing_revision - 1),
+            "older revision below restored fence must be rejected"
+        );
+        assert!(
+            restored.admits(restored.revision),
+            "current restored revision must be admitted"
+        );
+
+        let stmt = nessa_auth::domain::org_statement::OrgStatement::new(
+            org_a.clone(),
+            org_a_key,
+            now_ms,
+            now_ms + nessa_auth::domain::org_statement::MAX_SESSION_LIFE_MS,
+            nessa_auth::domain::org_statement::StatementBody::VisitorSession {
+                person: PrincipalId::new(kai.as_str()).unwrap(),
+                window_key,
+                toward: org_b.clone(),
+                enterprise: enterprise_id.as_str().to_owned(),
+                view_revision: 3,
+                registry_revision: 1,
+                groups: Vec::new(),
+            },
+        )
+        .unwrap();
+        let sealed = nessa_auth::adapters::org_statement::seal(&stmt, &org_a_signer).unwrap();
+        let verified = nessa_auth::adapters::org_statement::open(&sealed).unwrap();
+
+        let old_rev_result = fresh_roster
+            .admit(
+                &verified,
+                &window_key,
+                share_subject.clone(),
+                existing_revision - 1,
+                true,
+            )
+            .await;
+        assert!(
+            matches!(
+                old_rev_result,
+                Err(crate::enterprise::visitor::VisitorAdmitError::Refused(ref code))
+                    if code == "withdrawn_since_dial"
+            ),
+            "dialing older revision must be refused after restart"
+        );
+
+        let admitted = fresh_roster
+            .admit(
+                &verified,
+                &window_key,
+                share_subject,
+                restored.revision,
+                true,
+            )
+            .await;
+        assert!(
+            admitted.is_ok(),
+            "visitor must be admitted after warm-up without a new share.grant, got {admitted:?}"
+        );
     }
 }

@@ -105,6 +105,12 @@ pub trait ResourceShares: Send + Sync {
         after: Option<&'a ReceivedCursor>,
         limit: usize,
     ) -> ConversationFuture<'a, Vec<ResourceShare>>;
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        now_ms: u64,
+    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>>;
 }
 
 pub trait IssueShareAdmission: Send + Sync {

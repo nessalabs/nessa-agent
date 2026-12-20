@@ -272,6 +272,16 @@ impl ConversationService {
         }
     }
 
+    pub async fn live_org_qualified_share_subjects(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        now_ms: u64,
+    ) -> Result<Vec<(OwnerRef, u64)>, ConversationError> {
+        self.resource_shares()?
+            .live_org_qualified_subjects(organization, now_ms)
+            .await
+    }
+
     pub async fn shares_on(
         &self,
         caller: &ConversationCaller,

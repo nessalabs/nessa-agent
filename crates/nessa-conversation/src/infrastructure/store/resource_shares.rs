@@ -364,6 +364,52 @@ impl ResourceShares for LocalConversationStore {
             collect(rows, organization.as_str())
         })
     }
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        now_ms: u64,
+    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>> {
+        let organization = organization.clone();
+        self.run(move |connection| {
+            let now = stored_time(now_ms)?;
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT rs.subject_kind, rs.subject_id, \
+                            MAX(COALESCE(( \
+                                SELECT MAX(c.sequence) FROM grants.resource_share_changes c \
+                                WHERE c.organization_id = rs.organization_id \
+                                  AND c.subject_kind = rs.subject_kind \
+                                  AND c.subject_id = rs.subject_id \
+                            ), rs.revision)) \
+                     FROM grants.resource_shares rs \
+                     WHERE rs.organization_id = ?1 \
+                       AND rs.subject_id LIKE 'org:%' \
+                       AND (rs.ends_at_ms IS NULL OR rs.ends_at_ms > ?2) \
+                     GROUP BY rs.subject_kind, rs.subject_id \
+                     ORDER BY rs.subject_kind, rs.subject_id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![organization.as_str(), now], |row| {
+                    let kind: String = row.get(0)?;
+                    let id: String = row.get(1)?;
+                    let rev: i64 = row.get(2)?;
+                    Ok((kind, id, rev))
+                })
+                .map_err(failed)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (kind, id, rev) = row.map_err(failed)?;
+                let subject = OwnerRef::parse(&kind, &id)
+                    .ok_or_else(|| unreadable("grants.resource_shares", &id))?;
+                let revision =
+                    time(rev).ok_or_else(|| unreadable("grants.resource_shares", &id))?;
+                out.push((subject, revision));
+            }
+            Ok(out)
+        })
+    }
 }
 
 pub(super) fn group_is_shared(

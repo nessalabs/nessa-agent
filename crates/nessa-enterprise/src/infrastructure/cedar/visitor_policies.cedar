@@ -389,3 +389,56 @@ when {
     context.current && context.viewFresh && context.signerSharingIn && context.sharingOut &&
     context.offerLive && context.notWithdrawnSinceDial && !context.subjectReaches
 };
+
+@id("visitor.share_grant.allow")
+permit (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+);
+
+@id("view_too_old")
+forbid (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+)
+when { !context.viewFresh };
+
+@id("sharing_out_off")
+forbid (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+)
+when { context.viewFresh && !context.sharingOut };
+
+@id("sibling_not_joined")
+forbid (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+)
+when { context.viewFresh && context.sharingOut && !context.siblingJoined };
+
+@id("sibling_sharing_in_off")
+forbid (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+)
+when {
+    context.viewFresh && context.sharingOut && context.siblingJoined &&
+    !context.siblingSharingIn
+};
+
+@id("subject_not_present")
+forbid (
+    principal is NessaEnterprise::Visitor,
+    action == NessaEnterprise::Action::"share_grant",
+    resource is NessaEnterprise::Resource
+)
+when {
+    context.viewFresh && context.sharingOut && context.siblingJoined &&
+    context.siblingSharingIn && !context.subjectPresent
+};

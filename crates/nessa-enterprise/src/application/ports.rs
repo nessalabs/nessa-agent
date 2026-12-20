@@ -4,7 +4,8 @@ use crate::domain::{
     AuthorityRotation, Binding, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark,
     ImpossibleAuthorityAudit, InviteId, InviteRef, InviteToken, Milliseconds, Operator, Permission,
     PersonId, PinnedKeys, Refusal, Revision, SignedRotation, VerifiedEmail, ViewApplied,
-    VisitorAdmitFacts, VisitorCallFacts, VisitorVouchFacts, SIGNATURE_BYTES,
+    VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts, VisitorVouchFacts,
+    SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
@@ -23,6 +24,7 @@ pub trait VisitorPolicyEvaluator: Send + Sync {
     fn evaluate_admit(&self, facts: &VisitorAdmitFacts) -> VisitorDecision;
     fn evaluate_refresh(&self, facts: &VisitorAdmitFacts) -> VisitorDecision;
     fn evaluate_call(&self, facts: &VisitorCallFacts) -> VisitorDecision;
+    fn evaluate_share_grant(&self, facts: &VisitorShareGrantFacts) -> VisitorDecision;
 }
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {

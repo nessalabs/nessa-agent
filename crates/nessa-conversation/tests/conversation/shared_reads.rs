@@ -170,6 +170,14 @@ impl ResourceShares for CountedShares {
     ) -> ConversationFuture<'a, Vec<ResourceShare>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+
+    fn live_org_qualified_subjects<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: u64,
+    ) -> ConversationFuture<'a, Vec<(OwnerRef, u64)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 /// A share is admitted and written while no owner moves, so the owner it

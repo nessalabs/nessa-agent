@@ -33,6 +33,7 @@ pub struct VisitorRuntime {
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
+    pub offer_sync: tokio::sync::Mutex<()>,
 }
 
 #[derive(Deserialize)]
@@ -1186,6 +1187,7 @@ mod tests {
             policy: visitor_policy,
             origin: "https://a.example".to_owned(),
             statement_signer,
+            offer_sync: tokio::sync::Mutex::new(()),
         }));
         (dir, state, session)
     }

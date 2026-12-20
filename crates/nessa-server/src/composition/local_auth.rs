@@ -1286,6 +1286,7 @@ pub(super) async fn product_state(
         policy: visitor_policy,
         origin: visitor_origin,
         statement_signer,
+        offer_sync: tokio::sync::Mutex::new(()),
     }));
     product = product.with_people(Arc::new(
         nessa_gateway::enterprise::application::ViewCachePersonNames::new(
@@ -1417,6 +1418,20 @@ pub(super) async fn product_state(
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
+        }
+        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
+            product.conversation.service.as_ref(),
+            product.accounts.enterprise.as_ref(),
+            product.accounts.visitor.as_ref(),
+        ) {
+            nessa_gateway::product::restore_enterprise_offers(
+                service,
+                &organization,
+                enterprise,
+                visitor_rt,
+                product.clock.unix_milliseconds(),
+            )
+            .await;
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
