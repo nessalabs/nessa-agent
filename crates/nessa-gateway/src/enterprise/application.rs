@@ -628,16 +628,16 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
 }
 
 pub struct ViewCachePersonNames {
-    cache: Arc<ViewCache>,
+    linked: Arc<LinkedOrganization>,
     fallback: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
 }
 
 impl ViewCachePersonNames {
     pub fn new(
-        cache: Arc<ViewCache>,
+        linked: Arc<LinkedOrganization>,
         fallback: Arc<dyn nessa_auth::application::people_admin::PersonAdmin>,
     ) -> Self {
-        Self { cache, fallback }
+        Self { linked, fallback }
     }
 }
 
@@ -650,12 +650,47 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
         u64,
         nessa_auth::application::people_admin::PersonAdminError,
     > {
-        if self.cache.held().is_some() {
-            return Box::pin(async {
-                Err(nessa_auth::application::people_admin::PersonAdminError::Unavailable)
-            });
-        }
-        self.fallback.rename(request)
+        use nessa_auth::application::people_admin::PersonAdminError;
+        Box::pin(async move {
+            let Some(view) = self.linked.link.cache().held() else {
+                return self.fallback.rename(request).await;
+            };
+            if !view.of_one() {
+                return Err(PersonAdminError::Unavailable);
+            }
+            let Some(initiator) = self.linked.local_person(&request.initiator).await else {
+                return Err(PersonAdminError::Unavailable);
+            };
+            let person = match PersonId::new(request.person.as_str()) {
+                Ok(id) => id,
+                Err(_) => match self.linked.local_person(&request.person).await {
+                    Some(id) => id,
+                    None => return Err(PersonAdminError::NotFound),
+                },
+            };
+            let expected = view.revision();
+            match self
+                .linked
+                .relay_admin(
+                    expected,
+                    AdminCaller::Local(initiator),
+                    AdminChange::Rename {
+                        person,
+                        display_name: request.name,
+                    },
+                )
+                .await
+            {
+                AdminRelayAnswer::Committed(revision) => Ok(revision.get()),
+                AdminRelayAnswer::Refused(Refusal::UnknownPerson) => {
+                    Err(PersonAdminError::NotFound)
+                }
+                AdminRelayAnswer::Conflict => Err(PersonAdminError::RevisionConflict {
+                    revision: expected.get(),
+                }),
+                _ => Err(PersonAdminError::Unavailable),
+            }
+        })
     }
 
     fn names<'a>(
@@ -670,7 +705,7 @@ impl nessa_auth::application::people_admin::PersonAdmin for ViewCachePersonNames
         Box::pin(async move {
             let mut found = BTreeMap::new();
             let mut missing = Vec::new();
-            if let Some(view) = self.cache.held() {
+            if let Some(view) = self.linked.link.cache().held() {
                 for principal in principals {
                     if let Some(name) = PersonId::new(principal.as_str())
                         .ok()

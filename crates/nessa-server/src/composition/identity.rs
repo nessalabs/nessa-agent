@@ -453,6 +453,8 @@ impl HostedSignIn {
                 let mut cursor: Option<FeedCursor> =
                     initial_cursor.and_then(|raw| FeedCursor::new(raw).ok());
                 let mut takeover_marked = false;
+                let mut pending_refresh = false;
+                let mut last_reconciled_rev: u64 = 0;
                 let role_of = |role: ExternalRole| match role {
                     ExternalRole::Admin => ProviderRole::Admin,
                     ExternalRole::Member => ProviderRole::Member,
@@ -653,34 +655,55 @@ impl HostedSignIn {
                         }
                     }
                     if updated {
-                        let _ = link.refresh().await;
-                        if let Some(view) = link.cache().held() {
-                            if view.of_one() && view.identity().membership.has_follower() {
-                                let roles: Vec<(nessa_auth::domain::PrincipalId, ExternalRole)> =
-                                    view.people()
-                                        .iter()
-                                        .filter(|person| {
-                                            person.standing()
-                                                == nessa_enterprise::domain::Standing::Active
-                                        })
-                                        .filter_map(|person| {
-                                            let role = match person.provider_role()? {
-                                                ProviderRole::Admin => ExternalRole::Admin,
-                                                ProviderRole::Member => ExternalRole::Member,
-                                            };
-                                            let principal = nessa_auth::domain::PrincipalId::new(
-                                                person.id().as_str(),
-                                            )
-                                            .ok()?;
-                                            Some((principal, role))
-                                        })
-                                        .collect();
-                                if let Err(error) = members.reconcile_provider_roles(
-                                    view.identity().issuer.as_str(),
-                                    &roles,
-                                    epoch,
-                                    clock.unix_seconds(),
-                                ) {
+                        pending_refresh = true;
+                    }
+                    if pending_refresh {
+                        match link.refresh().await {
+                            nessa_gateway::enterprise::application::Refreshed::Applied
+                            | nessa_gateway::enterprise::application::Refreshed::Kept
+                            | nessa_gateway::enterprise::application::Refreshed::Dropped(
+                                nessa_enterprise::domain::Dropped::NotNewer,
+                            ) => {
+                                pending_refresh = false;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if let Some(view) = link.cache().held() {
+                        let rev = view.revision().get();
+                        if view.of_one()
+                            && view.identity().membership.has_follower()
+                            && rev > last_reconciled_rev
+                        {
+                            let roles: Vec<(nessa_auth::domain::PrincipalId, ExternalRole)> =
+                                view.people()
+                                    .iter()
+                                    .filter(|person| {
+                                        person.standing()
+                                            == nessa_enterprise::domain::Standing::Active
+                                    })
+                                    .filter_map(|person| {
+                                        let role = match person.provider_role()? {
+                                            ProviderRole::Admin => ExternalRole::Admin,
+                                            ProviderRole::Member => ExternalRole::Member,
+                                        };
+                                        let principal = nessa_auth::domain::PrincipalId::new(
+                                            person.id().as_str(),
+                                        )
+                                        .ok()?;
+                                        Some((principal, role))
+                                    })
+                                    .collect();
+                            match members.reconcile_provider_roles(
+                                view.identity().issuer.as_str(),
+                                &roles,
+                                epoch,
+                                clock.unix_seconds(),
+                            ) {
+                                Ok(_) => {
+                                    last_reconciled_rev = rev;
+                                }
+                                Err(error) => {
                                     tracing::warn!(
                                         ?error,
                                         "enterprise provider role reconciliation failed"

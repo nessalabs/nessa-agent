@@ -1235,24 +1235,23 @@ pub(super) async fn product_state(
                     product.clock.clone(),
                 )
             });
+            let linked = Arc::new(nessa_gateway::enterprise::application::LinkedOrganization {
+                link: enterprise.link,
+                registry: org_registry.clone(),
+                fence: org_registry.clone(),
+                codec: Some(Arc::new(
+                    nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+                )),
+                connector,
+                admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
+            });
             product = product.with_people(Arc::new(
                 nessa_gateway::enterprise::application::ViewCachePersonNames::new(
-                    enterprise.link.cache().clone(),
+                    linked.clone(),
                     org_registry.clone(),
                 ),
             ));
-            product = product.with_enterprise(Arc::new(
-                nessa_gateway::enterprise::application::LinkedOrganization {
-                    link: enterprise.link,
-                    registry: org_registry.clone(),
-                    fence: org_registry.clone(),
-                    codec: Some(Arc::new(
-                        nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
-                    )),
-                    connector,
-                    admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
-                },
-            ));
+            product = product.with_enterprise(linked);
             product = product
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)

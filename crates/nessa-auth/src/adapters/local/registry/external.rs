@@ -820,46 +820,65 @@ impl LocalCredentialStore {
             ExternalRole::Member => MembershipRoleDto::Member,
         };
         let mut used_invite = None;
+        let mut reactivated = false;
         let desired_role = if let Some(member) = existing_member {
             if member.state != MembershipStateDto::Active {
-                return Err(AccessError::InactiveMembership);
-            }
-            match admission.source {
-                MembershipSource::Token => {
-                    let prev_iat = current
-                        .external
-                        .person(&identity.issuer, &identity.subject)
-                        .and_then(|person| person.token_issued_at);
-                    if prev_iat.is_none_or(|iat| identity.issued_at > iat) {
-                        role_of(identity.role)
-                    } else {
-                        member.role.clone()
-                    }
-                }
-                MembershipSource::Feed | MembershipSource::Listing if enterprise_person.of_one => {
-                    let next_role = enterprise_person
-                        .provider_role
-                        .map(role_of)
-                        .unwrap_or_else(|| member.role.clone());
-                    if member.role == MembershipRoleDto::Admin
-                        && next_role != MembershipRoleDto::Admin
+                if admission.source == MembershipSource::Roster {
+                    if let Some(invite) = waiting_invite(&current.external, identity, admission.at)
                     {
-                        let other_admin = current.memberships.iter().any(|other| {
-                            other.principal_id != principal_id
-                                && other.state == MembershipStateDto::Active
-                                && other.role == MembershipRoleDto::Admin
-                        });
-                        if other_admin {
-                            next_role
-                        } else {
-                            MembershipRoleDto::Admin
-                        }
+                        let role = match invite.role {
+                            InvitedRole::Admin => MembershipRoleDto::Admin,
+                            InvitedRole::Member => MembershipRoleDto::Member,
+                        };
+                        used_invite = Some(invite.clone());
+                        reactivated = true;
+                        role
                     } else {
-                        next_role
+                        return Err(AccessError::InactiveMembership);
                     }
+                } else {
+                    return Err(AccessError::InactiveMembership);
                 }
-                MembershipSource::Feed | MembershipSource::Listing | MembershipSource::Roster => {
-                    member.role.clone()
+            } else {
+                match admission.source {
+                    MembershipSource::Token => {
+                        let prev_iat = current
+                            .external
+                            .person(&identity.issuer, &identity.subject)
+                            .and_then(|person| person.token_issued_at);
+                        if prev_iat.is_none_or(|iat| identity.issued_at > iat) {
+                            role_of(identity.role)
+                        } else {
+                            member.role.clone()
+                        }
+                    }
+                    MembershipSource::Feed | MembershipSource::Listing
+                        if enterprise_person.of_one =>
+                    {
+                        let next_role = enterprise_person
+                            .provider_role
+                            .map(role_of)
+                            .unwrap_or_else(|| member.role.clone());
+                        if member.role == MembershipRoleDto::Admin
+                            && next_role != MembershipRoleDto::Admin
+                        {
+                            let other_admin = current.memberships.iter().any(|other| {
+                                other.principal_id != principal_id
+                                    && other.state == MembershipStateDto::Active
+                                    && other.role == MembershipRoleDto::Admin
+                            });
+                            if other_admin {
+                                next_role
+                            } else {
+                                MembershipRoleDto::Admin
+                            }
+                        } else {
+                            next_role
+                        }
+                    }
+                    MembershipSource::Feed
+                    | MembershipSource::Listing
+                    | MembershipSource::Roster => member.role.clone(),
                 }
             }
         } else {
@@ -896,7 +915,12 @@ impl LocalCredentialStore {
                 .person(&identity.issuer, &identity.subject)
                 .and_then(|person| person.token_issued_at)
                 .is_none_or(|iat| identity.issued_at > iat);
-        if existing_member.is_some() && existing_cred && !role_changed && !token_iat_newer {
+        if existing_member.is_some()
+            && existing_cred
+            && !role_changed
+            && !token_iat_newer
+            && !reactivated
+        {
             return Ok(admitted);
         }
         let mut next = next_of(current).map_err(access)?;
@@ -911,12 +935,13 @@ impl LocalCredentialStore {
                 desired_role.clone(),
                 Some(&enterprise_person.display_name),
             )?;
-        } else if role_changed {
+        } else if role_changed || reactivated {
             if let Some(member) = next
                 .memberships
                 .iter_mut()
                 .find(|member| member.principal_id == principal_id)
             {
+                member.state = MembershipStateDto::Active;
                 member.role = desired_role.clone();
             }
         }
@@ -924,10 +949,14 @@ impl LocalCredentialStore {
             MembershipRoleDto::Admin => Standing::Admin,
             MembershipRoleDto::Member => Standing::Member,
         };
-        let before_standing = existing_member.map(|member| match member.role {
-            MembershipRoleDto::Admin => Standing::Admin,
-            MembershipRoleDto::Member => Standing::Member,
-        });
+        let before_standing = if reactivated {
+            Some(Standing::Removed)
+        } else {
+            existing_member.map(|member| match member.role {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            })
+        };
         if let Some(existing_person) = person_mut(&mut next, &identity.issuer, &identity.subject) {
             existing_person.standing = standing;
             existing_person.credential_id = Some(credential_id);
