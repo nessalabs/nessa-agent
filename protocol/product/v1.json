@@ -9547,6 +9547,18 @@
         "server": {
           "$ref": "#/$defs/AppServer",
           "description": "The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program."
+        },
+        "desktop": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["localCode", "notifications", "tray"] },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once."
+        },
+        "place": {
+          "type": "string",
+          "enum": ["sidebar"],
+          "description": "Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app."
         }
       },
       "required": [
@@ -9555,7 +9567,8 @@
         "entrypoint",
         "assetCount",
         "digest",
-        "requestedCapabilities"
+        "requestedCapabilities",
+        "desktop"
       ]
     },
     "AppServer": {

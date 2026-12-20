@@ -35,10 +35,37 @@ pub enum PackageError {
     InvalidServer,
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
+    /// A `place` Nessa does not offer.
+    InvalidPlace,
     InvalidDigest,
     MissingAsset,
     UndeclaredAsset,
     AssetIntegrity(AssetIntegrityError),
+}
+
+/// Where a package asks to be shown. Asking places nothing: the person
+/// accepts it on the setup sheet, and the mount records it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AppPlace {
+    /// The sidebar's top row, beside Library and Projects.
+    Sidebar,
+}
+
+impl AppPlace {
+    /// The place as a manifest names it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+        }
+    }
+
+    /// The place a manifest's `place` word names, if Nessa offers it.
+    pub fn from_declaration(value: &str) -> Option<Self> {
+        match value {
+            "sidebar" => Some(Self::Sidebar),
+            _ => None,
+        }
+    }
 }
 
 /// A requested capability declared by a package. This is not a permission.
@@ -160,6 +187,7 @@ pub struct PackageManifest {
     server: Option<AppServer>,
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
+    place: Option<AppPlace>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
 }
@@ -206,6 +234,11 @@ impl PackageManifest {
     /// nothing (`DesktopGrants`).
     pub fn desktop(&self) -> &BTreeSet<DesktopRequest> {
         &self.desktop
+    }
+
+    /// Where the package asks to be shown, if anywhere.
+    pub fn place(&self) -> Option<AppPlace> {
+        self.place
     }
 
     /// The original validated JSON, preserved for later revalidation.
@@ -300,6 +333,7 @@ pub(crate) struct ManifestDeclarations {
     pub server: Option<(String, String)>,
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
+    pub place: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
 
@@ -393,6 +427,10 @@ pub(crate) fn validate_declarations(
     if server.is_some() {
         desktop.insert(DesktopRequest::LocalCode);
     }
+    let place = match input.place.as_deref() {
+        None => None,
+        Some(word) => Some(AppPlace::from_declaration(word).ok_or(PackageError::InvalidPlace)?),
+    };
 
     Ok(PackageManifest {
         app_id: input.app_id,
@@ -402,6 +440,7 @@ pub(crate) fn validate_declarations(
         server,
         requested_capabilities,
         desktop,
+        place,
         assets,
         json,
     })

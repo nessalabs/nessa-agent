@@ -17,8 +17,8 @@ pub use domain::desktop::{
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
 pub use domain::static_package::{
-    AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
-    MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
+    AppPlace, AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime,
+    VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 pub use infrastructure::cedar::CedarAppDesktopPolicy;
 pub use infrastructure::desktop_call::parse_call;

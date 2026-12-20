@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AssetIntegrityError, DesktopRequest, PackageError,
+    parse_manifest, verify_package, AppPlace, AssetIntegrityError, DesktopRequest, PackageError,
     RequestedCapability, ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
@@ -444,4 +444,20 @@ fn a_manifest_may_ask_for_notifications_and_a_tray_item_and_nothing_else() {
             "{invalid}: {refused:?}"
         );
     }
+}
+
+#[test]
+fn spec_plugin_007_a_manifest_may_ask_for_the_sidebar_and_nowhere_else() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    assert_eq!(parse_manifest(encoded(&input)).unwrap().place(), None);
+    input["place"] = json!("sidebar");
+    assert_eq!(
+        parse_manifest(encoded(&input)).unwrap().place(),
+        Some(AppPlace::Sidebar)
+    );
+    input["place"] = json!("dock");
+    assert_eq!(
+        parse_manifest(encoded(&input)).unwrap_err(),
+        PackageError::InvalidPlace
+    );
 }

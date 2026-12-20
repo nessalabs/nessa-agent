@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use nessa_app_package::AppSetup;
 use nessa_app_package::{
     encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
-    verify_inline_package, InlinePackage, InlineRefusal, RequestedCapability, ServerRuntime,
-    VerifiedPackage,
+    verify_inline_package, AppPlace, DesktopRequest, InlinePackage, InlineRefusal,
+    RequestedCapability, ServerRuntime, VerifiedPackage,
 };
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{next_effect, recorded_after, SetupEffect, SetupFacts, SetupStep};
@@ -94,6 +94,10 @@ pub struct Review {
     /// A dynamic app's program: its entry, and what runs it. None for a
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
+    /// What it asks for on this computer, in the order Settings names them.
+    pub desktop: Vec<&'static str>,
+    /// Where it asks to be shown, if anywhere.
+    pub place: Option<&'static str>,
 }
 
 impl Review {
@@ -109,6 +113,12 @@ impl Review {
             server: manifest
                 .server()
                 .map(|server| (server.entry().to_owned(), server.runtime())),
+            desktop: DesktopRequest::ALL
+                .into_iter()
+                .filter(|request| manifest.desktop().contains(request))
+                .map(DesktopRequest::as_str)
+                .collect(),
+            place: manifest.place().map(AppPlace::as_str),
         }
     }
 }

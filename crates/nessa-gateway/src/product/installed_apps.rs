@@ -619,6 +619,8 @@ fn wire_review(review: Review) -> AppReview {
                 ServerRuntime::Bun => AppServerRuntime::Bun,
             },
         }),
+        desktop: review.desktop.into_iter().map(str::to_owned).collect(),
+        place: review.place.map(str::to_owned),
     }
 }
 

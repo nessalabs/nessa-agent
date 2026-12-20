@@ -3761,6 +3761,9 @@ pub struct AppReview {
     pub requested_capabilities: Vec<AppCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServer>,
+    pub desktop: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

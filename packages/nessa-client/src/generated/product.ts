@@ -3582,6 +3582,10 @@ export interface AppReview {
   requestedCapabilities: AppCapability[]
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
   server?: AppServer
+  /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
+  desktop: "localCode" | "notifications" | "tray"[]
+  /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
+  place?: "sidebar"
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
 export interface AppServer {
