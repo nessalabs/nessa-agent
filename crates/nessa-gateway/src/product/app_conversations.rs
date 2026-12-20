@@ -173,6 +173,7 @@ impl AppProjects for ServiceAppProjects {
     fn make_project<'a>(
         &'a self,
         owner: &'a AppsCaller,
+        app: &'a AppActor,
         request_id: String,
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable> {
@@ -191,6 +192,9 @@ impl AppProjects for ServiceAppProjects {
                     .map_err(|_| ConversationsUnavailable)?,
                 coordinator_on: false,
                 twin_of: None,
+                made_for: Some(
+                    PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?,
+                ),
             };
             let made = self
                 .service

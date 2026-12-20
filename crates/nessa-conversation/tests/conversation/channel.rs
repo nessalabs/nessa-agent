@@ -170,6 +170,7 @@ fn a_retry_is_the_same_channel_only_when_it_asks_for_the_same_folder() {
         resources: made.resources().clone(),
         coordinator_on: true,
         twin_of: None,
+        made_for: None,
     };
     assert!(made.made_of(&asked));
     asked.twin_of =

@@ -132,6 +132,7 @@ async fn owner_phone_creation_in_a_channel_is_judged_by_the_channels_preset() {
         resources: ChannelResources::new(vec![]).unwrap(),
         coordinator_on: true,
         twin_of: None,
+        made_for: None,
     };
     use nessa_protocol::conversation::domain::ConversationApprovalMode::{Ask, Auto};
     let auto = service

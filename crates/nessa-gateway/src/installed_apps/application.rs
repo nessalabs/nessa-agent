@@ -244,10 +244,12 @@ pub trait AppConversations: Send + Sync {
 /// The project and the conversation an app's setup makes, each found again
 /// by its request id when a step runs twice.
 pub trait AppProjects: Send + Sync {
-    /// The owner's project for `app`, named `name`.
+    /// The owner's project for `app`, named `name`, made for it so only it
+    /// and its owner start conversations there.
     fn make_project<'a>(
         &'a self,
         owner: &'a AppsCaller,
+        app: &'a AppActor,
         request_id: String,
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable>;
@@ -436,9 +438,12 @@ impl InstalledApps {
                 SetupEffect::Done => return Ok(setup),
                 SetupEffect::GoLive => None,
                 SetupEffect::MakeProject => {
+                    let actor = self
+                        .actor(caller, app)?
+                        .ok_or(AppsError::CredentialsUnavailable)?;
                     let request_id = format!("{}:project", setup.install_id);
                     match projects
-                        .make_project(caller, request_id, app.as_str().to_owned())
+                        .make_project(caller, &actor, request_id, app.as_str().to_owned())
                         .await
                     {
                         Ok(project) => Some(project),

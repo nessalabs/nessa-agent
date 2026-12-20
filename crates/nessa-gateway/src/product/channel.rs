@@ -423,6 +423,7 @@ fn channel_request(params: &ChannelCreateParams) -> Option<ChannelRequest> {
             ),
             None => None,
         },
+        made_for: None,
     })
 }
 

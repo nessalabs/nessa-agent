@@ -207,6 +207,7 @@ fn request(folder: Option<&str>) -> ChannelRequest {
         resources: ChannelResources::new(vec![path(&absolute("/work/brand-kit"))]).unwrap(),
         coordinator_on: true,
         twin_of: None,
+        made_for: None,
     }
 }
 

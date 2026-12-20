@@ -279,6 +279,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             AccessAction::ChannelUse | AccessAction::ChannelSettings => AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
             },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
                 AccessResource::Workspace {
@@ -822,6 +823,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
             },
             "owner.channel_use",
         ),
@@ -830,6 +832,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
             },
             "owner.channel_settings",
         ),
@@ -863,6 +866,45 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             "{id}"
         );
     }
+}
+
+#[test]
+fn spec_plugin_009_an_app_uses_only_the_project_made_for_it() {
+    let policy = policy();
+    let (org, elsewhere, owner, app, other_app) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+        principal("app-notes"),
+        principal("app-other"),
+    );
+    let owned = nessa_auth::domain::Owner::person(org.clone(), owner.clone());
+    let ask = |organization: &OrganizationId, principal: &PrincipalId, made_for| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization,
+                principal,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ChannelUse,
+            resource: AccessResource::Channel {
+                id: None,
+                owner: &owned,
+                made_for,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert_eq!(
+        allowed_by(&ask(&org, &app, Some(&app))),
+        Some(&["app.channel_use".to_owned()][..])
+    );
+    assert!(!allowed(&ask(&org, &other_app, Some(&app))));
+    assert!(!allowed(&ask(&elsewhere, &app, Some(&app))));
+    assert!(!allowed(&ask(&org, &app, None)));
+    assert!(allowed(&ask(&org, &owner, Some(&app))));
 }
 
 #[test]
@@ -2474,7 +2516,11 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
             },
-            AccessResource::Channel { id: None, owner },
+            AccessResource::Channel {
+                id: None,
+                owner,
+                made_for: None,
+            },
             AccessResource::Conversation {
                 id: None,
                 owner,

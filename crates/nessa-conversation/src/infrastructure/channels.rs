@@ -32,10 +32,10 @@ const DEFINITION: &str = include_str!("channels.sql");
 pub(crate) fn schema() -> Result<Schema, OpenError> {
     Schema::new(DEFINITION)
 }
-const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of";
+const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for";
 const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, \
                        folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
-                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of";
+                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of, made_for";
 
 /// Channels and their conversations, in one private SQLite file.
 pub struct LocalChannelStore {
@@ -128,6 +128,7 @@ type Stored = (
     bool,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
@@ -151,6 +152,7 @@ fn stored(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<Stored> {
         row.get(16)?,
         row.get(17)?,
         row.get(18)?,
+        row.get(19)?,
     ))
 }
 
@@ -175,6 +177,7 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         coordinator_on,
         coordinator,
         twin_of,
+        made_for,
     ) = row;
     let invalid = || unreadable(&id);
     let path = |text: String| ChannelPath::new(PathBuf::from(text)).map_err(|_| invalid());
@@ -212,6 +215,11 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
             .map(|text| twin_of_read(&text))
             .transpose()
             .map_err(|_| invalid())?,
+    )
+    .made_for(
+        made_for
+            .map(|text| PrincipalId::new(text).map_err(|_| invalid()))
+            .transpose()?,
     );
     match coordinator {
         Some(id) => Ok(channel.with_coordinator(ConversationId::new(&id).map_err(|_| invalid())?)),
@@ -371,7 +379,7 @@ impl ChannelStore for LocalChannelStore {
                 .execute(
                     &format!(
                         "INSERT INTO channels ({WRITTEN_COLUMNS}) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19) \
                          ON CONFLICT DO NOTHING"
                     ),
                     params![
@@ -396,6 +404,7 @@ impl ChannelStore for LocalChannelStore {
                         "local",
                         made.coordinator_on(),
                         made.twin_of().map(twin_of_text),
+                        made.made_for_app().map(PrincipalId::as_str),
                     ],
                 )
                 .map_err(failed)?;

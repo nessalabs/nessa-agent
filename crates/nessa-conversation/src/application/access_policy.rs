@@ -360,6 +360,9 @@ pub enum AccessResource<'a> {
     Channel {
         id: Option<&'a ChannelId>,
         owner: &'a Owner,
+        /// The installed app's principal the channel was made for, as its
+        /// own project: that app may start conversations in it.
+        made_for: Option<&'a PrincipalId>,
     },
     /// One of an owner's Nessa settings, with the level that decides what an
     /// agent may do with it.
@@ -442,7 +445,13 @@ impl<'a> AccessResource<'a> {
                 asked_of,
                 agent,
             },
-            Self::Channel { owner, .. } => Self::Channel { id: None, owner },
+            Self::Channel {
+                owner, made_for, ..
+            } => Self::Channel {
+                id: None,
+                owner,
+                made_for,
+            },
             other => other,
         }
     }

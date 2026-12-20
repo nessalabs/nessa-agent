@@ -593,7 +593,8 @@ impl ConversationService {
         )
         .map_err(|_| ChannelError::InvalidInput)?
         .with_coordinator_on(resolved.coordinator_on)
-        .with_twin_of(resolved.twin_of.clone());
+        .with_twin_of(resolved.twin_of.clone())
+        .made_for(resolved.made_for.clone());
         let kept = store.create(channel.clone()).await?;
         // A creation that raced this one under the same request id kept its
         // own; this one is the same request only if it asked for the same.
@@ -861,6 +862,7 @@ impl ConversationService {
             AccessResource::Channel {
                 id: None,
                 owner: &caller.owner(),
+                made_for: None,
             },
         )?;
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
@@ -960,6 +962,7 @@ impl ConversationService {
                 AccessResource::Channel {
                     id: None,
                     owner: &caller.owner(),
+                    made_for: None,
                 },
             )?;
             None
@@ -1105,6 +1108,7 @@ impl ConversationService {
             AccessResource::Channel {
                 id: None,
                 owner: found.owner(),
+                made_for: found.made_for_app(),
             },
         ) {
             Ok(()) => Ok(found),
