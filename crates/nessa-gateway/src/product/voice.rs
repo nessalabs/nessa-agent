@@ -133,10 +133,11 @@ pub(super) async fn dispatch(
                 return failure(&frame.id, "invalid_request");
             }
             match voice.end_decisions_call(&caller, &params.grant_id) {
-                Ok(ended_at_ms) => {
-                    if let (Some(ended_at_ms), Some(service)) =
-                        (ended_at_ms, state.conversation.service.as_ref())
-                    {
+                Ok(outcome) => {
+                    if let (Some(ended_at_ms), Some(service)) = (
+                        outcome.pause_ended_at_ms,
+                        state.conversation.service.as_ref(),
+                    ) {
                         let context = session.context();
                         match service
                             .record_call_pause_ended(
@@ -153,6 +154,9 @@ pub(super) async fn dispatch(
                             ),
                             Err(_) => return failure(&frame.id, UNAVAILABLE),
                         }
+                    }
+                    if outcome.audit_failed {
+                        return failure(&frame.id, code(VoiceError::AuditUnavailable).as_str());
                     }
                     success(&frame.id, &EmptyResult {})
                 }

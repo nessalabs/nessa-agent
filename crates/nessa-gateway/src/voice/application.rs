@@ -33,6 +33,18 @@ pub trait RealtimeProvider: Send + Sync {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditUnavailable;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseEndCause {
+    ExplicitEnd,
+    LeaseExpired,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndDecisionsOutcome {
+    pub pause_ended_at_ms: Option<u64>,
+    pub audit_failed: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VoiceEvent {
     KeySaveRequested {
@@ -55,6 +67,11 @@ pub enum VoiceEvent {
     },
     DecisionGranted {
         grant_id: String,
+    },
+    DecisionLeaseEnded {
+        grant_id: String,
+        cause: LeaseEndCause,
+        auto_pick_restarted: bool,
     },
     DecisionRead {
         grant_id: String,
@@ -378,7 +395,7 @@ impl VoiceCalls {
         &self,
         caller: &VoiceCaller,
         grant_id: &str,
-    ) -> Result<Option<u64>, VoiceError> {
+    ) -> Result<EndDecisionsOutcome, VoiceError> {
         let now = wall_ms();
         let mono_now = nessa_timer::clock::now();
         let mut grants = self
@@ -406,7 +423,29 @@ impl VoiceCalls {
         }
         drop(grants);
         self.lease_wakeup.notify_one();
-        Ok((!still_live).then_some(now))
+        let audit_failed = self
+            .record(
+                &Uuid::new_v4().to_string(),
+                caller,
+                VoiceEvent::DecisionLeaseEnded {
+                    grant_id: grant_id.to_owned(),
+                    cause: LeaseEndCause::ExplicitEnd,
+                    auto_pick_restarted: !still_live,
+                },
+            )
+            .is_err();
+        if audit_failed {
+            tracing::error!(
+                grant_id,
+                organization_id = caller.organization_id,
+                principal_id = caller.principal_id,
+                "failed to record explicit voice decisions lease end in audit"
+            );
+        }
+        Ok(EndDecisionsOutcome {
+            pause_ended_at_ms: (!still_live).then_some(now),
+            audit_failed,
+        })
     }
 
     pub fn confirm_pause_ended(
@@ -439,13 +478,19 @@ impl VoiceCalls {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut expired: HashMap<(String, String), u64> = HashMap::new();
-        grants.live.retain(|_, kept| {
+        let mut expired_grants: Vec<(String, String, String)> = Vec::new();
+        grants.live.retain(|grant_id, kept| {
             let deadline = kept.lease_expires_at.min(kept.grant_expires_at);
             if deadline <= mono_now {
                 let ended_ms = kept.lease_expires_at_ms.min(kept.grant_expires_at_ms);
                 let key = (kept.organization_id.clone(), kept.principal_id.clone());
                 let entry = expired.entry(key).or_insert(0);
                 *entry = (*entry).max(ended_ms);
+                expired_grants.push((
+                    grant_id.clone(),
+                    kept.organization_id.clone(),
+                    kept.principal_id.clone(),
+                ));
                 false
             } else {
                 true
@@ -481,6 +526,35 @@ impl VoiceCalls {
             })
             .min()
             .unwrap_or(LEASE_SWEEP_IDLE);
+        drop(grants);
+        for (grant_id, organization_id, principal_id) in expired_grants {
+            let auto_pick_restarted =
+                !live_owners.contains(&(organization_id.clone(), principal_id.clone()));
+            let caller = VoiceCaller {
+                organization_id: organization_id.clone(),
+                principal_id: principal_id.clone(),
+                credential_id: String::new(),
+            };
+            if self
+                .record(
+                    &Uuid::new_v4().to_string(),
+                    &caller,
+                    VoiceEvent::DecisionLeaseEnded {
+                        grant_id: grant_id.clone(),
+                        cause: LeaseEndCause::LeaseExpired,
+                        auto_pick_restarted,
+                    },
+                )
+                .is_err()
+            {
+                tracing::error!(
+                    grant_id,
+                    organization_id,
+                    principal_id,
+                    "failed to record voice decisions lease expiry in audit"
+                );
+            }
+        }
         (ended, next_wait)
     }
 

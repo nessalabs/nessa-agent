@@ -513,6 +513,11 @@ async fn a_decision_lease_expires_without_renewal_and_renewal_extends_it() {
     let (expired, _) = f.calls.take_expired_leases();
     assert_eq!(expired.len(), 1);
     assert_eq!(expired[0].1.as_str(), caller().principal_id);
+    assert!(f.audit.events().contains(&VoiceEvent::DecisionLeaseEnded {
+        grant_id: grant_id.clone(),
+        cause: crate::voice::application::LeaseEndCause::LeaseExpired,
+        auto_pick_restarted: true,
+    }));
 }
 
 #[tokio::test]
@@ -525,12 +530,44 @@ async fn ending_a_decisions_call_releases_its_grant_and_lease() {
         .await
         .unwrap();
     let ended = f.calls.end_decisions_call(&caller(), &grant_id).unwrap();
-    assert!(ended.is_some());
+    assert!(ended.pause_ended_at_ms.is_some());
+    assert!(!ended.audit_failed);
     assert!(!f.calls.has_decisions_grant(&caller(), &grant_id));
+    assert!(f.audit.events().contains(&VoiceEvent::DecisionLeaseEnded {
+        grant_id: grant_id.clone(),
+        cause: crate::voice::application::LeaseEndCause::ExplicitEnd,
+        auto_pick_restarted: true,
+    }));
     assert_eq!(
         f.calls.end_decisions_call(&caller(), &grant_id),
         Err(VoiceError::GrantUnknown)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn audit_failure_still_cleans_up_decisions_lease_on_end_and_expiry() {
+    let secret = Arc::new(MemorySecret::default());
+    secret.write(b"sk-1").unwrap();
+    let calls = VoiceCalls::new(
+        secret.clone(),
+        Scripted::answering(Ok(grant())),
+        RefuseNth::new(4),
+    );
+    let (_, grant_id, _) = calls.start_decisions_call(caller(), setup()).await.unwrap();
+    let ended = calls.end_decisions_call(&caller(), &grant_id).unwrap();
+    assert!(ended.pause_ended_at_ms.is_some());
+    assert!(ended.audit_failed);
+    assert!(!calls.has_decisions_grant(&caller(), &grant_id));
+
+    let expiring = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), RefuseNth::new(4));
+    let (_, expiring_id, _) = expiring
+        .start_decisions_call(caller(), setup())
+        .await
+        .unwrap();
+    tokio::time::advance(crate::voice::application::CALL_LEASE_DURATION).await;
+    let (expired, _) = expiring.take_expired_leases();
+    assert_eq!(expired.len(), 1);
+    assert!(!expiring.has_decisions_grant(&caller(), &expiring_id));
 }
 
 #[tokio::test]

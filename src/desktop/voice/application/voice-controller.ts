@@ -111,6 +111,7 @@ interface Call {
   attempt: number
   readonly recap: string[]
   responding: boolean
+  responseSpeech: string
   awaitingCreated: string | null
   responseQueued: boolean
   sending: number
@@ -230,6 +231,7 @@ export class VoiceController {
       attempt: 0,
       recap: [],
       responding: false,
+      responseSpeech: "",
       awaitingCreated: null,
       responseQueued: false,
       sending: 0,
@@ -263,6 +265,7 @@ export class VoiceController {
     for (const heard of call.heard.values()) if (heard.text === null) heard.text = ""
     for (const wake of [...call.waiters]) wake()
     call.responding = false
+    call.responseSpeech = ""
     call.awaitingCreated = null
     call.responseQueued = false
     call.reading = 0
@@ -317,6 +320,9 @@ export class VoiceController {
       return "unavailable"
     }
     call.grantId = grant.grantId ?? null
+    if (call.decisions && call.grantId) {
+      this.scheduleLeaseRenewal(call, attempt, call.grantId)
+    }
     let connection: RealtimeConnection
     try {
       connection = await this.dependencies.transports[grant.transport].connect(
@@ -379,20 +385,13 @@ export class VoiceController {
         if (this.current(call)) this.replied(call)
       })
     }
-    if (call.decisions && call.grantId) {
-      this.scheduleLeaseRenewal(call, connection, call.grantId)
-    }
     this.update(call)
     this.scheduleHearingCheck(call)
     if (resumed) this.replied(call)
     return "started"
   }
 
-  private scheduleLeaseRenewal(
-    call: Call,
-    connection: RealtimeConnection,
-    grantId: string,
-  ): void {
+  private scheduleLeaseRenewal(call: Call, attempt: number, grantId: string): void {
     if (call.leaseTimer !== null) {
       call.timers.delete(call.leaseTimer)
       this.dependencies.timers.clearTimeout(call.leaseTimer)
@@ -403,7 +402,8 @@ export class VoiceController {
       call.leaseTimer = null
       if (
         !this.current(call) ||
-        call.connection !== connection ||
+        call.attempt !== attempt ||
+        call.paused ||
         call.grantId !== grantId
       )
         return
@@ -411,16 +411,18 @@ export class VoiceController {
         () => {
           if (
             this.current(call) &&
-            call.connection === connection &&
+            call.attempt === attempt &&
+            !call.paused &&
             call.grantId === grantId
           ) {
-            this.scheduleLeaseRenewal(call, connection, grantId)
+            this.scheduleLeaseRenewal(call, attempt, grantId)
           }
         },
         () => {
           if (
             !this.current(call) ||
-            call.connection !== connection ||
+            call.attempt !== attempt ||
+            call.paused ||
             call.grantId !== grantId
           )
             return
@@ -626,30 +628,41 @@ export class VoiceController {
         return
       case "response.created":
         call.responding = true
+        call.responseSpeech = ""
         this.update(call, { saying: "" })
         return
       case "response.output_audio_transcript.delta":
-        if (typeof event.delta === "string")
+        if (typeof event.delta === "string") {
+          call.responseSpeech += event.delta
           this.update(call, { saying: this.state.saying + event.delta })
+        }
         return
-      case "response.done":
-        this.remember(call, "Voice", this.state.saying)
+      case "response.done": {
+        const spoken = call.responseSpeech
+        call.responseSpeech = ""
+        this.remember(call, "Voice", spoken, responseCompleted(event))
         call.responding = false
         call.awaitingCreated = null
         for (const tool of completedCalls(event))
           void this.toolCalled(call, tool.name, tool.callId, tool.arguments)
         this.next(call)
         return
+      }
       case "error":
         this.refused(call, event)
         return
     }
   }
 
-  private remember(call: Call, who: "Person" | "Voice", said: string): void {
+  private remember(
+    call: Call,
+    who: "Person" | "Voice",
+    said: string,
+    completed = true,
+  ): void {
     const whole = said.replace(/\s+/g, " ").trim()
     if (!whole) return
-    if (who === "Voice" && call.awaitingReadBack !== null) {
+    if (who === "Voice" && completed && call.awaitingReadBack !== null) {
       call.readBack.add(call.awaitingReadBack)
       call.awaitingReadBack = null
     }
@@ -947,6 +960,11 @@ interface FunctionCall {
   readonly name: string
   readonly callId: string
   readonly arguments: Record<string, unknown>
+}
+
+function responseCompleted(event: RealtimeEvent): boolean {
+  const response = event.response as { status?: unknown } | undefined
+  return response?.status === "completed"
 }
 
 function completedCalls(event: RealtimeEvent): FunctionCall[] {

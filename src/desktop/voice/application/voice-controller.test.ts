@@ -1378,5 +1378,62 @@ describe("VoiceController", () => {
       ])
       expect(connection.told()).toEqual(["Now showing: Webhook retries"])
     })
+
+    it("DVOICE-003: cancelled response does not satisfy read-back before decide", async () => {
+      const { controller, connection } = decisionSetup()
+      const session = new FakeDecisionsSession()
+      await controller.startDecisions(session)
+      calls(connection, "pick_choice", "c1", "completed", { askId: ASK_ID, choice: 1 })
+      await settle()
+      connection.emit({ type: "response.created" })
+      connection.emit({
+        type: "response.output_audio_transcript.delta",
+        delta: "Okay, I",
+      })
+      connection.emit({ type: "response.done", response: { status: "cancelled" } })
+      expect(controller.snapshot().transcript).toEqual([
+        { who: "voice", text: "Okay, I" },
+      ])
+      calls(connection, "decide", "c2", "completed", { askId: ASK_ID })
+      await settle()
+      expect(session.acts).toHaveLength(1)
+      expect(connection.outputs().at(-1)).toBe(
+        "Read the choice back to the person before sending.",
+      )
+      connection.emit({ type: "response.created" })
+      connection.emit({
+        type: "response.output_audio_transcript.delta",
+        delta: "Option A, sending.",
+      })
+      connection.emit({ type: "response.done", response: { status: "completed" } })
+      calls(connection, "decide", "c3", "completed", { askId: ASK_ID })
+      await settle()
+      expect(session.acts.at(-1)).toEqual({
+        kind: "send",
+        askId: ASK_ID,
+        grantId: decisionGrant.grantId,
+      })
+    })
+
+    it("DVOICE-006: renews the lease while transport connect is still pending", async () => {
+      let finishConnect!: (conn: RealtimeConnection) => void
+      const { controller, connection, clock, renewCall } = setup({
+        startDecisions: async () => decisionGrant,
+        connect: () =>
+          new Promise<RealtimeConnection>((resolve) => {
+            finishConnect = resolve
+          }),
+      })
+      const started = controller.startDecisions(new FakeDecisionsSession())
+      await settle()
+      clock.fire()
+      await settle()
+      clock.fire()
+      await settle()
+      expect(renewCall).toHaveBeenCalledTimes(2)
+      finishConnect(connection)
+      expect(await started).toBe("started")
+      expect(controller.snapshot().phase).toBe("listening")
+    })
   })
 })
