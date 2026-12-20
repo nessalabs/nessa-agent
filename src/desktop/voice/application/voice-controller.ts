@@ -288,9 +288,12 @@ export class VoiceController {
     let grant
     try {
       const gateway = this.dependencies.gateway
-      grant = await (call.decisions
-        ? gateway.startDecisionsCall()
-        : gateway.startCall(call.sessionId!))
+      if (call.decisions) {
+        grant = await gateway.startDecisionsCall()
+      } else {
+        if (call.sessionId === null) return "unavailable"
+        grant = await gateway.startCall(call.sessionId)
+      }
     } catch (error) {
       if (live())
         this.fail(
