@@ -8,8 +8,8 @@ summary: The Library page and a project's Artifacts tab read artifact.library
   from every computer the window shows, a page at a time, and draw one list in
   the order the question's sort names, merged by that sort's key (recentAt for
   Recents, recordedAt otherwise). The feed reducer owns the list; an answer to
-  an older question is dropped, and a row is drawn only once every computer
-  that may hold rows above it has said what it holds. The focus view tells an
+  an older question is dropped, and a row is drawn only once every computer that
+  may hold rows above it has said what it holds. The focus view tells an
   artifact's gateway when it shows that artifact.
 sources:
   - docs/state/tla/services/desktop/workspace/LibraryFeed.tla
@@ -29,16 +29,17 @@ model:
   config: tla/services/desktop/workspace/LibraryFeed.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T22:58:03.176Z
+  date: 2026-12-20T00:16:18.613Z
   config: tla/services/desktop/workspace/LibraryFeed.cfg
-  modelDigest: 0cb4a49344b6abf53847baeca881ef1365430419bb6964beb8186e87f0918d26
-  states: 221
+  modelDigest: 39f217d852472536a6733837db1025c5f2ecc09cd1a63b67113b9af418397bac
+  states: 237
   held:
     - TypeOK
     - Fresh
     - Prefix
     - WholeWhenDone
     - NoTwice
+    - MenuFresh
   broke: []
   unchecked: []
 ---
@@ -50,7 +51,7 @@ person's chats published, with three tabs: **Recents** (the default: sort
 `recent`, the ones the person opened or that were published lately first),
 **Artifacts** (sort `newest`) and **Projects** (a folder per project; a
 folder lists that project's artifacts, newest first). A project page has an **Artifacts** tab that lists the same for
-that project. Filters: **Type** (one of the gateway's artifact kinds), **From**
+that project. Filters: **Type** (the artifact kinds that exist, each with its icon), **From**
 (Anyone, Made for me, Shared with me) and a search over names. Opening a card
 opens the artifact in the chat's focus view. A Recents card shows how long
 ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
@@ -86,6 +87,25 @@ key as `recentAt` ([artifact-recents.md](../gateway/artifact-recents.md)).
 A merge by `recordedAt` would draw an older row that was opened lately after
 newer ones another computer had already drawn, and a later page would have
 to slot it above them.
+
+## The Type menu offers what exists
+
+The Type menu lists "Any type" and only the kinds there is something of,
+each with its icon, not the whole catalog. The gateway knows which: a first
+page (no cursor) also names `kinds`, the kinds of every artifact that passes
+the question's other filters (where, From, search) but not Type, so picking
+a type never hides the others from the menu. A gateway with more than 4,096
+chats holding a matching artifact (readable or not) says nothing, and then
+nothing is known.
+
+The feed keeps what each computer said with its first page: still out, a
+list, or unknown; a computer that refused shows no rows and offers no kind.
+Once every computer has answered, the menu offers the union in the catalog's
+order, or every kind when one of them did not know. Until then it keeps
+what it offered for the last question, as a refresh keeps the rows drawn,
+so the menu does not flicker while a filter changes; before the first
+answers it offers only "Any type". The type chosen stays
+in the menu even when nothing of it is left, so the menu still shows it.
 
 ## Telling the gateway an artifact was opened
 
@@ -130,6 +150,10 @@ uses the question's key:
   page never puts a row above one already drawn.
 - `WholeWhenDone`: once no computer has more, every row is drawn.
 - `NoTwice`: a row is drawn once.
+- `MenuFresh`: once every computer has answered the question's first page,
+  the Type menu offers exactly that question's kinds (every kind when one
+  computer did not know); before then, only what some question offered, or
+  nothing before the first answers.
 
 The negative controls in `scripts/state-docs/probes/library-feed.mjs`
 remove each guard and each breaks its rule. The reducer's exhaustive

@@ -19,6 +19,7 @@ const answerWords: Readonly<Record<CallActAnswer, string>> = {
   filled: "Filled in. Say send, or pick another.",
   held: "Sending. Say undo in the next few seconds to take it back.",
   undone: "Undone. Nothing was sent; it is back in your list.",
+  "already-sent": "That one was already sent. Want me to send a change?",
   moved: "Next one.",
   "easy-only":
     "That one is hard to undo, so I filled it in. Press Enter to send it yourself.",
@@ -99,6 +100,12 @@ export function sampleDecisionsCall({
       switch (notice.kind) {
         case "showing":
           say(notice.question)
+          return
+        case "added":
+          say(`New decision: ${notice.question}`)
+          return
+        case "answered-elsewhere":
+          say(`Answered elsewhere: ${notice.question}`)
           return
         case "queue":
           return

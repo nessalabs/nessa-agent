@@ -1670,6 +1670,20 @@
       "destructive": false
     },
     {
+      "name": "voice.renewCall",
+      "params": "VoiceCallLeaseParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "voice.endCall",
+      "params": "VoiceCallLeaseParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "issue.create",
       "params": "IssueCreateParams",
       "grant": "conversation.write",

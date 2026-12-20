@@ -159,6 +159,17 @@
                   "dueMs": { "type": "Long", "required": false }
                 },
                 "additionalAttributes": false
+              },
+              "voice": {
+                "type": "Record",
+                "required": false,
+                "attributes": {
+                  "grantLive": { "type": "Boolean", "required": true },
+                  "choiceEasy": { "type": "Boolean", "required": true },
+                  "ownWords": { "type": "Boolean", "required": true },
+                  "access": { "type": "Boolean", "required": true }
+                },
+                "additionalAttributes": false
               }
             },
             "additionalAttributes": false

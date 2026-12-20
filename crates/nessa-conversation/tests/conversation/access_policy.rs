@@ -3386,6 +3386,13 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
     };
     let settles = |actor: DecisionActor, kind: SettleKind| {
         let auto_pick = (actor == DecisionActor::AutoPick).then_some(due);
+        let voice =
+            (actor == DecisionActor::Voice).then_some(crate::application::VoiceSettleFact {
+                grant_live: true,
+                choice_easy: true,
+                own_words: false,
+                access: false,
+            });
         access
             .may_settle(
                 &record,
@@ -3395,6 +3402,7 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
                     actor,
                     kind,
                     auto_pick,
+                    voice,
                 },
             )
             .unwrap()
@@ -3408,6 +3416,83 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
             "{actor:?}"
         );
     }
+}
+
+#[test]
+fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_decided() {
+    use crate::application::{AutoPickFact, SettleFact, VoiceSettleFact};
+    use nessa_protocol::conversation::view::SettleKind;
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org", "owner", false);
+    let caller = crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("owner"),
+        surface_id: "desktop".into(),
+        action_id: "voice".into(),
+        person: None,
+    };
+    let due = AutoPickFact {
+        agent_allowed: true,
+        recommended_easy: true,
+        access: false,
+        setting_on: true,
+        paused: false,
+        now_ms: 400_000,
+        due_ms: Some(310_000),
+    };
+    for actor in DecisionActor::ALL {
+        for kind in [SettleKind::Decided, SettleKind::Returned] {
+            for grant_live in [false, true] {
+                for choice_easy in [false, true] {
+                    for own_words in [false, true] {
+                        for access_ask in [false, true] {
+                            let fact = SettleFact {
+                                actor,
+                                kind,
+                                auto_pick: (actor == DecisionActor::AutoPick).then_some(due),
+                                voice: (actor == DecisionActor::Voice).then_some(VoiceSettleFact {
+                                    grant_live,
+                                    choice_easy,
+                                    own_words,
+                                    access: access_ask,
+                                }),
+                            };
+                            let allowed = access
+                                .may_settle(&record, None, &caller, fact)
+                                .unwrap()
+                                .is_some();
+                            let expected = match (actor, kind) {
+                                (DecisionActor::Voice, SettleKind::Decided) => {
+                                    grant_live && choice_easy && !own_words && !access_ask
+                                }
+                                (_, SettleKind::Returned) => actor == DecisionActor::Pill,
+                                (_, SettleKind::Decided) => true,
+                            };
+                            assert_eq!(
+                                allowed, expected,
+                                "actor={actor:?} kind={kind:?} grant_live={grant_live} choice_easy={choice_easy} own_words={own_words} access={access_ask}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(access
+        .may_settle(
+            &record,
+            None,
+            &caller,
+            SettleFact {
+                actor: DecisionActor::Voice,
+                kind: SettleKind::Decided,
+                auto_pick: None,
+                voice: None,
+            },
+        )
+        .unwrap()
+        .is_none());
 }
 
 #[test]
@@ -3442,6 +3527,7 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                     actor,
                     kind: nessa_protocol::conversation::view::SettleKind::Decided,
                     auto_pick,
+                    voice: None,
                 },
             )
             .unwrap()

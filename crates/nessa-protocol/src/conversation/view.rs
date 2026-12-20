@@ -1096,6 +1096,8 @@ pub struct OwnerAsk {
     pub asked_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_pause_ended_at_ms: Option<u64>,
     /// Set when the ask is an agent's request to raise the chat's access
     /// (`request_access`): the gateway wrote the question and the choices,
     /// and a client draws it as the red access card.
@@ -1306,6 +1308,7 @@ impl RaisedAccess {
             reason,
             asked_at_ms: 0,
             shown_at_ms: None,
+            call_pause_ended_at_ms: None,
             access: Some(self),
             summary: None,
             auto_pick: None,
@@ -1505,6 +1508,7 @@ impl OwnerAsk {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
             written.shown_at_ms = self.shown_at_ms;
+            written.call_pause_ended_at_ms = self.call_pause_ended_at_ms;
             written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
@@ -1514,8 +1518,32 @@ impl OwnerAsk {
     }
 
     pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
-        self.shown_at_ms
-            .map(|shown| shown.saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000))
+        self.shown_at_ms.map(|shown| {
+            shown
+                .max(self.call_pause_ended_at_ms.unwrap_or(0))
+                .saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000)
+        })
+    }
+
+    pub fn named_choice(&self, text: &str) -> Option<usize> {
+        let said = text.trim();
+        let exact = self
+            .choices
+            .iter()
+            .position(|choice| said.eq_ignore_ascii_case(choice.label.trim()));
+        exact.or_else(|| {
+            self.choices
+                .iter()
+                .enumerate()
+                .filter(|(_, choice)| {
+                    let label = choice.label.trim();
+                    said.get(..label.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(label))
+                        && said[label.len()..].starts_with(". ")
+                })
+                .max_by_key(|(_, choice)| choice.label.trim().len())
+                .map(|(index, _)| index)
+        })
     }
 
     pub fn recommended_undo(&self) -> Option<AskUndo> {
@@ -1627,25 +1655,7 @@ pub enum OwnerDecisionOutcome {
 impl OwnerDecisionOutcome {
     pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64, settled_by: DecisionActor) -> Self {
         let said = text.trim();
-        // The label said in full, else the longest one the text opens with
-        // and goes on from: "Keep. Then delete" is not "Keep" said with a note.
-        let exact = ask
-            .choices
-            .iter()
-            .position(|choice| said.eq_ignore_ascii_case(choice.label.trim()));
-        let choice = exact.or_else(|| {
-            ask.choices
-                .iter()
-                .enumerate()
-                .filter(|(_, choice)| {
-                    let label = choice.label.trim();
-                    said.get(..label.len())
-                        .is_some_and(|start| start.eq_ignore_ascii_case(label))
-                        && said[label.len()..].starts_with(". ")
-                })
-                .max_by_key(|(_, choice)| choice.label.trim().len())
-                .map(|(index, _)| index)
-        });
+        let choice = ask.named_choice(said);
         Self::Decided {
             text: cut_answer(said),
             choice: choice.and_then(|index| u8::try_from(index).ok()),

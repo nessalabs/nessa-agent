@@ -145,6 +145,7 @@ export function LibraryPage() {
       ) : (
         <>
           <LibraryFilters
+            kinds={feed.kinds}
             question={question}
             onQuestion={setQuestion}
             layout={layout}

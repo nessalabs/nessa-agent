@@ -26,34 +26,45 @@ describe("client.voice", () => {
     const { api, calls } = session((method) =>
       method === "voice.startCall"
         ? call
-        : { keySaved: method === "voice.saveKey", model: "gpt-realtime" },
+        : method === "voice.renewCall"
+          ? { expiresAt: 60_000 }
+          : method === "voice.endCall"
+            ? {}
+            : { keySaved: method === "voice.saveKey", model: "gpt-realtime" },
     )
     expect(await api.status()).toEqual({ keySaved: false, model: "gpt-realtime" })
     expect((await api.saveKey("sk-1")).keySaved).toBe(true)
     expect((await api.forgetKey()).keySaved).toBe(false)
     expect(await api.startCall("c-1")).toEqual(call)
-    expect(await api.startCall("c-1", "a".repeat(32))).toEqual(call)
+    expect(await api.startDecisionsCall()).toEqual(call)
+    expect(await api.renewCall("g-1")).toEqual({ expiresAt: 60_000 })
+    expect(await api.endCall("g-1")).toBeUndefined()
     expect(calls).toEqual([
       { method: "voice.status", params: {} },
       { method: "voice.saveKey", params: { key: "sk-1" } },
       { method: "voice.forgetKey", params: {} },
       { method: "voice.startCall", params: { conversationId: "c-1" } },
-      {
-        method: "voice.startCall",
-        params: { conversationId: "c-1", askId: "a".repeat(32) },
-      },
+      { method: "voice.startCall", params: { place: "decisions" } },
+      { method: "voice.renewCall", params: { grantId: "g-1" } },
+      { method: "voice.endCall", params: { grantId: "g-1" } },
     ])
   })
 
   it("asks a decision call's read through its grant", async () => {
     const { api, calls } = session(() => ({ text: "notes.md" }))
-    expect(await api.read("g-1", "list_files", { path: "" })).toEqual({
+    const askId = "a".repeat(32)
+    expect(await api.read("g-1", askId, "list_files", { path: "" })).toEqual({
       text: "notes.md",
     })
     expect(calls).toEqual([
       {
         method: "voice.read",
-        params: { grantId: "g-1", tool: "list_files", arguments: { path: "" } },
+        params: {
+          grantId: "g-1",
+          askId,
+          tool: "list_files",
+          arguments: { path: "" },
+        },
       },
     ])
   })

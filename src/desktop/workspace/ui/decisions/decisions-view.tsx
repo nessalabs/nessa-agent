@@ -45,7 +45,6 @@ import {
 import "./decisions-accent.css"
 import "./decisions-view.css"
 import "./decisions-v2.css"
-import { useChosenOnCall } from "../../../voice/ui/decision-call"
 import { DecisionDoc, optionId } from "./decision-doc"
 import { DecisionPill, HeldPill, optionLetter, type PillMode } from "./decision-pill"
 import { selectChannel, selectSession } from "../../adapters/store/selectors"
@@ -55,6 +54,7 @@ import {
   TalkPill,
   TalkThroughButton,
   CallTranscript,
+  useChosenOnCall,
   useTalk,
   useTalkBridge,
   type TalkPillView,

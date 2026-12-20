@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use crate::application::RunFault;
 use crate::domain::{
     CookieHelper, CookieHelpers, HelperCookie, HelperHost, SameSite, MAX_COOKIE_HELPERS,
-    MAX_HELPER_ARGS, MAX_HELPER_HOSTS,
+    MAX_HELPER_ARGS, MAX_HELPER_COOKIES, MAX_HELPER_HOSTS,
 };
 
 use super::EnterpriseFault;
@@ -44,7 +44,7 @@ fn one_helper(entry: &Value) -> Option<CookieHelper> {
     if object.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "hosts" | "command" | "args" | "cookie" | "cacheSeconds"
+            "hosts" | "command" | "args" | "cookies" | "cacheSeconds"
         )
     }) {
         return None;
@@ -60,9 +60,15 @@ fn one_helper(entry: &Value) -> Option<CookieHelper> {
         None | Some(Value::Null) => Vec::new(),
         Some(value) => strings(value, MAX_HELPER_ARGS)?,
     };
-    let cookie = cookie_of(object.get("cookie")?)?;
+    let Value::Array(declared) = object.get("cookies")? else {
+        return None;
+    };
+    if declared.len() > MAX_HELPER_COOKIES {
+        return None;
+    }
+    let cookies = declared.iter().map(cookie_of).collect::<Option<Vec<_>>>()?;
     let cache = object.get("cacheSeconds")?.as_u64()?;
-    CookieHelper::new(hosts, command, args, cookie, u32::try_from(cache).ok()?)
+    CookieHelper::new(hosts, command, args, cookies, u32::try_from(cache).ok()?)
 }
 
 fn strings(value: &Value, cap: usize) -> Option<Vec<String>> {
@@ -99,17 +105,29 @@ fn cookie_of(value: &Value) -> Option<HelperCookie> {
     HelperCookie::new(name, same_site, http_only)
 }
 
+/// What one cookie helper audit line says about one (host, cookie) pair.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CookieAudit {
+    /// Written for every pair before any cookie is set.
+    Setting,
+    /// Every cookie of the run was kept and read back.
+    Set,
+    /// The run failed, before or after setting.
+    Failed(RunFault),
+}
+
 /// JSON for one cookie helper audit record: the host, the cookie name, and
-/// `set` or the fault code. The object has no field for the token.
-pub fn encode_cookie_audit(host: &HelperHost, name: &str, result: Result<(), RunFault>) -> String {
+/// `setting`, `set` or the fault code. The object has no field for the token.
+pub fn encode_cookie_audit(host: &HelperHost, name: &str, result: CookieAudit) -> String {
     let mut object = Map::new();
     object.insert("host".to_owned(), Value::String(host.as_str().to_owned()));
     object.insert("cookie".to_owned(), Value::String(name.to_owned()));
     object.insert(
         "result".to_owned(),
         Value::String(match result {
-            Ok(()) => "set".to_owned(),
-            Err(fault) => fault.code().to_owned(),
+            CookieAudit::Setting => "setting".to_owned(),
+            CookieAudit::Set => "set".to_owned(),
+            CookieAudit::Failed(fault) => fault.code().to_owned(),
         }),
     );
     object.insert(

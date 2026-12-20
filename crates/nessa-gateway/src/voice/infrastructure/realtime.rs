@@ -247,13 +247,18 @@ mod tests {
     fn a_decision_call_carries_its_brief_and_typed_tools() {
         let setup = CallSetup {
             instructions: "brief".into(),
-            tools: crate::voice::decision::decision_tools(),
+            tools: crate::voice::decision::decisions_tools(),
         };
         let body = client_secret_request(&setup);
         assert_eq!(body["session"]["instructions"], "brief");
-        let search = &body["session"]["tools"][5];
-        assert_eq!(search["name"], "search_files");
-        assert_eq!(search["parameters"]["required"][0], "query");
+        let search = body["session"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "search_files")
+            .unwrap();
+        assert_eq!(search["parameters"]["required"][0], "askId");
+        assert_eq!(search["parameters"]["required"][1], "query");
     }
 
     #[test]

@@ -2,7 +2,15 @@ import { artifactBounds } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
-import { askFor, everything, LIBRARY_PAGE, projectOf, queryOf } from "./library-ask"
+import {
+  askFor,
+  everything,
+  LIBRARY_PAGE,
+  projectOf,
+  queryOf,
+  typeChoices,
+  typeOffers,
+} from "./library-ask"
 
 const QUERY_MAX = artifactBounds.libraryQueryCharacters
 
@@ -71,5 +79,14 @@ describe("asking a computer for the Library", () => {
 describe("library bounds", () => {
   it("[LIBRARY-020] stays within the schema's page bound", () => {
     expect(LIBRARY_PAGE).toBeLessThanOrEqual(artifactBounds.libraryPage)
+  })
+})
+
+describe("the Type menu's choices", () => {
+  it("[LIBRARY-026|test|the-menu-offers-only-kinds-that-exist] offers Any type and the kinds that exist, keeps the chosen one, and offers all when none are known", () => {
+    expect(typeOffers(["document", "image"], "any")).toEqual(["any", "document", "image"])
+    expect(typeOffers(["image"], "code")).toEqual(["any", "image", "code"])
+    expect(typeOffers([], "any")).toEqual(["any"])
+    expect(typeOffers(null, "any")).toEqual(typeChoices)
   })
 })

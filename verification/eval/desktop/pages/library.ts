@@ -40,3 +40,29 @@ export async function chooseFilter(page: Page, filter: "type" | "from", label: s
 export async function searchLibrary(page: Page, words: string) {
   await page.locator("[data-library-page] .library-search input").first().fill(words)
 }
+
+export async function typeChoices(page: Page): Promise<readonly string[]> {
+  await page.locator('[data-library-filter="type"]').click()
+  const items = page.getByRole("menuitemradio")
+  await items.first().waitFor()
+  const texts = await items.allInnerTexts()
+  await page.keyboard.press("Escape")
+  await items.first().waitFor({ state: "detached" })
+  return texts.map((text) => text.trim())
+}
+
+export async function waitForTypeChoices(
+  page: Page,
+  expected: readonly string[],
+  abort: AbortSignal,
+  what: string,
+): Promise<readonly string[]> {
+  return waitFor(
+    () => typeChoices(page),
+    (choices) =>
+      choices.length === expected.length &&
+      choices.every((choice, at) => choice === expected[at]),
+    abort,
+    what,
+  )
+}

@@ -261,10 +261,10 @@ impl LocalConversationStore {
         model_changes::validate_shape(&connection)?;
         agent_switches::validate_shape(&connection)?;
         connection
-            .prepare("SELECT answer_attempt FROM owner_decisions LIMIT 0")
+            .prepare("SELECT answer_attempt, call_pause_ended_at_ms FROM owner_decisions LIMIT 0")
             .map_err(|error| {
                 OpenError::Damaged(format!(
-                    "conversation metadata lacks answer attempts: {error}"
+                    "conversation metadata lacks decision columns: {error}"
                 ))
             })?;
         connection.set_prepared_statement_cache_capacity(cached::STATEMENTS);
@@ -2116,7 +2116,7 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT ask, outcome, auto_pick_paused_at_ms IS NOT NULL
+                    "SELECT ask, outcome, auto_pick_paused_at_ms IS NOT NULL, call_pause_ended_at_ms
                      FROM owner_decisions WHERE conversation_id = ?1
                      ORDER BY rowid DESC LIMIT ?2",
                 )
@@ -2129,6 +2129,7 @@ impl ConversationSummaries for LocalConversationStore {
                             row.get::<_, String>(0)?,
                             row.get::<_, Option<String>>(1)?,
                             row.get::<_, bool>(2)?,
+                            row.get::<_, Option<i64>>(3)?,
                         ))
                     },
                 )
@@ -2140,14 +2141,15 @@ impl ConversationSummaries for LocalConversationStore {
                     complete = false;
                     break;
                 }
-                let (ask, outcome, paused) = row.map_err(failed)?;
-                // A row that does not read back as what was written is left
-                // out, as a damaged summary's ask is: one bad row never hides
-                // the rest.
-                let Ok(ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
+                let (ask, outcome, paused, call_pause_ended) = row.map_err(failed)?;
+                let Ok(mut ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
                     unreadable("owner_decisions", &id.to_string());
                     continue;
                 };
+                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
+                    ask.call_pause_ended_at_ms =
+                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+                }
                 if ask.check().is_err() {
                     unreadable("owner_decisions", &id.to_string());
                     continue;
@@ -2209,8 +2211,9 @@ impl ConversationSummaries for LocalConversationStore {
             let mut statement = connection
                 .prepare_cached(
                     "SELECT w.conversation_id, w.ask, w.organization_id, w.person,
-                         s.auto_pick, s.auto_pick_after_seconds
-                     FROM (SELECT d.conversation_id, d.ask, c.organization_id,
+                         s.auto_pick, s.auto_pick_after_seconds, w.call_pause_ended_at_ms
+                     FROM (SELECT d.conversation_id, d.ask, d.call_pause_ended_at_ms,
+                               c.organization_id,
                                json_extract(d.ask, '$.askedOf') AS person
                            FROM owner_decisions d
                            JOIN conversations c ON c.id = d.conversation_id
@@ -2229,14 +2232,14 @@ impl ConversationSummaries for LocalConversationStore {
                         row.get::<_, String>(3)?,
                         row.get::<_, Option<bool>>(4)?,
                         row.get::<_, Option<u32>>(5)?,
+                        row.get::<_, Option<i64>>(6)?,
                     ))
                 })
                 .map_err(failed)?;
             let mut waiting = Vec::new();
             for row in rows {
-                let (conversation, ask, organization, owner, on, after) = row.map_err(failed)?;
-                // A row that does not read back is left out, as the
-                // decisions read leaves it out: it is never picked.
+                let (conversation, ask, organization, owner, on, after, call_pause_ended) =
+                    row.map_err(failed)?;
                 let (Ok(conversation), Ok(organization), Ok(owner)) = (
                     ConversationId::new(&conversation),
                     OrganizationId::new(&organization),
@@ -2245,13 +2248,18 @@ impl ConversationSummaries for LocalConversationStore {
                     unreadable("owner_decisions", &conversation);
                     continue;
                 };
-                let Some(ask) = serde_json::from_str::<OwnerAsk>(&ask)
-                    .ok()
-                    .filter(|ask| ask.check().is_ok())
-                else {
+                let Ok(mut ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
                     unreadable("owner_decisions", &conversation.to_string());
                     continue;
                 };
+                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
+                    ask.call_pause_ended_at_ms =
+                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+                }
+                if ask.check().is_err() {
+                    unreadable("owner_decisions", &conversation.to_string());
+                    continue;
+                }
                 let settings = match (on, after) {
                     (Some(auto_pick), Some(auto_pick_after_seconds)) => DecisionSettings {
                         auto_pick,
@@ -2288,6 +2296,128 @@ impl ConversationSummaries for LocalConversationStore {
                 .execute(params![id, ask_id, paused_at_ms])
                 .map_err(failed)?;
             Ok(changed > 0)
+        })
+    }
+    fn stamp_call_pause_ended(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        ended_at_ms: u64,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let (organization, owner) = (organization.as_str().to_owned(), owner.as_str().to_owned());
+        self.run(move |connection| {
+            let ended = stored_time(ended_at_ms)?;
+            let mut select = connection
+                .prepare_cached(
+                    "SELECT DISTINCT d.conversation_id
+                     FROM owner_decisions d
+                     JOIN conversations c ON c.id = d.conversation_id
+                     WHERE d.outcome IS NULL
+                       AND c.organization_id = ?1
+                       AND (json_extract(d.ask, '$.askedOf') = ?2
+                            OR (json_extract(d.ask, '$.askedOf') IS NULL
+                                AND c.owner_kind = 'person' AND c.owner_id = ?2))",
+                )
+                .map_err(failed)?;
+            let ids = select
+                .query_map(params![organization, owner], |row| row.get::<_, String>(0))
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            let mut update = connection
+                .prepare_cached(
+                    "UPDATE owner_decisions
+                     SET call_pause_ended_at_ms = MAX(COALESCE(call_pause_ended_at_ms, 0), ?3)
+                     WHERE outcome IS NULL
+                       AND conversation_id IN (
+                           SELECT c.id FROM conversations c
+                           WHERE c.organization_id = ?1
+                       )
+                       AND (json_extract(ask, '$.askedOf') = ?2
+                            OR (json_extract(ask, '$.askedOf') IS NULL
+                                AND conversation_id IN (
+                                    SELECT c.id FROM conversations c
+                                    WHERE c.organization_id = ?1
+                                      AND c.owner_kind = 'person' AND c.owner_id = ?2
+                                )))",
+                )
+                .map_err(failed)?;
+            update
+                .execute(params![organization, owner, ended])
+                .map_err(failed)?;
+            Ok(ids
+                .into_iter()
+                .filter_map(|id| ConversationId::new(&id).ok())
+                .collect())
+        })
+    }
+    fn waiting_asks_for_person(
+        &self,
+        organization: &OrganizationId,
+        person: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>> {
+        let (organization, person) = (organization.as_str().to_owned(), person.as_str().to_owned());
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT d.conversation_id, COALESCE(s.title, ''),
+                         (ut.conversation_id IS NOT NULL), d.ask, d.call_pause_ended_at_ms,
+                         COALESCE(s.updated_at_ms, d.asked_at_ms)
+                     FROM owner_decisions d
+                     JOIN conversations c ON c.id = d.conversation_id
+                     LEFT JOIN deletions del ON del.conversation_id = d.conversation_id
+                     LEFT JOIN summaries s ON s.conversation_id = d.conversation_id
+                     LEFT JOIN unfinished_turns ut ON ut.conversation_id = d.conversation_id
+                     WHERE d.outcome IS NULL
+                       AND del.conversation_id IS NULL
+                       AND c.organization_id = ?1
+                       AND (json_extract(d.ask, '$.askedOf') = ?2
+                            OR (json_extract(d.ask, '$.askedOf') IS NULL
+                                AND c.owner_kind = 'person' AND c.owner_id = ?2))",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![organization, person], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, bool>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, Option<i64>>(4)?,
+                        row.get::<_, i64>(5)?,
+                    ))
+                })
+                .map_err(failed)?;
+            let mut waiting = Vec::new();
+            for row in rows {
+                let (conversation, title, running, ask, call_pause_ended, updated_at) =
+                    row.map_err(failed)?;
+                let Ok(conversation) = ConversationId::new(&conversation) else {
+                    unreadable("owner_decisions", &conversation);
+                    continue;
+                };
+                let Ok(mut ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
+                    unreadable("owner_decisions", &conversation.to_string());
+                    continue;
+                };
+                if let Some(ended) = call_pause_ended.and_then(|value| u64::try_from(value).ok()) {
+                    ask.call_pause_ended_at_ms =
+                        Some(ask.call_pause_ended_at_ms.unwrap_or(0).max(ended));
+                }
+                if ask.check().is_err() {
+                    unreadable("owner_decisions", &conversation.to_string());
+                    continue;
+                }
+                let updated_at_ms = u64::try_from(updated_at).unwrap_or(ask.asked_at_ms);
+                waiting.push(crate::application::WaitingPersonAsk {
+                    conversation,
+                    title,
+                    running,
+                    updated_at_ms,
+                    ask,
+                });
+            }
+            Ok(waiting)
         })
     }
     fn decision_settings(

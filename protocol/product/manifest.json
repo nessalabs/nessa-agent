@@ -1456,6 +1456,18 @@
       "lane": "requests",
       "result": "VoiceReadResult"
     },
+    "voice.renewCall": {
+      "params": "VoiceCallLeaseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "VoiceCallLeaseResult"
+    },
+    "voice.endCall": {
+      "params": "VoiceCallLeaseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "terminal.open": {
       "params": "TerminalOpenParams",
       "grant": "credential.manage",

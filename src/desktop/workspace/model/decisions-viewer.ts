@@ -40,6 +40,8 @@ export interface ViewerHold {
   readonly text: string
   readonly returning?: true
   readonly choice?: number
+  readonly spoken?: true
+  readonly voiceGrantId?: string
 }
 
 export interface ViewerState {
@@ -69,6 +71,8 @@ export interface SentMessage {
   readonly text: string
   readonly returning?: true
   readonly choice?: number
+  readonly spoken?: true
+  readonly voiceGrantId?: string
 }
 
 export interface ViewerTarget {
@@ -103,6 +107,8 @@ export type ViewerEvent =
       readonly text: string
       readonly returning?: true
       readonly choice?: number
+      readonly spoken?: true
+      readonly voiceGrantId?: string
       readonly listed: readonly WaitingDecision[]
     }
   | { readonly type: "unhold"; readonly item: string }
@@ -550,6 +556,10 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           text: event.text,
           ...(event.returning ? { returning: true as const } : {}),
           ...(event.choice === undefined ? {} : { choice: event.choice }),
+          ...(event.spoken ? { spoken: true as const } : {}),
+          ...(event.voiceGrantId === undefined
+            ? {}
+            : { voiceGrantId: event.voiceGrantId }),
         },
       }
     }

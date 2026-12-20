@@ -215,6 +215,7 @@ CREATE TABLE owner_decisions (
     outcome TEXT CHECK (outcome IS NULL OR length(CAST(outcome AS BLOB)) BETWEEN 2 AND 8192),
     answer_attempt TEXT,
     auto_pick_paused_at_ms INTEGER CHECK (auto_pick_paused_at_ms IS NULL OR auto_pick_paused_at_ms >= 0),
+    call_pause_ended_at_ms INTEGER CHECK (call_pause_ended_at_ms IS NULL OR call_pause_ended_at_ms >= 0),
     PRIMARY KEY (conversation_id, ask_id)
 ) STRICT;
 
@@ -251,4 +252,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 20;
+PRAGMA user_version = 21;

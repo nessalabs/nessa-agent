@@ -74,6 +74,7 @@ import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
 import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
 import { probes as browserEveryday } from "./probes/browser-everyday.mjs"
 import { probes as browserCookieHelper } from "./probes/browser-cookie-helper.mjs"
+import { probes as browserCookieSet } from "./probes/browser-cookie-set.mjs"
 import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as decisionReads } from "./probes/decision-reads.mjs"
@@ -243,6 +244,7 @@ const probes = [
   ...browserBridgeEffect,
   ...browserEveryday,
   ...browserCookieHelper,
+  ...browserCookieSet,
   ...placesScreen,
   ...desktopCatalogFollow,
   ...decisionReads,
