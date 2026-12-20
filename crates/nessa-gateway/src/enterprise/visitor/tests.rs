@@ -374,6 +374,40 @@ async fn spec_visit006_two_windows_and_replayed_older_statement_refused() {
         err,
         VisitorAdmitError::Refused("older_statement".to_owned())
     );
+
+    let older_same_rev = fx.sign_statement(win1, 5, now + 50, now + 60_050, vec![]);
+    let same_rev_err = fx
+        .roster
+        .admit(
+            &older_same_rev,
+            &win1,
+            subject.clone(),
+            offer.revision,
+            true,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        same_rev_err,
+        VisitorAdmitError::Refused("older_statement".to_owned())
+    );
+
+    let initiator = a1.session.identity.context().principal_id().clone();
+    let released = fx
+        .roster
+        .release(
+            &a1.session.slot,
+            SessionEnd::HungUp,
+            Some(initiator.clone()),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(released.initiator.as_ref(), Some(&initiator));
+    assert!(fx.journal.records().iter().any(|r| {
+        r.event == SessionEvent::Ended(SessionEnd::HungUp)
+            && r.initiator.as_ref() == Some(&initiator)
+    }));
 }
 
 #[tokio::test]

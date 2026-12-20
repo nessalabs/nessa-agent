@@ -422,9 +422,10 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                         }
                     }
                     "visitor.hangUp" => {
+                        let initiator = Some(session.identity.context().principal_id().clone());
                         let resp = match visitor_rt
                             .roster
-                            .release(&slot, SessionEnd::HungUp, None, None)
+                            .release(&slot, SessionEnd::HungUp, initiator, None)
                             .await
                         {
                             Some(released) if released.journaled => {

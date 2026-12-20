@@ -85,10 +85,10 @@ impl HeldStatements {
         &self,
         signer: &OrganizationId,
         person: &PersonId,
-        registry_revision: u64,
+        stamp: StatementStamp,
     ) -> bool {
         self.newest(signer, person)
-            .is_some_and(|held| held.registry_revision > registry_revision)
+            .is_some_and(|held| stamp.is_older_than(held.stamp()))
     }
 
     pub fn keep(&self, claim: &VisitorClaim) -> Self {
@@ -195,7 +195,7 @@ pub fn visitor_facts(
         active_member_of_signer: sibling.active_member_of_signer,
         toward_here: claim.toward == *view.organization(),
         current: statement_current(claim.issued_at_ms, claim.until_ms, now_ms).is_ok(),
-        newest: !held.is_older(&claim.signer, &claim.person, claim.registry_revision),
+        newest: !held.is_older(&claim.signer, &claim.person, claim.stamp()),
         view_fresh: sibling.view_fresh,
         signer_sharing_in: signer
             .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),
