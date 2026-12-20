@@ -59,6 +59,7 @@ static CATALOG: LazyLock<Vec<Permission>> = LazyLock::new(|| {
     read(CATALOG_JSON).unwrap_or_else(|error| panic!("bundled macos-permissions.json: {error}"))
 });
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn settings_url(permission: Permission) -> String {
     format!(
         "x-apple.systempreferences:com.apple.preference.security?{}",

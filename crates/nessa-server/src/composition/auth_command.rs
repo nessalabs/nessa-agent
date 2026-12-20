@@ -151,69 +151,81 @@ pub(super) fn execute_with_leader(
     }
     if !recover {
         provision(&store, &directory, "nessa-panel", chat_grants, None, now)?;
-        let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
-            .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
-        let gateway_id = outcome
-            .metadata
-            .grants
-            .first()
-            .map(|grant| grant.resource.id.as_str())
-            .unwrap_or("local");
-        let owner_principal = outcome.metadata.principal_id.as_str();
-        let owner_name = super::account_name::account_name();
         let data_root = directory.parent().unwrap_or(&directory);
-        let bind_fut = async {
-            let result = async {
-                let Some(leader) = existing_leader.or(owned_leader.as_ref()) else {
-                    return Err(RunError::Agent(
-                        "enterprise-of-one leader unavailable".into(),
-                    ));
-                };
-                nessa_local_storage::create_directory_beneath(
-                    data_root,
-                    Path::new("native-pairing"),
-                )
-                .map_err(|error| RunError::Agent(format!("native-pairing directory: {error}")))?;
-                let keys = Arc::new(
-                    nessa_auth::adapters::pairing::FilePairingState::open(
-                        data_root,
-                        Path::new("native-pairing"),
+        let native_pairing_present = data_root.join("native-pairing").exists();
+        if native_pairing_present {
+            let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
+                .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
+            let gateway_id = outcome
+                .metadata
+                .grants
+                .first()
+                .map(|grant| grant.resource.id.as_str())
+                .unwrap_or("local");
+            let owner_principal = outcome.metadata.principal_id.as_str();
+            let owner_name = super::account_name::account_name();
+            let bind_fut = async {
+                let result = async {
+                    let Some(leader) = existing_leader.or(owned_leader.as_ref()) else {
+                        return Err(RunError::Agent(
+                            "enterprise-of-one leader unavailable".into(),
+                        ));
+                    };
+                    let keys = Arc::new(
+                        nessa_auth::adapters::pairing::FilePairingState::open(
+                            data_root,
+                            Path::new("native-pairing"),
+                        )
+                        .map_err(|error| {
+                            RunError::Agent(format!("native-pairing state: {error}"))
+                        })?,
+                    );
+                    let identity = nessa_device_pairing::infrastructure::restore_gateway_identity(
+                        Arc::new(store),
+                        keys,
+                        Arc::new(SystemClock),
+                        nessa_auth::adapters::pairing::OsEntropy,
                     )
-                    .map_err(|error| RunError::Agent(format!("native-pairing state: {error}")))?,
-                );
-                let identity = nessa_device_pairing::infrastructure::restore_gateway_identity(
-                    Arc::new(store),
-                    keys,
-                    Arc::new(SystemClock),
-                    nessa_auth::adapters::pairing::OsEntropy,
-                )
-                .await
-                .map_err(|error| RunError::Agent(format!("gateway identity: {error:?}")))?;
-                super::enterprise_link::bind_local_owner_in_of_one(
-                    leader,
-                    Arc::new(SystemClock),
-                    &org_id,
-                    gateway_id,
-                    owner_principal,
-                    &owner_name,
-                    nessa_auth::domain::pairing::DeviceKey::new(identity.public_key()),
-                )
-                .await
+                    .await
+                    .map_err(|error| RunError::Agent(format!("gateway identity: {error:?}")))?;
+                    super::enterprise_link::bind_local_owner_in_of_one(
+                        leader,
+                        Arc::new(SystemClock),
+                        &org_id,
+                        gateway_id,
+                        owner_principal,
+                        &owner_name,
+                        nessa_auth::domain::pairing::DeviceKey::new(identity.public_key()),
+                    )
+                    .await
+                }
+                .await;
+                if let Some(leader) = owned_leader {
+                    let _ = leader.release().await;
+                }
+                result
+            };
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                tokio::task::block_in_place(|| handle.block_on(bind_fut))?;
+            } else {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|error| {
+                        RunError::Agent(format!("enterprise-of-one runtime: {error}"))
+                    })?;
+                runtime.block_on(bind_fut)?;
             }
-            .await;
-            if let Some(leader) = owned_leader {
-                let _ = leader.release().await;
-            }
-            result
-        };
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            tokio::task::block_in_place(|| handle.block_on(bind_fut))?;
-        } else {
-            let runtime = tokio::runtime::Builder::new_current_thread()
+        } else if let Some(leader) = owned_leader {
+            let release = leader.release();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let _ = tokio::task::block_in_place(|| handle.block_on(release));
+            } else if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
-                .map_err(|error| RunError::Agent(format!("enterprise-of-one runtime: {error}")))?;
-            runtime.block_on(bind_fut)?;
+            {
+                let _ = runtime.block_on(release);
+            }
         }
     }
     println!(
