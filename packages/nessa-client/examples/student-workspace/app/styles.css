@@ -8,6 +8,7 @@
   --sw-fill-strong: color-mix(in oklab, var(--foreground) 6.5%, transparent);
   --sw-surface: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
   --sw-warm: #a5622f;
+  --sw-right: #3f8a5c;
   --sw-display:
     "New York", "Iowan Old Style", "Source Serif 4", Charter, Georgia, ui-serif, serif;
   --sw-ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -20,6 +21,7 @@
   --sw-line: color-mix(in oklab, var(--foreground) 7%, transparent);
   --sw-surface: color-mix(in oklab, var(--foreground) 4%, var(--sw-bg));
   --sw-warm: #d9a074;
+  --sw-right: #7cc49a;
 }
 
 html,
@@ -634,6 +636,21 @@ body {
   overflow: visible;
 }
 
+.sw-calendar [data-slot="event-calendar-toolbar"] {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--sw-bg);
+}
+
+.sw-calendar [data-slot="event-calendar-time-scroll"] > .sticky,
+.sw-calendar [data-slot="event-calendar-month-grid"] > :first-child {
+  position: sticky;
+  top: var(--sw-cal-bar, 49px);
+  z-index: 50;
+  background: var(--sw-bg);
+}
+
 [data-slot="event-calendar"] {
   background: var(--sw-bg) !important;
 }
@@ -872,7 +889,17 @@ body {
 }
 
 .sw-choice[data-state="right"] {
-  background: color-mix(in oklab, var(--hue, var(--sw-ink)) 18%, transparent);
+  background: color-mix(in oklab, var(--sw-right) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sw-right) 45%, transparent);
+}
+
+.sw-choice-mark {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.sw-choice[data-state="right"] .sw-choice-mark {
+  color: var(--sw-right);
 }
 
 .sw-choice[data-state="wrong"] {
@@ -1128,7 +1155,7 @@ body {
 
 .sw-dock .sw-capture-preview {
   margin: 0;
-  padding: 8px 4px 4px;
+  padding: 8px 0 4px;
   border-bottom: 1px solid var(--sw-line);
 }
 
@@ -1234,10 +1261,6 @@ body {
 
 .sw-dock-tab .sw-focus-time[data-running] {
   color: var(--sw-ink);
-}
-
-.sw-main {
-  scroll-padding-bottom: 96px;
 }
 
 .sw-page {

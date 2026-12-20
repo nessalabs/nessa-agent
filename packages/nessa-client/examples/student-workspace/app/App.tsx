@@ -23,6 +23,7 @@ import {
   Presentation,
   type LucideIcon,
   Timer,
+  X,
 } from "lucide-react"
 
 import {
@@ -849,7 +850,7 @@ function WeekView({
           Drag a task to another day. Lectures, exams and shifts stay where they are.
         </p>
       </section>
-      <div className="sw-calendar">
+      <div className="sw-calendar" ref={pinBar}>
         <EventCalendar
           events={events}
           defaultView="week"
@@ -895,6 +896,16 @@ function WeekView({
       </div>
     </div>
   )
+}
+
+function pinBar(node: HTMLDivElement | null): (() => void) | undefined {
+  const bar = node?.querySelector<HTMLElement>('[data-slot="event-calendar-toolbar"]')
+  if (!node || !bar) return
+  const set = () => node.style.setProperty("--sw-cal-bar", `${bar.offsetHeight}px`)
+  set()
+  const observer = new ResizeObserver(set)
+  observer.observe(bar)
+  return () => observer.disconnect()
 }
 
 function revealActions(node: HTMLDivElement | null) {
@@ -1145,6 +1156,22 @@ function StudyView({
                         {String.fromCharCode(65 + choiceIndex)}
                       </span>
                       {choice}
+                      {state === "right" && (
+                        <Check
+                          size={15}
+                          strokeWidth={2.25}
+                          className="sw-choice-mark"
+                          aria-label="Correct answer"
+                        />
+                      )}
+                      {state === "wrong" && (
+                        <X
+                          size={15}
+                          strokeWidth={2.25}
+                          className="sw-choice-mark"
+                          aria-label="Your answer"
+                        />
+                      )}
                     </button>
                   )
                 })}
