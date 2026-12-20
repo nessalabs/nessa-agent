@@ -716,26 +716,30 @@ impl VisitorRoster {
         method: &str,
         b_sharing_out: bool,
     ) -> Result<(), String> {
-        let now_ms = self.clock.unix_milliseconds();
-        let gen_before = self.combined_generation(b_sharing_out);
-        if gate.decide_fast_path(gen_before, now_ms) == GateFastPath::AllowCached {
+        let (now_ms, gen_now, view, session, facts) = {
             let guard = self.inner.lock().await;
-            let now_after = self.clock.unix_milliseconds();
-            let gen_after = self.combined_generation(b_sharing_out);
-            if gate.decide_fast_path(gen_after, now_after) == GateFastPath::AllowCached
-                && guard
-                    .sessions
-                    .get(slot)
-                    .is_some_and(|session| session.end_slot.can_call())
-            {
+            let now_ms = self.clock.unix_milliseconds();
+            let gen_now = self.combined_generation(b_sharing_out);
+            let Some(session) = guard.sessions.get(slot).cloned() else {
+                return Err("session_closed".to_owned());
+            };
+            if !session.end_slot.can_call() {
+                return Err("session_closed".to_owned());
+            }
+            if gate.decide_fast_path(gen_now, now_ms) == GateFastPath::AllowCached {
                 return Ok(());
             }
-        }
+            let view = self.view_cache.held();
+            let facts = view
+                .as_ref()
+                .map(|v| self.call_facts_locked(v, &guard.held, &session, now_ms, b_sharing_out));
+            (now_ms, gen_now, view, session, facts)
+        };
+        let _ = now_ms;
 
-        let Some(view) = self.view_cache.held() else {
-            if gate.record_deny(gen_before) {
-                let maybe_session = self.inner.lock().await.sessions.get(slot).cloned();
-                if let (Some(journal), Some(session)) = (self.journal.as_ref(), maybe_session) {
+        let (Some(view), Some(facts)) = (view, facts) else {
+            if gate.record_deny(gen_now) {
+                if let Some(journal) = self.journal.as_ref() {
                     let record = build_visitor_record(VisitorRecordInput {
                         event: SessionEvent::Denied,
                         session_id: session.identity.context().credential_id().as_str(),
@@ -759,17 +763,6 @@ impl VisitorRoster {
             self.wake_sweep();
             return Err("view_too_old".to_owned());
         };
-        let (session, facts) = {
-            let guard = self.inner.lock().await;
-            let Some(session) = guard.sessions.get(slot).cloned() else {
-                return Err("session_closed".to_owned());
-            };
-            if !session.end_slot.can_call() {
-                return Err("session_closed".to_owned());
-            }
-            let facts = self.call_facts_locked(&view, &guard.held, &session, now_ms, b_sharing_out);
-            (session, facts)
-        };
         match self.policy.evaluate_call(&facts) {
             VisitorDecision::Allow => {
                 let until_ms = visitor_session_deadline_ms(
@@ -777,12 +770,12 @@ impl VisitorRoster {
                     view.issued_at_ms(),
                     view.max_age_ms(),
                 );
-                gate.record_allow(gen_before, until_ms);
+                gate.record_allow(gen_now, until_ms);
                 Ok(())
             }
             VisitorDecision::Deny(code) => {
                 let static_code = static_rule_code(&code);
-                if gate.record_deny(gen_before) {
+                if gate.record_deny(gen_now) {
                     if let Some(journal) = self.journal.as_ref() {
                         let record = build_visitor_record(VisitorRecordInput {
                             event: SessionEvent::Denied,
@@ -807,6 +800,31 @@ impl VisitorRoster {
                 Err(code)
             }
         }
+    }
+
+    pub async fn journal_forbidden_call(&self, session: &VisitorSession, method: &str) {
+        let Some(journal) = self.journal.as_ref() else {
+            return;
+        };
+        let b_view_rev = self
+            .view_cache
+            .held()
+            .map_or(session.b_view_revision, |v| v.revision().get());
+        let record = build_visitor_record(VisitorRecordInput {
+            event: SessionEvent::Denied,
+            session_id: session.identity.context().credential_id().as_str(),
+            credential: Some(session.identity.context().credential_id().clone()),
+            principal: Some(session.identity.context().principal_id().clone()),
+            organization: &self.organization,
+            initiator: Some(session.identity.context().principal_id().clone()),
+            method: Some(method.to_owned()),
+            claim: &session.claim,
+            b_view_revision: b_view_rev,
+            subject: &session.subject,
+            dialed_revision: session.dialed_revision,
+            rule: Some("forbidden"),
+        });
+        let _ = journal.record(record).await;
     }
 
     pub async fn live_count(&self) -> usize {

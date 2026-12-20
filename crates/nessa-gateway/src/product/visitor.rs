@@ -388,6 +388,10 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                     break;
                 };
                 if !dispatch_visitor_method(&frame.method) {
+                    visitor_rt
+                        .roster
+                        .journal_forbidden_call(&session, &frame.method)
+                        .await;
                     let resp = failure(&frame.id, "forbidden");
                     if send_response(&mut socket, &resp).await.is_err() {
                         break;
