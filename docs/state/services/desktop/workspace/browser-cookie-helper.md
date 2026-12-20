@@ -7,6 +7,7 @@ summary: A navigation to a host a cookie helper lists starts at most one helper
   run. Its output becomes the helper's cookies on its hosts, and the views
   that waited for them are reloaded once. A failed or stale run sets nothing and reloads nothing.
 parent: desktop-workspace
+sourceRevision: "e96eaa17e3784fc5e26ec806f20ce55812797700"
 sources:
   - design/features/desktop/browser-cookie-helper.md
   - docs/state/tla/services/desktop/workspace/BrowserCookieHelper.tla

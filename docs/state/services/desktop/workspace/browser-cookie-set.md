@@ -8,6 +8,7 @@ summary: The browser host applies an accepted cookie helper result in steps. It
   reads them back, and reloads only when all of them hold this run's value. A
   refused or silently dropped cookie deletes all of the helper's cookies.
 parent: desktop-workspace
+sourceRevision: "e96eaa17e3784fc5e26ec806f20ce55812797700"
 sources:
   - design/features/desktop/browser-cookie-helper.md
   - docs/state/tla/services/desktop/workspace/BrowserCookieSet.tla
