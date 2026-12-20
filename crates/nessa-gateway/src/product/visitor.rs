@@ -498,7 +498,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             &state,
                             &session.identity,
                             frame,
-                            nessa_conversation::application::Initiation::owner(),
+                            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
                             None,
                         )
                         .await;

@@ -63,7 +63,6 @@ fn grant(id: &str, subject: OwnerRef, role: ShareRole, request: &str) -> Resourc
         transition: ResourceShareTransition::Grant {
             role,
             ends_at_ms: None,
-            enterprise_subject: false,
         },
         expected_revision: None,
         initiator: PrincipalId::new("boss").unwrap(),
@@ -392,7 +391,6 @@ async fn a_share_with_an_end_is_replayed_after_the_end_and_refused_when_new() {
         transition: ResourceShareTransition::Grant {
             role: ShareRole::Read,
             ends_at_ms: Some(2_000),
-            enterprise_subject: false,
         },
         at_ms,
         ..grant("c1", person("kai"), ShareRole::Read, request)
@@ -544,7 +542,6 @@ async fn the_link_is_read_with_the_org_people_and_teams_that_hold_a_live_share_h
         transition: ResourceShareTransition::Grant {
             role: ShareRole::Read,
             ends_at_ms: Some(2_000),
-            enterprise_subject: false,
         },
         ..grant("c3", person("org:acme/mo"), ShareRole::Read, "r5")
     };

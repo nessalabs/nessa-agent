@@ -1183,8 +1183,8 @@ impl EnterpriseLink {
         subject: nessa_enterprise::domain::ShareSubject,
         offer_revision: u64,
     ) -> ApplyAnswer {
-        let Some(revision) = Revision::new(offer_revision) else {
-            return ApplyAnswer::Refused(Refusal::Malformed);
+        let Ok(revision) = Revision::new(offer_revision) else {
+            return ApplyAnswer::Unchanged;
         };
         let answer = self
             .apply()
@@ -1208,8 +1208,8 @@ impl EnterpriseLink {
         subject: nessa_enterprise::domain::ShareSubject,
         offer_revision: u64,
     ) -> ApplyAnswer {
-        let Some(revision) = Revision::new(offer_revision) else {
-            return ApplyAnswer::Refused(Refusal::Malformed);
+        let Ok(revision) = Revision::new(offer_revision) else {
+            return ApplyAnswer::Unchanged;
         };
         let answer = self
             .apply()

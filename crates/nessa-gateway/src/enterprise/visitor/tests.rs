@@ -1478,8 +1478,9 @@ async fn spec_visit006_visitor_opens_shared_chat() {
 
     let now = 1_000_000;
     let fx = Fixture::new(now).await;
+    let roster = Arc::new(fx.roster);
     let closures = VisitorGroupClosures::new(Arc::new(DenyInner));
-    closures.attach(fx.roster.clone());
+    closures.attach(roster.clone());
 
     let subject = ShareSubject::Person(fx.person_id.clone());
     let offer = fx.offers.offer(subject.clone());
@@ -1487,8 +1488,7 @@ async fn spec_visit006_visitor_opens_shared_chat() {
     let team_g = GroupId::new("eng").unwrap();
     let stmt = fx.sign_statement(win_key, 2, now, now + 60_000, vec![team_g]);
 
-    let admitted = fx
-        .roster
+    let admitted = roster
         .admit(&stmt, &win_key, subject, offer.revision, true)
         .await
         .unwrap();
@@ -1503,7 +1503,7 @@ async fn spec_visit006_visitor_opens_shared_chat() {
         vec![GroupId::new(format!("org:{}/eng", fx.org_a.as_str())).unwrap()]
     );
 
-    fx.roster
+    roster
         .release(&admitted.session.slot, SessionEnd::HungUp, None, None)
         .await;
     assert_eq!(

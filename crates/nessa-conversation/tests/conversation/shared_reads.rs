@@ -31,7 +31,6 @@ impl ShareRows for SharedWithKai {
             subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
             role: ShareRole::Use,
             ends_at_ms: None,
-            enterprise_subject: false,
         }])
     }
 }
@@ -197,7 +196,6 @@ async fn a_share_change_waits_for_an_owner_move_to_finish() {
         transition: ResourceShareTransition::Grant {
             role: ShareRole::Read,
             ends_at_ms: None,
-            enterprise_subject: false,
         },
         expected_revision: None,
         enterprise_subject: false,
@@ -264,7 +262,6 @@ fn read_grant() -> ResourceShareTransition {
     ResourceShareTransition::Grant {
         role: ShareRole::Read,
         ends_at_ms: None,
-        enterprise_subject: false,
     }
 }
 
@@ -363,7 +360,6 @@ impl ShareRows for KaiShare {
                 subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
                 role,
                 ends_at_ms: None,
-                enterprise_subject: false,
             })
             .into_iter()
             .collect())
@@ -895,13 +891,11 @@ async fn command_standing_distinguishes_comment_only_shares_from_other_drive_ref
                     subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
                     role: ShareRole::Comment,
                     ends_at_ms: None,
-                    enterprise_subject: false,
                 },
                 ShareRow {
                     subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
                     role: ShareRole::Use,
                     ends_at_ms: None,
-                    enterprise_subject: false,
                 },
             ])
         }
