@@ -358,9 +358,17 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
     let (mut session, mut gate) = proved;
     let slot = session.slot;
     let mut end_rx = session.end_watch();
+    let closed = state.closed();
+    tokio::pin!(closed);
+    let mut exit_cause = SessionEnd::Closed;
 
     loop {
         tokio::select! {
+            biased;
+            _ = &mut closed => {
+                exit_cause = SessionEnd::Restart;
+                break;
+            }
             changed = end_rx.changed() => {
                 if changed.is_err() || end_rx.borrow().is_some() {
                     break;
@@ -477,7 +485,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
 
     let _ = visitor_rt
         .roster
-        .release(&slot, SessionEnd::Closed, None, None)
+        .release(&slot, exit_cause, None, None)
         .await;
 }
 

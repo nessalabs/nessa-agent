@@ -313,11 +313,18 @@ async fn spec_visit006_visitor_opens_session_and_offer_withdrawn_closes() {
             .await,
         Err("no_offer".to_owned())
     );
-    let sweep = fx.roster.sweep(true).await;
-    assert_eq!(sweep.released.len(), 1);
-    assert_eq!(sweep.released[0].cause, SessionEnd::OfferWithdrawn);
     assert!(admitted.session.is_ended());
     assert_eq!(fx.roster.live_count().await, 0);
+    assert!(fx
+        .roster
+        .release(&admitted.session.slot, SessionEnd::Closed, None, None)
+        .await
+        .is_none());
+    assert!(fx
+        .journal
+        .records()
+        .iter()
+        .any(|r| r.event == SessionEvent::Ended(SessionEnd::OfferWithdrawn)));
 }
 
 #[tokio::test]

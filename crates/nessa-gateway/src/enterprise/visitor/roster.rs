@@ -352,13 +352,33 @@ impl VisitorRoster {
             dialed_revision,
             rule: None,
         });
+        guard.next_generation = generation.saturating_add(1);
         if let Some(journal) = self.journal.as_ref() {
-            if journal.record(entered_record).await.is_err() {
+            let cancel_end_record = build_visitor_record(VisitorRecordInput {
+                event: SessionEvent::Ended(SessionEnd::Closed),
+                session_id: credential_id.as_str(),
+                credential: Some(credential_id.clone()),
+                principal: Some(identity.context().principal_id().clone()),
+                organization: &self.organization,
+                initiator: None,
+                method: None,
+                claim: &claim,
+                b_view_revision: view.revision().get(),
+                subject: &subject,
+                dialed_revision,
+                rule: None,
+            });
+            let mut cancel_guard = PendingAdmitJournalGuard {
+                journal: journal.clone(),
+                end_record: Some(cancel_end_record),
+            };
+            let recorded = journal.record(entered_record).await;
+            cancel_guard.disarm();
+            if recorded.is_err() {
                 return Err(VisitorAdmitError::Unavailable);
             }
         }
 
-        guard.next_generation = generation.saturating_add(1);
         guard.held = guard.held.keep(&claim);
         let (end_tx, end_rx) = watch::channel(None);
         let session = VisitorSession {
@@ -733,6 +753,9 @@ impl VisitorRoster {
                     let _ = journal.record(record).await;
                 }
             }
+            let _ = self
+                .release(slot, SessionEnd::ViewAged, None, Some("view_too_old"))
+                .await;
             self.wake_sweep();
             return Err("view_too_old".to_owned());
         };
@@ -758,8 +781,8 @@ impl VisitorRoster {
                 Ok(())
             }
             VisitorDecision::Deny(code) => {
+                let static_code = static_rule_code(&code);
                 if gate.record_deny(gen_before) {
-                    let static_code = static_rule_code(&code);
                     if let Some(journal) = self.journal.as_ref() {
                         let record = build_visitor_record(VisitorRecordInput {
                             event: SessionEvent::Denied,
@@ -778,6 +801,8 @@ impl VisitorRoster {
                         let _ = journal.record(record).await;
                     }
                 }
+                let cause = end_cause_for_rule(&code);
+                let _ = self.release(slot, cause, None, Some(static_code)).await;
                 self.wake_sweep();
                 Err(code)
             }
@@ -942,6 +967,30 @@ struct ValidationRefusalInput<'a> {
     dialed_revision: u64,
     b_view_revision: u64,
     rule: &'static str,
+}
+
+struct PendingAdmitJournalGuard {
+    journal: Arc<dyn SessionJournal>,
+    end_record: Option<SessionRecord>,
+}
+
+impl PendingAdmitJournalGuard {
+    fn disarm(&mut self) {
+        self.end_record = None;
+    }
+}
+
+impl Drop for PendingAdmitJournalGuard {
+    fn drop(&mut self) {
+        if let Some(record) = self.end_record.take() {
+            let journal = self.journal.clone();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = journal.record(record).await;
+                });
+            }
+        }
+    }
 }
 
 struct VisitorRecordInput<'a> {
