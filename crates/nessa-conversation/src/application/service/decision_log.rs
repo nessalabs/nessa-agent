@@ -175,35 +175,81 @@ fn fold_days(rows: &[&StoredDecisionLogRow], now_ms: u64) -> Vec<DecisionDayBuck
     buckets
 }
 
-fn recent_row(row: &StoredDecisionLogRow) -> Option<DecisionRecentRow> {
-    let (answer, by) = match row.outcome.as_ref()? {
+enum RecentOutcome<'a> {
+    Decided {
+        text: &'a str,
+        choice: Option<u8>,
+        settled_by: DecisionActor,
+    },
+    Returned {
+        reason: &'a str,
+    },
+}
+
+struct RecentCandidate<'a> {
+    at_ms: u64,
+    row: &'a StoredDecisionLogRow,
+    outcome: RecentOutcome<'a>,
+}
+
+fn recent_candidate(row: &StoredDecisionLogRow) -> Option<RecentCandidate<'_>> {
+    let (at_ms, outcome) = match row.outcome.as_ref()? {
         OwnerDecisionOutcome::Decided {
             text,
             choice,
+            at_ms,
             settled_by,
-            ..
+        } => (
+            *at_ms,
+            RecentOutcome::Decided {
+                text: text.as_str(),
+                choice: *choice,
+                settled_by: *settled_by,
+            },
+        ),
+        OwnerDecisionOutcome::Returned { reason, at_ms, .. } => (
+            *at_ms,
+            RecentOutcome::Returned {
+                reason: reason.as_str(),
+            },
+        ),
+        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
+            return None;
+        }
+    };
+    Some(RecentCandidate {
+        at_ms,
+        row,
+        outcome,
+    })
+}
+
+fn recent_row(candidate: RecentCandidate<'_>) -> DecisionRecentRow {
+    let row = candidate.row;
+    let (answer, by) = match candidate.outcome {
+        RecentOutcome::Decided {
+            text,
+            choice,
+            settled_by,
         } => {
             let label = choice
                 .and_then(|idx| row.ask.choices.get(usize::from(idx)))
                 .map(|c| c.label.clone())
-                .unwrap_or_else(|| text.clone());
-            let actor = if is_person_actor(*settled_by) {
+                .unwrap_or_else(|| text.to_owned());
+            let actor = if is_person_actor(settled_by) {
                 DecisionRecentActor::You
             } else {
                 DecisionRecentActor::Helper
             };
             (label, actor)
         }
-        OwnerDecisionOutcome::Returned { reason, .. } => {
+        RecentOutcome::Returned { reason } => {
             let text = if reason.is_empty() {
                 "Sent back".to_owned()
             } else {
-                reason.clone()
+                reason.to_owned()
             };
             (text, DecisionRecentActor::SentBack)
-        }
-        OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
-            return None;
         }
     };
     let taught = row
@@ -211,14 +257,14 @@ fn recent_row(row: &StoredDecisionLogRow) -> Option<DecisionRecentRow> {
         .as_deref()
         .filter(|reason| !reason.is_empty())
         .map(|reason| format!("Said \u{201C}{reason}\u{201D}"));
-    Some(DecisionRecentRow {
+    DecisionRecentRow {
         ask_id: row.ask.ask_id.clone(),
         question: row.ask.question.clone(),
         answer,
         by,
         against: is_against_recommendation(&row.ask, row.outcome.as_ref()),
         taught,
-    })
+    }
 }
 
 pub fn fold_overview(
@@ -298,19 +344,23 @@ pub fn fold_overview(
         .collect();
     let totals = fold_totals(&scoped);
     let days = fold_days(&scoped, now_ms);
-    let mut recent = Vec::with_capacity(MAX_OVERVIEW_RECENT);
-    let mut recent_truncated = false;
-    for row in &scoped {
-        let Some(entry) = recent_row(row) else {
-            continue;
-        };
-        if recent.len() < MAX_OVERVIEW_RECENT {
-            recent.push(entry);
-        } else {
-            recent_truncated = true;
-            break;
-        }
-    }
+    let mut recent_candidates: Vec<RecentCandidate<'_>> = scoped
+        .iter()
+        .copied()
+        .filter_map(recent_candidate)
+        .collect();
+    recent_candidates.sort_by(|left, right| {
+        right
+            .at_ms
+            .cmp(&left.at_ms)
+            .then_with(|| right.row.rowid.cmp(&left.row.rowid))
+    });
+    let recent_truncated = recent_candidates.len() > MAX_OVERVIEW_RECENT;
+    let recent: Vec<DecisionRecentRow> = recent_candidates
+        .into_iter()
+        .take(MAX_OVERVIEW_RECENT)
+        .map(recent_row)
+        .collect();
 
     DecisionOverview {
         project_id: active_filter.map(ToOwned::to_owned),
@@ -729,6 +779,29 @@ mod tests {
                     exp_recent_total.min(MAX_OVERVIEW_RECENT)
                 );
                 assert_eq!(overview.truncated, exp_recent_total > MAX_OVERVIEW_RECENT);
+                let mut exp_recent: Vec<(u64, i64, &str)> = scoped
+                    .iter()
+                    .filter_map(|row| match &row.outcome {
+                        Some(OwnerDecisionOutcome::Decided { at_ms, .. })
+                        | Some(OwnerDecisionOutcome::Returned { at_ms, .. }) => {
+                            Some((*at_ms, row.rowid, row.ask.ask_id.as_str()))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                exp_recent
+                    .sort_by(|left, right| right.0.cmp(&left.0).then_with(|| right.1.cmp(&left.1)));
+                let exp_recent_ids: Vec<&str> = exp_recent
+                    .into_iter()
+                    .take(MAX_OVERVIEW_RECENT)
+                    .map(|(_, _, ask_id)| ask_id)
+                    .collect();
+                let actual_recent_ids: Vec<&str> = overview
+                    .recent
+                    .iter()
+                    .map(|entry| entry.ask_id.as_str())
+                    .collect();
+                assert_eq!(actual_recent_ids, exp_recent_ids);
 
                 let sum_projects_decided: u64 =
                     overview.projects.iter().map(|p| p.totals.decided).sum();
@@ -772,5 +845,182 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn stored_row(
+        rowid: i64,
+        ask_id: &str,
+        outcome: Option<OwnerDecisionOutcome>,
+        settled_at_ms: Option<u64>,
+        reason: Option<&str>,
+    ) -> StoredDecisionLogRow {
+        StoredDecisionLogRow {
+            rowid,
+            conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+            organization_id: "org".into(),
+            project_id: "default".into(),
+            asked_of: Some("owner".into()),
+            ask: sample_ask(ask_id.to_owned(), 0, 50),
+            outcome,
+            settled_by_principal: Some("owner".into()),
+            settled_at_ms,
+            reason: reason.map(ToOwned::to_owned),
+            explained_at_ms: reason.map(|_| 600),
+            changes: Vec::new(),
+            asked_at_ms: 50,
+            shown_at_ms: Some(50),
+        }
+    }
+
+    #[test]
+    fn spec_dovr_002_overview_recent_sorts_by_settlement_time_before_truncating() {
+        let mut rows = Vec::new();
+        rows.push(stored_row(24, "pending-ask", None, None, None));
+        rows.push(stored_row(
+            23,
+            "withdrawn-ask",
+            Some(OwnerDecisionOutcome::Withdrawn { at_ms: 999 }),
+            Some(999),
+            None,
+        ));
+        rows.push(stored_row(
+            22,
+            "replaced-ask",
+            Some(OwnerDecisionOutcome::Replaced {
+                by: "ask-21".into(),
+                at_ms: 998,
+            }),
+            Some(998),
+            None,
+        ));
+        for index in (2..=21_i64).rev() {
+            let ask_id = format!("ask-{index:02}");
+            let at_ms = if index == 15 {
+                450
+            } else {
+                100 + (index as u64 - 2) * 10
+            };
+            let outcome = if index == 15 {
+                OwnerDecisionOutcome::Returned {
+                    reason: "Need staging metrics".into(),
+                    at_ms,
+                    settled_by: DecisionActor::Pill,
+                }
+            } else {
+                OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms,
+                    settled_by: DecisionActor::Pill,
+                }
+            };
+            rows.push(stored_row(index, &ask_id, Some(outcome), Some(at_ms), None));
+        }
+        rows.push(stored_row(
+            1,
+            "ask-01",
+            Some(OwnerDecisionOutcome::Decided {
+                text: "Plan B".into(),
+                choice: Some(1),
+                at_ms: 500,
+                settled_by: DecisionActor::Pill,
+            }),
+            Some(500),
+            Some("Keep Mondays quiet"),
+        ));
+
+        let overview = fold_overview(&rows, &[], None, 1_000);
+        assert_eq!(overview.recent.len(), MAX_OVERVIEW_RECENT);
+        assert!(overview.truncated);
+        assert_eq!(overview.recent[0].ask_id, "ask-01");
+        assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+        assert_eq!(overview.recent[0].answer, "Plan B");
+        assert!(overview.recent[0].against);
+        assert_eq!(
+            overview.recent[0].taught.as_deref(),
+            Some("Said \u{201C}Keep Mondays quiet\u{201D}")
+        );
+        assert_eq!(overview.recent[1].ask_id, "ask-15");
+        assert_eq!(overview.recent[1].by, DecisionRecentActor::SentBack);
+        assert_eq!(overview.recent[1].answer, "Need staging metrics");
+
+        let mut expected_ids = vec!["ask-01".to_owned(), "ask-15".to_owned()];
+        for index in (3..=21_i64).rev() {
+            if index != 15 {
+                expected_ids.push(format!("ask-{index:02}"));
+            }
+        }
+        assert_eq!(expected_ids.len(), MAX_OVERVIEW_RECENT);
+        let actual_ids: Vec<String> = overview.recent.iter().map(|r| r.ask_id.clone()).collect();
+        assert_eq!(actual_ids, expected_ids);
+        assert!(!actual_ids.iter().any(|id| id == "ask-02"));
+        assert!(!actual_ids.iter().any(|id| id == "withdrawn-ask"));
+        assert!(!actual_ids.iter().any(|id| id == "replaced-ask"));
+        assert!(!actual_ids.iter().any(|id| id == "pending-ask"));
+    }
+
+    #[test]
+    fn spec_dovr_002_overview_recent_tie_breaks_deterministically_on_equal_settlement_time() {
+        let rows = vec![
+            stored_row(
+                10,
+                "tie-mid-returned",
+                Some(OwnerDecisionOutcome::Returned {
+                    reason: "Check logs".into(),
+                    at_ms: 300,
+                    settled_by: DecisionActor::Pill,
+                }),
+                Some(300),
+                None,
+            ),
+            stored_row(
+                30,
+                "tie-high-decided",
+                Some(OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms: 300,
+                    settled_by: DecisionActor::Pill,
+                }),
+                Some(300),
+                None,
+            ),
+            stored_row(
+                5,
+                "tie-low-decided",
+                Some(OwnerDecisionOutcome::Decided {
+                    text: "Plan B".into(),
+                    choice: Some(1),
+                    at_ms: 300,
+                    settled_by: DecisionActor::Chat,
+                }),
+                Some(300),
+                None,
+            ),
+            stored_row(
+                1,
+                "later-settled",
+                Some(OwnerDecisionOutcome::Decided {
+                    text: "Plan A".into(),
+                    choice: Some(0),
+                    at_ms: 400,
+                    settled_by: DecisionActor::AutoPick,
+                }),
+                Some(400),
+                None,
+            ),
+        ];
+
+        let overview = fold_overview(&rows, &[], None, 1_000);
+        let ids: Vec<&str> = overview.recent.iter().map(|r| r.ask_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "later-settled",
+                "tie-high-decided",
+                "tie-mid-returned",
+                "tie-low-decided",
+            ]
+        );
     }
 }

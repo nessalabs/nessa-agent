@@ -4434,3 +4434,135 @@ async fn spec_dset_010_explain_cedar_and_service_rules() {
         "expected ExplainWindowExpired past {EXPLAIN_WINDOW_MS}ms, got {late:?}"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dovr_002_overview_recent_orders_late_settled_ask_first_in_sqlite() {
+    use crate::application::{ConversationSummaries, DecisionRecentActor, MAX_OVERVIEW_RECENT};
+    use nessa_protocol::conversation::domain::ConversationSummary;
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let first_chat = id();
+    let other_chat = id();
+    opened(&service, &provider, &first_chat).await;
+    settled_send(&service, &first_chat, "first-turn", "start").await;
+    opened(&service, &provider, &other_chat).await;
+    settled_send(&service, &other_chat, "other-turn", "start").await;
+
+    let now_ms = service.inner.clock.unix_milliseconds();
+    let base_ms = now_ms.saturating_sub(200_000);
+    let make_ask = |ask_id: String, question: String, asked_at_ms: u64| OwnerAsk {
+        assumptions: Vec::new(),
+        ask_id,
+        question,
+        choices: vec![
+            OwnerAskChoice {
+                label: "Ship Friday".into(),
+                consequence: "Fastest.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+            OwnerAskChoice {
+                label: "Monday instead".into(),
+                consequence: "Safer.".into(),
+                undo: Some(AskUndo::Easy),
+                effort: None,
+                pros: Vec::new(),
+                cons: Vec::new(),
+                detail: None,
+            },
+        ],
+        recommended: 0,
+        reason: "Fastest".into(),
+        asked_at_ms,
+        shown_at_ms: Some(asked_at_ms),
+        call_pause_ended_at_ms: None,
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+
+    let ask_1_id = format!("{:032x}", 1_u32);
+    let ask_1 = make_ask(ask_1_id.clone(), "Oldest ask settled last?".into(), base_ms);
+    record_ask(&service, metadata.as_ref(), &first_chat, &ask_1).await;
+
+    for index in 2..=21_u32 {
+        let ask_id = format!("{index:032x}");
+        let asked_at_ms = base_ms + u64::from(index) * 1_000;
+        let settled_at_ms = asked_at_ms + 500;
+        let ask = make_ask(ask_id.clone(), format!("Newer ask {index}?"), asked_at_ms);
+        let summary = ConversationSummary::after_asking(None, ask).answering(
+            Some(&ask_id),
+            "Ship Friday",
+            Settlement::decided(DecisionActor::Pill),
+            settled_at_ms,
+        );
+        ConversationSummaries::record(
+            metadata.as_ref(),
+            &other_chat,
+            summary,
+            "default",
+            Some("person"),
+        )
+        .await
+        .unwrap();
+    }
+
+    service
+        .submit(
+            first_chat.clone(),
+            caller("settle-oldest"),
+            "settle-oldest".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask_1_id.clone()),
+                ..message("Monday instead")
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+
+    service
+        .explain_decision(
+            caller("explain-oldest"),
+            Some(first_chat.clone()),
+            ask_1_id.clone(),
+            "Keep Fridays quiet".into(),
+        )
+        .await
+        .unwrap();
+
+    let overview = service
+        .decision_overview(caller("overview-after-late-settle"), None)
+        .await
+        .unwrap();
+    assert_eq!(overview.totals.decided, 21);
+    assert_eq!(overview.recent.len(), MAX_OVERVIEW_RECENT);
+    assert!(overview.truncated);
+    assert_eq!(overview.recent[0].ask_id, ask_1_id);
+    assert_eq!(overview.recent[0].by, DecisionRecentActor::You);
+    assert_eq!(overview.recent[0].answer, "Monday instead");
+    assert!(overview.recent[0].against);
+    assert_eq!(
+        overview.recent[0].taught.as_deref(),
+        Some("Said \u{201C}Keep Fridays quiet\u{201D}")
+    );
+    let mut expected_ids = vec![ask_1_id];
+    for index in (3..=21_u32).rev() {
+        expected_ids.push(format!("{index:032x}"));
+    }
+    let actual_ids: Vec<String> = overview.recent.iter().map(|r| r.ask_id.clone()).collect();
+    assert_eq!(actual_ids, expected_ids);
+}
