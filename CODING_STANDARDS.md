@@ -1105,13 +1105,17 @@ three runners if placed in the matrix).
     configs change.
   - **Kani & TLA+ (`scripts/spec-scope.mjs`).** Selects only the affected
     `nessa-*-core` Kani crates and TLA+ state pages/replays for the diff.
-- **Local diff-scoped checks.** Before pushing, inspect or run only what your
-  diff affects:
+- **Local diff-scoped checks (`just test`).** `just test` (backed by
+  `scripts/just-test.mjs`, delegating to `ci-plan.mjs`, `ts-plan.mjs`, and
+  `spec-scope.mjs`) runs only what your diff affects and prints step timings:
   ```sh
-  git diff --name-only origin/main...HEAD > /tmp/changed.txt
-  node scripts/ci-plan.mjs < /tmp/changed.txt
-  node scripts/ts-plan.mjs /tmp/changed.txt
-  node scripts/spec-scope.mjs /tmp/changed.txt
-  pnpm vitest related --run $(cat /tmp/changed.txt)
+  just test plan     # dry-run: list affected Rust crates, TS suites, Kani & TLA+
+  just test unit     # fastest inner loop: affected Rust tests + vitest related
+  just test          # default (changed): unit + affected Kani & TLA+
+  just test ci       # local PR gate for your diff (fmt, clippy, lint, arch, tests)
+  just test kani     # affected nessa-*-core Kani proofs (--all for all)
+  just test models   # affected TLA+ checks, probes, and live TLC replays
+  just test all      # full pnpm check
   ```
+  (Without `just`, run `node scripts/just-test.mjs <subcommand>`.)
 

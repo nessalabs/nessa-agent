@@ -95,7 +95,7 @@ examples.
   written.
 - [Adding a check to CI](CODING_STANDARDS.md#adding-a-check-to-ci) — CI rules,
   new `nessa-*-core` crate registration, and diff-scoped local checks
-  (`ci-plan.mjs`, `ts-plan.mjs`, `spec-scope.mjs`, `vitest related`).
+  (`just test plan|unit|ci|kani|models`).
 
 A desktop pull request puts its verification on the PR as text: no
 screenshots, only the short log lines that prove the check. Which lines to
