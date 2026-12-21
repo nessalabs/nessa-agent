@@ -2046,7 +2046,10 @@ describe("the view's artifacts", () => {
       [{ ...artifact, source: { kind: "lease" } }, /lease/],
       [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
       [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
-      [{ ...artifact, source: { kind: "lease", lease: "lease-1", app: "notes" } }, /source/],
+      [
+        { ...artifact, source: { kind: "lease", lease: "lease-1", app: "notes" } },
+        /source/,
+      ],
       [
         {
           ...artifact,
