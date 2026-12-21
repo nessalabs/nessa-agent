@@ -11047,7 +11047,7 @@
         "apps": {
           "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
           "type": "array",
-          "maxItems": 256,
+          "maxItems": 128,
           "items": { "$ref": "#/$defs/InstalledApp" },
           "description": "The installed apps."
         }
@@ -11172,7 +11172,7 @@
           "type": "array",
           "description": "The apps the block ended, in identity order.",
           "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
-          "maxItems": 256,
+          "maxItems": 128,
           "items": {
             "type": "string",
             "minLength": 1,
@@ -11596,7 +11596,7 @@
         "app_blocked",
         "app_team_rules_full"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps; remove one first."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 128 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps; remove one first."
     },
     "McpServersRevokeParams": {
       "type": "object",

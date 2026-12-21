@@ -1579,7 +1579,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AppsBlockSourceParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"source":{"$ref":"AppSource"},"blocked":{"type":["boolean"]}},"required":["requestId","source","blocked"]}',
   AppsBlockSourceResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"ended":{"type":["array"],"maxItems":256,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"}}},"required":["requestId","ended"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"ended":{"type":["array"],"maxItems":128,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"}}},"required":["requestId","ended"]}',
   AppsErrorCode:
     '{"type":["string"],"enum":["apps_not_configured","app_package_invalid","app_package_too_large","app_review_stale","app_already_installed","apps_limit_reached","app_not_installed","apps_storage_unavailable","apps_audit_unavailable","app_requests_nothing","app_credential_conflict","app_credentials_unavailable","app_conversations_unavailable","app_transfer_not_found","app_transfer_mismatch","app_transfer_capacity","app_blocked","app_team_rules_full"]}',
   AppsInstallParams:
@@ -1587,7 +1587,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AppsInstallResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"app":{"$ref":"InstalledApp"}},"required":["requestId","app"]}',
   AppsInstalledResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"apps":{"type":["array"],"maxItems":256,"items":{"$ref":"InstalledApp"}}},"required":["apps"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"apps":{"type":["array"],"maxItems":128,"items":{"$ref":"InstalledApp"}}},"required":["apps"]}',
   AppsIssueCredentialParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"}},"required":["requestId","appId"]}',
   AppsIssueCredentialResult:

@@ -51,7 +51,7 @@ use nessa_protocol::product::generated::{
     AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
     AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;
@@ -759,6 +759,32 @@ fn wire_app(
             .then_some(true),
         setup: setup.map(wire_setup),
     }
+}
+
+pub fn listing_fits(listed: &[Installed]) -> bool {
+    let most = Some(AppActivity {
+        conversations: u64::MAX,
+        running: u64::MAX,
+    });
+    let apps = listed
+        .iter()
+        .cloned()
+        .map(|app| InstalledApp {
+            mounted_sidebar: Some(true),
+            setup: Some(AppSetupView {
+                step: crate::installed_apps::application::step_name(
+                    nessa_apps_core::setup::SetupStep::Project,
+                )
+                .to_owned(),
+                project_id: Some(format!("ch_{}", "a".repeat(10))),
+                trust: AppTrust::Blocked,
+            }),
+            ..wire_app(app, most, None, false)
+        })
+        .collect();
+    success(&"\u{1}".repeat(256), &AppsInstalledResult { apps })
+        .to_wire_text()
+        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
 }
 
 fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {

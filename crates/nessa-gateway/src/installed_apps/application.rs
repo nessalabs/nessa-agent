@@ -69,9 +69,12 @@ pub enum AppsError {
 }
 
 /// The most apps one gateway keeps: as many as `apps.installed` answers
-/// (`maxItems` in the protocol). An install past it is refused, so the list
-/// always fits.
-pub const MAX_INSTALLED_APPS: usize = 256;
+/// (`maxItems` in the protocol). An install past it, or one whose listing
+/// would not fit one frame ([`ListingFits`]), is refused, so the list always
+/// fits.
+pub const MAX_INSTALLED_APPS: usize = 128;
+
+pub type ListingFits = fn(&[Installed]) -> bool;
 
 impl From<InlineRefusal> for AppsError {
     fn from(refusal: InlineRefusal) -> Self {
@@ -499,6 +502,7 @@ pub struct InstalledApps {
     /// The room every connection's held transfers share.
     transfer_room: Arc<super::transfer::TransferRoom>,
     versions: Arc<dyn AppVersionPolicyEvaluator>,
+    listing_fits: ListingFits,
 }
 
 /// A package and what the verifier found in it.
@@ -512,6 +516,7 @@ impl InstalledApps {
         store: Box<dyn AppStore>,
         audit: Arc<dyn AppsAudit>,
         versions: Arc<dyn AppVersionPolicyEvaluator>,
+        listing_fits: ListingFits,
     ) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
@@ -520,6 +525,7 @@ impl InstalledApps {
             changes: tokio::sync::Mutex::new(()),
             transfer_room: Arc::default(),
             versions,
+            listing_fits,
         }
     }
 
@@ -1277,12 +1283,21 @@ impl InstalledApps {
             Err(_) => return Err(AppsError::StorageUnavailable),
         }
         // Counted under the change lock, so two installs cannot both pass.
-        let count = self
+        let mut listed = self
             .with_store(|store| store.inventory())
             .await?
-            .map_err(|_| AppsError::StorageUnavailable)?
-            .len();
-        if count >= MAX_INSTALLED_APPS {
+            .map_err(|_| AppsError::StorageUnavailable)?;
+        if listed.len() >= MAX_INSTALLED_APPS {
+            return Err(AppsError::LimitReached);
+        }
+        listed.push(Installed {
+            app_id: review.app_id.clone(),
+            package_version: review.package_version.clone(),
+            digest: review.digest.clone(),
+            source: review.source.clone(),
+            mounted_sidebar: true,
+        });
+        if !(self.listing_fits)(&listed) {
             return Err(AppsError::LimitReached);
         }
         let operation_id = Uuid::new_v4().to_string();

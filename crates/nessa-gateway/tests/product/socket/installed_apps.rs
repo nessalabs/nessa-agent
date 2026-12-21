@@ -34,6 +34,7 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
             Box::new(store),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
+            crate::product::listing_fits,
         )),
         kept,
     )
@@ -814,6 +815,7 @@ mod credentials {
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
             Arc::new(CedarAppVersionPolicy::new().unwrap()),
+            crate::product::listing_fits,
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);

@@ -42,5 +42,6 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
             Arc::new(SystemClock),
         )),
         Arc::new(versions),
+        crate::product::listing_fits,
     ))
 }

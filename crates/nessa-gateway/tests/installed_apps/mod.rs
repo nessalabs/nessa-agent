@@ -64,7 +64,12 @@ fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     nessa_local_storage::create_directory(&root).unwrap();
     let store = SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap();
     let audit = Arc::new(Kept::default());
-    let apps = InstalledApps::new(Box::new(store), audit.clone(), versions());
+    let apps = InstalledApps::new(
+        Box::new(store),
+        audit.clone(),
+        versions(),
+        crate::product::listing_fits,
+    );
     (folder, apps, audit)
 }
 
@@ -2033,6 +2038,41 @@ async fn spec_plugin_006_block_lists_an_app_removed_before_its_record_failed() {
             },
         ]
     );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_no_app_installs_past_what_one_listing_frame_holds() {
+    let (_folder, apps, audit) = apps();
+    let long_source =
+        ["a", "b", "c"].map(|label| label.repeat(63)).join(".") + "." + &"d".repeat(61);
+    assert_eq!(long_source.len(), 253);
+    let mut installed = 0;
+    let refused = loop {
+        let (package, digest) =
+            from_source(&apps, &format!("{installed:0>64}"), "1.0.0", &long_source).await;
+        let recorded = events(&audit).len();
+        match apps
+            .install(
+                owner(),
+                format!("r{installed}"),
+                &package,
+                &digest,
+                SetupChoice::default(),
+            )
+            .await
+        {
+            Ok(_) => installed += 1,
+            Err(error) => {
+                assert_eq!(events(&audit).len(), recorded);
+                break error;
+            }
+        }
+    };
+    assert_eq!(refused, AppsError::LimitReached);
+    assert!(installed < super::application::MAX_INSTALLED_APPS);
+    let listed = apps.installed().await.unwrap();
+    assert_eq!(listed.len(), installed);
+    assert!(crate::product::listing_fits(&listed));
 }
 
 #[tokio::test]

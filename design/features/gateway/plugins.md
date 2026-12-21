@@ -275,7 +275,8 @@ Cores, bounds and reused parts, before code.
   start, `ArtifactSource`, the existing app frame bridge.
 - Bounds: one call is one Cedar check, O(1) in installs; setup is 4
   recorded writes, O(1); listing apps is O(n), n <= `MAX_INSTALLED_APPS` =
-  256; a sheet is O(p) in the manifest's permissions, p bounded by the
+  128, and an install is refused when the listing with it, each entry at its
+  largest counts and setup, would not fit one frame (`listing_fits`); a sheet is O(p) in the manifest's permissions, p bounded by the
   capability enum; a grant change waits for at most one admitted call per
   gate slot and does O(1) writes; a domain block is O(n) over installs.
   The team keeps at most `MAX_APPROVED_VERSIONS` = 256 approvals and
@@ -463,7 +464,7 @@ Checks that have landed:
   under its own key, the same on a retry; a failed teardown does not stop
   the sweep, and the failed record names what ended and what failed,
   including an app removed before its last record failed; the registry lists source, version and
-  digest; approvals past the bound are refused and recorded); and in
+  digest; no app installs past what one listing frame holds; approvals past the bound are refused and recorded); and in
   `tests/product/socket/installed_apps.rs` (`apps.approveVersion` and
   `apps.blockSource` are admitted as `org.policy.set` and refused to a
   member; a malformed digest or domain is refused; the wire listing names
