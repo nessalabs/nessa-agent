@@ -23,6 +23,7 @@ sources:
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/library/model/library-row.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
+sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
