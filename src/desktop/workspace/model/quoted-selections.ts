@@ -41,16 +41,12 @@ export function quotedPassageOf(
   return { quote: passage, comment: clipped(lines(comment).trim(), limits.commentBytes) }
 }
 
-export function quotedCommentText(comment: string): string {
-  return lines(comment)
-}
-
-export function quotedComment(
+export function quotedCommentFits(
   held: readonly QuotedSelection[],
   id: string,
   comment: string,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
-): string {
+): boolean {
   const existing = held.find((quote) => quote.id === id)?.comment ?? ""
   const written = (said: string) =>
     bytesOf(
@@ -59,10 +55,21 @@ export function quotedComment(
         "",
       ),
     )
-  const next = clipped(quotedCommentText(comment), limits.commentBytes)
-  return written(next) <= Math.max(limits.messageBytes, written(existing))
-    ? next
-    : existing
+  return (
+    written(clipped(lines(comment), limits.commentBytes)) <=
+    Math.max(limits.messageBytes, written(existing))
+  )
+}
+
+export function quotedComment(
+  held: readonly QuotedSelection[],
+  id: string,
+  comment: string,
+  limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
+): string {
+  return quotedCommentFits(held, id, comment, limits)
+    ? clipped(lines(comment), limits.commentBytes)
+    : (held.find((quote) => quote.id === id)?.comment ?? "")
 }
 
 function clipped(text: string, most: number): string {

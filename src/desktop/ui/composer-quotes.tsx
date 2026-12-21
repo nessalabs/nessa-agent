@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
 import {
-  quotedCommentText,
+  quotedCommentFits,
   type QuotedPassage,
   type QuotedSelection,
 } from "../workspace/model/quoted-selections"
@@ -47,7 +47,11 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
           passage={shown}
           anchor={chips.current.get(shown.id) ?? null}
           onClose={close}
-          onEdit={(comment) => quotes.onEdit(shown.id, comment)}
+          onEdit={(comment) => {
+            const fits = quotedCommentFits(quotes.quotes, shown.id, comment)
+            quotes.onEdit(shown.id, comment)
+            return fits
+          }}
           onRemove={() => {
             quotes.onRemove(shown.id)
             close()
@@ -144,14 +148,13 @@ function QuoteCard({
   passage: QuotedPassage
   anchor: HTMLElement | null
   onClose: () => void
-  onEdit?: (comment: string) => void
+  onEdit?: (comment: string) => boolean
   onRemove?: () => void
 }) {
   const surface = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
-  const [asked, setAsked] = useState<string | null>(null)
-  const refused = asked !== null && quotedCommentText(asked) !== passage.comment
+  const [refused, setRefused] = useState(false)
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return
@@ -240,8 +243,7 @@ function QuoteCard({
             value={passage.comment}
             aria-describedby={refused ? `${id}-full` : undefined}
             onChange={(event) => {
-              setAsked(event.target.value)
-              onEdit(event.target.value)
+              setRefused(!onEdit(event.target.value))
             }}
             onKeyDown={(event) => {
               if (
