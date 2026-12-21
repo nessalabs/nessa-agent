@@ -3500,3 +3500,85 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         1
     );
 }
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_once_fenced() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = |content: &[u8]| crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: content.to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let chat = new_id();
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let within = std::time::Duration::from_secs(10);
+
+    let written = tokio::time::timeout(
+        within,
+        fixture.service.save_for_app_in_chat(
+            chat.clone(),
+            caller(app.as_str(), "artifact-save-chat"),
+            requested(),
+            caller(app.as_str(), "save-1"),
+            save(b"# Cells\n"),
+        ),
+    )
+    .await
+    .expect("the save is not held behind its own principal gate")
+    .unwrap();
+    assert_eq!(written.recorded.version, 1);
+
+    fixture
+        .service
+        .fence_principal(&caller(app.as_str(), "erase"))
+        .await;
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.save_for_app_in_chat(
+                chat.clone(),
+                caller(app.as_str(), "artifact-save-chat"),
+                requested(),
+                caller(app.as_str(), "save-2"),
+                save(b"# Late\n"),
+            ),
+        )
+        .await
+        .unwrap(),
+        Err(ConversationError::PrincipalFenced)
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .artifact_versions(
+                &chat,
+                &caller("person", "read"),
+                crate::application::CommentReader::Checked,
+                &written.recorded.id,
+            )
+            .await
+            .unwrap()
+            .versions
+            .len(),
+        1
+    );
+}

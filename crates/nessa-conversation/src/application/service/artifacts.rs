@@ -5,7 +5,7 @@ use super::publish_file::{
 use super::{load_conversation, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
-    ConversationError, HeldRange, WrittenFile,
+    ConversationError, HeldRange, RequestedConversation, WrittenFile,
 };
 use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
 use nessa_auth::domain::PrincipalId;
@@ -352,6 +352,22 @@ impl ConversationService {
                 self.comment_changes(&id, &recorded.id).await?,
             ),
         })
+    }
+
+    pub async fn save_for_app_in_chat(
+        &self,
+        id: ConversationId,
+        chat: ConversationCaller,
+        requested: RequestedConversation,
+        caller: ConversationCaller,
+        save: AppArtifactSave,
+    ) -> Result<ArtifactWritten, ConversationError> {
+        let store = self.commands().ok_or(ConversationError::Unavailable)?;
+        self.create_command(store, id.clone(), chat, requested)
+            .await
+            .map_err(|_| ConversationError::Unavailable)?;
+        self.while_unfenced(&caller, self.save_for_app(id, caller.clone(), save))
+            .await?
     }
 
     pub async fn save_for_app(

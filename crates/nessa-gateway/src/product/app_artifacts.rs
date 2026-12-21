@@ -59,10 +59,8 @@ pub(super) async fn save(
         )
         .await
         .map_err(|_| ConversationError::NotFound)?;
-        let store = service.commands().ok_or(ConversationError::Unavailable)?;
-        service
-            .create_command(
-                store,
+        let written = service
+            .save_for_app_in_chat(
                 id.clone(),
                 chat_caller,
                 RequestedConversation {
@@ -73,19 +71,14 @@ pub(super) async fn save(
                     channel,
                     fork: false,
                 },
+                caller(app, params.request_id.clone()),
+                save,
             )
-            .await
-            .map_err(|_| ConversationError::Unavailable)?;
-        let written = service
-            .save_for_app(id.clone(), caller(app, params.request_id.clone()), save)
             .await?;
         Ok::<_, ConversationError>((id, written))
     };
-    match service
-        .while_unfenced(&caller(app, frame.id.clone()), work)
-        .await
-    {
-        Ok(Ok((id, written))) => success(
+    match work.await {
+        Ok((id, written)) => success(
             &frame.id,
             &ArtifactSaveResult {
                 request_id: params.request_id,
@@ -94,7 +87,7 @@ pub(super) async fn save(
                 version: u64::from(written.recorded.version),
             },
         ),
-        Ok(Err(error)) | Err(error) => conversation_failure(&frame.id, error),
+        Err(error) => conversation_failure(&frame.id, error),
     }
 }
 
