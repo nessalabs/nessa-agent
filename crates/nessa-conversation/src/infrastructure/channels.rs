@@ -538,6 +538,35 @@ impl ChannelStore for LocalChannelStore {
         })
     }
 
+    fn remove(&self, channel: &ChannelId) -> ConversationFuture<'_, bool> {
+        let channel = channel.clone();
+        self.run(move |connection| {
+            let transaction = connection.transaction().map_err(failed)?;
+            let held: i64 = transaction
+                .query_row(
+                    "SELECT COUNT(*) FROM channel_conversations WHERE channel = ?1",
+                    [channel.as_str()],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            if held > 0 {
+                return Ok(false);
+            }
+            for statement in [
+                "DELETE FROM channel_coordinator_replacements WHERE channel = ?1",
+                "DELETE FROM channel_places WHERE channel = ?1",
+                "DELETE FROM reply_styles WHERE channel = ?1",
+                "DELETE FROM channels WHERE channel = ?1",
+            ] {
+                transaction
+                    .execute(statement, [channel.as_str()])
+                    .map_err(failed)?;
+            }
+            transaction.commit().map_err(failed)?;
+            Ok(true)
+        })
+    }
+
     fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()> {
         let conversation = conversation.clone();
         self.run(move |connection| {
@@ -1241,6 +1270,27 @@ impl ChannelFolders for LocalChannelFolders {
         )
         .map_err(unavailable)?;
         kept(self.channels.join(id.as_str()))
+    }
+
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        match nessa_local_storage::remove_directory_beneath(
+            &self.data,
+            &Path::new("channels").join(id.as_str()),
+        ) {
+            Ok(()) => Ok(()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                Ok(())
+            }
+            Err(error) => {
+                tracing::warn!(%error, channel_id = %id, "a channel's folder could not be let go");
+                Err(FolderRefusal::Unavailable)
+            }
+        }
     }
 
     fn pack(

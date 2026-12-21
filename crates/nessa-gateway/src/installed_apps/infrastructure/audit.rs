@@ -126,6 +126,11 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         }
         AppsEvent::ConversationsStopped => ("stopped", "app_conversations", json!({})),
         AppsEvent::ConversationsErased => ("erased", "app_conversations", json!({})),
+        AppsEvent::ProjectRemoved { project, chats } => (
+            "removed",
+            "app_project",
+            json!({ "project": project, "chats": chats, "before": "present", "after": "absent" }),
+        ),
         AppsEvent::MountChangeRequested { before, sidebar } => (
             "requested",
             "app_mount",

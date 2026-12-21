@@ -133,11 +133,13 @@ Sources:
 - PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`
 - PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`
 - PLUGIN-008: `gateway-app-setup-grants#OneProject`, `gateway-app-setup-grants#LiveHasItsPlace`
-- PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`
+- PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`, `gateway-app-project-chats#NoOrphanChats`, `gateway-app-project-chats#UninstallLeavesNoChats`, `gateway-app-project-chats#OtherProjectsKept`, `gateway-app-project-chats#RetiredNeverLive`
+- PLUGIN-016: `gateway-app-project-chats#AppActsOnlyInItsProject`
 - PLUGIN-013: `gateway-app-setup-grants#SetupNeverHalfMade`, `gateway-app-setup-grants#SetupFinishes`
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
-each break one guard and are caught. `SetupFinishes` has no probe: the probe
+and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
+guard and are caught. `SetupFinishes` has no probe: the probe
 runner can't read a liveness counterexample.
 
 ## Plan
@@ -193,6 +195,22 @@ Checks that have landed:
   the real conversation service and channel store (a retry after the project
   defaults changed finds the same project; a request id used for another
   app's project is refused).
+- PLUGIN-011: `spec_plugin_011_*` in
+  `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  real conversation and channel stores and the checked-in policy (deleting
+  an app's project removes its chats, its row and its folder and leaves
+  another project's chat; another app's id is refused; a project whose chats
+  are not yet erased stays for a retry), and
+  `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
+  `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
+  the retry removes the project and records it before the app goes).
+- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
+  (`app.made_for_act/read/locate` for the app the chat's project was made
+  for, and nothing for another app, organization, a plain chat, a deleted
+  one, erase, share or move) and in `tests/conversation/channels.rs` (the
+  app starts, sends in and reads a chat in its project; another app can
+  neither start one there nor read it; the app reads no chat in another
+  project).
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
   in `tests/product/socket/installed_apps.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
@@ -220,10 +238,18 @@ Not built yet: the frame bridge a static app's page needs to call its own
 methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and
 domain blocks (PLUGIN-006 beyond the model), updates asking again
 (PLUGIN-005 beyond the model), and the Library's by-app filter.
-Uninstall does not yet remove the app's project (PLUGIN-011 beyond the
-model), so a project keeps `madeFor` after its app is gone and a reinstall
-under the same app id can start conversations there again, as it can
-already read the conversations that id started. Trust is decided in one
+A chat keeps its project's `madeFor` from the moment it is made (the
+project's is fixed for its life), so every conversation check reads it from
+the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and
+`app.made_for_locate` let only that app act on it, never erase, share or
+move it. Uninstall, after fencing and erasing the app's own work, deletes
+the project as the person (`delete_app_project`): every chat in it, then
+the project row, its places, coordinator replacements and reply styles, in
+one write that refuses while a chat is still placed there. A chat whose
+erasure is not finished keeps the project, and the uninstall fails so a
+retry finishes it. The folder Nessa made for the project goes only when it
+is empty: files an agent left there are the person's. The record of past
+owner moves (`channel_transfers`) is kept, as it is never changed. Trust is decided in one
 place, `trust_of` in the gateway, and is `local` for every version until a
 shipped list and team approval exist. Refusing a blocked version is meant
 to be a Cedar decision in the gateway before anything is audited

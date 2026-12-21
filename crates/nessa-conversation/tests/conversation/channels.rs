@@ -166,6 +166,13 @@ impl ChannelFolders for TableFolders {
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
         Ok(ChannelPath::new(PathBuf::from(absolute(&format!("/data/channels/{id}")))).unwrap())
     }
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        self.gone
+            .lock()
+            .unwrap()
+            .push(absolute(&format!("/data/channels/{id}")));
+        Ok(())
+    }
 }
 
 struct Fixture {
@@ -2445,4 +2452,164 @@ async fn spec_plugin_016_an_app_cannot_act_on_a_chat_outside_its_project() {
             .await,
         Err(ConversationError::NotFound)
     ));
+}
+
+#[tokio::test]
+async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats() {
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let other = fixture.channel("request-2", None).await;
+    let in_project = |channel: &Channel| RequestedConversation {
+        channel: Some(channel.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let (by_app, by_person, elsewhere) = (new_id(), new_id(), new_id());
+    for (id, who, channel) in [
+        (&by_app, app.as_str(), &project),
+        (&by_person, "person", &project),
+        (&elsewhere, "person", &other),
+    ] {
+        fixture
+            .service
+            .create(id.clone(), caller(who, "create"), in_project(channel))
+            .await
+            .unwrap();
+    }
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(
+                caller("person", "uninstall"),
+                project.id(),
+                &PrincipalId::new("app:person:tasks").unwrap(),
+            )
+            .await,
+        Err(ConversationError::RequestConflict)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("someone-else", "uninstall"), project.id(), &app)
+            .await,
+        Ok(0)
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        2
+    );
+    for gone in [&by_app, &by_person] {
+        assert!(fixture
+            .service
+            .read(gone.clone(), caller("person", "read"))
+            .await
+            .is_err());
+    }
+    fixture
+        .service
+        .read(elsewhere.clone(), caller("person", "read"))
+        .await
+        .unwrap();
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+    assert!(fixture.folders.is_gone(
+        &ChannelPath::new(PathBuf::from(absolute(&format!(
+            "/data/channels/{}",
+            project.id()
+        ))))
+        .unwrap()
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+struct Erased;
+
+impl crate::application::ProviderSessionEraser for Erased {
+    fn erase(
+        &self,
+        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+    ) -> ConversationFuture<'_, ProviderSessionErasure> {
+        Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
+    }
+    fn erase_in(
+        &self,
+        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _place: AgentPlace,
+    ) -> ConversationFuture<'_, ProviderSessionErasure> {
+        Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
+    }
+    fn cleanup_outstanding(&self) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_011_a_project_whose_chats_are_not_yet_erased_stays_for_a_retry() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .create(
+            new_id(),
+            caller(app.as_str(), "create"),
+            RequestedConversation {
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await,
+        Err(ConversationError::Unavailable)
+    ));
+    fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .unwrap();
 }
