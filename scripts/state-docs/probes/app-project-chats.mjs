@@ -42,7 +42,6 @@ export const probes = [
     document,
     name: "Setup revives an uninstalled install",
     expectedRules: ["RetiredNeverLive"],
-    mutate: (spec) =>
-      spec.replace("/\\ ~live /\\ inst \\notin retired\n", "/\\ ~live\n"),
+    mutate: (spec) => spec.replace("/\\ ~live /\\ inst \\notin retired\n", "/\\ ~live\n"),
   },
 ]
