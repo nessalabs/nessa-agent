@@ -970,6 +970,13 @@
       "destructive": false
     },
     {
+      "name": "apps.setPermission",
+      "params": "AppsSetPermissionParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "phone.endpoint",
       "params": "PhoneEndpointParams",
       "grant": "server.read",
@@ -1308,6 +1315,13 @@
     {
       "name": "channel.setCoordinator",
       "params": "ChannelSetCoordinatorParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "channel.setDefaults",
+      "params": "ChannelSetDefaultsParams",
       "grant": "conversation.write",
       "readOnly": false,
       "destructive": false

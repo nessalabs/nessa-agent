@@ -1,0 +1,10 @@
+[package]
+name = "nessa-apps-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure installed-app decisions: setup steps, version updates and the install generation; no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

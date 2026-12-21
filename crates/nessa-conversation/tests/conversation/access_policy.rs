@@ -280,6 +280,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 AccessResource::Channel {
                     id: None,
                     owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                    made_for: None,
                 }
             }
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
@@ -825,6 +826,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
             },
             "owner.channel_use",
         ),
@@ -833,6 +835,7 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
             },
             "owner.channel_settings",
         ),
@@ -866,6 +869,45 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             "{id}"
         );
     }
+}
+
+#[test]
+fn spec_plugin_009_an_app_uses_only_the_project_made_for_it() {
+    let policy = policy();
+    let (org, elsewhere, owner, app, other_app) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+        principal("app-notes"),
+        principal("app-other"),
+    );
+    let owned = nessa_auth::domain::Owner::person(org.clone(), owner.clone());
+    let ask = |organization: &OrganizationId, principal: &PrincipalId, made_for| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::Person {
+                organization,
+                principal,
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            action: AccessAction::ChannelUse,
+            resource: AccessResource::Channel {
+                id: None,
+                owner: &owned,
+                made_for,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        })
+    };
+    assert_eq!(
+        allowed_by(&ask(&org, &app, Some(&app))),
+        Some(&["app.channel_use".to_owned()][..])
+    );
+    assert!(!allowed(&ask(&org, &other_app, Some(&app))));
+    assert!(!allowed(&ask(&elsewhere, &app, Some(&app))));
+    assert!(!allowed(&ask(&org, &app, None)));
+    assert!(allowed(&ask(&org, &owner, Some(&app))));
 }
 
 #[test]
@@ -2477,7 +2519,11 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 owner,
                 app_namespace: &AppNamespace::DEFAULT,
             },
-            AccessResource::Channel { id: None, owner },
+            AccessResource::Channel {
+                id: None,
+                owner,
+                made_for: None,
+            },
             AccessResource::Conversation {
                 id: None,
                 owner,
@@ -3702,6 +3748,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
     let owner = principal("owner");
     let member = principal("kai");
     let outsider = principal("outsider");
+    let app = principal("app-notes");
     let team = GroupId::new("team").unwrap();
 
     let policy = policy().with_groups(std::sync::Arc::new(OnlyMemberInTeam(
@@ -3728,6 +3775,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
                 .may_change_rule(
                     &personal_owner,
                     None,
+                    None,
                     AccessSubject::Person {
                         organization: &org,
                         principal: &owner,
@@ -3742,9 +3790,47 @@ fn spec_prul_002_rule_change_cedar_matrix() {
                 "[PRUL-002|cedar|cedar-rule-change-matrix] person on own actor={actor:?} op={op:?}"
             );
 
+            let owner_on_app_channel = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    Some(&app),
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &owner,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert_eq!(
+                owner_on_app_channel,
+                actor == RuleChangeActor::Person,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] owner on made_for channel actor={actor:?} op={op:?}"
+            );
+
+            let app_on_own_made_for_channel = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    Some(&app),
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &app,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert!(
+                !app_on_own_made_for_channel,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] made_for app denied rule change actor={actor:?} op={op:?}"
+            );
+
             let member_on_group = access
                 .may_change_rule(
                     &group_owner,
+                    None,
                     None,
                     AccessSubject::Person {
                         organization: &org,
@@ -3764,6 +3850,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
                 .may_change_rule(
                     &group_owner,
                     None,
+                    None,
                     AccessSubject::Person {
                         organization: &org,
                         principal: &outsider,
@@ -3781,6 +3868,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
                 .may_change_rule(
                     &personal_owner,
                     None,
+                    None,
                     AccessSubject::Person {
                         organization: &foreign_org,
                         principal: &owner,
@@ -3797,6 +3885,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
             let agent_turn_on_own = access
                 .may_change_rule(
                     &personal_owner,
+                    None,
                     None,
                     AccessSubject::AgentTurn {
                         organization: &org,
@@ -3826,6 +3915,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
         resource: AccessResource::Channel {
             id: None,
             owner: &personal_owner,
+            made_for: None,
         },
         held: None,
         request: RequestShape::default(),

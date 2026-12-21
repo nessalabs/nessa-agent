@@ -450,18 +450,19 @@ describe("decisionInsightsGateway", () => {
     emit({
       kind: "catalog",
       gatewayId: "local",
-      catalog: { entries: [] },
+      catalog: { gatewayEpoch: "epoch", snapshotId: 1, agents: [] },
     })
     emit({
       kind: "runtimes",
       gatewayId: "local",
-      runtimes: { state: "read", runtimes: [] },
+      runtimes: { gatewayEpoch: "epoch", statuses: [] },
     })
     emit({
       kind: "transcript",
       transcript: {
         sessionId: "00000000-0000-4000-8000-000000000001",
         messages: [],
+        activity: null,
         approvals: [],
         revision: 1,
       },

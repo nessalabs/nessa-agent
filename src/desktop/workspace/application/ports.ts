@@ -569,6 +569,7 @@ export interface ChannelSource {
    * channels cannot be changed.
    */
   setCoordinator?(channelId: string, on: boolean, requestId: string): Promise<Channel>
+  setDefaults?(channelId: string, model: ModelRef, requestId: string): Promise<Channel>
   /**
    * Where a project's new sessions start, from the version the window read:
    * its own gateway (`null`), or its twin on a box. Refused `place-changed`

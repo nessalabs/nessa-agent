@@ -229,7 +229,7 @@ const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("server.read", &[Member, Admin], "server.read"),
     ("conversation.read", &[Member, Admin], "conversation.read"),
     ("conversation.write", &[Member, Admin], "conversation.write"),
-    ("visitor.statement", &[Member, Admin], "visitor.statement"),
+    ("visitor.statement", &[Member, Admin], "server.read"),
     ("environment.serve", &[Member], "environment.serve"),
     ("credential.manage", &[Admin], "credential.manage"),
     ("group.manage", &[Admin], "credential.manage"),
@@ -240,11 +240,10 @@ const GRANTED: [(&str, &[MembershipRole], &str); 12] = [
     ("runtime.manage", &[Admin], "credential.manage"),
 ];
 
-const GRANTS: [&str; 7] = [
+const GRANTS: [&str; 6] = [
     "server.read",
     "conversation.read",
     "conversation.write",
-    "visitor.statement",
     "environment.serve",
     "credential.manage",
     "app.identity",
@@ -561,7 +560,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 6] = [
+const APP_CALLS: [(&str, &[&str]); 7] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -576,6 +575,7 @@ const APP_CALLS: [(&str, &[&str]); 6] = [
     ("subscribe", &["conversation.observe"]),
     ("stop", &["conversation.stop"]),
     ("send", &["conversation.send", "conversation.steer"]),
+    ("issues", &["issue.create", "issue.list", "issue.read"]),
 ];
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
@@ -633,6 +633,82 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         ));
     }
     rows.push(deny("app-asks-refused", call(app_actor(), gateway())));
+    rows.push(allow(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create", "tabs"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.create",
+                &["create", "issues"],
+                &["ownProject"],
+            ),
+        ),
+    ));
+    rows.push(allow(
+        "app-issues-in-own-project",
+        call(
+            app_actor(),
+            app_call("issue.create", &["issues"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-issues-in-own-project",
+        call(
+            app_actor(),
+            app_call("issue.create", &["issues", "tabs"], &["channel"]),
+        ),
+    ));
+    for method in ["issue.list", "issue.read"] {
+        rows.push(allow(
+            "app-issues-in-own-project",
+            call(app_actor(), app_call(method, &["issues"], &["ownProject"])),
+        ));
+        rows.push(deny(
+            "app-issues-in-own-project",
+            call(app_actor(), app_call(method, &["tabs"], &["ownProject"])),
+        ));
+    }
+    for method in ["issue.create", "issue.list", "issue.read"] {
+        rows.push(allow(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues", "allIssues"], &["otherProject"]),
+            ),
+        ));
+        rows.push(deny(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues"], &["otherProject"]),
+            ),
+        ));
+    }
+    rows.push(deny(
+        "app-all-issues-asked-for",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.list",
+                &["list", "issues", "allIssues"],
+                &["otherProject"],
+            ),
+        ),
+    ));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
@@ -732,6 +808,14 @@ fn owner_surface_rows(rows: &mut Vec<Row<Ask>>) {
             "owner.surface",
             gateway(),
         ),
+    ));
+    let paired_visitor = Actor {
+        issuance: IssuanceCause::DevicePairing,
+        ..actor(Member, &["server.read"])
+    };
+    rows.push(deny(
+        "paired-device-refused-visitor-statement",
+        Ask::Actor(paired_visitor, "visitor.statement", gateway()),
     ));
 }
 
@@ -906,6 +990,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.subscribe",
         "app_call.stop",
         "app_call.send",
+        "app_call.issues",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));

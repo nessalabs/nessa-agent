@@ -237,6 +237,7 @@ impl ConversationService {
                     AccessResource::Channel {
                         id: None,
                         owner: &from,
+                        made_for: None,
                     },
                 )?;
                 if from != to {

@@ -378,10 +378,31 @@ pub(super) async fn of_one(
         if let (Some(raw_origin), Some(tls_root)) =
             (link_state.authority_origin.as_deref(), link_state.tls_root)
         {
-            if start.hosted.is_some() {
-                return Err(RunError::Agent(
-                    "served enterprise refuses NESSA_IDENTITY_* settings".into(),
-                ));
+            if let Some(hosted) = start.hosted {
+                let matches_persisted = link_state
+                    .last_view
+                    .as_ref()
+                    .and_then(|signed| {
+                        match Ed25519ViewCheck
+                            .receive(None, signed, &link_state.pinned)
+                            .view
+                        {
+                            ViewApplied::Applied(view) => Some(view),
+                            ViewApplied::Dropped(_) => None,
+                        }
+                    })
+                    .is_some_and(|view| {
+                        view.identity().issuer.as_str() == hosted.issuer()
+                            && view.identity().client.as_str() == hosted.client_id()
+                    });
+                if !matches_persisted {
+                    return Err(RunError::Agent(
+                        "served enterprise refuses NESSA_IDENTITY_* settings".into(),
+                    ));
+                }
+                tracing::warn!(
+                    "reconnecting joined served enterprise while NESSA_IDENTITY_* is still set; the served enterprise view owns identity"
+                );
             }
             let origin =
                 nessa_types::http_origin::HttpOrigin::parse(raw_origin).ok_or_else(|| {
@@ -671,20 +692,16 @@ pub(super) struct ServedAuthorityConnector {
 
 pub(super) fn served_connector(
     organization: OrganizationId,
-    hosted: Option<&HostedIdentity>,
     identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
-) -> Option<Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector>> {
-    if hosted.is_some() {
-        return None;
-    }
-    Some(Arc::new(ServedAuthorityConnector {
+) -> Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector> {
+    Arc::new(ServedAuthorityConnector {
         organization,
         identity,
         signer,
         clock,
-    }))
+    })
 }
 
 impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
@@ -809,22 +826,12 @@ mod tests {
         })
         .await;
         assert!(matches!(result, Err(ServedStartError::IdentityEnvRefused)));
-        assert!(served_connector(
+        let _connector = served_connector(
             OrganizationId::new("org-a").unwrap(),
-            Some(hosted),
-            Arc::new(DummyIdentity),
-            signer.clone(),
-            Arc::new(FixedClock),
-        )
-        .is_none());
-        assert!(served_connector(
-            OrganizationId::new("org-a").unwrap(),
-            None,
             Arc::new(DummyIdentity),
             signer,
             Arc::new(FixedClock),
-        )
-        .is_some());
+        );
     }
 
     struct TestClock(std::sync::atomic::AtomicU64);

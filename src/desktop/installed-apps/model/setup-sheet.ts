@@ -1,0 +1,252 @@
+export type Trust = "nessa" | "team" | "local" | "blocked"
+
+export type GatewayAsk =
+  | "list"
+  | "read"
+  | "create"
+  | "subscribe"
+  | "stop"
+  | "send"
+  | "issues"
+  | "allIssues"
+  | "artifacts"
+  | "tabs"
+  | "readOthers"
+  | "github"
+
+export type ComputerAsk = "localCode" | "notifications" | "tray"
+
+export type AskName = GatewayAsk | ComputerAsk
+
+export interface AskFacts {
+  readonly label: string
+  readonly group: string
+  readonly critical: boolean
+}
+
+const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
+  list: { label: "See its own chats", group: "Its chats", critical: false },
+  read: { label: "Read its own chats", group: "Its chats", critical: false },
+  create: { label: "Start chats", group: "Its chats", critical: false },
+  subscribe: { label: "Follow its chats live", group: "Its chats", critical: false },
+  stop: { label: "Stop its chats", group: "Its chats", critical: false },
+  send: { label: "Send messages in its chats", group: "Its chats", critical: false },
+  tabs: { label: "Open tabs in its project", group: "Its project", critical: false },
+  issues: {
+    label: "Open issues an agent picks up",
+    group: "Its project",
+    critical: false,
+  },
+  artifacts: {
+    label: "Save artifacts under its name",
+    group: "Its project",
+    critical: false,
+  },
+  allIssues: {
+    label: "Reach issues in all your projects",
+    group: "Critical",
+    critical: true,
+  },
+  readOthers: {
+    label: "Read your other projects and chats",
+    group: "Critical",
+    critical: true,
+  },
+  github: { label: "Use your GitHub sign-in", group: "Critical", critical: true },
+}
+
+const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
+  notifications: {
+    label: "Show notifications",
+    group: "This computer",
+    critical: false,
+  },
+  tray: {
+    label: "Keep an item in the menu bar",
+    group: "This computer",
+    critical: false,
+  },
+  localCode: {
+    label: "Run programs on this computer",
+    group: "Critical",
+    critical: true,
+  },
+}
+
+function gatewayAsk(name: string): name is GatewayAsk {
+  return Object.hasOwn(GATEWAY_ASKS, name)
+}
+
+function computerAsk(name: string): name is ComputerAsk {
+  return Object.hasOwn(COMPUTER_ASKS, name)
+}
+
+export const FOLD_AFTER = 5
+
+export function askFacts(name: AskName): AskFacts {
+  return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
+}
+
+export interface AskLine {
+  readonly name: AskName
+  readonly facts: AskFacts
+}
+
+export interface SheetLayout {
+  readonly critical: readonly AskLine[]
+  readonly normal:
+    | { readonly kind: "flat"; readonly lines: readonly AskLine[] }
+    | {
+        readonly kind: "groups"
+        readonly groups: readonly {
+          readonly name: string
+          readonly lines: readonly AskLine[]
+        }[]
+      }
+}
+
+export function sheetLayout(asks: readonly AskName[]): SheetLayout {
+  const lines: AskLine[] = asks.map((name) => ({ name, facts: askFacts(name) }))
+  const critical = lines.filter((line) => line.facts.critical)
+  const normal = lines.filter((line) => !line.facts.critical)
+  if (normal.length <= FOLD_AFTER)
+    return { critical, normal: { kind: "flat", lines: normal } }
+  const groups: { name: string; lines: AskLine[] }[] = []
+  for (const line of normal) {
+    const group = groups.find((each) => each.name === line.facts.group)
+    if (group) group.lines.push(line)
+    else groups.push({ name: line.facts.group, lines: [line] })
+  }
+  return { critical, normal: { kind: "groups", groups } }
+}
+
+export type SheetState =
+  | { readonly kind: "closed"; readonly seq: number }
+  | {
+      readonly kind: "open"
+      readonly seq: number
+      readonly appId: string
+      readonly digest: string
+      readonly asks: readonly AskName[]
+      readonly unknown: readonly string[]
+      readonly off: readonly AskName[]
+      readonly place: "sidebar" | undefined
+      readonly placeOn: boolean
+      readonly trust: Trust
+    }
+
+export type SheetEvent =
+  | {
+      readonly type: "open"
+      readonly seq: number
+      readonly appId: string
+      readonly digest: string
+      readonly capabilities: readonly string[]
+      readonly desktop: readonly string[]
+      readonly place: "sidebar" | undefined
+      readonly trust: Trust
+    }
+  | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
+  | {
+      readonly type: "turnGroup"
+      readonly names: readonly AskName[]
+      readonly on: boolean
+    }
+  | { readonly type: "turnPlace"; readonly on: boolean }
+  | { readonly type: "setUp" }
+  | { readonly type: "cancel" }
+
+export const closedSheet: SheetState = { kind: "closed", seq: 0 }
+
+export interface SetupAnswer {
+  readonly seq: number
+  readonly appId: string
+  readonly computer: readonly ComputerAsk[]
+  readonly turnedOff: readonly GatewayAsk[]
+  readonly pin: boolean
+}
+
+export function setupAnswer(state: SheetState): SetupAnswer | undefined {
+  if (state.kind !== "open" || !canSetUp(state)) return undefined
+  const on = (name: AskName) => !state.off.includes(name)
+  return {
+    seq: state.seq,
+    appId: state.appId,
+    computer: state.asks.filter(computerAsk).filter(on),
+    turnedOff: state.asks.filter(gatewayAsk).filter((name) => !on(name)),
+    pin: state.place === "sidebar" && state.placeOn,
+  }
+}
+
+export function canSetUp(state: Extract<SheetState, { kind: "open" }>): boolean {
+  return state.trust !== "blocked" && state.unknown.length === 0
+}
+
+function unique<T>(names: readonly T[]): T[] {
+  return [...new Set(names)]
+}
+
+export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
+  switch (event.type) {
+    case "open": {
+      if (event.seq <= state.seq) return state
+      const asks: AskName[] = [
+        ...unique(event.capabilities.filter(gatewayAsk)),
+        ...unique(event.desktop.filter(computerAsk)),
+      ]
+      const unknown = unique([
+        ...event.capabilities.filter((name) => !gatewayAsk(name)),
+        ...event.desktop.filter((name) => !computerAsk(name)),
+      ])
+      return {
+        kind: "open",
+        seq: event.seq,
+        appId: event.appId,
+        digest: event.digest,
+        asks,
+        unknown,
+        off: [],
+        place: event.place,
+        placeOn: event.place !== undefined,
+        trust: event.trust,
+      }
+    }
+    case "turn": {
+      if (state.kind !== "open" || !state.asks.includes(event.name)) return state
+      const off = state.off.filter((name) => name !== event.name)
+      return { ...state, off: event.on ? off : [...off, event.name] }
+    }
+    case "turnGroup":
+      return event.names.reduce(
+        (next, name) => sheetReducer(next, { type: "turn", name, on: event.on }),
+        state,
+      )
+    case "turnPlace":
+      if (state.kind !== "open" || state.place === undefined) return state
+      return { ...state, placeOn: event.on }
+    case "setUp":
+      if (setupAnswer(state) === undefined) return state
+      return { kind: "closed", seq: state.seq }
+    case "cancel":
+      return state.kind === "open" ? { kind: "closed", seq: state.seq } : state
+  }
+}
+
+const TRUST_WORDS: Readonly<Record<Trust, string>> = {
+  nessa: "Made by Nessa",
+  team: "Approved by your team",
+  local: "Local app · not checked by Nessa",
+  blocked: "Blocked by your team",
+}
+
+export function trustWords(trust: Trust): string {
+  return TRUST_WORDS[trust]
+}
+
+export type SetupStepName = "row" | "project" | "live"
+
+export function setupIsLive(
+  setup: { readonly step: SetupStepName } | undefined,
+): boolean {
+  return setup === undefined || setup.step === "live"
+}

@@ -337,13 +337,16 @@ export {
   type GithubUnreactCommentParams,
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
-export { type CheckedAppPackage } from "./presentation/apps-api.js"
+export { type AppSetupChoice, type CheckedAppPackage } from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
   AppCapability,
   type AppPackage,
   type AppPackageAsset,
   type AppReview,
+  type AppDesktopRequest,
+  type AppTrust,
+  type AppSetupView,
   AppServerRuntime,
   type AppServer,
   type AppsIssueCredentialResult,
@@ -776,6 +779,7 @@ export {
   type GuestReachView,
 } from "./application/guest-reach.js"
 export {
+  DirectoryErrorCode,
   EnterpriseErrorCode,
   EnterpriseLeaveErrorCode,
   OrgPolicyErrorCode,

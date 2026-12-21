@@ -26,13 +26,17 @@ use crate::application::{
     SettingsOutcome,
 };
 use crate::domain::{
-    Channel, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace, ChannelRequest,
-    ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox, MAX_CHANNELS_PER_OWNER,
+    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
+    ChannelRequest, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
+    MAX_CHANNELS_PER_OWNER,
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationModelId,
+};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -77,6 +81,12 @@ pub trait ChannelStore: Send + Sync {
         &self,
         channel: &ChannelId,
         on: bool,
+    ) -> ConversationFuture<'_, Option<Channel>>;
+    fn set_defaults(
+        &self,
+        channel: &ChannelId,
+        agent: AgentId,
+        model: ConversationModelId,
     ) -> ConversationFuture<'_, Option<Channel>>;
     /// `owner`'s coordinator of the default channel, made on the first time
     /// it is asked for, under an id chosen then.
@@ -599,7 +609,8 @@ impl ConversationService {
         )
         .map_err(|_| ChannelError::InvalidInput)?
         .with_coordinator_on(resolved.coordinator_on)
-        .with_twin_of(resolved.twin_of.clone());
+        .with_twin_of(resolved.twin_of.clone())
+        .made_for(resolved.made_for.clone());
         let kept = store.create(channel.clone()).await?;
         // A creation that raced this one under the same request id kept its
         // own; this one is the same request only if it asked for the same.
@@ -855,6 +866,87 @@ impl ConversationService {
         Ok(changed)
     }
 
+    pub async fn set_channel_defaults(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+        agent: AgentId,
+        model: ConversationModelId,
+    ) -> Result<Channel, ChannelError> {
+        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        if id.is_default() {
+            return Err(ChannelError::Forbidden);
+        }
+        let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
+        let _switch = self.inner.channel_switches.lock().await;
+        let current = match self
+            .channel_for_action(caller, id, AccessAction::ChannelSettings)
+            .await
+        {
+            Ok(found) => found,
+            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
+            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
+            Err(error) => return Err(error.into()),
+        };
+        if !self.inner.agents.offers(agent) {
+            return Err(ChannelError::InvalidInput);
+        }
+        match self
+            .inner
+            .agents
+            .admit_model(agent, model.as_str(), &AgentBrief::default())
+            .await
+        {
+            Ok(()) => {}
+            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
+            Err(_) => return Err(ChannelError::InvalidInput),
+        }
+        let before = current.defaults().clone();
+        if before.agent == agent && before.model == model {
+            return Ok(current);
+        }
+        let after = ChannelDefaults {
+            agent,
+            model: model.clone(),
+            mode: before.mode,
+        };
+        let operation = uuid::Uuid::new_v4().to_string();
+        let record = |outcome| SettingsAuditRecord {
+            operation_id: operation.clone(),
+            caller: caller.clone(),
+            change: SettingsChange::ChannelDefaults {
+                channel: id.clone(),
+                before: before.clone(),
+                after: after.clone(),
+            },
+            outcome,
+        };
+        self.record_setting(record(SettingsOutcome::Requested))
+            .await
+            .map_err(|_| ChannelError::Unavailable)?;
+        let changed = match store.set_defaults(id, agent, model).await {
+            Ok(Some(changed)) => changed,
+            failed => {
+                if self
+                    .record_setting(record(SettingsOutcome::Failed))
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!(channel_id = %id, "a failed defaults change was not recorded");
+                }
+                return Err(failed.map_or_else(ChannelError::from, |_| ChannelError::Forbidden));
+            }
+        };
+        self.record_setting(record(SettingsOutcome::Applied {
+            changed: true,
+            coordinator: Some(changed.coordinator_id()),
+        }))
+        .await
+        .map_err(|_| ChannelError::Unavailable)?;
+        tracing::info!(channel_id = %id, "channel defaults changed");
+        Ok(changed)
+    }
+
     /// Turn the caller's default-channel coordinator on or off, as
     /// [`Self::set_channel_coordinator`] does a made channel's: the same
     /// Cedar action on the caller's own default channel, the same audit.
@@ -875,6 +967,7 @@ impl ConversationService {
             AccessResource::Channel {
                 id: None,
                 owner: &caller.owner(),
+                made_for: None,
             },
         )?;
         let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
@@ -974,6 +1067,7 @@ impl ConversationService {
                 AccessResource::Channel {
                     id: None,
                     owner: &caller.owner(),
+                    made_for: None,
                 },
             )?;
             None
@@ -1119,6 +1213,7 @@ impl ConversationService {
             AccessResource::Channel {
                 id: None,
                 owner: found.owner(),
+                made_for: found.made_for_app(),
             },
         ) {
             Ok(()) => Ok(found),

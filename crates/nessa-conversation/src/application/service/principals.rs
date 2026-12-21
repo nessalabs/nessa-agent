@@ -108,6 +108,20 @@ impl ConversationService {
         let _ = self.inner.principals.admission.set(admission);
     }
 
+    async fn unfenced_gate(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<tokio::sync::OwnedMutexGuard<Gate>, ConversationError> {
+        let gate = self
+            .principal_gate(&caller.organization_id, &caller.principal_id)
+            .lock_owned()
+            .await;
+        if gate.fenced {
+            return Err(ConversationError::PrincipalFenced);
+        }
+        Ok(gate)
+    }
+
     fn principal_gate(&self, organization: &OrganizationId, principal: &PrincipalId) -> SharedGate {
         let mut gates = self
             .inner
@@ -137,13 +151,7 @@ impl ConversationService {
         if !admission.governs(&caller.principal_id) {
             return Ok(None);
         }
-        let mut gate = self
-            .principal_gate(&caller.organization_id, &caller.principal_id)
-            .lock_owned()
-            .await;
-        if gate.fenced {
-            return Err(ConversationError::PrincipalFenced);
-        }
+        let mut gate = self.unfenced_gate(caller).await?;
         let busy = self.settle_busy(&mut gate, caller).await?;
         let usage = PrincipalUsage {
             kept: match conversation {
@@ -289,6 +297,17 @@ impl ConversationService {
             .lock()
             .await
             .fenced = true;
+    }
+
+    pub async fn while_unfenced<T>(
+        &self,
+        caller: &ConversationCaller,
+        work: impl std::future::Future<Output = T>,
+    ) -> Result<T, ConversationError> {
+        let gate = self.unfenced_gate(caller).await?;
+        let answer = work.await;
+        drop(gate);
+        Ok(answer)
     }
 
     /// Admit `caller`'s principal's work again: it holds a credential anew.

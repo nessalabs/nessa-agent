@@ -29,6 +29,8 @@ CREATE TABLE channels (
     -- Whether its coordinator is on; off keeps its main conversation.
     coordinator_on INTEGER NOT NULL DEFAULT 1 CHECK (coordinator_on IN (0, 1)),
     twin_of TEXT,
+    -- The installed app's principal this channel is the own project of.
+    made_for TEXT,
     UNIQUE (organization_id, owner_kind, owner_id, request_id)
 ) STRICT;
 CREATE TABLE channel_conversations (
@@ -119,4 +121,4 @@ CREATE TABLE channel_transfers (
     at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
 ) STRICT;
 CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
-PRAGMA user_version = 13;
+PRAGMA user_version = 14;

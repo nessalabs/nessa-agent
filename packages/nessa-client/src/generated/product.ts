@@ -3950,6 +3950,12 @@ export interface AppReview {
   requestedCapabilities: AppCapability[]
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
   server?: AppServer
+  /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
+  desktop: AppDesktopRequest[]
+  /** Who vouches for this version, as the gateway decides it. A blocked version can't be set up. */
+  trust: AppTrust
+  /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
+  place?: "sidebar"
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
 export interface AppServer {
@@ -3958,10 +3964,25 @@ export interface AppServer {
   /** The runtime that starts it. */
   runtime: AppServerRuntime
 }
+/** Who vouches for an app version: made by Nessa, approved by the person's team, a local app nobody checked, or blocked by the team. */
+export const AppTrust = {
+  Nessa: "nessa",
+  Team: "team",
+  Local: "local",
+  Blocked: "blocked",
+} as const
+export type AppTrust = (typeof AppTrust)[keyof typeof AppTrust]
+/** Something an app asks for on this computer: running its own program, notifications, or a tray item. */
+export const AppDesktopRequest = {
+  LocalCode: "localCode",
+  Notifications: "notifications",
+  Tray: "tray",
+} as const
+export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDesktopRequest]
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). An app sees only conversations it created, never the owner's. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -3969,6 +3990,12 @@ export const AppCapability = {
   Subscribe: "subscribe",
   Stop: "stop",
   Send: "send",
+  Issues: "issues",
+  AllIssues: "allIssues",
+  Artifacts: "artifacts",
+  Tabs: "tabs",
+  ReadOthers: "readOthers",
+  Github: "github",
 } as const
 export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
 /** Make the starter app package for a new app (apps.starter): static, or dynamic with a server. Nothing is installed or kept. */
@@ -3996,7 +4023,7 @@ export interface AppsReviewParams {
   /** A complete transfer holding the package's JSON, in place of package. */
   transfer?: string
 }
-/** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. */
+/** Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. The app's own project starts on the gateway's default agent and a model that agent lists; when the gateway has no agent and model to give it, the install is refused app_conversations_unavailable before anything is kept. Setup then runs to live: the project, the app's own conversation, then live, each step recorded. A step that fails (for example the project limit) is answered with its refusal while the install stays at the step it reached: until setup is live the app gets no credential and no sidebar place, a retry of this request resumes it, and apps.uninstall removes it. A gateway that runs no conversations installs the app with no project, and the app is usable there without setup. */
 export interface AppsInstallParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -4005,6 +4032,19 @@ export interface AppsInstallParams {
   transfer?: string
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
+  /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
+  turnedOff?: AppCapability[]
+  /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing. */
+  mountedSidebar?: boolean
+}
+/** Where an installed app's setup stands. */
+export interface AppSetupView {
+  /** The last step recorded: row (installed), project (its project made), live (set up). */
+  step: "row" | "project" | "live"
+  /** The app's own project, once made. */
+  projectId?: string
+  /** Who vouches for the installed version. */
+  trust: AppTrust
 }
 /** One installed app. */
 export interface InstalledApp {
@@ -4018,6 +4058,8 @@ export interface InstalledApp {
   running?: number
   /** Whether this app is pinned into the desktop sidebar. */
   mountedSidebar?: boolean
+  /** Where its setup stands. Absent when it could not be read. */
+  setup?: AppSetupView
 }
 /** Pin or unpin an installed app in the desktop sidebar (apps.setMounted). */
 export interface AppsSetMountedParams {
@@ -4027,6 +4069,24 @@ export interface AppsSetMountedParams {
   appId: string
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
+}
+/** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
+export interface AppsSetPermissionParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The installed app. */
+  appId: string
+  /** The permission to turn off or on. */
+  permission: AppCapability
+  /** true turns it back on; false turns it off. */
+  on: boolean
+}
+/** Where the app's setup stands after apps.setPermission. */
+export interface AppsSetPermissionResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Every permission now turned off. */
+  turnedOff: AppCapability[]
 }
 /** The updated installed app after apps.setMounted. */
 export interface AppsSetMountedResult {
@@ -4173,7 +4233,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -6883,6 +6943,21 @@ export interface ChannelSetCoordinatorParams {
 }
 /** The channel as channel.setCoordinator left it. */
 export interface ChannelSetCoordinatorResult {
+  channel: Channel
+}
+/** Choose the agent and model a made channel's new conversations start on (channel.setDefaults). Conversations already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A channel the caller may not change, and the default channel, are refused forbidden. */
+export interface ChannelSetDefaultsParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The made channel to change. */
+  channelId: string
+  /** The agent a new conversation in the channel starts on. */
+  agent: string
+  /** The model a new conversation in the channel starts on. */
+  model: string
+}
+/** The channel as channel.setDefaults left it. */
+export interface ChannelSetDefaultsResult {
   channel: Channel
 }
 /** Choose where a channel's new sessions start (channel.setHome): here, or the channel's twin on one of this gateway's Cloud Boxes. Sessions already started stay where they are. Taken only from expectedVersion (place_changed otherwise), and to a box only while this gateway holds it being made or made (box_not_found otherwise). A box that is some channel's home cannot be deleted. The default channel can be changed too. A channel the caller may not change is refused forbidden. */
@@ -10294,7 +10369,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 356,
+  maxReadyMethods: 358,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10656,6 +10731,7 @@ export const ProductMethod = {
   AppsRead: "apps.read",
   AppsUninstall: "apps.uninstall",
   AppsSetMounted: "apps.setMounted",
+  AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
   AppsStop: "apps.stop",
@@ -10719,6 +10795,7 @@ export const ProductMethod = {
   OwnerPeople: "owner.people",
   ChannelList: "channel.list",
   ChannelSetCoordinator: "channel.setCoordinator",
+  ChannelSetDefaults: "channel.setDefaults",
   ChannelSetHome: "channel.setHome",
   ChannelFolderPack: "channel.folderPack",
   ChannelFolderRead: "channel.folderRead",
@@ -11038,6 +11115,7 @@ export const productReadyMethods = [
   "apps.read",
   "apps.uninstall",
   "apps.setMounted",
+  "apps.setPermission",
   "apps.issueCredential",
   "apps.revokeCredentials",
   "apps.stop",
@@ -11101,6 +11179,7 @@ export const productReadyMethods = [
   "owner.people",
   "channel.list",
   "channel.setCoordinator",
+  "channel.setDefaults",
   "channel.setHome",
   "channel.folderPack",
   "channel.folderRead",
@@ -11398,6 +11477,7 @@ export const productMethodGrants = {
   "apps.read": "credential.manage",
   "apps.uninstall": "credential.manage",
   "apps.setMounted": "credential.manage",
+  "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",
   "apps.stop": "credential.manage",
@@ -11461,6 +11541,7 @@ export const productMethodGrants = {
   "owner.people": "conversation.write",
   "channel.list": "conversation.write",
   "channel.setCoordinator": "conversation.write",
+  "channel.setDefaults": "conversation.write",
   "channel.setHome": "conversation.write",
   "channel.folderPack": "conversation.write",
   "channel.folderRead": "conversation.write",

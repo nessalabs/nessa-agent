@@ -46,6 +46,8 @@ function makeFakeDynamicPackage(): CheckedAppPackage {
       assetCount: 0,
       digest: "a".repeat(64),
       requestedCapabilities: [],
+      desktop: [],
+      trust: "local",
       server: { entry: "server.mjs", runtime: "node" },
     },
   }
@@ -71,6 +73,8 @@ function makeTamperedPackage(): CheckedAppPackage {
       assetCount: 1,
       digest: "f".repeat(64),
       requestedCapabilities: [],
+      desktop: [],
+      trust: "local",
     },
   }
 }
@@ -102,6 +106,7 @@ function frame(
               refresh: () => {},
               markChanged: () => {},
               setMounted: async () => undefined,
+              setUp: async () => false,
             }}
           >
             <MountedAppPage appId={appId} />

@@ -147,6 +147,7 @@ impl ConversationService {
                     resource: AccessResource::Channel {
                         id: Some(&id),
                         owner: channel.owner(),
+                        made_for: None,
                     },
                     held: None,
                     request,

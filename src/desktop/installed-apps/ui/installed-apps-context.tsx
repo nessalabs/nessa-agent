@@ -3,12 +3,22 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
 } from "react"
-import type { InstalledApp } from "@nessa/client"
-import { canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
+import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import {
+  closedSheet,
+  setupIsLive,
+  setupAnswer,
+  sheetReducer,
+  type SetupAnswer,
+  type SheetEvent,
+} from "../model/setup-sheet"
+import { SetupSheet } from "./setup-sheet"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
@@ -34,6 +44,7 @@ export interface InstalledAppsContextValue {
     appId: string,
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
+  readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
 }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
@@ -47,6 +58,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   refresh: () => {},
   markChanged: () => {},
   setMounted: async () => undefined,
+  setUp: async () => false,
 })
 
 export function InstalledAppsProvider({
@@ -157,6 +169,83 @@ export function InstalledAppsProvider({
     [makeRequestId],
   )
 
+  const [sheet, dispatchSheet] = useReducer(sheetReducer, closedSheet)
+  const sheetRef = useRef(sheet)
+  sheetRef.current = sheet
+  const nextSeq = useRef(0)
+  const pending = useRef<
+    | {
+        readonly seq: number
+        readonly resolve: (answer: SetupAnswer | undefined) => void
+      }
+    | undefined
+  >(undefined)
+  const settle = useCallback((answer: SetupAnswer | undefined) => {
+    const waiting = pending.current
+    pending.current = undefined
+    waiting?.resolve(answer)
+  }, [])
+  const sheetEvent = useCallback(
+    (event: SheetEvent) => {
+      const current = sheetRef.current
+      if (event.type === "setUp") {
+        const answer = setupAnswer(current)
+        if (answer && pending.current?.seq === answer.seq) settle(answer)
+      }
+      if (event.type === "cancel" && current.kind === "open") settle(undefined)
+      dispatchSheet(event)
+    },
+    [settle],
+  )
+  const ask = useCallback(
+    (review: AppReview) =>
+      new Promise<SetupAnswer | undefined>((resolve) => {
+        settle(undefined)
+        nextSeq.current += 1
+        const seq = nextSeq.current
+        pending.current = { seq, resolve }
+        dispatchSheet({
+          type: "open",
+          seq,
+          appId: review.appId,
+          digest: review.digest,
+          capabilities: review.requestedCapabilities,
+          desktop: review.desktop,
+          place: review.place,
+          trust: review.trust,
+        })
+      }),
+    [settle],
+  )
+  useEffect(() => () => settle(undefined), [settle])
+
+  const setUp = useCallback(
+    async (pkg: AppPackage, review: AppReview): Promise<boolean> => {
+      const targetGateway = gatewayRef.current
+      if (!targetGateway || !canInstall) return false
+      const answer = await ask(review)
+      if (!answer) return false
+      changes.current += 1
+      try {
+        const installed = await targetGateway.install(
+          pkg,
+          review.digest,
+          makeRequestId(),
+          {
+            turnedOff: answer.turnedOff,
+            mountedSidebar: answer.pin,
+          },
+        )
+        if (!setupIsLive(installed.setup)) return false
+        await acceptAppSetup(review, pkg, answer.computer)
+      } finally {
+        refresh()
+      }
+      return true
+    },
+    [ask, canInstall, makeRequestId, refresh],
+  )
+
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -177,6 +266,7 @@ export function InstalledAppsProvider({
       refresh,
       markChanged,
       setMounted,
+      setUp,
     }),
     [
       gateway,
@@ -189,12 +279,14 @@ export function InstalledAppsProvider({
       refresh,
       markChanged,
       setMounted,
+      setUp,
     ],
   )
 
   return (
     <InstalledAppsContext.Provider value={value}>
       {children}
+      <SetupSheet state={sheet} dispatch={sheetEvent} />
     </InstalledAppsContext.Provider>
   )
 }

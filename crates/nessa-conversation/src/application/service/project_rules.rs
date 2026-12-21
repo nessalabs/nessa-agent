@@ -108,6 +108,7 @@ struct ResolvedProject {
     project_id: String,
     channel_id: Option<ChannelId>,
     owner: Owner,
+    made_for: Option<PrincipalId>,
     coordinator_id: Option<ConversationId>,
 }
 
@@ -359,6 +360,7 @@ impl ConversationService {
                 project_id: ChannelId::DEFAULT.to_owned(),
                 channel_id: None,
                 owner: Owner::person(caller.organization_id.clone(), caller.answerer().clone()),
+                made_for: None,
                 coordinator_id,
             });
         }
@@ -376,6 +378,7 @@ impl ConversationService {
             project_id: channel.id().as_str().to_owned(),
             channel_id: Some(channel_id),
             owner: channel.owner().clone(),
+            made_for: channel.made_for_app().cloned(),
             coordinator_id: Some(channel.coordinator_id()),
         })
     }
@@ -402,6 +405,7 @@ impl ConversationService {
             resource: AccessResource::Channel {
                 id: resolved.channel_id.as_ref(),
                 owner: &resolved.owner,
+                made_for: resolved.made_for.as_ref(),
             },
             held: None,
             request: RequestShape::default(),
@@ -688,6 +692,7 @@ impl ConversationService {
         if !self.access().may_change_rule(
             &resolved.owner,
             resolved.channel_id.as_ref(),
+            resolved.made_for.as_ref(),
             subject,
             fact,
         )? {
@@ -1201,8 +1206,8 @@ impl ConversationService {
             return None;
         }
         let principal = settled_by_principal.and_then(|raw| PrincipalId::new(raw).ok())?;
-        let (channel_id, channel_owner) = if project_id == ChannelId::DEFAULT {
-            (None, record_owner.clone())
+        let (channel_id, channel_owner, made_for) = if project_id == ChannelId::DEFAULT {
+            (None, record_owner.clone(), None)
         } else {
             let channel_id = ChannelId::new(project_id).ok()?;
             let channels = self.inner.channels.store()?;
@@ -1210,7 +1215,11 @@ impl ConversationService {
             if channel.owner().organization() != organization {
                 return None;
             }
-            (Some(channel_id), channel.owner().clone())
+            (
+                Some(channel_id),
+                channel.owner().clone(),
+                channel.made_for_app().cloned(),
+            )
         };
         let subject = AccessSubject::Person {
             organization,
@@ -1223,7 +1232,13 @@ impl ConversationService {
         };
         let allowed = self
             .access()
-            .may_change_rule(&channel_owner, channel_id.as_ref(), subject, fact)
+            .may_change_rule(
+                &channel_owner,
+                channel_id.as_ref(),
+                made_for.as_ref(),
+                subject,
+                fact,
+            )
             .ok()
             .unwrap_or(false);
         allowed.then_some((principal, channel_owner))
@@ -1646,34 +1661,39 @@ impl ConversationService {
             action_id: format!("rule-change-{suffix}"),
             person: None,
         };
-        let coordinator_id = if project_id == ChannelId::DEFAULT {
+        let (coordinator_id, made_for) = if project_id == ChannelId::DEFAULT {
             let person = match owner.subject() {
                 OwnerRef::Person(p) => p,
                 OwnerRef::Group(_) => &principal_id,
             };
-            match self.inner.channels.store() {
+            let coordinator_id = match self.inner.channels.store() {
                 Some(channels) => channels
                     .default_coordinator(organization, person)
                     .await
                     .ok()
                     .map(|coord| coord.coordinator_id()),
                 None => None,
-            }
+            };
+            (coordinator_id, None)
         } else {
             match (ChannelId::new(project_id).ok(), self.inner.channels.store()) {
-                (Some(channel_id), Some(channels)) => channels
-                    .get(&channel_id)
-                    .await
-                    .ok()
-                    .flatten()
-                    .map(|channel| channel.coordinator_id()),
-                _ => None,
+                (Some(channel_id), Some(channels)) => {
+                    match channels.get(&channel_id).await.ok().flatten() {
+                        Some(channel) => (
+                            Some(channel.coordinator_id()),
+                            channel.made_for_app().cloned(),
+                        ),
+                        None => (None, None),
+                    }
+                }
+                _ => (None, None),
             }
         };
         let resolved = ResolvedProject {
             project_id: project_id.to_owned(),
             channel_id: ChannelId::new(project_id).ok(),
             owner: owner.clone(),
+            made_for,
             coordinator_id,
         };
         self.post_project_chat_line(&caller, &resolved, suffix, line)

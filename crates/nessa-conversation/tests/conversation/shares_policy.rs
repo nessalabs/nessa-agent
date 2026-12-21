@@ -943,6 +943,7 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
         AccessResource::Channel {
             id: Some(&channel),
             owner: &owner,
+            made_for: None,
         }
     } else {
         AccessResource::asked(&chat, row.asked_of)

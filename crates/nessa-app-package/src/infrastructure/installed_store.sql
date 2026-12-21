@@ -15,4 +15,16 @@ CREATE TABLE installed_app_mounts (
     sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))
 ) STRICT;
 
-PRAGMA user_version = 2;
+CREATE TABLE installed_app_setup (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    install_id TEXT NOT NULL,
+    step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 3),
+    generation INTEGER NOT NULL CHECK (generation >= 0),
+    trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
+    project_id TEXT,
+    turned_off TEXT NOT NULL DEFAULT '[]',
+    chosen_off TEXT NOT NULL DEFAULT '[]',
+    chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
+) STRICT;
+
+PRAGMA user_version = 3;

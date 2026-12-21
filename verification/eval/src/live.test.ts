@@ -417,7 +417,7 @@ describe("a live world", { skip: noGateway }, () => {
   })
 
   test(
-    "a window under the desktop host installs an app through the system's dialog; the served window and an undeclared host cannot",
+    "a window under the desktop host installs an app through its setup sheet; the served window and an undeclared host cannot",
     { skip: noWindow },
     async () => {
       const plain = await startWorld(
@@ -462,8 +462,10 @@ describe("a live world", { skip: noGateway }, () => {
         const hosted = await owner.window("chromium", { host: "desktop" })
         const host = hosted.host
         assert.ok(host)
-        await host.answerApps([true])
         await create(hosted.page, "hosted-app")
+        await hosted.page
+          .locator('[data-setup-sheet="hosted-app"] [data-setup-accept]')
+          .click()
         const asked = await waitFor(
           () => host.asked(),
           (seen) => seen.appPlaced.some((each) => each.appId === "hosted-app"),

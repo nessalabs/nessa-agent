@@ -1412,6 +1412,8 @@ function fakeApps(): import("@nessa/client").AppsApi {
       assetCount: 1,
       digest: `fake-${appId}-${packageVersion}`.padEnd(64, "0"),
       requestedCapabilities: [],
+      desktop: [],
+      trust: "local",
     },
   })
   const unpack = (pkg: Checked["package"]): Checked => {
@@ -1463,6 +1465,9 @@ function fakeApps(): import("@nessa/client").AppsApi {
     uninstall: async (appId) => {
       mounted.delete(appId)
       if (!installed.delete(appId)) throw new Error("app_not_installed")
+    },
+    setPermission: async (appId) => {
+      throw new Error(installed.has(appId) ? "app_requests_nothing" : "app_not_installed")
     },
     // A starter asks for nothing, so it has nothing to sign in for.
     issueCredential: async (appId) => {

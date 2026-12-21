@@ -14,15 +14,20 @@ where
 {
     T::deserialize(deserializer).map(Some)
 }
-pub(crate) fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn word<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: serde::de::DeserializeOwned,
 {
     let word = String::deserialize(deserializer)?;
-    serde_json::from_value(Value::String(word))
-        .map(Some)
-        .map_err(serde::de::Error::custom)
+    serde_json::from_value(Value::String(word)).map_err(serde::de::Error::custom)
+}
+pub(crate) fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    word(deserializer).map(Some)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,10 +54,18 @@ struct RuleRef {
     rev: u64,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AssumptionBasisWord {
+    Guess,
+    Fact,
+    Rule,
+}
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Assumption {
     text: String,
-    basis: String,
+    #[serde(deserialize_with = "word")]
+    basis: AssumptionBasisWord,
     #[serde(default, deserialize_with = "supplied")]
     rule: Option<RuleRef>,
 }
@@ -107,10 +120,12 @@ impl Ask {
                 .unwrap_or_default()
                 .into_iter()
                 .map(|assumption| {
-                    let basis = match (assumption.basis.as_str(), assumption.rule) {
-                        ("guess", None) => AssumptionBasis::Guess,
-                        ("fact", None) => AssumptionBasis::Fact,
-                        ("rule", Some(rule)) if !rule.id.trim().is_empty() && rule.rev >= 1 => {
+                    let basis = match (assumption.basis, assumption.rule) {
+                        (AssumptionBasisWord::Guess, None) => AssumptionBasis::Guess,
+                        (AssumptionBasisWord::Fact, None) => AssumptionBasis::Fact,
+                        (AssumptionBasisWord::Rule, Some(rule))
+                            if !rule.id.trim().is_empty() && rule.rev >= 1 =>
+                        {
                             AssumptionBasis::Rule {
                                 id: rule.id.trim().to_owned(),
                                 rev: rule.rev,

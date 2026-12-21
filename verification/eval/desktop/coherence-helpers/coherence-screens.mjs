@@ -1312,6 +1312,33 @@ export const screens = [
     ],
   },
   {
+    name: "settings-apps",
+    page: "/settings-preview.html?view=apps",
+    ready: "[data-outside-key-open]:not([disabled])",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/installed-apps/ui/installed-apps-tab.tsx"],
+  },
+  {
+    name: "apps-mounted-app-ready",
+    page: "/__lightbox/?state=apps-mounted-app--ready",
+    ready: "[data-mounted-app-frame]",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      for (let tries = 0; tries < 100; tries += 1) {
+        for (const frame of page.frames()) {
+          if (frame === page.mainFrame()) continue
+          const shown = await frame
+            .evaluate(() => (document.body?.innerText ?? "").trim().length)
+            .catch(() => 0)
+          if (shown > 0) return
+        }
+        await page.waitForTimeout(100)
+      }
+      throw new Error("the mounted app drew nothing")
+    },
+    sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
+  },
+  {
     name: "settings-outside-key",
     page: "/settings-preview.html?view=apps",
     ready: "[data-outside-key-open]:not([disabled])",
@@ -2131,6 +2158,54 @@ export const screens = [
       "src/onboarding/fixture/preview.states.tsx",
       "src/onboarding/ui/setup-gate.tsx",
       "src/onboarding/application/setup-recovery.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-small-app",
+    page: "/__lightbox/?state=apps-setup-sheet--small-app",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-big-app",
+    page: "/__lightbox/?state=apps-setup-sheet--big-app",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-unknown-ask",
+    page: "/__lightbox/?state=apps-setup-sheet--unknown-ask",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-blocked",
+    page: "/__lightbox/?state=apps-setup-sheet--blocked",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
     ],
   },
   {

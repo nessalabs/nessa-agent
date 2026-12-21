@@ -43,9 +43,9 @@ use nessa_protocol::product::generated::{
     ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
     ChannelFolderSeedResult, ChannelIcon, ChannelIconParams, ChannelIconResult, ChannelListParams,
     ChannelListResult, ChannelPlace as WirePlace, ChannelSetCoordinatorParams,
-    ChannelSetCoordinatorResult, ChannelSetHomeParams, ChannelSetHomeResult,
-    ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult,
-    WorkOwner,
+    ChannelSetCoordinatorResult, ChannelSetDefaultsParams, ChannelSetDefaultsResult,
+    ChannelSetHomeParams, ChannelSetHomeResult, ChannelTwin as WireTwin,
+    ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult, WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use std::path::PathBuf;
@@ -236,6 +236,38 @@ pub(super) async fn dispatch(
                 Err(error) => refused(&frame.id, error),
             }
         }
+        "channel.setDefaults" => {
+            let Some((params, channel, agent, model)) =
+                serde_json::from_value::<ChannelSetDefaultsParams>(frame.params)
+                    .ok()
+                    .and_then(|params| {
+                        let channel = ChannelId::new(&params.channel_id).ok()?;
+                        let agent = nessa_types::agents::AgentId::parse(&params.agent)?;
+                        let model = nessa_protocol::conversation::domain::ConversationModelId::new(
+                            params.model.clone(),
+                        )
+                        .ok()?;
+                        Some((params, channel, agent, model))
+                    })
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, params.request_id);
+            let set = match service
+                .set_channel_defaults(&caller, &channel, agent, model)
+                .await
+            {
+                Ok(channel) => service
+                    .channel_place(&channel)
+                    .await
+                    .map(|place| wire_channel(&channel, &place)),
+                Err(error) => Err(error),
+            };
+            match set {
+                Ok(channel) => success(&frame.id, &ChannelSetDefaultsResult { channel }),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
         "channel.setHome" => {
             let Some((params, channel, home)) =
                 serde_json::from_value::<ChannelSetHomeParams>(frame.params)
@@ -423,6 +455,7 @@ fn channel_request(params: &ChannelCreateParams) -> Option<ChannelRequest> {
             ),
             None => None,
         },
+        made_for: None,
     })
 }
 

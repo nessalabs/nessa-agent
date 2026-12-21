@@ -1,4 +1,4 @@
-import type { AppReview } from "@nessa/client"
+import { NessaRpcError, type AppReview } from "@nessa/client"
 import {
   handInstalledAppCredential,
   installedAppGrants,
@@ -26,7 +26,14 @@ export async function handAppCredential(
   digest: string,
   requestId: () => string,
 ): Promise<void> {
-  const issued = await gateway.issueCredential(appId, requestId())
+  const issued = await gateway
+    .issueCredential(appId, requestId())
+    .catch((cause: unknown) => {
+      if (cause instanceof NessaRpcError && cause.code === "app_requests_nothing")
+        return undefined
+      throw cause
+    })
+  if (issued === undefined) return
   await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
   if ((await runningInstalledApps()).includes(appId)) {
     await stopInstalledApp(appId)

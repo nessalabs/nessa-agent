@@ -727,3 +727,46 @@ fn owner_surface_refuses_device_pairing_and_allows_active_non_paired_actors() {
         "disabled membership is refused on owner.surface"
     );
 }
+
+#[test]
+fn visitor_statement_refuses_device_pairing_with_server_read() {
+    use crate::{
+        application::{dto::CredentialTransitionDto, origin::CredentialOrigin},
+        domain::{Initiator, IssuanceCause},
+    };
+    let evaluator = CedarPolicyEvaluator::new().unwrap();
+    let (context, _, resource, mut snapshot) = request_values();
+    let action = Action::new("visitor.statement").unwrap();
+    for cause in [
+        IssuanceCause::Bootstrap,
+        IssuanceCause::AdminIssue,
+        IssuanceCause::DevicePairing,
+        IssuanceCause::SurfaceProvision,
+        IssuanceCause::OwnerRecovery,
+        IssuanceCause::WindowIssue,
+        IssuanceCause::ExternalSignIn,
+    ] {
+        let issued = snapshot
+            .credential
+            .issued(
+                cause,
+                Initiator::Principal(PrincipalId::new("owner").unwrap()),
+            )
+            .unwrap();
+        snapshot.origin = CredentialOrigin::restore(
+            CredentialTransitionDto::record(&issued, 1, 1, Some("request".into())),
+            &snapshot.credential,
+        )
+        .unwrap();
+        let expected = if cause == IssuanceCause::DevicePairing {
+            Decision::Deny
+        } else {
+            Decision::Allow
+        };
+        assert_eq!(
+            evaluator.evaluate(&context, &action, &resource, &snapshot),
+            Ok(expected),
+            "{cause:?}"
+        );
+    }
+}

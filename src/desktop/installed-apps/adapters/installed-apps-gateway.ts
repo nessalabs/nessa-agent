@@ -5,7 +5,9 @@
  */
 import {
   NessaRpcError,
+  type AppCapability,
   type AppPackage,
+  type AppSetupChoice,
   type AppReview,
   type AppServerRuntime,
   type AppsApi,
@@ -26,6 +28,7 @@ export interface InstalledAppsClient {
     | "read"
     | "uninstall"
     | "setMounted"
+    | "setPermission"
     | "issueCredential"
     | "revokeCredentials"
     | "stop"
@@ -48,11 +51,18 @@ export interface InstalledAppsGateway {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
+    setup: AppSetupChoice,
   ): Promise<InstalledApp>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  setPermission(
+    appId: string,
+    permission: AppCapability,
+    on: boolean,
+    requestId: string,
+  ): Promise<readonly AppCapability[]>
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
@@ -69,14 +79,16 @@ export function installedAppsGateway(
     pageStarter: async (appId, version, page) =>
       (await connected()).apps.pageStarter(appId, version, page),
     review: async (pkg) => (await connected()).apps.review(pkg),
-    install: async (pkg, digest, requestId) =>
-      (await connected()).apps.install(pkg, digest, requestId),
+    install: async (pkg, digest, requestId, setup) =>
+      (await connected()).apps.install(pkg, digest, requestId, setup),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
       (await connected()).apps.setMounted(appId, sidebar, requestId),
+    setPermission: async (appId, permission, on, requestId) =>
+      (await connected()).apps.setPermission(appId, permission, on, requestId),
     issueCredential: async (appId, requestId) =>
       (await connected()).apps.issueCredential(appId, requestId),
     revokeCredentials: async (appId, requestId) =>

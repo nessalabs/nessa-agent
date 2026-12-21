@@ -2741,7 +2741,7 @@ mod tests {
                 "send_message" => parse::<Send>(arguments).map(|_| ()),
                 "stop_thread" => parse::<Stop>(arguments).map(|_| ()),
                 "subscribe" => parse::<Follow>(arguments).map(|_| ()),
-                "read_window" => parse::<Window>(arguments).map(|_| ()),
+                "read_window" | "project_rules" => parse::<Window>(arguments).map(|_| ()),
                 "arrange_window" => parse::<Arrange>(arguments).map(|_| ()),
                 "show_panel_tab" => parse::<PanelTab>(arguments).map(|_| ()),
                 "open_thread" => parse::<OpenThread>(arguments).map(|_| ()),
@@ -3038,6 +3038,22 @@ mod tests {
         );
         assert_eq!(
             ask(json!([{"text": "a", "basis": "rule"}])).unwrap_err(),
+            "invalid_request"
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "rule", "rule": {"id": "r-1", "rev": 2}}]))
+                .unwrap()
+                .assumptions,
+            [AskAssumption {
+                text: "a".into(),
+                basis: AssumptionBasis::Rule {
+                    id: "r-1".into(),
+                    rev: 2,
+                },
+            }]
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "hunch"}])).unwrap_err(),
             "parse"
         );
     }
@@ -3208,6 +3224,7 @@ mod tests {
                 "close_pane",
                 "read_turn",
                 "ask_owner",
+                "project_rules",
                 "request_access",
                 "publish_file",
                 "directory_list",

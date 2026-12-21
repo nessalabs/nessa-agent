@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
 import { basename } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { answerSetup } from "../pages/apps.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
@@ -107,7 +108,6 @@ export default story(
     await fileRow.click()
 
     const askedBefore = (await host.asked()).appConfirms.length
-    await host.answerApps([true])
     await page.locator('[data-slot="focus-view-menu-trigger"]').click()
     const installItem = page.locator('[data-output-action="installApp"]')
     await waitFor(
@@ -117,15 +117,16 @@ export default story(
       "Outputs menu to offer Install as app",
     )
     await installItem.click()
+    await answerSetup(page, abort, appId, true)
 
     const asks = await waitFor(
       () => host.asked(),
       (current) => current.appConfirms.length > askedBefore,
       abort,
-      "Install as app to ask desktop host confirmation",
+      "Install as app to tell the host what was set up",
     )
     const confirm = asks.appConfirms[askedBefore]
-    assert.equal(confirm?.appId, appId, "host confirm dialog named the large page appId")
+    assert.equal(confirm?.appId, appId, "the host was told the large page appId")
 
     await page.keyboard.press("Escape")
     await waitFor(

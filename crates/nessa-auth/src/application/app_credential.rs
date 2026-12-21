@@ -25,9 +25,34 @@ pub enum AppCapability {
     Stop,
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
+    Issues,
+    AllIssues,
+    Artifacts,
+    Tabs,
+    ReadOthers,
+    Github,
 }
 
 impl AppCapability {
+    pub const ALL: [Self; 12] = [
+        Self::List,
+        Self::Read,
+        Self::Create,
+        Self::Subscribe,
+        Self::Stop,
+        Self::Send,
+        Self::Issues,
+        Self::AllIssues,
+        Self::Artifacts,
+        Self::Tabs,
+        Self::ReadOthers,
+        Self::Github,
+    ];
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|each| each.as_str() == name)
+    }
+
     /// The operation's name, as the owner approved it and policy reads it.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -37,6 +62,12 @@ impl AppCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 }

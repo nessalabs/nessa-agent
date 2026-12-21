@@ -1,5 +1,8 @@
 use std::{collections::BTreeMap, path::Path};
 
+use nessa_apps_core::generation::Generation;
+use nessa_apps_core::setup::SetupStep;
+use nessa_apps_core::update::VersionTrust;
 use nessa_local_database::{
     rusqlite::{
         self, params,
@@ -17,15 +20,33 @@ use crate::{
 
 const SCHEMA: &str = include_str!("installed_store.sql");
 
-const UPGRADES: &[Upgrade] = &[Upgrade::new(
-    1,
-    "CREATE TABLE installed_app_mounts (
+const UPGRADES: &[Upgrade] = &[
+    Upgrade::new(
+        1,
+        "CREATE TABLE installed_app_mounts (
     app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
     sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))
 ) STRICT;
 
 PRAGMA user_version = 2;",
-)];
+    ),
+    Upgrade::new(
+        2,
+        "CREATE TABLE installed_app_setup (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    install_id TEXT NOT NULL,
+    step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 3),
+    generation INTEGER NOT NULL CHECK (generation >= 0),
+    trust TEXT NOT NULL CHECK (trust IN ('nessa', 'team', 'local')),
+    project_id TEXT,
+    turned_off TEXT NOT NULL DEFAULT '[]',
+    chosen_off TEXT NOT NULL DEFAULT '[]',
+    chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
+) STRICT;
+
+PRAGMA user_version = 3;",
+    ),
+];
 
 /// A private database operation or revalidation failed.
 #[derive(Debug)]
@@ -38,6 +59,9 @@ pub enum StoreError {
     AlreadyInstalled,
     /// The exact app identity has no installed record to remove.
     NotInstalled,
+    StepOutOfOrder,
+    GenerationExhausted,
+    Blocked,
     /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
     /// The stored manifest and asset bytes failed package validation.
@@ -76,6 +100,36 @@ impl InstalledApp {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppSetup {
+    pub install_id: String,
+    pub step: SetupStep,
+    pub generation: Generation,
+    pub trust: VersionTrust,
+    pub project_id: Option<String>,
+    pub turned_off: Vec<String>,
+    pub chosen_off: Vec<String>,
+    pub chosen_sidebar: bool,
+}
+
+fn trust_code(trust: VersionTrust) -> Option<&'static str> {
+    match trust {
+        VersionTrust::MadeByNessa => Some("nessa"),
+        VersionTrust::ApprovedByTeam => Some("team"),
+        VersionTrust::Local => Some("local"),
+        VersionTrust::Blocked => None,
+    }
+}
+
+fn trust_from_code(code: &str) -> Option<VersionTrust> {
+    match code {
+        "nessa" => Some(VersionTrust::MadeByNessa),
+        "team" => Some(VersionTrust::ApprovedByTeam),
+        "local" => Some(VersionTrust::Local),
+        _ => None,
+    }
+}
+
 /// Private static package storage for a disposable local database.
 ///
 /// The caller supplies a database path inside its private
@@ -106,6 +160,30 @@ impl InstalledAppStore {
     ///
     /// Refuses an existing app identity or returns the database failure.
     pub fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreError> {
+        let install_id = format!(
+            "{}:{}",
+            package.manifest().app_id().as_str(),
+            package.digest()
+        );
+        self.install_with(package, VersionTrust::Local, &install_id, &[], false)
+    }
+
+    pub fn install_with(
+        &mut self,
+        package: &VerifiedPackage,
+        trust: VersionTrust,
+        install_id: &str,
+        turned_off: &[&str],
+        sidebar: bool,
+    ) -> Result<(), StoreError> {
+        let Some(trust) = trust_code(trust) else {
+            return Err(StoreError::Blocked);
+        };
+        let mut turned_off: Vec<&str> = turned_off.to_vec();
+        turned_off.sort_unstable();
+        turned_off.dedup();
+        let turned_off =
+            serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
         let transaction = self.connection.transaction()?;
         let app_id = package.manifest().app_id().as_str();
         let inserted = transaction.execute(
@@ -124,8 +202,174 @@ impl InstalledAppStore {
                 insert.execute(params![app_id, path, bytes])?;
             }
         }
+        transaction.execute(
+            "INSERT INTO installed_app_setup
+                 (app_id, install_id, step, generation, trust, turned_off, chosen_off,
+                  chosen_sidebar)
+             VALUES (?1, ?2, ?3, 0, ?4, ?5, ?5, ?6)",
+            params![
+                app_id,
+                install_id,
+                SetupStep::Row.code(),
+                trust,
+                turned_off,
+                sidebar
+            ],
+        )?;
+        if sidebar {
+            transaction.execute(
+                "INSERT INTO installed_app_mounts (app_id, sidebar) VALUES (?1, 1)",
+                params![app_id],
+            )?;
+        }
         transaction.commit()?;
         Ok(())
+    }
+
+    pub fn setup(&self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreError> {
+        let row = self
+            .connection
+            .query_row(
+                "SELECT step, generation, trust, project_id, install_id,
+                        turned_off, chosen_off, chosen_sidebar
+                 FROM installed_app_setup WHERE app_id = ?1",
+                [app.as_str()],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, bool>(7)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((
+            step,
+            generation,
+            trust,
+            project_id,
+            install_id,
+            turned_off,
+            chosen_off,
+            chosen_sidebar,
+        )) = row
+        else {
+            return Ok(None);
+        };
+        let step = u8::try_from(step)
+            .ok()
+            .and_then(SetupStep::from_code)
+            .ok_or(StoreError::StepOutOfOrder)?;
+        let generation = u64::try_from(generation)
+            .map(Generation::new)
+            .map_err(|_| StoreError::GenerationExhausted)?;
+        let trust = trust_from_code(&trust).ok_or(StoreError::StepOutOfOrder)?;
+        let turned_off: Vec<String> =
+            serde_json::from_str(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        let chosen_off: Vec<String> =
+            serde_json::from_str(&chosen_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        Ok(Some(AppSetup {
+            turned_off,
+            chosen_off,
+            chosen_sidebar,
+            install_id,
+            step,
+            generation,
+            trust,
+            project_id,
+        }))
+    }
+
+    pub fn record_step(
+        &mut self,
+        app: &ExtensionAppId,
+        install_id: &str,
+        step: SetupStep,
+        made: Option<&str>,
+    ) -> Result<AppSetup, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let current: Option<(i64, String)> = transaction
+            .query_row(
+                "SELECT step, install_id FROM installed_app_setup WHERE app_id = ?1",
+                [app.as_str()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((current, held)) = current else {
+            return Err(StoreError::NotInstalled);
+        };
+        if held != install_id {
+            return Err(StoreError::NotInstalled);
+        }
+        let code = i64::from(step.code());
+        if code != current && code != current + 1 {
+            return Err(StoreError::StepOutOfOrder);
+        }
+        match step {
+            SetupStep::Project => transaction.execute(
+                "UPDATE installed_app_setup SET step = ?2,
+                     project_id = COALESCE(project_id, ?3) WHERE app_id = ?1",
+                params![app.as_str(), code, made],
+            )?,
+            SetupStep::Row | SetupStep::Live => transaction.execute(
+                "UPDATE installed_app_setup SET step = ?2 WHERE app_id = ?1",
+                params![app.as_str(), code],
+            )?,
+        };
+        transaction.commit()?;
+        self.setup(app)?.ok_or(StoreError::NotInstalled)
+    }
+
+    pub fn set_permission(
+        &mut self,
+        app: &ExtensionAppId,
+        permission: &str,
+        on: bool,
+    ) -> Result<AppSetup, StoreError> {
+        let Some(setup) = self.setup(app)? else {
+            return Err(StoreError::NotInstalled);
+        };
+        let mut turned_off: Vec<String> = setup
+            .turned_off
+            .into_iter()
+            .filter(|name| name != permission)
+            .collect();
+        if !on {
+            turned_off.push(permission.to_owned());
+            turned_off.sort();
+        }
+        let next = setup
+            .generation
+            .next()
+            .ok_or(StoreError::GenerationExhausted)?;
+        let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
+        let text = serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        self.connection.execute(
+            "UPDATE installed_app_setup SET turned_off = ?2, generation = ?3 WHERE app_id = ?1",
+            params![app.as_str(), text, stored],
+        )?;
+        self.setup(app)?.ok_or(StoreError::NotInstalled)
+    }
+
+    pub fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreError> {
+        let Some(setup) = self.setup(app)? else {
+            return Err(StoreError::NotInstalled);
+        };
+        let next = setup
+            .generation
+            .next()
+            .ok_or(StoreError::GenerationExhausted)?;
+        let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
+        self.connection.execute(
+            "UPDATE installed_app_setup SET generation = ?2 WHERE app_id = ?1",
+            params![app.as_str(), stored],
+        )?;
+        Ok(next)
     }
 
     /// Read installed app metadata in app ID order from one database snapshot.
@@ -217,6 +461,10 @@ impl InstalledAppStore {
         let app_id = app.as_str();
         transaction.execute(
             "DELETE FROM installed_app_mounts WHERE app_id = ?1",
+            [app_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM installed_app_setup WHERE app_id = ?1",
             [app_id],
         )?;
         transaction.execute(

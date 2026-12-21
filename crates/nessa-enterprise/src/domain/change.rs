@@ -705,12 +705,24 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     {
         return Err(Refusal::AcceptanceStale);
     }
+    let mut seen_bindings = BTreeSet::new();
+    let mut to_adopt = Vec::new();
     for joining in &acceptance.people {
-        let same_person = draft
-            .resolve(&joining.binding)
-            .is_some_and(|found| found.id == joining.person);
-        if !same_person || !draft.identity.holds(&joining.binding) {
+        if !draft.identity.holds(&joining.binding) || !seen_bindings.insert(&joining.binding) {
             return Err(Refusal::IdentitySourceMismatch);
+        }
+        match draft.resolve(&joining.binding) {
+            Some(found) => {
+                if found.id != joining.person {
+                    return Err(Refusal::IdentitySourceMismatch);
+                }
+            }
+            None => {
+                if draft.people.contains_key(&joining.person) {
+                    return Err(Refusal::IdentitySourceMismatch);
+                }
+                to_adopt.push(joining);
+            }
         }
     }
     let listed: BTreeSet<&PersonId> = acceptance
@@ -730,6 +742,31 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     });
     if relaxed {
         return Err(Refusal::StandingRelaxed);
+    }
+    let changed_at = draft.revision;
+    let provider_listed = !draft.identity.membership.has_follower();
+    for joining in to_adopt {
+        let standing = held_people
+            .get(&joining.person)
+            .copied()
+            .unwrap_or(Standing::Active);
+        let display_name = PersonName::new(joining.binding.subject.as_str())
+            .or_else(|_| PersonName::new("Member"))
+            .expect("static fallback display name is valid");
+        draft.people.insert(
+            joining.person.clone(),
+            PersonRecord::from_split_parts(
+                joining.person.clone(),
+                BTreeSet::from([joining.binding.clone()]),
+                provider_listed,
+                None,
+                None,
+                display_name,
+                standing,
+                None,
+                changed_at,
+            ),
+        );
     }
     if let Some(found) = draft.invites.get_mut(&acceptance.invite) {
         found.state = InviteState::Used;

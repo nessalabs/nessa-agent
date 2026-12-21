@@ -274,6 +274,7 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
                 resources: ChannelResources::new(vec![]).unwrap(),
                 coordinator_on: true,
                 twin_of: None,
+                made_for: None,
             },
         )
         .await

@@ -16,7 +16,7 @@ import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
 
 const host = vi.hoisted(() => ({
   canInstallApps: vi.fn(() => true),
-  confirmAppInstall: vi.fn(async (..._args: unknown[]) => false),
+  acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
   openInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
   placeInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
   removeInstalledApp: vi.fn(async (_appId: string) => undefined),
@@ -40,13 +40,17 @@ vi.mock("../../../host", () => host)
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
+let setUpAnswer = false
+const sheetsShown: string[] = []
 let root: Root
 
 beforeEach(() => {
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
-  host.confirmAppInstall.mockReset().mockResolvedValue(false)
+  host.acceptAppSetup.mockReset().mockResolvedValue(undefined)
+  setUpAnswer = false
+  sheetsShown.length = 0
   host.openInstalledApp.mockReset().mockResolvedValue(undefined)
   host.placeInstalledApp.mockReset().mockResolvedValue(undefined)
   host.removeInstalledApp.mockReset().mockResolvedValue(undefined)
@@ -85,6 +89,8 @@ function checked(
       assetCount: 1,
       digest: "a".repeat(64),
       requestedCapabilities: server ? ["list", "read", "create", "send"] : [],
+      desktop: [],
+      trust: "local",
       ...(server ? { server: { entry: "server/main.mjs", runtime: server } } : {}),
     },
   }
@@ -121,6 +127,7 @@ function keeping() {
       installed.set(appId, updated)
       return updated
     }),
+    setPermission: vi.fn(async () => [] as AppCapability[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,
@@ -165,49 +172,55 @@ function type(selector: string, value: string) {
   })
 }
 
+async function answerSheets() {
+  await settle()
+  const sheet = document.querySelector("[data-setup-sheet]")
+  if (!sheet) return
+  sheetsShown.push(sheet.getAttribute("data-setup-sheet") ?? "")
+  const answer = document.querySelector<HTMLButtonElement>(
+    setUpAnswer ? "[data-setup-accept]" : "[data-setup-cancel]",
+  )
+  if (!answer) throw new Error("the setup sheet has no answer")
+  act(() => answer.click())
+  await settle()
+}
+
 async function press(selector: string) {
   const button = container.querySelector<HTMLButtonElement>(selector)
   if (!button) throw new Error(`no button ${selector}`)
   act(() => button.click())
-  await settle()
+  await answerSheets()
 }
 
-it("installs nothing when the person cancels the system's dialog", async () => {
+it("[PLUGIN-004|unit|cancel-keeps-nothing] installs nothing when the person cancels the setup sheet", async () => {
   const gateway = keeping()
   draw(gateway)
   await settle()
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
-  expect(host.confirmAppInstall).toHaveBeenCalledWith(
-    expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
-    checked("notes", "1.0.0").package,
-  )
+  expect(sheetsShown).toEqual(["notes"])
+  expect(host.acceptAppSetup).not.toHaveBeenCalled()
   expect(gateway.install).not.toHaveBeenCalled()
   expect(host.placeInstalledApp).not.toHaveBeenCalled()
   expect(container.querySelector("[data-installed-app]")).toBeNull()
-  // Settings draws no app: the dialog is the review.
   expect(container.querySelector("iframe")).toBeNull()
 })
 
 it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", async () => {
   const gateway = keeping()
-  host.confirmAppInstall.mockResolvedValue(true)
+  setUpAnswer = true
   draw(gateway)
   await settle()
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   expect(gateway.install).toHaveBeenCalledTimes(1)
-  // An open app of that name stops once its install is done, before its
-  // credential is issued again.
-  expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
-  expect(gateway.install.mock.invocationCallOrder[0]).toBeLessThan(
-    host.stopInstalledApp.mock.invocationCallOrder[0] ?? 0,
-  )
-  // Installed, it is an app of its own: the host places its launcher.
-  expect(host.placeInstalledApp).toHaveBeenCalledWith(
-    "notes",
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
+    expect.objectContaining({ appId: "notes", digest: "a".repeat(64) }),
     checked("notes", "1.0.0").package,
-    "a".repeat(64),
+    expect.anything(),
+  )
+  expect(gateway.install.mock.invocationCallOrder[0]).toBeLessThan(
+    host.acceptAppSetup.mock.invocationCallOrder[0] ?? 0,
   )
   expect(container.querySelector('[data-installed-app="notes"]')).not.toBeNull()
   expect(container.querySelector<HTMLInputElement>("[data-create-app-id]")?.value).toBe(
@@ -291,25 +304,29 @@ async function pickKind(value: string) {
 
 it("hands a new app with a server its credential, and only that app", async () => {
   const gateway = keeping()
-  host.confirmAppInstall.mockResolvedValue(true)
+  setUpAnswer = true
   draw(gateway)
   await settle()
   await pickKind("bun")
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   expect(gateway.starter).toHaveBeenCalledWith("notes", "1.0.0", "bun")
-  expect(host.confirmAppInstall).toHaveBeenCalledWith(
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
     expect.objectContaining({ server: { entry: "server/main.mjs", runtime: "bun" } }),
     expect.anything(),
+    [],
   )
-  // Placed first, so the credential has its launcher to go in.
+  expect(gateway.install).toHaveBeenCalledWith(expect.anything(), "a".repeat(64), "req", {
+    turnedOff: [],
+    mountedSidebar: false,
+  })
   expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
     1,
   )
-  expect(host.placeInstalledApp.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(host.acceptAppSetup.mock.invocationCallOrder.at(-1) ?? 0).toBeLessThan(
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
@@ -326,9 +343,27 @@ it("hands a new app with a server its credential, and only that app", async () =
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
 })
 
+it("[PLUGIN-004|unit|all-gateway-asks-off] opens a server app whose person turned off every gateway ask, with no credential", async () => {
+  const gateway = keeping()
+  gateway.issueCredential.mockRejectedValue(
+    new NessaRpcError("app_requests_nothing", "App requests no capabilities"),
+  )
+  setUpAnswer = true
+  draw(gateway)
+  await settle()
+  await pickKind("bun")
+  type("[data-create-app-id]", "notes")
+  await press("[data-create-app]")
+  expect(container.textContent).not.toContain("App requests no capabilities")
+  await press('[data-installed-app-open="notes"]')
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
+  expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
+  expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
+})
+
 it("issues no credential under a server the host says is running", async () => {
   const gateway = keeping()
-  host.confirmAppInstall.mockResolvedValue(true)
+  setUpAnswer = true
   draw(gateway)
   await settle()
   await pickKind("node")
@@ -345,7 +380,7 @@ it("issues no credential under a server the host says is running", async () => {
 
 it("starts again an app opened while its credential was replaced", async () => {
   const gateway = keeping()
-  host.confirmAppInstall.mockResolvedValue(true)
+  setUpAnswer = true
   draw(gateway)
   await settle()
   await pickKind("node")
@@ -368,7 +403,7 @@ it("starts again an app opened while its credential was replaced", async () => {
 
 it("hands a page no credential", async () => {
   const gateway = keeping()
-  host.confirmAppInstall.mockResolvedValue(true)
+  setUpAnswer = true
   draw(gateway)
   await settle()
   type("[data-create-app-id]", "notes")
@@ -454,15 +489,22 @@ it("installs a published page through the same steps as New app, and nothing on 
       </InstalledAppsProvider>,
     ),
   )
-  host.confirmAppInstall.mockResolvedValueOnce(false)
-  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(false)
+  setUpAnswer = false
+  const cancelled = installing("benchmarks", "PGgxPg==")
+  await answerSheets()
+  await expect(cancelled).resolves.toBe(false)
   expect(gateway.pageStarter).toHaveBeenLastCalledWith("benchmarks", "1.0.0", "PGgxPg==")
   expect(gateway.install).not.toHaveBeenCalled()
-  host.confirmAppInstall.mockResolvedValueOnce(true)
-  await expect(installing("benchmarks", "PGgxPg==")).resolves.toBe(true)
+  setUpAnswer = true
+  const accepted = installing("benchmarks", "PGgxPg==")
+  await answerSheets()
+  await expect(accepted).resolves.toBe(true)
   expect(gateway.install).toHaveBeenCalledTimes(1)
-  expect(host.stopInstalledApp).toHaveBeenLastCalledWith("benchmarks")
-  expect(host.placeInstalledApp).toHaveBeenCalled()
+  expect(host.acceptAppSetup).toHaveBeenLastCalledWith(
+    expect.objectContaining({ appId: "benchmarks" }),
+    expect.anything(),
+    expect.anything(),
+  )
   expect(host.openInstalledApp).toHaveBeenCalled()
   await act(async () =>
     root.render(
@@ -595,4 +637,73 @@ it("hands no credential to a program this computer has not let run, and asks bef
     container.querySelector('[data-installed-apps-said="problem"]')?.textContent,
   ).toBeTruthy()
   expect(program()?.getAttribute("aria-checked")).toBe("false")
+})
+
+it("[PLUGIN-004|unit|sheet-writes-each-owner] writes each answer to its owner: off kept off, computer told, pinned where asked", async () => {
+  const gateway = keeping()
+  const asking = checked("notes", "1.0.0")
+  gateway.starter.mockResolvedValueOnce({
+    ...asking,
+    review: {
+      ...asking.review,
+      requestedCapabilities: ["list", "readOthers"],
+      desktop: ["notifications", "tray"],
+      place: "sidebar",
+    },
+  })
+  draw(gateway)
+  await settle()
+  type("[data-create-app-id]", "notes")
+  const create = container.querySelector<HTMLButtonElement>("[data-create-app]")
+  act(() => create?.click())
+  await settle()
+  expect(document.querySelector('[data-setup-trust="local"]')?.textContent).toBe(
+    "Local app · not checked by Nessa",
+  )
+  expect(document.querySelector('[data-setup-critical="readOthers"]')).not.toBeNull()
+  for (const name of ["list", "tray"]) {
+    const toggle = document.querySelector<HTMLButtonElement>(
+      `[data-setup-ask="${name}"] [role="switch"]`,
+    )
+    act(() => toggle?.click())
+  }
+  setUpAnswer = true
+  await answerSheets()
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
+    expect.objectContaining({ appId: "notes" }),
+    expect.anything(),
+    ["notifications"],
+  )
+  expect(gateway.install).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.any(String),
+    "req",
+    { turnedOff: ["list"], mountedSidebar: true },
+  )
+  expect(gateway.setPermission).not.toHaveBeenCalled()
+  expect(gateway.setMounted).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose setup didn't finish, only Uninstall", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    setup: { step: "row", trust: "local" },
+  })
+  gateway.installed_.set("maps", {
+    appId: "maps",
+    packageVersion: "1.0.0",
+    setup: { step: "live", trust: "local" },
+  })
+  draw(gateway)
+  await settle()
+  const notes = container.querySelector('[data-installed-app="notes"]')
+  expect(notes?.hasAttribute("data-installed-app-unset")).toBe(true)
+  expect(notes?.textContent).toContain("Setup didn’t finish")
+  expect(container.querySelector('[data-installed-app-open="notes"]')).toBeNull()
+  expect(container.querySelector('[data-installed-app-mount="notes"]')).toBeNull()
+  expect(container.querySelector('[data-installed-app-uninstall="notes"]')).not.toBeNull()
+  expect(container.querySelector('[data-installed-app-open="maps"]')).not.toBeNull()
+  expect(container.querySelector('[data-installed-app-mount="maps"]')).not.toBeNull()
 })

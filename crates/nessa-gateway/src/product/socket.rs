@@ -1361,21 +1361,17 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    let unpaired = !is_guest(&session)
-        && matches!(
-            super::read_access::paired_binding(&state, &session).await,
-            Ok(None)
-        );
     let rule_change_task = state
         .conversation
         .service
         .as_ref()
-        .filter(|_| unpaired)
+        .filter(|_| !is_guest(&session))
         .map(|service| {
             tokio::spawn(forward_rule_changes(
                 Arc::clone(service),
                 ordinary_send.clone(),
                 Arc::clone(&ordinary_slots),
+                state.clone(),
                 session.clone(),
             ))
         });
@@ -2106,8 +2102,15 @@ async fn forward_rule_changes(
     service: Arc<crate::conversation::application::ConversationService>,
     send: mpsc::Sender<QueuedResponse>,
     slots: Arc<Semaphore>,
+    state: ProductRouteState,
     session: AuthenticatedSession,
 ) {
+    if !matches!(
+        super::read_access::paired_binding(&state, &session).await,
+        Ok(None)
+    ) {
+        return;
+    }
     let mut updates = service.subscribe_rule_changes();
     let caller = crate::conversation::application::ConversationCaller {
         organization_id: session.context().organization_id().clone(),
@@ -3265,6 +3268,7 @@ async fn dispatch_authorized(
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
+        | ProductMethod::ChannelSetDefaults
         | ProductMethod::ChannelSetHome
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
@@ -3405,6 +3409,7 @@ async fn dispatch_authorized(
         | ProductMethod::AppsRead
         | ProductMethod::AppsUninstall
         | ProductMethod::AppsSetMounted
+        | ProductMethod::AppsSetPermission
         | ProductMethod::AppsIssueCredential
         | ProductMethod::AppsRevokeCredentials
         | ProductMethod::AppsStop

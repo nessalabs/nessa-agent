@@ -2,11 +2,9 @@ import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
-  confirmAppInstall,
   installedAppGrants,
   onInstalledAppsChanged,
   openInstalledApp,
-  placeInstalledApp,
   removeInstalledApp,
   runningInstalledApps,
   setInstalledAppGrant,
@@ -30,6 +28,7 @@ import {
 } from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
 import { appName } from "../model/app-name"
+import { setupIsLive } from "../model/setup-sheet"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 /**
@@ -37,12 +36,6 @@ import { InstalledAppsContext } from "./installed-apps-context"
  * name and Open, and one row to make a new app.
  *
  * ```text
- * New app {id} ── apps.starter ──▶ native Install/Cancel (host, names the digest)
- *     Cancel ──▶ nothing is sent, nothing kept
- *     Install ──▶ apps.install {package, reviewedDigest} ── gateway verifies again
- *         ──▶ host places its launcher (an app of its own, with its icon)
- *         ──▶ a dynamic app (it runs node or bun): apps.issueCredential ──▶ host keeps
- *             the credential in its launcher, for its own server to sign in with
  * Open ── apps.read ──▶ host verifies again, places, runs it (own process; a
  *         dynamic app's server is the one thing its page reaches) ── a dynamic
  *         app whose launcher holds no credential is issued one first
@@ -57,29 +50,13 @@ import { InstalledAppsContext } from "./installed-apps-context"
  * The gateway is the one authority on what is installed; the host on which
  * apps are running. This tab only asks them and shows their answers.
  */
-/**
- * Installs an HTML page a chat published as a static app of its own, through
- * the same steps as New app: the gateway's starter, the system's dialog naming
- * the digest, install, the launcher placed, then opened. Answers whether it
- * was installed; Cancel is false. `undefined` where apps cannot be installed:
- * no gateway, or no desktop host to place them.
- */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, installable, requestId, markChanged, refresh } =
-    useContext(InstalledAppsContext)
+  const { gateway, installable, setUp } = useContext(InstalledAppsContext)
   if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
-    if (!(await confirmAppInstall(review, pkg))) return false
-    markChanged()
-    try {
-      await gateway.install(pkg, review.digest, requestId())
-    } finally {
-      refresh()
-    }
-    await stopInstalledApp(review.appId)
-    await placeInstalledApp(review.appId, pkg, review.digest)
+    if (!(await setUp(pkg, review))) return false
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
@@ -98,8 +75,16 @@ const KINDS: readonly { id: Kind; label: string }[] = [
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted } =
-    useContext(InstalledAppsContext)
+  const {
+    gateway,
+    outsideKeys,
+    requestId,
+    listing,
+    refresh,
+    markChanged,
+    setMounted,
+    setUp,
+  } = useContext(InstalledAppsContext)
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()
@@ -144,8 +129,6 @@ export function InstalledAppsTab() {
     }
   }
 
-  // Made from the starter and installed in one step: the system's own
-  // dialog, which names the package's digest, is the review.
   const create = () =>
     run("create", async () => {
       if (!gateway) return
@@ -154,18 +137,8 @@ export function InstalledAppsTab() {
         "1.0.0",
         kind === "page" ? undefined : kind,
       )
-      if (!(await confirmAppInstall(review, pkg))) return
-      try {
-        await gateway.install(pkg, review.digest, requestId())
-      } finally {
-        reread()
-      }
-      // Installed again over an app that is open, it stops: issuing ends
-      // the credential its server holds.
-      await stopInstalledApp(review.appId)
+      if (!(await setUp(pkg, review))) return
       setDraft("")
-      // Its launcher: an app of its own in Applications or the menu.
-      await placeInstalledApp(review.appId, pkg, review.digest)
       if (appSignsIn(review) && (await appMayRun(review.appId)))
         await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)
     })
@@ -258,29 +231,33 @@ export function InstalledAppsTab() {
         {apps.map((app) => {
           const open_ = running.includes(app.appId)
           const running_ = open_ || !!app.running
+          const live = setupIsLive(app.setup)
           return (
             <ItemRow
               key={app.appId}
               leading={<AppTile name={app.appId} />}
               label={appName(app.appId)}
-              detail={chats(app)}
+              detail={live ? chats(app) : "Setup didn’t finish"}
               data-installed-app={app.appId}
+              data-installed-app-unset={live ? undefined : ""}
               data-installed-app-running={running_ ? "" : undefined}
               data-installed-app-chats={app.conversations?.toString()}
               data-installed-app-chats-running={app.running?.toString()}
               control={
                 <span className="settings-installed-app-actions">
-                  <AppGrants
-                    appId={app.appId}
-                    settled={settled}
-                    busy={!!busy}
-                    turn={(request, on) =>
-                      void run(`grant:${app.appId}`, async () => {
-                        await turnGrant(app.appId, request, on)
-                      })
-                    }
-                  />
-                  {running_ ? (
+                  {live && (
+                    <AppGrants
+                      appId={app.appId}
+                      settled={settled}
+                      busy={!!busy}
+                      turn={(request, on) =>
+                        void run(`grant:${app.appId}`, async () => {
+                          await turnGrant(app.appId, request, on)
+                        })
+                      }
+                    />
+                  )}
+                  {!live ? null : running_ ? (
                     <RowAction
                       disabled={!!busy}
                       onClick={() => void stop(app)}
@@ -297,17 +274,19 @@ export function InstalledAppsTab() {
                       {busy === `open:${app.appId}` ? "Opening…" : "Open"}
                     </RowAction>
                   )}
-                  <RowAction
-                    disabled={!!busy}
-                    onClick={() =>
-                      void run(`mount:${app.appId}`, async () => {
-                        await setMounted(app.appId, !app.mountedSidebar)
-                      })
-                    }
-                    data-installed-app-mount={app.appId}
-                  >
-                    {app.mountedSidebar ? "Unpin" : "Pin"}
-                  </RowAction>
+                  {live && (
+                    <RowAction
+                      disabled={!!busy}
+                      onClick={() =>
+                        void run(`mount:${app.appId}`, async () => {
+                          await setMounted(app.appId, !app.mountedSidebar)
+                        })
+                      }
+                      data-installed-app-mount={app.appId}
+                    >
+                      {app.mountedSidebar ? "Unpin" : "Pin"}
+                    </RowAction>
+                  )}
                   <RowAction
                     icon="delete"
                     disabled={!!busy}

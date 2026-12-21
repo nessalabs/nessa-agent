@@ -74,5 +74,14 @@ export function inMemoryChannels({
       }
       return Promise.reject(new ChannelCreationError("forbidden"))
     },
+    setDefaults(channelId, model) {
+      for (const [requestId, channel] of made) {
+        if (channel.id !== channelId || !channel.defaults) continue
+        const changed: Channel = { ...channel, defaults: { ...channel.defaults, model } }
+        made.set(requestId, changed)
+        return Promise.resolve(changed)
+      }
+      return Promise.reject(new ChannelCreationError("forbidden"))
+    },
   }
 }

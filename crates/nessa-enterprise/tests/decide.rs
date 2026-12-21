@@ -624,10 +624,17 @@ fn oracle(
                 OrgHolder::Alone { of_one, people } => (Some(of_one), people.clone()),
                 _ => (None, BTreeMap::new()),
             };
+            let mut seen_bindings = BTreeSet::new();
             let resolves_here = |joining: &JoiningPerson| {
-                record.identity().holds(&joining.binding)
-                    && record.resolve(&joining.binding).map(|found| found.id())
-                        == Some(&joining.person)
+                if !record.identity().holds(&joining.binding)
+                    || !seen_bindings.insert(joining.binding.clone())
+                {
+                    return false;
+                }
+                match record.resolve(&joining.binding) {
+                    Some(found) => found.id() == &joining.person,
+                    None => record.person(&joining.person).is_none(),
+                }
             };
             let everyone_listed = held_people.keys().all(|person| {
                 acceptance

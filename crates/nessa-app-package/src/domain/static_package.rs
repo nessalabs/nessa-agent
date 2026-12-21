@@ -13,7 +13,7 @@ pub const MAX_FILES: usize = 128;
 pub const MAX_PATH_BYTES: usize = 240;
 const MAX_COMPONENT_BYTES: usize = 64;
 const MAX_COMPONENTS: usize = 8;
-const MAX_REQUESTED_CAPABILITIES: usize = 5;
+const MAX_REQUESTED_CAPABILITIES: usize = 12;
 
 /// Why a manifest and its held assets could not form a verified package.
 #[derive(Debug, Eq, PartialEq)]
@@ -35,10 +35,31 @@ pub enum PackageError {
     InvalidServer,
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
+    InvalidPlace,
     InvalidDigest,
     MissingAsset,
     UndeclaredAsset,
     AssetIntegrity(AssetIntegrityError),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AppPlace {
+    Sidebar,
+}
+
+impl AppPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+        }
+    }
+
+    pub fn from_declaration(value: &str) -> Option<Self> {
+        match value {
+            "sidebar" => Some(Self::Sidebar),
+            _ => None,
+        }
+    }
 }
 
 /// A requested capability declared by a package. This is not a permission.
@@ -51,6 +72,12 @@ pub enum RequestedCapability {
     Stop,
     /// Send a message in, or steer, one of the app's own conversations.
     Send,
+    Issues,
+    AllIssues,
+    Artifacts,
+    Tabs,
+    ReadOthers,
+    Github,
 }
 
 impl RequestedCapability {
@@ -63,6 +90,12 @@ impl RequestedCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 
@@ -74,6 +107,12 @@ impl RequestedCapability {
             "subscribe" => Some(Self::Subscribe),
             "stop" => Some(Self::Stop),
             "send" => Some(Self::Send),
+            "issues" => Some(Self::Issues),
+            "allIssues" => Some(Self::AllIssues),
+            "artifacts" => Some(Self::Artifacts),
+            "tabs" => Some(Self::Tabs),
+            "readOthers" => Some(Self::ReadOthers),
+            "github" => Some(Self::Github),
             _ => None,
         }
     }
@@ -140,6 +179,7 @@ pub struct PackageManifest {
     server: Option<AppServer>,
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
+    place: Option<AppPlace>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
 }
@@ -186,6 +226,10 @@ impl PackageManifest {
     /// nothing (`DesktopGrants`).
     pub fn desktop(&self) -> &BTreeSet<DesktopRequest> {
         &self.desktop
+    }
+
+    pub fn place(&self) -> Option<AppPlace> {
+        self.place
     }
 
     /// The original validated JSON, preserved for later revalidation.
@@ -280,6 +324,7 @@ pub(crate) struct ManifestDeclarations {
     pub server: Option<(String, String)>,
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
+    pub place: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
 
@@ -373,6 +418,10 @@ pub(crate) fn validate_declarations(
     if server.is_some() {
         desktop.insert(DesktopRequest::LocalCode);
     }
+    let place = match input.place.as_deref() {
+        None => None,
+        Some(word) => Some(AppPlace::from_declaration(word).ok_or(PackageError::InvalidPlace)?),
+    };
 
     Ok(PackageManifest {
         app_id: input.app_id,
@@ -382,6 +431,7 @@ pub(crate) fn validate_declarations(
         server,
         requested_capabilities,
         desktop,
+        place,
         assets,
         json,
     })

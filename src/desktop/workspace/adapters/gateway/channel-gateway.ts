@@ -27,6 +27,7 @@ export interface ChannelClient {
       Pick<
         ChannelApi,
         | "setCoordinator"
+        | "setDefaults"
         | "setHome"
         | "folderPack"
         | "folderRead"
@@ -219,6 +220,29 @@ export function channelGateway(options: {
           to,
         })
       })
+    },
+    async setDefaults(channelId, model, requestId) {
+      const agent = agentForProvider(model.provider)
+      if (agent === undefined) throw new ChannelCreationError("invalid")
+      try {
+        const { channels } = await options.connected()
+        if (!channels.setDefaults) throw new ChannelCreationError("unavailable")
+        return channelFrom(
+          await channels.setDefaults({
+            requestId,
+            channelId: gatewayChannelRef(channelId),
+            agent,
+            model: model.modelId,
+          }),
+          await catalog(),
+        )
+      } catch (error) {
+        if (error instanceof ChannelCreationError) throw error
+        const code = channelRefusal(error)
+        if (code !== undefined) throw new ChannelCreationError(failures[code])
+        console.error("Changing a project's model got no answer the window knows", error)
+        throw new ChannelCreationError("unavailable")
+      }
     },
     async setCoordinator(channelId, on, requestId) {
       // The default channel has a coordinator too, named by its own id here.

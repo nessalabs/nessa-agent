@@ -3858,6 +3858,7 @@ dependencies = [
  "cedar-policy",
  "getrandom 0.3.4",
  "hex",
+ "nessa-apps-core",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-policy-table",
@@ -3869,6 +3870,10 @@ dependencies = [
  "tempfile",
  "tracing",
 ]
+
+[[package]]
+name = "nessa-apps-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-attachments"
@@ -4348,6 +4353,7 @@ dependencies = [
  "nessa-agent-credentials",
  "nessa-agent-launch",
  "nessa-app-package",
+ "nessa-apps-core",
  "nessa-attachments",
  "nessa-auth",
  "nessa-aws-setup",

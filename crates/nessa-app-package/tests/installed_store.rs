@@ -351,7 +351,7 @@ fn inventory_distinguishes_empty_corrupt_and_unavailable_storage() {
     ));
 
     connection
-        .execute_batch("DROP TABLE installed_app_assets; DROP TABLE installed_apps;")
+        .execute_batch("DROP TABLE installed_app_setup; DROP TABLE installed_app_mounts; DROP TABLE installed_app_assets; DROP TABLE installed_apps;")
         .unwrap();
     assert!(matches!(store.inventory(), Err(StoreError::Database(_))));
 }
@@ -494,7 +494,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
 }
 
 #[test]
@@ -535,4 +535,145 @@ fn spec_mntapp_002_set_mounted_and_uninstall() {
     let reinstalled = store.inventory().unwrap();
     assert_eq!(reinstalled.len(), 1);
     assert!(!reinstalled[0].mounted_sidebar());
+}
+
+#[test]
+fn spec_plugin_013_setup_resumes_from_its_recorded_step() {
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_apps_core::update::VersionTrust;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store
+        .install_with(&notes, VersionTrust::MadeByNessa, "install-1", &[], false)
+        .unwrap();
+    let started = store.setup(&id).unwrap().unwrap();
+    assert_eq!(started.step, SetupStep::Row);
+    assert_eq!(started.trust, VersionTrust::MadeByNessa);
+    assert!(matches!(
+        store.record_step(&id, "install-1", SetupStep::Live, None),
+        Err(StoreError::StepOutOfOrder)
+    ));
+    store
+        .record_step(&id, "install-1", SetupStep::Project, Some("ch_aaaaaaaaaa"))
+        .unwrap();
+    drop(store);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let resumed = store.setup(&id).unwrap().unwrap();
+    assert_eq!(resumed.step, SetupStep::Project);
+    assert_eq!(resumed.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
+    let live = store
+        .record_step(&id, "install-1", SetupStep::Live, None)
+        .unwrap();
+    assert!(live.step.is_live());
+}
+
+#[test]
+fn spec_plugin_008_a_retried_step_keeps_the_first_project() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&notes).unwrap();
+    let install = store.setup(&id).unwrap().unwrap().install_id;
+    store
+        .record_step(&id, &install, SetupStep::Project, Some("ch_aaaaaaaaaa"))
+        .unwrap();
+    let again = store
+        .record_step(&id, &install, SetupStep::Project, Some("ch_bbbbbbbbbb"))
+        .unwrap();
+    assert_eq!(again.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
+}
+
+#[test]
+fn spec_plugin_013_a_step_of_a_replaced_install_is_refused() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store
+        .install_with(
+            &notes,
+            nessa_apps_core::update::VersionTrust::Local,
+            "install-1",
+            &[],
+            false,
+        )
+        .unwrap();
+    store.remove(&id).unwrap();
+    store
+        .install_with(
+            &notes,
+            nessa_apps_core::update::VersionTrust::Local,
+            "install-2",
+            &[],
+            false,
+        )
+        .unwrap();
+    assert!(matches!(
+        store.record_step(&id, "install-1", SetupStep::Project, Some("ch_aaaaaaaaaa")),
+        Err(StoreError::NotInstalled)
+    ));
+    let current = store.setup(&id).unwrap().unwrap();
+    assert_eq!(current.step, SetupStep::Row);
+    assert_eq!(current.project_id, None);
+}
+
+#[test]
+fn spec_plugin_011_removal_leaves_no_setup() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&notes).unwrap();
+    let install = store.setup(&id).unwrap().unwrap().install_id;
+    store
+        .record_step(&id, &install, SetupStep::Project, Some("ch_aaaaaaaaaa"))
+        .unwrap();
+    assert_eq!(store.bump_generation(&id).unwrap().get(), 1);
+    store.remove(&id).unwrap();
+    assert!(store.setup(&id).unwrap().is_none());
+    store
+        .install_with(
+            &notes,
+            nessa_apps_core::update::VersionTrust::Local,
+            "install-2",
+            &["send"],
+            true,
+        )
+        .unwrap();
+    assert!(
+        store.inventory().unwrap()[0].mounted_sidebar(),
+        "the sheet's pin is kept with the row"
+    );
+    let fresh = store.setup(&id).unwrap().unwrap();
+    assert_eq!(fresh.install_id, "install-2");
+    assert_eq!(
+        fresh.turned_off,
+        ["send"],
+        "what setup turned off is kept with the row"
+    );
+    assert_eq!(fresh.step, SetupStep::Row);
+    assert_eq!(fresh.project_id, None);
+    assert_eq!(fresh.generation.get(), 0);
+}
+
+#[test]
+fn spec_plugin_002_a_permission_change_moves_the_generation() {
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&notes).unwrap();
+    let off = store.set_permission(&id, "issues", false).unwrap();
+    assert_eq!(off.turned_off, vec!["issues".to_owned()]);
+    assert_eq!(off.generation.get(), 1);
+    let on = store.set_permission(&id, "issues", true).unwrap();
+    assert!(on.turned_off.is_empty());
+    assert_eq!(on.generation.get(), 2);
 }

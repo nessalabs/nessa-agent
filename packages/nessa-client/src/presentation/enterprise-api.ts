@@ -6,8 +6,11 @@ import {
   type DirectorySearchResult,
   type DirectoryTeamsParams,
   type DirectoryTeamsResult,
+  type EnterpriseInspectInviteResult,
+  type EnterpriseJoinResult,
   type EnterpriseLeaveResult,
   type EnterpriseStatusResult,
+  type EnterpriseTokenParams,
   type OrgPolicyGetResult,
   type OrgPolicySetParams,
   type OrgPolicySetResult,
@@ -17,6 +20,8 @@ import { checkedRequests } from "./checked-requests.js"
 
 export type EnterpriseApi = {
   status(): Promise<EnterpriseStatusResult>
+  inspectInvite(params: EnterpriseTokenParams): Promise<EnterpriseInspectInviteResult>
+  join(params: EnterpriseTokenParams): Promise<EnterpriseJoinResult>
   leave(): Promise<EnterpriseLeaveResult>
   policy(): Promise<OrgPolicyGetResult>
   setPolicy(params: OrgPolicySetParams): Promise<OrgPolicySetResult>
@@ -32,6 +37,16 @@ export function createEnterpriseApi(port: RpcRequester): EnterpriseApi {
         ProductMethod.EnterpriseStatus,
         {},
       )) as EnterpriseStatusResult,
+    inspectInvite: async (params) =>
+      (await session.request(
+        ProductMethod.EnterpriseInspectInvite,
+        params,
+      )) as EnterpriseInspectInviteResult,
+    join: async (params) =>
+      (await session.request(
+        ProductMethod.EnterpriseJoin,
+        params,
+      )) as EnterpriseJoinResult,
     leave: async () =>
       (await session.request(ProductMethod.EnterpriseLeave, {})) as EnterpriseLeaveResult,
     policy: async () =>

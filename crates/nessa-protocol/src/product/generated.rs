@@ -4092,12 +4092,55 @@ pub struct AppReview {
     pub requested_capabilities: Vec<AppCapability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServer>,
+    pub desktop: Vec<AppDesktopRequest>,
+    pub trust: AppTrust,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppServer {
     pub entry: String,
     pub runtime: AppServerRuntime,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppTrust {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "team")]
+    Team,
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "blocked")]
+    Blocked,
+}
+impl AppTrust {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Team => "team",
+            Self::Local => "local",
+            Self::Blocked => "blocked",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppDesktopRequest {
+    #[serde(rename = "localCode")]
+    LocalCode,
+    #[serde(rename = "notifications")]
+    Notifications,
+    #[serde(rename = "tray")]
+    Tray,
+}
+impl AppDesktopRequest {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LocalCode => "localCode",
+            Self::Notifications => "notifications",
+            Self::Tray => "tray",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AppServerRuntime {
@@ -4128,6 +4171,18 @@ pub enum AppCapability {
     Stop,
     #[serde(rename = "send")]
     Send,
+    #[serde(rename = "issues")]
+    Issues,
+    #[serde(rename = "allIssues")]
+    AllIssues,
+    #[serde(rename = "artifacts")]
+    Artifacts,
+    #[serde(rename = "tabs")]
+    Tabs,
+    #[serde(rename = "readOthers")]
+    ReadOthers,
+    #[serde(rename = "github")]
+    Github,
 }
 impl AppCapability {
     pub fn as_str(self) -> &'static str {
@@ -4138,6 +4193,12 @@ impl AppCapability {
             Self::Subscribe => "subscribe",
             Self::Stop => "stop",
             Self::Send => "send",
+            Self::Issues => "issues",
+            Self::AllIssues => "allIssues",
+            Self::Artifacts => "artifacts",
+            Self::Tabs => "tabs",
+            Self::ReadOthers => "readOthers",
+            Self::Github => "github",
         }
     }
 }
@@ -4179,6 +4240,18 @@ pub struct AppsInstallParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<String>,
     pub reviewed_digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mounted_sidebar: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppSetupView {
+    pub step: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub trust: AppTrust,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4191,6 +4264,8 @@ pub struct InstalledApp {
     pub running: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<AppSetupView>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4198,6 +4273,20 @@ pub struct AppsSetMountedParams {
     pub request_id: String,
     pub app_id: String,
     pub sidebar: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsSetPermissionParams {
+    pub request_id: String,
+    pub app_id: String,
+    pub permission: AppCapability,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsSetPermissionResult {
+    pub request_id: String,
+    pub turned_off: Vec<AppCapability>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -7246,6 +7335,19 @@ pub struct ChannelSetCoordinatorParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelSetCoordinatorResult {
+    pub channel: Channel,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetDefaultsParams {
+    pub request_id: String,
+    pub channel_id: String,
+    pub agent: String,
+    pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelSetDefaultsResult {
     pub channel: Channel,
 }
 #[derive(Deserialize, Serialize)]
@@ -11594,6 +11696,7 @@ pub mod product_method {
     pub const APPS_READ: &str = "apps.read";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
+    pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
     pub const APPS_REVOKE_CREDENTIALS: &str = "apps.revokeCredentials";
     pub const APPS_STOP: &str = "apps.stop";
@@ -11657,6 +11760,7 @@ pub mod product_method {
     pub const OWNER_PEOPLE: &str = "owner.people";
     pub const CHANNEL_LIST: &str = "channel.list";
     pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const CHANNEL_SET_DEFAULTS: &str = "channel.setDefaults";
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
     pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
     pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
@@ -12040,7 +12144,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 356
+                items.len() <= 358
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12188,6 +12292,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.read",
     "apps.uninstall",
     "apps.setMounted",
+    "apps.setPermission",
     "apps.issueCredential",
     "apps.revokeCredentials",
     "apps.stop",
@@ -12251,6 +12356,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "owner.people",
     "channel.list",
     "channel.setCoordinator",
+    "channel.setDefaults",
     "channel.setHome",
     "channel.folderPack",
     "channel.folderRead",
@@ -12612,6 +12718,7 @@ pub enum ProductMethod {
     AppsRead,
     AppsUninstall,
     AppsSetMounted,
+    AppsSetPermission,
     AppsIssueCredential,
     AppsRevokeCredentials,
     AppsStop,
@@ -12675,6 +12782,7 @@ pub enum ProductMethod {
     OwnerPeople,
     ChannelList,
     ChannelSetCoordinator,
+    ChannelSetDefaults,
     ChannelSetHome,
     ChannelFolderPack,
     ChannelFolderRead,
@@ -12974,6 +13082,7 @@ impl ProductMethod {
         ProductMethod::AppsRead,
         ProductMethod::AppsUninstall,
         ProductMethod::AppsSetMounted,
+        ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
         ProductMethod::AppsRevokeCredentials,
         ProductMethod::AppsStop,
@@ -13037,6 +13146,7 @@ impl ProductMethod {
         ProductMethod::OwnerPeople,
         ProductMethod::ChannelList,
         ProductMethod::ChannelSetCoordinator,
+        ProductMethod::ChannelSetDefaults,
         ProductMethod::ChannelSetHome,
         ProductMethod::ChannelFolderPack,
         ProductMethod::ChannelFolderRead,
@@ -13341,6 +13451,7 @@ impl ProductMethod {
             "apps.read" => Some(ProductMethod::AppsRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
+            "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
             "apps.revokeCredentials" => Some(ProductMethod::AppsRevokeCredentials),
             "apps.stop" => Some(ProductMethod::AppsStop),
@@ -13406,6 +13517,7 @@ impl ProductMethod {
             "owner.people" => Some(ProductMethod::OwnerPeople),
             "channel.list" => Some(ProductMethod::ChannelList),
             "channel.setCoordinator" => Some(ProductMethod::ChannelSetCoordinator),
+            "channel.setDefaults" => Some(ProductMethod::ChannelSetDefaults),
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
             "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
             "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
@@ -13711,6 +13823,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => "apps.read",
             ProductMethod::AppsUninstall => "apps.uninstall",
             ProductMethod::AppsSetMounted => "apps.setMounted",
+            ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
             ProductMethod::AppsRevokeCredentials => "apps.revokeCredentials",
             ProductMethod::AppsStop => "apps.stop",
@@ -13774,6 +13887,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => "owner.people",
             ProductMethod::ChannelList => "channel.list",
             ProductMethod::ChannelSetCoordinator => "channel.setCoordinator",
+            ProductMethod::ChannelSetDefaults => "channel.setDefaults",
             ProductMethod::ChannelSetHome => "channel.setHome",
             ProductMethod::ChannelFolderPack => "channel.folderPack",
             ProductMethod::ChannelFolderRead => "channel.folderRead",
@@ -14075,6 +14189,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
+            ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
             ProductMethod::AppsRevokeCredentials => Some("credential.manage"),
             ProductMethod::AppsStop => Some("credential.manage"),
@@ -14138,6 +14253,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => Some("conversation.write"),
             ProductMethod::ChannelList => Some("conversation.write"),
             ProductMethod::ChannelSetCoordinator => Some("conversation.write"),
+            ProductMethod::ChannelSetDefaults => Some("conversation.write"),
             ProductMethod::ChannelSetHome => Some("conversation.write"),
             ProductMethod::ChannelFolderPack => Some("conversation.write"),
             ProductMethod::ChannelFolderRead => Some("conversation.write"),
@@ -14440,6 +14556,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => false,
             ProductMethod::AppsUninstall => false,
             ProductMethod::AppsSetMounted => false,
+            ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
             ProductMethod::AppsRevokeCredentials => false,
             ProductMethod::AppsStop => false,
@@ -14503,6 +14620,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => false,
             ProductMethod::ChannelList => false,
             ProductMethod::ChannelSetCoordinator => false,
+            ProductMethod::ChannelSetDefaults => false,
             ProductMethod::ChannelSetHome => false,
             ProductMethod::ChannelFolderPack => false,
             ProductMethod::ChannelFolderRead => false,
@@ -14803,6 +14921,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
+            ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
             ProductMethod::AppsRevokeCredentials => ProductLane::Requests,
             ProductMethod::AppsStop => ProductLane::Requests,
@@ -14866,6 +14985,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => ProductLane::Requests,
             ProductMethod::ChannelList => ProductLane::Requests,
             ProductMethod::ChannelSetCoordinator => ProductLane::Requests,
+            ProductMethod::ChannelSetDefaults => ProductLane::Requests,
             ProductMethod::ChannelSetHome => ProductLane::Requests,
             ProductMethod::ChannelFolderPack => ProductLane::Requests,
             ProductMethod::ChannelFolderRead => ProductLane::Requests,
@@ -15181,6 +15301,7 @@ impl ProductMethod {
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
+            ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
             ProductMethod::AppsRevokeCredentials => Some(&["AppsRevokeCredentialsResult"]),
             ProductMethod::AppsStop => Some(&["AppsStopResult"]),
@@ -15248,6 +15369,7 @@ impl ProductMethod {
             ProductMethod::OwnerPeople => Some(&["OwnerPeopleResult"]),
             ProductMethod::ChannelList => Some(&["ChannelListResult"]),
             ProductMethod::ChannelSetCoordinator => Some(&["ChannelSetCoordinatorResult"]),
+            ProductMethod::ChannelSetDefaults => Some(&["ChannelSetDefaultsResult"]),
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
             ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
             ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
@@ -15826,6 +15948,9 @@ impl ProductMethod {
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsSetPermission => ProductParams::AppsSetPermission(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AppsIssueCredential => ProductParams::AppsIssueCredential(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16028,6 +16153,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ChannelSetDefaults => ProductParams::ChannelSetDefaults(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
@@ -16717,6 +16845,7 @@ pub enum ProductParams {
     AppsRead(AppsReadParams),
     AppsUninstall(AppsUninstallParams),
     AppsSetMounted(AppsSetMountedParams),
+    AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
     AppsRevokeCredentials(AppsRevokeCredentialsParams),
     AppsStop(AppsStopParams),
@@ -16780,6 +16909,7 @@ pub enum ProductParams {
     OwnerPeople(OwnerPeopleParams),
     ChannelList(ChannelListParams),
     ChannelSetCoordinator(ChannelSetCoordinatorParams),
+    ChannelSetDefaults(ChannelSetDefaultsParams),
     ChannelSetHome(ChannelSetHomeParams),
     ChannelFolderPack(ChannelFolderPackParams),
     ChannelFolderRead(ChannelFolderReadParams),
@@ -17098,6 +17228,7 @@ impl ProductParams {
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
+            ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,
             ProductParams::AppsRevokeCredentials(_) => ProductMethod::AppsRevokeCredentials,
             ProductParams::AppsStop(_) => ProductMethod::AppsStop,
@@ -17165,6 +17296,7 @@ impl ProductParams {
             ProductParams::OwnerPeople(_) => ProductMethod::OwnerPeople,
             ProductParams::ChannelList(_) => ProductMethod::ChannelList,
             ProductParams::ChannelSetCoordinator(_) => ProductMethod::ChannelSetCoordinator,
+            ProductParams::ChannelSetDefaults(_) => ProductMethod::ChannelSetDefaults,
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
             ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
             ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,

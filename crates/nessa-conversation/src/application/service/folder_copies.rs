@@ -32,6 +32,7 @@ impl ConversationService {
                 AccessResource::Channel {
                     id: None,
                     owner: &caller.owner(),
+                    made_for: None,
                 },
             )?;
             let folder = self
@@ -153,6 +154,7 @@ impl ConversationService {
                 AccessResource::Channel {
                     id: None,
                     owner: &caller.owner(),
+                    made_for: None,
                 },
             )?;
             let folder = self

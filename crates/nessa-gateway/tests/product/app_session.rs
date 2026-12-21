@@ -14,8 +14,16 @@ fn frame(method: &str, params: Value) -> RequestFrame {
 /// The app dispatcher routes only conversation methods; which of them an
 /// app may call is the `app_call.*` policies' (tested in `nessa-auth`).
 #[test]
-fn an_app_is_routed_only_conversation_methods() {
+fn an_app_is_routed_only_conversation_and_own_project_issue_methods() {
     for method in APP_METHODS {
+        if method.starts_with("issue.") {
+            assert!(
+                ["issue.create", "issue.list", "issue.read"].contains(&method),
+                "PLUGIN-009: {method}"
+            );
+            assert!(action_for_method(method).is_some(), "{method}");
+            continue;
+        }
         assert!(method.starts_with("conversation."), "{method}");
         // Each is a real Product method the conversation handler answers.
         assert_eq!(
@@ -29,6 +37,8 @@ fn an_app_is_routed_only_conversation_methods() {
         "apps.issueCredential",
         "credential.list",
         "conversation.delete",
+        "issue.update",
+        "issue.comment",
         "conversation.answer",
         "conversation.setApprovalMode",
         "conversation.subscribe",
@@ -37,6 +47,15 @@ fn an_app_is_routed_only_conversation_methods() {
     ] {
         assert!(!APP_METHODS.contains(&method), "{method}");
     }
+}
+
+#[test]
+fn spec_projdef_003_an_app_cannot_set_a_projects_agent_and_model() {
+    assert!(!APP_METHODS.contains(&"channel.setDefaults"));
+    assert_eq!(
+        action_for_method("channel.setDefaults"),
+        Some("conversation.write")
+    );
 }
 
 /// A request's asks are named for policy (`app_call.shape`, which refuses
@@ -48,14 +67,14 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r" }),
     );
-    assert_eq!(asks(&mut asked), Ok(vec![]));
+    assert_eq!(asks(&mut asked, None), Ok(vec![]));
     assert_eq!(asked.params["approvalMode"], "auto");
 
     let mut ask = frame(
         "conversation.create",
         json!({ "conversationId": "c", "requestId": "r", "approvalMode": "ask" }),
     );
-    assert_eq!(asks(&mut ask), Ok(vec![]));
+    assert_eq!(asks(&mut ask, None), Ok(vec![]));
     assert_eq!(ask.params["approvalMode"], "ask");
 
     for (params, named) in [
@@ -73,11 +92,52 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
         ),
     ] {
         let mut asked = frame("conversation.create", params.clone());
-        assert_eq!(asks(&mut asked), Ok(named), "{params}");
+        assert_eq!(asks(&mut asked, None), Ok(named), "{params}");
     }
+    let mut own = frame(
+        "conversation.create",
+        json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_aaaaaaaaaa" }),
+    );
+    assert_eq!(
+        asks(&mut own, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject]),
+        "PLUGIN-009: a chat in the app's own project is named as such"
+    );
+    let mut other = frame(
+        "conversation.create",
+        json!({ "conversationId": "c", "requestId": "r", "channelId": "ch_bbbbbbbbbb" }),
+    );
+    assert_eq!(
+        asks(&mut other, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::Channel])
+    );
     // Params that do not decode are not the policy's to judge.
     let mut broken = frame("conversation.create", json!({ "approvalMode": 7 }));
-    assert_eq!(asks(&mut broken), Err("invalid_request"));
+    assert_eq!(asks(&mut broken, None), Err("invalid_request"));
+}
+
+#[test]
+fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
+    for method in ["issue.create", "issue.list", "issue.read"] {
+        let mut other = frame(method, json!({ "projectId": "ch_bbbbbbbbbb" }));
+        assert_eq!(
+            asks(&mut other, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OtherProject]),
+            "{method}"
+        );
+        let mut own = frame(method, json!({ "projectId": "ch_aaaaaaaaaa" }));
+        assert_eq!(
+            asks(&mut own, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OwnProject]),
+            "{method}"
+        );
+        let mut unnamed = frame(method, json!({}));
+        assert_eq!(
+            asks(&mut unnamed, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OwnProject]),
+            "{method}"
+        );
+    }
 }
 
 #[test]
@@ -87,19 +147,19 @@ fn a_message_that_links_files_says_so() {
         "text": "hi", "attachments": [], "files": [],
     });
     assert_eq!(
-        asks(&mut frame("conversation.send", base.clone())),
+        asks(&mut frame("conversation.send", base.clone()), None),
         Ok(vec![])
     );
     let mut linked = base.clone();
     linked["files"] = json!([{ "path": "/etc/passwd" }]);
     assert_eq!(
-        asks(&mut frame("conversation.send", linked)),
+        asks(&mut frame("conversation.send", linked), None),
         Ok(vec![AppCallAsk::LinkedFiles])
     );
     let mut uploaded = base;
     uploaded["uploads"] = json!([{ "uploadId": "u" }]);
     assert_eq!(
-        asks(&mut frame("conversation.steer", uploaded)),
+        asks(&mut frame("conversation.steer", uploaded), None),
         Ok(vec![AppCallAsk::LinkedFiles])
     );
 }

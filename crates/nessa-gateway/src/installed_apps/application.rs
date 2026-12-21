@@ -2,11 +2,15 @@
 //! ports. No method here reads a path, a socket or the clock itself.
 use std::sync::{Arc, Mutex};
 
+use nessa_app_package::AppSetup;
 use nessa_app_package::{
     encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
-    verify_inline_package, InlinePackage, InlineRefusal, RequestedCapability, ServerRuntime,
-    VerifiedPackage,
+    verify_inline_package, AppPlace, DesktopRequest, InlinePackage, InlineRefusal,
+    RequestedCapability, ServerRuntime, VerifiedPackage,
 };
+use nessa_apps_core::generation::Generation;
+use nessa_apps_core::setup::{next_effect, recorded_after, SetupEffect, SetupFacts, SetupStep};
+use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -90,6 +94,9 @@ pub struct Review {
     /// A dynamic app's program: its entry, and what runs it. None for a
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
+    pub desktop: Vec<DesktopRequest>,
+    pub place: Option<&'static str>,
+    pub trust: VersionTrust,
 }
 
 impl Review {
@@ -105,6 +112,12 @@ impl Review {
             server: manifest
                 .server()
                 .map(|server| (server.entry().to_owned(), server.runtime())),
+            desktop: DesktopRequest::ALL
+                .into_iter()
+                .filter(|request| manifest.desktop().contains(request))
+                .collect(),
+            place: manifest.place().map(AppPlace::as_str),
+            trust: trust_of(package),
         }
     }
 }
@@ -123,6 +136,12 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
             RequestedCapability::Subscribe => AppCapability::Subscribe,
             RequestedCapability::Stop => AppCapability::Stop,
             RequestedCapability::Send => AppCapability::Send,
+            RequestedCapability::Issues => AppCapability::Issues,
+            RequestedCapability::AllIssues => AppCapability::AllIssues,
+            RequestedCapability::Artifacts => AppCapability::Artifacts,
+            RequestedCapability::Tabs => AppCapability::Tabs,
+            RequestedCapability::ReadOthers => AppCapability::ReadOthers,
+            RequestedCapability::Github => AppCapability::Github,
         })
         .collect()
 }
@@ -232,6 +251,22 @@ pub trait AppConversations: Send + Sync {
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
+pub trait AppProjects: Send + Sync {
+    fn make_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        app: &'a AppActor,
+        request_id: String,
+        name: String,
+    ) -> PortFuture<'a, String, ConversationsUnavailable>;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SetupChoice {
+    pub turned_off: Vec<AppCapability>,
+    pub sidebar: bool,
+}
+
 /// One installed app, as listed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
@@ -250,7 +285,28 @@ pub enum StoreRefusal {
 
 /// The private store of installed packages. Every load verifies the bytes.
 pub trait AppStore: Send {
-    fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreRefusal>;
+    fn install(
+        &mut self,
+        package: &VerifiedPackage,
+        trust: VersionTrust,
+        install_id: &str,
+        choice: &SetupChoice,
+    ) -> Result<(), StoreRefusal>;
+    fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
+    fn record_step(
+        &mut self,
+        app: &ExtensionAppId,
+        install_id: &str,
+        step: SetupStep,
+        made: Option<String>,
+    ) -> Result<AppSetup, StoreRefusal>;
+    fn bump_generation(&mut self, app: &ExtensionAppId) -> Result<Generation, StoreRefusal>;
+    fn set_permission(
+        &mut self,
+        app: &ExtensionAppId,
+        permission: AppCapability,
+        on: bool,
+    ) -> Result<AppSetup, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
     fn set_mounted(
         &mut self,
@@ -267,6 +323,9 @@ pub enum AppsEvent {
     InstallRequested {
         digest: String,
         package_version: String,
+        trust: &'static str,
+        turned_off: Vec<&'static str>,
+        sidebar: bool,
     },
     Installed {
         digest: String,
@@ -281,10 +340,36 @@ pub enum AppsEvent {
     UninstallFailed {
         reason: &'static str,
     },
+    PermissionChangeRequested {
+        permission: &'static str,
+        before: bool,
+        on: bool,
+    },
+    PermissionChanged {
+        permission: &'static str,
+        before: bool,
+        on: bool,
+        generation: u64,
+    },
+    PermissionChangeFailed {
+        permission: &'static str,
+        before: bool,
+        on: bool,
+        reason: &'static str,
+        stored: bool,
+    },
+    SetupStepped {
+        step: SetupStep,
+        made: Option<String>,
+    },
+    SetupFailed {
+        reason: &'static str,
+    },
     /// A credential was issued to the app, holding these capabilities.
     CredentialIssued {
         credential_id: String,
         capabilities: Vec<&'static str>,
+        generation: u64,
     },
     /// The app's live credentials were revoked.
     CredentialsRevoked {
@@ -363,6 +448,96 @@ impl InstalledApps {
         super::transfer::Transfers::new(Arc::clone(&self.transfer_room))
     }
 
+    pub async fn set_up(
+        &self,
+        caller: &AppsCaller,
+        projects: &dyn AppProjects,
+        app: &ExtensionAppId,
+    ) -> Result<AppSetup, AppsError> {
+        self.set_up_install(caller, projects, app, None).await
+    }
+
+    pub async fn set_up_install(
+        &self,
+        caller: &AppsCaller,
+        projects: &dyn AppProjects,
+        app: &ExtensionAppId,
+        expected: Option<&str>,
+    ) -> Result<AppSetup, AppsError> {
+        let _change = self.changes.lock().await;
+        let mut setup = self.read_setup(app).await?;
+        if expected.is_some_and(|expected| expected != setup.install_id) {
+            return Err(AppsError::NotInstalled);
+        }
+        let install_id = setup.install_id.clone();
+        for _ in SetupStep::ALL {
+            let facts = SetupFacts {
+                recorded: setup.step,
+                blocked: setup.trust == VersionTrust::Blocked,
+                ended: false,
+            };
+            let effect = next_effect(facts).map_err(|_| AppsError::NotInstalled)?;
+            let made = match effect {
+                SetupEffect::Done => return Ok(setup),
+                SetupEffect::GoLive => Ok(None),
+                SetupEffect::MakeProject => {
+                    let actor = self
+                        .actor(caller, app)?
+                        .ok_or(AppsError::CredentialsUnavailable)?;
+                    projects
+                        .make_project(
+                            caller,
+                            &actor,
+                            format!("{install_id}:project"),
+                            app.as_str().to_owned(),
+                        )
+                        .await
+                        .map(Some)
+                        .map_err(|ConversationsUnavailable| "project_unavailable")
+                }
+            };
+            let made = match made {
+                Ok(made) => made,
+                Err(failed) => {
+                    self.record_or_log(
+                        &Uuid::new_v4().to_string(),
+                        &install_id,
+                        app.as_str(),
+                        caller,
+                        AppsEvent::SetupFailed { reason: failed },
+                    );
+                    return Err(AppsError::ConversationsUnavailable);
+                }
+            };
+            let step = recorded_after(effect);
+            self.record(
+                &install_id,
+                &install_id,
+                app.as_str(),
+                caller,
+                AppsEvent::SetupStepped {
+                    step,
+                    made: made.clone(),
+                },
+            )?;
+            let held = app.clone();
+            let id = install_id.clone();
+            setup = self
+                .with_store(move |store| store.record_step(&held, &id, step, made))
+                .await?
+                .map_err(store_error)?;
+        }
+        Ok(setup)
+    }
+
+    pub async fn read_setup(&self, app: &ExtensionAppId) -> Result<AppSetup, AppsError> {
+        let held = app.clone();
+        self.with_store(move |store| store.setup(&held))
+            .await?
+            .map_err(store_error)?
+            .ok_or(AppsError::NotInstalled)
+    }
+
     /// Issue and revoke app credentials through `credentials`. Without it,
     /// an app has nothing to sign in with.
     pub fn with_credentials(mut self, credentials: Arc<dyn AppCredentialAuthority>) -> Self {
@@ -400,8 +575,21 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
-        let requested = requested(&package);
-        let [first, rest @ ..] = requested.as_slice() else {
+        let setup = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app)).await?
+        }
+        .map_err(store_error)?;
+        if !admits_use(setup.as_ref(), conversations.is_some()) {
+            return Err(AppsError::NotInstalled);
+        }
+        let generation = setup.as_ref().map_or(0, |setup| setup.generation.get());
+        let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
+        let accepted: Vec<AppCapability> = requested(&package)
+            .into_iter()
+            .filter(|capability| !turned_off.iter().any(|name| name == capability.as_str()))
+            .collect();
+        let [first, rest @ ..] = accepted.as_slice() else {
             return Err(AppsError::RequestsNothing);
         };
         let capabilities = AppCapabilities::new(*first, rest);
@@ -423,6 +611,7 @@ impl InstalledApps {
                     .iter()
                     .map(|capability| capability_name(*capability))
                     .collect(),
+                generation,
             },
         );
         if let Err(error) = recorded {
@@ -455,9 +644,83 @@ impl InstalledApps {
         Ok(issued)
     }
 
-    /// Revoke every credential `app` holds, then stop what it left
-    /// running: nothing it started goes on once it cannot sign in. How many
-    /// credentials were live.
+    pub async fn set_permission(
+        &self,
+        caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        request_id: String,
+        app: ExtensionAppId,
+        permission: AppCapability,
+        on: bool,
+    ) -> Result<AppSetup, AppsError> {
+        let _change = self.changes.lock().await;
+        let held = app.clone();
+        let before = self
+            .with_store(move |store| store.setup(&held))
+            .await?
+            .map_err(store_error)?
+            .ok_or(AppsError::NotInstalled)?;
+        let before = !before
+            .turned_off
+            .iter()
+            .any(|name| name == permission.as_str());
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            app.as_str(),
+            &caller,
+            AppsEvent::PermissionChangeRequested {
+                permission: permission.as_str(),
+                before,
+                on,
+            },
+        )?;
+        let ended = self
+            .revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+            .await;
+        let changed = match ended {
+            Ok(_) => {
+                let held = app.clone();
+                self.with_store(move |store| store.set_permission(&held, permission, on))
+                    .await
+                    .and_then(|outcome| outcome.map_err(store_error))
+            }
+            Err(error) => Err(error),
+        };
+        if let Err(error) = &changed {
+            let error = *error;
+            self.record_or_log(
+                &operation_id,
+                &request_id,
+                app.as_str(),
+                &caller,
+                AppsEvent::PermissionChangeFailed {
+                    permission: permission.as_str(),
+                    before,
+                    on,
+                    reason: reason(error),
+                    stored: false,
+                },
+            );
+            return Err(error);
+        }
+        let setup = changed?;
+        self.record(
+            &operation_id,
+            &request_id,
+            app.as_str(),
+            &caller,
+            AppsEvent::PermissionChanged {
+                permission: permission.as_str(),
+                before,
+                on,
+                generation: setup.generation.get(),
+            },
+        )?;
+        Ok(setup)
+    }
+
     pub async fn revoke_credentials(
         &self,
         caller: AppsCaller,
@@ -718,18 +981,41 @@ impl InstalledApps {
         request_id: String,
         package: &InlinePackage,
         reviewed_digest: &str,
+        choice: SetupChoice,
     ) -> Result<Installed, AppsError> {
+        self.install_new(caller, request_id, package, reviewed_digest, choice)
+            .await
+            .map(|(installed, _)| installed)
+    }
+
+    pub async fn install_new(
+        &self,
+        caller: AppsCaller,
+        request_id: String,
+        package: &InlinePackage,
+        reviewed_digest: &str,
+        choice: SetupChoice,
+    ) -> Result<(Installed, Option<String>), AppsError> {
         let verified = verify_inline_package(package)?;
         let review = Review::of(&verified);
         if review.digest != reviewed_digest {
             return Err(AppsError::ReviewStale);
         }
+        let choice = SetupChoice {
+            turned_off: review
+                .requested_capabilities
+                .iter()
+                .copied()
+                .filter(|capability| choice.turned_off.contains(capability))
+                .collect(),
+            sidebar: choice.sidebar && review.place == Some(AppPlace::Sidebar.as_str()),
+        };
         let app = verified.manifest().app_id().clone();
         let _change = self.changes.lock().await;
         let installed = Installed {
             app_id: review.app_id.clone(),
             package_version: review.package_version.clone(),
-            mounted_sidebar: false,
+            mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
         let held = {
@@ -746,6 +1032,29 @@ impl InstalledApps {
                     .find(|entry| entry.app_id == review.app_id)
                     .map(|entry| entry.mounted_sidebar)
                     .unwrap_or(false);
+                let chosen = {
+                    let app = app.clone();
+                    self.with_store(move |store| store.setup(&app)).await?
+                }
+                .map_err(store_error)?;
+                let mut asked: Vec<&str> = choice
+                    .turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect();
+                asked.sort_unstable();
+                asked.dedup();
+                let same = chosen.as_ref().is_none_or(|chosen| {
+                    chosen
+                        .chosen_off
+                        .iter()
+                        .map(String::as_str)
+                        .eq(asked.iter().copied())
+                        && chosen.chosen_sidebar == choice.sidebar
+                });
+                if !same {
+                    return Err(AppsError::AlreadyInstalled);
+                }
                 // The bytes match, but only a record says the operation
                 // ended: this retry's own outcome record says so.
                 self.record(
@@ -757,10 +1066,13 @@ impl InstalledApps {
                         digest: review.digest,
                     },
                 )?;
-                return Ok(Installed {
-                    mounted_sidebar,
-                    ..installed
-                });
+                return Ok((
+                    Installed {
+                        mounted_sidebar,
+                        ..installed
+                    },
+                    chosen.map(|chosen| chosen.install_id),
+                ));
             }
             Ok(Some(_)) => return Err(AppsError::AlreadyInstalled),
             Ok(None) => {}
@@ -784,10 +1096,20 @@ impl InstalledApps {
             AppsEvent::InstallRequested {
                 digest: review.digest.clone(),
                 package_version: review.package_version.clone(),
+                trust: trust_name(review.trust),
+                turned_off: choice
+                    .turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect(),
+                sidebar: choice.sidebar,
             },
         )?;
         let outcome = self
-            .with_store(move |store| store.install(&verified))
+            .with_store({
+                let install_id = operation_id.clone();
+                move |store| store.install(&verified, trust_of(&verified), &install_id, &choice)
+            })
             .await
             .and_then(|outcome| {
                 outcome.map_err(|refusal| match refusal {
@@ -819,7 +1141,7 @@ impl InstalledApps {
                 digest: review.digest,
             },
         )?;
-        Ok(installed)
+        Ok((installed, Some(operation_id)))
     }
 
     /// Every installed app, in identity order.
@@ -1007,16 +1329,42 @@ fn credential_error(refusal: CredentialRefusal) -> AppsError {
     }
 }
 
+fn store_error(refusal: StoreRefusal) -> AppsError {
+    match refusal {
+        StoreRefusal::AlreadyInstalled => AppsError::AlreadyInstalled,
+        StoreRefusal::NotInstalled => AppsError::NotInstalled,
+        StoreRefusal::Unavailable => AppsError::StorageUnavailable,
+    }
+}
+
+pub fn admits_use(setup: Option<&AppSetup>, setup_runs: bool) -> bool {
+    !setup_runs || setup.is_some_and(|setup| setup.step == SetupStep::Live)
+}
+
+pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {
+    VersionTrust::Local
+}
+
+pub fn trust_name(trust: VersionTrust) -> &'static str {
+    match trust {
+        VersionTrust::MadeByNessa => "nessa",
+        VersionTrust::ApprovedByTeam => "team",
+        VersionTrust::Local => "local",
+        VersionTrust::Blocked => "blocked",
+    }
+}
+
+pub fn step_name(step: SetupStep) -> &'static str {
+    match step {
+        SetupStep::Row => "row",
+        SetupStep::Project => "project",
+        SetupStep::Live => "live",
+    }
+}
+
 /// A capability's wire name.
 pub fn capability_name(capability: AppCapability) -> &'static str {
-    match capability {
-        AppCapability::List => "list",
-        AppCapability::Read => "read",
-        AppCapability::Create => "create",
-        AppCapability::Subscribe => "subscribe",
-        AppCapability::Stop => "stop",
-        AppCapability::Send => "send",
-    }
+    capability.as_str()
 }
 
 /// The key the gateway revokes a credential under when its issued record was
