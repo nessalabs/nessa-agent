@@ -188,7 +188,9 @@ listing has a Postgres adapter.
 ## The table
 
 `artifact_listing(conversation, artifact, name, name_folded, media_type,
-size, version, digest, recorded_at_ms, actor_kind, turn, seq)`. `seq` comes
+size, version, digest, recorded_at_ms, actor_kind, app, turn, seq)`. `app`
+is the installed app that saved the head for the person (its source app,
+PLUGIN-010), absent for any other source. `seq` comes
 from the file's own sequence; a cursor carries the file's incarnation, and a
 stale cursor is refused. The kind is derived from `media_type` through one
 published table beside `media_type_for` (`artifact_kind`), never stored. Its
@@ -239,7 +241,10 @@ gateway listing more than 65,536 artifacts in all, whatever the query
 matches, or with more than 4,096 chats holding a listed artifact that matches
 the query (readable or not), or with one among them the policy could not
 decide, names none rather than a part. Counting them changes neither
-`whole` nor the rows. Later pages name none.
+`whole` nor the rows. Later pages name none. The same count names `apps`:
+the apps that saved an artifact passing every filter but `app`, by id, so a
+client's App filter offers only apps there is something of (PLUGIN-010); a
+page that would name more than 64 names none.
 
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as
