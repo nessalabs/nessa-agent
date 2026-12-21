@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { randomUUID } from "node:crypto"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
+import { libraryRows } from "./library.ts"
 import { openAppsSettings, settledApps } from "./pages/apps.ts"
 
 type Engine = "chromium" | "webkit"
@@ -20,6 +21,47 @@ export async function loadStudentWorkspacePackage() {
     manifest: manifestBytes.toString("base64"),
     assets: [{ path: "index.html", bytes: indexBytes.toString("base64") }],
   }
+}
+
+export async function saveStudySheetInWindow({ people, abort }: CheckContext) {
+  const owner = await people.owner.client()
+  const pkg = await loadStudentWorkspacePackage()
+  const review = await owner.apps.review(pkg)
+  assert.deepEqual(review.requestedCapabilities, ["artifacts", "issues", "tabs"])
+  await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
+  await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
+  const own = (await owner.apps.installed()).find(
+    (app) => app.appId === "student-workspace",
+  )?.setup?.projectId
+  assert.ok(own, "setup made the app's own project")
+
+  const opened = await people.owner.window("chromium", { host: "desktop" })
+  const { page } = opened
+  await page
+    .locator(".sidebar-mounted-app")
+    .filter({ hasText: "Student workspace" })
+    .click()
+  const app = page
+    .frameLocator('iframe[data-mounted-app-frame="student-workspace"]')
+    .frameLocator("iframe")
+  await app
+    .getByRole("button", { name: /Systems & Algorithms/ })
+    .first()
+    .click()
+  await app.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
+  await app.getByRole("button", { name: "Save as study sheet" }).click()
+  await app.getByRole("status").filter({ hasText: "Saved." }).waitFor()
+
+  const listed = await waitFor(
+    () => libraryRows(owner, { channelId: own }),
+    (found) => found.rows.length === 1,
+    abort,
+    "PLUGIN-003 save-study-sheet-without-asking: one artifact in the app's own project, nothing asked",
+  )
+  const [sheet] = listed.rows
+  assert.ok(sheet)
+  assert.match(sheet.name, /study sheet\.md$/)
+  return { owner, opened, sheet }
 }
 
 export async function mountedAppSidebar(

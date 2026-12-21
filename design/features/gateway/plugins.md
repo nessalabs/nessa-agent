@@ -494,9 +494,13 @@ Checks that have landed:
   offers, the union once every computer answered, nothing known when one
   said nothing), `library-feed.property.test.ts` (every ordering of asks,
   fetches and answers offers the current question's apps once all
-  answered); and the eval story `app-frame-save-study-sheet.ts`, which now
-  opens the Library, chooses "Student workspace" in the App menu and finds
-  the saved sheet alone. The coherence screen `library-app-menu` shoots the
+  answered); and the eval story
+  `verification/eval/desktop/stories/library-filters-by-app.ts`, where an
+  agent's plan is listed beside the sheet the app saved from the window:
+  "Any app" lists both, choosing "Student workspace" in the App menu lists
+  the sheet alone, and "Any app" again lists both. The setup that saves the
+  sheet through the window is shared with `app-frame-save-study-sheet.ts`
+  (`saveStudySheetInWindow` in `mounted-app.ts`). The coherence screen `library-app-menu` shoots the
   open menu over the sample's study sheet.
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
