@@ -112,6 +112,8 @@ export interface SettingsSurfaceModel {
   showTab: (tab: SettingsTab) => void
   go: (match: SettingsMatch) => void
   openTab: (tab: SettingsTabId) => void
+  ownHeader: boolean
+  setOwnHeader: (owned: boolean) => void
   moveInResults: (event: ReactKeyboardEvent, index: number) => void
 }
 
@@ -248,6 +250,7 @@ export function useSettingsSurface({
     Partial<Record<SettingsCategoryId, SettingsTabId>>
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
   const [query, setQuery] = useState("")
+  const [ownHeader, setOwnHeader] = useState(false)
   // The setting a search just jumped to, shown briefly on its row.
   const [found, setFound] = useState<SettingId | null>(null)
   const [foundSection, setFoundSection] = useState<{
@@ -405,28 +408,28 @@ export function useSettingsSurface({
       cancelAnimationFrame(frame)
       content.removeAttribute("data-condensed")
     }
-  }, [pageKey])
+  }, [pageKey, ownHeader])
 
   const showTab = (next: SettingsTab) => {
     setChosenTabs((all) => ({ ...all, [next.category]: next.id }))
   }
 
-  const go = (match: SettingsMatch) => {
+  const show = (match: Pick<SettingsMatch, "category" | "tab" | "setting">) => {
     setCategory(match.category)
     setChosenTabs((all) => ({ ...all, [match.category]: match.tab }))
     setFound(match.setting ?? null)
     setFoundSection((prev) =>
       match.setting ? null : { tab: match.tab, nonce: (prev?.nonce ?? 0) + 1 },
     )
+  }
+
+  const go = (match: SettingsMatch) => {
+    show(match)
     setPicked(settingsResultKey(match))
   }
 
-  const openTab = (id: SettingsTabId) => {
-    const next = settingsTab(id)
-    setCategory(next.category)
-    setChosenTabs((all) => ({ ...all, [next.category]: id }))
-    setFoundSection((prev) => ({ tab: id, nonce: (prev?.nonce ?? 0) + 1 }))
-  }
+  const openTab = (id: SettingsTabId) =>
+    show({ category: settingsTab(id).category, tab: id })
 
   const moveInResults = (event: ReactKeyboardEvent, index: number) => {
     const buttons = resultsRef.current?.querySelectorAll("button")
@@ -484,6 +487,8 @@ export function useSettingsSurface({
     showTab,
     go,
     openTab,
+    ownHeader,
+    setOwnHeader,
     moveInResults,
   }
 }

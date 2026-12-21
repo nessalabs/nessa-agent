@@ -1,3 +1,16 @@
+import {
+  authorizationLabel,
+  commandLine,
+  rowDetail,
+  sentences,
+  serverLabel,
+  serverPlace,
+  sharedRowDetail,
+  type ListStanding,
+  type ListedRow,
+  type ServerGroup,
+  type ServerPlace,
+} from "./mcp-servers"
 import type { SettingsTabId } from "./settings-catalogue"
 
 export type PluginKind = "app" | "mcpServer" | "hooks" | "cookieHelper"
@@ -39,21 +52,16 @@ export interface InstalledAppFacts {
   readonly live: boolean
 }
 
-export interface McpServerFacts {
-  readonly name: string
-  readonly managed: boolean
-  readonly enabled: boolean
-  readonly where: string
-  readonly attention?: string
-}
+export type McpServersReading = { readonly kind: "absent" } | ListStanding
 
 export interface HooksFacts {
   readonly agent: string
   readonly name: string
-  readonly allowed: boolean
+  readonly state: string
 }
 
 export interface CookieHelperFacts {
+  readonly index: number
   readonly hosts: readonly string[]
   readonly state: string
   readonly ready: boolean
@@ -61,7 +69,7 @@ export interface CookieHelperFacts {
 
 export interface PluginSources {
   readonly app: Reading<InstalledAppFacts>
-  readonly mcpServer: Reading<McpServerFacts>
+  readonly mcpServer: McpServersReading
   readonly hooks: Reading<HooksFacts>
   readonly cookieHelper: Reading<CookieHelperFacts>
 }
@@ -69,6 +77,7 @@ export interface PluginSources {
 export interface PluginPart {
   readonly name: string
   readonly detail: string
+  readonly place?: ServerPlace
 }
 
 export interface PluginParts {
@@ -84,6 +93,7 @@ export interface PluginCard {
   readonly attention: boolean
   readonly author: string
   readonly owner: SettingsTabId
+  readonly place?: ServerPlace
   readonly parts: readonly PluginParts[]
 }
 
@@ -91,7 +101,10 @@ export interface PluginsListing {
   readonly cards: readonly PluginCard[]
   readonly reading: readonly PluginKind[]
   readonly unread: readonly PluginKind[]
+  readonly notes: readonly string[]
 }
+
+const onThisComputer = "On this computer"
 
 function card(
   kind: PluginKind,
@@ -116,38 +129,62 @@ function appCard(app: InstalledAppFacts): PluginCard {
   })
 }
 
-function serverCards(servers: readonly McpServerFacts[]): PluginCard[] {
-  const byName = new Map<string, McpServerFacts[]>()
-  for (const server of servers) {
-    const key = server.managed ? "managed" : `name:${server.name}`
-    byName.set(key, [...(byName.get(key) ?? []), server])
-  }
-  return [...byName].map(([key, named]) => {
-    const [first] = named as [McpServerFacts, ...McpServerFacts[]]
-    const attention = named.find((server) => server.attention !== undefined)?.attention
-    const name = first.managed ? "Nessa" : first.name
-    return card("mcpServer", key, {
-      name,
-      state: attention ?? (named.some((server) => server.enabled) ? "On" : "Off"),
-      attention: attention !== undefined,
-      author: first.managed ? "By Nessa" : "On this gateway",
-      parts: [
-        {
-          kind: "mcpServer",
-          items: named.map((server) => ({ name, detail: server.where })),
-        },
-      ],
-    })
+function offeredDetail(server: ListedRow["server"]): string {
+  return server.enabled
+    ? rowDetail(server)
+    : `${rowDetail(server)} · ${sentences.notOffered}`
+}
+
+function serverCard(key: string, rows: readonly ListedRow[], author: string): PluginCard {
+  const [first] = rows as [ListedRow, ...ListedRow[]]
+  const shared = rows.length > 1
+  const attention =
+    !shared && first.server.enabled ? authorizationLabel(first.server) : undefined
+  const name = serverLabel(first.server)
+  return card("mcpServer", key, {
+    name,
+    state: shared
+      ? sentences.sharedCount(rows.length)
+      : first.server.enabled
+        ? rowDetail(first.server)
+        : sentences.notOffered,
+    attention: attention !== undefined,
+    author,
+    place: serverPlace(first.server),
+    parts: [
+      {
+        kind: "mcpServer",
+        items: rows.map(({ server }) => ({
+          name: serverLabel(server),
+          detail: shared
+            ? `${commandLine(server.command, server.args)} · ${sharedRowDetail(server)}`
+            : offeredDetail(server),
+          place: serverPlace(server),
+        })),
+      },
+    ],
   })
+}
+
+function serverCards(
+  groups: readonly ServerGroup[],
+  managed: readonly ListedRow[],
+): PluginCard[] {
+  return [
+    ...groups.map((group) =>
+      serverCard(`name:${group.name}`, group.rows, "On this gateway"),
+    ),
+    ...(managed.length === 0 ? [] : [serverCard("managed", managed, "By Nessa")]),
+  ]
 }
 
 function hooksCard(hooks: HooksFacts): PluginCard {
   const name = `${hooks.name} hooks`
   return card("hooks", hooks.agent, {
     name,
-    state: hooks.allowed ? "Allowed" : "Off",
+    state: hooks.state,
     attention: false,
-    author: `${hooks.name}’s own`,
+    author: onThisComputer,
     parts: [
       {
         kind: "hooks",
@@ -159,11 +196,11 @@ function hooksCard(hooks: HooksFacts): PluginCard {
 
 function cookieHelperCard(helper: CookieHelperFacts): PluginCard {
   const name = helper.hosts.join(", ")
-  return card("cookieHelper", helper.hosts.join(" "), {
+  return card("cookieHelper", String(helper.index), {
     name,
     state: helper.state,
     attention: !helper.ready,
-    author: "On this computer",
+    author: onThisComputer,
     parts: [{ kind: "cookieHelper", items: [{ name, detail: "Sign-in cookie helper" }] }],
   })
 }
@@ -173,7 +210,9 @@ function cardsOf(sources: PluginSources, kind: PluginKind): PluginCard[] {
     case "app":
       return sources.app.kind === "read" ? sources.app.items.map(appCard) : []
     case "mcpServer":
-      return sources.mcpServer.kind === "read" ? serverCards(sources.mcpServer.items) : []
+      return sources.mcpServer.kind === "read"
+        ? serverCards(sources.mcpServer.groups, sources.mcpServer.managed)
+        : []
     case "hooks":
       return sources.hooks.kind === "read" ? sources.hooks.items.map(hooksCard) : []
     case "cookieHelper":
@@ -189,11 +228,32 @@ function byName(a: PluginCard, b: PluginCard): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
+export function listWords(kinds: readonly PluginKind[]): string {
+  const named = kinds.map((kind) => pluginKindWords[kind].many)
+  if (named.length < 2) return named.join("")
+  return `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`
+}
+
+function ownText(sources: PluginSources, kind: PluginKind): string | undefined {
+  const source = sources[kind]
+  return source.kind === "unread" && "text" in source ? source.text : undefined
+}
+
+function unreadNotes(sources: PluginSources, unread: readonly PluginKind[]): string[] {
+  const plain = unread.filter((kind) => ownText(sources, kind) === undefined)
+  return [
+    ...(plain.length === 0 ? [] : [`Couldn’t read ${listWords(plain)}.`]),
+    ...unread.flatMap((kind) => ownText(sources, kind) ?? []),
+  ]
+}
+
 export function pluginsListing(sources: PluginSources): PluginsListing {
+  const unread = pluginKinds.filter((kind) => sources[kind].kind === "unread")
   return {
     cards: pluginKinds.flatMap((kind) => cardsOf(sources, kind)).sort(byName),
     reading: pluginKinds.filter((kind) => sources[kind].kind === "reading"),
-    unread: pluginKinds.filter((kind) => sources[kind].kind === "unread"),
+    unread,
+    notes: unreadNotes(sources, unread),
   }
 }
 

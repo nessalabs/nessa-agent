@@ -5,6 +5,7 @@ import {
   isValidElement,
   useContext,
   useId,
+  useLayoutEffect,
   useRef,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -58,6 +59,19 @@ export const SettingsGroupSurface = createContext<"card" | "flat">("flat")
 export const SettingsGateOpen = createContext<GateOpen>(() => true)
 
 export const SettingsOpenTab = createContext<(tab: SettingsTabId) => void>(() => {})
+
+export const settingsHeadingId = "settings-heading"
+
+export const SettingsOwnHeader = createContext<(owned: boolean) => void>(() => {})
+
+export function useOwnHeader(owned: boolean) {
+  const own = useContext(SettingsOwnHeader)
+  useLayoutEffect(() => {
+    if (!owned) return
+    own(true)
+    return () => own(false)
+  }, [own, owned])
+}
 
 /**
  * What describes the controls of the enclosing row, as ids for their

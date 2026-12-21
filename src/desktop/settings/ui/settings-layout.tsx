@@ -38,6 +38,8 @@ import {
   SettingsGateOpen,
   SettingsGroupSurface,
   SettingsOpenTab,
+  SettingsOwnHeader,
+  settingsHeadingId,
 } from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
@@ -112,6 +114,8 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     showTab,
     go,
     openTab,
+    ownHeader,
+    setOwnHeader,
     moveInResults,
   } = model
   const Page = settingsCategoryPages[category]
@@ -401,12 +405,12 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         <main
           ref={contentRef}
           className="settings-content"
-          aria-labelledby="settings-heading"
+          aria-labelledby={settingsHeadingId}
         >
           {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
           <div className="settings-bar" data-tauri-drag-region>
             <span className="settings-bar-title" aria-hidden="true">
-              {pageTitle}
+              {ownHeader ? null : pageTitle}
             </span>
             <span
               className="settings-bar-workspace"
@@ -425,11 +429,14 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 tab={tab}
                 tabs={tabsShown ? tabs : undefined}
                 onTab={showTab}
+                ownHeader={ownHeader}
               >
                 <SettingsGateOpen.Provider value={gateOpen}>
                   <FoundSetting.Provider value={found}>
                     <SettingsOpenTab.Provider value={openTab}>
-                      <Page />
+                      <SettingsOwnHeader.Provider value={setOwnHeader}>
+                        <Page />
+                      </SettingsOwnHeader.Provider>
                     </SettingsOpenTab.Provider>
                   </FoundSetting.Provider>
                 </SettingsGateOpen.Provider>
@@ -452,8 +459,10 @@ function SettingsPage({
   tab,
   tabs,
   onTab,
+  ownHeader,
   children,
 }: {
+  ownHeader: boolean
   title: string
   eyebrow: string
   kind: SettingsCategoryKind
@@ -464,9 +473,11 @@ function SettingsPage({
 }) {
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
-      <SettingsMasthead title={title} eyebrow={eyebrow} headingId="settings-heading">
-        {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
-      </SettingsMasthead>
+      {ownHeader ? null : (
+        <SettingsMasthead title={title} eyebrow={eyebrow} headingId={settingsHeadingId}>
+          {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
+        </SettingsMasthead>
+      )}
       <div
         id="settings-panel"
         className="settings-panel"

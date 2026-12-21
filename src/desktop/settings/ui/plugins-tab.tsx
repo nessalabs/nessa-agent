@@ -1,7 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { SearchField } from "@nessa-ui/react/search-field"
-import { browserProfile, hasNativeHost } from "../../../host/window"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
@@ -15,9 +14,10 @@ import {
   MenuItem,
 } from "../../ui/menu"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
-import { authorizationLabel, commandLine, sentences } from "../model/mcp-servers"
 import {
   cardLine,
+  isWhole,
+  listWords,
   pluginKindWords,
   pluginsListing,
   searchPlugins,
@@ -25,9 +25,9 @@ import {
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
-  type McpServerFacts,
   type PluginCard,
   type PluginKind,
+  type PluginPart,
   type PluginSources,
   type Reading,
 } from "../model/plugins"
@@ -36,17 +36,21 @@ import {
   settingsTab,
   type SettingsTabId,
 } from "../model/settings-catalogue"
-import { helperLabels } from "./browser-settings"
-import { SettingsOpenTab } from "./settings-controls"
-import { McpServersContext, NativeHooksContext } from "./settings-wiring"
+import { helperLabels, helperReady, useCookieHelpers } from "./browser-settings"
+import { hooksChoiceWords, useNativeHooksChoice } from "./native-hooks-rows"
+import { SettingsOpenTab, settingsHeadingId, useOwnHeader } from "./settings-controls"
+import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
 
 const kindIcons: Record<PluginKind, DesktopIconRole> = {
   app: "installApp",
-  mcpServer: "server",
+  mcpServer: "connections",
   hooks: "access",
   cookieHelper: "site",
 }
+
+const iconOf = (kind: PluginKind, of: { readonly place?: PluginPart["place"] }) =>
+  of.place ? serverIcons[of.place] : kindIcons[kind]
 
 const absent = { kind: "absent" } as const
 
@@ -68,124 +72,40 @@ function useAppsReading(): Reading<InstalledAppFacts> {
   }, [gateway, listing])
 }
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url
-  } catch {
-    return url
+function useHooksReading(): Reading<HooksFacts> {
+  const { phase } = useNativeHooksChoice()
+  if (phase.kind !== "ready") return { kind: phase.kind }
+  const unconfigured = phase.unconfigured ?? []
+  return {
+    kind: "read",
+    items: nativeHooksAgents()
+      .filter((agent) => !unconfigured.includes(agent.id))
+      .map((agent) => ({
+        agent: agent.id,
+        name: agent.name,
+        state: phase.choice[agent.id] ? hooksChoiceWords.on : hooksChoiceWords.off,
+      })),
   }
 }
 
-function useServersReading(): Reading<McpServerFacts> {
-  const { gateway } = useContext(McpServersContext)
-  const [reading, setReading] = useState<Reading<McpServerFacts>>(absent)
-  useEffect(() => {
-    if (!gateway) {
-      setReading(absent)
-      return
-    }
-    let current = true
-    setReading({ kind: "reading" })
-    void gateway.list().then((outcome) => {
-      if (!current) return
-      if (!outcome.ok) {
-        setReading({ kind: "unread" })
-        return
-      }
-      setReading({
-        kind: "read",
-        items: outcome.value.servers.map((server) => {
-          const attention = authorizationLabel(server)
-          return {
-            name: server.name,
-            managed: server.managed,
-            enabled: server.enabled,
-            where: server.managed
-              ? sentences.managed
-              : server.url
-                ? hostOf(server.url)
-                : commandLine(server.command, server.args, true),
-            ...(attention === undefined ? {} : { attention }),
-          }
-        }),
-      })
-    })
-    return () => {
-      current = false
-    }
-  }, [gateway])
-  return reading
-}
-
-function useHooksReading(): Reading<HooksFacts> {
-  const gateway = useContext(NativeHooksContext)
-  const [reading, setReading] = useState<Reading<HooksFacts>>(absent)
-  useEffect(() => {
-    if (!gateway) {
-      setReading(absent)
-      return
-    }
-    let current = true
-    setReading({ kind: "reading" })
-    void gateway.read().then((outcome) => {
-      if (!current) return
-      if (!outcome.ok) {
-        setReading({ kind: "unread" })
-        return
-      }
-      const unconfigured = outcome.unconfigured ?? []
-      setReading({
-        kind: "read",
-        items: nativeHooksAgents()
-          .filter((agent) => !unconfigured.includes(agent.id))
-          .map((agent) => ({
-            agent: agent.id,
-            name: agent.name,
-            allowed: outcome.choice[agent.id],
-          })),
-      })
-    })
-    return () => {
-      current = false
-    }
-  }, [gateway])
-  return reading
-}
-
 function useCookieHelpersReading(): Reading<CookieHelperFacts> {
-  const native = hasNativeHost()
-  const [reading, setReading] = useState<Reading<CookieHelperFacts>>(
-    native ? { kind: "reading" } : absent,
-  )
-  useEffect(() => {
-    if (!native) return
-    let current = true
-    void browserProfile({ kind: "helpers" }).then((answer) => {
-      if (!current) return
-      setReading(
-        answer.kind === "helpers"
-          ? {
-              kind: "read",
-              items: answer.helpers.map((helper) => ({
-                hosts: helper.hosts,
-                state: helperLabels[helper.state],
-                ready: helper.state === "ready",
-              })),
-            }
-          : { kind: "unread" },
-      )
-    })
-    return () => {
-      current = false
-    }
-  }, [native])
-  return reading
+  const helpers = useCookieHelpers()
+  if (helpers.kind !== "read") return { kind: helpers.kind }
+  return {
+    kind: "read",
+    items: helpers.helpers.map((helper, index) => ({
+      index,
+      hosts: helper.hosts,
+      state: helperLabels[helper.state],
+      ready: helperReady(helper.state),
+    })),
+  }
 }
 
 function usePluginSources(): PluginSources {
   return {
     app: useAppsReading(),
-    mcpServer: useServersReading(),
+    mcpServer: useMcpServerList(),
     hooks: useHooksReading(),
     cookieHelper: useCookieHelpersReading(),
   }
@@ -197,12 +117,6 @@ function ownerTrail(tab: SettingsTabId): string {
   return categoryLabel === label ? label : `${categoryLabel} › ${label}`
 }
 
-function listWords(kinds: readonly PluginKind[]): string {
-  const named = kinds.map((kind) => pluginKindWords[kind].many)
-  if (named.length < 2) return named.join("")
-  return `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`
-}
-
 export function PluginsTab() {
   const sources = usePluginSources()
   const listing = pluginsListing(sources)
@@ -210,6 +124,11 @@ export function PluginsTab() {
   const [opened, setOpened] = useState<string>()
   const openTab = useContext(SettingsOpenTab)
   const shown = shownPlugin(listing, opened)
+  const gone = opened !== undefined && shown === undefined
+  useEffect(() => {
+    if (gone) setOpened(undefined)
+  }, [gone])
+  useOwnHeader(shown !== undefined)
   if (shown)
     return (
       <PluginPage
@@ -242,7 +161,7 @@ export function PluginsTab() {
               App…
             </MenuItem>
             <MenuItem onSelect={() => openTab("integrations")}>
-              <DesktopIcon name="server" />
+              <DesktopIcon name={kindIcons.mcpServer} />
               MCP server…
             </MenuItem>
           </DropdownMenuContent>
@@ -260,23 +179,30 @@ export function PluginsTab() {
             />
           ))}
         </div>
-      ) : (
+      ) : query.trim() !== "" ? (
         <p className="settings-plugins-note" data-plugins-empty="">
-          {query.trim() === ""
-            ? "Nothing installed yet."
-            : `No plugins match “${query.trim()}”.`}
+          {`No plugins match “${query.trim()}”.`}
         </p>
-      )}
+      ) : isWhole(listing) ? (
+        <p className="settings-plugins-note" data-plugins-empty="">
+          Nothing installed yet.
+        </p>
+      ) : null}
       {listing.reading.length > 0 ? (
         <p className="settings-plugins-note" data-plugins-reading="">
           {`Reading ${listWords(listing.reading)}…`}
         </p>
       ) : null}
-      {listing.unread.length > 0 ? (
-        <p className="settings-plugins-note" role="status" data-plugins-unread="">
-          {`Couldn’t read ${listWords(listing.unread)}.`}
+      {listing.notes.map((note) => (
+        <p
+          key={note}
+          className="settings-plugins-note"
+          role="status"
+          data-plugins-unread=""
+        >
+          {note}
         </p>
-      ) : null}
+      ))}
     </div>
   )
 }
@@ -294,7 +220,7 @@ function PluginCardView({
     <div className="settings-plugin-card" data-plugin={card.id}>
       <button type="button" className="settings-plugin-open" onClick={onOpen}>
         <MarkTile>
-          <DesktopIcon name={kindIcons[card.kind]} />
+          <DesktopIcon name={iconOf(card.kind, card)} />
         </MarkTile>
         <span className="settings-plugin-words">
           <span className="settings-plugin-name">{card.name}</span>
@@ -350,10 +276,12 @@ function PluginPage({
       </nav>
       <div className="settings-plugin-head">
         <MarkTile size="lg">
-          <DesktopIcon name={kindIcons[card.kind]} />
+          <DesktopIcon name={iconOf(card.kind, card)} />
         </MarkTile>
         <div className="settings-plugin-words">
-          <h2 className="settings-plugin-title">{card.name}</h2>
+          <h2 id={settingsHeadingId} className="settings-plugin-title">
+            {card.name}
+          </h2>
           <span className="settings-plugin-line">{card.author}</span>
         </div>
         <IconButton
@@ -371,7 +299,9 @@ function PluginPage({
           </h3>
           {group.items.map((part, index) => (
             <div key={index} className="settings-plugin-part">
-              <DesktopIcon name={kindIcons[group.kind]} />
+              <MarkTile>
+                <DesktopIcon name={iconOf(group.kind, part)} />
+              </MarkTile>
               <span className="settings-plugin-words">
                 <span className="settings-plugin-name">{part.name}</span>
                 <span className="settings-plugin-line">{part.detail}</span>

@@ -25,6 +25,11 @@ import {
   sentences,
   sharesName,
   groupsOf,
+  listStanding,
+  rowDetail,
+  serverLabel,
+  serverPlace,
+  sharedRowDetail,
   hasLineBreak,
   lineBreaks,
   linesOf,
@@ -1980,5 +1985,51 @@ describe("remote authorization", () => {
     })
     expect(formReady(state.form!, undefined)).toBe(true)
     expect(state.form?.kind).toBe("remote")
+  })
+})
+
+describe("what the list means to another reader", () => {
+  const connected = () => run(initialMcpServersState(limits), { type: "connected" })
+
+  it("is read while the first list is in flight, and unread once the gateway is unreachable", () => {
+    expect(listStanding(connected())).toEqual({ kind: "reading" })
+    expect(listStanding(run(connected(), { type: "unreachable" }))).toEqual({
+      kind: "unread",
+      text: sentences.unreachable,
+    })
+  })
+
+  it("says each failure in the tab's own sentence, and nothing for a gateway not managing servers", () => {
+    expect(listStanding(answer(connected(), no({ kind: "notConfigured" })))).toEqual({
+      kind: "none",
+    })
+    expect(listStanding(answer(connected(), no({ kind: "forbidden" })))).toEqual({
+      kind: "unread",
+      text: sentences.notAdmin,
+    })
+    expect(
+      listStanding(answer(connected(), no({ kind: "configTooLarge", revision: "r9" }))),
+    ).toEqual({ kind: "unread", text: sentences.listTooLarge })
+    const failed = answer(connected(), no({ kind: "unanswered" }))
+    expect(listStanding(failed)).toEqual({ kind: "unread", text: failed.notice?.text })
+  })
+
+  it("gives the tab's groups once listed, and the tab's words for each server", () => {
+    const state = listed()
+    const standing = listStanding(state)
+    expect(standing).toEqual({
+      kind: "read",
+      ...groupsOf(state.list as Extract<McpServersState["list"], { phase: "listed" }>),
+    })
+    expect([serverLabel(charts), serverLabel(nessa)]).toEqual(["charts", "Nessa"])
+    expect([serverPlace(charts), serverPlace(nessa)]).toEqual(["local", "managed"])
+    expect(serverPlace({ ...charts, url: "https://mcp.example.com/sse" })).toBe("remote")
+    expect(rowDetail({ ...charts, url: "https://mcp.example.com:8443/sse" })).toBe(
+      "mcp.example.com:8443",
+    )
+    expect(rowDetail(nessa)).toBe(sentences.managed)
+    expect(sharedRowDetail({ ...charts, enabled: false })).toBe(
+      `${sentences.variables(1)} · ${sentences.notOffered}`,
+    )
   })
 })

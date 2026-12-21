@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
+import { groupsOf, sentences, type ListedServer, type ListStanding } from "./mcp-servers"
 import {
   cardLine,
   isWhole,
@@ -11,7 +12,6 @@ import {
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
-  type McpServerFacts,
   type PluginKind,
   type PluginSources,
   type PluginsListing,
@@ -31,35 +31,69 @@ const butler: InstalledAppFacts = {
   source: "butler.example.com",
   live: false,
 }
-const githubOn: McpServerFacts = {
+const githubOn: ListedServer = {
   name: "github",
-  managed: false,
+  command: "npx",
+  args: ["server-github"],
+  envNames: [],
   enabled: true,
-  where: "npx server-github",
+  managed: false,
 }
-const githubOff: McpServerFacts = { ...githubOn, enabled: false, where: "github-mcp" }
-const managed: McpServerFacts = {
+const githubOff: ListedServer = {
+  ...githubOn,
+  command: "github-mcp",
+  args: [],
+  enabled: false,
+}
+const managed: ListedServer = {
   name: "nessa",
+  command: "nessa",
+  args: [],
+  envNames: [],
+  enabled: true,
   managed: true,
-  enabled: true,
-  where: "Nessa’s own tools",
 }
-const linear: McpServerFacts = {
+const linear: ListedServer = {
   name: "linear",
-  managed: false,
+  command: "",
+  args: [],
+  envNames: [],
   enabled: true,
-  where: "mcp.linear.app",
-  attention: "Sign in again",
+  managed: false,
+  url: "https://mcp.linear.app/sse",
+  remoteId: "r1",
+  authorization: {
+    phase: "consent_needed",
+    tokenExpired: false,
+    refreshFailing: false,
+    scopeRequired: false,
+  },
 }
-const claude: HooksFacts = { agent: "claude", name: "Claude", allowed: true }
-const codex: HooksFacts = { agent: "codex", name: "Codex", allowed: false }
+const sentry: ListedServer = {
+  ...githubOn,
+  name: "sentry",
+  envNames: ["TOKEN"],
+  enabled: false,
+}
+const claude: HooksFacts = { agent: "claude", name: "Claude", state: "On" }
+const codex: HooksFacts = { agent: "codex", name: "Codex", state: "Off" }
 const helper: CookieHelperFacts = {
+  index: 0,
   hosts: ["github.com", "gitlab.com"],
   state: "Helper not found",
   ready: false,
 }
+const twin: CookieHelperFacts = { ...helper, index: 1, state: "Ready", ready: true }
 
 const read = <T>(items: readonly T[]): Reading<T> => ({ kind: "read", items })
+const listed = (servers: readonly ListedServer[]): ListStanding => ({
+  kind: "read",
+  ...groupsOf({
+    phase: "listed",
+    list: { revision: "1", servers },
+    ids: servers.map((_, at) => at),
+  }),
+})
 const absent = { kind: "absent" } as const
 const reading = { kind: "reading" } as const
 const unread = { kind: "unread" } as const
@@ -69,26 +103,15 @@ const options = {
   mcpServer: [
     absent,
     reading,
-    unread,
-    read([]),
-    read([githubOn, githubOff]),
-    read([managed, linear]),
+    { kind: "none" },
+    { kind: "unread", text: sentences.notAdmin },
+    listed([]),
+    listed([githubOn, githubOff, sentry]),
+    listed([managed, linear]),
   ],
   hooks: [absent, unread, read([claude, codex])],
-  cookieHelper: [absent, read([helper])],
+  cookieHelper: [absent, read([helper, twin])],
 } satisfies { readonly [K in PluginKind]: readonly PluginSources[K][] }
-
-const allIds = [
-  "app:student-workspace",
-  "app:repo-butler",
-  "mcpServer:name:github",
-  "mcpServer:managed",
-  "mcpServer:name:linear",
-  "hooks:claude",
-  "hooks:codex",
-  "cookieHelper:github.com gitlab.com",
-  "app:gone",
-]
 
 interface World {
   readonly choice: Readonly<Record<PluginKind, number>>
@@ -112,19 +135,26 @@ const sourcesOf = (world: World): PluginSources => ({
   cookieHelper: options.cookieHelper[world.choice.cookieHelper] ?? absent,
 })
 
-function expectedIds(sources: PluginSources): string[] {
-  const ids = new Set<string>()
+function expectedNames(sources: PluginSources): string[] {
+  const names: string[] = []
   if (sources.app.kind === "read")
-    for (const app of sources.app.items) ids.add(`app:${app.appId}`)
-  if (sources.mcpServer.kind === "read")
-    for (const server of sources.mcpServer.items)
-      ids.add(server.managed ? "mcpServer:managed" : `mcpServer:name:${server.name}`)
+    for (const app of sources.app.items) names.push(`app|${app.name}`)
+  if (sources.mcpServer.kind === "read") {
+    const servers = [
+      ...sources.mcpServer.groups.flatMap((group) => group.rows),
+      ...sources.mcpServer.managed,
+    ].map((row) => row.server)
+    const distinct = new Set(
+      servers.map((server) => (server.managed ? "Nessa" : server.name)),
+    )
+    for (const name of distinct) names.push(`mcpServer|${name}`)
+  }
   if (sources.hooks.kind === "read")
-    for (const hooks of sources.hooks.items) ids.add(`hooks:${hooks.agent}`)
+    for (const hooks of sources.hooks.items) names.push(`hooks|${hooks.name} hooks`)
   if (sources.cookieHelper.kind === "read")
     for (const each of sources.cookieHelper.items)
-      ids.add(`cookieHelper:${each.hosts.join(" ")}`)
-  return [...ids].sort()
+      names.push(`cookieHelper|${each.hosts.join(", ")}`)
+  return names.sort()
 }
 
 function invariants(model: Model): Invariant<World, Action>[] {
@@ -133,8 +163,12 @@ function invariants(model: Model): Invariant<World, Action>[] {
       name: "EveryReadCardListed",
       check: (world) => {
         const sources = sourcesOf(world)
-        const ids = model.listing(sources).cards.map((card) => card.id)
-        return JSON.stringify([...ids].sort()) === JSON.stringify(expectedIds(sources))
+        const cards = model.listing(sources).cards
+        const names = cards.map((card) => `${card.kind}|${card.name}`).sort()
+        return (
+          new Set(cards.map((card) => card.id)).size === cards.length &&
+          JSON.stringify(names) === JSON.stringify(expectedNames(sources))
+        )
       },
     },
     {
@@ -173,7 +207,10 @@ function check(model: Model) {
       ...pluginKinds.flatMap((kind) =>
         options[kind].map((_, option) => ({ type: "source" as const, kind, option })),
       ),
-      ...allIds.map((id) => ({ type: "open" as const, id })),
+      ...[
+        ...model.listing(sourcesOf(world)).cards.map((card) => card.id),
+        "app:gone",
+      ].map((id) => ({ type: "open" as const, id })),
       ...(world.opened === undefined ? [] : [{ type: "back" as const }]),
     ],
     step: (world, action) =>
@@ -213,11 +250,35 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
         ...real,
         listing: (sources) => {
           const listing = pluginsListing(sources)
-          const extra =
-            sources.mcpServer.kind === "read" && sources.mcpServer.items.length > 1
-              ? listing.cards.filter((card) => card.kind === "mcpServer")
-              : []
+          const shared =
+            sources.mcpServer.kind === "read" &&
+            sources.mcpServer.groups.some((group) => group.rows.length > 1)
+          const extra = shared
+            ? listing.cards
+                .filter((card) => card.kind === "mcpServer")
+                .map((card) => ({ ...card, id: `${card.id}:again` }))
+            : []
           return { ...listing, cards: [...listing.cards, ...extra] }
+        },
+      },
+    ],
+    [
+      "two cookie helpers for the same hosts are one card",
+      "EveryReadCardListed",
+      {
+        ...real,
+        listing: (sources) => {
+          const listing = pluginsListing(sources)
+          const seen = new Set<string>()
+          return {
+            ...listing,
+            cards: listing.cards.filter((card) => {
+              if (card.kind !== "cookieHelper") return true
+              if (seen.has(card.name)) return false
+              seen.add(card.name)
+              return true
+            }),
+          }
         },
       },
     ],
@@ -232,7 +293,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
             ? undefined
             : pluginsListing({
                 app: read([student, butler]),
-                mcpServer: read([githubOn, managed, linear]),
+                mcpServer: listed([githubOn, managed, linear]),
                 hooks: read([claude, codex]),
                 cookieHelper: read([helper]),
               }).cards.find((card) => card.id === opened)),
@@ -248,43 +309,66 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
 
   const full: PluginSources = {
     app: read([student, butler]),
-    mcpServer: read([githubOn, githubOff, managed, linear]),
+    mcpServer: listed([githubOn, githubOff, managed, linear, sentry]),
     hooks: read([claude, codex]),
     cookieHelper: read([helper]),
   }
 
-  it("[PLUGIN-017|unit|lists-every-owner] gives each read registration one card, its state and its owner", () => {
+  it("[PLUGIN-017|unit|lists-every-owner] gives each read registration one card, in its owner's words", () => {
     const listing = pluginsListing(full)
     expect(listing.cards.map((card) => [card.name, cardLine(card), card.owner])).toEqual([
-      ["Claude hooks", "Hooks · Allowed", "native-hooks"],
+      ["Claude hooks", "Hooks · On", "native-hooks"],
       ["Codex hooks", "Hooks · Off", "native-hooks"],
-      ["github", "MCP server · On", "integrations"],
+      ["github", `MCP server · ${sentences.sharedCount(2)}`, "integrations"],
       ["github.com, gitlab.com", "Cookie helper · Helper not found", "browser"],
-      ["linear", "MCP server · Sign in again", "integrations"],
-      ["Nessa", "MCP server · On", "integrations"],
+      ["linear", `MCP server · ${sentences.consentNeeded}`, "integrations"],
+      ["Nessa", `MCP server · ${sentences.managed}`, "integrations"],
       ["Repo butler", "App · Setup didn’t finish", "installed-apps"],
+      ["sentry", `MCP server · ${sentences.notOffered}`, "integrations"],
       ["Student workspace", "App · Ready", "installed-apps"],
     ])
     expect(isWhole(listing)).toBe(true)
-    const byId = (id: string) => listing.cards.find((card) => card.id === id)
-    expect(byId("app:repo-butler")?.author).toBe("By butler.example.com")
-    expect(byId("app:repo-butler")?.attention).toBe(true)
-    expect(byId("app:student-workspace")?.author).toBe("Local app")
-    expect(byId("mcpServer:managed")?.author).toBe("By Nessa")
+    const named = (name: string) => listing.cards.find((card) => card.name === name)
+    expect(named("Repo butler")?.author).toBe("By butler.example.com")
+    expect(named("Repo butler")?.attention).toBe(true)
+    expect(named("Student workspace")?.author).toBe("Local app")
+    expect(named("Nessa")?.author).toBe("By Nessa")
+    expect(named("linear")?.attention).toBe(true)
+    expect(named("sentry")?.attention).toBe(false)
+    expect(named("Claude hooks")?.author).toBe("On this computer")
+    expect(named("github.com, gitlab.com")?.author).toBe("On this computer")
+    expect(
+      [named("Nessa"), named("linear"), named("sentry")].map((card) => card?.place),
+    ).toEqual(["managed", "remote", "local"])
     expect(pluginOwners.app).toBe("installed-apps")
   })
 
   it("[PLUGIN-017|unit|one-name-one-card] lists servers stored under one name as one card naming each", () => {
-    const github = pluginsListing(full).cards.find(
-      (card) => card.id === "mcpServer:name:github",
-    )
-    expect(github?.parts).toEqual([
+    const cards = pluginsListing(full).cards
+    const github = cards.filter((card) => card.name === "github")
+    expect(github).toHaveLength(1)
+    expect(github[0]?.parts).toEqual([
       {
         kind: "mcpServer",
         items: [
-          { name: "github", detail: "npx server-github" },
-          { name: "github", detail: "github-mcp" },
+          {
+            name: "github",
+            detail: `npx server-github · ${sentences.variables(0)}`,
+            place: "local",
+          },
+          {
+            name: "github",
+            detail: `github-mcp · ${sentences.variables(0)} · ${sentences.notOffered}`,
+            place: "local",
+          },
         ],
+      },
+    ])
+    expect(cards.find((card) => card.name === "sentry")?.parts[0]?.items).toEqual([
+      {
+        name: "sentry",
+        detail: `${sentences.local} · ${sentences.variables(1)} · ${sentences.notOffered}`,
+        place: "local",
       },
     ])
   })
@@ -292,14 +376,23 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
   it("[PLUGIN-017|unit|unread-source-said] says a source is still read or could not be read, with no cards for it", () => {
     const listing = pluginsListing({
       ...full,
-      mcpServer: unread,
+      mcpServer: { kind: "unread", text: sentences.listTooLarge },
+      hooks: unread,
       app: reading,
       cookieHelper: absent,
     })
-    expect(listing.unread).toEqual(["mcpServer"])
+    expect(listing.unread).toEqual(["mcpServer", "hooks"])
     expect(listing.reading).toEqual(["app"])
+    expect(listing.notes).toEqual(["Couldn’t read Hooks.", sentences.listTooLarge])
     expect(isWhole(listing)).toBe(false)
-    expect(listing.cards.map((card) => card.kind)).toEqual(["hooks", "hooks"])
+    expect(listing.cards).toEqual([])
+  })
+
+  it("[PLUGIN-017|unit|unread-source-said] lists nothing and says nothing for a gateway not managing MCP servers", () => {
+    const listing = pluginsListing({ ...full, mcpServer: { kind: "none" } })
+    expect(listing.cards.filter((card) => card.kind === "mcpServer")).toEqual([])
+    expect(listing.notes).toEqual([])
+    expect(isWhole(listing)).toBe(true)
   })
 
   it("[PLUGIN-017|unit|search-narrows] narrows by every word of the query in the name, kind and state", () => {
@@ -309,9 +402,8 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       "github",
       "github.com, gitlab.com",
     ])
-    expect(searchPlugins(cards, "mcp on").map((card) => card.name)).toEqual([
-      "github",
-      "Nessa",
+    expect(searchPlugins(cards, "mcp not offered").map((card) => card.name)).toEqual([
+      "sentry",
     ])
     expect(searchPlugins(cards, "app setup").map((card) => card.name)).toEqual([
       "Repo butler",

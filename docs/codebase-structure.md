@@ -395,8 +395,11 @@ against a private scripted gateway.
   Settings › Plugins (PLUGIN-017) is one read model over both plugin tiers:
   `model/plugins.ts` turns the installed apps listing, the MCP servers, each
   agent's own hooks and the cookie helpers into cards, and
-  `ui/plugins-tab.tsx` reads each through its owner's context and sends each
-  card on to the page that owns it (`SettingsOpenTab`).
+  `ui/plugins-tab.tsx` reads each through what its owner publishes
+  (`useMcpServerList` in `ui/use-mcp-servers.ts`, which Settings › MCP
+  servers uses too; `useNativeHooksChoice`; `useCookieHelpers`) and sends
+  each card on to the page that owns it (`SettingsOpenTab`). A card's page
+  takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in
   `devices/adapters/gateway-pairing.ts`. Composition injects the connector,

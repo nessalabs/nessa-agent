@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, useState } from "react"
+import { act, useLayoutEffect, useState } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { InstalledApp } from "@nessa/client"
 import {
   InstalledAppsContext,
@@ -10,9 +11,11 @@ import {
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
+import { sentences } from "../model/mcp-servers"
 import type { SettingsTabId } from "../model/settings-catalogue"
+import { CookieHelpersContext, type CookieHelpersSource } from "./browser-settings"
 import { PluginsTab } from "./plugins-tab"
-import { SettingsOpenTab } from "./settings-controls"
+import { SettingsOpenTab, SettingsOwnHeader } from "./settings-controls"
 import { McpServersProvider, NativeHooksProvider } from "./settings-wiring"
 
 let root: Root
@@ -50,7 +53,10 @@ const pending = () => new Promise<never>(() => {})
 function servers(list: McpServersGateway["list"]): McpServersGateway {
   return {
     limits: { inspectDeadlineMs: 1000 },
-    follow: () => () => {},
+    follow: (handler) => {
+      handler({ type: "connected" })
+      return () => {}
+    },
     list,
     save: pending,
     remove: pending,
@@ -77,7 +83,7 @@ const listed = servers(async () => ({
   },
 }))
 
-const hooks: NativeHooksGateway = {
+const hookGateway: NativeHooksGateway = {
   read: async () => ({ ok: true, choice: { claude: true, codex: false } }),
   set: pending,
 }
@@ -102,12 +108,30 @@ function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
 
 let setApps: (list: readonly InstalledApp[]) => void = () => {}
 
+const owned: boolean[] = []
+const painted: string[][] = []
+
+function Probe() {
+  useLayoutEffect(() => {
+    painted.push(
+      [...host.querySelectorAll("[data-plugin]")].map(
+        (card) => card.getAttribute("data-plugin") ?? "",
+      ),
+    )
+  })
+  return null
+}
+
 function Harness({
   mcp,
   opened,
+  hooks = hookGateway,
+  helpers,
 }: {
   mcp: McpServersGateway | undefined
   opened: SettingsTabId[]
+  hooks?: NativeHooksGateway
+  helpers?: CookieHelpersSource
 }) {
   const [list, setList] = useState<readonly InstalledApp[]>([student, butler])
   setApps = setList
@@ -115,9 +139,14 @@ function Harness({
     <InstalledAppsContext.Provider value={apps(list)}>
       <McpServersProvider gateway={mcp}>
         <NativeHooksProvider gateway={hooks}>
-          <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
-            <PluginsTab />
-          </SettingsOpenTab.Provider>
+          <CookieHelpersContext.Provider value={helpers}>
+            <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
+              <SettingsOwnHeader.Provider value={(own) => owned.push(own)}>
+                <PluginsTab />
+                <Probe />
+              </SettingsOwnHeader.Provider>
+            </SettingsOpenTab.Provider>
+          </CookieHelpersContext.Provider>
         </NativeHooksProvider>
       </McpServersProvider>
     </InstalledAppsContext.Provider>
@@ -140,9 +169,9 @@ const open = async (id: string) =>
 it("[PLUGIN-017|test|lists-every-owner] lists each installed app, server and agent's hooks through its owner", async () => {
   await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
   expect(cards()).toEqual([
-    ["hooks:claude", "Hooks · Allowed"],
+    ["hooks:claude", "Hooks · On"],
     ["hooks:codex", "Hooks · Off"],
-    ["mcpServer:name:github", "MCP server · On"],
+    ["mcpServer:name:github", `MCP server · ${sentences.local}`],
     ["app:repo-butler", "App · Setup didn’t finish"],
     ["app:student-workspace", "App · Ready"],
   ])
@@ -160,7 +189,7 @@ it("[PLUGIN-017|test|unread-source-said] says which source it could not read, an
     ),
   )
   expect(host.querySelector("[data-plugins-unread]")?.textContent).toBe(
-    "Couldn’t read MCP servers.",
+    sentences.listFailed,
   )
   expect(cards().map(([id]) => id)).not.toContain("mcpServer:name:github")
   await act(async () => root.render(<Harness mcp={servers(pending)} opened={[]} />))
@@ -210,13 +239,16 @@ it("[PLUGIN-017|test|opens-its-owner] opens a card's page, and its one action op
   expect(host.querySelector("[data-plugin-page]")).toBeNull()
 })
 
-it("[PLUGIN-017|test|page-follows-the-listing] goes back to the list when the open card's app is uninstalled", async () => {
+it("[PLUGIN-017|test|page-follows-the-listing] goes back to the list when the open card's app is uninstalled, and stays there when it is installed again", async () => {
   await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
   await open("app:student-workspace")
   expect(host.querySelector("[data-plugin-page]")).not.toBeNull()
   await act(async () => setApps([butler]))
   expect(host.querySelector("[data-plugin-page]")).toBeNull()
   expect(cards().map(([id]) => id)).not.toContain("app:student-workspace")
+  await act(async () => setApps([student, butler]))
+  expect(host.querySelector("[data-plugin-page]")).toBeNull()
+  expect(cards().map(([id]) => id)).toContain("app:student-workspace")
 })
 
 it("[PLUGIN-017|test|unread-source-said] keeps the answer of the gateway it shows when a replaced one answers late", async () => {
@@ -234,4 +266,213 @@ it("[PLUGIN-017|test|unread-source-said] keeps the answer of the gateway it show
   await act(async () => answerLate({ ok: false, failure: { kind: "unanswered" } }))
   expect(host.querySelector("[data-plugins-unread]")).toBeNull()
   expect(cards().map(([id]) => id)).toContain("mcpServer:name:github")
+})
+
+const helperSource = (
+  answer: Awaited<ReturnType<CookieHelpersSource["read"]>>,
+): CookieHelpersSource => ({ read: async () => answer })
+
+const twoHelpers = helperSource({
+  kind: "helpers",
+  helpers: [
+    { hosts: ["github.com"], state: "ready" },
+    { hosts: ["github.com"], state: "missing" },
+  ],
+})
+
+it("[PLUGIN-017|test|unread-source-said] lists nothing and says nothing for a gateway not managing MCP servers", async () => {
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={servers(async () => ({ ok: false, failure: { kind: "notConfigured" } }))}
+        opened={[]}
+      />,
+    ),
+  )
+  expect(cards().map(([id]) => id)).toEqual([
+    "hooks:claude",
+    "hooks:codex",
+    "app:repo-butler",
+    "app:student-workspace",
+  ])
+  expect(host.querySelector("[data-plugins-unread]")).toBeNull()
+  expect(host.querySelector("[data-plugins-reading]")).toBeNull()
+})
+
+it("[PLUGIN-017|test|unread-source-said] says the MCP servers tab's own sentence for a list it refused", async () => {
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={servers(async () => ({ ok: false, failure: { kind: "forbidden" } }))}
+        opened={[]}
+      />,
+    ),
+  )
+  expect(
+    [...host.querySelectorAll("[data-plugins-unread]")].map((note) => note.textContent),
+  ).toEqual([sentences.notAdmin])
+})
+
+const noHooks: NativeHooksGateway = {
+  read: async () => ({
+    ok: true,
+    choice: { claude: true, codex: false },
+    unconfigured: ["claude", "codex"],
+  }),
+  set: pending,
+}
+
+it("[PLUGIN-017|test|unread-source-said] says nothing is installed only once every source is read", async () => {
+  await act(async () =>
+    root.render(<Harness mcp={servers(pending)} opened={[]} hooks={noHooks} />),
+  )
+  await act(async () => setApps([]))
+  expect(cards()).toEqual([])
+  expect(host.querySelector("[data-plugins-empty]")).toBeNull()
+  expect(host.querySelector("[data-plugins-reading]")?.textContent).toBe(
+    "Reading MCP servers…",
+  )
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={servers(async () => ({ ok: true, value: { revision: "1", servers: [] } }))}
+        opened={[]}
+        hooks={noHooks}
+        helpers={helperSource({ kind: "helpers", helpers: [] })}
+      />,
+    ),
+  )
+  expect(host.querySelector("[data-plugins-empty]")?.textContent).toBe(
+    "Nothing installed yet.",
+  )
+})
+
+it("[PLUGIN-017|test|unread-source-said] starts as reading each source this window has, before any answer", () => {
+  const markup = renderToStaticMarkup(
+    <Harness mcp={listed} opened={[]} helpers={twoHelpers} />,
+  )
+  expect(markup).toContain("Reading MCP servers, Hooks and Cookie helpers…")
+  expect(markup).not.toContain("Nothing installed yet.")
+})
+
+it("[PLUGIN-017|test|unread-source-said] never paints a replaced source's cards", async () => {
+  const otherHooks: NativeHooksGateway = { read: pending, set: pending }
+  const otherHelpers: CookieHelpersSource = { read: pending }
+  await act(async () =>
+    root.render(<Harness mcp={listed} opened={[]} helpers={twoHelpers} />),
+  )
+  expect(cards().map(([id]) => id)).toEqual(
+    expect.arrayContaining([
+      "mcpServer:name:github",
+      "hooks:claude",
+      "cookieHelper:0",
+      "cookieHelper:1",
+    ]),
+  )
+  painted.length = 0
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={servers(pending)}
+        opened={[]}
+        hooks={otherHooks}
+        helpers={otherHelpers}
+      />,
+    ),
+  )
+  expect(painted.length).toBeGreaterThan(0)
+  for (const ids of painted)
+    expect(ids).toEqual(["app:repo-butler", "app:student-workspace"])
+  expect(host.querySelector("[data-plugins-reading]")?.textContent).toBe(
+    "Reading MCP servers, Hooks and Cookie helpers…",
+  )
+})
+
+function held<T>() {
+  let answer: (value: T) => void = () => {}
+  const promise = () =>
+    new Promise<T>((resolve) => {
+      answer = resolve
+    })
+  return { promise, answer: (value: T) => answer(value) }
+}
+
+it("[PLUGIN-017|test|unread-source-said] keeps the hooks and helpers of the sources it shows when replaced ones answer late", async () => {
+  const lateHooks = held<Awaited<ReturnType<NativeHooksGateway["read"]>>>()
+  const lateHelpers = held<Awaited<ReturnType<CookieHelpersSource["read"]>>>()
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={listed}
+        opened={[]}
+        hooks={{ read: lateHooks.promise, set: pending }}
+        helpers={{ read: lateHelpers.promise }}
+      />,
+    ),
+  )
+  await act(async () =>
+    root.render(<Harness mcp={listed} opened={[]} helpers={twoHelpers} />),
+  )
+  await act(async () => {
+    lateHooks.answer({ ok: false })
+    lateHelpers.answer({ kind: "helpers", helpers: [] })
+  })
+  expect(host.querySelector("[data-plugins-unread]")).toBeNull()
+  expect(cards()).toEqual(
+    expect.arrayContaining([
+      ["hooks:claude", "Hooks · On"],
+      ["cookieHelper:0", "Cookie helper · Ready"],
+    ]),
+  )
+})
+
+it("[PLUGIN-017|test|unread-source-said] drops a hooks or helpers answer that arrives after the page left", async () => {
+  const lateHooks = held<Awaited<ReturnType<NativeHooksGateway["read"]>>>()
+  const lateHelpers = held<Awaited<ReturnType<CookieHelpersSource["read"]>>>()
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+  await act(async () =>
+    root.render(
+      <Harness
+        mcp={listed}
+        opened={[]}
+        hooks={{ read: lateHooks.promise, set: pending }}
+        helpers={{ read: lateHelpers.promise }}
+      />,
+    ),
+  )
+  await act(async () => root.render(<></>))
+  await act(async () => {
+    lateHooks.answer({ ok: true, choice: { claude: true, codex: true } })
+    lateHelpers.answer({
+      kind: "helpers",
+      helpers: [{ hosts: ["github.com"], state: "ready" }],
+    })
+  })
+  expect(errors).not.toHaveBeenCalled()
+  expect(host.querySelector("[data-plugin]")).toBeNull()
+  errors.mockRestore()
+})
+
+it("[PLUGIN-017|test|lists-every-owner] gives two cookie helpers for the same hosts a card each", async () => {
+  await act(async () =>
+    root.render(<Harness mcp={listed} opened={[]} helpers={twoHelpers} />),
+  )
+  expect(cards().filter(([id]) => id?.startsWith("cookieHelper:"))).toEqual([
+    ["cookieHelper:0", "Cookie helper · Ready"],
+    ["cookieHelper:1", "Cookie helper · Helper not found"],
+  ])
+})
+
+it("[PLUGIN-017|test|opens-its-owner] a card's page owns the Settings header and draws each part on a tile", async () => {
+  owned.length = 0
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
+  await open("mcpServer:name:github")
+  expect(owned).toEqual([true])
+  const page = host.querySelector("[data-plugin-page]")
+  expect(page?.querySelector("h2")?.id).toBe("settings-heading")
+  expect(page?.querySelectorAll(".settings-plugin-part .mark-tile")).toHaveLength(1)
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-plugin-back]")?.click(),
+  )
+  expect(owned).toEqual([true, false])
 })
