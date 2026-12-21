@@ -56,16 +56,27 @@ export async function sheetCoveredBy(
       const shown = sheet.querySelectorAll(
         '[data-slot="dialog-title"], [data-setup-trust], [data-setup-ask], [data-setup-cancel], [data-setup-accept]',
       )
+      const paints = (element: Element) => {
+        const { backgroundColor, backgroundImage, visibility } = getComputedStyle(element)
+        return (
+          visibility === "visible" &&
+          (backgroundImage !== "none" ||
+            !/^(transparent|.*[,/]\s*0\))$/.test(backgroundColor))
+        )
+      }
       return Array.from(shown).flatMap((each) => {
         each.scrollIntoView({ block: "nearest" })
         const box = each.getBoundingClientRect()
-        const hit = document.elementFromPoint(
+        const stack = document.elementsFromPoint(
           box.left + box.width / 2,
           box.top + box.height / 2,
         )
-        return sheet.contains(hit)
-          ? []
-          : [`${each.textContent}: ${hit?.className || hit?.tagName || "nothing"}`]
+        const at = stack.findIndex((element) => sheet.contains(element))
+        if (at === -1) return [`${each.textContent}: not at its own place`]
+        return stack
+          .slice(0, at)
+          .filter(paints)
+          .map((cover) => `${each.textContent}: ${cover.className || cover.tagName}`)
       })
     } finally {
       style.remove()
