@@ -82,7 +82,8 @@ export function SetupSheet({
       <div className="setup-sheet-body">
         {state.trust === "blocked" && (
           <DialogAlert data-setup-refused="blocked">
-            Your team blocked this app, so it can’t be set up here.
+            Your team blocked this app, so it can’t be{" "}
+            {state.purpose === "update" ? "updated" : "set up"} here.
           </DialogAlert>
         )}
         {state.trust !== "blocked" && state.unknown.length > 0 && (

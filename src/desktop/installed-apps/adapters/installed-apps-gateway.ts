@@ -118,7 +118,7 @@ export function refusalWords(cause: unknown): string {
     case "app_review_stale":
       return "The app changed after you reviewed it. Review it again."
     case "app_blocked":
-      return "Your team blocked this app, so it can’t be set up here."
+      return "Your team blocked this app, so it can’t be installed, updated or set up here."
     case "app_already_installed":
       return "An app with this id is already installed. Uninstall it first."
     case "apps_limit_reached":
