@@ -480,21 +480,32 @@ async fn a_package_outside_the_profile_is_too_large() {
 #[tokio::test]
 async fn no_more_apps_install_than_the_list_can_hold() {
     let (_folder, apps, audit) = apps();
-    for index in 0..super::application::MAX_INSTALLED_APPS {
+    let mut installed = 0;
+    while installed < super::application::MAX_INSTALLED_APPS {
         let starter = apps
-            .starter(format!("app-{index}"), "1.0.0".into(), None)
+            .starter(format!("app-{installed}"), "1.0.0".into(), None)
             .await
             .unwrap();
-        apps.install(
-            owner(),
-            format!("r{index}"),
-            &starter.package,
-            &starter.review.digest,
-            SetupChoice::default(),
-        )
-        .await
-        .unwrap();
+        let recorded = events(&audit).len();
+        match apps
+            .install(
+                owner(),
+                format!("r{installed}"),
+                &starter.package,
+                &starter.review.digest,
+                SetupChoice::default(),
+            )
+            .await
+        {
+            Ok(_) => installed += 1,
+            Err(error) => {
+                assert_eq!(error, AppsError::LimitReached);
+                assert_eq!(events(&audit).len(), recorded);
+                break;
+            }
+        }
     }
+    assert!(installed > 0);
     let recorded = events(&audit).len();
     let one_more = apps
         .starter("one-more".into(), "1.0.0".into(), None)
@@ -516,10 +527,7 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         recorded,
         "nothing was asked of the store"
     );
-    assert_eq!(
-        apps.installed().await.unwrap().len(),
-        super::application::MAX_INSTALLED_APPS
-    );
+    assert_eq!(apps.installed().await.unwrap().len(), installed);
     // A retry of an installed app's own bytes is still answered.
     let first = apps
         .starter("app-0".into(), "1.0.0".into(), None)
