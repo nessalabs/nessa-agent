@@ -439,6 +439,11 @@ pub trait ConversationRepository: Send + Sync {
     /// record is what makes a conversation someone's, so a create counts
     /// from the moment it is written.
     fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
+    fn made_for(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>>;
     /// Retain the observed provider/deferred outcome before delivering it to
     /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(

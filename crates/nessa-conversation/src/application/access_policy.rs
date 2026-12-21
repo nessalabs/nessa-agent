@@ -357,6 +357,7 @@ pub enum AccessResource<'a> {
         asked_of: Option<&'a str>,
         /// The agent it runs, whose credential a share's use is asked with.
         agent: Option<AgentId>,
+        made_for: Option<&'a PrincipalId>,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -404,6 +405,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by: None,
             asked_of: None,
         }
@@ -417,6 +419,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by,
             asked_of: None,
         }
@@ -431,6 +434,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by: None,
             asked_of,
         }
@@ -445,6 +449,7 @@ impl<'a> AccessResource<'a> {
                 created_by,
                 asked_of,
                 agent,
+                made_for,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -454,6 +459,7 @@ impl<'a> AccessResource<'a> {
                 created_by,
                 asked_of,
                 agent,
+                made_for,
             },
             Self::Channel {
                 owner, made_for, ..

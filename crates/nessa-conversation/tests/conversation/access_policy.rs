@@ -911,6 +911,58 @@ fn spec_plugin_009_an_app_uses_only_the_project_made_for_it() {
 }
 
 #[test]
+fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
+    let policy = policy();
+    let (org, elsewhere, app, other_app) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-notes"),
+        principal("app-other"),
+    );
+    let live = conversation("org", "owner", false).in_project_made_for(Some(app.clone()));
+    let gone = conversation("org", "owner", true).in_project_made_for(Some(app.clone()));
+    let plain = conversation("org", "owner", false);
+    let ask =
+        |action, chat: &Conversation, organization: &OrganizationId, principal: &PrincipalId| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization,
+                    principal,
+                    app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                },
+                action,
+                resource: AccessResource::of(chat),
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+    for (action, id) in [
+        (AccessAction::Act, "app.made_for_act"),
+        (AccessAction::Read, "app.made_for_read"),
+        (AccessAction::Locate, "app.made_for_locate"),
+    ] {
+        assert_eq!(
+            allowed_by(&ask(action, &live, &org, &app)),
+            Some(&[id.to_owned()][..])
+        );
+        assert!(!allowed(&ask(action, &live, &org, &other_app)));
+        assert!(!allowed(&ask(action, &live, &elsewhere, &app)));
+        assert!(!allowed(&ask(action, &plain, &org, &app)));
+        assert!(allowed(&ask(action, &live, &org, &principal("owner"))));
+    }
+    assert!(!allowed(&ask(AccessAction::Act, &gone, &org, &app)));
+    assert!(!allowed(&ask(AccessAction::Read, &gone, &org, &app)));
+    for action in [
+        AccessAction::Erase,
+        AccessAction::Share,
+        AccessAction::OwnerTransfer,
+    ] {
+        assert!(!allowed(&ask(action, &live, &org, &app)), "{action:?}");
+    }
+}
+
+#[test]
 fn owner_unshare_and_shares_need_ownership_alone() {
     let policy = policy();
     for (action, id) in [
@@ -2532,6 +2584,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2541,6 +2594,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
         ];
         let mine = owner.organization() == &home
@@ -2649,6 +2703,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2714,6 +2769,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2742,6 +2798,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2922,6 +2979,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             created_by: None,
             asked_of: None,
             agent: None,
+            made_for: None,
         },
         held: None,
         request: RequestShape::default(),

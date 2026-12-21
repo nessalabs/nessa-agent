@@ -4646,6 +4646,10 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         self.inner.forget(conversation)
     }
 
+    fn remove(&self, channel: &crate::domain::ChannelId) -> ConversationFuture<'_, bool> {
+        self.inner.remove(channel)
+    }
+
     fn set_defaults(
         &self,
         channel: &crate::domain::ChannelId,
