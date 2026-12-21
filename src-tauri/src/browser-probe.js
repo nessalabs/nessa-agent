@@ -40,8 +40,13 @@
     const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data
     return [r, g, b, a / 255]
   }
-  const over = (front, back) =>
-    [0, 1, 2].map(at => front[at] * front[3] + back[at] * (1 - front[3])).concat(1)
+  const over = (front, back) => {
+    const alpha = front[3] + back[3] * (1 - front[3])
+    if (alpha === 0) return [0, 0, 0, 0]
+    return [0, 1, 2]
+      .map(at => (front[at] * front[3] + back[at] * back[3] * (1 - front[3])) / alpha)
+      .concat(alpha)
+  }
   const solid = element => {
     const style = element && getComputedStyle(element)
     const color = style && style.backgroundImage === "none" ? read(style.backgroundColor) : null
@@ -67,11 +72,29 @@
     if (bare) return dark || document.readyState !== "complete" ? null : [255, 255, 255, 1]
     return solid(document.documentElement) || solid(document.body)
   }
-  const opacity = element => {
-    let shown = 1
-    for (let each = element; each instanceof Element; each = each.parentElement || each.getRootNode().host)
-      shown *= +getComputedStyle(each).opacity
-    return shown
+  const fades = element => {
+    const found = []
+    for (let each = element; each instanceof Element; each = each.parentElement || each.getRootNode().host) {
+      const opacity = +getComputedStyle(each).opacity
+      if (opacity < 1) found.unshift({ element: each, opacity })
+    }
+    return found
+  }
+  const blend = (layers, depth) => {
+    let seen = [0, 0, 0, 0]
+    for (let next = 0; next < layers.length;) {
+      const fade = layers[next].fades[depth]
+      let end = next + 1
+      let color = layers[next].color
+      if (fade) {
+        while (layers[end]?.fades[depth]?.element === fade.element) end += 1
+        const [r, g, b, a] = blend(layers.slice(next, end), depth + 1)
+        color = [r, g, b, a * fade.opacity]
+      }
+      seen = over(seen, color)
+      next = end
+    }
+    return seen
   }
   const stack = (root, x) => root.elementsFromPoint(x, 1).flatMap(element =>
     element.shadowRoot && root.contains(element)
@@ -86,15 +109,16 @@
         /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/i.test(element.tagName)
       const color = read(style.backgroundColor)
       if (!pictured && color && color[3] === 0) continue
-      const shown = opacity(element)
-      if (shown === 0) continue
+      const faded = fades(element)
+      if (faded.some(each => each.opacity === 0)) continue
       if (pictured || !color) return null
-      layers.push([color[0], color[1], color[2], color[3] * shown])
-      if (color[3] * shown === 1) break
+      layers.push({ color, fades: faded })
+      if (color[3] === 1 && faded.length === 0) break
     }
-    const opaque = layers.length > 0 && layers[layers.length - 1][3] === 1
-    const back = opaque ? layers.pop() : ground()
-    return back && layers.reduceRight((under, front) => over(front, under), back)
+    const seen = blend(layers, 0)
+    if (seen[3] === 1) return seen
+    const back = ground()
+    return back && over(seen, back)
   }
   const hex = color => "#" + color.slice(0, 3)
     .map(part => Math.round(part).toString(16).padStart(2, "0")).join("")

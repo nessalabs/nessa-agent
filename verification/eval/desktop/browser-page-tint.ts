@@ -35,6 +35,10 @@ const pages: Readonly<Record<string, readonly [string, string | null]>> = {
     "<style>body{background:#abcdef}div{position:fixed;inset:0;background:red;opacity:0}</style><div>x</div>",
     "#abcdef",
   ],
+  "faded group whose child covers it": [
+    "<style>body{margin:0;background:#fff}div{height:50px;background:blue;opacity:.5}b{display:block;height:50px;background:red}</style><div><b></b></div>",
+    "#ff8080",
+  ],
   "invisible frame over a header": [
     "<style>body{margin:0}header{height:50px;background:#24292f}canvas{position:fixed;inset:0;width:100%;opacity:0}</style><header></header><canvas></canvas>",
     "#24292f",
