@@ -18,6 +18,7 @@ import {
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
+import { appName } from "../model/app-name"
 
 /** What Settings asks of the window's gateway client. */
 export interface InstalledAppsClient {
@@ -115,8 +116,20 @@ export function installedAppsGateway(
   }
 }
 
+export class AppNotPlacedError extends Error {
+  readonly appId: string
+
+  constructor(appId: string, cause: unknown) {
+    super("The gateway installed the app; this computer did not place it", { cause })
+    this.name = "AppNotPlacedError"
+    this.appId = appId
+  }
+}
+
 /** What a refusal means to the person, in a sentence; generic otherwise. */
 export function refusalWords(cause: unknown): string {
+  if (cause instanceof AppNotPlacedError)
+    return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Workspace › Apps to try again.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":
@@ -156,15 +169,15 @@ export function catalogueUnreadWords(cause: unknown): string {
   }
 }
 
-export function addRefusalWords(cause: unknown): string {
+export function addRefusalWords(cause: unknown, name: string): string {
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_not_installed":
-      return "This plugin isn’t offered any more."
+      return `${name} isn’t offered any more.`
     case "app_blocked":
-      return "Your team blocked this plugin, so it can’t be added."
+      return `Your team blocked ${name}, so it can’t be added.`
     case "app_already_installed":
-      return "This plugin is already installed."
+      return `${name} is already installed.`
     default:
       return refusalWords(cause)
   }

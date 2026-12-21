@@ -985,6 +985,23 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-setup-sheet",
+    page: "/settings-preview.html?view=plugins&apps=none",
+    ready: '[data-plugins-section="nessa"] [data-plugin-add]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugins-section="nessa"] [data-plugin-add]').click()
+      await page.locator("[data-settings-layers] [data-setup-sheet]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-linked-devices",
     page: "/settings-preview.html?view=linked-devices",
     ready: '[data-linked="on"] [data-tunnel-more]',

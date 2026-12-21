@@ -1,14 +1,10 @@
 import type {
+  AddAttempt,
   AppOffer,
   CatalogueReading,
   OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
-import {
-  CRITICAL_WORDS,
-  namedAsk,
-  trustWords,
-  type Trust,
-} from "../../installed-apps/model/setup-sheet"
+import { namedAsk, trustWords, type Trust } from "../../installed-apps/model/setup-sheet"
 import {
   authorizationLabel,
   commandLine,
@@ -100,7 +96,7 @@ export interface PluginSources {
 
 export interface PluginPart {
   readonly name: string
-  readonly detail: string
+  readonly detail?: string
   readonly place?: ServerPlace
 }
 
@@ -183,8 +179,8 @@ function askParts(
     {
       kind,
       items: names.map((name) => {
-        const { label, group, critical } = namedAsk(name)
-        return { name: label, detail: critical ? CRITICAL_WORDS : group }
+        const { label, caution } = namedAsk(name)
+        return caution === undefined ? { name: label } : { name: label, detail: caution }
       }),
     },
   ]
@@ -192,9 +188,12 @@ function askParts(
 
 const offerPrefix = "catalogue"
 
+const offerId = ({ appId, digest }: { appId: string; digest: string }) =>
+  `${offerPrefix}:${appId}:${digest}`
+
 function offerCard(offer: AppOffer): PluginCard {
   return {
-    id: `${offerPrefix}:${offer.appId}:${offer.digest}`,
+    id: offerId(offer),
     kind: "app",
     owner: pluginOwners.app,
     name: offer.name,
@@ -413,6 +412,24 @@ export function addedPlugin(
   const [kind, appId] = id.split(":")
   if (kind !== offerPrefix || appId === undefined) return undefined
   return listing.cards.find((each) => each.id === cardId("app", appId))
+}
+
+export interface AttemptShown {
+  readonly card: string
+  readonly adding: boolean
+  readonly words?: string
+}
+
+export function attemptShown(
+  listing: PluginsListing,
+  attempt: AddAttempt | undefined,
+): AttemptShown | undefined {
+  if (attempt === undefined) return undefined
+  const card = offerId(attempt)
+  if (attempt.kind === "adding") return { card, adding: true }
+  const added = addedPlugin(listing, card)
+  if (added !== undefined && attempt.kind === "refused") return undefined
+  return { card: added?.id ?? card, adding: false, words: attempt.words }
 }
 
 export function shownPlugin(

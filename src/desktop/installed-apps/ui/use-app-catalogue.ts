@@ -1,6 +1,16 @@
-import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react"
 import type { AppCatalogueEntry } from "@nessa/client"
 import {
+  AppNotPlacedError,
+  addRefusalWords,
   catalogueUnreadWords,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
@@ -8,6 +18,7 @@ import {
   catalogueAfter,
   catalogueShown,
   unaskedCatalogue,
+  type AddAttempt,
   type AppOffer,
   type CatalogueReading,
 } from "../model/app-catalogue"
@@ -27,9 +38,13 @@ function offerOf(entry: AppCatalogueEntry): AppOffer {
   }
 }
 
+type OfferNamed = Pick<AppOffer, "appId" | "digest" | "name">
+
 export interface AppCatalogue {
   readonly reading: CatalogueReading
-  readonly add: ((appId: string, digest: string) => Promise<void>) | undefined
+  readonly attempt: AddAttempt | undefined
+  readonly dismiss: () => void
+  readonly add: ((offer: OfferNamed) => Promise<void>) | undefined
 }
 
 export function useAppCatalogue(): AppCatalogue {
@@ -40,13 +55,15 @@ export function useAppCatalogue(): AppCatalogue {
     unaskedCatalogue,
   )
   const asks = useRef(0)
-  const shownFor = useRef<InstalledAppsGateway | undefined>(undefined)
-  useEffect(() => {
-    shownFor.current = gateway
-    return () => {
-      shownFor.current = undefined
-    }
-  }, [gateway])
+  const attempts = useRef(0)
+  const [attempt, setAttempt] = useState<AddAttempt>()
+  useLayoutEffect(
+    () => () => {
+      attempts.current += 1
+      setAttempt(undefined)
+    },
+    [gateway],
+  )
   useEffect(() => {
     if (!gateway || listing.kind === "reading") return
     asks.current += 1
@@ -68,21 +85,41 @@ export function useAppCatalogue(): AppCatalogue {
     )
   }, [gateway, listing])
   const add = useCallback(
-    async (appId: string, digest: string) => {
+    async ({ appId, digest, name }: OfferNamed) => {
       if (!gateway) return
-      const checked = await gateway
-        .catalogueRead(appId, digest)
-        .catch((cause: unknown) => {
-          refresh()
-          throw cause
-        })
-      if (shownFor.current !== gateway) return
-      await setUp(checked.package, checked.review)
+      attempts.current += 1
+      const mine = attempts.current
+      const live = () => attempts.current === mine
+      setAttempt({ kind: "adding", appId, digest })
+      try {
+        const checked = await gateway
+          .catalogueRead(appId, digest)
+          .catch((cause: unknown) => {
+            if (live()) refresh()
+            throw cause
+          })
+        if (live()) await setUp(gateway, checked.package, checked.review)
+        if (live()) setAttempt(undefined)
+      } catch (cause) {
+        if (live())
+          setAttempt({
+            kind: cause instanceof AppNotPlacedError ? "notPlaced" : "refused",
+            appId,
+            digest,
+            words: addRefusalWords(cause, name),
+          })
+      }
     },
     [gateway, refresh, setUp],
   )
+  const dismiss = useCallback(
+    () => setAttempt((last) => (last?.kind === "adding" ? last : undefined)),
+    [],
+  )
   return {
     reading: catalogueShown(reader, gateway),
+    attempt,
+    dismiss,
     add: gateway && installable ? add : undefined,
   }
 }

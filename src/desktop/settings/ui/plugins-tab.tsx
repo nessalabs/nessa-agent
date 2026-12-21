@@ -6,7 +6,6 @@ import {
   useReducer,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
@@ -15,12 +14,12 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
-import { addRefusalWords } from "../../installed-apps/adapters/installed-apps-gateway"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import { MarkTile } from "../../ui/mark-tile"
+import { Working } from "../../ui/working"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,6 +29,7 @@ import {
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
   addedPlugin,
+  attemptShown,
   cardLine,
   isWhole,
   listWords,
@@ -39,6 +39,7 @@ import {
   pluginsViewAfter,
   searchPlugins,
   shownPlugin,
+  type AttemptShown,
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
@@ -152,13 +153,14 @@ export function PluginsTab() {
   const listing = pluginsListing(sources)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
-  const [adding, setAdding] = useState<string>()
-  const [refused, setRefused] = useState<{
-    readonly id: string
-    readonly words: string
-  }>()
+  const { add, attempt, dismiss } = catalogue
+  const attempted = attemptShown(listing, attempt)
+  const settled = attempt !== undefined && attempted === undefined
+  useEffect(() => {
+    if (settled) dismiss()
+  }, [settled, dismiss])
   const go = (event: PluginsViewEvent) => {
-    setRefused(undefined)
+    dismiss()
     dispatch(event)
   }
   const openTab = useContext(SettingsOpenTab)
@@ -191,34 +193,21 @@ export function PluginsTab() {
         ?.focus()
   }, [view])
   useOwnHeader(shown !== undefined)
-  const { add } = catalogue
   const onAdd =
     add &&
     ((card: PluginCard, control: HTMLButtonElement) => {
       const { offer } = card
-      if (adding !== undefined || offer === undefined) return
+      if (attempted?.adding || offer === undefined) return
       control.focus()
-      setAdding(card.id)
-      setRefused(undefined)
       dispatch({ kind: "add", id: card.id })
-      add(offer.appId, offer.digest)
-        .catch((cause: unknown) =>
-          setRefused({ id: card.id, words: addRefusalWords(cause) }),
-        )
-        .finally(() => setAdding(undefined))
+      void add({ ...offer, name: card.name })
     })
-  const refusal =
-    refused === undefined || (shown && shown.id !== refused.id) ? null : (
-      <p className="settings-plugins-note" role="alert" data-plugins-refused="">
-        {refused.words}
-      </p>
-    )
+  const attemptOn = (id: string) => (attempted?.card === id ? attempted : undefined)
   if (shown)
     return (
       <PluginPage
         card={shown}
-        adding={adding === shown.id}
-        refusal={refusal}
+        attempt={attemptOn(shown.id)}
         onAdd={onAdd}
         heading={heading}
         onBack={() => go({ kind: "back" })}
@@ -227,6 +216,9 @@ export function PluginsTab() {
     )
   const cards = searchPlugins(listing.cards, query)
   const sections = offerSections(searchPlugins(listing.offers, query))
+  const attemptedCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
+    (card) => card.id === attempted?.card,
+  )
   return (
     <div ref={list} className="settings-plugins" data-plugins="">
       <div className="settings-plugins-bar">
@@ -256,7 +248,6 @@ export function PluginsTab() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {refusal}
       {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
         <h2 className="settings-plugins-heading">Installed</h2>
       ) : null}
@@ -266,6 +257,7 @@ export function PluginsTab() {
             <PluginCardView
               key={card.id}
               card={card}
+              attempt={attemptOn(card.id)}
               onOpen={() => go({ kind: "open", id: card.id })}
               onOwner={() => openTab(card.owner)}
             />
@@ -305,7 +297,7 @@ export function PluginsTab() {
               <PluginCardView
                 key={card.id}
                 card={card}
-                adding={adding === card.id}
+                attempt={attemptOn(card.id)}
                 onAdd={onAdd}
                 onOpen={() => go({ kind: "open", id: card.id })}
                 onOwner={() => openTab(card.owner)}
@@ -314,6 +306,7 @@ export function PluginsTab() {
           </div>
         </section>
       ))}
+      {attemptedCard ? null : <Refusal words={attempted?.words} />}
       {sections.length > 0 && !onAdd ? (
         <p className="settings-plugins-note">{addedElsewhere}</p>
       ) : null}
@@ -339,17 +332,26 @@ function focusIsLost(): boolean {
   return active === null || active === document.body
 }
 
+function Refusal({ words }: { words: string | undefined }) {
+  if (words === undefined) return null
+  return (
+    <p className="settings-plugins-note" role="alert" data-plugins-refused="">
+      {words}
+    </p>
+  )
+}
+
 type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
 
 function PluginCardView({
   card,
-  adding = false,
+  attempt,
   onAdd,
   onOpen,
   onOwner,
 }: {
   card: PluginCard
-  adding?: boolean
+  attempt: AttemptShown | undefined
   onAdd?: AddPlugin
   onOpen: () => void
   onOwner: () => void
@@ -366,7 +368,7 @@ function PluginCardView({
             className="settings-plugin-line"
             data-problem={card.attention || undefined}
           >
-            {cardLine(card)}
+            {attempt?.adding ? "Adding…" : cardLine(card)}
           </span>
         </span>
       </button>
@@ -393,30 +395,29 @@ function PluginCardView({
         </DropdownMenu>
       ) : onAdd ? (
         <IconButton
-          icon="add"
+          icon={attempt?.adding ? <Working /> : "add"}
           label={`Add ${card.name}`}
           size="sm"
-          aria-busy={adding || undefined}
+          aria-busy={attempt?.adding || undefined}
           onClick={(event) => onAdd(card, event.currentTarget)}
           data-plugin-add=""
         />
       ) : null}
+      <Refusal words={attempt?.words} />
     </div>
   )
 }
 
 function PluginPage({
   card,
-  adding,
-  refusal,
+  attempt,
   heading,
   onAdd,
   onBack,
   onOwner,
 }: {
   card: PluginCard
-  adding: boolean
-  refusal: ReactNode
+  attempt: AttemptShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
   onBack: () => void
@@ -451,15 +452,15 @@ function PluginPage({
         ) : onAdd ? (
           <Button
             size="sm"
-            aria-busy={adding || undefined}
+            aria-busy={attempt?.adding || undefined}
             onClick={(event) => onAdd(card, event.currentTarget)}
             data-plugin-add=""
           >
-            Add
+            {attempt?.adding ? "Adding…" : "Add"}
           </Button>
         ) : null}
       </div>
-      {refusal}
+      <Refusal words={attempt?.words} />
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>
       )}
@@ -479,7 +480,9 @@ function PluginPage({
               </MarkTile>
               <span className="settings-plugin-words">
                 <span className="settings-plugin-name">{part.name}</span>
-                <span className="settings-plugin-line">{part.detail}</span>
+                {part.detail === undefined ? null : (
+                  <span className="settings-plugin-line">{part.detail}</span>
+                )}
               </span>
             </div>
           ))}
