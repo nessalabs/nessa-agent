@@ -113,8 +113,10 @@ Sources:
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name.
   Required scenarios: artifact-by-app, issue-by-app
-- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it.
-  Required scenarios: uninstall-leaves-nothing
+- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats.
+  Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
+- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. An app reaches no chat in any other project this way.
+  Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
 - **PLUGIN-013**: A setup that stops at any step resumes from its recorded step, never shows the app half made, and finishes.
