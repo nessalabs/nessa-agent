@@ -6,7 +6,7 @@ use super::*;
 use crate::installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps,
 };
-use crate::installed_apps::infrastructure::SqliteAppStore;
+use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -30,7 +30,12 @@ fn apps() -> (tempfile::TempDir, Arc<InstalledApps>, Arc<Kept>) {
     let kept = Arc::new(Kept::default());
     (
         folder,
-        Arc::new(InstalledApps::new(Box::new(store), kept.clone())),
+        Arc::new(InstalledApps::new(
+            Box::new(store),
+            kept.clone(),
+            Arc::new(CedarAppVersionPolicy::new().unwrap()),
+            crate::product::listing_fits,
+        )),
         kept,
     )
 }
@@ -350,6 +355,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         json!({ "requestId": "r1", "app": {
             "appId": "notes",
             "packageVersion": "1.0.0",
+            "digest": digest,
             "setup": { "step": "row", "trust": "local" },
         } })
     );
@@ -358,6 +364,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         json!({ "apps": [{
             "appId": "notes",
             "packageVersion": "1.0.0",
+            "digest": digest,
             "conversations": 0,
             "running": 0,
             "setup": { "step": "row", "trust": "local" },
@@ -626,10 +633,87 @@ async fn shapes_are_checked_before_anything_is_kept() {
     assert!(kept.0.lock().unwrap().is_empty());
 }
 
+#[test]
+fn spec_plugin_006_approving_and_blocking_are_admitted_as_organization_policy() {
+    for method in ["apps.approveVersion", "apps.blockSource"] {
+        assert_eq!(
+            nessa_protocol::product::generated::action_for_method(method),
+            Some("org.policy.set"),
+            "{method}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_006_a_member_neither_approves_nor_blocks() {
+    let (state, session, kept, _folder) =
+        owner(&["conversation.write"], MembershipRole::Member).await;
+    for (id, method, params) in [
+        (
+            "1",
+            "apps.approveVersion",
+            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(64), "approved": true }),
+        ),
+        (
+            "2",
+            "apps.blockSource",
+            json!({ "requestId": "b1", "source": "example.com", "blocked": true }),
+        ),
+    ] {
+        assert_eq!(
+            code_of(dispatch(&state, &session, with(id, method, params)).await),
+            "forbidden",
+            "{method}"
+        );
+    }
+    assert!(kept.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refused() {
+    let (state, session, kept, _folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    for (id, method, params) in [
+        (
+            "1",
+            "apps.approveVersion",
+            json!({ "requestId": "a1", "appId": "notes", "digest": "A".repeat(64), "approved": true }),
+        ),
+        (
+            "2",
+            "apps.approveVersion",
+            json!({ "requestId": "a1", "appId": "notes", "digest": "a".repeat(63), "approved": true }),
+        ),
+        (
+            "3",
+            "apps.blockSource",
+            json!({ "requestId": "b1", "source": "example", "blocked": true }),
+        ),
+        (
+            "4",
+            "apps.blockSource",
+            json!({ "requestId": "b1", "source": "https://example.com", "blocked": true }),
+        ),
+        (
+            "5",
+            "apps.blockSource",
+            json!({ "requestId": "", "source": "example.com", "blocked": true }),
+        ),
+    ] {
+        assert_eq!(
+            code_of(dispatch(&state, &session, with(id, method, params)).await),
+            "invalid_request",
+            "{method}"
+        );
+    }
+    assert!(kept.0.lock().unwrap().is_empty());
+}
+
 mod credentials {
     use super::*;
     use crate::installed_apps::application::{
-        AppCredentialAuthority, AppsCaller, AppsEvent, CredentialRefusal, IssuedAppCredential,
+        AppCredentialAuthority, AppsCaller, AppsCause, AppsEvent, CredentialRefusal,
+        IssuedAppCredential,
     };
     use nessa_auth::application::app_credential::{
         AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials,
@@ -730,6 +814,8 @@ mod credentials {
         let apps = InstalledApps::new(
             Box::new(SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap()),
             kept.clone(),
+            Arc::new(CedarAppVersionPolicy::new().unwrap()),
+            crate::product::listing_fits,
         )
         .with_credentials(store.clone());
         let (state, authority) = super::fixture(MembershipRole::Admin);
@@ -760,6 +846,16 @@ mod credentials {
         }
 
         async fn install_off(&self, app: &str, requested: &[&str], off: &[&str]) -> Value {
+            self.install_with(app, requested, off, None).await
+        }
+
+        async fn install_with(
+            &self,
+            app: &str,
+            requested: &[&str],
+            off: &[&str],
+            source: Option<&str>,
+        ) -> Value {
             let made = payload(
                 self.call(
                     "apps.starter",
@@ -775,6 +871,9 @@ mod credentials {
             )
             .unwrap();
             manifest["requestedCapabilities"] = json!(requested);
+            if let Some(source) = source {
+                manifest["source"] = json!(source);
+            }
             let mut package = made["package"].clone();
             package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
             let review = payload(self.call("apps.review", json!({ "package": package })).await);
@@ -1059,9 +1158,119 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_006_registry_lists_source() {
+        let fixture = fixture().await;
+        let review = fixture
+            .install_with("notes", &["list"], &[], Some("apps.example.com"))
+            .await;
+        assert_eq!(review["source"], json!("apps.example.com"));
+        let local = fixture.install("calendar", &["list"]).await;
+        assert_eq!(local.get("source"), None);
+        assert_eq!(
+            payload(fixture.call("apps.installed", json!({})).await),
+            json!({ "apps": [
+                {
+                    "appId": "calendar",
+                    "packageVersion": "1.0.0",
+                    "digest": local["digest"],
+                    "conversations": 0,
+                    "running": 0,
+                    "setup": { "step": "row", "trust": "local" },
+                },
+                {
+                    "appId": "notes",
+                    "packageVersion": "1.0.0",
+                    "digest": review["digest"],
+                    "source": "apps.example.com",
+                    "conversations": 0,
+                    "running": 0,
+                    "setup": { "step": "row", "trust": "local" },
+                },
+            ] })
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_team_approves_version() {
+        let fixture = fixture().await;
+        let made = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let digest = made["review"]["digest"].clone();
+        assert_eq!(made["review"]["trust"], json!("local"));
+        assert_eq!(
+            payload(
+                fixture
+                    .call(
+                        "apps.approveVersion",
+                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true }),
+                    )
+                    .await
+            ),
+            json!({ "requestId": "a1", "changed": true })
+        );
+        let reviewed = payload(
+            fixture
+                .call("apps.review", json!({ "package": made["package"] }))
+                .await,
+        );
+        assert_eq!(reviewed["trust"], json!("team"));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_block_ends_live_app() {
+        let fixture = fixture().await;
+        fixture
+            .install_with("notes", &["list"], &[], Some("apps.example.com"))
+            .await;
+        fixture.install("calendar", &["list"]).await;
+        fixture.store.revoke_fails.store(true, Ordering::SeqCst);
+        let block = json!({ "requestId": "b1", "source": "example.com", "blocked": true });
+        assert_eq!(
+            code_of(fixture.call("apps.blockSource", block.clone()).await),
+            "app_credentials_unavailable"
+        );
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": "c1", "appId": "notes" }),
+                    )
+                    .await
+            ),
+            "app_blocked",
+            "an app its block has not yet ended is issued nothing"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        fixture.store.revoke_fails.store(false, Ordering::SeqCst);
+        assert_eq!(
+            payload(fixture.call("apps.blockSource", block).await),
+            json!({ "requestId": "b1", "ended": ["notes"] })
+        );
+        assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
+        let listed = payload(fixture.call("apps.installed", json!({})).await);
+        assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["apps"][0]["appId"], json!("calendar"));
+        assert!(fixture.kept.0.lock().unwrap().iter().any(|record| {
+            record.app_id == "notes"
+                && record.event == AppsEvent::Uninstalled
+                && record.cause
+                    == AppsCause::SourceBlocked {
+                        source: "example.com".into(),
+                    }
+        }));
+    }
+
+    #[tokio::test]
     async fn uninstalling_revokes_first_and_a_failed_revoke_keeps_the_app() {
         let fixture = fixture().await;
-        fixture.install("notes", &["list"]).await;
+        let review = fixture.install("notes", &["list"]).await;
         fixture.store.revoke_fails.store(true, Ordering::SeqCst);
         assert_eq!(
             code_of(
@@ -1079,6 +1288,7 @@ mod credentials {
             json!({ "apps": [{
             "appId": "notes",
             "packageVersion": "1.0.0",
+            "digest": review["digest"],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "row", "trust": "local" },

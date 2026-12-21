@@ -85,6 +85,7 @@ impl From<PackageError> for InlineRefusal {
             | PackageError::InvalidServer
             | PackageError::InvalidDesktopRequests
             | PackageError::InvalidPlace
+            | PackageError::InvalidSource
             | PackageError::InvalidDigest => Self::ManifestInvalid,
         }
     }

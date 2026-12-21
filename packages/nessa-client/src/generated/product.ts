@@ -3986,6 +3986,8 @@ export interface AppReview {
   desktop: AppDesktopRequest[]
   /** Who vouches for this version, as the gateway decides it. A blocked version can't be set up. */
   trust: AppTrust
+  /** The domain the package says it comes from. Absent for a package that names none, which is a local app. */
+  source?: AppSource
   /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
   place?: "sidebar"
 }
@@ -4078,12 +4080,16 @@ export interface AppSetupView {
   /** Who vouches for the installed version. */
   trust: AppTrust
 }
-/** One installed app. */
+/** One installed app, with its source, version and digest. */
 export interface InstalledApp {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
   /** The version label the package declares. */
   packageVersion: string
+  /** The digest of the installed version's bytes. */
+  digest: AppDigest
+  /** The domain the installed package says it comes from. Absent for a local app. */
+  source?: AppSource
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
@@ -4141,6 +4147,44 @@ export interface AppsInstalledResult {
 export interface AppsReadParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
+}
+/** The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes. */
+export type AppDigest = string
+/** The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes. */
+export type AppSource = string
+/** An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under. */
+export interface AppsApproveVersionParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** The digest of the version's bytes, as apps.review answers it. */
+  digest: AppDigest
+  /** true approves the version, false withdraws its approval. */
+  approved: boolean
+}
+/** What apps.approveVersion did. changed is false when the version already stood as asked. */
+export interface AppsApproveVersionResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether the approval changed. */
+  changed: boolean
+}
+/** An organization admin blocks every app whose source is this domain or lies under it, or lifts that block (apps.blockSource). Cedar decides who may, and Cedar decides from the blocks which versions may be installed. A block ends each installed app it now refuses through the same teardown as apps.uninstall, recorded with the block as its cause; an app whose teardown failed is ended by a retry. */
+export interface AppsBlockSourceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The domain to block or unblock; every source under it is covered. */
+  source: AppSource
+  /** true blocks the domain, false lifts the block. */
+  blocked: boolean
+}
+/** What apps.blockSource did: the apps it ended, in identity order. Empty when it lifted a block or no installed app came from the domain. */
+export interface AppsBlockSourceResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The apps the block ended, in identity order. */
+  ended: string[]
 }
 /** Remove one installed app and every file it holds (apps.uninstall). Other apps are untouched. */
 export interface AppsUninstallParams {
@@ -4265,7 +4309,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps; remove one first. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -4283,6 +4327,8 @@ export const AppsErrorCode = {
   AppTransferNotFound: "app_transfer_not_found",
   AppTransferMismatch: "app_transfer_mismatch",
   AppTransferCapacity: "app_transfer_capacity",
+  AppBlocked: "app_blocked",
+  AppTeamRulesFull: "app_team_rules_full",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -10403,7 +10449,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 359,
+  maxReadyMethods: 361,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10765,6 +10811,8 @@ export const ProductMethod = {
   AppsInstalled: "apps.installed",
   AppsRead: "apps.read",
   AppsUninstall: "apps.uninstall",
+  AppsApproveVersion: "apps.approveVersion",
+  AppsBlockSource: "apps.blockSource",
   AppsSetMounted: "apps.setMounted",
   AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
@@ -11150,6 +11198,8 @@ export const productReadyMethods = [
   "apps.installed",
   "apps.read",
   "apps.uninstall",
+  "apps.approveVersion",
+  "apps.blockSource",
   "apps.setMounted",
   "apps.setPermission",
   "apps.issueCredential",
@@ -11513,6 +11563,8 @@ export const productMethodGrants = {
   "apps.installed": "credential.manage",
   "apps.read": "credential.manage",
   "apps.uninstall": "credential.manage",
+  "apps.approveVersion": "org.policy.set",
+  "apps.blockSource": "org.policy.set",
   "apps.setMounted": "credential.manage",
   "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",

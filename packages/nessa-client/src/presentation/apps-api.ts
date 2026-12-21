@@ -6,6 +6,8 @@ import {
   type AppPackage,
   type AppReview,
   type AppServerRuntime,
+  type AppsApproveVersionResult,
+  type AppsBlockSourceResult,
   type AppsInstallResult,
   type AppsInstalledResult,
   type AppsIssueCredentialResult,
@@ -93,6 +95,17 @@ export type AppsApi = {
    * untouched. Its credentials are revoked first.
    */
   uninstall(appId: string, requestId: string): Promise<void>
+  approveVersion(
+    appId: string,
+    digest: string,
+    approved: boolean,
+    requestId: string,
+  ): Promise<boolean>
+  blockSource(
+    source: string,
+    blocked: boolean,
+    requestId: string,
+  ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
   setPermission(
     appId: string,
@@ -214,6 +227,29 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         "Invalid app uninstall response",
       )
     },
+    approveVersion: async (appId, digest, approved, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsApproveVersion, {
+          requestId,
+          appId,
+          digest,
+          approved,
+        })) as AppsApproveVersionResult,
+        requestId,
+        undefined,
+        "Invalid app approval response",
+      ).changed,
+    blockSource: async (source, blocked, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsBlockSource, {
+          requestId,
+          source,
+          blocked,
+        })) as AppsBlockSourceResult,
+        requestId,
+        undefined,
+        "Invalid app source block response",
+      ).ended,
     setMounted: async (appId, sidebar, requestId) => {
       const answer = echoed(
         (await session.request(ProductMethod.AppsSetMounted, {

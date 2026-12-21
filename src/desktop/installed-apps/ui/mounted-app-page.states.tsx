@@ -101,9 +101,23 @@ function frame(
               requestId: () => "lightbox-req",
               listing: {
                 kind: "ready",
-                apps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+                apps: [
+                  {
+                    appId,
+                    packageVersion: "1.0.0",
+                    digest: "0".repeat(64),
+                    mountedSidebar: true,
+                  },
+                ],
               },
-              mountedApps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+              mountedApps: [
+                {
+                  appId,
+                  packageVersion: "1.0.0",
+                  digest: "0".repeat(64),
+                  mountedSidebar: true,
+                },
+              ],
               refresh: () => {},
               markChanged: () => {},
               setMounted: async () => undefined,

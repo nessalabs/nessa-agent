@@ -8,7 +8,7 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "4f7c6ba28dd4a721d2609e1b345db28072b3f9ed"
+sourceRevision: "128cc3a9fbe7f6a536d78db8b9bb373cb073344a"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
@@ -83,8 +83,15 @@ stateDiagram-v2
   A version made by Nessa or approved by the person's team installs once
   its signature check passes and only if it asks for no new permission;
   any other version, and every local app's, asks the person.
-- **Team block.** Blocking the app's source ends it the same way as
-  uninstall.
+- **Team block.** An organization admin approves a version by app and
+  digest, and blocks a source domain; Cedar's `app_version.*` policies decide
+  both. A blocked version neither installs nor gets a credential. Blocking a
+  source ends each live app under it the same way as uninstall, and each
+  teardown record names the blocked source as its cause. Each app's
+  credentials are revoked under a key derived from the block's request id
+  and the app, so a retry of the block answers from the same receipt. A
+  failed teardown does not stop the others; the failed block's record names
+  the apps it ended and the apps that failed, and a retry finishes them.
 
 ## Bounded rule model
 

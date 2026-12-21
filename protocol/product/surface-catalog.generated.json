@@ -967,6 +967,20 @@
       "destructive": false
     },
     {
+      "name": "apps.approveVersion",
+      "params": "AppsApproveVersionParams",
+      "grant": "org.policy.set",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "apps.blockSource",
+      "params": "AppsBlockSourceParams",
+      "grant": "org.policy.set",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "apps.setMounted",
       "params": "AppsSetMountedParams",
       "grant": "credential.manage",

@@ -4118,6 +4118,8 @@ pub struct AppReview {
     pub desktop: Vec<AppDesktopRequest>,
     pub trust: AppTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -4281,6 +4283,9 @@ pub struct AppSetupView {
 pub struct InstalledApp {
     pub app_id: String,
     pub package_version: String,
+    pub digest: AppDigest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4332,6 +4337,35 @@ pub struct AppsInstalledResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsReadParams {
     pub app_id: String,
+}
+pub type AppDigest = String;
+pub type AppSource = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionParams {
+    pub request_id: String,
+    pub app_id: String,
+    pub digest: AppDigest,
+    pub approved: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionResult {
+    pub request_id: String,
+    pub changed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceParams {
+    pub request_id: String,
+    pub source: AppSource,
+    pub blocked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceResult {
+    pub request_id: String,
+    pub ended: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4466,6 +4500,10 @@ pub enum AppsErrorCode {
     AppTransferMismatch,
     #[serde(rename = "app_transfer_capacity")]
     AppTransferCapacity,
+    #[serde(rename = "app_blocked")]
+    AppBlocked,
+    #[serde(rename = "app_team_rules_full")]
+    AppTeamRulesFull,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4486,6 +4524,8 @@ impl AppsErrorCode {
             Self::AppTransferNotFound => "app_transfer_not_found",
             Self::AppTransferMismatch => "app_transfer_mismatch",
             Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppBlocked => "app_blocked",
+            Self::AppTeamRulesFull => "app_team_rules_full",
         }
     }
 }
@@ -11721,6 +11761,8 @@ pub mod product_method {
     pub const APPS_INSTALLED: &str = "apps.installed";
     pub const APPS_READ: &str = "apps.read";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
+    pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
     pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
@@ -12170,7 +12212,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 359
+                items.len() <= 361
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12318,6 +12360,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.installed",
     "apps.read",
     "apps.uninstall",
+    "apps.approveVersion",
+    "apps.blockSource",
     "apps.setMounted",
     "apps.setPermission",
     "apps.issueCredential",
@@ -12745,6 +12789,8 @@ pub enum ProductMethod {
     AppsInstalled,
     AppsRead,
     AppsUninstall,
+    AppsApproveVersion,
+    AppsBlockSource,
     AppsSetMounted,
     AppsSetPermission,
     AppsIssueCredential,
@@ -13110,6 +13156,8 @@ impl ProductMethod {
         ProductMethod::AppsInstalled,
         ProductMethod::AppsRead,
         ProductMethod::AppsUninstall,
+        ProductMethod::AppsApproveVersion,
+        ProductMethod::AppsBlockSource,
         ProductMethod::AppsSetMounted,
         ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
@@ -13480,6 +13528,8 @@ impl ProductMethod {
             "apps.installed" => Some(ProductMethod::AppsInstalled),
             "apps.read" => Some(ProductMethod::AppsRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
+            "apps.approveVersion" => Some(ProductMethod::AppsApproveVersion),
+            "apps.blockSource" => Some(ProductMethod::AppsBlockSource),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
             "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
@@ -13853,6 +13903,8 @@ impl ProductMethod {
             ProductMethod::AppsInstalled => "apps.installed",
             ProductMethod::AppsRead => "apps.read",
             ProductMethod::AppsUninstall => "apps.uninstall",
+            ProductMethod::AppsApproveVersion => "apps.approveVersion",
+            ProductMethod::AppsBlockSource => "apps.blockSource",
             ProductMethod::AppsSetMounted => "apps.setMounted",
             ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
@@ -14220,6 +14272,8 @@ impl ProductMethod {
             ProductMethod::AppsInstalled => Some("credential.manage"),
             ProductMethod::AppsRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
+            ProductMethod::AppsApproveVersion => Some("org.policy.set"),
+            ProductMethod::AppsBlockSource => Some("org.policy.set"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
             ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
@@ -14588,6 +14642,8 @@ impl ProductMethod {
             ProductMethod::AppsInstalled => false,
             ProductMethod::AppsRead => false,
             ProductMethod::AppsUninstall => false,
+            ProductMethod::AppsApproveVersion => false,
+            ProductMethod::AppsBlockSource => false,
             ProductMethod::AppsSetMounted => false,
             ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
@@ -14954,6 +15010,8 @@ impl ProductMethod {
             ProductMethod::AppsInstalled => ProductLane::Requests,
             ProductMethod::AppsRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
+            ProductMethod::AppsApproveVersion => ProductLane::Requests,
+            ProductMethod::AppsBlockSource => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
             ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
@@ -15335,6 +15393,8 @@ impl ProductMethod {
             ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
+            ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
+            ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
             ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
@@ -15981,6 +16041,12 @@ impl ProductMethod {
                 ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
             ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsApproveVersion => ProductParams::AppsApproveVersion(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsBlockSource => ProductParams::AppsBlockSource(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
@@ -16883,6 +16949,8 @@ pub enum ProductParams {
     AppsInstalled,
     AppsRead(AppsReadParams),
     AppsUninstall(AppsUninstallParams),
+    AppsApproveVersion(AppsApproveVersionParams),
+    AppsBlockSource(AppsBlockSourceParams),
     AppsSetMounted(AppsSetMountedParams),
     AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
@@ -17267,6 +17335,8 @@ impl ProductParams {
             ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
+            ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
+            ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
             ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,

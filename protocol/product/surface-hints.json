@@ -67,6 +67,8 @@
   "directory.search": { "readOnly": true, "destructive": false },
   "directory.teams": { "readOnly": true, "destructive": false },
   "org.policy.set": { "readOnly": false, "destructive": false },
+  "apps.approveVersion": { "readOnly": false, "destructive": false },
+  "apps.blockSource": { "readOnly": false, "destructive": true },
   "guest.refresh": { "readOnly": false, "destructive": false },
   "guest.key": { "readOnly": false, "destructive": false },
   "guest.dial": { "readOnly": false, "destructive": false },

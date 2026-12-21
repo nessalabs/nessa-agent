@@ -9,10 +9,10 @@ use sha2::{Digest, Sha256};
 
 use super::application::{
     AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, AppsAudit,
-    AppsCaller, AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
-    CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
+    AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
+    ConversationsUnavailable, CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
 };
-use super::infrastructure::SqliteAppStore;
+use super::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
 use nessa_auth::application::app_credential::{
     AppCapabilities, AppCredentialSnapshot, AppCredentials,
 };
@@ -25,11 +25,17 @@ struct Kept {
     records: Mutex<Vec<AppsRecord>>,
     /// Refuse every record from this many onwards.
     refuse_from: Mutex<Option<usize>>,
+    refuse_once_at: Mutex<Option<usize>>,
 }
 
 impl AppsAudit for Kept {
     fn record(&self, record: &AppsRecord) -> Result<(), AuditUnavailable> {
         let mut records = self.records.lock().unwrap();
+        let mut once = self.refuse_once_at.lock().unwrap();
+        if *once == Some(records.len()) {
+            *once = None;
+            return Err(AuditUnavailable);
+        }
         if self
             .refuse_from
             .lock()
@@ -58,8 +64,17 @@ fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     nessa_local_storage::create_directory(&root).unwrap();
     let store = SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap();
     let audit = Arc::new(Kept::default());
-    let apps = InstalledApps::new(Box::new(store), audit.clone());
+    let apps = InstalledApps::new(
+        Box::new(store),
+        audit.clone(),
+        versions(),
+        crate::product::listing_fits,
+    );
     (folder, apps, audit)
+}
+
+fn versions() -> Arc<CedarAppVersionPolicy> {
+    Arc::new(CedarAppVersionPolicy::new().unwrap())
 }
 
 fn events(audit: &Kept) -> Vec<AppsEvent> {
@@ -110,11 +125,14 @@ fn edited(package: &InlinePackage, html: &[u8]) -> InlinePackage {
 #[tokio::test]
 async fn the_reviewed_bytes_install_and_read_back_exactly() {
     let (_folder, apps, audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     assert_eq!(starter.review.app_id, "notes");
     assert_eq!(starter.review.entrypoint, "index.html");
     assert_eq!(
-        apps.review(&starter.package).unwrap(),
+        apps.review(&starter.package).await.unwrap(),
         starter.review,
         "reviewing the starter finds what the starter said"
     );
@@ -183,9 +201,15 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
 #[tokio::test]
 async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
     let (_folder, apps, audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     let swapped = edited(&starter.package, b"<!doctype html><p>not what you saw</p>");
-    assert_ne!(apps.review(&swapped).unwrap().digest, starter.review.digest);
+    assert_ne!(
+        apps.review(&swapped).await.unwrap().digest,
+        starter.review.digest
+    );
     assert_eq!(
         apps.install(
             owner(),
@@ -218,7 +242,10 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
 #[tokio::test]
 async fn another_package_under_an_installed_identity_is_refused() {
     let (_folder, apps, audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     apps.install(
         owner(),
         "r1".into(),
@@ -229,7 +256,7 @@ async fn another_package_under_an_installed_identity_is_refused() {
     .await
     .unwrap();
     let other = edited(&starter.package, b"<!doctype html><p>v2</p>");
-    let digest = apps.review(&other).unwrap().digest;
+    let digest = apps.review(&other).await.unwrap().digest;
     assert_eq!(
         apps.install(
             owner(),
@@ -252,7 +279,10 @@ async fn another_package_under_an_installed_identity_is_refused() {
 async fn uninstall_removes_one_app_and_leaves_the_other() {
     let (_folder, apps, audit) = apps();
     for name in ["calendar", "notes"] {
-        let starter = apps.starter(name.into(), "1.0.0".into(), None).unwrap();
+        let starter = apps
+            .starter(name.into(), "1.0.0".into(), None)
+            .await
+            .unwrap();
         apps.install(
             owner(),
             name.into(),
@@ -297,7 +327,10 @@ async fn uninstall_removes_one_app_and_leaves_the_other() {
 #[tokio::test]
 async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() {
     let (_folder, apps, audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     // The request cannot be recorded: nothing is installed.
     *audit.refuse_from.lock().unwrap() = Some(0);
     assert_eq!(
@@ -361,8 +394,14 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
 async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() {
     let (_folder, apps, audit) = apps();
     let apps = Arc::new(apps);
-    let one = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
-    let two = apps.starter("notes".into(), "2.0.0".into(), None).unwrap();
+    let one = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
+    let two = apps
+        .starter("notes".into(), "2.0.0".into(), None)
+        .await
+        .unwrap();
     apps.install(
         owner(),
         "r1".into(),
@@ -427,34 +466,50 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
 #[tokio::test]
 async fn a_package_outside_the_profile_is_too_large() {
     let (_folder, apps, _audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     let big = edited(
         &starter.package,
         &vec![b'a'; nessa_app_package::MAX_PACKAGE_BYTES],
     );
-    assert_eq!(apps.review(&big), Err(AppsError::PackageTooLarge));
+    assert_eq!(apps.review(&big).await, Err(AppsError::PackageTooLarge));
 }
 
 #[tokio::test]
 async fn no_more_apps_install_than_the_list_can_hold() {
     let (_folder, apps, audit) = apps();
-    for index in 0..super::application::MAX_INSTALLED_APPS {
+    let mut installed = 0;
+    while installed < super::application::MAX_INSTALLED_APPS {
         let starter = apps
-            .starter(format!("app-{index}"), "1.0.0".into(), None)
+            .starter(format!("app-{installed}"), "1.0.0".into(), None)
+            .await
             .unwrap();
-        apps.install(
-            owner(),
-            format!("r{index}"),
-            &starter.package,
-            &starter.review.digest,
-            SetupChoice::default(),
-        )
-        .await
-        .unwrap();
+        let recorded = events(&audit).len();
+        match apps
+            .install(
+                owner(),
+                format!("r{installed}"),
+                &starter.package,
+                &starter.review.digest,
+                SetupChoice::default(),
+            )
+            .await
+        {
+            Ok(_) => installed += 1,
+            Err(error) => {
+                assert_eq!(error, AppsError::LimitReached);
+                assert_eq!(events(&audit).len(), recorded);
+                break;
+            }
+        }
     }
+    assert!(installed > 0);
     let recorded = events(&audit).len();
     let one_more = apps
         .starter("one-more".into(), "1.0.0".into(), None)
+        .await
         .unwrap();
     assert_eq!(
         apps.install(
@@ -472,12 +527,12 @@ async fn no_more_apps_install_than_the_list_can_hold() {
         recorded,
         "nothing was asked of the store"
     );
-    assert_eq!(
-        apps.installed().await.unwrap().len(),
-        super::application::MAX_INSTALLED_APPS
-    );
+    assert_eq!(apps.installed().await.unwrap().len(), installed);
     // A retry of an installed app's own bytes is still answered.
-    let first = apps.starter("app-0".into(), "1.0.0".into(), None).unwrap();
+    let first = apps
+        .starter("app-0".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     assert!(apps
         .install(
             owner(),
@@ -696,7 +751,10 @@ fn apps_with_credentials() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
 }
 
 async fn install(apps: &InstalledApps, name: &str) {
-    let starter = apps.starter(name.into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter(name.into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     apps.install(
         owner(),
         format!("install-{name}"),
@@ -984,8 +1042,12 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
     );
     let checked = apps
         .page_starter("report".into(), "1.0.0".into(), page.as_bytes())
+        .await
         .unwrap();
-    assert_eq!(apps.review(&checked.package), Ok(checked.review.clone()));
+    assert_eq!(
+        apps.review(&checked.package).await,
+        Ok(checked.review.clone())
+    );
     assert!(checked.review.server.is_none());
     assert_eq!(
         apps.install(
@@ -1010,6 +1072,7 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
             "1.0.0".into(),
             &vec![b'a'; nessa_app_package::MAX_PACKAGE_BYTES]
         )
+        .await
         .map(|checked| checked.review),
         Err(AppsError::PackageTooLarge)
     );
@@ -1018,7 +1081,10 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
 #[tokio::test]
 async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
     let (_folder, apps, audit) = apps();
-    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     apps.install(
         owner(),
         "r1".into(),
@@ -1174,7 +1240,10 @@ async fn spec_plugin_013_setup_records_each_step_under_its_install_and_goes_live
 async fn spec_plugin_013_a_request_never_sets_up_the_install_that_replaced_its_own() {
     use nessa_apps_core::setup::SetupStep;
     let (_folder, apps, _audit) = apps_with_credentials();
-    let first = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let first = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
     let (_, made) = apps
         .install_new(
             owner(),
@@ -1189,7 +1258,10 @@ async fn spec_plugin_013_a_request_never_sets_up_the_install_that_replaced_its_o
     apps.uninstall(owner(), None, "u1".into(), id("notes"))
         .await
         .unwrap();
-    let second = apps.starter("notes".into(), "1.0.1".into(), None).unwrap();
+    let second = apps
+        .starter("notes".into(), "1.0.1".into(), None)
+        .await
+        .unwrap();
     let (_, replaced) = apps
         .install_new(
             owner(),
@@ -1301,6 +1373,7 @@ fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does()
         request_id: "install-1".into(),
         app_id: "notes".into(),
         caller,
+        cause: AppsCause::CallerRequested,
         event: AppsEvent::SetupStepped {
             step: SetupStep::Project,
             made: Some(made.into()),
@@ -1329,6 +1402,7 @@ fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does()
         request_id: "r".into(),
         app_id: "notes".into(),
         caller: owner(),
+        cause: AppsCause::CallerRequested,
         event: AppsEvent::Installed { digest: "d".into() },
     };
     audit.record(&installed).unwrap();
@@ -1373,4 +1447,679 @@ async fn spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes() {
             AppsEvent::Uninstalled,
         ]
     );
+}
+
+fn sourced(package: &InlinePackage, source: &str) -> InlinePackage {
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&STANDARD.decode(&package.manifest_base64).unwrap()).unwrap();
+    manifest["source"] = source.into();
+    InlinePackage {
+        manifest_base64: STANDARD.encode(serde_json::to_vec(&manifest).unwrap()),
+        assets: package.assets.clone(),
+    }
+}
+
+async fn from_source(
+    apps: &InstalledApps,
+    name: &str,
+    version: &str,
+    source: &str,
+) -> (InlinePackage, String) {
+    let starter = apps
+        .starter(name.into(), version.into(), None)
+        .await
+        .unwrap();
+    let package = sourced(&starter.package, source);
+    let digest = apps.review(&package).await.unwrap().digest;
+    (package, digest)
+}
+
+async fn install_from(apps: &InstalledApps, package: &InlinePackage, digest: &str) {
+    apps.install(
+        owner(),
+        format!("install-{digest}"),
+        package,
+        digest,
+        SetupChoice::default(),
+    )
+    .await
+    .unwrap();
+}
+
+fn source(text: &str) -> nessa_apps_core::source::AppSource {
+    nessa_apps_core::source::AppSource::new(text).unwrap()
+}
+
+#[tokio::test]
+async fn spec_plugin_006_team_approves_version() {
+    use nessa_apps_core::update::VersionTrust;
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    let (next, next_digest) = from_source(&apps, "notes", "1.1.0", "apps.example.com").await;
+    assert_eq!(
+        apps.review(&package).await.unwrap().trust,
+        VersionTrust::Local
+    );
+    assert_eq!(
+        apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
+            .await,
+        Ok(true)
+    );
+    assert_eq!(
+        apps.review(&package).await.unwrap().trust,
+        VersionTrust::ApprovedByTeam
+    );
+    assert_eq!(
+        apps.review(&next).await.unwrap().trust,
+        VersionTrust::Local,
+        "an approval names one version's bytes"
+    );
+    assert_eq!(
+        apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
+            .await,
+        Ok(false),
+        "approving again changes nothing"
+    );
+    assert_eq!(
+        events(&audit),
+        vec![
+            AppsEvent::ApprovalChangeRequested {
+                digest: digest.clone(),
+                before: false,
+                approved: true,
+            },
+            AppsEvent::ApprovalChanged {
+                digest: digest.clone(),
+                before: false,
+                approved: true,
+            },
+            AppsEvent::ApprovalChangeRequested {
+                digest: digest.clone(),
+                before: true,
+                approved: true,
+            },
+            AppsEvent::ApprovalChanged {
+                digest: digest.clone(),
+                before: true,
+                approved: true,
+            },
+        ]
+    );
+    let first = audit.records.lock().unwrap()[0].clone();
+    assert_eq!(
+        (
+            first.app_id.as_str(),
+            first.request_id.as_str(),
+            first.caller,
+            first.cause
+        ),
+        ("notes", "a1", owner(), AppsCause::CallerRequested)
+    );
+    install_from(&apps, &package, &digest).await;
+    assert!(events(&audit).contains(&AppsEvent::InstallRequested {
+        digest: digest.clone(),
+        package_version: "1.0.0".into(),
+        trust: "team",
+        turned_off: vec![],
+        sidebar: false,
+    }));
+    assert_eq!(
+        apps.approve_version(owner(), "a2".into(), id("notes"), digest.clone(), false)
+            .await,
+        Ok(true)
+    );
+    assert_eq!(
+        apps.review(&package).await.unwrap().trust,
+        VersionTrust::Local
+    );
+    assert_eq!(apps.review(&next).await.unwrap().digest, next_digest);
+}
+
+#[tokio::test]
+async fn spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded() {
+    let (_folder, apps, audit) = apps();
+    for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
+        apps.approve_version(
+            owner(),
+            format!("a{index}"),
+            id("notes"),
+            format!("{index:064x}"),
+            true,
+        )
+        .await
+        .unwrap();
+    }
+    let past = format!("{:064x}", nessa_app_package::MAX_APPROVED_VERSIONS);
+    assert_eq!(
+        apps.approve_version(owner(), "past".into(), id("notes"), past.clone(), true)
+            .await,
+        Err(AppsError::TeamRulesFull)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::ApprovalChangeFailed {
+            digest: past,
+            before: false,
+            approved: true,
+            reason: "team_rules_full",
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_team_blocks_domain() {
+    use nessa_apps_core::update::VersionTrust;
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "eu.apps.example.com").await;
+    apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Ok(vec![])
+    );
+    assert_eq!(
+        apps.review(&package).await.unwrap().trust,
+        VersionTrust::Blocked,
+        "a block covers every domain under it, and beats an approval"
+    );
+    let recorded = events(&audit).len();
+    assert_eq!(
+        apps.install(
+            owner(),
+            "i1".into(),
+            &package,
+            &digest,
+            SetupChoice::default()
+        )
+        .await,
+        Err(AppsError::Blocked)
+    );
+    assert_eq!(
+        events(&audit).len(),
+        recorded,
+        "a blocked version is refused before anything is recorded"
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    let (lookalike, lookalike_digest) =
+        from_source(&apps, "calendar", "1.0.0", "badexample.com").await;
+    install_from(&apps, &lookalike, &lookalike_digest).await;
+    let local = apps
+        .starter("todo".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
+    install_from(&apps, &local.package, &local.review.digest).await;
+    assert_eq!(apps.installed().await.unwrap().len(), 2);
+    assert_eq!(
+        apps.block_source(owner(), None, "b2".into(), source("example.com"), false)
+            .await,
+        Ok(vec![])
+    );
+    install_from(&apps, &package, &digest).await;
+    let blocks: Vec<AppsEvent> = events(&audit)
+        .into_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                AppsEvent::SourceBlockRequested { .. } | AppsEvent::SourceBlockChanged { .. }
+            )
+        })
+        .collect();
+    assert_eq!(
+        blocks,
+        vec![
+            AppsEvent::SourceBlockRequested {
+                source: "example.com".into(),
+                before: false,
+                blocked: true,
+            },
+            AppsEvent::SourceBlockChanged {
+                source: "example.com".into(),
+                before: false,
+                blocked: true,
+                ended: vec![],
+            },
+            AppsEvent::SourceBlockRequested {
+                source: "example.com".into(),
+                before: true,
+                blocked: false,
+            },
+            AppsEvent::SourceBlockChanged {
+                source: "example.com".into(),
+                before: true,
+                blocked: false,
+                ended: vec![],
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_ends_live_app() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    install(&apps, "calendar").await;
+    for app in ["notes", "calendar"] {
+        apps.set_up(&owner(), &Rooms::default(), &id(app))
+            .await
+            .unwrap();
+    }
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    chats.hold("app:owner:calendar", "c1", true);
+    *chats.fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.block_source(
+            owner(),
+            Some(&chats),
+            "b1".into(),
+            source("example.com"),
+            true
+        )
+        .await,
+        Err(AppsError::ConversationsUnavailable)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::SourceBlockFailed {
+            source: "example.com".into(),
+            before: false,
+            blocked: true,
+            stored: true,
+            ended: vec![],
+            failed: vec!["notes".into()],
+            reason: "conversations_unavailable",
+        })
+    );
+    assert_eq!(apps.installed().await.unwrap().len(), 2);
+    assert_eq!(
+        apps.set_up(&owner(), &Rooms::default(), &id("notes")).await,
+        Err(AppsError::Blocked),
+        "an app its block has not yet ended is refused"
+    );
+    *chats.fails.lock().unwrap() = false;
+    let from = audit.records.lock().unwrap().len();
+    assert_eq!(
+        apps.block_source(
+            owner(),
+            Some(&chats),
+            "b1".into(),
+            source("example.com"),
+            true
+        )
+        .await,
+        Ok(vec!["notes".to_owned()])
+    );
+    assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(chats.of("app:owner:calendar"), [("c1".into(), true)]);
+    assert_eq!(
+        *chats.removed.lock().unwrap(),
+        [("app:owner:notes".to_owned(), "ch_aaaaaaaaaa".to_owned())]
+    );
+    let listed: Vec<String> = apps
+        .installed()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|app| app.app_id)
+        .collect();
+    assert_eq!(listed, ["calendar"]);
+    let records: Vec<AppsRecord> = audit.records.lock().unwrap()[from..].to_vec();
+    let blocked = AppsCause::SourceBlocked {
+        source: "example.com".into(),
+    };
+    let teardown: Vec<AppsEvent> = records
+        .iter()
+        .filter(|record| record.app_id == "notes")
+        .map(|record| {
+            assert_eq!(record.cause, blocked);
+            assert_eq!(record.caller, owner());
+            assert_eq!(record.request_id, "b1");
+            record.event.clone()
+        })
+        .collect();
+    assert_eq!(
+        teardown,
+        vec![
+            AppsEvent::CredentialsRevoked { revoked: 1 },
+            AppsEvent::ConversationsErased,
+            AppsEvent::ProjectRemoved {
+                project: "ch_aaaaaaaaaa".into(),
+                chats: 0
+            },
+            AppsEvent::UninstallRequested {
+                package_version: "1.0.0".into()
+            },
+            AppsEvent::Uninstalled,
+        ]
+    );
+    assert_eq!(
+        records
+            .last()
+            .map(|record| (&record.event, record.cause.clone())),
+        Some((
+            &AppsEvent::SourceBlockChanged {
+                source: "example.com".into(),
+                before: true,
+                blocked: true,
+                ended: vec!["notes".into()],
+            },
+            AppsCause::CallerRequested
+        ))
+    );
+    assert_eq!(
+        apps.install(
+            owner(),
+            "again".into(),
+            &package,
+            &digest,
+            SetupChoice::default()
+        )
+        .await,
+        Err(AppsError::Blocked)
+    );
+}
+
+#[derive(Default)]
+struct Receipts {
+    live: Mutex<Vec<String>>,
+    receipts: Mutex<Vec<(String, String)>>,
+    asked: Mutex<Vec<(String, String)>>,
+    lose_answer_for: Mutex<Option<String>>,
+}
+
+impl Receipts {
+    fn holding(apps: &[&str]) -> Arc<Self> {
+        let receipts = Self::default();
+        *receipts.live.lock().unwrap() = apps.iter().map(|app| (*app).to_owned()).collect();
+        Arc::new(receipts)
+    }
+    fn keys_for(&self, app: &str) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, held)| held == app)
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+}
+
+impl AppCredentials for Receipts {
+    fn verify_app<'a>(
+        &'a self,
+        _: &'a CredentialEvidence,
+        _: &'a AudienceId,
+    ) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+    fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+}
+
+impl AppCredentialAuthority for Receipts {
+    fn issue<'a>(
+        &'a self,
+        _: &'a AuthenticatedSession,
+        _: String,
+        _: ExtensionAppId,
+        _: AppCapabilities,
+    ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
+        Box::pin(async { Err(CredentialRefusal::Unavailable) })
+    }
+    fn revoke_all<'a>(
+        &'a self,
+        _: String,
+        _: String,
+        key: String,
+        app: ExtensionAppId,
+    ) -> PortFuture<'a, usize, CredentialRefusal> {
+        let app = app.as_str().to_owned();
+        self.asked.lock().unwrap().push((key.clone(), app.clone()));
+        let mut receipts = self.receipts.lock().unwrap();
+        let answer = match receipts.iter().find(|(held, _)| *held == key) {
+            Some((_, revoked)) if *revoked == app => Ok(1),
+            Some(_) => Err(CredentialRefusal::Conflict),
+            None => {
+                let mut live = self.live.lock().unwrap();
+                match live.iter().position(|held| *held == app) {
+                    Some(index) => {
+                        live.remove(index);
+                        receipts.push((key, app.clone()));
+                        Ok(1)
+                    }
+                    None => Ok(0),
+                }
+            }
+        };
+        let lost = self.lose_answer_for.lock().unwrap().as_deref() == Some(app.as_str());
+        Box::pin(async move {
+            if lost {
+                return Err(CredentialRefusal::Unavailable);
+            }
+            answer
+        })
+    }
+    fn sessions(&self) -> &dyn AppCredentials {
+        self
+    }
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal> {
+        Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
+    }
+}
+
+async fn two_sourced_apps(apps: &InstalledApps) {
+    let (notes, notes_digest) = from_source(apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(apps, &notes, &notes_digest).await;
+    let (calendar, calendar_digest) =
+        from_source(apps, "calendar", "1.0.0", "eu.example.com").await;
+    install_from(apps, &calendar, &calendar_digest).await;
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_revokes_each_app_under_its_own_key() {
+    let (_folder, apps, audit) = apps();
+    let credentials = Receipts::holding(&["calendar", "notes"]);
+    let apps = apps.with_credentials(credentials.clone());
+    two_sourced_apps(&apps).await;
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Ok(vec!["calendar".to_owned(), "notes".to_owned()])
+    );
+    let calendar = credentials.keys_for("calendar");
+    let notes = credentials.keys_for("notes");
+    assert_eq!((calendar.len(), notes.len()), (1, 1));
+    assert_ne!(calendar[0], notes[0]);
+    for key in [&calendar[0], &notes[0]] {
+        assert_ne!(key, "b1");
+        assert!(key.len() <= 200);
+    }
+    assert!(credentials.live.lock().unwrap().is_empty());
+    let revoked: Vec<(String, String)> = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|record| matches!(record.event, AppsEvent::CredentialsRevoked { revoked: 1 }))
+        .map(|record| (record.app_id.clone(), record.request_id.clone()))
+        .collect();
+    assert_eq!(
+        revoked,
+        [
+            ("calendar".to_owned(), "b1".to_owned()),
+            ("notes".to_owned(), "b1".to_owned())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_sweeps_past_a_failed_teardown() {
+    let (_folder, apps, audit) = apps();
+    let credentials = Receipts::holding(&["calendar", "notes"]);
+    let apps = apps.with_credentials(credentials.clone());
+    two_sourced_apps(&apps).await;
+    *credentials.lose_answer_for.lock().unwrap() = Some("calendar".into());
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Err(AppsError::CredentialsUnavailable)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::SourceBlockFailed {
+            source: "example.com".into(),
+            before: false,
+            blocked: true,
+            stored: true,
+            ended: vec!["notes".into()],
+            failed: vec!["calendar".into()],
+            reason: "credentials_unavailable",
+        })
+    );
+    let listed: Vec<String> = apps
+        .installed()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|app| app.app_id)
+        .collect();
+    assert_eq!(listed, ["calendar"]);
+    *credentials.lose_answer_for.lock().unwrap() = None;
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Ok(vec!["calendar".to_owned()])
+    );
+    let keys = credentials.keys_for("calendar");
+    assert_eq!(keys.len(), 2);
+    assert_eq!(
+        keys[0], keys[1],
+        "a retry of the block revokes under the same key"
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::SourceBlockChanged {
+            source: "example.com".into(),
+            before: true,
+            blocked: true,
+            ended: vec!["calendar".into()],
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_lists_an_app_removed_before_its_record_failed() {
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    *audit.refuse_once_at.lock().unwrap() = Some(events(&audit).len() + 2);
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    let recorded = events(&audit);
+    assert_eq!(
+        recorded[recorded.len() - 2..],
+        [
+            AppsEvent::UninstallRequested {
+                package_version: "1.0.0".into()
+            },
+            AppsEvent::SourceBlockFailed {
+                source: "example.com".into(),
+                before: false,
+                blocked: true,
+                stored: true,
+                ended: vec!["notes".into()],
+                failed: vec!["notes".into()],
+                reason: "audit_unavailable",
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_no_app_installs_past_what_one_listing_frame_holds() {
+    let (_folder, apps, audit) = apps();
+    let long_source =
+        ["a", "b", "c"].map(|label| label.repeat(63)).join(".") + "." + &"d".repeat(61);
+    assert_eq!(long_source.len(), 253);
+    let mut installed = 0;
+    let refused = loop {
+        let (package, digest) =
+            from_source(&apps, &format!("{installed:0>64}"), "1.0.0", &long_source).await;
+        let recorded = events(&audit).len();
+        match apps
+            .install(
+                owner(),
+                format!("r{installed}"),
+                &package,
+                &digest,
+                SetupChoice::default(),
+            )
+            .await
+        {
+            Ok(_) => installed += 1,
+            Err(error) => {
+                assert_eq!(events(&audit).len(), recorded);
+                break error;
+            }
+        }
+    };
+    assert_eq!(refused, AppsError::LimitReached);
+    assert!(installed < super::application::MAX_INSTALLED_APPS);
+    let listed = apps.installed().await.unwrap();
+    assert_eq!(listed.len(), installed);
+    assert!(crate::product::listing_fits(&listed));
+}
+
+#[tokio::test]
+async fn spec_plugin_006_registry_lists_source() {
+    let (_folder, apps, _audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.2.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    let local = apps
+        .starter("calendar".into(), "0.3.0".into(), None)
+        .await
+        .unwrap();
+    install_from(&apps, &local.package, &local.review.digest).await;
+    let listed: Vec<(String, String, String, Option<String>)> = apps
+        .installed()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|app| (app.app_id, app.package_version, app.digest, app.source))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                "calendar".into(),
+                "0.3.0".into(),
+                local.review.digest.clone(),
+                None
+            ),
+            (
+                "notes".into(),
+                "1.2.0".into(),
+                digest.clone(),
+                Some("apps.example.com".into())
+            ),
+        ]
+    );
+    let read = apps.read(id("notes")).await.unwrap();
+    assert_eq!(read.review.source.as_deref(), Some("apps.example.com"));
+    assert_eq!(read.review.digest, digest);
+    let bad = sourced(&local.package, "Example.com");
+    assert_eq!(apps.review(&bad).await, Err(AppsError::PackageInvalid));
 }

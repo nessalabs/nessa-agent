@@ -489,12 +489,13 @@ PRAGMA user_version = 1;",
     assert!(pinned.mounted_sidebar());
     let listed_after = store.inventory().unwrap();
     assert!(listed_after[0].mounted_sidebar());
+    assert!(store.team_rules().is_ok());
 
     let connection = Connection::open(&path).unwrap();
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
 }
 
 #[test]

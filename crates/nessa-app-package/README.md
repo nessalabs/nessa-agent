@@ -9,7 +9,10 @@ The provisional version 1 manifest uses `schemaVersion` (1), `appId`,
 `packageVersion`, `entrypoint`, optional `icon`, `assets`, and
 `requestedCapabilities`. Each asset declares `path`, `sizeBytes`, and a
 lowercase hexadecimal `sha256`. The entrypoint names a declared `.html` asset
-and the icon, when present, names a declared asset. Paths use forward slashes
+and the icon, when present, names a declared asset. An optional `source` names
+the domain the package comes from: two or more lowercase labels of letters,
+digits and inner hyphens joined by dots (`AppSource` in `nessa-apps-core`); a
+package without one is a local app. Paths use forward slashes
 and have up to 240 bytes, eight components, and 64 bytes per component.
 Components start with a lowercase ASCII letter or digit and use lowercase
 letters, digits, dots, underscores and hyphens. Components cannot end in a dot
@@ -30,7 +33,10 @@ asset paths, count, and lengths before selecting asset bytes, then verifies
 those bytes before returning an owned record. The adapter has no mounted
 Product route or authorization.
 
-Inventory reads app IDs and versions from one snapshot. An empty list means
+Inventory reads app IDs, versions, digests and sources from one snapshot.
+The store also keeps the team's approved versions (app ID and digest) and
+blocked source domains, at most 256 of each; `CedarAppVersionPolicy` decides
+from them whether a version installs and whether the team vouches for it. An empty list means
 the store has no installed records. Unreadable or invalid records return an
 error. Asset integrity is still checked on load. Removal matches the exact
 canonical ID and deletes its manifest and assets in one transaction.
