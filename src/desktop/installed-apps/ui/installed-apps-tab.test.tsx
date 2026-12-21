@@ -868,3 +868,53 @@ it("installs a version on its check alone with no sheet, keeping this computer's
   )
   expect(host.openInstalledApp).toHaveBeenCalled()
 })
+
+it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to this computer in the order they were made", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.onCheck = true
+  let releaseFirst: () => void = () => undefined
+  host.installedAppGrants.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        releaseFirst = () => resolve({ requested: [], granted: [] })
+      }),
+  )
+  const order: string[] = []
+  const starters: string[] = ["a", "b"]
+  gateway.pageStarter.mockImplementation(async (appId: string, version: string) => {
+    const made = checked(appId, version)
+    return { ...made, package: { ...made.package, manifest: starters.shift() ?? "" } }
+  })
+  gateway.update.mockImplementation(async (pkg) => {
+    order.push(`update ${pkg.manifest}`)
+    const review = {
+      ...checked("notes", "1.1.0").review,
+      digest: pkg.manifest.padEnd(64, "0"),
+    }
+    return {
+      kind: "updated",
+      app: { appId: "notes", packageVersion: "1.1.0", digest: review.digest },
+      review,
+    }
+  })
+  host.acceptAppSetup.mockImplementation(async (review) => {
+    order.push(`accept ${(review as { digest: string }).digest.slice(0, 1)}`)
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const first = probe.install?.("notes", "a")
+  const second = probe.install?.("notes", "b")
+  await settle()
+  expect(order).toEqual(["update a"])
+  releaseFirst()
+  await settle()
+  await expect(first).resolves.toBe(true)
+  await expect(second).resolves.toBe(true)
+  expect(order).toEqual(["update a", "accept a", "update b", "accept b"])
+})

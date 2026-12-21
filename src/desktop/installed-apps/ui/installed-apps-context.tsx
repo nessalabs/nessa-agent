@@ -265,7 +265,8 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
 
-  const update = useCallback(
+  const updates = useRef<Promise<unknown>>(Promise.resolve())
+  const updateNow = useCallback(
     async (pkg: AppPackage): Promise<boolean> => {
       const targetGateway = gatewayRef.current
       if (!targetGateway || !canInstall) return false
@@ -299,6 +300,14 @@ export function InstalledAppsProvider({
       }
     },
     [ask, canInstall, makeRequestId, refresh],
+  )
+  const update = useCallback(
+    (pkg: AppPackage): Promise<boolean> => {
+      const run = updates.current.then(() => updateNow(pkg))
+      updates.current = run.catch(() => undefined)
+      return run
+    },
+    [updateNow],
   )
 
   const mountedApps = useMemo(
