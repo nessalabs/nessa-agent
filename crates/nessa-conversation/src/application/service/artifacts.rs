@@ -98,7 +98,10 @@ impl EditArtifactError {
 }
 
 fn app_save_request(action: &str) -> String {
-    format!("artifact.save {action}")
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(action.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("artifact.save {hex}")
 }
 
 fn record_refusal(error: ArtifactRecordError) -> ConversationError {

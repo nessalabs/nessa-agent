@@ -3696,6 +3696,50 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
 }
 
 #[cfg(unix)]
+#[tokio::test]
+async fn spec_plugin_010_the_longest_save_request_is_kept_and_answered_again() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = || crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: b"# Cells\n".to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let chat = new_id();
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let longest = "r".repeat(crate::domain::Conversation::MAX_CREATOR_CONTEXT_BYTES);
+    let attempt = || {
+        fixture.service.save_for_app_in_chat(
+            chat.clone(),
+            caller(app.as_str(), "artifact-save-chat"),
+            requested(),
+            caller(app.as_str(), &longest),
+            save(),
+        )
+    };
+
+    let first = attempt().await.unwrap().unwrap();
+    let again = attempt().await.unwrap().unwrap();
+    assert_eq!(first.version, 1);
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.version, 1);
+}
+
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat() {
     use nessa_sdk::application::agent_execution::commands::CreationFailure;
