@@ -3280,6 +3280,14 @@
           "$ref": "#/$defs/ArtifactKind",
           "description": "Only artifacts of this kind."
         },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Only artifacts whose newest version the installed app with this id saved (source app)."
+        },
         "query": {
           "type": "string",
           "minLength": 1,
@@ -3345,6 +3353,14 @@
         "publisher": {
           "$ref": "#/$defs/ArtifactActorKind",
           "description": "Who recorded its newest version."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app that saved its newest version for the person, by app id (its source app); publisher is then person. Absent for any other source."
         },
         "reach": {
           "$ref": "#/$defs/ArtifactReach",
@@ -3417,6 +3433,20 @@
           "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
           "items": { "$ref": "#/$defs/ArtifactKind" },
           "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
+        },
+        "apps": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "x-whole": "crates/nessa-conversation/src/application/service/artifact_library.rs#LIBRARY_APPS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "description": "The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts."
         }
       },
       "required": ["rows", "whole"]

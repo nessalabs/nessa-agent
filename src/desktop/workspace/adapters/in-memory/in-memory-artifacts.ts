@@ -24,6 +24,7 @@ export interface SeededListing {
   readonly kind: LibraryKind
   readonly reach: LibraryReach
   readonly publisher: "person" | "agent"
+  readonly app?: string
   readonly agoMs: number
   readonly openedAgoMs?: number
   readonly channelId?: string
@@ -288,7 +289,7 @@ export function inMemoryArtifacts({
       if (gatewayId !== LOCAL_GATEWAY_ID) return { rows: [], whole: true }
       const query = ask.query?.toLocaleLowerCase()
       const recent = ask.sort === "recent"
-      const everyKind = [...held.values()]
+      const everyFacet = [...held.values()]
         .flatMap((found): LibraryWireRow[] => {
           const listed = found.listed
           if (!listed || found.gone) return []
@@ -318,6 +319,7 @@ export function inMemoryArtifacts({
                   }
                 : {}),
               publisher: listed.publisher,
+              ...(listed.app ? { app: listed.app } : {}),
               reach: listed.reach,
               ...(listed.channelId ? { channelId: listed.channelId } : {}),
               ...(listed.chatTitle ? { chatTitle: listed.chatTitle } : {}),
@@ -330,6 +332,12 @@ export function inMemoryArtifacts({
             (ask.reach === undefined || row.reach === ask.reach) &&
             (query === undefined || row.name.toLocaleLowerCase().includes(query)),
         )
+      const everyKind = everyFacet.filter(
+        (row) => ask.app === undefined || row.app === ask.app,
+      )
+      const everyApp = everyFacet.filter(
+        (row) => ask.kind === undefined || row.kind === ask.kind,
+      )
       const rows = everyKind
         .filter((row) => ask.kind === undefined || row.kind === ask.kind)
         .sort((a, b) =>
@@ -354,6 +362,11 @@ export function inMemoryArtifacts({
               kinds: libraryKinds.filter((kind) =>
                 everyKind.some((row) => row.kind === kind),
               ),
+              apps: [
+                ...new Set(
+                  everyApp.flatMap((row) => (row.app === undefined ? [] : [row.app])),
+                ),
+              ].sort(),
             }),
       }
       return page

@@ -1,5 +1,5 @@
 use crate::application::{
-    ArtifactListingStore, ChatMediaTypes, ConversationError, ConversationFuture, KindsBound,
+    ArtifactListingStore, ChatFacets, ConversationError, ConversationFuture, FileFacet, KindsBound,
     ListedActor, ListedArtifact, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
     WalkedRow,
 };
@@ -7,6 +7,7 @@ use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
     OpenError, Schema,
 };
+use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -213,15 +214,15 @@ impl ArtifactListingStore for LocalArtifactListing {
                         .execute(
                             "INSERT INTO artifact_listing (conversation, artifact, name, \
                              name_folded, media_type, size, version, digest, recorded_at_ms, \
-                             actor_kind, turn, seq, recent_ms) \
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?9) \
+                             actor_kind, turn, seq, recent_ms, app) \
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?9, ?13) \
                              ON CONFLICT (conversation, artifact) DO UPDATE SET \
                              name = excluded.name, name_folded = excluded.name_folded, \
                              media_type = excluded.media_type, size = excluded.size, \
                              version = excluded.version, digest = excluded.digest, \
                              recorded_at_ms = excluded.recorded_at_ms, \
-                             actor_kind = excluded.actor_kind, turn = excluded.turn, \
-                             seq = excluded.seq, \
+                             actor_kind = excluded.actor_kind, app = excluded.app, \
+                             turn = excluded.turn, seq = excluded.seq, \
                              recent_ms = max(artifact_listing.recent_ms, excluded.recent_ms)",
                             params![
                                 conversation,
@@ -236,6 +237,7 @@ impl ArtifactListingStore for LocalArtifactListing {
                                 head.actor.as_str(),
                                 head.turn,
                                 first + offset,
+                                head.app.as_ref().map(ExtensionAppId::as_str),
                             ],
                         )
                         .map_err(failed)?;
@@ -361,11 +363,11 @@ impl ArtifactListingStore for LocalArtifactListing {
         })
     }
 
-    fn chat_media_types(
+    fn chat_facets(
         &self,
         name_holds: Option<String>,
         bound: KindsBound,
-    ) -> ConversationFuture<'_, Option<Vec<ChatMediaTypes>>> {
+    ) -> ConversationFuture<'_, Option<Vec<ChatFacets>>> {
         self.run(move |connection| {
             let past = i64::try_from(bound.artifacts)
                 .ok()
@@ -380,29 +382,38 @@ impl ArtifactListingStore for LocalArtifactListing {
             if listed >= past {
                 return Ok(None);
             }
-            let pairs = transaction
-                .prepare_cached(CHAT_MEDIA_TYPES)
+            let triples = transaction
+                .prepare_cached(CHAT_FACETS)
                 .map_err(failed)?
                 .query_map([name_holds], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                    let app: Option<String> = row.get(2)?;
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        FileFacet {
+                            media_type: row.get(1)?,
+                            app: app
+                                .map(|app| decoded(2, ExtensionAppId::new(app).ok()))
+                                .transpose()?,
+                        },
+                    ))
                 })
                 .map_err(failed)?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
-            let mut grouped: Vec<ChatMediaTypes> = Vec::new();
-            for (conversation, media_type) in pairs {
+            let mut grouped: Vec<ChatFacets> = Vec::new();
+            for (conversation, facet) in triples {
                 if let Some(last) = grouped.last_mut() {
                     if last.conversation == conversation {
-                        last.media_types.push(media_type);
+                        last.facets.push(facet);
                         continue;
                     }
                 }
                 if grouped.len() == bound.chats {
                     return Ok(None);
                 }
-                grouped.push(ChatMediaTypes {
+                grouped.push(ChatFacets {
                     conversation,
-                    media_types: vec![media_type],
+                    facets: vec![facet],
                 });
             }
             Ok(Some(grouped))
@@ -450,7 +461,7 @@ macro_rules! newest {
         concat!(
             "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
             "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-            "max(l.recent_ms, coalesce(o.opened_at_ms, 0)), o.opened_at_ms ",
+            "max(l.recent_ms, coalesce(o.opened_at_ms, 0)), o.opened_at_ms, l.app ",
             "FROM artifact_listing l LEFT JOIN artifact_opened o ",
             "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
             $below,
@@ -465,7 +476,7 @@ macro_rules! recent {
             "SELECT * FROM (",
             "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
             "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-            "l.recent_ms AS at, o.opened_at_ms ",
+            "l.recent_ms AS at, o.opened_at_ms, l.app ",
             "FROM artifact_listing l LEFT JOIN artifact_opened o ",
             "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
             "WHERE (o.opened_at_ms IS NULL OR o.opened_at_ms <= l.recent_ms) ",
@@ -473,7 +484,7 @@ macro_rules! recent {
             "UNION ALL ",
             "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
             "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-            "o.opened_at_ms AS at, o.opened_at_ms ",
+            "o.opened_at_ms AS at, o.opened_at_ms, l.app ",
             "FROM artifact_opened o JOIN artifact_listing l ",
             "ON o.conversation = l.conversation AND o.artifact = l.artifact ",
             "WHERE o.person = ?1 AND o.opened_at_ms > l.recent_ms ",
@@ -485,10 +496,10 @@ macro_rules! recent {
 
 const LISTED_UP_TO: &str = "SELECT count(*) FROM (SELECT 1 FROM artifact_listing LIMIT ?1)";
 
-const CHAT_MEDIA_TYPES: &str = concat!(
-    "SELECT conversation, media_type FROM artifact_listing ",
+const CHAT_FACETS: &str = concat!(
+    "SELECT conversation, media_type, app FROM artifact_listing ",
     "WHERE ?1 IS NULL OR instr(name_folded, ?1) > 0 ",
-    "GROUP BY conversation, media_type ORDER BY conversation, media_type",
+    "GROUP BY conversation, media_type, app ORDER BY conversation, media_type, app",
 );
 
 const NEWEST_FIRST: &str = newest!("");
@@ -507,6 +518,7 @@ fn walked_row(
     let recorded: i64 = row.get(8)?;
     let at: i64 = row.get(12)?;
     let opened: Option<i64> = row.get(13)?;
+    let app: Option<String> = row.get(14)?;
     Ok(WalkedRow {
         conversation: row.get(0)?,
         seq: row.get(11)?,
@@ -520,6 +532,9 @@ fn walked_row(
             digest: row.get(7)?,
             recorded_at_ms: decoded(8, u64::try_from(recorded).ok())?,
             actor: decoded(9, ListedActor::parse(&actor))?,
+            app: app
+                .map(|app| decoded(14, ExtensionAppId::new(app).ok()))
+                .transpose()?,
             turn: row.get(10)?,
         },
         at: decoded(12, u64::try_from(at).ok())?,

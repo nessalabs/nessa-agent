@@ -40,6 +40,7 @@ CREATE TABLE artifact_listing (
     digest TEXT NOT NULL,
     recorded_at_ms INTEGER NOT NULL,
     actor_kind TEXT NOT NULL CHECK (actor_kind IN ('agent', 'person')),
+    app TEXT CHECK (app IS NULL OR (actor_kind = 'person' AND length(app) BETWEEN 1 AND 64)),
     turn TEXT,
     seq INTEGER NOT NULL UNIQUE,
     recent_ms INTEGER NOT NULL,
@@ -56,4 +57,4 @@ CREATE TABLE artifact_opened (
 ) STRICT;
 CREATE INDEX artifact_opened_recent ON artifact_opened (person, opened_at_ms);
 CREATE INDEX artifact_opened_row ON artifact_opened (conversation, artifact);
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

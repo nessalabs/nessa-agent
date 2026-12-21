@@ -62,6 +62,20 @@ const kindsBy: Readonly<
   recent: { a: ["video"], b: ["page"] },
 }
 
+const appsBy: Readonly<
+  Record<string, Readonly<Record<string, readonly string[] | undefined>>>
+> = {
+  "": { a: ["student-workspace"], b: ["notes", "student-workspace"] },
+  plan: { a: [], b: undefined },
+  recent: { a: ["notes"], b: [] },
+}
+
+function appsOf(question: LibraryQuestion): readonly string[] | null {
+  const each = gateways.map((id) => appsBy[question.query]?.[id])
+  if (each.some((apps) => apps === undefined)) return null
+  return [...new Set(each.flatMap((apps) => apps ?? []))].sort()
+}
+
 function kindsOf(question: LibraryQuestion): readonly LibraryKind[] | null {
   const each = gateways.map((id) => kindsBy[question.query]?.[id])
   if (each.some((kinds) => kinds === undefined)) return null
@@ -148,6 +162,8 @@ function moves(world: World): readonly World[] {
     const page = list.slice(flight.from, flight.from + 1)
     const kinds =
       flight.from === 0 ? kindsBy[flight.question.query]?.[flight.gatewayId] : undefined
+    const apps =
+      flight.from === 0 ? appsBy[flight.question.query]?.[flight.gatewayId] : undefined
     const answer: LibraryFeedEvent = {
       type: "answered",
       asked: flight.asked,
@@ -157,6 +173,7 @@ function moves(world: World): readonly World[] {
         ...(flight.from + 1 < list.length ? { next: cursorAt(flight.from + 1) } : {}),
         whole: true,
         ...(kinds ? { kinds } : {}),
+        ...(apps ? { apps } : {}),
       },
     }
     out.push({
@@ -242,6 +259,15 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
       expect(known.has(JSON.stringify(feed.kinds)) || feed.kinds?.length === 0).toBe(true)
       if (feed.gateways.every((gateway) => gateway.next !== "first"))
         expect(feed.kinds).toEqual(kindsOf(feed.question))
+    })
+  })
+
+  it("[PLUGIN-010|property|library-app-menu-offers-apps-that-exist] offers the current question's apps once every computer answered its first page, and only some asked question's apps before", () => {
+    const known = new Set(questions.map((question) => JSON.stringify(appsOf(question))))
+    explore(({ feed }) => {
+      expect(known.has(JSON.stringify(feed.apps)) || feed.apps?.length === 0).toBe(true)
+      if (feed.gateways.every((gateway) => gateway.next !== "first"))
+        expect(feed.apps).toEqual(appsOf(feed.question))
     })
   })
 })

@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { appWorld } from "../apps.ts"
 import { libraryRows } from "../library.ts"
 import { loadStudentWorkspacePackage } from "../mounted-app.ts"
+import { chooseFilter, openLibrary, waitForCards } from "../pages/library.ts"
 
 export default story(
   {
@@ -66,6 +67,20 @@ export default story(
       "PLUGIN-010: and the person it saved it for",
     )
     assert.equal(read.artifact.version, 1)
+    assert.equal(
+      sheet.app,
+      "student-workspace",
+      "PLUGIN-010: the Library row names the app",
+    )
+
+    await openLibrary(page)
+    await chooseFilter(page, "app", "Student workspace")
+    await waitForCards(
+      page,
+      [sheet.name],
+      abort,
+      "PLUGIN-010 library-filters-by-app: the Library lists the sheet under the app's name",
+    )
     assert.deepEqual(opened.errors(), [])
   },
 )

@@ -11,6 +11,7 @@ fn head(artifact: &str, name: &str, version: u32, digest: &str) -> ListedArtifac
         digest: digest.to_owned(),
         recorded_at_ms: 7,
         actor: crate::application::ListedActor::Agent,
+        app: None,
         turn: None,
     }
 }
@@ -480,6 +481,58 @@ async fn spec_library_005_a_row_whose_publisher_is_no_known_kind_fails_the_walk(
         .execute_batch(
             "PRAGMA ignore_check_constraints = ON; \
              UPDATE artifact_listing SET actor_kind = 'robot';",
+        )
+        .unwrap();
+    assert!(store.walk(walk(None, 10)).await.is_err());
+}
+
+#[tokio::test]
+async fn spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = private(&directory).join("listing.sqlite3");
+    let store = LocalArtifactListing::open(&file).unwrap();
+    let app = nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap();
+    let saved = ListedArtifact {
+        actor: crate::application::ListedActor::Person,
+        app: Some(app.clone()),
+        ..head("b", "Sheet.md", 1, "d1")
+    };
+    publish(&store, "c1", vec![head("a", "Plan.md", 1, "d0"), saved]).await;
+    let walked = store.walk(walk(None, 10)).await.unwrap();
+    assert_eq!(
+        walked
+            .iter()
+            .map(|row| (row.artifact.artifact.as_str(), row.artifact.app.clone()))
+            .collect::<Vec<_>>(),
+        vec![("b", Some(app.clone())), ("a", None)]
+    );
+    let recents = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(recents[0].artifact.app, Some(app.clone()));
+    let facets = store
+        .chat_facets(
+            None,
+            crate::application::KindsBound {
+                chats: 10,
+                artifacts: 10,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(facets.len(), 1);
+    assert_eq!(
+        facets[0]
+            .facets
+            .iter()
+            .map(|facet| facet.app.clone())
+            .collect::<Vec<_>>(),
+        vec![None, Some(app)]
+    );
+    nessa_local_database::rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA ignore_check_constraints = ON; \
+             UPDATE artifact_listing SET app = 'Not An App' WHERE artifact = 'b';",
         )
         .unwrap();
     assert!(store.walk(walk(None, 10)).await.is_err());
