@@ -218,16 +218,26 @@ export default story(
     await owner.apps.approveVersion(APP, vouched.digest, true, randomUUID())
     const thirdChat = await publishPage(page, client, agent, third, abort)
     await installAsApp(page, thirdChat, abort)
+    const thirdSheet = page.locator(
+      `[data-setup-sheet="${APP}"][data-setup-purpose="update"]`,
+    )
+    await thirdSheet.waitFor({ state: "visible" })
+    assert.equal(
+      await thirdSheet.getAttribute("data-setup-digest"),
+      vouched.digest,
+      "a local app's update asks again even when the team approved that version",
+    )
+    assert.equal(
+      (await activity(owner, APP))?.digest,
+      secondDigest,
+      "nothing is installed until the person answers",
+    )
+    await answerSetup(page, abort, APP, true)
     await waitFor(
       () => activity(owner, APP),
       (app) => app?.digest === vouched.digest,
       abort,
-      "a team version asking nothing new to install without asking",
-    )
-    assert.equal(
-      await page.locator(`[data-setup-sheet="${APP}"]`).count(),
-      0,
-      "a team version asking nothing new opens no sheet",
+      "the person's Update to install the approved version",
     )
     await closeOutputs(page, abort)
     assert.deepEqual(window.errors(), [])
