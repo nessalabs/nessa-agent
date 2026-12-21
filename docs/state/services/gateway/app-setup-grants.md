@@ -8,10 +8,11 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "128cc3a9fbe7f6a536d78db8b9bb373cb073344a"
+sourceRevision: "1c37a99bc0ac9a3f794029d59cf76b21af0ec71c"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-apps-core/src/update.rs
   - crates/nessa-conversation/src/application/service/principals.rs
 diagramLinks: {}
 model:
@@ -82,7 +83,19 @@ stateDiagram-v2
 - **Update review.** A new version waits and the old bytes keep running.
   A version made by Nessa or approved by the person's team installs once
   its signature check passes and only if it asks for no new permission;
-  any other version, and every local app's, asks the person.
+  any other version, and every local app's, asks the person. The app keeps
+  the trust it was installed under, so a local app's version asks even when
+  the team approved it. A new permission is anything, in Nessa or on this
+  computer, the installed version did not ask for
+  (`nessa_apps_core::update::widens`), and `update::decide` makes the call
+  from both trusts and that answer, the trusts coming from Cedar's
+  `app_version.*`. An update that asks is recorded asked and changes
+  nothing; the desktop shows the setup sheet again, opened with what the
+  person has off. An update that installs, on its check or on the person's
+  yes, revokes the credential and fences and stops the app's chats under
+  the change lock, then writes the new bytes and what is off in one store
+  write that keeps the install, its project and its step and moves the
+  generation; a failed revoke or write is recorded and keeps the old bytes.
 - **Team block.** An organization admin approves a version by app and
   digest, and blocks a source domain; Cedar's `app_version.*` policies decide
   both. A blocked version neither installs nor gets a credential. Blocking a
