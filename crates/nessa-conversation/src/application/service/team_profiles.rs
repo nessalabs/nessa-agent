@@ -98,6 +98,7 @@ impl ConversationService {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape {
@@ -279,6 +280,7 @@ impl ConversationService {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: record.made_for(),
             },
             held: None,
             request: RequestShape {

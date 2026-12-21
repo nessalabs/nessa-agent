@@ -589,6 +589,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             deleted,
             created_by,
             asked_of,
+            made_for,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
@@ -600,6 +601,9 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             }
             if let Some(asked_of) = asked_of {
                 attributes.push(("askedOf", string(asked_of)));
+            }
+            if let Some(app) = made_for {
+                attributes.push(("madeFor", string(app.as_str())));
             }
             entity(
                 "NessaConversation::Conversation",

@@ -249,6 +249,14 @@ pub trait AppConversations: Send + Sync {
 
     /// Delete every one; how many. `Ok` once none is left to any command.
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
+
+    fn remove_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        app: &'a AppActor,
+        request_id: String,
+        project: String,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
 pub trait AppProjects: Send + Sync {
@@ -380,6 +388,10 @@ pub enum AppsEvent {
     ConversationsStopped,
     /// Uninstalling deleted the app's conversations: none of it was left.
     ConversationsErased,
+    ProjectRemoved {
+        project: String,
+        chats: u64,
+    },
     MountChangeRequested {
         before: bool,
         sidebar: bool,
@@ -1252,6 +1264,28 @@ impl InstalledApps {
         // same name starts with nothing, and nothing of it runs on.
         self.revoke_and_end(conversations, &caller, &request_id, &app, End::Erase)
             .await?;
+        let project = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app))
+                .await?
+                .map_err(store_error)?
+        }
+        .and_then(|setup| setup.project_id);
+        if let (Some(project), Some(conversations), Some(actor)) =
+            (project, conversations, self.actor(&caller, &app)?)
+        {
+            let chats = conversations
+                .remove_project(&caller, &actor, request_id.clone(), project.clone())
+                .await
+                .map_err(|ConversationsUnavailable| AppsError::ConversationsUnavailable)?;
+            self.record(
+                &Uuid::new_v4().to_string(),
+                &request_id,
+                &app_id,
+                &caller,
+                AppsEvent::ProjectRemoved { project, chats },
+            )?;
+        }
         let operation_id = Uuid::new_v4().to_string();
         self.record(
             &operation_id,

@@ -52,6 +52,7 @@ import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appSetupGrants } from "./probes/app-setup-grants.mjs"
+import { probes as appProjectChats } from "./probes/app-project-chats.mjs"
 import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
@@ -227,6 +228,7 @@ const probes = [
   ...outsideAppKeys,
   ...appLocalCode,
   ...appSetupGrants,
+  ...appProjectChats,
   ...permissionGrantGuide,
   ...appPackageTransfer,
   ...directoryGrants,

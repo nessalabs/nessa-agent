@@ -729,16 +729,17 @@ pub(super) struct StoredConversation {
     creator: String,
     creation_owner_kind: String,
     creation_owner: String,
+    made_for: Option<String>,
 }
 impl StoredConversation {
     pub(super) const COLUMNS: &'static str =
         "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
                                    approval_mode, app_namespace, creator_id, \
-                                   creation_owner_kind, creation_owner_id";
+                                   creation_owner_kind, creation_owner_id, made_for";
     /// How many columns [`Self::COLUMNS`] names: where a query's own
     /// columns after them start.
-    pub(super) const WIDTH: usize = 14;
+    pub(super) const WIDTH: usize = 15;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -755,10 +756,15 @@ impl StoredConversation {
             creator: row.get(11)?,
             creation_owner_kind: row.get(12)?,
             creation_owner: row.get(13)?,
+            made_for: row.get(14)?,
         })
     }
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
+        let made_for = match self.made_for {
+            Some(app) => Some(PrincipalId::new(app).ok()?),
+            None => None,
+        };
         let creation = Creation::new(
             stored_owner(
                 self.organization.clone(),
@@ -780,7 +786,11 @@ impl StoredConversation {
             ConversationApprovalMode::parse(&self.approval_mode)?,
         )
         .ok()
-        .map(|conversation| conversation.with_app_namespace(app_namespace))
+        .map(|conversation| {
+            conversation
+                .with_app_namespace(app_namespace)
+                .in_project_made_for(made_for)
+        })
     }
 }
 
@@ -1487,7 +1497,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1505,6 +1515,7 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.creation().creator().as_str(),
                         conversation.creation().owner().subject().kind(),
                         conversation.creation().owner().subject().id(),
+                        conversation.made_for().map(PrincipalId::as_str),
                         revision,
                     ],
                 )
@@ -1665,6 +1676,32 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             let rows = statement
                 .query_map(owned_by(&owner), |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            rows.map(|id| {
+                ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
+            })
+            .collect()
+        })
+    }
+    fn made_for(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let app = app.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id FROM conversations
+                     WHERE organization_id = ?1 AND made_for = ?2
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([organization, app], |row| row.get::<_, String>(0))
                 .map_err(failed)?;
             rows.map(|id| {
                 ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)

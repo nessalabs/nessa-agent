@@ -225,6 +225,7 @@ impl CatalogueEntryAdmission<'_> {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: entry.held,
             request: RequestShape::default(),

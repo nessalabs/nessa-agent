@@ -548,6 +548,7 @@ struct Chats {
     fails: Mutex<bool>,
     /// The next stop or erase does one, then fails.
     partway: Mutex<bool>,
+    removed: Mutex<Vec<(String, String)>>,
 }
 
 impl Chats {
@@ -642,6 +643,22 @@ impl AppConversations for Chats {
             )
         });
         Box::pin(async move { ran })
+    }
+    fn remove_project<'a>(
+        &'a self,
+        _: &'a AppsCaller,
+        app: &'a AppActor,
+        _: String,
+        project: String,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        let asked = self.ask(app, "remove_project");
+        if asked.is_ok() {
+            self.removed
+                .lock()
+                .unwrap()
+                .push((app.principal_id.clone(), project));
+        }
+        Box::pin(async move { asked.map(|()| 0) })
     }
 }
 
@@ -1316,4 +1333,44 @@ fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does()
     };
     audit.record(&installed).unwrap();
     assert_eq!(audit.record(&installed), Err(AuditUnavailable));
+}
+
+#[tokio::test]
+async fn spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    apps.set_up(&owner(), &Rooms::default(), &id("notes"))
+        .await
+        .unwrap();
+    let chats = Chats::default();
+    *chats.fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await,
+        Err(AppsError::ConversationsUnavailable)
+    );
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    *chats.fails.lock().unwrap() = false;
+    apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    assert_eq!(
+        *chats.removed.lock().unwrap(),
+        [("app:owner:notes".to_owned(), "ch_aaaaaaaaaa".to_owned())]
+    );
+    let recorded = events(&audit);
+    assert_eq!(
+        recorded[recorded.len() - 4..],
+        [
+            AppsEvent::ConversationsErased,
+            AppsEvent::ProjectRemoved {
+                project: "ch_aaaaaaaaaa".into(),
+                chats: 0
+            },
+            AppsEvent::UninstallRequested {
+                package_version: "1.0.0".into()
+            },
+            AppsEvent::Uninstalled,
+        ]
+    );
 }

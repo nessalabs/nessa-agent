@@ -128,6 +128,7 @@ impl ConversationAgentSource for RecordingSource {
 #[derive(Clone, Default)]
 struct TableFolders {
     gone: Arc<Mutex<Vec<String>>>,
+    holding: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl TableFolders {
@@ -166,6 +167,16 @@ impl ChannelFolders for TableFolders {
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
         Ok(ChannelPath::new(PathBuf::from(absolute(&format!("/data/channels/{id}")))).unwrap())
     }
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        if self.holding.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(FolderRefusal::Unavailable);
+        }
+        self.gone
+            .lock()
+            .unwrap()
+            .push(absolute(&format!("/data/channels/{id}")));
+        Ok(())
+    }
 }
 
 struct Fixture {
@@ -173,6 +184,7 @@ struct Fixture {
     source: Arc<RecordingSource>,
     settings: Arc<crate::conversation_test_support::RecordingSettingsAudit>,
     folders: TableFolders,
+    metadata: Arc<LocalConversationStore>,
     _directory: tempfile::TempDir,
 }
 
@@ -260,6 +272,44 @@ impl Fixture {
         let directory = tempfile::tempdir().unwrap();
         let root = &directory.path().join("gateway");
         nessa_local_storage::create_directory(root).unwrap();
+        let source = Arc::new(RecordingSource {
+            factory: Arc::new(ProviderFactory::default()),
+            asked: Mutex::new(Vec::new()),
+            styles: Mutex::new(Vec::new()),
+        });
+        Self::over(
+            directory,
+            source,
+            TableFolders::default(),
+            provider_sessions,
+            channel_store,
+            environment,
+            policy,
+        )
+    }
+
+    fn restarted(self) -> Self {
+        Self::over(
+            self._directory,
+            self.source,
+            self.folders,
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            crate::conversation_test_support::access_policy(),
+        )
+    }
+
+    fn over(
+        directory: tempfile::TempDir,
+        source: Arc<RecordingSource>,
+        folders: TableFolders,
+        provider_sessions: ProviderSessionErasers,
+        channel_store: Option<Arc<dyn ChannelStore>>,
+        environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
+        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    ) -> Self {
+        let root = &directory.path().join("gateway");
         let environment = environment(root);
         let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
         let metadata = Arc::new(
@@ -267,11 +317,6 @@ impl Fixture {
                 .unwrap()
                 .with_access_policy(policy.clone()),
         );
-        let source = Arc::new(RecordingSource {
-            factory: Arc::new(ProviderFactory::default()),
-            asked: Mutex::new(Vec::new()),
-            styles: Mutex::new(Vec::new()),
-        });
         let agents = ConversationAgents::from_source(
             HashSet::from([AgentId::CLAUDE, AgentId::CODEX]),
             AgentId::CLAUDE,
@@ -304,7 +349,6 @@ impl Fixture {
         )
         .unwrap();
         service.bind_commands(storage);
-        let folders = TableFolders::default();
         let kept = Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         service.bind_reply_styles(kept.clone());
         service.bind_channels(channel_store.unwrap_or(kept), Arc::new(folders.clone()));
@@ -316,6 +360,7 @@ impl Fixture {
             source,
             settings,
             folders,
+            metadata,
             _directory: directory,
         }
     }
@@ -2341,4 +2386,722 @@ async fn spec_projdef_002_each_change_is_audited_and_only_the_owner_of_a_made_pr
         fixture.settings.outcomes()[1],
         SettingsOutcome::Applied { .. }
     ));
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_apps_project_chats_count_as_its_own_work() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .create(
+            new_id(),
+            caller("person", "own"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    for name in ["first", "second"] {
+        fixture
+            .service
+            .create(
+                new_id(),
+                caller(app.as_str(), name),
+                RequestedConversation {
+                    channel: Some(project.id().clone()),
+                    ..RequestedConversation::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let activity = fixture
+        .service
+        .principal_activity(&caller(app.as_str(), "activity"))
+        .await
+        .unwrap();
+    assert_eq!(activity.kept, 2);
+    let other = fixture
+        .service
+        .principal_activity(&caller("app:person:tasks", "activity"))
+        .await
+        .unwrap();
+    assert_eq!(other.kept, 0);
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_starts_and_acts_on_a_chat_in_its_own_project() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller(app.as_str(), "create"),
+            RequestedConversation {
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .submit(
+            id.clone(),
+            caller(app.as_str(), "say"),
+            "say".to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "hello".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .read(id.clone(), caller(app.as_str(), "read"))
+        .await
+        .unwrap();
+    fixture
+        .service
+        .read(id.clone(), caller("person", "read"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .read(id.clone(), caller("app:person:tasks", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .create(
+                new_id(),
+                caller("app:person:tasks", "create"),
+                RequestedConversation {
+                    channel: Some(project.id().clone()),
+                    ..RequestedConversation::default()
+                },
+            )
+            .await,
+        Err(ConversationError::ChannelNotFound)
+    ));
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_cannot_act_on_a_chat_outside_its_project() {
+    let fixture = Fixture::new();
+    let plain = fixture.channel("request-1", None).await;
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller("person", "create"),
+            RequestedConversation {
+                channel: Some(plain.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .read(id, caller("app:person:notes", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+}
+
+struct AppKeeps(u64);
+
+impl crate::application::PrincipalAdmission for AppKeeps {
+    fn governs(&self, principal: &PrincipalId) -> bool {
+        principal.as_str().starts_with("app:")
+    }
+    fn admit<'a>(
+        &'a self,
+        _: &'a ConversationCaller,
+        usage: crate::application::PrincipalUsage,
+    ) -> nessa_auth::application::ports::PortFuture<'a, bool, ()> {
+        let admitted = !usage.creates || usage.kept < self.0;
+        Box::pin(async move { Ok(admitted) })
+    }
+}
+
+async fn app_project(fixture: &Fixture, app: &PrincipalId) -> Channel {
+    fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap()
+}
+
+async fn create_in(
+    fixture: &Fixture,
+    who: &str,
+    channel: Option<&Channel>,
+) -> Result<ConversationId, ConversationError> {
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller(who, "create"),
+            RequestedConversation {
+                channel: channel.map(|channel| channel.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .map(|_| id)
+}
+
+#[tokio::test]
+async fn spec_plugin_016_chats_in_an_apps_project_count_toward_what_the_app_may_keep() {
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(2)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let by_app = create_in(&fixture, app.as_str(), Some(&project))
+        .await
+        .unwrap();
+    create_in(&fixture, "person", None).await.unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .principal_activity(&caller(app.as_str(), "activity"))
+            .await
+            .unwrap(),
+        crate::application::PrincipalActivity { kept: 1, busy: 0 }
+    );
+    create_in(&fixture, "person", Some(&project)).await.unwrap();
+    for channel in [Some(&project), None] {
+        assert!(matches!(
+            create_in(&fixture, app.as_str(), channel).await,
+            Err(ConversationError::PrincipalLimitReached)
+        ));
+    }
+    assert_eq!(
+        fixture
+            .service
+            .principal_activity(&caller(app.as_str(), "activity"))
+            .await
+            .unwrap()
+            .kept,
+        2
+    );
+    let erasing = caller(app.as_str(), "erase");
+    fixture.service.fence_principal(&erasing).await;
+    assert_eq!(fixture.service.delete_principal(&erasing).await.unwrap(), 0);
+    fixture
+        .service
+        .read(by_app, caller("person", "read"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_and_stopped() {
+    use nessa_sdk::application::agent_execution::providers::{
+        CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure, ObservationFailureCause,
+        ProviderExecutionReply, ProviderSessionState,
+    };
+    let backoff = crate::application::FailureBackoff {
+        first: std::time::Duration::ZERO,
+        most: std::time::Duration::ZERO,
+        attempts: 8,
+    };
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let id = create_in(&fixture, app.as_str(), Some(&project))
+        .await
+        .unwrap();
+    let error = nessa_sdk::application::agent_execution::agents::AgentError::Deadline;
+    *fixture.source.factory.execution_reply.lock().unwrap() =
+        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+            Some(Err(error.clone())),
+            None,
+            ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+                forced: false,
+            })),
+        )));
+    *fixture
+        .source
+        .factory
+        .execution_observation_failure
+        .lock()
+        .unwrap() = Some(ObservationFailure::new(
+        error,
+        ObservationFailureCause::ExecutionFailed,
+    ));
+    fixture
+        .service
+        .submit(
+            id.clone(),
+            caller(app.as_str(), "work"),
+            "work".to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "Refactor the parser".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let owed = |fixture: &Fixture| {
+        let metadata = fixture.metadata.clone();
+        let id = id.clone();
+        async move {
+            crate::application::UnfinishedTurns::marked(metadata.as_ref())
+                .await
+                .unwrap()
+                .iter()
+                .any(|mark| mark.conversation_id == id && mark.failures > 0)
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !owed(&fixture).await {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the failed turn is owed a retry");
+    fixture.service.shutdown().await.unwrap();
+
+    let fixture = fixture.restarted();
+    fixture
+        .service
+        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let watching = caller(app.as_str(), "activity");
+    let activity = || fixture.service.principal_activity(&watching);
+    assert_eq!(
+        activity().await.unwrap(),
+        crate::application::PrincipalActivity { kept: 1, busy: 1 }
+    );
+    assert_eq!(
+        fixture
+            .service
+            .stop_principal(&caller(app.as_str(), "stop"))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(activity().await.unwrap().busy, 0);
+    assert!(!owed(&fixture).await);
+    fixture
+        .service
+        .read(id, caller("person", "read"))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_plugin_016_work_the_person_starts_in_an_apps_project_after_its_gate_is_seeded_is_counted_and_stopped(
+) {
+    use nessa_sdk::application::agent_execution::providers::{
+        CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure, ObservationFailureCause,
+        ProviderExecutionReply, ProviderSessionState,
+    };
+    let backoff = crate::application::FailureBackoff {
+        first: std::time::Duration::from_secs(3600),
+        most: std::time::Duration::from_secs(3600),
+        attempts: 8,
+    };
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_unfinished_turns(fixture.metadata.clone(), backoff);
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let watching = caller(app.as_str(), "activity");
+    assert_eq!(
+        fixture
+            .service
+            .principal_activity(&watching)
+            .await
+            .unwrap()
+            .busy,
+        0
+    );
+    let id = create_in(&fixture, "person", Some(&project)).await.unwrap();
+    let error = nessa_sdk::application::agent_execution::agents::AgentError::Deadline;
+    *fixture.source.factory.execution_reply.lock().unwrap() =
+        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+            Some(Err(error.clone())),
+            None,
+            ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+                forced: false,
+            })),
+        )));
+    *fixture
+        .source
+        .factory
+        .execution_observation_failure
+        .lock()
+        .unwrap() = Some(ObservationFailure::new(
+        error,
+        ObservationFailureCause::ExecutionFailed,
+    ));
+    fixture
+        .service
+        .submit(
+            id.clone(),
+            caller("person", "work"),
+            "work".to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "Refactor the parser".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let owed = |fixture: &Fixture| {
+        let metadata = fixture.metadata.clone();
+        let id = id.clone();
+        async move {
+            crate::application::UnfinishedTurns::marked(metadata.as_ref())
+                .await
+                .unwrap()
+                .iter()
+                .any(|mark| mark.conversation_id == id && mark.failures > 0)
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !owed(&fixture).await {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the failed turn is owed a retry");
+    assert_eq!(
+        fixture
+            .service
+            .principal_activity(&watching)
+            .await
+            .unwrap()
+            .busy,
+        1
+    );
+    assert_eq!(
+        fixture
+            .service
+            .stop_principal(&caller(app.as_str(), "stop"))
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats() {
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let other = fixture.channel("request-2", None).await;
+    let in_project = |channel: &Channel| RequestedConversation {
+        channel: Some(channel.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let (by_app, by_person, elsewhere) = (new_id(), new_id(), new_id());
+    for (id, who, channel) in [
+        (&by_app, app.as_str(), &project),
+        (&by_person, "person", &project),
+        (&elsewhere, "person", &other),
+    ] {
+        fixture
+            .service
+            .create(id.clone(), caller(who, "create"), in_project(channel))
+            .await
+            .unwrap();
+    }
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(
+                caller("person", "uninstall"),
+                project.id(),
+                &PrincipalId::new("app:person:tasks").unwrap(),
+            )
+            .await,
+        Err(ConversationError::RequestConflict)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("someone-else", "uninstall"), project.id(), &app)
+            .await,
+        Ok(0)
+    ));
+    assert!(fixture.folders.gone.lock().unwrap().is_empty());
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        2
+    );
+    for gone in [&by_app, &by_person] {
+        assert!(fixture
+            .service
+            .read(gone.clone(), caller("person", "read"))
+            .await
+            .is_err());
+    }
+    fixture
+        .service
+        .read(elsewhere.clone(), caller("person", "read"))
+        .await
+        .unwrap();
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+    assert!(fixture.folders.is_gone(
+        &ChannelPath::new(PathBuf::from(absolute(&format!(
+            "/data/channels/{}",
+            project.id()
+        ))))
+        .unwrap()
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let folder = ChannelPath::new(PathBuf::from(absolute(&format!(
+        "/data/channels/{}",
+        project.id()
+    ))))
+    .unwrap();
+    fixture
+        .folders
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert!(!fixture.folders.is_gone(&folder));
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+    fixture
+        .folders
+        .holding
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(fixture.folders.is_gone(&folder));
+}
+
+#[tokio::test]
+async fn spec_plugin_011_a_placement_a_failed_create_left_does_not_hold_the_project() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .place_in_channel(&new_id(), Some(&project))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+}
+
+struct Erased;
+
+impl crate::application::ProviderSessionEraser for Erased {
+    fn erase(
+        &self,
+        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+    ) -> ConversationFuture<'_, ProviderSessionErasure> {
+        Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
+    }
+    fn erase_in(
+        &self,
+        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _place: AgentPlace,
+    ) -> ConversationFuture<'_, ProviderSessionErasure> {
+        Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
+    }
+    fn cleanup_outstanding(&self) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_011_a_project_whose_chats_are_not_yet_erased_stays_for_a_retry() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .create(
+            new_id(),
+            caller(app.as_str(), "create"),
+            RequestedConversation {
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await,
+        Err(ConversationError::Unavailable)
+    ));
+    fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .unwrap();
 }
