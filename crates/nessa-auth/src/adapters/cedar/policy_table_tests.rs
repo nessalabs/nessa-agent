@@ -709,6 +709,45 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             ),
         ),
     ));
+    rows.push(allow(
+        "app-lead-in-own-project",
+        call(
+            app_actor(),
+            app_call(
+                "issue.create",
+                &["issues", "tabs"],
+                &["ownProject", "startLead"],
+            ),
+        ),
+    ));
+    for (method, capabilities, asks) in [
+        (
+            "issue.create",
+            &["issues"][..],
+            &["ownProject", "startLead"][..],
+        ),
+        (
+            "issue.create",
+            &["tabs"][..],
+            &["ownProject", "startLead"][..],
+        ),
+        ("issue.create", &["issues", "tabs"][..], &["startLead"][..]),
+        (
+            "issue.create",
+            &["issues", "tabs", "allIssues"][..],
+            &["otherProject", "startLead"][..],
+        ),
+        (
+            "issue.list",
+            &["issues", "tabs"][..],
+            &["ownProject", "startLead"][..],
+        ),
+    ] {
+        rows.push(deny(
+            "app-lead-in-own-project",
+            call(app_actor(), app_call(method, capabilities, asks)),
+        ));
+    }
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
@@ -961,6 +1000,11 @@ fn spec_authz_006_app_asks_refused() {
 #[test]
 fn spec_authz_006_app_within_limits() {
     holds("app-within-limits");
+}
+
+#[test]
+fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs() {
+    holds("app-lead-in-own-project");
 }
 
 const ROLE_CLOSED: &str =

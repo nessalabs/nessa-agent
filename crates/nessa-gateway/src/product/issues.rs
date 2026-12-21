@@ -280,13 +280,15 @@ impl Call<'_> {
             .service
             .as_ref()
             .ok_or(Refused::Unavailable)?;
-        admit_now(
-            self.state,
-            self.session,
-            nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
-        )
-        .await
-        .map_err(|_| Refused::Project)?;
+        if self.app.is_none() {
+            admit_now(
+                self.state,
+                self.session,
+                nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
+            )
+            .await
+            .map_err(|_| Refused::Project)?;
+        }
         let channel = (project.as_str() != ChannelId::DEFAULT)
             .then(|| ChannelId::new(project.as_str()))
             .transpose()

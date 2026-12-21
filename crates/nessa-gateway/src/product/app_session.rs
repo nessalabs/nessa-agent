@@ -333,6 +333,9 @@ fn asks(
                 (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
                 (_, None) => asks.push(AppCallAsk::Channel),
             }
+            if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
+                asks.push(AppCallAsk::StartLead);
+            }
         }
         "conversation.send" | "conversation.steer" => {
             let links = |key: &str| {
