@@ -6,6 +6,7 @@ import { dirname, resolve } from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
 
+import { format, resolveConfig } from "prettier"
 import { build } from "vite"
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -46,7 +47,11 @@ try {
         }
       : asset,
   )
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  const style = await resolveConfig(manifestPath)
+  writeFileSync(
+    manifestPath,
+    await format(JSON.stringify(manifest), { ...style, filepath: manifestPath }),
+  )
   process.stdout.write(`index.html ${bytes.byteLength} bytes\n`)
 } finally {
   rmSync(outDir, { recursive: true, force: true })

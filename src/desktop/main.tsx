@@ -346,7 +346,9 @@ function startWindow(
     gateway,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
     connectApp:
-      gateway !== undefined && backend === "host" ? hostAppGateway(environment) : undefined,
+      gateway !== undefined && backend === "host"
+        ? hostAppGateway(environment)
+        : undefined,
     stage: environment.stage,
     permissionGrants,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
