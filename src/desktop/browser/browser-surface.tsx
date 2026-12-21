@@ -437,6 +437,8 @@ export function BrowserSurface({
       if (!key || !native.current) return
       await closeSurface(key)
       native.current = false
+      navigation.current++
+      tintStep({ kind: "gone" })
     },
     reopen: async () => {
       const url = current.current || resume.current

@@ -5,6 +5,8 @@ import {
   inkContrast,
   inkOn,
   noTint,
+  quietContrast,
+  quietInk,
   stepTint,
   type PageTint,
   type PageTintEvent,
@@ -103,6 +105,15 @@ describe("BROWSERTINT-002 the header's ink", () => {
           worst = Math.min(worst, inkContrast(color, inkOn(color)!)!)
         }
     expect(worst).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("dims quieter text only where it still reads at 4.5:1", () => {
+    for (const color of ["#0d1117", "#ffffff", "#24292f"])
+      expect(quietInk(color, inkOn(color)!)).toBe("dimmed")
+    for (const color of ["#1a73e8", "#777777"])
+      expect(quietInk(color, inkOn(color)!)).toBe("full")
+    expect(quietContrast("#ffffff", "dark")).toBeGreaterThanOrEqual(4.5)
+    expect(quietContrast("#1a73e8", "dark")).toBeLessThan(4.5)
   })
 
   it("is light on dark pages and dark on light ones", () => {

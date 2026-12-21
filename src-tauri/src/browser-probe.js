@@ -70,7 +70,8 @@
     const dark = /dark/.test(scheme) &&
       (!/light/.test(scheme) || matchMedia("(prefers-color-scheme: dark)").matches)
     if (bare) return dark || document.readyState !== "complete" ? null : [255, 255, 255, 1]
-    return solid(document.documentElement) || solid(document.body)
+    const clear = root.backgroundImage === "none" && read(root.backgroundColor)?.[3] === 0
+    return solid(clear ? document.body : document.documentElement)
   }
   const fades = element => {
     const found = []

@@ -23,6 +23,14 @@ const pages: Readonly<Record<string, readonly [string, string | null]>> = {
     "<style>html{background:#111}body{margin:20px;background:#eee}</style>hi",
     "#111111",
   ],
+  "pictured html above a plain body": [
+    '<meta name="theme-color" content="rebeccapurple"><style>html{background:linear-gradient(red,blue)}body{margin:20px;background:#fff}</style>hi',
+    "#663399",
+  ],
+  "pictured html with no theme colour": [
+    "<style>html{background:linear-gradient(red,blue)}body{margin:20px;background:#fff}</style>hi",
+    null,
+  ],
   "fixed header": [
     "<style>header{position:fixed;inset:0 0 auto;height:50px;background:#24292f}</style><header>x</header>",
     "#24292f",
@@ -99,6 +107,7 @@ async function installPaintedBrowser(page: Page): Promise<void> {
     const colors: Record<string, string | null> = {
       "dark.test": "#0d1117",
       "light.test": "#ffffff",
+      "middle.test": "#1a73e8",
       "silent.test": null,
     }
     const urls = new Map<string, string>()
@@ -113,7 +122,7 @@ async function installPaintedBrowser(page: Page): Promise<void> {
         url,
         favicon: null,
         faviconSettled: true,
-        title: new URL(url).hostname,
+        title: `A page on ${new URL(url).hostname}`,
         color: action.kind === "read" ? (colors[new URL(url).hostname] ?? null) : null,
         audible: false,
         snapshot: null,
@@ -198,6 +207,23 @@ export async function headerTakesPageColor(
   assert.equal(corner.ink.trim(), "#fff", `${engine}: the sidebar's button takes the ink`)
   await visit("light.test")
   await seen("a light page's colour under dark text", white, black)
+  await visit("middle.test")
+  await seen("a mid-tone page's colour", "rgb(26, 115, 232)", black)
+  await page.locator(`${TOOLBAR} button.browser-address`).hover()
+  await waitFor(
+    () =>
+      page.evaluate((toolbar) => {
+        const rest = document.querySelector(`${toolbar} .browser-address-rest`)
+        const box = document.querySelector(`${toolbar} .browser-address-box`)
+        return {
+          text: rest ? getComputedStyle(rest).color : "",
+          shade: box ? getComputedStyle(box).backgroundColor : "",
+        }
+      }, TOOLBAR),
+    (each) => each.text === black && /^color\(srgb 1 1 1 \/ 0\.07\)$/.test(each.shade),
+    abort,
+    `${engine}: the title in full ink on a lightened address box over a mid-tone page`,
+  )
   await visit("silent.test")
   await waitFor(
     () => paint(page),
