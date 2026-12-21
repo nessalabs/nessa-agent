@@ -15,7 +15,7 @@
 //! (`composition/agent.rs`). Every value here is checked when it is made and
 //! when it is read back; a stored row that is not one is not a channel.
 use super::channel_place::TwinOf;
-use nessa_auth::domain::{OrganizationId, Owner};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS,
@@ -273,6 +273,7 @@ pub struct Channel {
     /// is kept, with its threads, but the channel no longer opens it as its
     /// main chat; on again, the same conversation is its coordinator.
     coordinator_on: bool,
+    made_for: Option<PrincipalId>,
 }
 
 /// What a channel is made of, besides who owns it.
@@ -326,7 +327,19 @@ impl Channel {
             created_at_ms,
             twin_of: None,
             coordinator_on: true,
+            made_for: None,
         })
+    }
+
+    pub fn made_for(self, app: Option<PrincipalId>) -> Self {
+        Self {
+            made_for: app,
+            ..self
+        }
+    }
+
+    pub fn made_for_app(&self) -> Option<&PrincipalId> {
+        self.made_for.as_ref()
     }
 
     pub fn id(&self) -> &ChannelId {
@@ -415,6 +428,7 @@ impl Channel {
             && self.defaults == parts.defaults
             && self.notes == parts.notes
             && self.resources == parts.resources
+            && self.made_for == parts.made_for
             && match (&self.twin_of, &parts.twin_of) {
                 (None, None) => true,
                 (Some(made), Some(asked)) => made.same_root(asked),
@@ -498,6 +512,7 @@ pub struct ChannelRequest {
     /// retry is not told apart by it.
     pub coordinator_on: bool,
     pub twin_of: Option<TwinOf>,
+    pub made_for: Option<PrincipalId>,
 }
 
 #[cfg(test)]

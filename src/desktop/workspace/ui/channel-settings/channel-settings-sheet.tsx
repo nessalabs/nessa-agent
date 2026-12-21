@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react"
+import { useId, useReducer, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import {
@@ -15,10 +15,20 @@ import {
   placeOf,
   retryPlace,
   setChannelCoordinator,
+  setChannelDefaults,
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectGateway } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { gatewayModels } from "../../application/workspace-state"
+import {
+  defaultsReducer,
+  idleDefaults,
+  shownModel,
+  type DefaultsFailure,
+} from "../../model/project-defaults"
+import type { ModelRef } from "../../model/workspace-index"
+import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
 import {
   settledPlace,
   shownPlace,
@@ -31,6 +41,69 @@ import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
 import "../../../settings/ui/settings.css"
 import "./channel-settings.css"
+
+const defaultsFailureText: Record<DefaultsFailure, string> = {
+  invalid: "That model can’t start chats here. Pick another.",
+  forbidden: "You can’t change this project.",
+  unavailable: "Couldn’t save that. Try again in a moment.",
+}
+
+export function ChannelModelControl({ channelId }: { channelId: string }) {
+  const dispatch = useWorkspaceDispatch()
+  const channel = useWorkspaceSelector((state) => selectChannel(state, channelId))
+  const models = useWorkspaceSelector((state) =>
+    gatewayModels(state.workspace, channel?.gatewayId ?? LOCAL_GATEWAY_ID),
+  )
+  const [state, step] = useReducer(defaultsReducer, idleDefaults)
+  if (!channel?.defaults || gatewayChannelId(channelId) === undefined) return null
+  const pick = (model: ModelRef) => {
+    const seq = state.seq + 1
+    step({ type: "pick", model })
+    void dispatch(setChannelDefaults({ channelId, model }))
+      .then((changed) =>
+        step(
+          changed
+            ? { type: "saved", seq }
+            : { type: "refused", seq, failure: "forbidden" },
+        ),
+      )
+      .catch((error: unknown) => {
+        const failure = channelFailure(error)
+        step({
+          type: "refused",
+          seq,
+          failure:
+            failure === "invalid" || failure === "forbidden" ? failure : "unavailable",
+        })
+      })
+  }
+  return (
+    <div
+      role="group"
+      aria-label="Model"
+      aria-busy={state.kind === "saving" || undefined}
+      data-channel-model={channelId}
+    >
+      <ItemRow
+        label="Model"
+        detail="New chats start on it. Chats you already have keep theirs."
+        control={
+          <CatalogueModelPicker
+            models={models}
+            value={shownModel(state, channel.defaults.model)}
+            onChange={pick}
+            className="channel-settings-model"
+          />
+        }
+      />
+      {state.kind === "failed" ? (
+        <p role="alert" className="channel-settings-failure">
+          {defaultsFailureText[state.failure]}
+        </p>
+      ) : null}
+    </div>
+  )
+}
 
 export function ChannelCoordinatorControl({ channelId }: { channelId: string }) {
   const dispatch = useWorkspaceDispatch()
@@ -198,6 +271,7 @@ export default function ChannelSettingsSheet({
         <h3 className="channel-settings-title">{pageNames[page]}</h3>
         {page === "general" ? (
           <div className="channel-settings-rows">
+            <ChannelModelControl channelId={channelId} />
             <ChannelCoordinatorControl channelId={channelId} />
             <IssueSourceSetting channelId={channelId} />
           </div>

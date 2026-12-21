@@ -478,6 +478,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "apps.setPermission": {
+    "readOnly": false,
+    "destructive": false
+  },
   "phone.endpoint": {
     "readOnly": true,
     "destructive": false
@@ -663,6 +667,10 @@
     "destructive": false
   },
   "channel.setCoordinator": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "channel.setDefaults": {
     "readOnly": false,
     "destructive": false
   },

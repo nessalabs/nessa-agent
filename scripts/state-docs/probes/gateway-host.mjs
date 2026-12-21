@@ -129,6 +129,16 @@ export const probes = [
   },
   {
     document: "gateway-app-principal-teardown",
+    name: "An app issue call skips the fence",
+    expectedRules: ["NoIssueWorkAfterFence"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ pc[k] = "idle" /\\ holder = 0\n    /\\ ~fenced\n',
+        '/\\ pc[k] = "idle"\n',
+      ),
+  },
+  {
+    document: "gateway-app-principal-teardown",
     name: "Stop leaves a turn owed a retry",
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
@@ -157,8 +167,8 @@ export const probes = [
     expectedRules: ["RevokeLeavesNothingRunning"],
     mutate: (spec) =>
       spec.replace(
-        "HasWork == work \\cup owed \\cup cmds \\cup starting",
-        "HasWork == work \\cup cmds \\cup starting",
+        'IF mode = "revoke" THEN SettledBusy ELSE Kept',
+        'IF mode = "revoke" THEN gateBusy \\cap (work \\cup cmds \\cup starting) ELSE Kept',
       ),
   },
   {

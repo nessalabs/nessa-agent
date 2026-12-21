@@ -51,9 +51,9 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: granted-and-asked, only-on-itself
 - **APPGRANT-002**: Asking without a grant, a grant the manifest never asked for, a grant for other bytes, or no grants file at all allows nothing; each grant allows only its own action.
   Required scenarios: ask-is-not-grant, grant-is-not-ask, other-bytes, no-grants-file, one-grant-one-action
-- **APPGRANT-003**: An app installed from elsewhere that asks for notifications and a tray item is granted neither; its Settings row shows one switch per ask, turning one on and off asks the host for exactly that, and uninstalling leaves no grant.
+- **APPGRANT-003**: An app installed from elsewhere that asks for notifications and a tray item is granted neither; the setup sheet (PLUGIN-004) asks for both once and writes what the person accepted; its Settings row then shows one switch per ask, turning one on and off asks the host for exactly that, and uninstalling leaves no grant.
   Required scenarios: settings-switches-follow-asks
-- **APPGRANT-004**: A dynamic app installed from elsewhere may not run its program and Open hands it no credential; turning it on asks its own dialog, Cancel leaves it off, Yes hands one credential, and turning it off drops that credential.
+- **APPGRANT-004**: A dynamic app installed from elsewhere may not run its program and Open hands it no credential; it is asked as a critical card on the setup sheet (PLUGIN-004), and turning it on later from Settings asks its own dialog, Cancel leaves it off, Yes hands one credential, and turning it off drops that credential.
   Required scenarios: local-code-needs-this-computers-yes
 
 ## Expected outcomes

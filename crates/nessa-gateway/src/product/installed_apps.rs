@@ -29,22 +29,23 @@ use std::sync::{Arc, Mutex};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    caller_of, AppActivity, AppConversations, AppsError, Checked, Installed, IssuedAppCredential,
-    Review,
+    admits_use, caller_of, AppActivity, AppConversations, AppsError, Checked, Installed,
+    IssuedAppCredential, Review, SetupChoice,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use nessa_app_package::{fits_inline, InlineAsset, InlinePackage, ServerRuntime};
+use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime};
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
-    AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
-    AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult, AppsReadParams,
-    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
-    AppsSetMountedParams, AppsSetMountedResult, AppsStarterParams, AppsStopParams, AppsStopResult,
-    AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
+    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
+    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode, AppsInstallParams,
+    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
+    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
+    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
+    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
+    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
     AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
     AppsUninstallResult, InstalledApp,
 };
@@ -74,6 +75,7 @@ pub(super) async fn dispatch(
     let id = frame.id.clone();
     let reach = super::app_conversations::of(state);
     let conversations = reach.as_ref().map(|reach| reach as &dyn AppConversations);
+    let setup_runs = conversations.is_some();
     match frame.method.as_str() {
         "apps.starter" => {
             let Some(params) = decode::<AppsStarterParams>(&frame) else {
@@ -126,24 +128,68 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
-            match apps
-                .install(
+            let projects = match state.conversation.service.is_some() {
+                false => None,
+                true => match project_defaults(state)
+                    .and_then(|defaults| super::app_conversations::projects(state, defaults))
+                {
+                    Some(projects) => Some(projects),
+                    None => {
+                        return failure(&id, AppsErrorCode::AppConversationsUnavailable.as_str())
+                    }
+                },
+            };
+            let choice = SetupChoice {
+                turned_off: params
+                    .turned_off
+                    .iter()
+                    .flatten()
+                    .map(granted_capability)
+                    .collect(),
+                sidebar: params.mounted_sidebar.unwrap_or(false),
+            };
+            let (installed, install_id) = match apps
+                .install_new(
                     caller_of(session),
                     params.request_id.clone(),
                     &package,
                     &params.reviewed_digest,
+                    choice,
                 )
                 .await
             {
-                Ok(app) => success(
-                    &id,
-                    &AppsInstallResult {
-                        request_id: params.request_id,
-                        app: wire_app(app, None),
-                    },
-                ),
-                Err(error) => failure(&id, code(error).as_str()),
-            }
+                Ok(app) => app,
+                Err(error) => return failure(&id, code(error).as_str()),
+            };
+            let Ok(app_id) = ExtensionAppId::new(installed.app_id.clone()) else {
+                return failure(&id, AppsErrorCode::AppPackageInvalid.as_str());
+            };
+            let setup = match projects {
+                Some(projects) => match apps
+                    .set_up_install(
+                        &caller_of(session),
+                        &projects,
+                        &app_id,
+                        install_id.as_deref(),
+                    )
+                    .await
+                {
+                    Ok(setup) => Some(setup),
+                    Err(error) => return failure(&id, code(error).as_str()),
+                },
+                None => apps.read_setup(&app_id).await.ok().filter(|setup| {
+                    install_id
+                        .as_deref()
+                        .is_none_or(|id| id == setup.install_id)
+                }),
+            };
+            success(
+                &id,
+                &AppsInstallResult {
+                    request_id: params.request_id,
+                    app: wire_app(installed, None, setup, setup_runs),
+                },
+            )
         }
         "apps.installed" => {
             if !(frame.params.is_null() || frame.params == json!({})) {
@@ -154,13 +200,24 @@ pub(super) async fn dispatch(
                     let activity = apps
                         .activity(&caller_of(session), conversations, &listed)
                         .await;
+                    let mut setups = Vec::with_capacity(listed.len());
+                    for app in &listed {
+                        let setup = match ExtensionAppId::new(app.app_id.clone()) {
+                            Ok(app_id) => apps.read_setup(&app_id).await.ok(),
+                            Err(_) => None,
+                        };
+                        setups.push(setup);
+                    }
                     success(
                         &id,
                         &AppsInstalledResult {
                             apps: listed
                                 .into_iter()
                                 .zip(activity)
-                                .map(|(app, activity)| wire_app(app, activity))
+                                .zip(setups)
+                                .map(|((app, activity), setup)| {
+                                    wire_app(app, activity, setup, setup_runs)
+                                })
                                 .collect(),
                         },
                     )
@@ -224,11 +281,54 @@ pub(super) async fn dispatch(
                 )
                 .await
             {
-                Ok(updated) => success(
+                Ok(updated) => {
+                    let setup = match ExtensionAppId::new(updated.app_id.clone()) {
+                        Ok(app_id) => apps.read_setup(&app_id).await.ok(),
+                        Err(_) => None,
+                    };
+                    success(
+                        &id,
+                        &AppsSetMountedResult {
+                            request_id: params.request_id,
+                            app: wire_app(updated, None, setup, setup_runs),
+                        },
+                    )
+                }
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.setPermission" => {
+            let Some((params, app)) = decode::<AppsSetPermissionParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 {
+                    return None;
+                }
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            let permission = granted_capability(&params.permission);
+            match apps
+                .set_permission(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    app,
+                    permission,
+                    params.on,
+                )
+                .await
+            {
+                Ok(setup) => success(
                     &id,
-                    &AppsSetMountedResult {
+                    &AppsSetPermissionResult {
                         request_id: params.request_id,
-                        app: wire_app(updated, None),
+                        turned_off: setup
+                            .turned_off
+                            .iter()
+                            .filter_map(|name| GrantedCapability::named(name))
+                            .map(wire_capability)
+                            .collect(),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -483,6 +583,29 @@ pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
         GrantedCapability::Subscribe => AppCapability::Subscribe,
         GrantedCapability::Stop => AppCapability::Stop,
         GrantedCapability::Send => AppCapability::Send,
+        GrantedCapability::Issues => AppCapability::Issues,
+        GrantedCapability::AllIssues => AppCapability::AllIssues,
+        GrantedCapability::Artifacts => AppCapability::Artifacts,
+        GrantedCapability::Tabs => AppCapability::Tabs,
+        GrantedCapability::ReadOthers => AppCapability::ReadOthers,
+        GrantedCapability::Github => AppCapability::Github,
+    }
+}
+
+fn granted_capability(capability: &AppCapability) -> GrantedCapability {
+    match capability {
+        AppCapability::List => GrantedCapability::List,
+        AppCapability::Read => GrantedCapability::Read,
+        AppCapability::Create => GrantedCapability::Create,
+        AppCapability::Subscribe => GrantedCapability::Subscribe,
+        AppCapability::Stop => GrantedCapability::Stop,
+        AppCapability::Send => GrantedCapability::Send,
+        AppCapability::Issues => GrantedCapability::Issues,
+        AppCapability::AllIssues => GrantedCapability::AllIssues,
+        AppCapability::Artifacts => GrantedCapability::Artifacts,
+        AppCapability::Tabs => GrantedCapability::Tabs,
+        AppCapability::ReadOthers => GrantedCapability::ReadOthers,
+        AppCapability::Github => GrantedCapability::Github,
     }
 }
 
@@ -537,17 +660,70 @@ fn wire_review(review: Review) -> AppReview {
                 ServerRuntime::Bun => AppServerRuntime::Bun,
             },
         }),
+        desktop: review
+            .desktop
+            .into_iter()
+            .map(|request| match request {
+                DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
+                DesktopRequest::Notifications => AppDesktopRequest::Notifications,
+                DesktopRequest::Tray => AppDesktopRequest::Tray,
+            })
+            .collect(),
+        place: review.place.map(str::to_owned),
+        trust: wire_trust(review.trust),
     }
 }
 
-fn wire_app(app: Installed, activity: Option<AppActivity>) -> InstalledApp {
+fn wire_app(
+    app: Installed,
+    activity: Option<AppActivity>,
+    setup: Option<nessa_app_package::AppSetup>,
+    setup_runs: bool,
+) -> InstalledApp {
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
-        mounted_sidebar: app.mounted_sidebar.then_some(true),
+        mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
+            .then_some(true),
+        setup: setup.map(wire_setup),
     }
+}
+
+fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {
+    AppSetupView {
+        step: crate::installed_apps::application::step_name(setup.step).to_owned(),
+        project_id: setup.project_id,
+        trust: wire_trust(setup.trust),
+    }
+}
+
+fn wire_trust(trust: nessa_apps_core::update::VersionTrust) -> AppTrust {
+    use nessa_apps_core::update::VersionTrust;
+    match trust {
+        VersionTrust::MadeByNessa => AppTrust::Nessa,
+        VersionTrust::ApprovedByTeam => AppTrust::Team,
+        VersionTrust::Local => AppTrust::Local,
+        VersionTrust::Blocked => AppTrust::Blocked,
+    }
+}
+
+fn project_defaults(
+    state: &ProductRouteState,
+) -> Option<super::app_conversations::ProjectDefaults> {
+    let listing = state.agents_listing()?;
+    let agent = listing
+        .agents
+        .iter()
+        .find(|entry| entry.agent == listing.default_agent)?;
+    let model = std::iter::once(&agent.default_model)
+        .chain(agent.models.iter().map(|model| &model.model_id))
+        .find(|id| agent.models.iter().any(|model| &model.model_id == *id))?;
+    Some(super::app_conversations::ProjectDefaults {
+        agent: agent.agent.clone(),
+        model: model.clone(),
+    })
 }
 
 fn code(error: AppsError) -> AppsErrorCode {

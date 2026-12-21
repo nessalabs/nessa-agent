@@ -19,6 +19,8 @@ import type {
   ChannelListResult,
   ChannelSetCoordinatorParams,
   ChannelSetCoordinatorResult,
+  ChannelSetDefaultsParams,
+  ChannelSetDefaultsResult,
   ChannelSetHomeParams,
   ChannelSetHomeResult,
   OwnerChoicesResult,
@@ -57,6 +59,7 @@ export type ChannelApi = {
    * is its coordinator.
    */
   setCoordinator(params: ChannelSetCoordinatorParams): Promise<Channel>
+  setDefaults(params: ChannelSetDefaultsParams): Promise<Channel>
   /**
    * Choose where a channel's new sessions start: here (`home: null`) or its
    * twin on one of this gateway's Cloud Boxes. Taken only from
@@ -108,6 +111,13 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
         params,
       )) as ChannelSetCoordinatorResult
       return channel(answer.channel, "Invalid channel coordinator response")
+    },
+    setDefaults: async (params) => {
+      const answer = (await session.request(
+        ProductMethod.ChannelSetDefaults,
+        params,
+      )) as ChannelSetDefaultsResult
+      return channel(answer.channel, "Invalid channel defaults response")
     },
     setHome: async (params) => {
       const answer = (await session.request(

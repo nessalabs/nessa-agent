@@ -560,7 +560,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 6] = [
+const APP_CALLS: [(&str, &[&str]); 7] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -575,6 +575,7 @@ const APP_CALLS: [(&str, &[&str]); 6] = [
     ("subscribe", &["conversation.observe"]),
     ("stop", &["conversation.stop"]),
     ("send", &["conversation.send", "conversation.steer"]),
+    ("issues", &["issue.create", "issue.list", "issue.read"]),
 ];
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
@@ -632,6 +633,82 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         ));
     }
     rows.push(deny("app-asks-refused", call(app_actor(), gateway())));
+    rows.push(allow(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create", "tabs"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["create"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-own-project-with-tabs",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.create",
+                &["create", "issues"],
+                &["ownProject"],
+            ),
+        ),
+    ));
+    rows.push(allow(
+        "app-issues-in-own-project",
+        call(
+            app_actor(),
+            app_call("issue.create", &["issues"], &["ownProject"]),
+        ),
+    ));
+    rows.push(deny(
+        "app-issues-in-own-project",
+        call(
+            app_actor(),
+            app_call("issue.create", &["issues", "tabs"], &["channel"]),
+        ),
+    ));
+    for method in ["issue.list", "issue.read"] {
+        rows.push(allow(
+            "app-issues-in-own-project",
+            call(app_actor(), app_call(method, &["issues"], &["ownProject"])),
+        ));
+        rows.push(deny(
+            "app-issues-in-own-project",
+            call(app_actor(), app_call(method, &["tabs"], &["ownProject"])),
+        ));
+    }
+    for method in ["issue.create", "issue.list", "issue.read"] {
+        rows.push(allow(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues", "allIssues"], &["otherProject"]),
+            ),
+        ));
+        rows.push(deny(
+            "app-all-issues-asked-for",
+            call(
+                app_actor(),
+                app_call(method, &["issues"], &["otherProject"]),
+            ),
+        ));
+    }
+    rows.push(deny(
+        "app-all-issues-asked-for",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.list",
+                &["list", "issues", "allIssues"],
+                &["otherProject"],
+            ),
+        ),
+    ));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
@@ -913,6 +990,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.subscribe",
         "app_call.stop",
         "app_call.send",
+        "app_call.issues",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));

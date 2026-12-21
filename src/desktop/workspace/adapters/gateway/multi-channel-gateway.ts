@@ -12,7 +12,7 @@ import {
   type GatewayConnectionState,
 } from "../../model/gateway-id"
 import type { ChannelDraft } from "../../model/channel-draft"
-import type { Channel } from "../../model/workspace-index"
+import type { Channel, ModelRef } from "../../model/workspace-index"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 
 export interface ManagedChannelGateway {
@@ -141,6 +141,18 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
         throw new ChannelCreationError("unavailable")
       }
       const updated = await gateway.channels.setCoordinator(rawId, on, requestId)
+      return qualifyChannel(gateway.gatewayId, updated)
+    },
+
+    async setDefaults(
+      channelId: string,
+      model: ModelRef,
+      requestId: string,
+    ): Promise<Channel> {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.setDefaults) throw new ChannelCreationError("unavailable")
+      const updated = await gateway.channels.setDefaults(rawId, model, requestId)
       return qualifyChannel(gateway.gatewayId, updated)
     },
   }

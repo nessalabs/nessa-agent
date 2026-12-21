@@ -25,7 +25,7 @@ export {
 } from "./call-pill"
 export {
   canInstallApps,
-  confirmAppInstall,
+  acceptAppSetup,
   handInstalledAppCredential,
   installedAppGrants,
   installedAppHasCredential,

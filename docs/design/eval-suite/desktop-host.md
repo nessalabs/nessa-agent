@@ -84,9 +84,13 @@ a script, so the fake only records: a step that wants the page laid out as
 the zoomed webview lays it out narrows the viewport by the zoom itself.
 
 Every page's host keeps installed apps as `src-tauri/src/installed_apps.rs`
-does. The system's Install/Cancel dialog (`installed_app_confirm`) answers
-from `window.__fakeHostAppAnswers`, each taken once, in order, Cancel when
-none is queued; each ask is kept in `window.__fakeHostAppConfirms`. Placing
+does. What the person accepted on the setup sheet (`installed_app_accept`)
+is kept in `window.__fakeHostAppConfirms` as `{appId, digest, accepted}`,
+refused when it names something the package does not ask for, and granted
+when those bytes are placed. The program's own dialog (turning running its
+program on from Settings) answers from `window.__fakeHostAppAnswers`, each
+taken once, in order, Cancel when none is queued, and is kept there too as
+`{appId, localCode: true}`. Placing
 a launcher (`installed_app_place`, and `installed_app_open` before it runs
 the app) is kept in `window.__fakeHostAppPlaced`; an app opened is running
 until `installed_app_stop`, and each open is kept in
@@ -100,9 +104,10 @@ is kept in `window.__fakeHostAppCredentials`, refused unless the app may run
 its own program here; a launcher removed loses it. What an app asks for on
 this computer (`desktop` in its manifest, and running its program when it
 names a server) is
-granted as the host grants it: the bytes the dialog was answered Install
-for, once placed, are granted all they ask; other bytes keep what was
-granted for that digest, or nothing (`installed_app_grants`).
+granted as the host grants it: the bytes the person accepted on the setup
+sheet, once placed, are granted only what was accepted for them (an empty
+`accepted` grants nothing); other bytes keep what was granted for that
+digest, or nothing (`installed_app_grants`).
 `installed_app_set_grant` turns one on or off, kept in
 `window.__fakeHostAppGrantChanges`; turning on `localCode` takes the next
 of `window.__fakeHostAppAnswers` as its dialog's answer, and either way

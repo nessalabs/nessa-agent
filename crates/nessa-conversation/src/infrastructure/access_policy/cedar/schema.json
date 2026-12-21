@@ -507,6 +507,10 @@
         "shape": {
           "type": "Record",
           "attributes": {
+            "madeFor": {
+              "type": "String",
+              "required": false
+            },
             "organization": {
               "type": "String",
               "required": true

@@ -50,6 +50,14 @@ impl ChannelStore for ChannelLookup {
     ) -> ConversationFuture<'_, Option<Channel>> {
         panic!("lookup fixture cannot write")
     }
+    fn set_defaults(
+        &self,
+        _: &ChannelId,
+        _: nessa_types::agents::AgentId,
+        _: nessa_protocol::conversation::domain::ConversationModelId,
+    ) -> ConversationFuture<'_, Option<Channel>> {
+        panic!("lookup fixture cannot write")
+    }
     fn default_coordinator(
         &self,
         _: &OrganizationId,

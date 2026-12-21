@@ -2,6 +2,7 @@ import type { RpcRequester } from "../application/session-port.js"
 import {
   bounds,
   ProductMethod,
+  type AppCapability,
   type AppPackage,
   type AppReview,
   type AppServerRuntime,
@@ -11,6 +12,7 @@ import {
   type AppsPackageResult,
   type AppsRevokeCredentialsResult,
   type AppsSetMountedResult,
+  type AppsSetPermissionResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
   type AppsTransferWriteResult,
@@ -29,6 +31,11 @@ import { fromBase64, readTransfer, sha256 } from "./transfers.js"
  * review until it is untrusted here. Trust is kept gateway-wide, so only the
  * owner's own surfaces may read or change it.
  */
+export type AppSetupChoice = {
+  readonly turnedOff?: readonly AppCapability[]
+  readonly mountedSidebar?: boolean
+}
+
 export type AppsApi = {
   /** The servers whose apps are always allowed, in name order. */
   trusted(): Promise<readonly string[]>
@@ -71,6 +78,7 @@ export type AppsApi = {
     pkg: AppPackage,
     reviewedDigest: string,
     requestId: string,
+    setup?: AppSetupChoice,
   ): Promise<InstalledApp>
   /**
    * Every installed app, in identity order, with how many conversations it
@@ -86,6 +94,12 @@ export type AppsApi = {
    */
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
+  setPermission(
+    appId: string,
+    permission: AppCapability,
+    on: boolean,
+    requestId: string,
+  ): Promise<readonly AppCapability[]>
   /**
    * Issue the credential `appId` signs in with. It holds exactly what the
    * installed package requests (`AppReview.requestedCapabilities`), and any
@@ -162,13 +176,15 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       (await session.request(ProductMethod.AppsReview, {
         transfer: await sendTransfer(session, packageBytes(pkg)),
       })) as AppReview,
-    install: async (pkg, reviewedDigest, requestId) =>
+    install: async (pkg, reviewedDigest, requestId, setup = {}) =>
       installedApp(
         echoed(
           (await session.request(ProductMethod.AppsInstall, {
             requestId,
             transfer: await sendTransfer(session, packageBytes(pkg)),
             reviewedDigest,
+            turnedOff: [...(setup.turnedOff ?? [])],
+            mountedSidebar: setup.mountedSidebar ?? false,
           })) as AppsInstallResult,
           requestId,
           undefined,
@@ -217,6 +233,18 @@ export function createAppsApi(port: RpcRequester): AppsApi {
       }
       return installedApp(answer.app)
     },
+    setPermission: async (appId, permission, on, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsSetPermission, {
+          requestId,
+          appId,
+          permission,
+          on,
+        })) as AppsSetPermissionResult,
+        requestId,
+        undefined,
+        "Invalid app permission response",
+      ).turnedOff,
     issueCredential: async (appId, requestId) =>
       echoed(
         (await session.request(ProductMethod.AppsIssueCredential, {

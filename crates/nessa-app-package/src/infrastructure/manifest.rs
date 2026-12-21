@@ -26,6 +26,8 @@ struct Manifest {
     /// What the app asks for on this computer; absent asks for nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desktop: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<String>,
     assets: Vec<Object<Asset>>,
 }
 
@@ -150,6 +152,7 @@ fn scaffold(
                 .collect(),
         },
         desktop: None,
+        place: None,
         assets: files
             .iter()
             .map(|(path, bytes)| {
@@ -230,6 +233,7 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
                 .map(|Object(server)| (server.entry, server.runtime)),
             requested_capabilities: input.requested_capabilities,
             desktop: input.desktop.unwrap_or_default(),
+            place: input.place,
             assets: declarations,
         },
         manifest,

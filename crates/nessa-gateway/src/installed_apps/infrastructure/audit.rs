@@ -9,7 +9,11 @@ use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use serde_json::{json, Value};
 
-use crate::installed_apps::application::{AppsAudit, AppsEvent, AppsRecord, AuditUnavailable};
+use nessa_apps_core::setup::SetupStep;
+
+use crate::installed_apps::application::{
+    step_name, AppsAudit, AppsEvent, AppsRecord, AuditUnavailable,
+};
 
 pub struct DurableAppsAudit {
     directory: PathBuf,
@@ -23,16 +27,27 @@ impl DurableAppsAudit {
     }
 }
 
+fn switch(on: bool) -> &'static str {
+    if on {
+        "on"
+    } else {
+        "off"
+    }
+}
+
 /// The record's phase in its file name, and what it holds.
 fn stored(record: &AppsRecord) -> (&'static str, Value) {
     let (phase, kind, details) = match &record.event {
         AppsEvent::InstallRequested {
             digest,
             package_version,
+            trust,
+            turned_off,
+            sidebar,
         } => (
             "requested",
             "app_install",
-            json!({ "digest": digest, "packageVersion": package_version, "before": "absent" }),
+            json!({ "digest": digest, "packageVersion": package_version, "trust": trust, "turnedOff": turned_off, "sidebar": sidebar, "before": "absent" }),
         ),
         AppsEvent::Installed { digest } => (
             "installed",
@@ -50,6 +65,48 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             json!({ "packageVersion": package_version, "before": "installed" }),
         ),
         AppsEvent::Uninstalled => ("uninstalled", "app_uninstall", json!({ "after": "absent" })),
+        AppsEvent::PermissionChangeRequested {
+            permission,
+            before,
+            on,
+        } => (
+            "requested",
+            "app_permission",
+            json!({ "permission": permission, "before": switch(*before), "after": switch(*on) }),
+        ),
+        AppsEvent::PermissionChanged {
+            permission,
+            before,
+            on,
+            generation,
+        } => (
+            "permission_changed",
+            "app_permission",
+            json!({ "permission": permission, "before": switch(*before), "after": switch(*on), "generation": generation }),
+        ),
+        AppsEvent::PermissionChangeFailed {
+            permission,
+            before,
+            on,
+            reason,
+            stored,
+        } => (
+            "failed",
+            "app_permission",
+            json!({ "permission": permission, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
+        ),
+        AppsEvent::SetupStepped { step, made } => (
+            match step {
+                SetupStep::Row => "setup_row",
+                SetupStep::Project => "setup_project",
+                SetupStep::Live => "setup_live",
+            },
+            "app_setup",
+            json!({ "after": step_name(*step), "made": made }),
+        ),
+        AppsEvent::SetupFailed { reason } => {
+            ("setup_failed", "app_setup", json!({ "reason": reason }))
+        }
         AppsEvent::UninstallFailed { reason } => (
             "failed",
             "app_uninstall",
@@ -58,10 +115,11 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         AppsEvent::CredentialIssued {
             credential_id,
             capabilities,
+            generation,
         } => (
             "issued",
             "app_credential",
-            json!({ "credentialId": credential_id, "capabilities": capabilities }),
+            json!({ "credentialId": credential_id, "capabilities": capabilities, "generation": generation }),
         ),
         AppsEvent::CredentialsRevoked { revoked } => {
             ("revoked", "app_credential", json!({ "revoked": revoked }))
@@ -123,9 +181,38 @@ impl AppsAudit for DurableAppsAudit {
             .write_all(b"\n")
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| AuditUnavailable)?;
-        // One operation, one record of each phase: a name taken is a fault.
-        file.publish(&self.directory.join(format!("{id}.json")))
-            .map_err(|_| AuditUnavailable)?;
+        let path = self.directory.join(format!("{id}.json"));
+        match file.publish(&path) {
+            Ok(()) => {}
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AlreadyExists
+                    && same_record(&path, &value) => {}
+            Err(_) => return Err(AuditUnavailable),
+        }
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)
     }
+}
+
+fn same_record(path: &std::path::Path, value: &Value) -> bool {
+    if value.get("kind") != Some(&json!("app_setup")) {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(kept) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    let comparable = |record: &Value| {
+        let mut record = record.clone();
+        if let Value::Object(fields) = &mut record {
+            fields.remove("recordId");
+            fields.remove("observedAtMs");
+            if let Some(Value::Object(initiator)) = fields.get_mut("initiator") {
+                initiator.remove("credentialId");
+            }
+        }
+        record
+    };
+    comparable(&kept) == comparable(value)
 }

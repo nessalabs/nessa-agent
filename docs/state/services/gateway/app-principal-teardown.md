@@ -4,9 +4,9 @@ title: End an installed app's work on revoke or uninstall
 kind: statechart
 status: implemented
 parent: gateway
-summary: The owner's revoke fences an app and stops everything it has at
-  work, including owed retries and detached commands; uninstall deletes
-  every chat it keeps.
+summary: The owner's revoke fences an app and stops everything it has at work,
+  including owed retries and detached commands; uninstall deletes every chat it
+  keeps.
 sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
 sources:
   - crates/nessa-conversation/src/application/service/principals.rs
@@ -21,6 +21,20 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/AppPrincipalTeardown.tla
   config: tla/services/gateway/AppPrincipalTeardown.cfg
+modelCheck:
+  sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
+  checker: tlc-1.7.4
+  date: 2026-12-20T18:36:00.460Z
+  config: tla/services/gateway/AppPrincipalTeardown.cfg
+  modelDigest: ce670e73063cbab56d4869c4521574d2320214d3e95cf584f09f26281dedfee3
+  states: 327
+  held:
+    - TypeOK
+    - RevokeLeavesNothingRunning
+    - UninstallLeavesNothing
+    - NoIssueWorkAfterFence
+  broke: []
+  unchecked: []
 ---
 # End an installed app's work on revoke or uninstall
 
@@ -98,8 +112,11 @@ owner's revoke, fence, and end steps, each interleaving with the rest. The
 end is two steps too: the read and first pass over commands, then the close
 with the last pass. The catalogue is left out, as if it
 listed nothing yet. It
-checks that a finished revoke leaves nothing running or owed, and that a
-finished uninstall leaves nothing kept or running.
+checks that a finished revoke leaves nothing running or owed, that a
+finished uninstall leaves nothing kept or running, and that nothing an
+app's issue call writes (`while_unfenced`: issue create, list and read under
+the same gate) lands once the app is fenced. What an issue call writes is
+the person's, in the app's project, so the end leaves it.
 
 It abstracts Cedar to the two limits and the credential, a stop to closing
 the agent and stopping its commands, and a delete to its tombstone. The read

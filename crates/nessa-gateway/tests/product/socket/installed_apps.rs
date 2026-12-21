@@ -347,7 +347,11 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
     );
     assert_eq!(
         installed,
-        json!({ "requestId": "r1", "app": { "appId": "notes", "packageVersion": "1.0.0" } })
+        json!({ "requestId": "r1", "app": {
+            "appId": "notes",
+            "packageVersion": "1.0.0",
+            "setup": { "step": "row", "trust": "local" },
+        } })
     );
     assert_eq!(
         payload(dispatch(&state, &session, request("5", "apps.installed")).await),
@@ -356,6 +360,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "conversations": 0,
             "running": 0,
+            "setup": { "step": "row", "trust": "local" },
         }] })
     );
     let read = payload(
@@ -751,6 +756,10 @@ mod credentials {
 
         /// Install the starter for `app`, its manifest asking `requested`.
         async fn install(&self, app: &str, requested: &[&str]) -> Value {
+            self.install_off(app, requested, &[]).await
+        }
+
+        async fn install_off(&self, app: &str, requested: &[&str], off: &[&str]) -> Value {
             let made = payload(
                 self.call(
                     "apps.starter",
@@ -772,7 +781,7 @@ mod credentials {
             payload(
                 self.call(
                     "apps.install",
-                    json!({ "requestId": format!("i-{app}"), "package": package, "reviewedDigest": review["digest"] }),
+                    json!({ "requestId": format!("i-{app}"), "package": package, "reviewedDigest": review["digest"], "turnedOff": off }),
                 )
                 .await,
             );
@@ -789,6 +798,160 @@ mod credentials {
                 "{method}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_002_a_permission_turned_off_on_the_sheet_is_never_issued() {
+        let fixture = fixture().await;
+        fixture
+            .install_off("notes", &["list", "send"], &["send", "read"])
+            .await;
+        let issued = payload(
+            fixture
+                .call(
+                    "apps.issueCredential",
+                    json!({ "requestId": "c1", "appId": "notes" }),
+                )
+                .await,
+        );
+        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        assert!(fixture.kept.0.lock().unwrap().iter().any(|record| matches!(
+            &record.event,
+            AppsEvent::InstallRequested { trust: "local", turned_off, .. } if turned_off == &["send"]
+        )));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_014_a_permission_change_whose_revoke_fails_is_recorded_failed() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list", "send"]).await;
+        fixture.store.revoke_fails.store(true, Ordering::SeqCst);
+        let refused = fixture
+            .call(
+                "apps.setPermission",
+                json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+            )
+            .await;
+        assert!(!code_of(refused).is_empty());
+        let kept: Vec<AppsEvent> = fixture
+            .kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event.clone())
+            .collect();
+        assert!(kept.iter().any(|event| matches!(
+            event,
+            AppsEvent::PermissionChangeFailed { permission: "send", before: true, on: false, stored: false, .. }
+        )), "{kept:?}");
+        assert!(!kept
+            .iter()
+            .any(|event| matches!(event, AppsEvent::PermissionChanged { .. })));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_013_installing_again_with_other_choices_is_not_a_retry() {
+        let fixture = fixture().await;
+        let review = fixture
+            .install_off("notes", &["list", "send"], &["send"])
+            .await;
+        let starter = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let engine = base64::engine::general_purpose::STANDARD;
+        let mut manifest: Value = serde_json::from_slice(
+            &engine
+                .decode(starter["package"]["manifest"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        manifest["requestedCapabilities"] = json!(["list", "send"]);
+        let mut package = starter["package"].clone();
+        package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+        let other = fixture
+            .call(
+                "apps.install",
+                json!({ "requestId": "i-again", "package": package, "reviewedDigest": review["digest"], "turnedOff": [] }),
+            )
+            .await;
+        assert_eq!(code_of(other), "app_already_installed");
+        let same = payload(
+            fixture
+                .call(
+                    "apps.install",
+                    json!({ "requestId": "i-notes", "package": package, "reviewedDigest": review["digest"], "turnedOff": ["send"] }),
+                )
+                .await,
+        );
+        assert_eq!(same["app"]["appId"], json!("notes"));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_002_a_permission_turned_off_revokes_and_is_not_issued_again() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list", "send"]).await;
+        assert_eq!(
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": "p1", "appId": "notes", "permission": "send", "on": false }),
+                    )
+                    .await
+            ),
+            json!({ "requestId": "p1", "turnedOff": ["send"] })
+        );
+        assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
+        let kept: Vec<AppsEvent> = fixture
+            .kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event.clone())
+            .collect();
+        let asked = kept.iter().position(|event| {
+            *event
+                == AppsEvent::PermissionChangeRequested {
+                    permission: "send",
+                    before: true,
+                    on: false,
+                }
+        });
+        let changed = kept.iter().position(|event| {
+            matches!(
+                event,
+                AppsEvent::PermissionChanged { permission: "send", before: true, on: false, generation: 1 }
+            )
+        });
+        assert!(asked.is_some() && asked < changed, "{kept:?}");
+        let issued = payload(
+            fixture
+                .call(
+                    "apps.issueCredential",
+                    json!({ "requestId": "c1", "appId": "notes" }),
+                )
+                .await,
+        );
+        assert_eq!(issued["capabilities"], json!(["list"]));
+        assert_eq!(
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": "p2", "appId": "notes", "permission": "send", "on": true }),
+                    )
+                    .await
+            ),
+            json!({ "requestId": "p2", "turnedOff": [] })
+        );
     }
 
     #[tokio::test]
@@ -918,6 +1081,7 @@ mod credentials {
             "packageVersion": "1.0.0",
             "conversations": 0,
             "running": 0,
+            "setup": { "step": "row", "trust": "local" },
         }] }),
             "an app that could still sign in is not removed"
         );

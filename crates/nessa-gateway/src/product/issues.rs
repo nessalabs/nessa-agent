@@ -6,7 +6,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
-use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     CommentFrom, CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef,
@@ -113,6 +113,7 @@ pub(super) async fn dispatch(
         author: Actor::Person(context.principal_id().clone()),
         owner,
         access,
+        app: None,
         frame: &frame,
     };
     if access == BoardAccess::Owner {
@@ -150,6 +151,57 @@ pub(super) async fn dispatch(
     }
 }
 
+pub(super) async fn dispatch_for_app(
+    state: &ProductRouteState,
+    app_session: &ScopedAppSession,
+    project: &str,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let app = app_session.app_identity();
+    let Some(service) = state.issues.clone() else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
+    let Some(conversations) = state.conversation.service.as_ref() else {
+        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+    };
+    let (Ok(channel), Ok(scope)) = (ChannelId::new(project), ProjectId::new(project)) else {
+        return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+    };
+    let owner = match conversations.channel_owner(&channel).await {
+        Ok(Some(owner)) => owner,
+        Ok(None) | Err(_) => {
+            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str())
+        }
+    };
+    let call = Call {
+        state,
+        session: app,
+        service: &service,
+        author: Actor::Person(app.context().principal_id().clone()),
+        owner,
+        access: BoardAccess::Owner,
+        app: Some(AppReach {
+            session: app_session,
+            own: scope,
+        }),
+        frame: &frame,
+    };
+    let work = async {
+        match frame.method.as_str() {
+            "issue.create" => call.create().await,
+            "issue.list" => call.list().await,
+            "issue.read" => call.read().await,
+            _ => Err(Refused::Invalid),
+        }
+    };
+    let app_caller = super::conversation::caller(app, frame.id.clone());
+    match conversations.while_unfenced(&app_caller, work).await {
+        Ok(Ok(value)) => success(&frame.id, &value),
+        Ok(Err(refused)) => failure(&frame.id, code(&refused).as_str()),
+        Err(_) => failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str()),
+    }
+}
+
 struct Call<'a> {
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -157,7 +209,13 @@ struct Call<'a> {
     owner: Owner,
     author: Actor,
     access: BoardAccess,
+    app: Option<AppReach<'a>>,
     frame: &'a RequestFrame,
+}
+
+struct AppReach<'a> {
+    session: &'a ScopedAppSession,
+    own: ProjectId,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,7 +347,26 @@ impl Call<'_> {
         }
     }
 
+    async fn app_reaches(&self, project: &ProjectId) -> Result<(), Refused> {
+        let Some(app) = &self.app else {
+            return Ok(());
+        };
+        let ask = if *project == app.own {
+            AppCallAsk::OwnProject
+        } else {
+            AppCallAsk::OtherProject
+        };
+        match super::app_session::admit(self.state, app.session, &self.frame.method, &[ask]).await {
+            Ok(true) => Ok(()),
+            Ok(false) | Err(_) => Err(Refused::Project),
+        }
+    }
+
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
+        if self.app.is_some() {
+            self.app_reaches(project).await?;
+            return on_board(self.state, &self.owner, project).await;
+        }
         reached(
             self.state,
             self.session,
@@ -308,11 +385,16 @@ impl Call<'_> {
             .issue(self.owner.clone(), issue_ref(issue)?)
             .await
         {
-            Err(IssueError::NotFound) if self.access != BoardAccess::Owner => {
+            Err(IssueError::NotFound) if missing_is_refused(self.access, self.app.is_some()) => {
                 return Err(Refused::Project)
             }
             found => found?,
         };
+        if self.app.is_some() {
+            self.app_reaches(&found.project).await?;
+            on_board(self.state, &self.owner, &found.project).await?;
+            return Ok(found);
+        }
         reached(
             self.state,
             self.session,
@@ -401,6 +483,9 @@ impl Call<'_> {
         let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
         let title = Title::new(&params.title).map_err(|_| Refused::Invalid)?;
         self.project_allowed(&project).await?;
+        if let (Some(_), Some(parent)) = (&self.app, params.parent.as_deref()) {
+            self.allowed_issue(parent).await?;
+        }
         let mut create = CreateIssue {
             project: project.clone(),
             title: title.clone(),
@@ -466,7 +551,8 @@ impl Call<'_> {
             .as_deref()
             .map(ProjectId::new)
             .transpose()
-            .map_err(|_| Refused::Invalid)?;
+            .map_err(|_| Refused::Invalid)?
+            .or_else(|| self.app.as_ref().map(|app| app.own.clone()));
         match (&project, self.access) {
             (Some(project), _) => self.project_allowed(project).await?,
             (None, BoardAccess::Owner) => {}
@@ -502,11 +588,16 @@ impl Call<'_> {
             };
             cards.push((issue.change_seq, shown.then(|| wire_card(issue))));
         }
+        let head = listed_head(
+            &page.head,
+            self.app.is_some(),
+            cards.iter().map(|(seq, _)| *seq),
+        );
         let mut result = wire::IssueListResult {
             provider_board: None,
             issues: Vec::new(),
             before: None,
-            head: wire_cursor(&page.head),
+            head: wire_cursor(&head),
             more: page.more,
             restarted: page.restarted.then_some(true),
         };
@@ -725,6 +816,20 @@ fn labels(values: Vec<String>) -> Result<Labels, Refused> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| Refused::Invalid)?;
     Labels::new(labels).map_err(|_| Refused::Invalid)
+}
+
+fn missing_is_refused(access: BoardAccess, app: bool) -> bool {
+    access != BoardAccess::Owner || app
+}
+
+fn listed_head(board: &IssueCursor, app: bool, shown: impl Iterator<Item = u64>) -> IssueCursor {
+    if !app {
+        return board.clone();
+    }
+    IssueCursor {
+        incarnation: board.incarnation.clone(),
+        change_seq: shown.max().unwrap_or(0),
+    }
 }
 
 fn external(value: &wire::IssueExternal) -> Result<ExternalIssue, Refused> {
@@ -1019,18 +1124,11 @@ pub(super) fn board_access(
     Ok(shared_action(method).map(BoardAccess::Shared))
 }
 
-async fn reached(
+async fn on_board(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    request: &str,
     board: &Owner,
-    access: BoardAccess,
     project: &ProjectId,
-    issue: Option<&IssueId>,
 ) -> Result<(), Refused> {
-    let BoardAccess::Shared(action) = access else {
-        return allowed(state, session, request, board, project).await;
-    };
     let channel = ChannelId::new(project.as_str()).map_err(|_| Refused::Project)?;
     let on_board = match state.conversation.service.as_ref() {
         None => channel.is_default(),
@@ -1043,9 +1141,26 @@ async fn reached(
             Err(_) => false,
         },
     };
-    if !on_board {
-        return Err(Refused::Project);
+    if on_board {
+        Ok(())
+    } else {
+        Err(Refused::Project)
     }
+}
+
+async fn reached(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request: &str,
+    board: &Owner,
+    access: BoardAccess,
+    project: &ProjectId,
+    issue: Option<&IssueId>,
+) -> Result<(), Refused> {
+    let BoardAccess::Shared(action) = access else {
+        return allowed(state, session, request, board, project).await;
+    };
+    on_board(state, board, project).await?;
     let Some(service) = state.issues.as_ref() else {
         return Err(Refused::Unavailable);
     };

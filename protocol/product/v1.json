@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 353,
+          "maxItems": 355,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -9973,13 +9973,30 @@
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 6,
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
         "server": {
           "$ref": "#/$defs/AppServer",
           "description": "The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program."
+        },
+        "desktop": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/desktop.rs#DesktopRequest",
+          "items": { "$ref": "#/$defs/AppDesktopRequest" },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once."
+        },
+        "trust": {
+          "$ref": "#/$defs/AppTrust",
+          "description": "Who vouches for this version, as the gateway decides it. A blocked version can't be set up."
+        },
+        "place": {
+          "type": "string",
+          "enum": ["sidebar"],
+          "description": "Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app."
         }
       },
       "required": [
@@ -9988,7 +10005,9 @@
         "entrypoint",
         "assetCount",
         "digest",
-        "requestedCapabilities"
+        "requestedCapabilities",
+        "desktop",
+        "trust"
       ]
     },
     "AppServer": {
@@ -10010,6 +10029,16 @@
       },
       "required": ["entry", "runtime"]
     },
+    "AppTrust": {
+      "type": "string",
+      "enum": ["nessa", "team", "local", "blocked"],
+      "description": "Who vouches for an app version: made by Nessa, approved by the person's team, a local app nobody checked, or blocked by the team."
+    },
+    "AppDesktopRequest": {
+      "type": "string",
+      "enum": ["localCode", "notifications", "tray"],
+      "description": "Something an app asks for on this computer: running its own program, notifications, or a tray item."
+    },
     "AppServerRuntime": {
       "type": "string",
       "enum": ["node", "bun"],
@@ -10017,8 +10046,21 @@
     },
     "AppCapability": {
       "type": "string",
-      "enum": ["list", "read", "create", "subscribe", "stop", "send"],
-      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). An app sees only conversations it created, never the owner's."
+      "enum": [
+        "list",
+        "read",
+        "create",
+        "subscribe",
+        "stop",
+        "send",
+        "issues",
+        "allIssues",
+        "artifacts",
+        "tabs",
+        "readOthers",
+        "github"
+      ],
+      "description": "One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more."
     },
     "AppsStarterParams": {
       "type": "object",
@@ -10091,7 +10133,7 @@
     "AppsInstallParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed.",
+      "description": "Install a package the owner reviewed and approved (apps.install): exactly one of package, inline, and transfer, a complete transfer holding its JSON. The gateway verifies the bytes again and installs only if their digest is the one reviewed. The app's own project starts on the gateway's default agent and a model that agent lists; when the gateway has no agent and model to give it, the install is refused app_conversations_unavailable before anything is kept. Setup then runs to live: the project, the app's own conversation, then live, each step recorded. A step that fails (for example the project limit) is answered with its refusal while the install stays at the step it reached: until setup is live the app gets no credential and no sidebar place, a retry of this request resumes it, and apps.uninstall removes it. A gateway that runs no conversations installs the app with no project, and the app is usable there without setup.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -10114,9 +10156,45 @@
           "maxLength": 64,
           "pattern": "^[0-9a-f]{64}$",
           "description": "The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
+        },
+        "mountedSidebar": {
+          "type": "boolean",
+          "description": "The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package whose place is sidebar. Absent pins nothing."
         }
       },
       "required": ["requestId", "reviewedDigest"]
+    },
+    "AppSetupView": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where an installed app's setup stands.",
+      "properties": {
+        "step": {
+          "type": "string",
+          "enum": ["row", "project", "live"],
+          "description": "The last step recorded: row (installed), project (its project made), live (set up)."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The app's own project, once made."
+        },
+        "trust": {
+          "$ref": "#/$defs/AppTrust",
+          "description": "Who vouches for the installed version."
+        }
+      },
+      "required": ["step", "trust"]
     },
     "InstalledApp": {
       "type": "object",
@@ -10151,6 +10229,10 @@
         "mountedSidebar": {
           "type": "boolean",
           "description": "Whether this app is pinned into the desktop sidebar."
+        },
+        "setup": {
+          "$ref": "#/$defs/AppSetupView",
+          "description": "Where its setup stands. Absent when it could not be read."
         }
       },
       "required": ["appId", "packageVersion"]
@@ -10181,6 +10263,59 @@
         }
       },
       "required": ["requestId", "appId", "sidebar"]
+    },
+    "AppsSetPermissionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app."
+        },
+        "permission": {
+          "$ref": "#/$defs/AppCapability",
+          "description": "The permission to turn off or on."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "true turns it back on; false turns it off."
+        }
+      },
+      "required": ["requestId", "appId", "permission", "on"]
+    },
+    "AppsSetPermissionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the app's setup stands after apps.setPermission.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "Every permission now turned off."
+        }
+      },
+      "required": ["requestId", "turnedOff"]
     },
     "AppsSetMountedResult": {
       "type": "object",
@@ -10358,7 +10493,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppCapability" },
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }
@@ -10654,7 +10789,7 @@
         "app_transfer_mismatch",
         "app_transfer_capacity"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, so it has nothing to sign in for. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends."
     },
     "McpServersRevokeParams": {
       "type": "object",
@@ -17324,6 +17459,49 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The channel as channel.setCoordinator left it.",
+      "properties": { "channel": { "$ref": "#/$defs/Channel" } },
+      "required": ["channel"]
+    },
+    "ChannelSetDefaultsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose the agent and model a made channel's new conversations start on (channel.setDefaults). Conversations already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken; anything else is refused invalid_request and nothing changes. A channel the caller may not change, and the default channel, are refused forbidden.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made channel to change."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "description": "The agent a new conversation in the channel starts on."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The model a new conversation in the channel starts on."
+        }
+      },
+      "required": ["requestId", "channelId", "agent", "model"]
+    },
+    "ChannelSetDefaultsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The channel as channel.setDefaults left it.",
       "properties": { "channel": { "$ref": "#/$defs/Channel" } },
       "required": ["channel"]
     },

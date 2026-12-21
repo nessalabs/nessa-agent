@@ -8,9 +8,9 @@ use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
 use super::application::{
-    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppsAudit, AppsCaller,
-    AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
-    CredentialRefusal, InstalledApps, IssuedAppCredential,
+    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, AppsAudit,
+    AppsCaller, AppsError, AppsEvent, AppsRecord, AuditUnavailable, ConversationsUnavailable,
+    CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
 };
 use super::infrastructure::SqliteAppStore;
 use nessa_auth::application::app_credential::{
@@ -126,6 +126,7 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
             "r1".into(),
             &starter.package,
             &starter.review.digest,
+            SetupChoice::default(),
         )
         .await
         .unwrap();
@@ -142,6 +143,9 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
             AppsEvent::InstallRequested {
                 digest: starter.review.digest.clone(),
                 package_version: "1.0.0".into(),
+                trust: "local",
+                turned_off: vec![],
+                sidebar: false,
             },
             AppsEvent::Installed {
                 digest: starter.review.digest.clone(),
@@ -160,7 +164,8 @@ async fn the_reviewed_bytes_install_and_read_back_exactly() {
             owner(),
             "r1".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            SetupChoice::default()
         )
         .await
         .unwrap(),
@@ -182,16 +187,28 @@ async fn a_package_that_is_not_the_reviewed_one_writes_nothing() {
     let swapped = edited(&starter.package, b"<!doctype html><p>not what you saw</p>");
     assert_ne!(apps.review(&swapped).unwrap().digest, starter.review.digest);
     assert_eq!(
-        apps.install(owner(), "r1".into(), &swapped, &starter.review.digest)
-            .await,
+        apps.install(
+            owner(),
+            "r1".into(),
+            &swapped,
+            &starter.review.digest,
+            SetupChoice::default()
+        )
+        .await,
         Err(AppsError::ReviewStale)
     );
     // Bytes that do not match their own manifest are refused too.
     let mut tampered = starter.package.clone();
     tampered.assets[0].bytes_base64 = STANDARD.encode(b"<p>tampered</p>");
     assert_eq!(
-        apps.install(owner(), "r2".into(), &tampered, &starter.review.digest)
-            .await,
+        apps.install(
+            owner(),
+            "r2".into(),
+            &tampered,
+            &starter.review.digest,
+            SetupChoice::default()
+        )
+        .await,
         Err(AppsError::PackageInvalid)
     );
     assert!(apps.installed().await.unwrap().is_empty());
@@ -207,13 +224,21 @@ async fn another_package_under_an_installed_identity_is_refused() {
         "r1".into(),
         &starter.package,
         &starter.review.digest,
+        SetupChoice::default(),
     )
     .await
     .unwrap();
     let other = edited(&starter.package, b"<!doctype html><p>v2</p>");
     let digest = apps.review(&other).unwrap().digest;
     assert_eq!(
-        apps.install(owner(), "r2".into(), &other, &digest).await,
+        apps.install(
+            owner(),
+            "r2".into(),
+            &other,
+            &digest,
+            SetupChoice::default()
+        )
+        .await,
         Err(AppsError::AlreadyInstalled)
     );
     assert_eq!(
@@ -233,6 +258,7 @@ async fn uninstall_removes_one_app_and_leaves_the_other() {
             name.into(),
             &starter.package,
             &starter.review.digest,
+            SetupChoice::default(),
         )
         .await
         .unwrap();
@@ -279,7 +305,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r1".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            SetupChoice::default()
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -292,7 +319,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r2".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            SetupChoice::default()
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -304,7 +332,8 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
             owner(),
             "r2".into(),
             &starter.package,
-            &starter.review.digest
+            &starter.review.digest,
+            SetupChoice::default()
         )
         .await,
         Err(AppsError::AuditUnavailable)
@@ -316,6 +345,7 @@ async fn a_change_that_cannot_be_recorded_is_not_made_or_not_answered_as_made() 
         "r2".into(),
         &starter.package,
         &starter.review.digest,
+        SetupChoice::default(),
     )
     .await
     .unwrap();
@@ -333,9 +363,15 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
     let apps = Arc::new(apps);
     let one = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
     let two = apps.starter("notes".into(), "2.0.0".into(), None).unwrap();
-    apps.install(owner(), "r1".into(), &one.package, &one.review.digest)
-        .await
-        .unwrap();
+    apps.install(
+        owner(),
+        "r1".into(),
+        &one.package,
+        &one.review.digest,
+        SetupChoice::default(),
+    )
+    .await
+    .unwrap();
     // An uninstall, and an uninstall then reinstall of version 2, at once.
     let first = {
         let apps = apps.clone();
@@ -350,8 +386,14 @@ async fn an_uninstall_and_a_reinstall_at_once_never_remove_what_was_not_named() 
             let _ = apps
                 .uninstall(owner(), None, "u2".into(), id("notes"))
                 .await;
-            apps.install(owner(), "r2".into(), &two.package, &two.review.digest)
-                .await
+            apps.install(
+                owner(),
+                "r2".into(),
+                &two.package,
+                &two.review.digest,
+                SetupChoice::default(),
+            )
+            .await
         })
     };
     let _ = first.await.unwrap();
@@ -405,6 +447,7 @@ async fn no_more_apps_install_than_the_list_can_hold() {
             format!("r{index}"),
             &starter.package,
             &starter.review.digest,
+            SetupChoice::default(),
         )
         .await
         .unwrap();
@@ -418,7 +461,8 @@ async fn no_more_apps_install_than_the_list_can_hold() {
             owner(),
             "past".into(),
             &one_more.package,
-            &one_more.review.digest
+            &one_more.review.digest,
+            SetupChoice::default()
         )
         .await,
         Err(AppsError::LimitReached)
@@ -435,7 +479,13 @@ async fn no_more_apps_install_than_the_list_can_hold() {
     // A retry of an installed app's own bytes is still answered.
     let first = apps.starter("app-0".into(), "1.0.0".into(), None).unwrap();
     assert!(apps
-        .install(owner(), "r0".into(), &first.package, &first.review.digest)
+        .install(
+            owner(),
+            "r0".into(),
+            &first.package,
+            &first.review.digest,
+            SetupChoice::default()
+        )
         .await
         .is_ok());
 }
@@ -635,6 +685,7 @@ async fn install(apps: &InstalledApps, name: &str) {
         format!("install-{name}"),
         &starter.package,
         &starter.review.digest,
+        SetupChoice::default(),
     )
     .await
     .unwrap();
@@ -924,7 +975,8 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
             owner(),
             "r".into(),
             &checked.package,
-            &checked.review.digest
+            &checked.review.digest,
+            SetupChoice::default()
         )
         .await
         .map(|app| app.app_id),
@@ -955,6 +1007,7 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
         "r1".into(),
         &starter.package,
         &starter.review.digest,
+        SetupChoice::default(),
     )
     .await
     .unwrap();
@@ -1000,6 +1053,7 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
             "r1-retry".into(),
             &starter.package,
             &starter.review.digest,
+            SetupChoice::default(),
         )
         .await
         .unwrap();
@@ -1023,4 +1077,243 @@ async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
             },
         ]
     );
+}
+
+#[derive(Default)]
+struct Rooms {
+    made: Mutex<Vec<(&'static str, String, String)>>,
+    project_fails: Mutex<bool>,
+}
+
+impl AppProjects for Rooms {
+    fn make_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        _: &'a AppActor,
+        request_id: String,
+        _: String,
+    ) -> PortFuture<'a, String, ConversationsUnavailable> {
+        let fails = *self.project_fails.lock().unwrap();
+        self.made
+            .lock()
+            .unwrap()
+            .push(("project", request_id, owner.principal_id.clone()));
+        Box::pin(async move {
+            if fails {
+                return Err(ConversationsUnavailable);
+            }
+            Ok("ch_aaaaaaaaaa".to_owned())
+        })
+    }
+}
+
+fn setup_records(audit: &Kept) -> Vec<AppsRecord> {
+    audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|record| matches!(record.event, AppsEvent::SetupStepped { .. }))
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_plugin_013_setup_records_each_step_under_its_install_and_goes_live() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let rooms = Rooms::default();
+    let setup = apps.set_up(&owner(), &rooms, &id("notes")).await.unwrap();
+    assert_eq!(setup.step, SetupStep::Live);
+    assert_eq!(setup.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
+    let steps: Vec<(SetupStep, Option<String>, String)> = setup_records(&audit)
+        .into_iter()
+        .map(|record| match record.event {
+            AppsEvent::SetupStepped { step, made } => (step, made, record.operation_id),
+            _ => unreachable!(),
+        })
+        .collect();
+    let install_id = setup.install_id.clone();
+    assert_eq!(
+        steps,
+        vec![
+            (
+                SetupStep::Project,
+                Some("ch_aaaaaaaaaa".into()),
+                install_id.clone()
+            ),
+            (SetupStep::Live, None, install_id.clone()),
+        ]
+    );
+    let made = rooms.made.lock().unwrap().clone();
+    assert_eq!(
+        made,
+        vec![("project", format!("{install_id}:project"), "owner".into())]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_013_a_request_never_sets_up_the_install_that_replaced_its_own() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_folder, apps, _audit) = apps_with_credentials();
+    let first = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    let (_, made) = apps
+        .install_new(
+            owner(),
+            "install-first".into(),
+            &first.package,
+            &first.review.digest,
+            SetupChoice::default(),
+        )
+        .await
+        .unwrap();
+    let made = made.expect("a new install names its row");
+    apps.uninstall(owner(), None, "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    let second = apps.starter("notes".into(), "1.0.1".into(), None).unwrap();
+    let (_, replaced) = apps
+        .install_new(
+            owner(),
+            "install-second".into(),
+            &second.package,
+            &second.review.digest,
+            SetupChoice::default(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(replaced.as_deref(), Some(made.as_str()));
+
+    let rooms = Rooms::default();
+    assert_eq!(
+        apps.set_up_install(&owner(), &rooms, &id("notes"), Some(&made))
+            .await,
+        Err(AppsError::NotInstalled)
+    );
+    assert!(rooms.made.lock().unwrap().is_empty());
+    assert_eq!(
+        apps.read_setup(&id("notes")).await.unwrap().step,
+        SetupStep::Row
+    );
+    let setup = apps
+        .set_up_install(&owner(), &rooms, &id("notes"), replaced.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(setup.step, SetupStep::Live);
+}
+
+#[tokio::test]
+async fn spec_plugin_013_a_step_whose_record_cannot_be_kept_is_not_kept_and_the_retry_finishes() {
+    use nessa_apps_core::setup::SetupStep;
+    let (_folder, apps, audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let kept = audit.records.lock().unwrap().len();
+    *audit.refuse_from.lock().unwrap() = Some(kept);
+    let rooms = Rooms::default();
+    assert_eq!(
+        apps.set_up(&owner(), &rooms, &id("notes")).await,
+        Err(AppsError::AuditUnavailable)
+    );
+    let held = apps.read_setup(&id("notes")).await.unwrap();
+    assert_eq!(held.step, SetupStep::Row);
+    assert_eq!(held.project_id, None);
+
+    *audit.refuse_from.lock().unwrap() = None;
+    let setup = apps.set_up(&owner(), &rooms, &id("notes")).await.unwrap();
+    assert_eq!(setup.step, SetupStep::Live);
+    let projects: Vec<String> = rooms
+        .made
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(what, _, _)| *what == "project")
+        .map(|(_, request, _)| request.clone())
+        .collect();
+    assert_eq!(projects.len(), 2);
+    assert_eq!(projects[0], projects[1]);
+}
+
+#[tokio::test]
+async fn spec_plugin_013_a_failed_project_keeps_the_install_at_its_first_step_and_the_retry_resumes(
+) {
+    use nessa_apps_core::setup::SetupStep;
+    let (_folder, apps, _audit) = apps_with_credentials();
+    install(&apps, "notes").await;
+    let rooms = Rooms::default();
+    *rooms.project_fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.set_up(&owner(), &rooms, &id("notes")).await,
+        Err(AppsError::ConversationsUnavailable)
+    );
+    assert_eq!(
+        apps.read_setup(&id("notes")).await.unwrap().step,
+        SetupStep::Row
+    );
+    *rooms.project_fails.lock().unwrap() = false;
+    let setup = apps.set_up(&owner(), &rooms, &id("notes")).await.unwrap();
+    assert_eq!(setup.step, SetupStep::Live);
+    let made = rooms.made.lock().unwrap();
+    let requests: Vec<&String> = made.iter().map(|(_, request, _)| request).collect();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1]);
+}
+
+struct Ticks(Mutex<u64>);
+
+impl nessa_auth::application::ports::Clock for Ticks {
+    fn unix_milliseconds(&self) -> u64 {
+        let mut now = self.0.lock().unwrap();
+        *now += 1;
+        *now
+    }
+}
+
+#[test]
+fn spec_plugin_014_a_retried_setup_step_finds_its_record_and_nothing_else_does() {
+    use nessa_apps_core::setup::SetupStep;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("private");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let audit = super::infrastructure::DurableAppsAudit::new(
+        root.join("audit"),
+        Arc::new(Ticks(Mutex::new(0))),
+    );
+    let step = |caller: AppsCaller, made: &str| AppsRecord {
+        operation_id: "install-1".into(),
+        request_id: "install-1".into(),
+        app_id: "notes".into(),
+        caller,
+        event: AppsEvent::SetupStepped {
+            step: SetupStep::Project,
+            made: Some(made.into()),
+        },
+    };
+    audit.record(&step(owner(), "ch_aaaaaaaaaa")).unwrap();
+    let other_window = AppsCaller {
+        credential_id: "phone".into(),
+        ..owner()
+    };
+    audit.record(&step(other_window, "ch_aaaaaaaaaa")).unwrap();
+    assert_eq!(
+        audit.record(&step(owner(), "ch_bbbbbbbbbb")),
+        Err(AuditUnavailable)
+    );
+    let someone_else = AppsCaller {
+        principal_id: "someone".into(),
+        ..owner()
+    };
+    assert_eq!(
+        audit.record(&step(someone_else, "ch_aaaaaaaaaa")),
+        Err(AuditUnavailable)
+    );
+    let installed = AppsRecord {
+        operation_id: "op".into(),
+        request_id: "r".into(),
+        app_id: "notes".into(),
+        caller: owner(),
+        event: AppsEvent::Installed { digest: "d".into() },
+    };
+    audit.record(&installed).unwrap();
+    assert_eq!(audit.record(&installed), Err(AuditUnavailable));
 }

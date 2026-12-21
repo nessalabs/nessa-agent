@@ -4638,6 +4638,15 @@ impl crate::application::ChannelStore for FailingChannelLookupStore {
         self.inner.forget(conversation)
     }
 
+    fn set_defaults(
+        &self,
+        channel: &crate::domain::ChannelId,
+        agent: nessa_types::agents::AgentId,
+        model: nessa_protocol::conversation::domain::ConversationModelId,
+    ) -> ConversationFuture<'_, Option<crate::domain::Channel>> {
+        self.inner.set_defaults(channel, agent, model)
+    }
+
     fn set_coordinator_on(
         &self,
         channel: &crate::domain::ChannelId,

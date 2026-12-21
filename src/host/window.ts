@@ -1618,26 +1618,19 @@ export function canInstallApps(): boolean {
   return inTauri
 }
 
-/**
- * Asks the person, in the system's own dialog, whether to install the app
- * whose package digest they were shown, naming what it may do in Nessa
- * (its requested capabilities). Answers false for Cancel, for a
- * dismissal, and where there is no host to ask.
- */
-export async function confirmAppInstall(
+export async function acceptAppSetup(
   review: { readonly appId: string; readonly digest: string },
   pkg: HostAppPackage,
-): Promise<boolean> {
-  if (!inTauri) return false
+  accepted: readonly string[],
+): Promise<void> {
+  if (!inTauri) throw new Error("Apps install only in the desktop app")
   const { invoke } = await import("@tauri-apps/api/core")
-  // The host verifies the package and says what it does from its bytes.
-  return (
-    (await invoke<unknown>("installed_app_confirm", {
-      appId: review.appId,
-      package: pkg,
-      digest: review.digest,
-    })) === true
-  )
+  await invoke("installed_app_accept", {
+    appId: review.appId,
+    package: pkg,
+    digest: review.digest,
+    accepted,
+  })
 }
 
 /**

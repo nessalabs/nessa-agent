@@ -5,13 +5,6 @@
 //! InstalledApps ── GrantChange ──▶ FileGrantAudit::record ── one JSON line, synced ──▶
 //!     <config>/installed-apps-grants.jsonl (this user's alone)
 //! ```
-//!
-//! One line per change, appended and synced to disk before `record`
-//! returns: the app, the digest the grants were for before and after, what
-//! was held before and after, why (`installDialog`, `settings`, `newBytes`,
-//! `removed`) and who (`person` or `nessa`), with when it was kept. Lines are
-//! never rewritten. A record that cannot be kept is an error the caller
-//! reports; the file survives uninstall, so an app's history outlives it.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -115,7 +108,7 @@ mod tests {
             after_digest: Some("d".into()),
             before: Vec::new(),
             after: vec!["notifications"],
-            cause: GrantCause::InstallDialog,
+            cause: GrantCause::SetupSheet,
         };
         audit.record(&change).unwrap();
         audit

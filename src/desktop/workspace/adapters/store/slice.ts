@@ -727,6 +727,7 @@ const workspaceSlice = createSlice({
             ? {}
             : { coordinatorOn: payload.channel.coordinatorOn }),
           ...(main ? { coordinatorConversationId: main } : {}),
+          ...(payload.channel.defaults ? { defaults: payload.channel.defaults } : {}),
         }
       }),
     }),

@@ -141,6 +141,8 @@ pub enum AppCallAsk {
     FullAccess,
     /// A new conversation in one of the owner's channels.
     Channel,
+    OwnProject,
+    OtherProject,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -153,6 +155,8 @@ impl AppCallAsk {
         match self {
             Self::FullAccess => "fullAccess",
             Self::Channel => "channel",
+            Self::OwnProject => "ownProject",
+            Self::OtherProject => "otherProject",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
         }

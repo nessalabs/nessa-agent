@@ -26,20 +26,47 @@ export async function createApp(
   abort: AbortSignal,
 ): Promise<string> {
   const before = (await host.asked()).appConfirms.length
-  await host.answerApps([install])
   await page.locator("[data-create-app-id]").fill(appId)
   await page.locator("[data-create-app]").click()
-  const asked = await waitFor(
-    () => host.asked(),
-    (seen) => seen.appConfirms.length > before,
-    abort,
-    `the system's dialog to be asked about ${appId}`,
-  )
-  const confirm = asked.appConfirms[before]
-  if (confirm.appId !== appId || confirm.digest === undefined)
-    throw new Error(`the system's dialog was asked ${JSON.stringify(confirm)}`)
+  const digest = await answerSetup(page, abort, appId, install)
+  if (install) {
+    const asked = await waitFor(
+      () => host.asked(),
+      (seen) => seen.appConfirms.length > before,
+      abort,
+      `the host to be told what was set up for ${appId}`,
+    )
+    const accepted = asked.appConfirms[before]
+    if (accepted.appId !== appId || accepted.digest !== digest)
+      throw new Error(`the host was told ${JSON.stringify(accepted)}`)
+  }
   await settledApps(page, abort, `Create ${appId}`)
-  return confirm.digest
+  return digest
+}
+
+export async function answerSetup(
+  page: Page,
+  abort: AbortSignal,
+  appId: string,
+  setUp: boolean,
+): Promise<string> {
+  const sheet = page.locator(`[data-setup-sheet="${appId}"]`)
+  await waitFor(
+    () => sheet.count(),
+    (count) => count === 1,
+    abort,
+    `the setup sheet for ${appId}`,
+  )
+  const digest = await sheet.getAttribute("data-setup-digest")
+  if (digest === null) throw new Error(`the setup sheet for ${appId} names no package`)
+  await sheet.locator(setUp ? "[data-setup-accept]" : "[data-setup-cancel]").click()
+  await waitFor(
+    () => sheet.count(),
+    (count) => count === 0,
+    abort,
+    `the setup sheet for ${appId} to close`,
+  )
+  return digest
 }
 
 export async function settledApps(

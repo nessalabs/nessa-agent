@@ -38,6 +38,8 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
       assetCount: parsed.assets.length,
       digest,
       requestedCapabilities: [],
+      desktop: [],
+      trust: "local",
     },
   }
 }
@@ -97,6 +99,9 @@ export function sampleInstalledApps(): InstalledAppsGateway {
         packageVersion: "0.1.0",
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
+    },
+    setPermission: async () => {
+      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
     },
     issueCredential: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")

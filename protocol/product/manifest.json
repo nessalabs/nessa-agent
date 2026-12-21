@@ -737,6 +737,12 @@
       "lane": "requests",
       "result": "AppsSetMountedResult"
     },
+    "apps.setPermission": {
+      "params": "AppsSetPermissionParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsSetPermissionResult"
+    },
     "apps.issueCredential": {
       "params": "AppsIssueCredentialParams",
       "grant": "credential.manage",
@@ -1116,6 +1122,12 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ChannelSetCoordinatorResult"
+    },
+    "channel.setDefaults": {
+      "params": "ChannelSetDefaultsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ChannelSetDefaultsResult"
     },
     "channel.setHome": {
       "params": "ChannelSetHomeParams",

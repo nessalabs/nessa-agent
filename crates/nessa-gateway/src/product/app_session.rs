@@ -50,7 +50,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 10] = [
+pub(super) const APP_METHODS: [&str; 13] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
@@ -61,6 +61,9 @@ pub(super) const APP_METHODS: [&str; 10] = [
     "conversation.stop",
     "conversation.send",
     "conversation.steer",
+    "issue.create",
+    "issue.list",
+    "issue.read",
 ];
 
 /// The app session `evidence` proves, when this gateway issues app
@@ -109,7 +112,7 @@ async fn current(
 
 /// Policy's answer to the app calling `method`, asking for `asks`, now:
 /// `Ok(false)` refuses this one call, `Err` ends the session.
-async fn admit(
+pub(super) async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
@@ -234,10 +237,11 @@ pub(super) async fn serve<S>(
             journal.denied(session.app_identity(), &frame.method);
             failure(&frame.id, "forbidden")
         } else {
-            match asks(&mut frame) {
+            let project = own_project(&state, &session).await;
+            match asks(&mut frame, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
-                    Ok(true) => answer(&state, &session, frame, &client).await,
+                    Ok(true) => answer(&state, &session, frame, &client, project.as_deref()).await,
                     Ok(false) => {
                         journal.denied(session.app_identity(), &frame.method);
                         failure(&frame.id, "forbidden")
@@ -255,13 +259,26 @@ pub(super) async fn serve<S>(
     }
 }
 
+async fn own_project(state: &ProductRouteState, session: &ScopedAppSession) -> Option<String> {
+    let apps = state.accounts.apps.as_ref()?;
+    let app = session.binding().app().clone();
+    apps.read_setup(&app).await.ok()?.project_id
+}
+
 /// One admitted request's answer, as the app's own principal.
 async fn answer(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     frame: RequestFrame,
     client: &str,
+    own_project: Option<&str>,
 ) -> OutgoingMessage {
+    if frame.method.starts_with("issue.") {
+        let Some(project) = own_project else {
+            return failure(&frame.id, "forbidden");
+        };
+        return super::issues::dispatch_for_app(state, session, project, frame).await;
+    }
     super::conversation::dispatch_from(
         state,
         session.app_identity(),
@@ -276,7 +293,10 @@ async fn answer(
 /// (`app_call.shape`), or `invalid_request` when its params do not decode.
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asks(frame: &mut RequestFrame) -> Result<Vec<AppCallAsk>, &'static str> {
+fn asks(
+    frame: &mut RequestFrame,
+    own_project: Option<&str>,
+) -> Result<Vec<AppCallAsk>, &'static str> {
     let mut asks = Vec::new();
     match frame.method.as_str() {
         "conversation.create" => {
@@ -285,8 +305,10 @@ fn asks(frame: &mut RequestFrame) -> Result<Vec<AppCallAsk>, &'static str> {
             else {
                 return Err("invalid_request");
             };
-            if params.channel_id.is_some() {
-                asks.push(AppCallAsk::Channel);
+            match params.channel_id.as_deref() {
+                None => {}
+                Some(channel) if Some(channel) == own_project => asks.push(AppCallAsk::OwnProject),
+                Some(_) => asks.push(AppCallAsk::Channel),
             }
             if params.environment.is_some() {
                 asks.push(AppCallAsk::Environment);
@@ -302,6 +324,14 @@ fn asks(frame: &mut RequestFrame) -> Result<Vec<AppCallAsk>, &'static str> {
                         );
                     }
                 }
+            }
+        }
+        "issue.create" | "issue.list" | "issue.read" => {
+            let named = frame.params.get("projectId").and_then(Value::as_str);
+            match (named, own_project) {
+                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::OtherProject),
+                (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
+                (_, None) => asks.push(AppCallAsk::Channel),
             }
         }
         "conversation.send" | "conversation.steer" => {

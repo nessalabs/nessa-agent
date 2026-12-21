@@ -48,8 +48,10 @@ modelCheck:
 An installed app runs as its own process, `nessa-app-host`, with its own Dock
 or taskbar entry. Its manifest may ask for two things on this computer:
 `"desktop": ["notifications", "tray"]`. Asking grants nothing. The person
-grants them by pressing Install in the dialog that names them, and can turn
-either off, or on again, on the app's row in Settings › Workspace › Apps.
+grants them by leaving them on and pressing Set up on the app's setup sheet
+(PLUGIN-004); the host grants only what the verified bytes ask for, so the
+sheet can narrow a grant and never widen it. They can turn either off, or on
+again, on the app's row in Settings › Workspace › Apps.
 
 ## Who owns what
 
@@ -72,10 +74,21 @@ allows nothing.
 A launcher rebuilt for a new Nessa (same bytes, new host binary) keeps its
 grants file, as it keeps a dynamic app's credential.
 
+What the setup sheet accepted reaches the host as `installed_app_accept`
+(app, package, digest, accepted). The host verifies the bytes itself and
+keeps only accepted ∩ what the manifest asks for, keyed by the app and that
+digest; the sheet can narrow, never widen. Placing those exact bytes
+consumes it and writes the grants with cause `setupSheet`. Placing other
+bytes keeps what was granted for them, and grants made for older bytes are
+taken back. An acceptance whose gateway install then fails stays keyed by
+its digest, so it can only ever grant what the person accepted for those
+bytes. Running the app's own program, turned on later from Settings, asks
+in its own system dialog first.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Denied
-    Denied --> Granted: Install pressed, or turned on in Settings / grants.json written
+    Denied --> Granted: Set up pressed with it on, or turned on in Settings / grants.json written
     Granted --> Denied: turned off in Settings / grants.json written
     state Granted {
         [*] --> Quiet
@@ -149,8 +162,8 @@ also brings the app's window forward.
 Every change to an app's grants is one line appended to
 `installed-apps-grants.jsonl` and synced to disk before it is reported done:
 the app, the digest before and after, what was granted before and after, the
-cause (`installDialog`, `settings`, `newBytes`, `removed`) and the initiator
-(`person` for the dialog and Settings, `nessa` for new bytes and removal). A
+cause (`setupSheet`, `settings`, `newBytes`, `removed`) and the initiator
+(`person` for the setup sheet and Settings, `nessa` for new bytes and removal). A
 change that grants more is undone when its line cannot be kept; one that
 takes away stays taken away, and both report the failure. The file outlives
 the app.

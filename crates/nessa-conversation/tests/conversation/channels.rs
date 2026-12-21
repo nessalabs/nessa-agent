@@ -207,6 +207,7 @@ fn request(folder: Option<&str>) -> ChannelRequest {
         resources: ChannelResources::new(vec![path(&absolute("/work/brand-kit"))]).unwrap(),
         coordinator_on: true,
         twin_of: None,
+        made_for: None,
     }
 }
 
@@ -2200,4 +2201,144 @@ async fn a_projects_chats_are_listed_to_a_person_only_as_each_ones_share_reaches
         .unwrap()
         .chats
         .is_empty());
+}
+
+#[tokio::test]
+async fn spec_projdef_001_the_owner_sets_a_projects_agent_and_model_for_new_chats() {
+    let fixture = Fixture::new();
+    let made = fixture.channel("request-1", None).await;
+    let model = ConversationModelId::new("claude-default").unwrap();
+    let changed = fixture
+        .service
+        .set_channel_defaults(
+            &caller("person", "defaults"),
+            made.id(),
+            AgentId::CLAUDE,
+            model.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed.defaults().agent, AgentId::CLAUDE);
+    assert_eq!(changed.defaults().model, model);
+    assert_eq!(changed.defaults().mode, made.defaults().mode);
+    let listed = fixture
+        .service
+        .list_channels(&caller("person", "list"))
+        .await
+        .unwrap();
+    let kept = listed
+        .channels
+        .iter()
+        .find(|each| each.id() == made.id())
+        .unwrap();
+    assert_eq!(kept.defaults(), changed.defaults());
+
+    fixture.asked();
+    fixture
+        .service
+        .create(
+            new_id(),
+            caller("person", "create"),
+            RequestedConversation {
+                channel: Some(made.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    let asked = fixture.asked();
+    assert!(!asked.is_empty());
+    assert!(asked
+        .iter()
+        .all(|each| each.0 == AgentId::CLAUDE && each.1 == "claude-default"));
+}
+
+#[tokio::test]
+async fn spec_projdef_001_an_agent_this_gateway_does_not_offer_is_refused_and_nothing_is_kept() {
+    use crate::application::ChannelError;
+    let fixture = Fixture::new();
+    let made = fixture.channel("request-1", None).await;
+    assert_eq!(
+        fixture
+            .service
+            .set_channel_defaults(
+                &caller("person", "defaults"),
+                made.id(),
+                AgentId::OPENCODE,
+                ConversationModelId::new("some-model").unwrap(),
+            )
+            .await,
+        Err(ChannelError::InvalidInput)
+    );
+    assert!(fixture.settings.records.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_projdef_002_each_change_is_audited_and_only_the_owner_of_a_made_project_may() {
+    use crate::application::{ChannelError, SettingsChange, SettingsOutcome};
+    let fixture = Fixture::new();
+    let made = fixture.channel("request-1", None).await;
+    let model = ConversationModelId::new("claude-default").unwrap();
+    for (who, id) in [
+        ("person", ChannelId::default_channel()),
+        ("other", made.id().clone()),
+        ("person", ChannelId::from_random([9; 10])),
+    ] {
+        assert_eq!(
+            fixture
+                .service
+                .set_channel_defaults(
+                    &caller(who, "defaults"),
+                    &id,
+                    AgentId::CLAUDE,
+                    model.clone()
+                )
+                .await,
+            Err(ChannelError::Forbidden),
+            "{who} changed {id:?}"
+        );
+    }
+    let same = fixture
+        .service
+        .set_channel_defaults(
+            &caller("person", "same"),
+            made.id(),
+            made.defaults().agent,
+            made.defaults().model.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(same, made);
+    assert!(fixture.settings.records.lock().unwrap().is_empty());
+
+    fixture
+        .service
+        .set_channel_defaults(
+            &caller("person", "defaults"),
+            made.id(),
+            AgentId::CLAUDE,
+            model.clone(),
+        )
+        .await
+        .unwrap();
+    let records = fixture.settings.records.lock().unwrap().clone();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].caller, caller("person", "defaults"));
+    assert_eq!(
+        records[0].change,
+        SettingsChange::ChannelDefaults {
+            channel: made.id().clone(),
+            before: made.defaults().clone(),
+            after: crate::domain::ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model,
+                mode: made.defaults().mode,
+            },
+        }
+    );
+    assert_eq!(fixture.settings.outcomes()[0], SettingsOutcome::Requested);
+    assert!(matches!(
+        fixture.settings.outcomes()[1],
+        SettingsOutcome::Applied { .. }
+    ));
 }

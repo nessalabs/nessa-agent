@@ -193,6 +193,7 @@ export type WindowOptions = {
 export type HostAppConfirm = {
   readonly appId: string
   readonly digest?: string
+  readonly accepted?: readonly string[]
   readonly localCode?: true
 }
 

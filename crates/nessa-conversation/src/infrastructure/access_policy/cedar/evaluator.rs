@@ -628,9 +628,17 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
                 ("owner", string(owner.as_str())),
             ],
         ),
-        AccessResource::Channel { owner, id: _ } => {
-            entity("NessaConversation::Channel", "channel", owned(owner)?)
-        }
+        AccessResource::Channel {
+            owner,
+            id: _,
+            made_for,
+        } => entity(
+            "NessaConversation::Channel",
+            "channel",
+            owned(owner)?
+                .into_iter()
+                .chain(made_for.map(|app| ("madeFor", string(app.as_str())))),
+        ),
         AccessResource::Setting {
             organization,
             owner,

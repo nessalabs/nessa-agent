@@ -18,7 +18,7 @@ import {
 } from "../../application/ports"
 import { canCreate, type ChannelDraft, type OwnerOption } from "../../model/channel-draft"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
-import type { ChannelOwner } from "../../model/workspace-index"
+import type { ChannelOwner, ModelRef } from "../../model/workspace-index"
 import { gatewayStartsOn } from "../../application/workspace-state"
 import { loadWorkspace, type WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -251,6 +251,22 @@ export function setChannelCoordinator({
   return async (dispatch, _getState, { channels, newId }) => {
     if (!channels?.setCoordinator) return false
     const channel = await channels.setCoordinator(channelId, on, newId())
+    dispatch(channelPlaced({ channel }))
+    void dispatch(loadWorkspace())
+    return true
+  }
+}
+
+export function setChannelDefaults({
+  channelId,
+  model,
+}: {
+  channelId: string
+  model: ModelRef
+}): WorkspaceCommand<Promise<boolean>> {
+  return async (dispatch, _getState, { channels, newId }) => {
+    if (!channels?.setDefaults) return false
+    const channel = await channels.setDefaults(channelId, model, newId())
     dispatch(channelPlaced({ channel }))
     void dispatch(loadWorkspace())
     return true

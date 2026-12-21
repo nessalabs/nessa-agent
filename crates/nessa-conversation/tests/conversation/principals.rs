@@ -323,3 +323,35 @@ async fn creates_at_once_never_pass_on_the_same_count() {
     assert_eq!(kept, 1);
     assert_eq!(activity(&fixture).await.kept, 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_014_work_run_while_unfenced_holds_off_a_fence() {
+    let fixture = fixture(10, 10);
+    let (entered, entered_seen) = oneshot::channel::<()>();
+    let (finish, finished) = oneshot::channel::<()>();
+    let service = fixture.service.clone();
+    let running = tokio::spawn(async move {
+        service
+            .while_unfenced(&app("issue"), async move {
+                entered.send(()).unwrap();
+                finished.await.unwrap();
+                "made"
+            })
+            .await
+    });
+    entered_seen.await.unwrap();
+    let service = fixture.service.clone();
+    let fence = tokio::spawn(async move { service.fence_principal(&app("fence")).await });
+    tokio::task::yield_now().await;
+    assert!(!fence.is_finished());
+    finish.send(()).unwrap();
+    assert!(matches!(running.await.unwrap(), Ok("made")));
+    fence.await.unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .while_unfenced(&app("issue-2"), async { "made" })
+            .await,
+        Err(ConversationError::PrincipalFenced)
+    ));
+}

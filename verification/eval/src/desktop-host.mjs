@@ -116,9 +116,10 @@ export function gatewayHost({
     const asks = [...(manifest.desktop ?? []), ...(manifest.server ? ["localCode"] : [])]
     appAsks.set(args.appId, asks)
     const kept = appGrants.get(args.appId)
-    if (approvedApps.get(args.appId) === args.digest) {
+    const approved = approvedApps.get(args.appId)
+    if (approved?.digest === args.digest) {
       approvedApps.delete(args.appId)
-      appGrants.set(args.appId, { digest: args.digest, granted: [...asks] })
+      appGrants.set(args.appId, { digest: args.digest, granted: [...approved.accepted] })
     } else if (kept?.digest !== args.digest)
       appGrants.set(args.appId, { digest: args.digest, granted: [] })
     window.__fakeHostAppPlaced.push({ appId: args.appId, digest: args.digest })
@@ -257,11 +258,26 @@ export function gatewayHost({
         window.__fakeHostReplays++
         return Promise.resolve(null)
       }
-      if (command === "installed_app_confirm") {
-        window.__fakeHostAppConfirms.push(args)
-        const yes = window.__fakeHostAppAnswers.shift() ?? false
-        if (yes) approvedApps.set(args.appId, args.digest)
-        return Promise.resolve(yes)
+      if (command === "installed_app_accept") {
+        const manifest = JSON.parse(atob(args.package.manifest))
+        if (manifest.appId !== args.appId)
+          return Promise.reject("the package is not the one named")
+        const asks = [
+          ...(manifest.desktop ?? []),
+          ...(manifest.server ? ["localCode"] : []),
+        ]
+        if (!args.accepted.every((each) => asks.includes(each)))
+          return Promise.reject(`${args.appId} does not ask for that`)
+        window.__fakeHostAppConfirms.push({
+          appId: args.appId,
+          digest: args.digest,
+          accepted: [...args.accepted],
+        })
+        approvedApps.set(args.appId, {
+          digest: args.digest,
+          accepted: [...args.accepted],
+        })
+        return Promise.resolve(null)
       }
       if (command === "installed_app_place")
         return placeApp(args)
