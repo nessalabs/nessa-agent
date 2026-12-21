@@ -124,6 +124,15 @@ export default story(
       expected,
       "the agent receives the quote, its comment, then the words",
     )
+    const echoed = (turn.parts ?? [])
+      .map((part) => part.text ?? "")
+      .join("")
+      .trim()
+    assert.equal(
+      echoed,
+      `got: ${expected}`,
+      "the agent's own prompt holds the passage, the edited comment, then the words",
+    )
 
     const bubble = pane
       .locator('.workspace-message[data-role="user"]')
