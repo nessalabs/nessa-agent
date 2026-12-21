@@ -271,6 +271,8 @@ Sources:
   Required scenarios: audit-every-transition
 - **PLUGIN-015**: Secrets and host tokens never enter an app's frame.
   Required scenarios: frame-gets-no-secret
+- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. A source still being read or that could not be read says so in place of its cards, and one this window has no way to read is left out, so a partial list never reads as whole. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its author and its parts by kind with their counts. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
+  Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner
 
 ## Model rules
 
@@ -302,6 +304,10 @@ Sources:
   state of `src/desktop/installed-apps/model/app-session-share.ts`, two
   frames): `OneIssueAtATime`, `OpenOnlyWhileHeld`, `EveryHolderKnowsItsSession`,
   `StaleNewsChangesNothing`, each with a negative control in the same file.
+- PLUGIN-017: `plugins.test.ts` (TS pure model, every reachable state of
+  `src/desktop/settings/model/plugins.ts` over sources that appear, go and
+  fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`,
+  `PartialSaysSo`, each with a negative control in the same file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
@@ -336,6 +342,20 @@ Cores, bounds and reused parts, before code.
   `MAX_BLOCKED_SOURCES` = 256 blocked domains; one `app_version.*` check is
   O(a + b + d) in the approvals, the blocks and the source's domains, d
   bounded by 127 labels.
+- Settings › Plugins (PLUGIN-017) is `src/desktop/settings/model/plugins.ts`,
+  pure: the four readings in, the cards, what is still read and what could
+  not be read out. Building the listing is O(n log n) in its cards (sorted
+  by name), n at most 256 apps plus the servers, agents and helpers listed;
+  grouping servers by name is O(s) with one map; search is O(n * q) in the
+  query's words. `ui/plugins-tab.tsx` reads each source through its owner's
+  context (`InstalledAppsContext.listing`, `McpServersContext`'s
+  `list`, `NativeHooksContext`'s `read`, the host's `browserProfile`
+  helpers), keeps nothing between visits, and sends no write. A read that
+  resumes after its gateway was replaced or the page left changes nothing.
+  Not built, for want of a source: the "Made by Nessa" and "From your team"
+  sections (no shipped list, no listing of team approvals), the Skills tab,
+  example prompts and about text (no manifest field), Try now, team
+  connectors and issue providers (no window read), and agent entries.
 
 ## Verification
 
@@ -602,6 +622,18 @@ Checks that have landed:
   version asking nothing new installs, a wider one asks and installs on the
   person's yes, a version the team did not approve asks with what is off).
   It runs in CI only, like every eval story here.
+
+- PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the
+  four sources appearing, failing, being read and going while a card's page
+  is open: `EveryReadCardListed`, `PartialSaysSo`, `ShownPageIsListed`, each
+  with a negative control; and `lists-every-owner`, `one-name-one-card`,
+  `unread-source-said`, `search-narrows`), and `plugins-tab.test.tsx`
+  through the owners' contexts (`lists-every-owner`, `unread-source-said`
+  with a replaced gateway's late answer ignored, `search-narrows`,
+  `opens-its-owner`, `page-follows-the-listing` when the open app is
+  uninstalled). No evaluation story: the page is not reached through a
+  conversation (gate 19). The coherence screens `settings-plugins` and
+  `settings-plugins-page` shoot the list and a card's page.
 
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from

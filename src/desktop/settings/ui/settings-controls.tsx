@@ -23,6 +23,7 @@ import {
   setting,
   type GateOpen,
   type SettingId,
+  type SettingsTabId,
 } from "../model/settings-catalogue"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { type WorkspaceLayoutId, workspaceLayouts } from "../../model/workspace-layout"
@@ -55,6 +56,8 @@ export const FoundSetting = createContext<SettingId | null>(null)
 export const SettingsGroupSurface = createContext<"card" | "flat">("flat")
 
 export const SettingsGateOpen = createContext<GateOpen>(() => true)
+
+export const SettingsOpenTab = createContext<(tab: SettingsTabId) => void>(() => {})
 
 /**
  * What describes the controls of the enclosing row, as ids for their

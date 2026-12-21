@@ -17,7 +17,7 @@ import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
 
 type SignInLabel = "kept" | "none"
 
-const helperLabels: Record<CookieHelperState, string> = {
+export const helperLabels: Record<CookieHelperState, string> = {
   ready: "Ready",
   missing: "Helper not found",
   failed: "Last run failed",

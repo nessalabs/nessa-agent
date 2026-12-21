@@ -82,6 +82,7 @@ import {
 import { GithubRow } from "./github-row"
 import { VoiceKeyRow } from "./voice-key-row"
 import { IntegrationsTab } from "./integrations-tab"
+import { PluginsTab } from "./plugins-tab"
 import { LinkedDevicesTab } from "./linked-devices-tab"
 import { GatewaysTab } from "./gateways-tab"
 import { WebhooksTab } from "./webhooks-tab"
@@ -107,6 +108,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   appearance: AppearancePage,
   workspace: WorkspacePage,
   chat: ChatPage,
+  plugins: PluginsTab,
   terminal: TerminalResumeRows,
   browser: BrowserTab,
   accounts: AccountsPage,

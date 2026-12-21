@@ -111,6 +111,7 @@ export interface SettingsSurfaceModel {
   picked: string | null
   showTab: (tab: SettingsTab) => void
   go: (match: SettingsMatch) => void
+  openTab: (tab: SettingsTabId) => void
   moveInResults: (event: ReactKeyboardEvent, index: number) => void
 }
 
@@ -420,6 +421,13 @@ export function useSettingsSurface({
     setPicked(settingsResultKey(match))
   }
 
+  const openTab = (id: SettingsTabId) => {
+    const next = settingsTab(id)
+    setCategory(next.category)
+    setChosenTabs((all) => ({ ...all, [next.category]: id }))
+    setFoundSection((prev) => ({ tab: id, nonce: (prev?.nonce ?? 0) + 1 }))
+  }
+
   const moveInResults = (event: ReactKeyboardEvent, index: number) => {
     const buttons = resultsRef.current?.querySelectorAll("button")
     if (!buttons) return
@@ -475,6 +483,7 @@ export function useSettingsSurface({
     picked,
     showTab,
     go,
+    openTab,
     moveInResults,
   }
 }

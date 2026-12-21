@@ -40,6 +40,7 @@ stateDiagram-v2
     [*] --> Workspace
     Workspace --> Settings: Identity or settings chord / inert background
     Settings --> Settings: Search hit / select category and tab
+    Settings --> Settings: Link on a page / open the tab that owns it
     Settings --> Settings: Wired preference / write and publish same-window event
     Settings --> Settings: Storage denied / keep current-window value
     Settings --> Settings: Escape / retain surface
@@ -65,6 +66,13 @@ Connections opens on Integrations rather than Accounts. Accounts reads the
 vault, so opening Connections alone must not prompt for a vault passphrase.
 A setting that does not apply in the selected workspace layout is disabled
 and names the layout where it applies.
+
+A page sends the person to another tab through `SettingsOpenTab`
+(`openTab` in `use-settings-surface.ts`): it selects the tab's category and
+tab as a search hit does, without marking a search result. Settings ›
+Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card on to
+the page that owns it; Plugins itself only reads its sources and changes
+nothing.
 
 ## This device and Workspace settings
 
