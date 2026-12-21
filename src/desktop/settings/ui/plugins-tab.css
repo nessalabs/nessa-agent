@@ -122,3 +122,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.settings-plugin-crumb {
+  margin-inline-start: -6px;
+}

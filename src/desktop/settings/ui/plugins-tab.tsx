@@ -306,6 +306,7 @@ function PluginPage({
   return (
     <div className="settings-plugin-page" data-plugin-page={card.id}>
       <Breadcrumb
+        className="settings-plugin-crumb"
         label="Breadcrumb"
         items={[{ label: "Plugins", onSelect: onBack }, { label: card.name }]}
       />
