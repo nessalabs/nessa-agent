@@ -89,52 +89,11 @@
   color: var(--desktop-muted);
 }
 
-.settings-plugin-crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 13.5px;
-  color: var(--desktop-muted);
-}
-
-.settings-plugin-crumb button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: color var(--desktop-fast) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .settings-plugin-crumb button:hover {
-    color: var(--foreground);
-  }
-}
-
-.settings-plugin-crumb span {
-  color: var(--foreground);
-}
-
-.settings-plugin-crumb svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-}
-
 .settings-plugin-head {
   display: flex;
   align-items: center;
   gap: 16px;
   margin: 16px 0 8px;
-}
-
-.settings-plugin-title {
-  margin: 0;
-  font-size: var(--desktop-text-display);
-  font-weight: 500;
 }
 
 .settings-plugin-parts-heading {

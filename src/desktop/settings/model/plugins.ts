@@ -288,3 +288,26 @@ export function shownPlugin(
 export function isWhole(listing: PluginsListing): boolean {
   return listing.reading.length === 0 && listing.unread.length === 0
 }
+
+export type PluginsFocus =
+  { readonly kind: "heading" } | { readonly kind: "card"; readonly id: string }
+
+export interface PluginsView {
+  readonly opened?: string
+  readonly focus?: PluginsFocus
+}
+
+export type PluginsViewEvent =
+  | { readonly kind: "open"; readonly id: string }
+  | { readonly kind: "back" }
+  | { readonly kind: "left" }
+
+export function pluginsViewAfter(
+  view: PluginsView,
+  event: PluginsViewEvent,
+): PluginsView {
+  if (event.kind === "open") return { opened: event.id, focus: { kind: "heading" } }
+  if (view.opened === undefined) return view
+  if (event.kind === "back") return { focus: { kind: "card", id: view.opened } }
+  return {}
+}

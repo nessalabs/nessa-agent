@@ -15,7 +15,11 @@ import { sentences } from "../model/mcp-servers"
 import type { SettingsTabId } from "../model/settings-catalogue"
 import { CookieHelpersContext, type CookieHelpersSource } from "./browser-settings"
 import { PluginsTab } from "./plugins-tab"
-import { SettingsOpenTab, SettingsOwnHeader } from "./settings-controls"
+import {
+  SettingsOpenTab,
+  SettingsOwnHeader,
+  SettingsPageChosen,
+} from "./settings-controls"
 import { McpServersProvider, NativeHooksProvider } from "./settings-wiring"
 
 let root: Root
@@ -127,11 +131,13 @@ function Harness({
   opened,
   hooks = hookGateway,
   helpers,
+  chosen = 0,
 }: {
   mcp: McpServersGateway | undefined
   opened: SettingsTabId[]
   hooks?: NativeHooksGateway
   helpers?: CookieHelpersSource
+  chosen?: number
 }) {
   const [list, setList] = useState<readonly InstalledApp[]>([student, butler])
   setApps = setList
@@ -142,8 +148,10 @@ function Harness({
           <CookieHelpersContext.Provider value={helpers}>
             <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
               <SettingsOwnHeader.Provider value={(own) => owned.push(own)}>
-                <PluginsTab />
-                <Probe />
+                <SettingsPageChosen.Provider value={chosen}>
+                  <PluginsTab />
+                  <Probe />
+                </SettingsPageChosen.Provider>
               </SettingsOwnHeader.Provider>
             </SettingsOpenTab.Provider>
           </CookieHelpersContext.Provider>
@@ -158,6 +166,14 @@ const cards = () =>
     card.getAttribute("data-plugin"),
     card.querySelector(".settings-plugin-line")?.textContent,
   ])
+
+const back = () =>
+  host
+    .querySelector<HTMLButtonElement>('[data-plugin-page] [data-slot="breadcrumb-link"]')
+    ?.click()
+
+const openButton = (id: string) =>
+  host.querySelector<HTMLButtonElement>(`[data-plugin="${id}"] .settings-plugin-open`)
 
 const open = async (id: string) =>
   act(async () =>
@@ -225,7 +241,7 @@ it("[PLUGIN-017|test|opens-its-owner] opens a card's page, and its one action op
   await open("app:repo-butler")
   const page = host.querySelector("[data-plugin-page]")
   expect(page?.getAttribute("data-plugin-page")).toBe("app:repo-butler")
-  expect(page?.querySelector(".settings-plugin-title")?.textContent).toBe("Repo butler")
+  expect(page?.querySelector("#settings-heading")?.textContent).toBe("Repo butler")
   expect(page?.textContent).toContain("By butler.example.com")
   expect(page?.querySelector(".settings-plugin-parts-heading")?.textContent).toBe("Apps1")
   expect(page?.textContent).toContain("Version 0.1.0")
@@ -233,9 +249,7 @@ it("[PLUGIN-017|test|opens-its-owner] opens a card's page, and its one action op
   expect(owner?.getAttribute("aria-label")).toBe("Open Workspace › Apps")
   await act(async () => owner?.click())
   expect(opened).toEqual(["installed-apps"])
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>("[data-plugin-back]")?.click(),
-  )
+  await act(async () => back())
   expect(host.querySelector("[data-plugin-page]")).toBeNull()
 })
 
@@ -471,8 +485,38 @@ it("[PLUGIN-017|test|opens-its-owner] a card's page owns the Settings header and
   const page = host.querySelector("[data-plugin-page]")
   expect(page?.querySelector("h2")?.id).toBe("settings-heading")
   expect(page?.querySelectorAll(".settings-plugin-part .mark-tile")).toHaveLength(1)
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>("[data-plugin-back]")?.click(),
-  )
+  await act(async () => back())
   expect(owned).toEqual([true, false])
+})
+
+it("[PLUGIN-017|test|focus-follows-the-page] focuses an opened page's heading, and the card it came from on Back", async () => {
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} />))
+  openButton("app:repo-butler")?.focus()
+  await open("app:repo-butler")
+  const heading = host.querySelector<HTMLElement>("[data-plugin-page] #settings-heading")
+  expect(heading?.tabIndex).toBe(-1)
+  expect(document.activeElement).toBe(heading)
+  expect(
+    host.querySelector(
+      '[data-plugin-page] nav[data-slot="breadcrumb"] [aria-current="page"]',
+    )?.textContent,
+  ).toBe("Repo butler")
+  await act(async () => back())
+  expect(host.querySelector("[data-plugin-page]")).toBeNull()
+  expect(document.activeElement).toBe(openButton("app:repo-butler"))
+})
+
+it("[PLUGIN-017|test|chosen-again-lists] goes back to the list when Plugins is chosen again, without moving focus", async () => {
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} chosen={1} />))
+  await open("hooks:claude")
+  expect(host.querySelector("[data-plugin-page]")).not.toBeNull()
+  const elsewhere = document.createElement("button")
+  document.body.append(elsewhere)
+  elsewhere.focus()
+  await act(async () => root.render(<Harness mcp={listed} opened={[]} chosen={2} />))
+  expect(host.querySelector("[data-plugin-page]")).toBeNull()
+  expect(cards().map(([id]) => id)).toContain("hooks:claude")
+  expect(owned.at(-1)).toBe(false)
+  expect(document.activeElement).toBe(elsewhere)
+  elsewhere.remove()
 })

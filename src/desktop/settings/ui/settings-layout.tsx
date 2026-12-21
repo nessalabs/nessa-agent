@@ -39,6 +39,7 @@ import {
   SettingsGroupSurface,
   SettingsOpenTab,
   SettingsOwnHeader,
+  SettingsPageChosen,
   settingsHeadingId,
 } from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
@@ -102,6 +103,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     pageKey,
     categories,
     chooseCategory,
+    chosen,
     gateOpen,
     tab,
     tabs,
@@ -435,7 +437,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   <FoundSetting.Provider value={found}>
                     <SettingsOpenTab.Provider value={openTab}>
                       <SettingsOwnHeader.Provider value={setOwnHeader}>
-                        <Page />
+                        <SettingsPageChosen.Provider value={chosen}>
+                          <Page />
+                        </SettingsPageChosen.Provider>
                       </SettingsOwnHeader.Provider>
                     </SettingsOpenTab.Provider>
                   </FoundSetting.Provider>

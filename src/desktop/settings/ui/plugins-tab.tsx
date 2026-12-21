@@ -1,5 +1,16 @@
-import { useContext, useEffect, useMemo, useState } from "react"
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
+import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
 import { Button } from "@nessa-ui/react/button"
+import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { appName } from "../../installed-apps/model/app-name"
@@ -20,6 +31,7 @@ import {
   listWords,
   pluginKindWords,
   pluginsListing,
+  pluginsViewAfter,
   searchPlugins,
   shownPlugin,
   type CookieHelperFacts,
@@ -38,7 +50,12 @@ import {
 } from "../model/settings-catalogue"
 import { helperLabels, helperReady, useCookieHelpers } from "./browser-settings"
 import { hooksChoiceWords, useNativeHooksChoice } from "./native-hooks-rows"
-import { SettingsOpenTab, settingsHeadingId, useOwnHeader } from "./settings-controls"
+import {
+  SettingsOpenTab,
+  SettingsPageChosen,
+  settingsHeadingId,
+  useOwnHeader,
+} from "./settings-controls"
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
 
@@ -121,25 +138,44 @@ export function PluginsTab() {
   const sources = usePluginSources()
   const listing = pluginsListing(sources)
   const [query, setQuery] = useState("")
-  const [opened, setOpened] = useState<string>()
+  const [view, dispatch] = useReducer(pluginsViewAfter, {})
   const openTab = useContext(SettingsOpenTab)
-  const shown = shownPlugin(listing, opened)
-  const gone = opened !== undefined && shown === undefined
+  const chosen = useContext(SettingsPageChosen)
+  const seenChosen = useRef(chosen)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const shown = shownPlugin(listing, view.opened)
+  const gone = view.opened !== undefined && shown === undefined
   useEffect(() => {
-    if (gone) setOpened(undefined)
+    if (gone) dispatch({ kind: "left" })
   }, [gone])
+  useLayoutEffect(() => {
+    if (seenChosen.current === chosen) return
+    seenChosen.current = chosen
+    dispatch({ kind: "left" })
+  }, [chosen])
+  useEffect(() => {
+    const focus = view.focus
+    if (focus?.kind === "heading") heading.current?.focus()
+    else if (focus?.kind === "card")
+      [...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? [])]
+        .find((card) => card.getAttribute("data-plugin") === focus.id)
+        ?.querySelector<HTMLButtonElement>(".settings-plugin-open")
+        ?.focus()
+  }, [view])
   useOwnHeader(shown !== undefined)
   if (shown)
     return (
       <PluginPage
         card={shown}
-        onBack={() => setOpened(undefined)}
+        heading={heading}
+        onBack={() => dispatch({ kind: "back" })}
         onOwner={() => openTab(shown.owner)}
       />
     )
   const cards = searchPlugins(listing.cards, query)
   return (
-    <div className="settings-plugins" data-plugins="">
+    <div ref={list} className="settings-plugins" data-plugins="">
       <div className="settings-plugins-bar">
         <SearchField
           className="settings-plugins-search"
@@ -174,7 +210,7 @@ export function PluginsTab() {
             <PluginCardView
               key={card.id}
               card={card}
-              onOpen={() => setOpened(card.id)}
+              onOpen={() => dispatch({ kind: "open", id: card.id })}
               onOwner={() => openTab(card.owner)}
             />
           ))}
@@ -258,30 +294,31 @@ function PluginCardView({
 
 function PluginPage({
   card,
+  heading,
   onBack,
   onOwner,
 }: {
   card: PluginCard
+  heading: RefObject<HTMLHeadingElement | null>
   onBack: () => void
   onOwner: () => void
 }) {
   return (
     <div className="settings-plugin-page" data-plugin-page={card.id}>
-      <nav className="settings-plugin-crumb" aria-label="Breadcrumb">
-        <button type="button" onClick={onBack} data-plugin-back="">
-          Plugins
-        </button>
-        <DesktopIcon name="chevronRight" />
-        <span aria-current="page">{card.name}</span>
-      </nav>
+      <Breadcrumb
+        label="Breadcrumb"
+        items={[{ label: "Plugins", onSelect: onBack }, { label: card.name }]}
+      />
       <div className="settings-plugin-head">
         <MarkTile size="lg">
           <DesktopIcon name={iconOf(card.kind, card)} />
         </MarkTile>
         <div className="settings-plugin-words">
-          <h2 id={settingsHeadingId} className="settings-plugin-title">
-            {card.name}
-          </h2>
+          <PageHeader
+            level={2}
+            title={card.name}
+            titleProps={{ id: settingsHeadingId, ref: heading, tabIndex: -1 }}
+          />
           <span className="settings-plugin-line">{card.author}</span>
         </div>
         <IconButton

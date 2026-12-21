@@ -7,6 +7,7 @@ import {
   pluginKinds,
   pluginOwners,
   pluginsListing,
+  pluginsViewAfter,
   searchPlugins,
   shownPlugin,
   type CookieHelperFacts,
@@ -409,5 +410,22 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       "Repo butler",
     ])
     expect(searchPlugins(cards, "nothing like it")).toEqual([])
+  })
+
+  it("[PLUGIN-017|unit|focus-follows-the-page] focuses an opened page's heading, and its card again on Back", () => {
+    const opened = pluginsViewAfter({}, { kind: "open", id: "app:repo-butler" })
+    expect(opened).toEqual({ opened: "app:repo-butler", focus: { kind: "heading" } })
+    expect(pluginsViewAfter(opened, { kind: "back" })).toEqual({
+      focus: { kind: "card", id: "app:repo-butler" },
+    })
+    const listed = {}
+    expect(pluginsViewAfter(listed, { kind: "back" })).toBe(listed)
+  })
+
+  it("[PLUGIN-017|unit|chosen-again-lists] goes back to the list without moving focus when the page leaves or Plugins is chosen again", () => {
+    const opened = pluginsViewAfter({}, { kind: "open", id: "hooks:claude" })
+    expect(pluginsViewAfter(opened, { kind: "left" })).toEqual({})
+    const back = pluginsViewAfter(opened, { kind: "back" })
+    expect(pluginsViewAfter(back, { kind: "left" })).toBe(back)
   })
 })

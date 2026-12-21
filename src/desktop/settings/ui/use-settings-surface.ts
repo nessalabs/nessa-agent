@@ -100,6 +100,7 @@ export interface SettingsSurfaceModel {
   pageKey: string
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
+  chosen: number
   gateOpen: GateOpen
   tab: SettingsTabId
   tabs: readonly SettingsTab[]
@@ -251,6 +252,7 @@ export function useSettingsSurface({
   >(() => (openedOn ? { [settingsTab(openedOn).category]: openedOn } : {}))
   const [query, setQuery] = useState("")
   const [ownHeader, setOwnHeader] = useState(false)
+  const [pageChosen, setPageChosen] = useState(0)
   // The setting a search just jumped to, shown briefly on its row.
   const [found, setFound] = useState<SettingId | null>(null)
   const [foundSection, setFoundSection] = useState<{
@@ -414,8 +416,13 @@ export function useSettingsSurface({
     setChosenTabs((all) => ({ ...all, [next.category]: next.id }))
   }
 
+  const chooseCategory = (id: SettingsCategoryId) => {
+    setCategory(id)
+    setPageChosen((count) => count + 1)
+  }
+
   const show = (match: Pick<SettingsMatch, "category" | "tab" | "setting">) => {
-    setCategory(match.category)
+    chooseCategory(match.category)
     setChosenTabs((all) => ({ ...all, [match.category]: match.tab }))
     setFound(match.setting ?? null)
     setFoundSection((prev) =>
@@ -474,7 +481,8 @@ export function useSettingsSurface({
     category,
     pageKey,
     categories,
-    chooseCategory: setCategory,
+    chooseCategory,
+    chosen: pageChosen,
     gateOpen,
     tab,
     tabs,

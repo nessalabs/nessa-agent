@@ -64,6 +64,8 @@ export const settingsHeadingId = "settings-heading"
 
 export const SettingsOwnHeader = createContext<(owned: boolean) => void>(() => {})
 
+export const SettingsPageChosen = createContext(0)
+
 export function useOwnHeader(owned: boolean) {
   const own = useContext(SettingsOwnHeader)
   useLayoutEffect(() => {
