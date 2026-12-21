@@ -69,9 +69,8 @@ pub enum AppsError {
 }
 
 /// The most apps one gateway keeps: as many as `apps.installed` answers
-/// (`maxItems` in the protocol). An install past it, or one whose listing
-/// would not fit one frame ([`ListingFits`]), is refused, so the list always
-/// fits.
+/// (`maxItems` in the protocol). An install past it is refused, so the list
+/// always fits.
 pub const MAX_INSTALLED_APPS: usize = 128;
 
 pub type ListingFits = fn(&[Installed]) -> bool;
