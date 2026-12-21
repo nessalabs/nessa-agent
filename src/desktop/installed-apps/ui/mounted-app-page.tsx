@@ -13,6 +13,7 @@ import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
 import { appName } from "../model/app-name"
+import { useFrameBridge } from "./use-frame-bridge"
 
 const openExternalLink = openInBrowser(hasNativeHost())
 
@@ -30,6 +31,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
   const { gateway, sandbox, installable, listing, requestId } =
     useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
+  const bridge = useFrameBridge(appId)
   const [phase, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
@@ -160,6 +162,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
               })
             }
             onCrashed={() => setPhase({ kind: "crashed" })}
+            bridge={bridge}
             dataAttributes={{ "data-mounted-app-frame": appId }}
           />
         ) : phase.kind === "loading" ? (

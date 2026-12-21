@@ -23,6 +23,7 @@ import {
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
+import type { AppSessions } from "../adapters/app-sessions"
 
 export const setupSheetSurface = lazySurface("App setup", () => import("./setup-sheet"))
 
@@ -35,6 +36,7 @@ export interface InstalledAppsContextValue {
   readonly gateway: InstalledAppsGateway | undefined
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly sandbox: SandboxOrigin | undefined
+  readonly appSessions: AppSessions | undefined
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   /** A fresh request id per change, so a retried change is the same one. */
@@ -54,6 +56,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   gateway: undefined,
   outsideKeys: undefined,
   sandbox: undefined,
+  appSessions: undefined,
   installable: false,
   requestId: () => crypto.randomUUID(),
   listing: { kind: "ready", apps: [] },
@@ -68,6 +71,7 @@ export function InstalledAppsProvider({
   gateway,
   outsideKeys,
   sandbox,
+  appSessions,
   requestId,
   installable,
   children,
@@ -75,6 +79,7 @@ export function InstalledAppsProvider({
   gateway: InstalledAppsGateway | undefined
   outsideKeys?: OutsideKeysGateway
   sandbox?: SandboxOrigin
+  appSessions?: AppSessions
   requestId?: () => string
   installable?: boolean
   children: ReactNode
@@ -262,6 +267,7 @@ export function InstalledAppsProvider({
       gateway,
       outsideKeys,
       sandbox,
+      appSessions,
       installable: canInstall,
       requestId: makeRequestId,
       listing,
@@ -275,6 +281,7 @@ export function InstalledAppsProvider({
       gateway,
       outsideKeys,
       sandbox,
+      appSessions,
       canInstall,
       makeRequestId,
       listing,

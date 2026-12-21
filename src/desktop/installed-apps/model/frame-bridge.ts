@@ -1,5 +1,3 @@
-export const frameCallMethod = "nessa/call"
-
 export type SessionPhase = "none" | "opening" | "open"
 
 export interface FrameCall {

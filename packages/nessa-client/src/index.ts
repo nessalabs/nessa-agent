@@ -33,6 +33,7 @@ export {
   type TerminalApi,
   terminalInputLimit,
   type ChannelApi,
+  type AppRelayApi,
   type AppsApi,
   channelRefusal,
   type AgentEnablementChoice,

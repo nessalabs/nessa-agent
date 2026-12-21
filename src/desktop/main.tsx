@@ -84,7 +84,7 @@ import type { SampleWorkspace } from "./sample-workspace"
 import type { SeededWindow } from "./seeded-window"
 import { faviconSiteIcon } from "./workspace/adapters/favicon-site-icon"
 import { SiteIconProvider } from "./workspace/ui/transcript/site-icon"
-import { hostGateway } from "./adapters/host-gateway"
+import { hostAppGateway, hostGateway } from "./adapters/host-gateway"
 import { reportWithComponents } from "../startup/ui/render-error"
 import { RootBoundary } from "../startup/ui/root-boundary"
 import { WindowZoomProvider, type WindowZoomHost } from "./adapters/window-zoom"
@@ -345,6 +345,8 @@ function startWindow(
     // browser and keeps the window where it is (src-tauri/src/links.rs).
     gateway,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
+    connectApp:
+      gateway !== undefined && backend === "host" ? hostAppGateway(environment) : undefined,
     stage: environment.stage,
     permissionGrants,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
@@ -640,6 +642,9 @@ function startWindow(
                                                                                 }
                                                                                 sandbox={
                                                                                   dependencies.pageSandbox
+                                                                                }
+                                                                                appSessions={
+                                                                                  dependencies.appSessions
                                                                                 }
                                                                               >
                                                                                 <Agent37Provider

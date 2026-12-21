@@ -9,7 +9,7 @@ export {
   createBrowserAuth,
   takeLoginCode,
 } from "./adapters/client/browser-auth"
-export { connectDevSession } from "./adapters/client/dev-session"
+export { connectAppSession, connectDevSession } from "./adapters/client/dev-session"
 export {
   nativeCredentialSource,
   nativeGatewayEndpointSource,
