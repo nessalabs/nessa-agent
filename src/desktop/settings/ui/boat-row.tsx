@@ -1,30 +1,11 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { NessaBoatError, type BoatStatus } from "@nessa/client"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
-const BoatContext = createContext<BoatGateway | undefined>(undefined)
-export function BoatProvider({
-  gateway,
-  children,
-}: {
-  gateway?: BoatGateway
-  children: ReactNode
-}) {
-  return <BoatContext.Provider value={gateway}>{children}</BoatContext.Provider>
-}
-export function useBoatGateway() {
-  return useContext(BoatContext)
-}
+import { useBoatGateway } from "./settings-wiring"
 /** What the Boat connection reads and does: its status, signing in, and disconnecting. */
 export interface BoatConnection {
   readonly gateway: BoatGateway | undefined
@@ -71,7 +52,7 @@ export function useBoatConnection(
   onChange?: (status: BoatStatus) => void,
   seen?: unknown,
 ): BoatConnection {
-  const gateway = useContext(BoatContext)
+  const gateway = useBoatGateway()
   const ensure = useVaultUnlock()
   // An unlock from any dialog (another row's, the page's) reads again.
   const settled = useVaultSettled()

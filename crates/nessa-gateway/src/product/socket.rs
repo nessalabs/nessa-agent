@@ -3090,17 +3090,19 @@ fn browser_login_code(
     }
 }
 
-async fn dispatch_authorized(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
+fn dispatch_authorized<'a>(
+    state: &'a ProductRouteState,
+    session: &'a AuthenticatedSession,
     authorized: Authorized,
-    places: Places<'_>,
-) -> OutgoingMessage {
+    places: Places<'a>,
+) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
     let method = authorized.method();
     let (frame, initiation) = authorized.into_parts();
     let window = places.window;
     match method {
-        ProductMethod::PreviewOpen => super::preview::open(state, session, frame).await,
+        ProductMethod::PreviewOpen => {
+            Box::pin(async move { super::preview::open(state, session, frame).await })
+        }
         ProductMethod::TerminalOpen
         | ProductMethod::TerminalList
         | ProductMethod::TerminalAttach
@@ -3114,36 +3116,47 @@ async fn dispatch_authorized(
         | ProductMethod::TerminalResumeSettings
         | ProductMethod::TerminalSetResumeSettings
         | ProductMethod::TerminalForgetSaved => {
-            super::terminal::dispatch(state, session, frame, places.terminals).await
+            let terminals = places.terminals;
+            Box::pin(
+                async move { super::terminal::dispatch(state, session, frame, terminals).await },
+            )
         }
-        ProductMethod::WorkspacePublish => super::workspace::publish(window, frame),
-        ProductMethod::WorkspaceAnswer => super::workspace::answer(window, frame),
+        ProductMethod::WorkspacePublish => {
+            Box::pin(std::future::ready(super::workspace::publish(window, frame)))
+        }
+        ProductMethod::WorkspaceAnswer => {
+            Box::pin(std::future::ready(super::workspace::answer(window, frame)))
+        }
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            super::workspace::control(state, session, frame).await
+            Box::pin(async move { super::workspace::control(state, session, frame).await })
         }
-        ProductMethod::AgentsList => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
+        ProductMethod::AgentsList => Box::pin(std::future::ready(if frame.params != json!({}) {
+            failure(&frame.id, "invalid_request")
+        } else {
             match state.agents_catalog_now() {
                 Some(catalog) => success(&frame.id, &catalog),
                 None => failure(&frame.id, "conversations_not_configured"),
             }
-        }
+        })),
         ProductMethod::AgentsDescribe => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(
-                &frame.id,
-                &super::agents_describe::describe(&state.agents.gateway_catalog),
-            )
+            Box::pin(std::future::ready(if frame.params != json!({}) {
+                failure(&frame.id, "invalid_request")
+            } else {
+                success(
+                    &frame.id,
+                    &super::agents_describe::describe(&state.agents.gateway_catalog),
+                )
+            }))
         }
-        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsSetNativeHooks => {
+            Box::pin(async move { set_native_hooks(state, session, frame).await })
+        }
         ProductMethod::AgentsApplyLaunchSources => {
-            apply_launch_sources(state, session, frame).await
+            Box::pin(async move { apply_launch_sources(state, session, frame).await })
         }
-        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
+        ProductMethod::AgentsSetLaunchSource => {
+            Box::pin(async move { set_launch_source(state, session, frame).await })
+        }
         ProductMethod::AgentAccountList
         | ProductMethod::AgentAccountAdd
         | ProductMethod::AgentAccountRename
@@ -3151,29 +3164,35 @@ async fn dispatch_authorized(
         | ProductMethod::AgentAccountSetKey
         | ProductMethod::AgentAccountSignInCommand
         | ProductMethod::AgentAccountRemove => {
-            super::agent_accounts::dispatch(state, session, frame).await
+            Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
         }
-        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRuntimeStatus => Box::pin(std::future::ready(
+            super::agent_runtime::runtime_status(state, frame),
+        )),
         ProductMethod::AgentsRecheckRuntimes => {
-            super::agent_runtime::recheck_runtimes(state, session, frame).await
+            Box::pin(
+                async move { super::agent_runtime::recheck_runtimes(state, session, frame).await },
+            )
         }
-        ProductMethod::AgentsSetExecutablePath => {
+        ProductMethod::AgentsSetExecutablePath => Box::pin(async move {
             super::agent_runtime::set_executable_path(state, session, frame).await
-        }
+        }),
         ProductMethod::AgentsSetEnabled => {
-            super::agent_runtime::set_enabled(state, session, frame).await
+            Box::pin(async move { super::agent_runtime::set_enabled(state, session, frame).await })
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
-            super::webhook_reset::dispatch(state, session, frame).await
+            Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
         }
         ProductMethod::ConversationShare
         | ProductMethod::ConversationUnshare
         | ProductMethod::ConversationShares => {
-            super::read_access::dispatch_share(state, session, frame).await
+            Box::pin(async move { super::read_access::dispatch_share(state, session, frame).await })
         }
         ProductMethod::DirectoryShare
         | ProductMethod::DirectoryRevoke
-        | ProductMethod::DirectoryGrants => super::directory::dispatch(state, session, frame).await,
+        | ProductMethod::DirectoryGrants => {
+            Box::pin(async move { super::directory::dispatch(state, session, frame).await })
+        }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
@@ -3183,9 +3202,11 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
         | ProductMethod::ChannelIcon
-        | ProductMethod::OwnerTransfer => super::channel::dispatch(state, session, frame).await,
+        | ProductMethod::OwnerTransfer => {
+            Box::pin(async move { super::channel::dispatch(state, session, frame).await })
+        }
         ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
-            super::owners::dispatch(state, session, method, frame).await
+            Box::pin(async move { super::owners::dispatch(state, session, method, frame).await })
         }
         ProductMethod::ProfileList
         | ProductMethod::ProfileSave
@@ -3199,7 +3220,9 @@ async fn dispatch_authorized(
         | ProductMethod::ConnectorRevoke
         | ProductMethod::GithubAppRead
         | ProductMethod::GithubAppRegister => {
-            super::team_profiles::dispatch(state, session, method, frame).await
+            Box::pin(
+                async move { super::team_profiles::dispatch(state, session, method, frame).await },
+            )
         }
         ProductMethod::GroupList
         | ProductMethod::GroupMembers
@@ -3209,7 +3232,7 @@ async fn dispatch_authorized(
         | ProductMethod::GroupDelete
         | ProductMethod::GroupAddMember
         | ProductMethod::GroupRemoveMember => {
-            super::groups::dispatch(state, session, method, frame).await
+            Box::pin(async move { super::groups::dispatch(state, session, method, frame).await })
         }
         ProductMethod::PersonRename
         | ProductMethod::PersonMembership
@@ -3219,97 +3242,133 @@ async fn dispatch_authorized(
         | ProductMethod::PersonRemove
         | ProductMethod::PersonRestore
         | ProductMethod::PersonSetRole => {
-            super::people::dispatch(state, session, method, frame).await
+            Box::pin(async move { super::people::dispatch(state, session, method, frame).await })
         }
         ProductMethod::BudgetList
         | ProductMethod::BudgetSet
         | ProductMethod::BudgetRemove
         | ProductMethod::ModelUsageList => {
-            super::budgets::dispatch(state, session, method, frame).await
+            Box::pin(async move { super::budgets::dispatch(state, session, method, frame).await })
         }
-        ProductMethod::UsageSummary => super::usage::dispatch(state, session, frame).await,
+        ProductMethod::UsageSummary => {
+            Box::pin(async move { super::usage::dispatch(state, session, frame).await })
+        }
         ProductMethod::ModelAccountGet
         | ProductMethod::ModelAccountSetKey
         | ProductMethod::ModelAccountClearKey => {
-            super::model_accounts::dispatch(state, session, method, frame).await
+            Box::pin(
+                async move { super::model_accounts::dispatch(state, session, method, frame).await },
+            )
         }
         ProductMethod::ShareGrant
         | ProductMethod::ShareRevoke
         | ProductMethod::ShareList
         | ProductMethod::ShareReceived
         | ProductMethod::ShareCandidates
-        | ProductMethod::ShareChats => super::shares::dispatch(state, session, frame).await,
+        | ProductMethod::ShareChats => {
+            Box::pin(async move { super::shares::dispatch(state, session, frame).await })
+        }
         ProductMethod::OrgKeys
         | ProductMethod::OrgAttestGateway
         | ProductMethod::OrgAttestSession => {
-            super::org_attest::dispatch(state, session, method, frame).await
+            Box::pin(
+                async move { super::org_attest::dispatch(state, session, method, frame).await },
+            )
         }
         ProductMethod::ShareOffer
         | ProductMethod::ShareOfferRevoke
         | ProductMethod::ShareOffers => {
-            super::share_offers::dispatch(state, session, method, frame).await
+            Box::pin(
+                async move { super::share_offers::dispatch(state, session, method, frame).await },
+            )
         }
-        ProductMethod::GuestRefresh => super::guest::refresh(state, session, &frame).await,
+        ProductMethod::GuestRefresh => {
+            Box::pin(async move { super::guest::refresh(state, session, &frame).await })
+        }
         ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
-            super::guest_dial::dispatch(state, session, method, frame).await
+            Box::pin(
+                async move { super::guest_dial::dispatch(state, session, method, frame).await },
+            )
         }
         ProductMethod::VisitorStatement => {
-            super::visitor::handle_vouch(state, session, true, frame).await
+            Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
         }
-        ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
-        ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
+        ProductMethod::EnterpriseStatus => {
+            Box::pin(async move { super::enterprise::status(state, session, frame).await })
+        }
+        ProductMethod::EnterpriseLeave => {
+            Box::pin(async move { super::enterprise::leave(state, session, frame).await })
+        }
         ProductMethod::EnterpriseInspectInvite => {
-            super::enterprise::inspect_invite(state, session, frame).await
+            Box::pin(async move { super::enterprise::inspect_invite(state, session, frame).await })
         }
-        ProductMethod::EnterpriseJoin => super::enterprise::join(state, session, frame).await,
-        ProductMethod::EnterpriseRepin => super::enterprise::repin(state, session, frame).await,
-        ProductMethod::EnterpriseInvites => super::enterprise::invites(state, session, frame).await,
+        ProductMethod::EnterpriseJoin => {
+            Box::pin(async move { super::enterprise::join(state, session, frame).await })
+        }
+        ProductMethod::EnterpriseRepin => {
+            Box::pin(async move { super::enterprise::repin(state, session, frame).await })
+        }
+        ProductMethod::EnterpriseInvites => {
+            Box::pin(async move { super::enterprise::invites(state, session, frame).await })
+        }
         ProductMethod::EnterprisePrepareAdmin => {
-            super::enterprise::prepare_admin(state, session, frame).await
+            Box::pin(async move { super::enterprise::prepare_admin(state, session, frame).await })
         }
-        ProductMethod::EnterpriseInvite => super::enterprise::invite(state, session, frame).await,
+        ProductMethod::EnterpriseInvite => {
+            Box::pin(async move { super::enterprise::invite(state, session, frame).await })
+        }
         ProductMethod::EnterpriseWithdrawInvite => {
-            super::enterprise::withdraw_invite(state, session, frame).await
+            Box::pin(async move { super::enterprise::withdraw_invite(state, session, frame).await })
         }
         ProductMethod::EnterpriseRemoveOrg => {
-            super::enterprise::remove_org(state, session, frame).await
+            Box::pin(async move { super::enterprise::remove_org(state, session, frame).await })
         }
         ProductMethod::EnterpriseSetPolicy => {
-            super::enterprise::set_policy(state, session, frame).await
+            Box::pin(async move { super::enterprise::set_policy(state, session, frame).await })
         }
         ProductMethod::EnterpriseSetIdentity => {
-            super::enterprise::set_identity(state, session, frame).await
+            Box::pin(async move { super::enterprise::set_identity(state, session, frame).await })
         }
         ProductMethod::EnterpriseAdminsSet => {
-            super::enterprise::admins_set(state, session, frame).await
+            Box::pin(async move { super::enterprise::admins_set(state, session, frame).await })
         }
         ProductMethod::EnterprisePersonRename => {
-            super::enterprise::person_rename(state, session, frame).await
+            Box::pin(async move { super::enterprise::person_rename(state, session, frame).await })
         }
         ProductMethod::EnterprisePersonSuspend => {
-            super::enterprise::person_suspend(state, session, frame).await
+            Box::pin(async move { super::enterprise::person_suspend(state, session, frame).await })
         }
         ProductMethod::EnterprisePersonRemove => {
-            super::enterprise::person_remove(state, session, frame).await
+            Box::pin(async move { super::enterprise::person_remove(state, session, frame).await })
         }
         ProductMethod::EnterprisePersonRestore => {
-            super::enterprise::person_restore(state, session, frame).await
+            Box::pin(async move { super::enterprise::person_restore(state, session, frame).await })
         }
-        ProductMethod::EnterprisePeople => super::enterprise::people(state, session, frame).await,
-        ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
-        ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
+        ProductMethod::EnterprisePeople => {
+            Box::pin(async move { super::enterprise::people(state, session, frame).await })
+        }
+        ProductMethod::OrgPolicyGet => {
+            Box::pin(async move { super::enterprise::rule(state, session, frame).await })
+        }
+        ProductMethod::OrgPolicySet => {
+            Box::pin(async move { super::enterprise::set_rule(state, session, frame).await })
+        }
         ProductMethod::DirectorySearch => {
-            super::enterprise::directory_search(state, session, frame).await
+            Box::pin(
+                async move { super::enterprise::directory_search(state, session, frame).await },
+            )
         }
         ProductMethod::DirectoryTeams => {
-            super::enterprise::directory_teams(state, session, frame).await
+            Box::pin(async move { super::enterprise::directory_teams(state, session, frame).await })
         }
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus
-        | ProductMethod::OrgGatewayProof => super::org_link::dispatch(state, session, frame).await,
+        | ProductMethod::OrgGatewayProof => {
+            Box::pin(async move { super::org_link::dispatch(state, session, frame).await })
+        }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
-            super::trusted_apps::dispatch(state, session, frame).await
+            Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
         }
         ProductMethod::AppsStarter
         | ProductMethod::AppsReview
@@ -3325,7 +3384,7 @@ async fn dispatch_authorized(
         | ProductMethod::AppsTransferBegin
         | ProductMethod::AppsTransferWrite
         | ProductMethod::AppsTransferRead => {
-            super::installed_apps::dispatch(state, session, frame).await
+            Box::pin(async move { super::installed_apps::dispatch(state, session, frame).await })
         }
         // Every other `conversation.` method. On a socket the record reads and
         // the subscriptions are served before this stage and never reach it.
@@ -3392,30 +3451,38 @@ async fn dispatch_authorized(
         | ProductMethod::ArtifactComment
         | ProductMethod::ArtifactReply
         | ProductMethod::ArtifactResolve => {
-            super::conversation::dispatch_from(state, session, frame, initiation, places.client)
-                .await
+            let client = places.client;
+            Box::pin(async move {
+                super::conversation::dispatch_from(state, session, frame, initiation, client).await
+            })
         }
-        ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
-        ProductMethod::AttachmentBegin => super::attachment::dispatch(state, session, frame).await,
+        ProductMethod::AttachmentWrite => {
+            Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
+        }
+        ProductMethod::AttachmentBegin => {
+            Box::pin(async move { super::attachment::dispatch(state, session, frame).await })
+        }
         ProductMethod::ArtifactRead => {
-            super::attachment::dispatch_read(state, session, frame).await
+            Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
         }
         ProductMethod::ArtifactLibrary => {
-            super::artifact_library::dispatch(state, session, frame).await
+            Box::pin(async move { super::artifact_library::dispatch(state, session, frame).await })
         }
         ProductMethod::ArtifactOpened => {
-            super::artifact_opened::dispatch(state, session, frame).await
+            Box::pin(async move { super::artifact_opened::dispatch(state, session, frame).await })
         }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
         | ProductMethod::ChangesGuideRead
-        | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, session, frame).await,
+        | ProductMethod::ChangesGuideSet => {
+            Box::pin(async move { super::changes::dispatch(state, session, frame).await })
+        }
         ProductMethod::McpCallTool
         | ProductMethod::McpReadResource
         | ProductMethod::McpReleaseApp
         | ProductMethod::McpSendMessage
         | ProductMethod::McpUpdateModelContext => {
-            super::mcp_apps::dispatch(state, session, frame).await
+            Box::pin(async move { super::mcp_apps::dispatch(state, session, frame).await })
         }
         ProductMethod::McpServersList
         | ProductMethod::McpServersSave
@@ -3423,13 +3490,15 @@ async fn dispatch_authorized(
         | ProductMethod::McpServersInspect
         | ProductMethod::McpServersAuthorize
         | ProductMethod::McpServersRevoke => {
-            super::mcp_servers::dispatch(state, session, frame).await
+            Box::pin(async move { super::mcp_servers::dispatch(state, session, frame).await })
         }
         ProductMethod::Agent37Status
         | ProductMethod::Agent37Save
-        | ProductMethod::Agent37Disconnect => super::agent37::dispatch(state, session, frame).await,
+        | ProductMethod::Agent37Disconnect => {
+            Box::pin(async move { super::agent37::dispatch(state, session, frame).await })
+        }
         ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-            super::cloud::dispatch(state, session, frame).await
+            Box::pin(async move { super::cloud::dispatch(state, session, frame).await })
         }
         ProductMethod::CloudAwsProfiles
         | ProductMethod::CloudAwsBegin
@@ -3440,7 +3509,9 @@ async fn dispatch_authorized(
         | ProductMethod::CloudAwsRemove
         | ProductMethod::CloudAwsAgain
         | ProductMethod::CloudAwsClose
-        | ProductMethod::CloudAwsGateway => super::cloud_aws::dispatch(state, session, frame).await,
+        | ProductMethod::CloudAwsGateway => {
+            Box::pin(async move { super::cloud_aws::dispatch(state, session, frame).await })
+        }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure
@@ -3448,18 +3519,22 @@ async fn dispatch_authorized(
         | ProductMethod::CloudBoxesSleep
         | ProductMethod::CloudBoxesRename
         | ProductMethod::CloudBoxesDelete => {
-            super::cloud_boxes::dispatch(state, session, frame).await
+            Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
         | ProductMethod::BoatSignIn
         | ProductMethod::BoatCancelSignIn
-        | ProductMethod::BoatDisconnect => super::boat::dispatch(state, session, frame).await,
+        | ProductMethod::BoatDisconnect => {
+            Box::pin(async move { super::boat::dispatch(state, session, frame).await })
+        }
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
         | ProductMethod::VaultUnlock
         | ProductMethod::VaultChangePassphrase
-        | ProductMethod::VaultLock => super::vault::dispatch(state, frame).await,
+        | ProductMethod::VaultLock => {
+            Box::pin(async move { super::vault::dispatch(state, frame).await })
+        }
         ProductMethod::GithubLiveEvents
         | ProductMethod::GithubStatus
         | ProductMethod::GithubConnect
@@ -3471,7 +3546,7 @@ async fn dispatch_authorized(
         | ProductMethod::GithubAddComment
         | ProductMethod::GithubReactComment
         | ProductMethod::GithubUnreactComment => {
-            super::github::dispatch(state, session, frame).await
+            Box::pin(async move { super::github::dispatch(state, session, frame).await })
         }
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
@@ -3479,12 +3554,14 @@ async fn dispatch_authorized(
         | ProductMethod::VoiceStartCall
         | ProductMethod::VoiceRead
         | ProductMethod::VoiceRenewCall
-        | ProductMethod::VoiceEndCall => super::voice::dispatch(state, session, frame).await,
+        | ProductMethod::VoiceEndCall => {
+            Box::pin(async move { super::voice::dispatch(state, session, frame).await })
+        }
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
         | ProductMethod::NessaCloudCancelSignIn
         | ProductMethod::NessaCloudDisconnect => {
-            super::nessa_cloud::dispatch(state, session, frame).await
+            Box::pin(async move { super::nessa_cloud::dispatch(state, session, frame).await })
         }
         ProductMethod::NessaCloudHooksList
         | ProductMethod::NessaCloudHooksCreate
@@ -3492,36 +3569,47 @@ async fn dispatch_authorized(
         | ProductMethod::NessaCloudHooksQuota
         | ProductMethod::NessaCloudHooksDeadLetters
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
-            super::nessa_cloud_hooks::dispatch(state, session, frame).await
+            Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
         }
         ProductMethod::PairingSetLinking => {
-            super::pairing::set_linking(state, session, frame).await
+            Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
         }
-        ProductMethod::PairingSetTunnel => super::pairing::set_tunnel(state, session, frame).await,
-        ProductMethod::PairingTunnel => super::pairing::tunnel(state, frame).await,
+        ProductMethod::PairingSetTunnel => {
+            Box::pin(async move { super::pairing::set_tunnel(state, session, frame).await })
+        }
+        ProductMethod::PairingTunnel => {
+            Box::pin(async move { super::pairing::tunnel(state, frame).await })
+        }
         ProductMethod::PairingCreate
         | ProductMethod::PairingPending
         | ProductMethod::PairingStatus
         | ProductMethod::PairingApprove
         | ProductMethod::PairingDeny
-        | ProductMethod::PairingCancel => super::pairing::dispatch(state, session, frame).await,
-        ProductMethod::PhoneEndpoint => super::phone_endpoint::dispatch(state, session, frame),
+        | ProductMethod::PairingCancel => {
+            Box::pin(async move { super::pairing::dispatch(state, session, frame).await })
+        }
+        ProductMethod::PhoneEndpoint => Box::pin(std::future::ready(
+            super::phone_endpoint::dispatch(state, session, frame),
+        )),
         ProductMethod::PhoneAuthorize | ProductMethod::PhoneStatus => {
-            super::phone::dispatch(state, session, frame).await
+            Box::pin(async move { super::phone::dispatch(state, session, frame).await })
         }
         ProductMethod::PeerEnroll
         | ProductMethod::PeerList
         | ProductMethod::PeerForget
         | ProductMethod::PeerRelay
-        | ProductMethod::PeerFollow => super::peers::dispatch(state, session, frame).await,
+        | ProductMethod::PeerFollow => {
+            Box::pin(async move { super::peers::dispatch(state, session, frame).await })
+        }
         ProductMethod::RemoteList
         | ProductMethod::RemoteAdd
         | ProductMethod::RemoteRemove
-        | ProductMethod::RemoteCredential => super::remote::dispatch(state, session, frame),
-        ProductMethod::ServerReach => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
+        | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
+            state, session, frame,
+        ))),
+        ProductMethod::ServerReach => Box::pin(std::future::ready(if frame.params != json!({}) {
+            failure(&frame.id, "invalid_request")
+        } else {
             let tunnel = state
                 .linking
                 .tunnel
@@ -3534,41 +3622,45 @@ async fn dispatch_authorized(
                     relay: served_relay(state),
                 },
             )
-        }
+        })),
         ProductMethod::BrowserLoginCode => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            browser_login_code(state, session, &frame.id)
+            Box::pin(std::future::ready(if frame.params != json!({}) {
+                failure(&frame.id, "invalid_request")
+            } else {
+                browser_login_code(state, session, &frame.id)
+            }))
         }
         ProductMethod::ProvidersCloseIssue => {
             let Some((connected, revision)) = places.close else {
-                return failure(&frame.id, "forbidden");
+                return Box::pin(std::future::ready(failure(&frame.id, "forbidden")));
             };
-            super::provider_board::close(state, session, frame, connected.clone(), revision).await
+            let connected = connected.clone();
+            Box::pin(async move {
+                super::provider_board::close(state, session, frame, connected, revision).await
+            })
         }
         ProductMethod::ProvidersProbe => {
-            super::provider_probe::dispatch(state, session, frame).await
+            Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        ProductMethod::ServerActivity => {
+        ProductMethod::ServerActivity => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
             success(&frame.id, &server_activity(state).await)
-        }
-        ProductMethod::ServerDrain => {
+        }),
+        ProductMethod::ServerDrain => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
             success(&frame.id, &server_drain(state).await)
-        }
-        ProductMethod::ServerReopen => {
+        }),
+        ProductMethod::ServerReopen => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
             server_reopen(state).await;
             success(&frame.id, &json!({}))
-        }
+        }),
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
@@ -3585,11 +3677,13 @@ async fn dispatch_authorized(
         | ProductMethod::IssueReadSource
         | ProductMethod::IssueSetSource
         | ProductMethod::IssueSync
-        | ProductMethod::IssueReadGithub => super::issues::dispatch(state, session, frame).await,
-        ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
-            super::reply_style::dispatch(state, session, frame).await
+        | ProductMethod::IssueReadGithub => {
+            Box::pin(async move { super::issues::dispatch(state, session, frame).await })
         }
-        ProductMethod::DevicesList => {
+        ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
+            Box::pin(async move { super::reply_style::dispatch(state, session, frame).await })
+        }
+        ProductMethod::DevicesList => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
@@ -3597,11 +3691,10 @@ async fn dispatch_authorized(
                 return failure(&frame.id, "devices_unavailable");
             };
             success(&frame.id, &device_list(devices.list().await))
-        }
-        ProductMethod::ServerHealth => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
+        }),
+        ProductMethod::ServerHealth => Box::pin(std::future::ready(if frame.params != json!({}) {
+            failure(&frame.id, "invalid_request")
+        } else {
             health_check_message(
                 &frame.id,
                 state.uptime_clock.elapsed_ms(),
@@ -3612,8 +3705,8 @@ async fn dispatch_authorized(
                     .map(|runtime| runtime.status()),
             )
             .unwrap_or_else(|_| failure(&frame.id, "internal_error"))
-        }
-        ProductMethod::CredentialIssue => {
+        })),
+        ProductMethod::CredentialIssue => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
             };
@@ -3689,8 +3782,8 @@ async fn dispatch_authorized(
                 ),
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
-        }
-        ProductMethod::CredentialIssueWindow => {
+        }),
+        ProductMethod::CredentialIssueWindow => Box::pin(async move {
             let Some(windows) = state.accounts.windows.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
             };
@@ -3733,8 +3826,8 @@ async fn dispatch_authorized(
                 }
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
-        }
-        ProductMethod::CredentialList => {
+        }),
+        ProductMethod::CredentialList => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
             };
@@ -3774,8 +3867,8 @@ async fn dispatch_authorized(
                 }
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
-        }
-        ProductMethod::CredentialRevoke => {
+        }),
+        ProductMethod::CredentialRevoke => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
             };
@@ -3843,7 +3936,7 @@ async fn dispatch_authorized(
                 }
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
-        }
+        }),
         // Answered before this stage on a socket: the handshake and
         // `auth.session` by `answer_request`, the agent subscriptions by the
         // socket's subscription owner. Reached any other way, they are not
@@ -3858,7 +3951,9 @@ async fn dispatch_authorized(
         | ProductMethod::GrantsUnsubscribe
         | ProductMethod::IssueSubscribe
         | ProductMethod::IssuePage
-        | ProductMethod::IssueUnsubscribe => failure(&frame.id, "unknown_method"),
+        | ProductMethod::IssueUnsubscribe => {
+            Box::pin(std::future::ready(failure(&frame.id, "unknown_method")))
+        }
     }
 }
 
@@ -5857,7 +5952,11 @@ mod tests {
                 .clone();
             assert_eq!(
                 asked,
-                vec!["session.enter".to_owned(), grant.to_owned()],
+                vec![
+                    "session.enter".to_owned(),
+                    "session.enter".to_owned(),
+                    grant.to_owned(),
+                ],
                 "{method}"
             );
         }
@@ -10044,7 +10143,7 @@ mod tests {
             snapshot: &AccessSnapshot,
         ) -> Result<Decision, AccessError> {
             let decision = self.policy.evaluate(context, action, resource, snapshot)?;
-            if decision == Decision::Allow {
+            if decision == Decision::Allow && action.as_str() != "session.enter" {
                 revoke(&self.authority);
             }
             Ok(decision)

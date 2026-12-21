@@ -7,6 +7,8 @@ import type {
   SshHostsView,
 } from "../../workspace"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
+import type { Agent37Gateway } from "../adapters/agent37-gateway"
+import type { BoatGateway } from "../adapters/boat-gateway"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import type { GithubGateway } from "../adapters/github-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
@@ -16,6 +18,7 @@ import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import type { NessaCloudWebhooksGateway } from "../adapters/nessa-cloud-webhooks-gateway"
 import type { LaunchSourcesGateway } from "../adapters/launch-sources-gateway"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
+import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { autoPickWords } from "../model/decision-wait"
 
@@ -309,4 +312,54 @@ export function useAutoPickWords(): string | undefined {
     }
   }, [gateway])
   return words
+}
+
+export const Agent37Context = createContext<Agent37Gateway | undefined>(undefined)
+
+export function Agent37Provider({
+  gateway,
+  children,
+}: {
+  gateway?: Agent37Gateway
+  children: ReactNode
+}) {
+  return <Agent37Context.Provider value={gateway}>{children}</Agent37Context.Provider>
+}
+
+export function useAgent37Gateway() {
+  return useContext(Agent37Context)
+}
+
+export const BoatContext = createContext<BoatGateway | undefined>(undefined)
+
+export function BoatProvider({
+  gateway,
+  children,
+}: {
+  gateway?: BoatGateway
+  children: ReactNode
+}) {
+  return <BoatContext.Provider value={gateway}>{children}</BoatContext.Provider>
+}
+
+export function useBoatGateway() {
+  return useContext(BoatContext)
+}
+
+export const ReplyStyleContext = createContext<ReplyStyleGateway | undefined>(undefined)
+
+export function ReplyStyleProvider({
+  gateway,
+  children,
+}: {
+  gateway?: ReplyStyleGateway
+  children: ReactNode
+}) {
+  return (
+    <ReplyStyleContext.Provider value={gateway}>{children}</ReplyStyleContext.Provider>
+  )
+}
+
+export function useReplyStyleGateway() {
+  return useContext(ReplyStyleContext)
 }

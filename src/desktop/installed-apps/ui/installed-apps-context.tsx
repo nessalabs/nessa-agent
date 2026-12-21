@@ -1,4 +1,5 @@
 import {
+  Suspense,
   createContext,
   useCallback,
   useEffect,
@@ -10,6 +11,7 @@ import {
 } from "react"
 import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
 import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
   closedSheet,
   setupIsLive,
@@ -18,10 +20,11 @@ import {
   type SetupAnswer,
   type SheetEvent,
 } from "../model/setup-sheet"
-import { SetupSheet } from "./setup-sheet"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
+
+export const setupSheetSurface = lazySurface("App setup", () => import("./setup-sheet"))
 
 export type InstalledAppsListing =
   | { readonly kind: "reading" }
@@ -286,7 +289,13 @@ export function InstalledAppsProvider({
   return (
     <InstalledAppsContext.Provider value={value}>
       {children}
-      <SetupSheet state={sheet} dispatch={sheetEvent} />
+      {sheet.kind === "open" ? (
+        <SurfaceBoundary place="overlay" onClose={() => sheetEvent({ type: "cancel" })}>
+          <Suspense fallback={null}>
+            <setupSheetSurface.Surface state={sheet} dispatch={sheetEvent} />
+          </Suspense>
+        </SurfaceBoundary>
+      ) : null}
     </InstalledAppsContext.Provider>
   )
 }

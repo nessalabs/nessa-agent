@@ -159,3 +159,5 @@ export function SetupSheet({
     </Dialog>
   )
 }
+
+export default SetupSheet

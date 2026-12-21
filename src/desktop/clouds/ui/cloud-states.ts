@@ -6,8 +6,7 @@
 import { useEffect, useState } from "react"
 import type { Cloud as GatewayCloud } from "@nessa/client"
 import type { CloudState } from "../../devices/adapters/devices-gateway"
-import { useAgent37Gateway } from "../../settings/ui/agent37-row"
-import { useBoatGateway } from "../../settings/ui/boat-row"
+import { useAgent37Gateway, useBoatGateway } from "../../settings/ui/settings-wiring"
 import type { Cloud } from "../model/clouds"
 
 // The registry's clouds are the gateway's, no more and no fewer.

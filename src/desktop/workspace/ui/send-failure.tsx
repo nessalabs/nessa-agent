@@ -1,3 +1,5 @@
+import { Suspense } from "react"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { RefusedAgentSetup } from "../../../onboarding/ui/selected-agent-setup"
 import { agentForProvider } from "../../model/composer-options"
 import { SendFailure } from "../../../conversation"
@@ -15,7 +17,8 @@ import {
 import { useOwnerName } from "./panes/use-viewer"
 import { agentName, agentOf } from "../model/workspace-index"
 import type { AgentId } from "../../../onboarding/model/onboarding"
-import { BoatSignIn, useBoatConnection } from "../../settings/ui/boat-row"
+
+const boatRecoverySurface = lazySurface("Boat sign-in", () => import("./boat-recovery"))
 
 /**
  * What a chat's dock offers for its refused message: only a way to fix
@@ -99,19 +102,12 @@ function RefusedSetup({
   )
 }
 
-/**
- * A message refused because where its chat runs is not set up: when Boat is
- * not connected, that is the likely place, so connecting it is offered here.
- */
 function BoatRecovery() {
-  const boat = useBoatConnection()
-  if (boat.unread || boat.status === undefined || boat.status.state === "connected")
-    return null
   return (
-    <div className="settings-boat" data-boat-connect>
-      <p role="status">Chats on Boat need Boat connected on this Nessa.</p>
-      <BoatSignIn connection={boat} />
-      {boat.error && <p role="alert">{boat.error}</p>}
-    </div>
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <boatRecoverySurface.Surface />
+      </Suspense>
+    </SurfaceBoundary>
   )
 }

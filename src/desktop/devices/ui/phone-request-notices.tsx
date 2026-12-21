@@ -1,7 +1,8 @@
 import { Button } from "@nessa-ui/react/button"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
-import { useContext, useEffect, useState } from "react"
+import { Suspense, useContext, useEffect, useState } from "react"
 import { useNow } from "../../../clock"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
@@ -13,10 +14,11 @@ import {
   phonesToNotice,
   type IntroducedPhone,
 } from "../model/introduced-phones"
-import { AllowPhoneDialog } from "./allow-phone-dialog"
 import { DevicesGatewayContext } from "./devices-context"
 import "../../ui/notice-card.css"
 import "./phone-request-notices.css"
+
+const allowPhoneSurface = lazySurface("Allow phone", () => import("./allow-phone-dialog"))
 
 export function PhoneRequestNotices({
   host,
@@ -81,13 +83,17 @@ export function PhoneRequestNotices({
         </section>
       ) : null}
       <div ref={setLayer} className="phone-requests-layer" />
-      {layer ? (
+      {layer && reviewing !== null ? (
         <PortalContainerProvider container={layer}>
-          <AllowPhoneDialog
-            phone={reviewing}
-            actions={actions}
-            onClose={() => setReviewing(null)}
-          />
+          <SurfaceBoundary place="overlay" onClose={() => setReviewing(null)}>
+            <Suspense fallback={null}>
+              <allowPhoneSurface.Surface
+                phone={reviewing}
+                actions={actions}
+                onClose={() => setReviewing(null)}
+              />
+            </Suspense>
+          </SurfaceBoundary>
         </PortalContainerProvider>
       ) : null}
     </div>
