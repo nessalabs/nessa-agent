@@ -9,7 +9,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .workspace-browser-toolbar:hover .browser-address-box {
+  .workspace-browser-toolbar:is(:hover, :has(:focus-visible)) .browser-address-box {
     background: color-mix(in srgb, currentColor 7%, transparent);
   }
 }

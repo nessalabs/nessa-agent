@@ -195,7 +195,7 @@ export async function toolbarRestsQuietly(
     abort,
     `${engine}: the header to rest with Reload dimmed and its long title cut short`,
   )
-  assert.equal(rest.back, "0", `${engine}: Back is gone while it has nowhere to go`)
+  assert.equal(rest.back, "0.25", `${engine}: Back is faint while it has nowhere to go`)
   assert.equal(rest.private, "0", `${engine}: Private browsing waits for the pointer`)
   await toolbar.hover()
   const hovered = await waitFor(

@@ -103,8 +103,16 @@
       :has(:focus-visible),
       :has([aria-haspopup="menu"][aria-expanded="true"])
     )
-    > .desktop-icon-button.workspace-browser-travel:not(:disabled) {
+    > .desktop-icon-button.workspace-browser-travel {
     opacity: 0.6;
+  }
+  .workspace-browser-toolbar:not(
+      :hover,
+      :has(:focus-visible),
+      :has([aria-haspopup="menu"][aria-expanded="true"])
+    )
+    > .desktop-icon-button.workspace-browser-travel:disabled {
+    opacity: 0.25;
   }
 }
 .workspace-browser-page {
