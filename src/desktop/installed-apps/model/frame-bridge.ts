@@ -5,10 +5,19 @@ export interface FrameCall {
   readonly id: string | number
   readonly method: string
   readonly params: unknown
+  readonly bytes: number
 }
+
+export interface BridgeLimits {
+  readonly calls: number
+  readonly bytes: number
+}
+
+export const retainedBytesLimit = 8 * 1024 * 1024
 
 export interface BridgeState {
   readonly appId: string
+  readonly limits: BridgeLimits
   readonly document: number
   readonly session: SessionPhase
   readonly waiting: readonly FrameCall[]
@@ -18,7 +27,8 @@ export interface BridgeState {
   readonly listening: boolean
 }
 
-export type BridgeRefusal = "app_unavailable" | "app_session_closed" | "invalid_request"
+export type BridgeRefusal =
+  "app_unavailable" | "app_session_closed" | "invalid_request" | "too_many_requests"
 
 export type BridgeEvent =
   | {
@@ -55,9 +65,10 @@ export type BridgeEffect =
     }
   | { readonly kind: "context"; readonly document: number; readonly projectId: string }
 
-export function openBridge(appId: string): BridgeState {
+export function openBridge(appId: string, limits: BridgeLimits): BridgeState {
   return {
     appId,
+    limits,
     document: 0,
     session: "none",
     waiting: [],
@@ -74,7 +85,23 @@ function callOf(
   const id = event.id
   if (typeof id !== "string" && typeof id !== "number") return undefined
   if (typeof event.method !== "string" || event.method.length === 0) return undefined
-  return { document: event.document, id, method: event.method, params: event.params }
+  const text = JSON.stringify(event.params) as string | undefined
+  return {
+    document: event.document,
+    id,
+    method: event.method,
+    params: event.params,
+    bytes: text === undefined ? 0 : utf8.encode(text).length,
+  }
+}
+
+const utf8 = new TextEncoder()
+
+function withinLimits(state: BridgeState, call: FrameCall): boolean {
+  const held = [...state.waiting, ...state.sent]
+  if (held.length >= state.limits.calls) return false
+  const bytes = held.reduce((total, each) => total + each.bytes, call.bytes)
+  return bytes <= state.limits.bytes
 }
 
 function refuse(call: FrameCall, code: BridgeRefusal): BridgeEffect {
@@ -111,7 +138,13 @@ export function bridgeStep(
               state,
               [
                 refuse(
-                  { document: event.document, id, method: "", params: undefined },
+                  {
+                    document: event.document,
+                    id,
+                    method: "",
+                    params: undefined,
+                    bytes: 0,
+                  },
                   "invalid_request",
                 ),
               ],
@@ -125,6 +158,7 @@ export function bridgeStep(
         return [state, [refuse(call, "invalid_request")]]
       }
       if (state.ended) return [state, [refuse(call, "app_unavailable")]]
+      if (!withinLimits(state, call)) return [state, [refuse(call, "too_many_requests")]]
       if (state.session === "open") {
         return [{ ...state, sent: [...state.sent, call] }, [{ kind: "send", call }]]
       }

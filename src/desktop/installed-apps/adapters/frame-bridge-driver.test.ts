@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import { NessaRpcError } from "@nessa/client"
 import { appSessions, type AppSessionClient } from "./app-sessions"
+import { pendingLimit } from "../../widgets/app/application/bridge"
+import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge } from "./frame-bridge-driver"
 
 const SECRET = "app-secret-never-posted"
@@ -170,6 +172,54 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
         error: { code: -32000, message: "forbidden", data: { code: "forbidden" } },
       },
     ])
+  })
+})
+
+describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
+  const tooMany = (id: number) => ({
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: -32000,
+      message: "too_many_requests",
+      data: { code: "too_many_requests" },
+    },
+  })
+
+  it("holds at most pendingLimit calls, refuses the rest at once, and sends only those it held", async () => {
+    let issue: (value: { credential: string }) => void = () => {}
+    const { sessions, clients } = world(
+      () =>
+        new Promise((resolve) => {
+          issue = resolve
+        }),
+    )
+    const { bridge, posted } = frame(sessions, "a")
+    for (let id = 0; id < 1_000; id++) bridge.heard(id, "issue.list", { id })
+    expect(posted).toEqual(
+      Array.from({ length: 1_000 - pendingLimit }, (_, at) => tooMany(pendingLimit + at)),
+    )
+    issue({ credential: SECRET })
+    await settle()
+    expect(clients[0]?.calls).toHaveLength(pendingLimit)
+    expect(posted).toHaveLength(1_000)
+    bridge.heard(1_000, "issue.list", {})
+    await settle()
+    expect(posted.at(-1)).toEqual({
+      jsonrpc: "2.0",
+      id: 1_000,
+      result: { method: "issue.list", credentialSeen: false },
+    })
+  })
+
+  it("refuses a call whose payload would take the held bytes past their bound", async () => {
+    const { sessions } = world(() => new Promise(() => {}))
+    const { bridge, posted } = frame(sessions, "a")
+    const half = "x".repeat(retainedBytesLimit / 2)
+    bridge.heard(1, "issue.create", { body: half })
+    expect(posted).toEqual([])
+    bridge.heard(2, "issue.create", { body: half })
+    expect(posted).toEqual([tooMany(2)])
   })
 })
 

@@ -5,6 +5,7 @@ import {
   openBridge,
   type BridgeEffect,
   type BridgeEvent,
+  type BridgeLimits,
   type BridgeState,
 } from "./frame-bridge"
 
@@ -20,10 +21,13 @@ interface World {
   readonly contextStray: boolean
 }
 
+const limits: BridgeLimits = { calls: 2, bytes: 19 }
+const large = { note: "0123456" }
+
 type Step = typeof bridgeStep
 
 const start: World = {
-  bridge: openBridge("student-workspace"),
+  bridge: openBridge("student-workspace", limits),
   endedSeen: false,
   staleSent: false,
   strayPost: false,
@@ -55,6 +59,13 @@ function events(world: World): readonly BridgeEvent[] {
       id: 3,
       method: 7,
       params: {},
+    },
+    {
+      type: "frameCall",
+      document: bridge.document,
+      id: 4,
+      method: "issue.create",
+      params: large,
     },
     { type: "sessionOpened" },
     { type: "sessionRefused", ended: false },
@@ -160,6 +171,16 @@ const invariants = [
       (world.bridge.waiting.length === 0 && world.bridge.sent.length === 0),
   },
   {
+    name: "OutstandingCallsStayWithinTheirBounds",
+    check: (world: World) => {
+      const held = [...world.bridge.waiting, ...world.bridge.sent]
+      return (
+        held.length <= limits.calls &&
+        held.reduce((total, call) => total + call.bytes, 0) <= limits.bytes
+      )
+    },
+  },
+  {
     name: "ContextOnlyToAListeningDocument",
     check: (world: World) => !world.contextStray,
   },
@@ -232,7 +253,10 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
       "a repeated id is taken as a new call",
       "AnsweredOnlyWhenOwed",
       (state, event) =>
-        event.type === "frameCall" && state.session === "open"
+        event.type === "frameCall" &&
+        state.session === "open" &&
+        state.sent.length < state.limits.calls &&
+        state.sent.reduce((total, call) => total + call.bytes, 2) <= state.limits.bytes
           ? [
               {
                 ...state,
@@ -243,6 +267,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
                     id: event.id as number,
                     method: "issue.create",
                     params: {},
+                    bytes: 2,
                   },
                 ],
               },
@@ -255,6 +280,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
                         id: event.id as number,
                         method: event.method,
                         params: {},
+                        bytes: 2,
                       },
                     },
                   ]
@@ -269,6 +295,28 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         event.type === "sessionClosed" && state.session === "open"
           ? [{ ...state, session: "none" }, []]
           : bridgeStep(state, event),
+    ],
+    [
+      "calls are held past the count",
+      "OutstandingCallsStayWithinTheirBounds",
+      (state, event) => {
+        const [next, effects] = bridgeStep(
+          { ...state, limits: { ...state.limits, calls: 99 } },
+          event,
+        )
+        return [{ ...next, limits: state.limits }, effects]
+      },
+    ],
+    [
+      "calls are held past the bytes",
+      "OutstandingCallsStayWithinTheirBounds",
+      (state, event) => {
+        const [next, effects] = bridgeStep(
+          { ...state, limits: { ...state.limits, bytes: 1_000 } },
+          event,
+        )
+        return [{ ...next, limits: state.limits }, effects]
+      },
     ],
     [
       "the project is told before the document listens",
@@ -298,7 +346,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
   })
 
   it("refuses a call that names no method and ignores one with no id", () => {
-    const [, refused] = bridgeStep(openBridge("a"), {
+    const [, refused] = bridgeStep(openBridge("a", limits), {
       type: "frameCall",
       document: 0,
       id: "x",
@@ -314,7 +362,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
       },
     ])
     expect(
-      bridgeStep(openBridge("a"), {
+      bridgeStep(openBridge("a", limits), {
         type: "frameCall",
         document: 0,
         id: {},
@@ -322,5 +370,38 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         params: {},
       })[1],
     ).toEqual([])
+  })
+
+  it("refuses a call past either bound at once and holds nothing for it", () => {
+    const call = (id: number, params: unknown): BridgeEvent => ({
+      type: "frameCall",
+      document: 0,
+      id,
+      method: "issue.create",
+      params,
+    })
+    const [held] = bridgeStep(openBridge("a", limits), call(1, {}))
+    const [same, refused] = bridgeStep(held, call(2, large))
+    expect(same).toBe(held)
+    expect(refused).toEqual([
+      {
+        kind: "post",
+        document: 0,
+        id: 2,
+        answer: { kind: "error", code: "too_many_requests" },
+      },
+    ])
+    const [two] = bridgeStep(held, call(2, {}))
+    expect(two.waiting).toHaveLength(2)
+    const [full, past] = bridgeStep(two, call(5, {}))
+    expect(full).toBe(two)
+    expect(past).toEqual([
+      {
+        kind: "post",
+        document: 0,
+        id: 5,
+        answer: { kind: "error", code: "too_many_requests" },
+      },
+    ])
   })
 })

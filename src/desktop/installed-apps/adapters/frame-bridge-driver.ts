@@ -1,9 +1,11 @@
 import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
 import type { FrameBridgeLink } from "../../widgets/app/ui/sandboxed-document-frame"
 import { errorCodes } from "../../widgets/app/model/json-rpc"
+import { pendingLimit } from "../../widgets/app/application/bridge"
 import {
   bridgeStep,
   openBridge,
+  retainedBytesLimit,
   type BridgeAnswer,
   type BridgeEvent,
 } from "../model/frame-bridge"
@@ -43,7 +45,7 @@ export function frameBridge(
   sessions: AppSessions | undefined,
   holder: string,
 ): FrameBridge {
-  let state = openBridge(appId)
+  let state = openBridge(appId, { calls: pendingLimit, bytes: retainedBytesLimit })
   let post: ((message: unknown) => void) | undefined
   let ended = false
 

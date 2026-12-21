@@ -93,6 +93,18 @@ Sources:
   same `app_call.*` policies a server app meets. Rejected: a person-session
   method that names an app and runs as it, which would make the person's
   session a second way to act as the app and a second admission path.
+- A mounted page cannot make the window hold more than a bounded amount of
+  its work. At most `pendingLimit` calls (16, the same bound the MCP app
+  bridge in `widgets/app/application/bridge.ts` puts on an app's requests
+  waiting on the host, so one number owns it) are outstanding per app frame,
+  counting those waiting for the session and those sent and not yet
+  answered, and their params together hold at most `retainedBytesLimit`
+  (8 MiB of JSON, UTF-8; each message alone is already bounded by
+  `messageBounds`, which bounds one copy, not the sum). A call past either
+  bound is answered at once `too_many_requests` and nothing of it is kept
+  (`model/frame-bridge.ts`, `OutstandingCallsStayWithinTheirBounds`). The
+  check is O(pendingLimit) time per call and the held state O(pendingLimit)
+  calls, so a flood costs linear work, not quadratic.
 - One app session per app in a window. Issuing an app's credential revokes
   the one it held (`issue_credential`, "revoking any it held before"), so
   two frames that each issued one would end each other's session. The
@@ -114,7 +126,8 @@ Sources:
 - The page names its call as `{jsonrpc: "2.0", id, method: "nessa/call",
   params: {method, params}}`, `method` an app session method; the answer is
   JSON-RPC's `result`, or `error` with code -32000 and the gateway's refusal
-  code (or `app_unavailable`, `app_session_closed`, `invalid_request`) as
+  code (or `app_unavailable`, `app_session_closed`, `invalid_request`,
+  `too_many_requests`) as
   its `message` and `data.code`. The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId}`,
   since an issue call names its project. It tells a document only after that
@@ -196,7 +209,9 @@ Sources:
 - PLUGIN-003, 012, 015: `frame-bridge.test.ts` (TS pure model, every reachable state of
   `src/desktop/installed-apps/model/frame-bridge.ts`): `OnlyTheLiveDocumentIsHeard`,
   `AnsweredOnlyToTheLiveDocument`, `NothingSentOnceEnded`, `AnsweredOnlyWhenOwed`,
-  `NoneOwedWithoutASession`, each with a negative control in the same file.
+  `NoneOwedWithoutASession`, `OutstandingCallsStayWithinTheirBounds` (two
+  controls: past the count, past the bytes), each with a negative control in
+  the same file.
 - PLUGIN-003, 015: `app-session-share.test.ts` (TS pure model, every reachable
   state of `src/desktop/installed-apps/model/app-session-share.ts`, two
   frames): `OneIssueAtATime`, `OpenOnlyWhileHeld`, `EveryHolderKnowsItsSession`,
@@ -340,7 +355,10 @@ Checks that have landed:
   (the call is relayed on the app's session and its answer posted; two
   frames share one credential issue and the session closes with the last;
   a superseded session's calls are answered closed and the next call
-  issues again; a gone document is never answered; a gone app is answered
+  issues again; 1,000 calls while the credential is pending keep
+  `pendingLimit`, the rest answered `too_many_requests` at once, and a
+  call whose params would pass `retainedBytesLimit` is refused; a gone
+  document is never answered; a gone app is answered
   `app_unavailable`; the gateway's refusal is posted as is; the credential
   is never posted); `host-gateway.test.ts` (the app's session is opened
   with the app's credential alone); `app-relay-api.test.ts`; the student
