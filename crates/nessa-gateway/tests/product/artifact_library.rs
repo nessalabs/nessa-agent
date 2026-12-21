@@ -243,3 +243,51 @@ fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
         ));
     }
 }
+
+#[test]
+fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
+    let app = |index: usize| ExtensionAppId::new(format!("{index:0>64}")).unwrap();
+    let rows: Vec<LibraryRow> = (1..=MAX_LIBRARY_PAGE as i64)
+        .rev()
+        .map(|seq| {
+            let base = row(seq, &"\"".repeat(255));
+            LibraryRow {
+                at: i64::MAX.unsigned_abs(),
+                opened_at_ms: Some(u64::MAX),
+                artifact: ListedArtifact {
+                    media_type: "\"".repeat(127),
+                    size: 67_108_864,
+                    version: u32::MAX,
+                    recorded_at_ms: u64::MAX,
+                    app: Some(app(0)),
+                    ..base.artifact
+                },
+                reach: LibraryReach::Group,
+                channel: Some(ChannelId::new("ch_aaaaaaaaaa").unwrap()),
+                title: Some("\"".repeat(256)),
+                ..base
+            }
+        })
+        .collect();
+    let answer = fitted(
+        LibrarySort::Recent,
+        LibraryPage {
+            next: Some(ListingPlace {
+                at: i64::MAX.unsigned_abs(),
+                seq: i64::MAX,
+            }),
+            kinds: Some(Kind::ALL.to_vec()),
+            apps: Some((0..64).map(app).collect()),
+            ..page(rows, None)
+        },
+    )
+    .unwrap();
+    assert!(answer.next.is_some());
+    assert_eq!(answer.apps.as_ref().map(Vec::len), Some(64));
+    let wire = success(&"r".repeat(256), &answer).to_wire_text().unwrap();
+    assert!(
+        wire.len() <= nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize,
+        "{} bytes",
+        wire.len()
+    );
+}

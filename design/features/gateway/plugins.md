@@ -486,7 +486,10 @@ Checks that have landed:
   save test in `channels.rs` (the drain's heads keep the app as the
   person's); `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
   in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
-  `app` and `apps` reach the wire, an `app` that is no app id is refused); `artifacts-gateway.test.ts`,
+  `app` and `apps` reach the wire, an `app` that is no app id is refused) and
+  `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full
+  page of rows at every field's bound, with a cursor, every kind and 64
+  apps of 64 bytes, fits one frame); `artifacts-gateway.test.ts`,
   `library-ask.test.ts` and `library-feed.test.ts` (the ask, the menu's
   offers, the union once every computer answered, nothing known when one
   said nothing), `library-feed.property.test.ts` (every ordering of asks,
