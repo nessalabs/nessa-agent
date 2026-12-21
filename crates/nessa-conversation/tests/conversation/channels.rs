@@ -2665,6 +2665,43 @@ async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
     assert!(fixture.folders.is_gone(&folder));
 }
 
+#[tokio::test]
+async fn spec_plugin_011_a_placement_a_failed_create_left_does_not_hold_the_project() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .place_in_channel(&new_id(), Some(&project))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+}
+
 struct Erased;
 
 impl crate::application::ProviderSessionEraser for Erased {

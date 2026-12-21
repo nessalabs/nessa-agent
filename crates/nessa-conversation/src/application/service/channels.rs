@@ -1222,7 +1222,18 @@ impl ConversationService {
                     Err(error) => return Err(error),
                 }
             }
-            if store.remove(id).await? {
+            let moving = self.inner.owner_moves.moving().await;
+            for placed in store.conversations_in(id).await? {
+                if super::load_conversation(self.inner.metadata.as_ref(), &placed)
+                    .await?
+                    .is_none()
+                {
+                    store.forget(&placed).await?;
+                }
+            }
+            let removed = store.remove(id).await?;
+            drop(moving);
+            if removed {
                 if found.folder().made {
                     self.let_go_made_folder(id)?;
                 }
