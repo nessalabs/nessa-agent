@@ -9,6 +9,8 @@ interface Clearance {
   readonly titlebarLeft: number | null
   readonly actionsMiddle: number | null
   readonly addMiddle: number | null
+  readonly bandMiddle: number | null
+  readonly cornerGaps: readonly [number, number] | null
 }
 
 const TOOLBAR =
@@ -25,6 +27,12 @@ async function clearance(page: Page): Promise<Clearance> {
     const add = document
       .querySelector(".workspace-titlebar-extra .issues-add")
       ?.getBoundingClientRect()
+    const bar = document.querySelector(toolbar)
+    const band = bar?.getBoundingClientRect()
+    const rule = bar ? parseFloat(getComputedStyle(bar).borderBottomWidth) || 0 : 0
+    const card = document
+      .querySelector(".project-page[data-stripless] > .project-tab-body")
+      ?.getBoundingClientRect()
     const titlebar = Array.from(
       document.querySelectorAll(
         ".workspace-titlebar-extra, .workspace-titlebar-trailing",
@@ -37,6 +45,11 @@ async function clearance(page: Page): Promise<Clearance> {
         : null,
       actionsMiddle: button ? (button.top + button.bottom) / 2 : null,
       addMiddle: add ? (add.top + add.bottom) / 2 : null,
+      cornerGaps:
+        card && add
+          ? ([add.top - (card.top + 1), card.right - 1 - add.right] as const)
+          : null,
+      bandMiddle: band ? (band.top + band.bottom - rule) / 2 : null,
     }
   }, TOOLBAR)
 }
@@ -96,6 +109,19 @@ export async function titlebarAddClearance(
           Math.abs(measured.actionsMiddle - measured.addMiddle) <= 0.5,
         `${engine} at ${width}px: the browser's buttons sit on the titlebar Add's line ` +
           `(buttons middle ${measured.actionsMiddle}, Add middle ${measured.addMiddle})`,
+      )
+      assert.ok(
+        measured.bandMiddle !== null &&
+          measured.addMiddle !== null &&
+          Math.abs(measured.bandMiddle - measured.addMiddle) <= 0.5,
+        `${engine} at ${width}px: the titlebar's Add sits in the middle of the toolbar band ` +
+          `(band middle ${measured.bandMiddle}, Add middle ${measured.addMiddle})`,
+      )
+      assert.ok(
+        measured.cornerGaps !== null &&
+          Math.abs(measured.cornerGaps[0] - measured.cornerGaps[1]) <= 0.5,
+        `${engine} at ${width}px: the titlebar's Add sits as far from the card's top edge as from its right edge ` +
+          `(gaps ${measured.cornerGaps?.join(", ")})`,
       )
     }
   } finally {
