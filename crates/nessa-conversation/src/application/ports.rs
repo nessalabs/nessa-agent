@@ -1005,6 +1005,7 @@ pub struct StoredRuleQuestion {
     pub source_ask_id: String,
     pub topic_key: String,
     pub rule_id: Option<String>,
+    pub base_rev: Option<u64>,
     pub rule_text: String,
     pub question: String,
     pub state: String,

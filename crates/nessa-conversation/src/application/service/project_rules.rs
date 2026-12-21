@@ -3,13 +3,14 @@ use std::sync::Arc;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
-    can_open_rule_question, has_stale_rule_basis, proposal_is_stale, validate_cited_bases,
-    BasisValidation, RuleBasisRef, RuleSnapshot, RuleState, MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
+    can_open_rule_question, has_stale_rule_basis, proposal_is_stale, resolve_rule_question_target,
+    validate_cited_bases, BasisValidation, RuleBasisRef, RuleSnapshot, RuleState, RuleWriteError,
+    MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
 };
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, SettledAsk};
 use nessa_protocol::conversation::view::{
-    is_interaction_key, AssumptionBasis, AutoPick, OwnerAsk, OwnerAskChoice, OwnerAskKind,
-    OwnerDecisionOutcome, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
+    is_interaction_key, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
+    OwnerAskKind, OwnerDecisionOutcome, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
 };
 use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
@@ -419,11 +420,17 @@ impl ConversationService {
         &self,
         caller: ConversationCaller,
         project_id: String,
+        rule_id: Option<String>,
         include_inactive: bool,
         include_history: bool,
     ) -> Result<ProjectRulesRead, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        let filter_rule_id = rule_id
+            .as_deref()
+            .map(clean_rule_id)
+            .transpose()?
+            .map(ToOwned::to_owned);
         if !self.admits_project_read(&caller, &project_id).await? {
             return Err(ConversationError::ChannelNotFound);
         }
@@ -448,15 +455,19 @@ impl ConversationService {
                 caller.answerer().as_str(),
             )
             .await?;
-        let decorated_proposals = decorate_proposals(&all_rules, proposals);
-        let rules = if include_inactive {
-            all_rules
-        } else {
-            all_rules
-                .into_iter()
-                .filter(|rule| rule.state == RuleState::Confirmed)
-                .collect()
-        };
+        let mut decorated_proposals = decorate_proposals(&all_rules, proposals);
+        if let Some(target_id) = filter_rule_id.as_deref() {
+            decorated_proposals.retain(|view| view.proposal.rule_id.as_deref() == Some(target_id));
+        }
+        let rules = all_rules
+            .into_iter()
+            .filter(|rule| {
+                (include_inactive || rule.state == RuleState::Confirmed)
+                    && filter_rule_id
+                        .as_deref()
+                        .is_none_or(|target_id| rule.id == target_id)
+            })
+            .collect();
         Ok(ProjectRulesRead {
             project_id,
             rules,
@@ -983,6 +994,12 @@ impl ConversationService {
             )
             .await?;
 
+        let target_rule_id = request
+            .rule_id
+            .as_deref()
+            .map(clean_rule_id)
+            .transpose()?
+            .map(ToOwned::to_owned);
         let topic_key = normalize_topic_key(&rule_text);
         let existing_rules = self
             .inner
@@ -997,7 +1014,7 @@ impl ConversationService {
             .await?;
         let topic_declined = existing_rules.iter().any(|rule| {
             rule.state == RuleState::Declined
-                && (request.rule_id.as_deref().is_some_and(|id| rule.id == id)
+                && (target_rule_id.as_deref().is_some_and(|id| rule.id == id)
                     || rule.topic_key.as_deref() == Some(topic_key.as_str())
                     || normalize_topic_key(&rule.text) == topic_key)
         });
@@ -1018,6 +1035,20 @@ impl ConversationService {
         {
             return Err(ConversationError::RuleQuestionNotAllowed);
         }
+
+        let snapshots = snapshots_of(&existing_rules);
+        let captured_base_rev = resolve_rule_question_target(
+            &snapshots,
+            target_rule_id.as_deref().as_ref(),
+            request.base_rev,
+        )
+        .map_err(|error| match error {
+            RuleWriteError::NotFound => ConversationError::RuleNotFound,
+            RuleWriteError::AlreadyTerminal => ConversationError::RuleQuestionNotAllowed,
+            RuleWriteError::StaleRevision { current_rev: 0 } => ConversationError::InvalidInput,
+            RuleWriteError::StaleRevision { .. } => ConversationError::RuleStale,
+            RuleWriteError::RevisionOverflow => ConversationError::RuleLimitReached,
+        })?;
 
         let target_conversation = target_conversation
             .or_else(|| resolved.coordinator_id.clone())
@@ -1115,7 +1146,8 @@ impl ConversationService {
                     conversation_id: target_conversation.clone(),
                     source_ask_id,
                     topic_key,
-                    rule_id: request.rule_id,
+                    rule_id: target_rule_id,
+                    base_rev: captured_base_rev,
                     rule_text,
                     question: question_text,
                     state: "open".to_owned(),
@@ -1153,6 +1185,78 @@ impl ConversationService {
         Ok(ask_id)
     }
 
+    async fn authorize_rule_question_change(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        record_owner: &Owner,
+        settled_by: DecisionActor,
+        settled_by_principal: Option<&str>,
+        op: RuleChangeOp,
+    ) -> Option<(PrincipalId, Owner)> {
+        if !matches!(
+            settled_by,
+            DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+        ) {
+            return None;
+        }
+        let principal = settled_by_principal.and_then(|raw| PrincipalId::new(raw).ok())?;
+        let (channel_id, channel_owner) = if project_id == ChannelId::DEFAULT {
+            (None, record_owner.clone())
+        } else {
+            let channel_id = ChannelId::new(project_id).ok()?;
+            let channels = self.inner.channels.store()?;
+            let channel = channels.get(&channel_id).await.ok().flatten()?;
+            if channel.owner().organization() != organization {
+                return None;
+            }
+            (Some(channel_id), channel.owner().clone())
+        };
+        let subject = AccessSubject::Person {
+            organization,
+            principal: &principal,
+            app_namespace: &AppNamespace::DEFAULT,
+        };
+        let fact = RuleChangeFact {
+            actor: RuleChangeActor::Person,
+            operation: op,
+        };
+        let allowed = self
+            .access()
+            .may_change_rule(&channel_owner, channel_id.as_ref(), subject, fact)
+            .ok()
+            .unwrap_or(false);
+        allowed.then_some((principal, channel_owner))
+    }
+
+    async fn withdraw_rule_question(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        notice_owner: Option<PrincipalId>,
+        ask_id: &str,
+        now_ms: u64,
+    ) {
+        let _ = self
+            .inner
+            .summaries
+            .resolve_rule_question(
+                organization,
+                project_id,
+                owner_scope,
+                RuleQuestionResolution {
+                    ask_id,
+                    state: "withdrawn",
+                    rule_id: None,
+                    at_ms: now_ms,
+                },
+            )
+            .await;
+        self.broadcast_rule_change(organization, project_id, notice_owner, None, 0)
+            .await;
+    }
+
     pub(super) async fn on_rule_question_settled(
         &self,
         conversation_id: &ConversationId,
@@ -1177,82 +1281,60 @@ impl ConversationService {
         else {
             return;
         };
-        if question.state != "open" {
+        if question.state != "open"
+            || question.project_id != project_id
+            || question.conversation_id != *conversation_id
+        {
             return;
         }
         let owner_scope = question.owner_scope.as_str();
         let notice_owner = notice_owner_for(project_id, record.owner());
         let now_ms = self.inner.clock.unix_milliseconds();
-        let actor_id = settled_by_principal
-            .or(settled.ask.asked_of.as_deref())
-            .unwrap_or("owner")
-            .to_owned();
 
         match &settled.outcome {
-            OwnerDecisionOutcome::Decided { text, choice, .. } => {
+            OwnerDecisionOutcome::Decided {
+                text,
+                choice,
+                settled_by,
+                ..
+            } => {
                 let chosen = choice
                     .and_then(|idx| settled.ask.choices.get(usize::from(idx)))
                     .map(|item| item.label.as_str())
                     .unwrap_or(text.as_str());
                 if chosen.eq_ignore_ascii_case(RULE_QUESTION_DECLINE_LABEL) {
-                    let mut target_rule_id = question.rule_id.clone();
-                    let mut base_rev = None;
-                    let mut already_declined = false;
-                    if let Some(existing_id) = question.rule_id.as_deref() {
-                        match self
-                            .inner
-                            .summaries
-                            .list_project_rules(&organization, project_id, owner_scope, true, false)
-                            .await
-                        {
-                            Ok(rules) => {
-                                if let Some(existing) =
-                                    rules.iter().find(|rule| rule.id == existing_id)
-                                {
-                                    if existing.state == RuleState::Declined {
-                                        already_declined = true;
-                                    } else {
-                                        base_rev = Some(existing.rev);
-                                    }
-                                } else {
-                                    target_rule_id = None;
-                                }
-                            }
-                            Err(_) => {
-                                target_rule_id = None;
-                            }
-                        }
-                    }
-                    if already_declined {
-                        let _ = self
-                            .inner
-                            .summaries
-                            .resolve_rule_question(
-                                &organization,
-                                project_id,
-                                owner_scope,
-                                RuleQuestionResolution {
-                                    ask_id: &settled.ask.ask_id,
-                                    state: "declined",
-                                    rule_id: question.rule_id.as_deref(),
-                                    at_ms: now_ms,
-                                },
-                            )
-                            .await;
-                        self.broadcast_rule_change(
+                    let Some((actor_principal, channel_owner)) = self
+                        .authorize_rule_question_change(
                             &organization,
                             project_id,
+                            record.owner(),
+                            *settled_by,
+                            settled_by_principal,
+                            RuleChangeOp::Decline,
+                        )
+                        .await
+                    else {
+                        tracing::warn!(
+                            project_id,
+                            ask_id = %settled.ask.ask_id,
+                            "rule.change denied for settled rule question decline; closing question"
+                        );
+                        self.withdraw_rule_question(
+                            &organization,
+                            project_id,
+                            owner_scope,
                             notice_owner,
-                            question.rule_id.clone(),
-                            0,
+                            &settled.ask.ask_id,
+                            now_ms,
                         )
                         .await;
                         return;
-                    }
+                    };
+                    let actor_id = actor_principal.as_str().to_owned();
                     let write = ProjectRuleWrite::Decline {
-                        rule_id: target_rule_id,
+                        rule_id: question.rule_id.clone(),
                         new_rule_id: new_rule_id(),
-                        base_rev,
+                        base_rev: question.base_rev,
                         text: Some(question.rule_text.clone()),
                         source: StoredRuleSource {
                             kind: "rule_question".to_owned(),
@@ -1301,7 +1383,7 @@ impl ConversationService {
                                 self.post_settled_rule_chat_line(
                                     &organization,
                                     project_id,
-                                    record.owner(),
+                                    &channel_owner,
                                     &actor_id,
                                     &suffix,
                                     line,
@@ -1319,32 +1401,46 @@ impl ConversationService {
                         }
                         Err(error) => {
                             tracing::warn!(%error, project_id, ask_id = %settled.ask.ask_id, "declining rule from settled rule question failed; closing question");
-                            let _ = self
-                                .inner
-                                .summaries
-                                .resolve_rule_question(
-                                    &organization,
-                                    project_id,
-                                    owner_scope,
-                                    RuleQuestionResolution {
-                                        ask_id: &settled.ask.ask_id,
-                                        state: "withdrawn",
-                                        rule_id: None,
-                                        at_ms: now_ms,
-                                    },
-                                )
-                                .await;
-                            self.broadcast_rule_change(
+                            self.withdraw_rule_question(
                                 &organization,
                                 project_id,
+                                owner_scope,
                                 notice_owner,
-                                None,
-                                0,
+                                &settled.ask.ask_id,
+                                now_ms,
                             )
                             .await;
                         }
                     }
                 } else if chosen.eq_ignore_ascii_case(RULE_QUESTION_CONFIRM_LABEL) {
+                    let Some((actor_principal, channel_owner)) = self
+                        .authorize_rule_question_change(
+                            &organization,
+                            project_id,
+                            record.owner(),
+                            *settled_by,
+                            settled_by_principal,
+                            RuleChangeOp::Confirm,
+                        )
+                        .await
+                    else {
+                        tracing::warn!(
+                            project_id,
+                            ask_id = %settled.ask.ask_id,
+                            "rule.change denied for settled rule question confirm; closing question"
+                        );
+                        self.withdraw_rule_question(
+                            &organization,
+                            project_id,
+                            owner_scope,
+                            notice_owner,
+                            &settled.ask.ask_id,
+                            now_ms,
+                        )
+                        .await;
+                        return;
+                    };
+                    let actor_id = actor_principal.as_str().to_owned();
                     let source = StoredRuleSource {
                         kind: "rule_question".to_owned(),
                         label: "From a rule question".to_owned(),
@@ -1353,14 +1449,37 @@ impl ConversationService {
                         vision_url: None,
                         content_hash: None,
                     };
-                    let write = ProjectRuleWrite::ConfirmNew {
-                        rule_id: new_rule_id(),
-                        base_rev: None,
-                        text: question.rule_text.clone(),
-                        source: source.clone(),
-                        topic_key: Some(question.topic_key.clone()),
-                        actor_id: actor_id.clone(),
-                        at_ms: now_ms,
+                    let write = if let Some(target_rule_id) = question.rule_id.clone() {
+                        let Some(base_rev) = question.base_rev else {
+                            self.withdraw_rule_question(
+                                &organization,
+                                project_id,
+                                owner_scope,
+                                notice_owner,
+                                &settled.ask.ask_id,
+                                now_ms,
+                            )
+                            .await;
+                            return;
+                        };
+                        ProjectRuleWrite::Edit {
+                            rule_id: target_rule_id,
+                            base_rev,
+                            text: question.rule_text.clone(),
+                            topic_key: Some(question.topic_key.clone()),
+                            actor_id: actor_id.clone(),
+                            at_ms: now_ms,
+                        }
+                    } else {
+                        ProjectRuleWrite::ConfirmNew {
+                            rule_id: new_rule_id(),
+                            base_rev: None,
+                            text: question.rule_text.clone(),
+                            source: source.clone(),
+                            topic_key: Some(question.topic_key.clone()),
+                            actor_id: actor_id.clone(),
+                            at_ms: now_ms,
+                        }
                     };
                     match self
                         .inner
@@ -1392,7 +1511,7 @@ impl ConversationService {
                                     self.post_settled_rule_chat_line(
                                         &organization,
                                         project_id,
-                                        record.owner(),
+                                        &channel_owner,
                                         &actor_id,
                                         &suffix,
                                         line,
@@ -1416,98 +1535,54 @@ impl ConversationService {
                                 )
                                 .await;
                             } else {
-                                let _ = self
-                                    .inner
-                                    .summaries
-                                    .resolve_rule_question(
-                                        &organization,
-                                        project_id,
-                                        owner_scope,
-                                        RuleQuestionResolution {
-                                            ask_id: &settled.ask.ask_id,
-                                            state: "withdrawn",
-                                            rule_id: None,
-                                            at_ms: now_ms,
-                                        },
-                                    )
-                                    .await;
-                                self.broadcast_rule_change(
+                                self.withdraw_rule_question(
                                     &organization,
                                     project_id,
+                                    owner_scope,
                                     notice_owner,
-                                    None,
-                                    0,
+                                    &settled.ask.ask_id,
+                                    now_ms,
                                 )
                                 .await;
                             }
                         }
                         Err(error) => {
                             tracing::warn!(%error, project_id, ask_id = %settled.ask.ask_id, "confirming rule from settled rule question failed; closing question");
-                            let _ = self
-                                .inner
-                                .summaries
-                                .resolve_rule_question(
-                                    &organization,
-                                    project_id,
-                                    owner_scope,
-                                    RuleQuestionResolution {
-                                        ask_id: &settled.ask.ask_id,
-                                        state: "withdrawn",
-                                        rule_id: None,
-                                        at_ms: now_ms,
-                                    },
-                                )
-                                .await;
-                            self.broadcast_rule_change(
+                            self.withdraw_rule_question(
                                 &organization,
                                 project_id,
+                                owner_scope,
                                 notice_owner,
-                                None,
-                                0,
+                                &settled.ask.ask_id,
+                                now_ms,
                             )
                             .await;
                         }
                     }
                 } else {
-                    let _ = self
-                        .inner
-                        .summaries
-                        .resolve_rule_question(
-                            &organization,
-                            project_id,
-                            owner_scope,
-                            RuleQuestionResolution {
-                                ask_id: &settled.ask.ask_id,
-                                state: "withdrawn",
-                                rule_id: None,
-                                at_ms: now_ms,
-                            },
-                        )
-                        .await;
-                    self.broadcast_rule_change(&organization, project_id, notice_owner, None, 0)
-                        .await;
+                    self.withdraw_rule_question(
+                        &organization,
+                        project_id,
+                        owner_scope,
+                        notice_owner,
+                        &settled.ask.ask_id,
+                        now_ms,
+                    )
+                    .await;
                 }
             }
             OwnerDecisionOutcome::Replaced { .. }
             | OwnerDecisionOutcome::Withdrawn { .. }
             | OwnerDecisionOutcome::Returned { .. } => {
-                let _ = self
-                    .inner
-                    .summaries
-                    .resolve_rule_question(
-                        &organization,
-                        project_id,
-                        owner_scope,
-                        RuleQuestionResolution {
-                            ask_id: &settled.ask.ask_id,
-                            state: "withdrawn",
-                            rule_id: None,
-                            at_ms: now_ms,
-                        },
-                    )
-                    .await;
-                self.broadcast_rule_change(&organization, project_id, notice_owner, None, 0)
-                    .await;
+                self.withdraw_rule_question(
+                    &organization,
+                    project_id,
+                    owner_scope,
+                    notice_owner,
+                    &settled.ask.ask_id,
+                    now_ms,
+                )
+                .await;
             }
         }
     }

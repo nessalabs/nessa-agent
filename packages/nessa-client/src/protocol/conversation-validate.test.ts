@@ -2516,15 +2516,26 @@ describe("decision schema string validation", () => {
       projectId: "payments",
       rules: [rule],
       proposals: [proposal],
+      truncated: true,
     })
     expect(rulesRes.rules).toHaveLength(1)
     expect(rulesRes.proposals[0]?.stale).toBe(true)
+    expect(rulesRes.truncated).toBe(true)
+
+    expect(() =>
+      projectRules({
+        projectId: "payments",
+        rules: [rule],
+        proposals: [proposal],
+      }),
+    ).toThrow()
 
     expect(() =>
       projectRules({
         projectId: "payments",
         rules: [{ ...rule, text: "語".repeat(81) }],
         proposals: [],
+        truncated: false,
       }),
     ).toThrow("Invalid conversation text")
 
@@ -2533,6 +2544,7 @@ describe("decision schema string validation", () => {
         projectId: "payments",
         rules: [rule, rule],
         proposals: [],
+        truncated: false,
       }),
     ).toThrow("Repeated project rule id")
 
@@ -2541,6 +2553,7 @@ describe("decision schema string validation", () => {
         projectId: "payments",
         rules: [{ ...rule, rev: 0 }],
         proposals: [],
+        truncated: false,
       }),
     ).toThrow("Invalid project rule rev")
 

@@ -2901,6 +2901,8 @@ export interface ProjectRuleProposal {
 export interface ProjectRulesParams {
   /** Project identifier (channel id or default). */
   projectId: string
+  /** Filter the response to one rule identifier and its matching proposals. */
+  ruleId?: string
   /** Include per-rule revision history when true. */
   includeHistory?: boolean
   /** Include retired and declined rules in addition to confirmed rules when true. */
@@ -2914,6 +2916,8 @@ export interface ProjectRulesResult {
   rules: ProjectRuleRecord[]
   /** Open proposals waiting for review in this project. */
   proposals: ProjectRuleProposal[]
+  /** Whether rules, proposals, or per-rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
 }
 /** Operation requested through rule.change. */
 export const RuleChangeAction = {

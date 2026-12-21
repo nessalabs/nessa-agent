@@ -1520,22 +1520,25 @@ async fn answer(
                     .project_rules(
                         caller(frame.id.clone()),
                         params.project_id,
+                        params.rule_id,
                         params.include_inactive.unwrap_or(false),
                         params.include_history.unwrap_or(false),
                     )
                     .await?;
-                Ok(success(
-                    &frame.id,
-                    &ProjectRulesResult {
-                        project_id: read.project_id,
-                        rules: read.rules.into_iter().map(wire_project_rule).collect(),
-                        proposals: read
-                            .proposals
-                            .into_iter()
-                            .map(wire_project_rule_proposal)
-                            .collect(),
-                    },
-                ))
+                let result = ProjectRulesResult {
+                    project_id: read.project_id,
+                    rules: read.rules.into_iter().map(wire_project_rule).collect(),
+                    proposals: read
+                        .proposals
+                        .into_iter()
+                        .map(wire_project_rule_proposal)
+                        .collect(),
+                    truncated: false,
+                };
+                match fitted_project_rules(&frame.id, result) {
+                    Ok(fitted) => Ok(success(&frame.id, &fitted)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
             }
             "rule.change" => {
                 let params = params!(RuleChangeParams);
@@ -1563,15 +1566,16 @@ async fn answer(
                         },
                     )
                     .await?;
-                Ok(success(
-                    &frame.id,
-                    &RuleChangeResult {
-                        project_id: outcome.project_id,
-                        rule: outcome.rule.map(wire_project_rule),
-                        proposal: outcome.proposal.map(wire_project_rule_proposal),
-                        ask_id: outcome.ask_id,
-                    },
-                ))
+                let result = RuleChangeResult {
+                    project_id: outcome.project_id,
+                    rule: outcome.rule.map(wire_project_rule),
+                    proposal: outcome.proposal.map(wire_project_rule_proposal),
+                    ask_id: outcome.ask_id,
+                };
+                match fitted_rule_change(&frame.id, result) {
+                    Ok(fitted) => Ok(success(&frame.id, &fitted)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
             }
             "conversation.delete" => {
                 let params = target_params!(
@@ -3520,6 +3524,178 @@ fn fitted_decision_overview(
     Ok(result)
 }
 
+fn fitted_project_rules(
+    request_id: &str,
+    mut result: ProjectRulesResult,
+) -> Result<ProjectRulesResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    let rules = std::mem::take(&mut result.rules);
+    let proposals = std::mem::take(&mut result.proposals);
+    result.truncated = false;
+    let mut size = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if size > limit {
+        return Err("response_too_large");
+    }
+
+    let mut pending_histories: Vec<Vec<ProjectRuleHistoryEntry>> = Vec::with_capacity(rules.len());
+    let mut rules_iter = rules.into_iter();
+    let mut proposals_iter = proposals.into_iter();
+    let mut rules_done = false;
+    let mut proposals_done = false;
+
+    while !rules_done || !proposals_done {
+        if !rules_done {
+            match rules_iter.next() {
+                Some(mut rule) => {
+                    let history = rule.history.take().unwrap_or_default();
+                    let row_bytes = serde_json::to_string(&rule)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.rules.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.rules.push(rule);
+                        pending_histories.push(history);
+                    } else {
+                        result.truncated = true;
+                        rules_done = true;
+                    }
+                }
+                None => rules_done = true,
+            }
+        }
+        if !proposals_done {
+            match proposals_iter.next() {
+                Some(proposal) => {
+                    let row_bytes = serde_json::to_string(&proposal)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.proposals.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.proposals.push(proposal);
+                    } else {
+                        result.truncated = true;
+                        proposals_done = true;
+                    }
+                }
+                None => proposals_done = true,
+            }
+        }
+    }
+
+    if fit_rule_histories(&mut result.rules, &mut pending_histories, &mut size, limit)? {
+        result.truncated = true;
+    }
+
+    let wire_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if wire_len > limit {
+        return Err("response_too_large");
+    }
+    Ok(result)
+}
+
+fn fit_rule_histories(
+    rules: &mut [ProjectRuleRecord],
+    pending_histories: &mut [Vec<ProjectRuleHistoryEntry>],
+    size: &mut usize,
+    limit: usize,
+) -> Result<bool, &'static str> {
+    let history_wrapper_bytes = r#","history":[]"#.len();
+    let mut truncated = false;
+    let mut active_indices: Vec<usize> = pending_histories
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entries)| (!entries.is_empty()).then_some(index))
+        .collect();
+    while !active_indices.is_empty() {
+        let mut next_active = Vec::with_capacity(active_indices.len());
+        for index in active_indices {
+            let Some(entry) = pending_histories[index].pop() else {
+                continue;
+            };
+            let entry_bytes = serde_json::to_string(&entry)
+                .map_err(|_| "internal_error")?
+                .len();
+            let first_entry = rules[index].history.is_none();
+            let added_bytes = if first_entry {
+                history_wrapper_bytes.saturating_add(entry_bytes)
+            } else {
+                entry_bytes.saturating_add(1)
+            };
+            if size.saturating_add(added_bytes) <= limit {
+                *size = size.saturating_add(added_bytes);
+                rules[index]
+                    .history
+                    .get_or_insert_with(Vec::new)
+                    .push(entry);
+                if !pending_histories[index].is_empty() {
+                    next_active.push(index);
+                }
+            } else {
+                truncated = true;
+            }
+        }
+        active_indices = next_active;
+    }
+
+    for rule in rules {
+        if let Some(history) = rule.history.as_mut() {
+            history.reverse();
+        }
+    }
+
+    Ok(truncated)
+}
+
+fn fitted_rule_change(
+    request_id: &str,
+    mut result: RuleChangeResult,
+) -> Result<RuleChangeResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    let raw_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if raw_len <= limit {
+        return Ok(result);
+    }
+
+    let Some(rule) = result.rule.as_mut() else {
+        return Err("response_too_large");
+    };
+    let history = rule.history.take().unwrap_or_default();
+    let mut size = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if size > limit {
+        return Err("response_too_large");
+    }
+
+    if !history.is_empty() {
+        let mut pending = [history];
+        if let Some(rule) = result.rule.as_mut() {
+            fit_rule_histories(std::slice::from_mut(rule), &mut pending, &mut size, limit)?;
+        }
+    }
+
+    let wire_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if wire_len > limit {
+        return Err("response_too_large");
+    }
+    Ok(result)
+}
+
 fn observation_cursor(
     cursor: ConversationObserveCursor,
 ) -> Result<ConversationObservationCursor, ConversationError> {
@@ -3842,7 +4018,10 @@ mod note_names {
 
 #[cfg(test)]
 mod decision_frame_fit {
-    use super::{fitted_decision_log, fitted_decision_overview, success};
+    use super::{
+        fitted_decision_log, fitted_decision_overview, fitted_project_rules, fitted_rule_change,
+        success,
+    };
     use crate::conversation::application::{
         DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
     };
@@ -3852,10 +4031,12 @@ mod decision_frame_fit {
         OwnerDecisionOutcome as AppOwnerDecisionOutcome,
     };
     use nessa_protocol::product::generated::{
-        DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
-        DecisionRecentActor, DecisionRecentRow,
+        product_event, DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals,
+        DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, ProjectRuleHistoryEntry,
+        ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesResult,
+        RuleChangeResult, RuleChanged,
     };
-    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+    use nessa_protocol::protocol::{EventFrame, OutgoingMessage, MAX_PAYLOAD_BYTES};
 
     fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
         let ask_id = format!("{rowid:032x}");
@@ -4153,5 +4334,406 @@ mod decision_frame_fit {
             fitted_decision_overview(&huge_id, wide_overview(None)).err(),
             Some("response_too_large")
         );
+    }
+
+    fn rule_with_history(index: usize, history_len: usize, text_len: usize) -> ProjectRuleRecord {
+        let statement = format!("r{index:02}-{}", "x".repeat(text_len.saturating_sub(4)));
+        let history = (history_len > 0).then(|| {
+            (1..=history_len as u64)
+                .map(|rev| ProjectRuleHistoryEntry {
+                    rev,
+                    action: if rev == 1 {
+                        "confirm".into()
+                    } else {
+                        "edit".into()
+                    },
+                    actor: "owner".into(),
+                    at_ms: 1_700_000_000_000 + rev * 1_000,
+                    text: format!(
+                        "r{index:02}-v{rev:02}-{}",
+                        "h".repeat(text_len.saturating_sub(8))
+                    ),
+                })
+                .collect()
+        });
+        ProjectRuleRecord {
+            id: format!("rul_{index:02}"),
+            project_id: "payments".into(),
+            text: statement,
+            state: "confirmed".into(),
+            rev: (history_len.max(1)) as u64,
+            source: ProjectRuleSource {
+                kind: "manual".into(),
+                label: "Project rule".into(),
+                ask_id: None,
+                assumption: None,
+                vision_url: None,
+                content_hash: None,
+            },
+            updated_at_ms: 1_700_000_100_000,
+            history,
+        }
+    }
+
+    #[test]
+    fn project_rules_fits_rich_history_and_worst_case_within_frame() {
+        let small = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: vec![rule_with_history(0, 3, 40)],
+            proposals: vec![ProjectRuleProposal {
+                id: "prp_00".into(),
+                project_id: "payments".into(),
+                text: "Keep retries idempotent".into(),
+                proposer: "decision-helper".into(),
+                source: ProjectRuleSource {
+                    kind: "decision_ask".into(),
+                    label: "Proposed".into(),
+                    ask_id: None,
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                },
+                rule_id: Some("rul_00".into()),
+                base_rev: 3,
+                stale: false,
+                created_at_ms: 1_700_000_200_000,
+            }],
+            truncated: false,
+        };
+        let fitted_small =
+            fitted_project_rules("req-rules-small", small).expect("small response fits completely");
+        assert!(!fitted_small.truncated);
+        assert_eq!(fitted_small.rules.len(), 1);
+        assert_eq!(
+            fitted_small.rules[0]
+                .history
+                .as_ref()
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![1, 2, 3])
+        );
+        assert_eq!(fitted_small.proposals.len(), 1);
+
+        let four_rules_full_history = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: (0..4).map(|i| rule_with_history(i, 64, 240)).collect(),
+            proposals: Vec::new(),
+            truncated: false,
+        };
+        let raw_len = success("req-rules-4x64", &four_rules_full_history)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_4x64 = fitted_project_rules("req-rules-4x64", four_rules_full_history)
+            .expect("4x64 rules with 240B history fits within frame");
+        let wire_4x64 = success("req-rules-4x64", &fitted_4x64)
+            .to_wire_text()
+            .unwrap();
+        assert!(wire_4x64.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_4x64.truncated);
+        assert_eq!(fitted_4x64.rules.len(), 4);
+        for rule in &fitted_4x64.rules {
+            let history = rule
+                .history
+                .as_ref()
+                .expect("every rule keeps recent history entries");
+            assert!(!history.is_empty());
+            assert_eq!(history.last().map(|e| e.rev), Some(64));
+            assert!(history
+                .windows(2)
+                .all(|pair| pair[0].rev + 1 == pair[1].rev));
+        }
+
+        let single_rule_full_history = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: vec![rule_with_history(0, 64, 240)],
+            proposals: Vec::new(),
+            truncated: false,
+        };
+        let fitted_single = fitted_project_rules("req-rules-single", single_rule_full_history)
+            .expect("single rule with 64 history entries fits completely");
+        assert!(!fitted_single.truncated);
+        assert_eq!(
+            fitted_single.rules[0].history.as_ref().map(Vec::len),
+            Some(64)
+        );
+        assert!(
+            success("req-rules-single", &fitted_single)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
+        let worst_case = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: (0..64).map(|i| rule_with_history(i, 64, 240)).collect(),
+            proposals: (0..64)
+                .map(|i| ProjectRuleProposal {
+                    id: format!("prp_{i:02}"),
+                    project_id: "payments".into(),
+                    text: "p".repeat(240),
+                    proposer: "a".repeat(128),
+                    source: ProjectRuleSource {
+                        kind: "decision_ask".into(),
+                        label: "Proposed".into(),
+                        ask_id: None,
+                        assumption: None,
+                        vision_url: None,
+                        content_hash: None,
+                    },
+                    rule_id: Some(format!("rul_{i:02}")),
+                    base_rev: 64,
+                    stale: false,
+                    created_at_ms: 1_700_000_200_000,
+                })
+                .collect(),
+            truncated: false,
+        };
+        let fitted_worst = fitted_project_rules("req-rules-64x64", worst_case)
+            .expect("worst-case 64x64 rules and 64 proposals fits within frame");
+        let wire_worst = success("req-rules-64x64", &fitted_worst)
+            .to_wire_text()
+            .unwrap();
+        assert!(wire_worst.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_worst.truncated);
+        assert!(!fitted_worst.rules.is_empty());
+        assert!(!fitted_worst.proposals.is_empty());
+
+        let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
+        assert_eq!(
+            fitted_project_rules(
+                &huge_id,
+                ProjectRulesResult {
+                    project_id: "payments".into(),
+                    rules: Vec::new(),
+                    proposals: Vec::new(),
+                    truncated: false,
+                },
+            )
+            .err(),
+            Some("response_too_large")
+        );
+    }
+
+    fn escaped_rule_with_history(history_len: usize) -> ProjectRuleRecord {
+        let escaped_text = "\"".repeat(240);
+        let escaped_actor = "\\".repeat(256);
+        let history = (history_len > 0).then(|| {
+            (1..=history_len as u64)
+                .map(|rev| ProjectRuleHistoryEntry {
+                    rev,
+                    action: if rev == 1 {
+                        "confirm".into()
+                    } else {
+                        "edit".into()
+                    },
+                    actor: escaped_actor.clone(),
+                    at_ms: 1_700_000_000_000 + rev * 1_000,
+                    text: escaped_text.clone(),
+                })
+                .collect()
+        });
+        ProjectRuleRecord {
+            id: format!("rul_{}", "q".repeat(60)),
+            project_id: "payments".into(),
+            text: escaped_text,
+            state: "confirmed".into(),
+            rev: history_len.max(1) as u64,
+            source: ProjectRuleSource {
+                kind: "decision_ask".into(),
+                label: "\"".repeat(120),
+                ask_id: Some("a".repeat(64)),
+                assumption: Some(0),
+                vision_url: Some(format!("https://example.com/{}", "v".repeat(200))),
+                content_hash: Some("c".repeat(64)),
+            },
+            updated_at_ms: 1_700_000_100_000,
+            history,
+        }
+    }
+
+    #[test]
+    fn rule_change_fits_escaped_history_within_frame() {
+        let small = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(rule_with_history(0, 3, 40)),
+            proposal: None,
+            ask_id: None,
+        };
+        let fitted_small =
+            fitted_rule_change("req-change-small", small).expect("small rule.change fits");
+        assert_eq!(
+            fitted_small
+                .rule
+                .as_ref()
+                .and_then(|r| r.history.as_ref())
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![1, 2, 3])
+        );
+        assert!(
+            success("req-change-small", &fitted_small)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
+        let escaped_edit = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(escaped_rule_with_history(64)),
+            proposal: None,
+            ask_id: None,
+        };
+        let raw_edit_len = success("req-change-edit", &escaped_edit)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_edit_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_edit = fitted_rule_change("req-change-edit", escaped_edit)
+            .expect("escaped 64-history edit fits within frame");
+        let wire_edit_len = success("req-change-edit", &fitted_edit)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_edit_len <= MAX_PAYLOAD_BYTES as usize);
+        let edit_history = fitted_edit
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .expect("escaped edit keeps newest history suffix");
+        assert!(!edit_history.is_empty());
+        assert!(edit_history.len() < 64);
+        assert_eq!(edit_history.last().map(|e| e.rev), Some(64));
+        assert!(edit_history
+            .windows(2)
+            .all(|pair| pair[0].rev + 1 == pair[1].rev));
+
+        let max_request_id = "\u{0001}".repeat(256);
+        let escaped_confirm = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(escaped_rule_with_history(64)),
+            proposal: Some(ProjectRuleProposal {
+                id: format!("prp_{}", "p".repeat(60)),
+                project_id: "payments".into(),
+                text: "\"".repeat(240),
+                proposer: "\\".repeat(256),
+                source: ProjectRuleSource {
+                    kind: "decision_ask".into(),
+                    label: "\"".repeat(120),
+                    ask_id: Some("a".repeat(64)),
+                    assumption: Some(0),
+                    vision_url: Some(format!("https://example.com/{}", "v".repeat(200))),
+                    content_hash: Some("c".repeat(64)),
+                },
+                rule_id: Some(format!("rul_{}", "q".repeat(60))),
+                base_rev: 63,
+                stale: false,
+                created_at_ms: 1_700_000_200_000,
+            }),
+            ask_id: None,
+        };
+        let raw_confirm_len = success(&max_request_id, &escaped_confirm)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_confirm_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_confirm = fitted_rule_change(&max_request_id, escaped_confirm)
+            .expect("escaped 64-history confirm with proposal and max request_id fits");
+        let wire_confirm_len = success(&max_request_id, &fitted_confirm)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_confirm_len <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_confirm.proposal.is_some());
+        let confirm_history = fitted_confirm
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .expect("escaped confirm keeps newest history suffix");
+        assert!(!confirm_history.is_empty());
+        assert!(confirm_history.len() < 64);
+        assert_eq!(confirm_history.last().map(|e| e.rev), Some(64));
+        assert!(confirm_history
+            .windows(2)
+            .all(|pair| pair[0].rev + 1 == pair[1].rev));
+
+        let mut tight_base_rule = escaped_rule_with_history(64);
+        tight_base_rule.history = None;
+        let tight_base_len = success(
+            "req-tight",
+            &RuleChangeResult {
+                project_id: "payments".into(),
+                rule: Some(tight_base_rule),
+                proposal: None,
+                ask_id: None,
+            },
+        )
+        .to_wire_text()
+        .unwrap()
+        .len();
+        let tight_id =
+            "z".repeat((MAX_PAYLOAD_BYTES as usize) - tight_base_len + "req-tight".len());
+        let zero_history = fitted_rule_change(
+            &tight_id,
+            RuleChangeResult {
+                project_id: "payments".into(),
+                rule: Some(escaped_rule_with_history(64)),
+                proposal: None,
+                ask_id: None,
+            },
+        )
+        .expect("rule.change drops all history when zero entries fit");
+        assert!(zero_history
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .is_none());
+        assert_eq!(
+            success(&tight_id, &zero_history)
+                .to_wire_text()
+                .unwrap()
+                .len(),
+            MAX_PAYLOAD_BYTES as usize
+        );
+
+        let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
+        assert_eq!(
+            fitted_rule_change(
+                &huge_id,
+                RuleChangeResult {
+                    project_id: "payments".into(),
+                    rule: Some(rule_with_history(0, 3, 40)),
+                    proposal: None,
+                    ask_id: None,
+                },
+            )
+            .err(),
+            Some("response_too_large")
+        );
+    }
+
+    #[test]
+    fn rule_changed_push_event_stays_bounded_within_frame() {
+        let worst_event = EventFrame::push(
+            product_event::RULE_CHANGED,
+            &RuleChanged {
+                project_id: "\"".repeat(128),
+                rule_id: Some("\"".repeat(64)),
+                rev: 9_007_199_254_740_991,
+            },
+            u64::MAX,
+            0,
+        )
+        .expect("rule.changed event encodes");
+        let wire_len = OutgoingMessage::Event(worst_event)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_len < 1_024);
+        assert!(wire_len <= MAX_PAYLOAD_BYTES as usize);
     }
 }

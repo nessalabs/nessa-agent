@@ -1128,6 +1128,7 @@ export function fakeGateway(
           projectId: args[0],
           rules: [],
           proposals: [],
+          truncated: false,
         })) as never,
       changeRule: (...args) =>
         answer("changeRule", args, () => ({

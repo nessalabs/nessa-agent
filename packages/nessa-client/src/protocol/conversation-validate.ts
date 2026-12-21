@@ -2186,7 +2186,8 @@ export function projectRules(value: unknown): ProjectRulesResult {
     seenProposals.add(proposal.id)
     return proposal
   })
-  return { projectId, rules, proposals }
+  flag(item, "truncated")
+  return { projectId, rules, proposals, truncated: item.truncated as boolean }
 }
 
 export function ruleChange(value: unknown): RuleChangeResult {

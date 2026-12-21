@@ -376,6 +376,39 @@ pub const fn can_open_rule_question(
     Ok(())
 }
 
+/// Validate a rule-question target and capture its base revision (`O(n)` time where `n <= MAX_PROJECT_RULES`, `O(1)` space).
+pub fn resolve_rule_question_target<Id: PartialEq>(
+    rules: &[RuleSnapshot<Id>],
+    target_id: Option<&Id>,
+    requested_base_rev: Option<u64>,
+) -> Result<Option<u64>, RuleWriteError> {
+    let Some(target_id) = target_id else {
+        return match requested_base_rev {
+            None | Some(0) => Ok(None),
+            Some(_) => Err(RuleWriteError::StaleRevision { current_rev: 0 }),
+        };
+    };
+    let mut index = 0;
+    while index < rules.len() {
+        let rule = &rules[index];
+        if rule.id == *target_id {
+            if rule.state == RuleState::Declined {
+                return Err(RuleWriteError::AlreadyTerminal);
+            }
+            if let Some(expected) = requested_base_rev {
+                if expected != rule.rev {
+                    return Err(RuleWriteError::StaleRevision {
+                        current_rev: rule.rev,
+                    });
+                }
+            }
+            return Ok(Some(rule.rev));
+        }
+        index += 1;
+    }
+    Err(RuleWriteError::NotFound)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,6 +580,51 @@ mod tests {
         assert_eq!(
             can_open_rule_question(true, 0, true, false, Some(RuleState::Declined)),
             Err(RuleQuestionBlock::TopicDeclined)
+        );
+    }
+
+    #[test]
+    fn rule_question_target_resolution_captures_and_guards_rev() {
+        let rules = [
+            RuleSnapshot {
+                id: 1u8,
+                state: RuleState::Confirmed,
+                rev: 3,
+            },
+            RuleSnapshot {
+                id: 2u8,
+                state: RuleState::Declined,
+                rev: 2,
+            },
+        ];
+        assert_eq!(resolve_rule_question_target(&rules, None, None), Ok(None));
+        assert_eq!(
+            resolve_rule_question_target(&rules, None, Some(0)),
+            Ok(None)
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, None, Some(1)),
+            Err(RuleWriteError::StaleRevision { current_rev: 0 })
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, Some(&1), None),
+            Ok(Some(3))
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, Some(&1), Some(3)),
+            Ok(Some(3))
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, Some(&1), Some(2)),
+            Err(RuleWriteError::StaleRevision { current_rev: 3 })
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, Some(&2), None),
+            Err(RuleWriteError::AlreadyTerminal)
+        );
+        assert_eq!(
+            resolve_rule_question_target(&rules, Some(&9), None),
+            Err(RuleWriteError::NotFound)
         );
     }
 }

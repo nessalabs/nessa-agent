@@ -3365,7 +3365,12 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
     source: { kind: "manual" as const, label: "Project rule" },
     updatedAtMs: 1_700_000_000_000,
   }
-  const rulesResult = { projectId: "payments", rules: [rule], proposals: [] }
+  const rulesResult = {
+    projectId: "payments",
+    rules: [rule],
+    proposals: [],
+    truncated: false,
+  }
   const changeResult = { projectId: "payments", rule }
   const helperResult = {
     helper: {
@@ -3382,10 +3387,15 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
   const api = createConversationApi({ request }, () => "generated")
 
   await expect(
-    api.projectRules("payments", { includeHistory: true, includeInactive: false }),
+    api.projectRules("payments", {
+      ruleId: "rul_order",
+      includeHistory: true,
+      includeInactive: false,
+    }),
   ).resolves.toEqual(rulesResult)
   expect(request).toHaveBeenNthCalledWith(1, "project.rules", {
     projectId: "payments",
+    ruleId: "rul_order",
     includeHistory: true,
     includeInactive: false,
   })

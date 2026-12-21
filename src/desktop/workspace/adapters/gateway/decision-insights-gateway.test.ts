@@ -93,9 +93,12 @@ function makeClient(
       explainDecision: vi.fn(),
       decisionLog: vi.fn(),
       decisionOverview: vi.fn().mockResolvedValue(makeOverview()),
-      projectRules: vi
-        .fn()
-        .mockResolvedValue({ projectId: "default", rules: [], proposals: [] }),
+      projectRules: vi.fn().mockResolvedValue({
+        projectId: "default",
+        rules: [],
+        proposals: [],
+        truncated: false,
+      }),
       changeRule: vi.fn().mockResolvedValue({ projectId: "default" }),
       setDecisionHelper: vi.fn().mockResolvedValue({
         helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 2 },
@@ -922,6 +925,7 @@ describe("decisionInsightsGateway", () => {
         },
       ],
       proposals: [],
+      truncated: false,
     })
     const changeRule = vi
       .fn()

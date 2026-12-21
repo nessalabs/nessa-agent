@@ -332,13 +332,15 @@ CREATE TABLE project_rule_questions (
     source_ask_id TEXT NOT NULL,
     topic_key TEXT NOT NULL,
     rule_id TEXT,
+    base_rev INTEGER CHECK (base_rev IS NULL OR base_rev >= 1),
     rule_text TEXT NOT NULL CHECK (length(rule_text) > 0 AND length(CAST(rule_text AS BLOB)) <= 240),
     question TEXT NOT NULL CHECK (length(question) > 0 AND length(CAST(question AS BLOB)) <= 240),
     state TEXT NOT NULL CHECK (state IN ('open', 'confirmed', 'declined', 'withdrawn')),
     created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0),
     resolved_at_ms INTEGER CHECK (resolved_at_ms IS NULL OR resolved_at_ms >= 0),
     PRIMARY KEY (organization_id, project_id, owner_scope, ask_id),
-    UNIQUE (organization_id, project_id, owner_scope, source_ask_id)
+    UNIQUE (organization_id, project_id, owner_scope, source_ask_id),
+    CHECK (base_rev IS NULL OR rule_id IS NOT NULL)
 ) STRICT;
 CREATE UNIQUE INDEX one_open_rule_question_per_project
     ON project_rule_questions (organization_id, project_id, owner_scope)

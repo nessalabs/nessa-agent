@@ -18,7 +18,7 @@ use crate::domain::ChannelId;
 
 const RULE_COLUMNS: &str = "rule_id, project_id, text, state, revision, source_json, topic_key, created_by, created_at_ms, updated_by, updated_at_ms";
 const PROPOSAL_COLUMNS: &str = "proposal_id, project_id, rule_id, base_rev, proposed_text, proposer, source_json, state, created_at_ms, resolved_by, resolved_at_ms";
-const QUESTION_COLUMNS: &str = "project_id, owner_scope, ask_id, conversation_id, source_ask_id, topic_key, rule_id, rule_text, question, state, created_at_ms, resolved_at_ms";
+const QUESTION_COLUMNS: &str = "project_id, owner_scope, ask_id, conversation_id, source_ask_id, topic_key, rule_id, base_rev, rule_text, question, state, created_at_ms, resolved_at_ms";
 
 fn normalize_topic_key(text: &str) -> String {
     text.split_whitespace()
@@ -193,11 +193,12 @@ fn decode_question_row(row: &Row<'_>) -> Result<Option<StoredRuleQuestion>, Conv
     let source_ask_id: String = row.get(4).map_err(failed)?;
     let topic_key: String = row.get(5).map_err(failed)?;
     let rule_id: Option<String> = row.get(6).map_err(failed)?;
-    let rule_text: String = row.get(7).map_err(failed)?;
-    let question: String = row.get(8).map_err(failed)?;
-    let state: String = row.get(9).map_err(failed)?;
-    let created_at_ms: i64 = row.get(10).map_err(failed)?;
-    let resolved_at_ms: Option<i64> = row.get(11).map_err(failed)?;
+    let base_rev: Option<i64> = row.get(7).map_err(failed)?;
+    let rule_text: String = row.get(8).map_err(failed)?;
+    let question: String = row.get(9).map_err(failed)?;
+    let state: String = row.get(10).map_err(failed)?;
+    let created_at_ms: i64 = row.get(11).map_err(failed)?;
+    let resolved_at_ms: Option<i64> = row.get(12).map_err(failed)?;
 
     let Ok(conversation_id) = ConversationId::new(&conversation_str) else {
         unreadable("project_rule_questions", &ask_id);
@@ -211,6 +212,7 @@ fn decode_question_row(row: &Row<'_>) -> Result<Option<StoredRuleQuestion>, Conv
         source_ask_id,
         topic_key,
         rule_id,
+        base_rev: base_rev.map(from_i64).transpose()?,
         rule_text,
         question,
         state,
@@ -1079,8 +1081,8 @@ pub(super) fn record_rule_question(
     let result = connection
         .prepare_cached(
             "INSERT INTO project_rule_questions
-                (organization_id, project_id, owner_scope, ask_id, conversation_id, source_ask_id, topic_key, rule_id, rule_text, question, state, created_at_ms, resolved_at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                (organization_id, project_id, owner_scope, ask_id, conversation_id, source_ask_id, topic_key, rule_id, base_rev, rule_text, question, state, created_at_ms, resolved_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         )
         .map_err(failed)?
         .execute(params![
@@ -1092,6 +1094,7 @@ pub(super) fn record_rule_question(
             row.source_ask_id,
             row.topic_key,
             row.rule_id,
+            row.base_rev.map(to_i64).transpose()?,
             row.rule_text,
             row.question,
             row.state,

@@ -1594,6 +1594,7 @@ export function createConversationApi(
     projectRules: async (projectId, options = {}) => {
       const params: ProjectRulesParams = {
         projectId,
+        ...(options.ruleId === undefined ? {} : { ruleId: options.ruleId }),
         ...(options.includeHistory === undefined
           ? {}
           : { includeHistory: options.includeHistory }),

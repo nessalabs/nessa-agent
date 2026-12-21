@@ -2977,6 +2977,8 @@ pub struct ProjectRuleProposal {
 pub struct ProjectRulesParams {
     pub project_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_history: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include_inactive: Option<bool>,
@@ -2987,6 +2989,7 @@ pub struct ProjectRulesResult {
     pub project_id: String,
     pub rules: Vec<ProjectRuleRecord>,
     pub proposals: Vec<ProjectRuleProposal>,
+    pub truncated: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum RuleChangeAction {

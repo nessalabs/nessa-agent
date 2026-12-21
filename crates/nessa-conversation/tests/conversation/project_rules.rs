@@ -150,7 +150,42 @@ impl ConversationAgentSource for ChannelAwareAgentSource {
     }
 }
 
+struct DenyRuleChangeCommits {
+    inner: CedarConversationAccessPolicy,
+}
+
+impl crate::application::ConversationAccessPolicyEvaluator for DenyRuleChangeCommits {
+    fn evaluate(
+        &self,
+        ask: &crate::application::access_policy::AccessAsk<'_>,
+    ) -> crate::application::access_policy::AccessDecision {
+        if ask.action == crate::application::access_policy::AccessAction::RuleChange
+            && ask.request.rule_change.is_some_and(|fact| {
+                matches!(
+                    fact.operation,
+                    RuleChangeOp::Confirm | RuleChangeOp::Decline
+                )
+            })
+        {
+            return crate::application::access_policy::AccessDecision::Deny(
+                crate::application::AccessDenial::Forbidden {
+                    policies: Vec::new(),
+                },
+            );
+        }
+        self.inner.evaluate(ask)
+    }
+}
+
 fn harness(member: Option<(PrincipalId, GroupId)>) -> Harness {
+    harness_inner(member, false)
+}
+
+fn harness_denying_rule_commits() -> Harness {
+    harness_inner(None, true)
+}
+
+fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -162,7 +197,12 @@ fn harness(member: Option<(PrincipalId, GroupId)>) -> Harness {
     } else {
         None
     };
-    let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> = Arc::new(cedar);
+    let policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator> =
+        if deny_rule_commits {
+            Arc::new(DenyRuleChangeCommits { inner: cedar })
+        } else {
+            Arc::new(cedar)
+        };
     let store = Arc::new(
         LocalConversationStore::open(&private.join("metadata.sqlite3"))
             .unwrap()
@@ -427,6 +467,7 @@ async fn spec_prul_001_rule_records_history_and_private_reason_isolation() {
         .project_rules(
             caller("org", "owner", "read-1"),
             "default".into(),
+            None,
             true,
             true,
         )
@@ -801,7 +842,13 @@ async fn spec_prul_003_cas_rejects_stale_proposal_and_edit() {
 
     let read = h
         .service
-        .project_rules(caller("org", "owner", "r1"), "default".into(), false, false)
+        .project_rules(
+            caller("org", "owner", "r1"),
+            "default".into(),
+            None,
+            false,
+            false,
+        )
         .await
         .unwrap();
     assert_eq!(read.proposals.len(), 1);
@@ -846,7 +893,13 @@ async fn spec_prul_003_cas_rejects_stale_proposal_and_edit() {
 
     let after = h
         .service
-        .project_rules(caller("org", "owner", "r2"), "default".into(), false, false)
+        .project_rules(
+            caller("org", "owner", "r2"),
+            "default".into(),
+            None,
+            false,
+            false,
+        )
         .await
         .unwrap();
     assert_eq!(after.rules[0].rev, 2);
@@ -1394,6 +1447,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .project_rules(
             caller("org", "owner", "r-dec"),
             "default".into(),
+            None,
             true,
             false,
         )
@@ -1629,7 +1683,13 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
 
     let bob_rules = h
         .service
-        .project_rules(caller("org", "bob", "bob-r1"), "default".into(), true, true)
+        .project_rules(
+            caller("org", "bob", "bob-r1"),
+            "default".into(),
+            None,
+            true,
+            true,
+        )
         .await
         .unwrap();
     assert!(bob_rules.rules.is_empty());
@@ -1945,6 +2005,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .project_rules(
             caller("org", "owner", "r-dec"),
             "default".into(),
+            None,
             true,
             false,
         )
@@ -2027,6 +2088,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .project_rules(
             caller("org", "owner", "r-long"),
             "default".into(),
+            None,
             false,
             false,
         )
@@ -2821,4 +2883,881 @@ async fn spec_prul_004_active_session_two_turns_and_idempotent_retry() {
         .unwrap();
     let user_texts: Vec<&str> = view.messages.iter().map(|m| m.user_text.as_str()).collect();
     assert_eq!(user_texts, vec!["First user prompt", "Second user prompt"]);
+}
+
+#[tokio::test]
+async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_authorization() {
+    let org = OrganizationId::new("org").unwrap();
+    let owner_id = PrincipalId::new("owner").unwrap();
+
+    let h_denied = harness_denying_rule_commits();
+    let seed_guess = |store: Arc<LocalConversationStore>,
+                      now_ms: u64,
+                      org: OrganizationId,
+                      owner: PrincipalId,
+                      chat: ConversationId,
+                      src_ask: String| async move {
+        create_conversation(
+            &store,
+            &chat,
+            Owner::person(org, owner.clone()),
+            owner,
+            now_ms,
+        )
+        .await;
+        let settled = ConversationSummary::after_asking(
+            None,
+            sample_ask(
+                &src_ask,
+                vec![AskAssumption {
+                    text: "Batching is safe".into(),
+                    basis: AssumptionBasis::Guess,
+                }],
+                None,
+                now_ms,
+            ),
+        )
+        .answering(
+            Some(&src_ask),
+            "Keep order",
+            Settlement::decided(DecisionActor::Pill),
+            now_ms + 1,
+        );
+        ConversationSummaries::record(store.as_ref(), &chat, settled, "default", Some("owner"))
+            .await
+            .unwrap();
+    };
+
+    let chat_confirm = ConversationId::new("00000000-0000-4000-8000-000000002101").unwrap();
+    let src_confirm = "a".repeat(32);
+    seed_guess(
+        h_denied.store.clone(),
+        h_denied.now_ms,
+        org.clone(),
+        owner_id.clone(),
+        chat_confirm.clone(),
+        src_confirm.clone(),
+    )
+    .await;
+    let q_confirm = h_denied
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-deny-confirm"),
+            &chat_confirm,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Policy denied confirm rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src_confirm),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await
+        .unwrap()
+        .ask_id
+        .unwrap();
+    let summary_confirm = ConversationSummaries::load(h_denied.store.as_ref(), &chat_confirm)
+        .await
+        .unwrap()
+        .unwrap();
+    let settled_confirm = summary_confirm
+        .answering(
+            Some(&q_confirm),
+            RULE_QUESTION_CONFIRM_LABEL,
+            Settlement::decided(DecisionActor::Pill),
+            h_denied.now_ms + 2,
+        )
+        .settled()
+        .cloned()
+        .unwrap();
+    h_denied
+        .service
+        .on_rule_question_settled(&chat_confirm, "default", &settled_confirm, Some("owner"))
+        .await;
+    let rules_after_denied_confirm = h_denied
+        .service
+        .project_rules(
+            caller("org", "owner", "read-deny-c"),
+            "default".into(),
+            None,
+            true,
+            false,
+        )
+        .await
+        .unwrap()
+        .rules;
+    assert!(rules_after_denied_confirm.is_empty());
+    let open_after_denied_confirm = ConversationSummaries::open_rule_questions(
+        h_denied.store.as_ref(),
+        &org,
+        Some("default"),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(open_after_denied_confirm.is_empty());
+
+    let chat_decline = ConversationId::new("00000000-0000-4000-8000-000000002102").unwrap();
+    let src_decline = "b".repeat(32);
+    seed_guess(
+        h_denied.store.clone(),
+        h_denied.now_ms,
+        org.clone(),
+        owner_id.clone(),
+        chat_decline.clone(),
+        src_decline.clone(),
+    )
+    .await;
+    let q_decline = h_denied
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-deny-decline"),
+            &chat_decline,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Policy denied decline rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src_decline),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await
+        .unwrap()
+        .ask_id
+        .unwrap();
+    let summary_decline = ConversationSummaries::load(h_denied.store.as_ref(), &chat_decline)
+        .await
+        .unwrap()
+        .unwrap();
+    let settled_decline = summary_decline
+        .answering(
+            Some(&q_decline),
+            RULE_QUESTION_DECLINE_LABEL,
+            Settlement::decided(DecisionActor::Pill),
+            h_denied.now_ms + 3,
+        )
+        .settled()
+        .cloned()
+        .unwrap();
+    h_denied
+        .service
+        .on_rule_question_settled(&chat_decline, "default", &settled_decline, Some("owner"))
+        .await;
+    let rules_after_denied_decline = h_denied
+        .service
+        .project_rules(
+            caller("org", "owner", "read-deny-d"),
+            "default".into(),
+            None,
+            true,
+            false,
+        )
+        .await
+        .unwrap()
+        .rules;
+    assert!(rules_after_denied_decline.is_empty());
+    let open_after_denied_decline = ConversationSummaries::open_rule_questions(
+        h_denied.store.as_ref(),
+        &org,
+        Some("default"),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(open_after_denied_decline.is_empty());
+
+    let h_cedar = harness(None);
+    for (idx, (settler, actor, label)) in [
+        (
+            Some("mallory"),
+            DecisionActor::Pill,
+            RULE_QUESTION_CONFIRM_LABEL,
+        ),
+        (
+            Some("mallory"),
+            DecisionActor::Pill,
+            RULE_QUESTION_DECLINE_LABEL,
+        ),
+        (None, DecisionActor::Pill, RULE_QUESTION_CONFIRM_LABEL),
+        (
+            Some("owner"),
+            DecisionActor::AutoPick,
+            RULE_QUESTION_CONFIRM_LABEL,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let chat =
+            ConversationId::new(&format!("00000000-0000-4000-8000-00000000220{idx}")).unwrap();
+        let src = format!("{:032x}", idx + 100);
+        seed_guess(
+            h_cedar.store.clone(),
+            h_cedar.now_ms,
+            org.clone(),
+            owner_id.clone(),
+            chat.clone(),
+            src.clone(),
+        )
+        .await;
+        let q = h_cedar
+            .service
+            .change_rule_as_helper(
+                caller("org", "owner", &format!("q-cedar-{idx}")),
+                &chat,
+                RuleChangeRequest {
+                    project_id: "default".into(),
+                    op: RuleChangeOp::AskQuestion,
+                    rule_id: None,
+                    proposal_id: None,
+                    base_rev: None,
+                    text: Some(format!("Unauthorized cedar rule {idx}")),
+                    source: Some(StoredRuleSource {
+                        kind: "rule_question".into(),
+                        label: "Rule question".into(),
+                        ask_id: Some(src),
+                        assumption: None,
+                        vision_url: None,
+                        content_hash: None,
+                    }),
+                },
+            )
+            .await
+            .unwrap()
+            .ask_id
+            .unwrap();
+        let summary = ConversationSummaries::load(h_cedar.store.as_ref(), &chat)
+            .await
+            .unwrap()
+            .unwrap();
+        let settled = summary
+            .answering(
+                Some(&q),
+                label,
+                Settlement::decided(actor),
+                h_cedar.now_ms + 10 + idx as u64,
+            )
+            .settled()
+            .cloned()
+            .unwrap();
+        h_cedar
+            .service
+            .on_rule_question_settled(&chat, "default", &settled, settler)
+            .await;
+        let open = ConversationSummaries::open_rule_questions(
+            h_cedar.store.as_ref(),
+            &org,
+            Some("default"),
+            "owner",
+        )
+        .await
+        .unwrap();
+        assert!(open.is_empty());
+    }
+    let rules_after_cedar = h_cedar
+        .service
+        .project_rules(
+            caller("org", "owner", "read-cedar"),
+            "default".into(),
+            None,
+            true,
+            false,
+        )
+        .await
+        .unwrap()
+        .rules;
+    assert!(rules_after_cedar.is_empty());
+
+    let ch_id = ChannelId::from_random([0x55; 10]);
+    let ch = Channel::new(
+        ch_id.clone(),
+        Owner::person(org.clone(), owner_id.clone()),
+        ChannelParts {
+            name: ChannelName::new("Payments").unwrap(),
+            folder: ChannelFolder {
+                path: ChannelPath::new(h_cedar._dir.path().to_path_buf()).unwrap(),
+                made: false,
+            },
+            defaults: ChannelDefaults {
+                agent: AgentId::CLAUDE,
+                model: ConversationModelId::new("claude-sonnet-4").unwrap(),
+                mode: ConversationApprovalMode::Auto,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+        },
+        "req-payments".into(),
+        h_cedar.now_ms,
+    )
+    .unwrap();
+    let ch_chat = ch.coordinator_id();
+    crate::application::ChannelStore::create(h_cedar.channels.as_ref(), ch)
+        .await
+        .unwrap();
+    create_conversation(
+        &h_cedar.store,
+        &ch_chat,
+        Owner::person(org.clone(), owner_id.clone()),
+        owner_id.clone(),
+        h_cedar.now_ms,
+    )
+    .await;
+    let ch_src = "e".repeat(32);
+    let ch_settled_src = ConversationSummary::after_asking(
+        None,
+        sample_ask(
+            &ch_src,
+            vec![AskAssumption {
+                text: "Retries happen".into(),
+                basis: AssumptionBasis::Guess,
+            }],
+            None,
+            h_cedar.now_ms,
+        ),
+    )
+    .answering(
+        Some(&ch_src),
+        "Keep order",
+        Settlement::decided(DecisionActor::Pill),
+        h_cedar.now_ms + 1,
+    );
+    ConversationSummaries::record(
+        h_cedar.store.as_ref(),
+        &ch_chat,
+        ch_settled_src,
+        ch_id.as_str(),
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+    let ch_q = h_cedar
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-ch-unauth"),
+            &ch_chat,
+            RuleChangeRequest {
+                project_id: ch_id.as_str().into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Named channel unauthorized rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(ch_src),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await
+        .unwrap()
+        .ask_id
+        .unwrap();
+    let ch_summary = ConversationSummaries::load(h_cedar.store.as_ref(), &ch_chat)
+        .await
+        .unwrap()
+        .unwrap();
+    let ch_settled = ch_summary
+        .answering(
+            Some(&ch_q),
+            RULE_QUESTION_CONFIRM_LABEL,
+            Settlement::decided(DecisionActor::Pill),
+            h_cedar.now_ms + 2,
+        )
+        .settled()
+        .cloned()
+        .unwrap();
+    h_cedar
+        .service
+        .on_rule_question_settled(&ch_chat, ch_id.as_str(), &ch_settled, Some("mallory"))
+        .await;
+    let ch_rules = h_cedar
+        .service
+        .project_rules(
+            caller("org", "owner", "read-ch-unauth"),
+            ch_id.as_str().into(),
+            None,
+            true,
+            false,
+        )
+        .await
+        .unwrap()
+        .rules;
+    assert!(ch_rules.is_empty());
+    let ch_open = ConversationSummaries::open_rule_questions(
+        h_cedar.store.as_ref(),
+        &org,
+        Some(ch_id.as_str()),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(ch_open.is_empty());
+}
+
+#[tokio::test]
+async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline_and_confirm() {
+    let h = harness(None);
+    let org = OrganizationId::new("org").unwrap();
+    let owner_id = PrincipalId::new("owner").unwrap();
+
+    let default_coord =
+        crate::application::ChannelStore::default_coordinator(h.channels.as_ref(), &org, &owner_id)
+            .await
+            .unwrap()
+            .coordinator_id();
+    h.service
+        .create(
+            default_coord.clone(),
+            caller("org", "owner", "create-default-coord-stale"),
+            crate::application::RequestedConversation {
+                agent: None,
+                model: None,
+                approval_mode: None,
+                environment: None,
+                channel: None,
+                fork: false,
+            },
+        )
+        .await
+        .unwrap();
+
+    let existing = h
+        .service
+        .change_rule(
+            caller("org", "owner", "confirm-v1"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Original rev 1 rule".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    assert_eq!(existing.rev, 1);
+
+    let seed_guess = |chat: ConversationId, src_ask: String| {
+        let store = h.store.clone();
+        let org = org.clone();
+        let owner_id = owner_id.clone();
+        let now_ms = h.now_ms;
+        async move {
+            create_conversation(
+                &store,
+                &chat,
+                Owner::person(org, owner_id.clone()),
+                owner_id,
+                now_ms,
+            )
+            .await;
+            let settled = ConversationSummary::after_asking(
+                None,
+                sample_ask(
+                    &src_ask,
+                    vec![AskAssumption {
+                        text: "Strict ordering required".into(),
+                        basis: AssumptionBasis::Guess,
+                    }],
+                    None,
+                    now_ms,
+                ),
+            )
+            .answering(
+                Some(&src_ask),
+                "Keep order",
+                Settlement::decided(DecisionActor::Pill),
+                now_ms + 1,
+            );
+            ConversationSummaries::record(store.as_ref(), &chat, settled, "default", Some("owner"))
+                .await
+                .unwrap();
+        }
+    };
+
+    let chat1 = ConversationId::new("00000000-0000-4000-8000-000000002301").unwrap();
+    let src1 = "c".repeat(32);
+    seed_guess(chat1.clone(), src1.clone()).await;
+
+    let wrong_rev = h
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-wrong-rev"),
+            &chat1,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: Some(existing.id.clone()),
+                proposal_id: None,
+                base_rev: Some(9),
+                text: Some("Original rev 1 rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src1.clone()),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await;
+    assert!(matches!(wrong_rev, Err(ConversationError::RuleStale)));
+
+    let missing_rule = h
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-missing-rule"),
+            &chat1,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: Some("rul_missing".into()),
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Original rev 1 rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src1.clone()),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await;
+    assert!(matches!(missing_rule, Err(ConversationError::RuleNotFound)));
+
+    let q1 = h
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-rev1"),
+            &chat1,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: Some(existing.id.clone()),
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Original rev 1 rule".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src1),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await
+        .unwrap()
+        .ask_id
+        .unwrap();
+    let stored_q1 = ConversationSummaries::rule_question_by_ask(h.store.as_ref(), &org, &q1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored_q1.base_rev, Some(1));
+
+    let edited_v2 = h
+        .service
+        .change_rule(
+            caller("org", "owner", "edit-v2"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Edit,
+                rule_id: Some(existing.id.clone()),
+                proposal_id: None,
+                base_rev: Some(1),
+                text: Some("Updated rev 2 rule text".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    assert_eq!(edited_v2.rev, 2);
+
+    let summary1 = ConversationSummaries::load(h.store.as_ref(), &chat1)
+        .await
+        .unwrap()
+        .unwrap();
+    let settled_decline = summary1
+        .answering(
+            Some(&q1),
+            RULE_QUESTION_DECLINE_LABEL,
+            Settlement::decided(DecisionActor::Pill),
+            h.now_ms + 2,
+        )
+        .settled()
+        .cloned()
+        .unwrap();
+    h.service
+        .on_rule_question_settled(&chat1, "default", &settled_decline, Some("owner"))
+        .await;
+
+    let rules_after_stale_decline = h
+        .service
+        .project_rules(
+            caller("org", "owner", "read-after-stale-dec"),
+            "default".into(),
+            Some(existing.id.clone()),
+            true,
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rules_after_stale_decline.rules.len(), 1);
+    assert_eq!(
+        rules_after_stale_decline.rules[0].state,
+        RuleState::Confirmed
+    );
+    assert_eq!(rules_after_stale_decline.rules[0].rev, 2);
+    assert_eq!(
+        rules_after_stale_decline.rules[0].text,
+        "Updated rev 2 rule text"
+    );
+    assert_eq!(rules_after_stale_decline.rules[0].history.len(), 2);
+
+    let open_after_q1 = ConversationSummaries::open_rule_questions(
+        h.store.as_ref(),
+        &org,
+        Some("default"),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(open_after_q1.is_empty());
+    let coord_view = h
+        .service
+        .read(default_coord, caller("org", "owner", "read-coord-stale"))
+        .await
+        .unwrap();
+    assert!(
+        !coord_view
+            .notes
+            .iter()
+            .any(|note| note.text.contains("Rule declined")),
+        "stale decline must not post a decline chat line"
+    );
+
+    let chat2 = ConversationId::new("00000000-0000-4000-8000-000000002302").unwrap();
+    let src2 = "d".repeat(32);
+    seed_guess(chat2.clone(), src2.clone()).await;
+    let q2 = h
+        .service
+        .change_rule_as_helper(
+            caller("org", "owner", "q-rev2"),
+            &chat2,
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::AskQuestion,
+                rule_id: Some(existing.id.clone()),
+                proposal_id: None,
+                base_rev: Some(2),
+                text: Some("Stale confirm text from rev 2".into()),
+                source: Some(StoredRuleSource {
+                    kind: "rule_question".into(),
+                    label: "Rule question".into(),
+                    ask_id: Some(src2),
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                }),
+            },
+        )
+        .await
+        .unwrap()
+        .ask_id
+        .unwrap();
+    let stored_q2 = ConversationSummaries::rule_question_by_ask(h.store.as_ref(), &org, &q2)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored_q2.base_rev, Some(2));
+
+    let edited_v3 = h
+        .service
+        .change_rule(
+            caller("org", "owner", "edit-v3"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Edit,
+                rule_id: Some(existing.id.clone()),
+                proposal_id: None,
+                base_rev: Some(2),
+                text: Some("Updated rev 3 rule text".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    assert_eq!(edited_v3.rev, 3);
+
+    let summary2 = ConversationSummaries::load(h.store.as_ref(), &chat2)
+        .await
+        .unwrap()
+        .unwrap();
+    let settled_confirm = summary2
+        .answering(
+            Some(&q2),
+            RULE_QUESTION_CONFIRM_LABEL,
+            Settlement::decided(DecisionActor::Pill),
+            h.now_ms + 3,
+        )
+        .settled()
+        .cloned()
+        .unwrap();
+    h.service
+        .on_rule_question_settled(&chat2, "default", &settled_confirm, Some("owner"))
+        .await;
+
+    let all_after_stale_confirm = h
+        .service
+        .project_rules(
+            caller("org", "owner", "read-after-stale-conf"),
+            "default".into(),
+            None,
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(all_after_stale_confirm.rules.len(), 1);
+    assert_eq!(all_after_stale_confirm.rules[0].rev, 3);
+    assert_eq!(
+        all_after_stale_confirm.rules[0].text,
+        "Updated rev 3 rule text"
+    );
+    let open_after_q2 = ConversationSummaries::open_rule_questions(
+        h.store.as_ref(),
+        &org,
+        Some("default"),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(open_after_q2.is_empty());
+}
+
+#[tokio::test]
+async fn spec_prul_004_project_rules_filters_by_rule_id() {
+    let h = harness(None);
+    let r1 = h
+        .service
+        .change_rule(
+            caller("org", "owner", "f-c1"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("First project rule".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    let r2 = h
+        .service
+        .change_rule(
+            caller("org", "owner", "f-c2"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Second project rule".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    h.service
+        .change_rule(
+            caller("org", "owner", "f-p1"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Propose,
+                rule_id: Some(r1.id.clone()),
+                proposal_id: None,
+                base_rev: Some(1),
+                text: Some("Proposed update to first".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+    h.service
+        .change_rule(
+            caller("org", "owner", "f-p2"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Propose,
+                rule_id: Some(r2.id.clone()),
+                proposal_id: None,
+                base_rev: Some(1),
+                text: Some("Proposed update to second".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    let filtered = h
+        .service
+        .project_rules(
+            caller("org", "owner", "f-read"),
+            "default".into(),
+            Some(r1.id.clone()),
+            false,
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(filtered.rules.len(), 1);
+    assert_eq!(filtered.rules[0].id, r1.id);
+    assert_eq!(filtered.rules[0].history.len(), 1);
+    assert_eq!(filtered.proposals.len(), 1);
+    assert_eq!(
+        filtered.proposals[0].proposal.rule_id.as_deref(),
+        Some(r1.id.as_str())
+    );
 }

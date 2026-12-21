@@ -211,3 +211,71 @@ fn proof_rule_question_eligibility_enforces_all_five_guards() {
     kani::cover!(res == Err(RuleQuestionBlock::AlreadyAskedForDecision));
     kani::cover!(res == Err(RuleQuestionBlock::TopicDeclined));
 }
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn proof_rule_question_target_capture_prevents_stale_decline() {
+    let target_id = kani::any::<u8>() % 3;
+    let initial_rev = u64::from(kani::any::<u8>() % 8) + 1;
+    let initial_state = any_rule_state();
+    let rules = [RuleSnapshot {
+        id: target_id,
+        state: initial_state,
+        rev: initial_rev,
+    }];
+    let has_req_rev: bool = kani::any();
+    let requested_base_rev = if has_req_rev {
+        let rev = u64::from(kani::any::<u8>() % 10);
+        Some(rev)
+    } else {
+        None
+    };
+
+    let captured = super::project_rules::resolve_rule_question_target(
+        &rules,
+        Some(&target_id),
+        requested_base_rev,
+    );
+
+    match initial_state {
+        RuleState::Declined => {
+            assert_eq!(captured, Err(RuleWriteError::AlreadyTerminal));
+            kani::cover!(true);
+        }
+        RuleState::Confirmed | RuleState::Retired => {
+            if let Some(req) = requested_base_rev {
+                if req != initial_rev {
+                    assert_eq!(
+                        captured,
+                        Err(RuleWriteError::StaleRevision {
+                            current_rev: initial_rev
+                        })
+                    );
+                    kani::cover!(true);
+                    return;
+                }
+            }
+            assert_eq!(captured, Ok(Some(initial_rev)));
+            if initial_state == RuleState::Confirmed {
+                let edited = next_rule_transition(
+                    Some((RuleState::Confirmed, initial_rev)),
+                    RuleMutationKind::Edit,
+                    Some(initial_rev),
+                )
+                .expect("confirmed rule edits cleanly at its current rev");
+                let stale_decline = next_rule_transition(
+                    Some((edited.next_state, edited.next_rev)),
+                    RuleMutationKind::Decline,
+                    captured.unwrap(),
+                );
+                assert_eq!(
+                    stale_decline,
+                    Err(RuleWriteError::StaleRevision {
+                        current_rev: edited.next_rev
+                    })
+                );
+                kani::cover!(true);
+            }
+        }
+    }
+}
