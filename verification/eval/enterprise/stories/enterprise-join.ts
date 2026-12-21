@@ -106,15 +106,40 @@ export default story(
         "both gateways see the same joined organizations in their views",
       )
 
+      sessionA.client.close()
+      sessionA = undefined
+      await world.server.restart()
+      sessionA = await signInHostedSession(
+        world.gateway.url,
+        "admin_a",
+        wallNow,
+        "eval-ent-join-a-restarted",
+      )
+      const ownerARestarted = sessionA.client
+      const afterRestartA = await waitFor(
+        () => ownerARestarted.enterprise.status(),
+        (status) =>
+          status.ofOne === false &&
+          status.enterpriseId === harness.enterprise &&
+          status.organizations.filter((org) => org.state === "joined").length >= 2,
+        abort,
+        "org A reconnects to the served enterprise after gateway restart",
+      )
+      assert.deepEqual(
+        afterRestartA.organizations.map((org) => org.organizationId).sort(),
+        orgIdsB,
+        "restarted gateway A still sees both joined organizations",
+      )
+
       const { NessaRpcError } = await nessaClient()
       const duplicateInvite = await harness.invite(keysA.organizationName)
       await assert.rejects(
-        ownerA.enterprise.join({ token: duplicateInvite.token }),
+        ownerARestarted.enterprise.join({ token: duplicateInvite.token }),
         (error: unknown) => error instanceof NessaRpcError,
         "re-joining while already in an enterprise is refused",
       )
 
-      const leftA = await ownerA.enterprise.leave()
+      const leftA = await ownerARestarted.enterprise.leave()
       assert.equal(leftA.state, "leaving")
     } finally {
       sessionA?.client.close()
