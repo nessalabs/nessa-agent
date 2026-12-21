@@ -1315,9 +1315,9 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
         let tool_source = if source == "gateway" {
             nessa_conversation::domain::ToolSource::Gateway
         } else {
-            nessa_conversation::domain::ToolSource::Agent(
-                nessa_protocol::agents::AgentId::parse(source)?,
-            )
+            nessa_conversation::domain::ToolSource::Agent(nessa_protocol::agents::AgentId::parse(
+                source,
+            )?)
         };
         let call = nessa_conversation::application::helper_tool_call(tool_source, tool);
         match evaluator.evaluate(nessa_conversation::application::ToolInitiator::Helper, call) {

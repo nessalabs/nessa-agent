@@ -4173,7 +4173,10 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         );
     }
 
-    for helper_only_action in [AccessAction::DecisionScreen, AccessAction::HelperContextRead] {
+    for helper_only_action in [
+        AccessAction::DecisionScreen,
+        AccessAction::HelperContextRead,
+    ] {
         let decision = policy.evaluate(&AccessAsk {
             subject: regular_subject,
             action: helper_only_action,
@@ -4226,7 +4229,10 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         },
         target: None,
     });
-    assert!(matches!(regular_impersonating_helper, AccessDecision::Deny(_)));
+    assert!(matches!(
+        regular_impersonating_helper,
+        AccessDecision::Deny(_)
+    ));
 
     let helper_confirm_forbidden = policy.evaluate(&AccessAsk {
         subject: helper_subject,
@@ -4264,7 +4270,10 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         }),
         helper: None,
     };
-    assert!(access.may_settle(&record, None, &caller, screening_voice).unwrap().is_none());
+    assert!(access
+        .may_settle(&record, None, &caller, screening_voice)
+        .unwrap()
+        .is_none());
 
     let screening_auto_pick = SettleFact {
         actor: DecisionActor::AutoPick,
@@ -4280,7 +4289,10 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         }),
         ..screening_voice
     };
-    assert!(access.may_settle(&record, None, &caller, screening_auto_pick).unwrap().is_none());
+    assert!(access
+        .may_settle(&record, None, &caller, screening_auto_pick)
+        .unwrap()
+        .is_none());
 
     let screening_chat = SettleFact {
         actor: DecisionActor::Chat,
@@ -4288,13 +4300,19 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         auto_pick: None,
         ..screening_voice
     };
-    assert!(access.may_settle(&record, None, &caller, screening_chat).unwrap().is_some());
+    assert!(access
+        .may_settle(&record, None, &caller, screening_chat)
+        .unwrap()
+        .is_some());
 
     let screening_pill = SettleFact {
         actor: DecisionActor::Pill,
         ..screening_chat
     };
-    assert!(access.may_settle(&record, None, &caller, screening_pill).unwrap().is_some());
+    assert!(access
+        .may_settle(&record, None, &caller, screening_pill)
+        .unwrap()
+        .is_some());
 
     let helper_return_allowed = SettleFact {
         actor: DecisionActor::Helper,

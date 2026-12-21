@@ -667,7 +667,7 @@ describe("Decisions in the focus view", () => {
           <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
             <ClockProvider now={() => now} elapsed={() => now}>
               <DecisionsProvider source={source}>
-                <DecisionPortsProvider insights={wrappedInsights}>
+                <DecisionPortsProvider insights={wrappedInsights} call={undefined}>
                   <DecisionAnswersProvider>
                     <ThreeColumns hostKind="browser" browserSurface />
                   </DecisionAnswersProvider>

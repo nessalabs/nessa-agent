@@ -1,9 +1,7 @@
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES};
-use nessa_local_database::rusqlite::{
-    params, Connection, OptionalExtension, TransactionBehavior,
-};
+use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome};
 

@@ -1625,7 +1625,9 @@ async fn run(
             }
             let args: ScreenArgs = parse(arguments)?;
             let verdict = match args.verdict.as_str() {
-                "surface" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Surface,
+                "surface" => {
+                    nessa_conversation_core::decision_helper::ScreeningVerdictKind::Surface
+                }
                 "return" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Return,
                 "answer" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Answer,
                 _ => return Err("invalid_request".to_owned()),
@@ -1712,8 +1714,8 @@ async fn run(
                 limit: Option<usize>,
             }
             let args: Args = parse(arguments)?;
-            let target =
-                ConversationId::new(&args.conversation_id).map_err(|_| "invalid_request".to_owned())?;
+            let target = ConversationId::new(&args.conversation_id)
+                .map_err(|_| "invalid_request".to_owned())?;
             let action = identity(&source, &call, "helper-read-chat");
             let source = service
                 .admit_agent_tool(
@@ -1777,8 +1779,8 @@ async fn run(
                 version: Option<u32>,
             }
             let args: Args = parse(arguments)?;
-            let target =
-                ConversationId::new(&args.conversation_id).map_err(|_| "invalid_request".to_owned())?;
+            let target = ConversationId::new(&args.conversation_id)
+                .map_err(|_| "invalid_request".to_owned())?;
             let action = identity(&source, &call, "helper-read-project-artifact");
             let source = service
                 .admit_agent_tool(

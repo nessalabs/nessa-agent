@@ -1558,10 +1558,7 @@ async fn answer(
                 let deleted = service
                     .forget_helper_note(caller(frame.id.clone()), params.note_id)
                     .await?;
-                Ok(success(
-                    &frame.id,
-                    &DecisionForgetNoteResult { deleted },
-                ))
+                Ok(success(&frame.id, &DecisionForgetNoteResult { deleted }))
             }
             "project.rules" => {
                 let params = params!(ProjectRulesParams);

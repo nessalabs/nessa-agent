@@ -23,7 +23,7 @@ import {
   type DecisionWriter,
   type DecisionsFilter,
 } from "../../model/decisions"
-import type { ChangeAnswer } from "../../model/decision-insights"
+import type { ChangeAnswer as ChangeAnswerResult } from "../../model/decision-insights"
 import { agentName, agentOf } from "../../model/workspace-index"
 import { answerText } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -522,7 +522,7 @@ function ReturnedBanner({
 }) {
   const insights = useInsightsSource()
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<Exclude<ChangeAnswer, "sent">>()
+  const [failed, setFailed] = useState<Exclude<ChangeAnswerResult, "sent">>()
   const fromHelper = settledBy === "helper"
   const showAnyway = () => {
     if (!insights || busy) return

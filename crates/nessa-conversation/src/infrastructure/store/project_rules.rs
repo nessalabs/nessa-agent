@@ -1413,22 +1413,34 @@ pub(super) fn update_helper_settings(
             upsert_helper_row(&tx, organization, owner, "", &current.defaults, next_rev)?;
         }
         (Some(project), HelperSettingsChange::Own) => {
-            let next = current.own.clone().unwrap_or_else(|| current.defaults.clone());
+            let next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
             upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
         (Some(project), HelperSettingsChange::Set { key, value }) => {
-            let mut next = current.own.clone().unwrap_or_else(|| current.defaults.clone());
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
             apply_flag_change(&mut next, key, value)?;
             upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
         (Some(project), HelperSettingsChange::SetModel { agent, model }) => {
-            let mut next = current.own.clone().unwrap_or_else(|| current.defaults.clone());
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
             next.agent = Some(agent);
             next.model = Some(model);
             upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;
         }
         (Some(project), HelperSettingsChange::ClearModel) => {
-            let mut next = current.own.clone().unwrap_or_else(|| current.defaults.clone());
+            let mut next = current
+                .own
+                .clone()
+                .unwrap_or_else(|| current.defaults.clone());
             next.agent = None;
             next.model = None;
             upsert_helper_row(&tx, organization, owner, project, &next, next_rev)?;

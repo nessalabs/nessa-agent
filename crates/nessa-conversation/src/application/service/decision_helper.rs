@@ -14,8 +14,7 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary, SettledAsk,
 };
 use nessa_protocol::conversation::view::{
-    is_interaction_key, DecisionActor, OwnerAsk, OwnerAskKind, OwnerDecisionOutcome,
-    HELPER_SURFACE,
+    is_interaction_key, DecisionActor, OwnerAsk, OwnerAskKind, OwnerDecisionOutcome, HELPER_SURFACE,
 };
 use serde_json::{json, Value};
 
@@ -524,7 +523,14 @@ impl ConversationService {
             };
             if sweep_screening_deadline(phase, now_ms).is_some() {
                 if let Err(error) = self
-                    .surface_ask_now(&row.conversation_id, &row.ask.ask_id, None, None, None, None)
+                    .surface_ask_now(
+                        &row.conversation_id,
+                        &row.ask.ask_id,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                     .await
                 {
                     tracing::warn!(
@@ -674,10 +680,9 @@ impl ConversationService {
         {
             return Err(ConversationError::NotFound);
         }
-        let target_record =
-            load_conversation(self.inner.metadata.as_ref(), &row.conversation_id)
-                .await?
-                .ok_or(ConversationError::NotFound)?;
+        let target_record = load_conversation(self.inner.metadata.as_ref(), &row.conversation_id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
         self.admit_helper_conversation_action(
             source,
             caller,
@@ -1097,7 +1102,12 @@ impl ConversationService {
             return Err(ConversationError::Deleted);
         }
         self.access().admit(&record, &caller)?;
-        let _writes = self.inner.records.summary_writes().lock(&conversation_id).await;
+        let _writes = self
+            .inner
+            .records
+            .summary_writes()
+            .lock(&conversation_id)
+            .await;
         let Some(row) = self
             .inner
             .summaries
@@ -1124,7 +1134,11 @@ impl ConversationService {
             return Err(ConversationError::AskNotReturned);
         }
         let previous = self.inner.summaries.load(&conversation_id).await?;
-        if previous.as_ref().and_then(ConversationSummary::ask).is_some() {
+        if previous
+            .as_ref()
+            .and_then(ConversationSummary::ask)
+            .is_some()
+        {
             return Err(ConversationError::AskChanged);
         }
         let now_ms = self.inner.clock.unix_milliseconds();
@@ -1136,7 +1150,9 @@ impl ConversationService {
         reopened.stakes = None;
         reopened.why_you = None;
         reopened.call_pause_ended_at_ms = None;
-        reopened.check().map_err(|_| ConversationError::InvalidInput)?;
+        reopened
+            .check()
+            .map_err(|_| ConversationError::InvalidInput)?;
 
         self.inner
             .summaries
@@ -1286,7 +1302,9 @@ impl ConversationService {
         };
         let mut open_ask_id: Option<String> = None;
         let asking_chat_excerpt = match asking_conversation_id.as_ref() {
-            Some(cid) if self.project_id_of(cid).await.ok().as_deref() == Some(&binding.project_id) => {
+            Some(cid)
+                if self.project_id_of(cid).await.ok().as_deref() == Some(&binding.project_id) =>
+            {
                 if let Ok(Some(summary)) = self.inner.summaries.load(cid).await {
                     open_ask_id = summary.ask().map(|ask| ask.ask_id.clone());
                 }
@@ -1437,7 +1455,9 @@ impl ConversationService {
                 continue;
             }
             if let Ok(records) = self.committed_artifacts(&conv).await {
-                for artifact in nessa_sdk::application::agent_execution::sessions::published_files(&records) {
+                for artifact in
+                    nessa_sdk::application::agent_execution::sessions::published_files(&records)
+                {
                     items.push(json!({
                         "conversationId": conv.to_string(),
                         "artifactId": artifact.id.to_string(),

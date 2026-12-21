@@ -3812,7 +3812,14 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
     let owner = Owner::person(org.clone(), owner_id.clone());
 
     let standard_chat = ConversationId::new("00000000-0000-4000-8000-000000009001").unwrap();
-    create_conversation(&h.store, &standard_chat, owner.clone(), owner_id.clone(), 2_000_000).await;
+    create_conversation(
+        &h.store,
+        &standard_chat,
+        owner.clone(),
+        owner_id.clone(),
+        2_000_000,
+    )
+    .await;
     let helper_chat = create_helper_conversation(&h.store, "org", "owner", 2_000_000).await;
     let registered = ConversationSummaries::register_channel_helper(
         h.store.as_ref(),
@@ -3833,23 +3840,33 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
         false,
     )
     .unwrap();
-    ConversationSummaries::record(h.store.as_ref(), &standard_chat, blank_summary.clone(), "default", None)
-        .await
-        .unwrap();
-    ConversationSummaries::record(h.store.as_ref(), &helper_chat, blank_summary, "default", None)
-        .await
-        .unwrap();
-
-    let listed = ConversationListing::list(
+    ConversationSummaries::record(
         h.store.as_ref(),
-        &owner,
-        false,
-        50,
-        &Reader::Owner,
+        &standard_chat,
+        blank_summary.clone(),
+        "default",
+        None,
     )
     .await
     .unwrap();
-    let listed_ids: Vec<_> = listed.conversations.iter().map(|c| c.conversation.id()).collect();
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &helper_chat,
+        blank_summary,
+        "default",
+        None,
+    )
+    .await
+    .unwrap();
+
+    let listed = ConversationListing::list(h.store.as_ref(), &owner, false, 50, &Reader::Owner)
+        .await
+        .unwrap();
+    let listed_ids: Vec<_> = listed
+        .conversations
+        .iter()
+        .map(|c| c.conversation.id())
+        .collect();
     assert!(listed_ids.contains(&&standard_chat));
     assert!(!listed_ids.contains(&&helper_chat));
 
@@ -3892,7 +3909,10 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
             },
         )
         .await;
-    assert!(matches!(answer_err, Err(ConversationError::HelperAnswerDisabled)));
+    assert!(matches!(
+        answer_err,
+        Err(ConversationError::HelperAnswerDisabled)
+    ));
 
     let return_disabled = h
         .service
@@ -3911,7 +3931,10 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
             },
         )
         .await;
-    assert!(matches!(return_disabled, Err(ConversationError::InvalidInput)));
+    assert!(matches!(
+        return_disabled,
+        Err(ConversationError::InvalidInput)
+    ));
 
     let surfaced = h
         .service
@@ -3960,7 +3983,10 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
     let shown_ask = after_surface.ask().unwrap();
     assert!(shown_ask.shown_at_ms.is_some());
     assert_eq!(shown_ask.stakes.as_deref(), Some("high"));
-    assert_eq!(shown_ask.why_you.as_deref(), Some("Changes billing schema."));
+    assert_eq!(
+        shown_ask.why_you.as_deref(),
+        Some("Changes billing schema.")
+    );
 
     let settled_summary = ConversationSummary::after_message(
         Some(&after_surface),
@@ -4015,7 +4041,12 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
     assert!(!learn2);
 
     let ask_timeout_id = "2".repeat(32);
-    let mut ask_timeout = sample_ask(&ask_timeout_id, vec![], None, h.now_ms.saturating_sub(25_000));
+    let mut ask_timeout = sample_ask(
+        &ask_timeout_id,
+        vec![],
+        None,
+        h.now_ms.saturating_sub(25_000),
+    );
     ask_timeout.shown_at_ms = None;
     ask_timeout.screening_deadline_ms = Some(h.now_ms.saturating_sub(5_000));
     ask_timeout.asked_of = Some("owner".into());
@@ -4048,7 +4079,10 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
             1,
         )
         .await;
-    assert!(matches!(helper_answer_err, Err(ConversationError::HelperAnswerDisabled)));
+    assert!(matches!(
+        helper_answer_err,
+        Err(ConversationError::HelperAnswerDisabled)
+    ));
 
     let updated = h
         .service
@@ -4072,7 +4106,14 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
     ask_ret.screening_deadline_ms = Some(h.now_ms + 20_000);
     ask_ret.asked_of = Some("owner".into());
     let ret_chat = ConversationId::new("00000000-0000-4000-8000-000000009002").unwrap();
-    create_conversation(&h.store, &ret_chat, owner.clone(), owner_id.clone(), h.now_ms).await;
+    create_conversation(
+        &h.store,
+        &ret_chat,
+        owner.clone(),
+        owner_id.clone(),
+        h.now_ms,
+    )
+    .await;
     let asked_summary = ConversationSummary::after_asking(None, ask_ret);
     ConversationSummaries::record(
         h.store.as_ref(),
@@ -4179,7 +4220,10 @@ async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
     .await
     .unwrap();
     assert_eq!(notes_after_rule.len(), 1);
-    assert_eq!(notes_after_rule[0].rule_id.as_deref(), Some(confirmed.id.as_str()));
+    assert_eq!(
+        notes_after_rule[0].rule_id.as_deref(),
+        Some(confirmed.id.as_str())
+    );
     assert_eq!(notes_after_rule[0].rule_rev, Some(confirmed.rev));
 
     let forgot = h

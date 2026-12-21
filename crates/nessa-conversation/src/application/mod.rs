@@ -253,7 +253,6 @@ pub use window_control_audit::{
 };
 mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
-pub use drive_tools::{helper_refusal, helper_tool_call};
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
@@ -271,6 +270,7 @@ pub use catalogue_read::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadResponse,
     CatalogueReadSource, CatalogueReadValue, ReadCatalogue,
 };
+pub use drive_tools::{helper_refusal, helper_tool_call};
 pub use environment::{Environment, EnvironmentFuture, HeldSource, HeldSourceFailure};
 pub use owner_phone_policy::{
     AdmitOwnerPhoneReader, OwnerPhoneDecision, OwnerPhoneOperation, OwnerPhonePolicyEvaluator,
@@ -342,14 +342,15 @@ pub use ports::{
     ConversationRepository, ConversationSummaries, CreationCount, DecisionChangeRecord,
     DecisionLogPage, DecisionsRead, DueScreeningAsk, HeldRange, HeldRangeError,
     HelperConversationBinding, HelperNoteRulePointer, HelperNoteWrite, HelperSettingsChange,
-    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations, ObservationCursor,
-    ObservedConversations, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
-    RuleQuestionResolution, RuntimeReadiness, SentFrom, StoredDecisionLogRow, StoredHelperNote,
-    StoredHelperQueue, StoredHelperReturn, StoredHelperSettings, StoredProjectRule,
-    StoredProjectRuleHistoryEntry, StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource,
-    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
-    SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk, WrittenFile,
+    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations,
+    ObservationCursor, ObservedConversations, OwnerTransfer, ProjectRuleWrite,
+    ProjectRuleWriteOutcome, RuleQuestionResolution, RuntimeReadiness, SentFrom,
+    StoredDecisionLogRow, StoredHelperNote, StoredHelperQueue, StoredHelperReturn,
+    StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
+    StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, SurfaceScreeningUpdate,
+    UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick,
+    WaitingPersonAsk, WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{

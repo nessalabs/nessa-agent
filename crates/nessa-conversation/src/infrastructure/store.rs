@@ -3250,12 +3250,7 @@ impl ConversationSummaries for LocalConversationStore {
         let owner = owner.as_str().to_owned();
         let project_id = project_id.map(ToOwned::to_owned);
         self.run(move |connection| {
-            decision_helper::helper_queue(
-                connection,
-                &organization,
-                &owner,
-                project_id.as_deref(),
-            )
+            decision_helper::helper_queue(connection, &organization, &owner, project_id.as_deref())
         })
     }
     fn list_helper_notes(
@@ -3299,7 +3294,9 @@ impl ConversationSummaries for LocalConversationStore {
         &self,
         pointer: crate::application::HelperNoteRulePointer,
     ) -> ConversationFuture<'_, u64> {
-        self.run(move |connection| decision_helper::convert_notes_to_rule_pointer(connection, &pointer))
+        self.run(move |connection| {
+            decision_helper::convert_notes_to_rule_pointer(connection, &pointer)
+        })
     }
 }
 
