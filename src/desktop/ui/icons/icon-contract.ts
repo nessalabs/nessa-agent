@@ -74,6 +74,8 @@ const desktopRoles = [
   "failed",
   "archive",
   "delete",
+  "quote",
+  "comment",
   // Composer
   "send",
   "stop",

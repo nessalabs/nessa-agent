@@ -155,7 +155,6 @@ pub(super) fn execute_with_leader(
     }
     if !recover {
         provision(&store, &directory, "nessa-panel", chat_grants, None, now)?;
-        let data_root = directory.parent().unwrap_or(&directory);
         let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
             .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
         let gateway_id = outcome
@@ -168,6 +167,7 @@ pub(super) fn execute_with_leader(
             nessa_enterprise::domain::PersonId::new(outcome.metadata.principal_id.as_str())
                 .map_err(|error| RunError::Agent(format!("owner person id: {error}")))?;
         let owner_name = super::account_name::account_name();
+        let data_root = directory.parent().unwrap_or(&directory);
         let bind_fut = async {
             let result = async {
                 let Some(leader) = existing_leader.or(owned_leader.as_ref()) else {
@@ -181,7 +181,6 @@ pub(super) fn execute_with_leader(
                     Arc::new(SystemClock),
                 )
                 .await?;
-                let key = signer.public_key();
                 super::enterprise_link::bind_local_owner_in_of_one(
                     leader,
                     Arc::new(SystemClock),
@@ -189,7 +188,7 @@ pub(super) fn execute_with_leader(
                     gateway_id,
                     owner_person,
                     &owner_name,
-                    key,
+                    signer.public_key(),
                 )
                 .await
             }

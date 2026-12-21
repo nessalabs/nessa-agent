@@ -3,6 +3,7 @@ import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client"
 import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
+import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"
 import {
   artifactCommentsWidth,
@@ -450,8 +451,7 @@ function CommentBody({
   )
 }
 
-const SELECTION_ACTIONS_ROOM = 48
-const SELECTION_ACTIONS_HALF = 110
+const SELECTION_ACTIONS_PILL = { roomAbove: 48, halfWidth: 110 }
 
 export function SelectionActions({
   surface,
@@ -481,18 +481,14 @@ export function SelectionActions({
       }
       const quote = selection.toString().trim()
       if (!quote) return setPlace(undefined)
-      const range = selection.getRangeAt(0).getBoundingClientRect()
-      const box = root.getBoundingClientRect()
-      const below = range.top - box.top < SELECTION_ACTIONS_ROOM
-      const middle = range.left + range.width / 2 - box.left
       setPlace({
         quote,
-        left: Math.min(
-          Math.max(middle, SELECTION_ACTIONS_HALF),
-          Math.max(box.width - SELECTION_ACTIONS_HALF, SELECTION_ACTIONS_HALF),
+        ...selectionPlace(
+          selection.getRangeAt(0).getBoundingClientRect(),
+          root.getBoundingClientRect(),
+          root.scrollTop,
+          SELECTION_ACTIONS_PILL,
         ),
-        top: (below ? range.bottom : range.top) - box.top + root.scrollTop,
-        below,
       })
     }
     const clear = (event: Event) => {

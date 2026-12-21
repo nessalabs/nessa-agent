@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react"
+import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
 /**
@@ -268,6 +269,14 @@ export const nessaIcons: DesktopIconFamily = {
     <>
       <path d="M4 6h12M8.25 6V4.75c0-.41.34-.75.75-.75h2c.41 0 .75.34.75.75V6" />
       <path d="M5.5 6l.7 8.6c.07.8.74 1.4 1.54 1.4h4.52c.8 0 1.47-.6 1.54-1.4L14.5 6M8.5 9v4M11.5 9v4" />
+    </>,
+  ),
+
+  comment: commentBubble,
+  quote: drawn(
+    <>
+      <path d="M8.5 6.5H6.25c-.69 0-1.25.56-1.25 1.25v2c0 .69.56 1.25 1.25 1.25H8.5v1c0 1.1-.9 2-2 2" />
+      <path d="M15 6.5h-2.25c-.69 0-1.25.56-1.25 1.25v2c0 .69.56 1.25 1.25 1.25H15v1c0 1.1-.9 2-2 2" />
     </>,
   ),
 

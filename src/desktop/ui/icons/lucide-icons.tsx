@@ -1,4 +1,5 @@
 import {
+  Quote,
   RotateCcw,
   CircleAlert,
   Library,
@@ -118,6 +119,7 @@ import {
   Presentation,
   Sheet,
 } from "lucide-react"
+import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
 /**
@@ -171,6 +173,8 @@ export const lucideIcons: DesktopIconFamily = {
   failed: lucide(CircleAlert),
   archive: lucide(Archive),
   delete: lucide(Trash2),
+  quote: lucide(Quote),
+  comment: commentBubble,
 
   send: lucide(ArrowUp),
   stop: lucide(Square),

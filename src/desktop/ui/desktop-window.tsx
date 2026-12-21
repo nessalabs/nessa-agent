@@ -31,7 +31,6 @@ import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
-import { MountedAppPage } from "../installed-apps/ui/mounted-app-page"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
@@ -40,6 +39,10 @@ export const devicesView = lazySurface("Devices", loadDevicesView)
 export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)
+export const mountedAppPage = lazySurface(
+  "App",
+  () => import("../installed-apps/ui/mounted-app-page"),
+)
 
 const preloadAfterMs = 1500
 
@@ -81,7 +84,9 @@ const placeViews = {
 
 const renderMountedApp = (appId: string) => (
   <SurfaceBoundary key={appId} place="inline">
-    <MountedAppPage appId={appId} />
+    <Suspense fallback={null}>
+      <mountedAppPage.Surface appId={appId} />
+    </Suspense>
   </SurfaceBoundary>
 )
 

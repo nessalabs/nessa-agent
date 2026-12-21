@@ -1247,6 +1247,16 @@ describe("composer selection", () => {
     expect(store.getState().workspace.composerText.a?.text).toBe("  ")
   })
 
+  it("[QUOTE-001|test|resend-keeps-quotes] sends a message's own text again as it is, so its quotes are not escaped into words", async () => {
+    const { store } = await ready()
+    const text = "<chat-quote>\n> the passage\n\nwhy\n</chat-quote>\n\nRun it."
+    expect(
+      await store.dispatch(sendMessage({ sessionId: "a", text, initiator: "person" })),
+    ).toBe("sent")
+    const sent = store.getState().workspace.outbox.a?.at(-1)
+    expect(sent?.parts).toEqual([{ kind: "text", text }])
+  })
+
   it("keeps what the person is typing when an agent sends a message of its own", async () => {
     const { store } = await ready()
     store.dispatch(setComposerText({ sessionId: "a", text: "person half-typed" }))

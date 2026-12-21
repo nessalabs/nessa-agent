@@ -1,3 +1,4 @@
+use super::quoted_message::QuotedMessage;
 use crate::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome, Settlement};
 
 /// What a conversation is called in a list of conversations.
@@ -41,7 +42,7 @@ impl ConversationTitle {
     /// line longer than [`READ_BYTES`] is read only that far
     /// (`a_title_and_a_preview_read_the_same_bounded_opening`).
     pub fn for_message(text: &str, first_file_name: Option<&str>) -> Self {
-        let plain = opening(text);
+        let plain = opening(&QuotedMessage::line(text));
         let first_line = plain.lines().map(one_line).find(|line| !line.is_empty());
         let title = first_line
             .into_iter()
@@ -86,7 +87,7 @@ impl ConversationPreview {
     /// follows them out of the preview
     /// (`a_title_and_a_preview_read_the_same_bounded_opening`).
     pub fn from_text(text: &str) -> Option<Self> {
-        let plain = opening(text);
+        let plain = opening(&QuotedMessage::line(text));
         let line = one_line(&plain);
         let preview = clip(&line, Self::MAX_BYTES).trim_end();
         (!preview.is_empty()).then(|| Self(preview.to_owned()))

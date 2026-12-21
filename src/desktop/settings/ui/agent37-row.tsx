@@ -1,32 +1,11 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import { NessaAgent37Error, type Agent37Status } from "@nessa/client"
 import { Dialog } from "@nessa-ui/react/dialog"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
-
-const Agent37Context = createContext<Agent37Gateway | undefined>(undefined)
-export function Agent37Provider({
-  gateway,
-  children,
-}: {
-  gateway?: Agent37Gateway
-  children: ReactNode
-}) {
-  return <Agent37Context.Provider value={gateway}>{children}</Agent37Context.Provider>
-}
-export function useAgent37Gateway() {
-  return useContext(Agent37Context)
-}
+import { useAgent37Gateway } from "./settings-wiring"
 
 function failure(cause: unknown): string {
   const refusal = cause instanceof NessaAgent37Error ? cause.refusal : undefined
@@ -41,7 +20,7 @@ function failure(cause: unknown): string {
  * overtaken is dropped here, once, for all of them.
  */
 export function useAgent37Connection() {
-  const gateway = useContext(Agent37Context)
+  const gateway = useAgent37Gateway()
   const ensure = useVaultUnlock()
   const settled = useVaultSettled()
   const reads = useRef(0)

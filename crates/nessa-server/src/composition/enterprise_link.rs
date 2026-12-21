@@ -993,7 +993,8 @@ mod tests {
     async fn spec_entid_011_record_lost_with_link_refused() {
         let fx = DurableFixture::new();
         let l1 = fx.lead().await;
-        let _first = fx.start_with_hosted(&l1, None).await.unwrap();
+        let first = fx.start_with_hosted(&l1, None).await.unwrap();
+        drop(first);
         let _ = l1.release().await;
         std::fs::remove_file(&fx.record_path).unwrap();
 
@@ -1050,7 +1051,8 @@ mod tests {
     async fn spec_entid_011_keyring_missing_with_link_refused() {
         let fx = DurableFixture::new();
         let l1 = fx.lead().await;
-        let _first = fx.start_with_hosted(&l1, None).await.unwrap();
+        let first = fx.start_with_hosted(&l1, None).await.unwrap();
+        drop(first);
         let _ = l1.release().await;
         std::fs::remove_file(&fx.secrets_path).unwrap();
 

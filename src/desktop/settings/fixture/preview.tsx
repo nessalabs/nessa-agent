@@ -22,9 +22,9 @@ import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-co
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import SettingsSurface from "../ui/settings-surface"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
-import { Agent37Provider } from "../ui/agent37-row"
-import { BoatProvider } from "../ui/boat-row"
 import {
+  Agent37Provider,
+  BoatProvider,
   GatewayRegistryProvider,
   LaunchSourcesProvider,
   LinkedDevicesProvider,

@@ -1,0 +1,72 @@
+.desktop-sent-quotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.desktop-sent-quotes {
+  justify-content: flex-end;
+  margin: 0 0 6px;
+}
+
+.desktop-quote-chip {
+  display: inline-flex;
+  width: 168px;
+  height: 64px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  border-radius: var(--radius-xl);
+  padding: 0 12px;
+  background: var(--accent);
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--desktop-fast) var(--desktop-out);
+}
+
+.desktop-quote-chip:hover,
+.desktop-quote-chip[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--foreground) 10%, var(--accent));
+}
+
+.desktop-quote-chip:active {
+  transform: translateY(1px);
+}
+
+.desktop-quote-chip:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}
+
+.desktop-quote-chip-said,
+.desktop-quote-chip-passage > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desktop-quote-chip-said {
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+}
+
+.desktop-quote-chip-passage {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-footnote);
+}
+
+.desktop-quote-chip-passage svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}

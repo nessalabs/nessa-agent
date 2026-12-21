@@ -4,7 +4,6 @@ export type { IssuesSource } from "./application/ports"
 export { IssuesProvider } from "./ui/issues-context"
 export const loadIssuesLayout = () =>
   import("./ui/issues-layout").then((module) => ({ default: module.IssuesLayout }))
-export { IssueSourceSetting, NewProjectIssueSource } from "./ui/issue-source"
 export { useIssues } from "./ui/issues-context"
 export { selectIssuesOfThread, type ThreadIssue } from "./adapters/store/issues-store"
 export { ThreadAvatar } from "./ui/thread-avatar"

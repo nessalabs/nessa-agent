@@ -35,6 +35,7 @@ import { Transcript } from "../transcript/transcript"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
+import { useComposerQuotes } from "./composer-quotes"
 import { useComposerProfile } from "./composer-profile"
 import { ChatTray } from "../tray/chat-tray"
 import { PlanSightingProvider } from "../transcript/plan-in-chat"
@@ -124,8 +125,13 @@ export const PaneHome = memo(function PaneHome({
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
+  const quotes = useComposerQuotes(sessionId)
   const sendHome = () =>
-    onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
+    onSend(sessionId, {
+      draft,
+      imageIds: images.images.map((image) => image.id),
+      quoteIds: quotes.quotes.map((quote) => quote.id),
+    })
   const profile = useComposerProfile(sessionId)
 
   return (
@@ -137,6 +143,7 @@ export const PaneHome = memo(function PaneHome({
       onModelChange={changeModel}
       access={access}
       images={images}
+      quotes={quotes}
       text={draft?.text ?? ""}
       onTextChange={onTextChange}
       // Talk starts the chat by voice: the call's first send starts it, and
@@ -232,6 +239,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const voice = useComposerVoice(sessionId)
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
+  const quotes = useComposerQuotes(sessionId)
   const modelChoiceLive = useWorkspaceSelector((state) =>
     entry(state.workspace.modelChoices, sessionId),
   )
@@ -250,7 +258,11 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelBusy = useRememberedValue(sessionId, modelBusyLive)
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendDraft = () =>
-    send({ draft, imageIds: images.images.map((image) => image.id) })
+    send({
+      draft,
+      imageIds: images.images.map((image) => image.id),
+      quoteIds: quotes.quotes.map((quote) => quote.id),
+    })
   const profile = useComposerProfile(sessionId)
   return (
     <>
@@ -271,6 +283,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         voice={voice}
         access={access}
         images={images}
+        quotes={quotes}
         // In a conversation the field is a reply, and says so in fewer words than the home's question.
         placeholder="Reply…"
       />

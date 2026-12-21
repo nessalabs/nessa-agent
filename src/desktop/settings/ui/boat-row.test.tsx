@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { NessaBoatError, type BoatStatus } from "@nessa/client"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { VaultProvider, useVaultUnlock, type VaultSource } from "../../../vault"
-import { BoatProvider, BoatRow } from "./boat-row"
+import { BoatRow } from "./boat-row"
+import { BoatProvider } from "./settings-wiring"
 
 let root: Root
 let host: HTMLDivElement
