@@ -82,3 +82,19 @@ export function askForHelp(host: HostBridge, title: string): Promise<unknown> {
   if (projectId === undefined) return Promise.reject(new HostRefusal("app_unavailable"))
   return host.call("issue.create", { projectId, title, startLead: {} })
 }
+
+export function saveStudySheet(
+  host: HostBridge,
+  sheet: { readonly name: string; readonly content: string },
+  requestId: string,
+): Promise<unknown> {
+  const projectId = host.project()
+  if (projectId === undefined) return Promise.reject(new HostRefusal("app_unavailable"))
+  return host.call("artifact.save", {
+    projectId,
+    requestId,
+    name: sheet.name,
+    mediaType: "text/markdown",
+    content: sheet.content,
+  })
+}

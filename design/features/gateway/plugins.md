@@ -378,6 +378,17 @@ Checks that have landed:
   record and a malformed one);
   `spec_plugin_010_an_apps_artifact_reads_as_the_person_with_the_app_beside`
   in `nessa-projection`.
+- PLUGIN-003, 010: Save as study sheet in the window and the page.
+  `artifacts-gateway.test.ts` (an app's version reads as the person with
+  the app beside them) and `artifact-writer.test.ts` (the toolbar names
+  "<app> for <person>"); the student workspace's `app/host.test.ts`
+  (`artifact.save` in its own project, nothing before it knows its project)
+  and `app/model.test.ts` (the sheet holds the course's open weak spots,
+  under a name with no `/`); and the eval story
+  `verification/eval/desktop/stories/app-frame-save-study-sheet.ts` (Save as
+  study sheet on the mounted page saves one artifact in the app's own
+  project, unasked, reading as source app and the person as actor, version
+  1). It runs in CI only, like every eval story here.
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
   store (an app's issue and its opening entry read back as the app and the

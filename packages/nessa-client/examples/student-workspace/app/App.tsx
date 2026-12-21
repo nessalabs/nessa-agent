@@ -56,7 +56,7 @@ import {
   type FocusSession,
 } from "./focus"
 import { SubjectIcon } from "./subject"
-import { askForHelp, type HostBridge } from "./host"
+import { askForHelp, saveStudySheet, type HostBridge } from "./host"
 import {
   calendarItems,
   countdowns,
@@ -77,6 +77,7 @@ import {
   relativeDay,
   resourcesFor,
   sampleItems,
+  studySheet,
   timeLabel,
   timeRange,
   todayProgress,
@@ -172,6 +173,56 @@ function GetHelp({ course }: { course: Course }) {
       {asked === "refused" && (
         <p className="sw-empty" role="alert">
           Couldn’t ask for help. Try again.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function SaveStudySheet({
+  course,
+  weakSpots,
+}: {
+  course: Course
+  weakSpots: readonly WeakSpot[]
+}) {
+  const host = React.useContext(HostContext)
+  const project = useHostProject(host)
+  const clock = useClock()
+  const [saved, setSaved] = React.useState<"idle" | "saving" | "saved" | "refused">(
+    "idle",
+  )
+  if (!host || project === undefined) return null
+  const save = () => {
+    setSaved("saving")
+    saveStudySheet(
+      host,
+      studySheet(course, weakSpots),
+      `study-sheet-${course.id}-${clock()}`,
+    ).then(
+      () => setSaved("saved"),
+      () => setSaved("refused"),
+    )
+  }
+  return (
+    <section>
+      <button
+        type="button"
+        className="sw-practice"
+        disabled={saved === "saving"}
+        onClick={save}
+      >
+        <span>{saved === "saving" ? "Saving…" : "Save as study sheet"}</span>
+        <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
+      </button>
+      {saved === "saved" && (
+        <p className="sw-empty" role="status">
+          Saved. You’ll find it in this app’s project.
+        </p>
+      )}
+      {saved === "refused" && (
+        <p className="sw-empty" role="alert">
+          Couldn’t save the study sheet. Try again.
         </p>
       )}
     </section>
@@ -1329,6 +1380,7 @@ function CourseView(
               <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
             </button>
           )}
+          <SaveStudySheet course={course} weakSpots={weakSpots} />
           <GetHelp course={course} />
         </aside>
       </div>

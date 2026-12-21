@@ -5,14 +5,15 @@
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
+    "artifacts",
     "issues",
     "tabs"
   ],
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 640393,
-      "sha256": "d90cd4551dc2d76b3914ba2b4cb0d69d84e10e757e864ad5af5ee46942f82042"
+      "sizeBytes": 642163,
+      "sha256": "6f039fd997c2fd87815d1a914fc6b78a9bd8eaed253150b64491a10411c409c7"
     }
   ]
 }
