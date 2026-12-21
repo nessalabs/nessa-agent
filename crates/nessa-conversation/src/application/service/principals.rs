@@ -189,9 +189,15 @@ impl ConversationService {
             // outside the gate: the marks are loaded before anything is
             // judged settled.
             self.load_unfinished_marks().await?;
-            gate.busy.extend(self.counted(caller).await?);
+            gate.busy.extend(self.kept(caller).await?);
             gate.seeded = true;
         }
+        gate.busy.extend(
+            self.inner
+                .metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
         let mut busy = HashSet::new();
         for id in std::mem::take(&mut gate.busy) {
             if self.has_work(caller, &id).await {
