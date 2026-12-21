@@ -31,6 +31,15 @@ const pages: Readonly<Record<string, readonly [string, string | null]>> = {
     "<style>html{background:linear-gradient(red,blue)}body{margin:20px;background:#fff}</style>hi",
     null,
   ],
+  "see-through body": [
+    "<style>body{margin:0;height:100vh;background:rgba(255,0,0,.5)}</style>hi",
+    "#ff8080",
+  ],
+  "see-through body over html": [
+    "<style>html{background:#000}body{margin:0;height:100vh;background:rgba(255,255,255,.5)}</style>hi",
+    "#808080",
+  ],
+  "see-through html": ["<style>html{background:rgba(255,0,0,.5)}</style>hi", "#ff8080"],
   "fixed header": [
     "<style>header{position:fixed;inset:0 0 auto;height:50px;background:#24292f}</style><header>x</header>",
     "#24292f",

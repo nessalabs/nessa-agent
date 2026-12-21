@@ -47,31 +47,28 @@
       .map(at => (front[at] * front[3] + back[at] * back[3] * (1 - front[3])) / alpha)
       .concat(alpha)
   }
-  const solid = element => {
-    const style = element && getComputedStyle(element)
-    const color = style && style.backgroundImage === "none" ? read(style.backgroundColor) : null
-    return color && color[3] === 1 ? color : null
-  }
   const declaredTheme = () => {
     const meta = [...document.querySelectorAll('meta[name="theme-color"]')]
       .find(each => !each.media || matchMedia(each.media).matches)
     const color = meta ? read(meta.content.trim()) : null
     return color && color[3] === 1 ? color : null
   }
-  const ground = () => {
+  const backdrop = () => {
     const root = getComputedStyle(document.documentElement)
-    const bare = [document.documentElement, document.body].every(each => {
-      const style = each && getComputedStyle(each)
-      return !style || (style.backgroundImage === "none" && read(style.backgroundColor)?.[3] === 0)
-    })
-    const scheme = root.colorScheme === "normal"
+    const clear = root.backgroundImage === "none" && read(root.backgroundColor)?.[3] === 0
+    return clear && document.body || document.documentElement
+  }
+  const ground = () => {
+    const { colorScheme } = getComputedStyle(document.documentElement)
+    const { backgroundImage, backgroundColor } = getComputedStyle(backdrop())
+    const color = backgroundImage === "none" ? read(backgroundColor) : null
+    if (!color || color[3] === 1) return color
+    const scheme = colorScheme === "normal"
       ? document.querySelector('meta[name="color-scheme"]')?.content ?? ""
-      : root.colorScheme
+      : colorScheme
     const dark = /dark/.test(scheme) &&
       (!/light/.test(scheme) || matchMedia("(prefers-color-scheme: dark)").matches)
-    if (bare) return dark || document.readyState !== "complete" ? null : [255, 255, 255, 1]
-    const clear = root.backgroundImage === "none" && read(root.backgroundColor)?.[3] === 0
-    return solid(clear ? document.body : document.documentElement)
+    return dark || document.readyState !== "complete" ? null : over(color, [255, 255, 255, 1])
   }
   const fades = element => {
     const found = []
@@ -102,9 +99,11 @@
       ? [...stack(element.shadowRoot, x).filter(each => element.shadowRoot.contains(each)), element]
       : root.contains(element) ? [element] : [])
   const at = x => {
+    const painted = backdrop()
     const layers = []
     for (const element of stack(document, x)) {
       if (element === document.documentElement) break
+      if (element === painted) continue
       const style = getComputedStyle(element)
       const pictured = style.backgroundImage !== "none" ||
         /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/i.test(element.tagName)
