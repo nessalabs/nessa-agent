@@ -665,10 +665,10 @@ function DecisionPage({
   const insights = useInsightsSource()
   const hasRuleAssumption =
     ask.assumptions?.some((assumption) => assumption.basis === "rule") === true
-  const rules = useProjectRules(
+  const ruleList = useProjectRules(
     insights && hasRuleAssumption ? decision.channelId : undefined,
   )
-  const staleRule = hasStaleRuleBasis(ask, rules)
+  const staleRule = hasStaleRuleBasis(ask, ruleList?.rules, ruleList?.truncated ?? false)
   const [folded, setFolded] = useState(false)
 
   const chosen: ViewerDraft | undefined =

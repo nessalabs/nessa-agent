@@ -63,6 +63,11 @@ export interface ProjectRule {
   readonly from?: RuleOrigin
 }
 
+export interface ProjectRulesList {
+  readonly rules: readonly ProjectRule[]
+  readonly truncated: boolean
+}
+
 export interface RuleProposal {
   readonly id: string
   readonly text: string
@@ -211,29 +216,35 @@ export function findProjects(
   return projects.filter((project) => project.name.toLowerCase().includes(words))
 }
 
+export type RuleBasisState = "current" | "changed" | "retired" | "unknown"
+
 export function ruleState(
   rules: readonly ProjectRule[],
   basis: { readonly id: string; readonly rev: number },
-): "current" | "changed" | "retired" {
+  truncated = false,
+): RuleBasisState {
   const rule = rules.find((each) => each.id === basis.id)
-  if (!rule) return "retired"
+  if (!rule) return truncated ? "unknown" : "retired"
   return rule.rev === basis.rev ? "current" : "changed"
 }
 
 export function hasStaleRuleBasis(
   ask: Pick<OwnerAsk, "assumptions">,
   rules: readonly ProjectRule[] | undefined,
+  truncated = false,
 ): boolean {
   if (!rules || !ask.assumptions?.length) return false
-  return ask.assumptions.some(
-    (assumption) =>
-      assumption.basis === "rule" && ruleState(rules, assumption.rule) !== "current",
-  )
+  return ask.assumptions.some((assumption) => {
+    if (assumption.basis !== "rule") return false
+    const state = ruleState(rules, assumption.rule, truncated)
+    return state === "changed" || state === "retired"
+  })
 }
 
 export function proposalStale(
   proposal: Pick<RuleProposal, "stale" | "ruleId" | "baseRev">,
   rules: readonly ProjectRule[] | undefined,
+  truncated = false,
 ): boolean {
   if (proposal.stale === true) return true
   if (
@@ -241,7 +252,12 @@ export function proposalStale(
     proposal.baseRev !== undefined &&
     rules !== undefined
   ) {
-    return ruleState(rules, { id: proposal.ruleId, rev: proposal.baseRev }) !== "current"
+    const state = ruleState(
+      rules,
+      { id: proposal.ruleId, rev: proposal.baseRev },
+      truncated,
+    )
+    return state === "changed" || state === "retired"
   }
   return false
 }

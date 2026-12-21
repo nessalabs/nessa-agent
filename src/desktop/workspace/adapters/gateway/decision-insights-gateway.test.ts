@@ -1009,15 +1009,18 @@ describe("decisionInsightsGateway", () => {
 
     const rules = await gateway.rules("gw:org-acme:payments")
     expect(projectRules).toHaveBeenCalledWith("payments")
-    expect(rules).toEqual([
-      {
-        id: "rul_order",
-        rev: 2,
-        text: "Keep money event order.",
-        source: "From your reason",
-        from: { askId: "a".repeat(32) },
-      },
-    ])
+    expect(rules).toEqual({
+      rules: [
+        {
+          id: "rul_order",
+          rev: 2,
+          text: "Keep money event order.",
+          source: "From your reason",
+          from: { askId: "a".repeat(32) },
+        },
+      ],
+      truncated: false,
+    })
 
     const overview = await gateway.read("gw:org-acme:payments")
     expect(overview.totals.rules).toBe(1)
@@ -1206,5 +1209,47 @@ describe("decisionInsightsGateway", () => {
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
     expect(remoteHandlers.size).toBe(0)
+  })
+
+  it("preserves truncated true and false from project.rules", async () => {
+    const projectRules = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rules: [
+          {
+            id: "rul_1",
+            rev: 1,
+            text: "First rule.",
+            state: "confirmed",
+            source: { kind: "manual", label: "Project rule" },
+          },
+        ],
+        truncated: true,
+      })
+      .mockResolvedValueOnce({
+        rules: [
+          {
+            id: "rul_1",
+            rev: 1,
+            text: "First rule.",
+            state: "confirmed",
+            source: { kind: "manual", label: "Project rule" },
+          },
+        ],
+        truncated: false,
+      })
+    const client = makeClient({ projectRules })
+    const gateway = decisionInsightsGateway({
+      connected: async () => client,
+      activeWorkspaceId: () => "org-acme",
+    })
+
+    const cut = await gateway.rules("gw:org-acme:payments")
+    expect(cut.truncated).toBe(true)
+    expect(cut.rules).toHaveLength(1)
+
+    const whole = await gateway.rules("gw:org-acme:payments")
+    expect(whole.truncated).toBe(false)
+    expect(whole.rules).toHaveLength(1)
   })
 })

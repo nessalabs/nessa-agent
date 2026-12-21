@@ -21,11 +21,15 @@ import {
   type CallNotice,
   type CallState,
 } from "../../model/decisions-call"
-import type { ProjectRule, ReasonAnswer } from "../../model/decision-insights"
+import type {
+  ProjectRule,
+  ProjectRulesList,
+  ReasonAnswer,
+} from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
-import { DecisionPortsProvider } from "./decision-ports"
+import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"
 import { resetReasonsAsked } from "./decision-reason"
 import { DecisionsHost } from "./decisions-opening"
 import { resetOverviewProject } from "./decisions-view"
@@ -145,7 +149,9 @@ function insightsWithRule(): DecisionInsightsSource {
       return Promise.resolve("done")
     },
     rules: (projectId) =>
-      projectId === "desktop" ? Promise.resolve(rules) : sample.rules(projectId),
+      projectId === "desktop"
+        ? Promise.resolve({ rules, truncated: false })
+        : sample.rules(projectId),
   }
 }
 
@@ -774,7 +780,7 @@ it("[DSCR-009|test|overview] an unknown projectId scope stays project-scoped ins
         guesses: [],
       }
     },
-    rules: async () => [],
+    rules: async () => ({ rules: [], truncated: false }),
   }
   await open({ insights })
   await click('[data-decisions-place="overview"]')
@@ -797,7 +803,8 @@ it("[DSCR-009|test|overview] a rule edit saves against the revision it started f
   await open({ insights })
   await click('[data-decisions-place="overview"]')
   await click('[data-decisions-project-row="payments"] button')
-  const [rule] = await insights.rules("payments")
+  const { rules: paymentRules } = await insights.rules("payments")
+  const [rule] = paymentRules
   if (!rule) throw new Error("payments has no rule")
   const trigger = find(`[data-decisions-rule-menu="${rule.id}"]`)
   await act(async () => {
@@ -1293,4 +1300,558 @@ it("ReasonDock trims >240-byte reasons to a valid UTF-8 rule text before Make it
     expect(sentChange.text.length).toBeGreaterThan(0)
   }
   expect(find("[data-decisions-reason-saved]").textContent).toContain("Rule added to")
+})
+
+it("Overview discloses truncated project rules, keeps authoritative Rules tile total, and does not falsely disable proposals targeting omitted rules", async () => {
+  const base = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const changeRule = vi.fn().mockResolvedValue("done")
+  const insights: DecisionInsightsSource = {
+    ...base,
+    read: async (projectId) => {
+      const data = await base.read(projectId)
+      if (projectId !== "payments") return data
+      return {
+        ...data,
+        totals: { ...data.totals, rules: 64 },
+        proposals: [
+          {
+            id: "prp-omitted-valid",
+            text: "Clarify omitted rule wording.",
+            source: "From your decisions",
+            ruleId: "pay-omitted",
+            baseRev: 3,
+            stale: false,
+          },
+          {
+            id: "prp-omitted-stale",
+            text: "Server-marked stale update.",
+            source: "From earlier decision",
+            ruleId: "pay-omitted",
+            baseRev: 1,
+            stale: true,
+          },
+        ],
+      }
+    },
+    rules: async (projectId) => {
+      if (projectId !== "payments") return base.rules(projectId)
+      return {
+        rules: [
+          {
+            id: "pay-order",
+            rev: 2,
+            text: "Keep the order of money events, even when it costs a day.",
+            source: "From 4 decisions · confirmed Dec 12",
+          },
+          {
+            id: "pay-cards",
+            rev: 1,
+            text: "Never store card data, even briefly.",
+            source: "From the payments vision doc",
+          },
+        ],
+        truncated: true,
+      }
+    },
+    changeRule,
+  }
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-project-row="payments"] button')
+  await act(async () => settle(10))
+
+  expect(find("[data-decisions-rules-truncated]").textContent).toBe(
+    "Showing the first 2 rules.",
+  )
+  expect(find("[data-decisions-tiles]").textContent).toContain("Rules64")
+
+  const validRow = find('[data-decisions-proposal="prp-omitted-valid"]')
+  expect(validRow.hasAttribute("data-proposal-stale")).toBe(false)
+  const validMenu = find('[data-decisions-proposal-menu="prp-omitted-valid"]')
+  await act(async () => {
+    validMenu.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    validMenu.click()
+  })
+  await click('[data-decisions-proposal-accept="prp-omitted-valid"]')
+  expect(changeRule).toHaveBeenCalledWith("payments", {
+    kind: "accept",
+    proposalId: "prp-omitted-valid",
+    text: "Clarify omitted rule wording.",
+    ruleId: "pay-omitted",
+    baseRev: 3,
+  })
+
+  const staleRow = find('[data-decisions-proposal="prp-omitted-stale"]')
+  expect(staleRow.hasAttribute("data-proposal-stale")).toBe(true)
+  expect(staleRow.textContent).toContain(
+    "Out of date — the rule changed since this was proposed",
+  )
+})
+
+it("DecisionDoc and DecisionsSurface do not mark an omitted rule as stale when truncated, while still flagging a present changed rule", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const listeners = new Set<() => void>()
+  let rules: readonly ProjectRule[] = [
+    { id: "present-rule", rev: 1, text: "Keep logs concise.", source: "" },
+  ]
+  const insights: DecisionInsightsSource = {
+    ...sample,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      const off = sample.subscribe(listener)
+      return () => {
+        listeners.delete(listener)
+        off()
+      }
+    },
+    rules: (projectId) =>
+      projectId === "desktop"
+        ? Promise.resolve({ rules, truncated: true })
+        : sample.rules(projectId),
+  }
+  const index = testIndex()
+  const baseAsk = ask("one", "easy")
+  const customAsk = {
+    ...baseAsk,
+    assumptions: [
+      {
+        text: "Omitted rule applies",
+        basis: "rule" as const,
+        rule: { id: "omitted-rule", rev: 1 },
+      },
+      {
+        text: "Present rule applies",
+        basis: "rule" as const,
+        rule: { id: "present-rule", rev: 1 },
+      },
+    ],
+  }
+  const sessions = index.sessions.map((session) =>
+    session.id === "a"
+      ? summary("a", "desktop", 100, "needs-you", { ask: customAsk })
+      : session,
+  )
+  await open({ insights, customSessions: sessions })
+  await act(async () => settle(10))
+
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-decisions-assumption]")]
+  expect(rows).toHaveLength(2)
+  expect(rows[0]?.dataset.ruleState).toBe("unknown")
+  expect(rows[0]?.textContent).toContain("From a #desktop rule")
+  expect(rows[0]?.textContent).not.toContain("Rule changed since this was asked")
+  expect(rows[1]?.dataset.ruleState).toBe("current")
+  expect(rows[1]?.textContent).toContain("Keep logs concise.")
+  expect(document.querySelector("[data-decisions-rethink-primary]")).toBeNull()
+
+  rules = [{ id: "present-rule", rev: 2, text: "Keep logs terse.", source: "" }]
+  await act(async () => {
+    listeners.forEach((listener) => listener())
+  })
+  await act(async () => settle(10))
+
+  const updated = [
+    ...document.querySelectorAll<HTMLElement>("[data-decisions-assumption]"),
+  ]
+  expect(updated[0]?.dataset.ruleState).toBe("unknown")
+  expect(updated[1]?.dataset.ruleState).toBe("changed")
+  expect(updated[1]?.textContent).toContain("Rule changed since this was asked")
+  expect(document.querySelector("[data-decisions-rethink-primary]")).not.toBeNull()
+})
+
+it("RulesSection renders fallback copy instead of 0 rules when rules are empty and truncated", async () => {
+  const base = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const insights: DecisionInsightsSource = {
+    ...base,
+    read: async (projectId) => {
+      const data = await base.read(projectId)
+      if (projectId !== "payments") return data
+      return {
+        ...data,
+        totals: { ...data.totals, rules: 5 },
+      }
+    },
+    rules: async (projectId) =>
+      projectId === "payments" ? { rules: [], truncated: true } : base.rules(projectId),
+  }
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-project-row="payments"] button')
+  await act(async () => settle(10))
+
+  expect(document.querySelector("[data-decisions-rules-empty]")).toBeNull()
+  expect(document.querySelector("[data-decisions-rules]")).toBeNull()
+  expect(find("[data-decisions-rules-truncated]").textContent).toBe(
+    "Some rules could not be shown.",
+  )
+  expect(find("[data-decisions-rules-truncated]").textContent).not.toContain(
+    "Showing the first 0 rules.",
+  )
+  expect(find("[data-decisions-tiles]").textContent).toContain("Rules5")
+})
+
+it("useProjectRulesRead immediately clears prior rules and truncated flag on workspace switch, source switch, or source removal", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const listenersA = new Set<() => void>()
+  let workspaceA = "ws-a"
+  let resolveWsB: ((value: ProjectRulesList) => void) | undefined
+  const sourceA: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => workspaceA,
+    subscribe: (listener) => {
+      listenersA.add(listener)
+      return () => {
+        listenersA.delete(listener)
+      }
+    },
+    rules: () => {
+      if (workspaceA === "ws-a") {
+        return Promise.resolve({
+          rules: [{ id: "r-a", rev: 1, text: "Rule from ws-a.", source: "" }],
+          truncated: true,
+        })
+      }
+      return new Promise((resolve) => {
+        resolveWsB = resolve
+      })
+    },
+  }
+
+  let resolveSourceB: ((value: ProjectRulesList) => void) | undefined
+  const sourceB: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => "ws-c",
+    subscribe: () => () => {},
+    rules: () =>
+      new Promise((resolve) => {
+        resolveSourceB = resolve
+      }),
+  }
+
+  let latest: ReturnType<typeof useProjectRulesRead> | undefined
+  function Probe({ projectId }: { projectId: string }) {
+    latest = useProjectRulesRead(projectId)
+    return null
+  }
+
+  const renderWith = async (insights: DecisionInsightsSource | undefined) => {
+    await act(async () => {
+      root.render(
+        <DecisionPortsProvider insights={insights} call={undefined}>
+          <Probe projectId="proj-a" />
+        </DecisionPortsProvider>,
+      )
+    })
+  }
+
+  await renderWith(sourceA)
+  await act(async () => settle(10))
+  expect(latest?.rules).toEqual([
+    { id: "r-a", rev: 1, text: "Rule from ws-a.", source: "" },
+  ])
+  expect(latest?.truncated).toBe(true)
+  expect(latest?.failed).toBe(false)
+
+  workspaceA = "ws-b"
+  await act(async () => {
+    listenersA.forEach((listener) => listener())
+  })
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+  expect(latest?.failed).toBe(false)
+
+  await act(async () => {
+    resolveWsB?.({
+      rules: [{ id: "r-b", rev: 1, text: "Rule from ws-b.", source: "" }],
+      truncated: true,
+    })
+    await settle(10)
+  })
+  expect(latest?.rules).toEqual([
+    { id: "r-b", rev: 1, text: "Rule from ws-b.", source: "" },
+  ])
+  expect(latest?.truncated).toBe(true)
+
+  await renderWith(sourceB)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+  expect(latest?.failed).toBe(false)
+
+  await act(async () => {
+    resolveSourceB?.({
+      rules: [{ id: "r-c", rev: 1, text: "Rule from sourceB.", source: "" }],
+      truncated: true,
+    })
+    await settle(10)
+  })
+  expect(latest?.rules).toEqual([
+    { id: "r-c", rev: 1, text: "Rule from sourceB.", source: "" },
+  ])
+  expect(latest?.truncated).toBe(true)
+
+  await renderWith(undefined)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+  expect(latest?.failed).toBe(false)
+})
+
+it("useProjectRulesRead does not resurrect stale rules, truncated state, or failures after leaving a workspace or detaching a source", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const listeners = new Set<() => void>()
+  let workspace = "ws-a"
+  const pending: {
+    resolve: (value: ProjectRulesList) => void
+    reject: (reason?: unknown) => void
+  }[] = []
+  const source: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => workspace,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    rules: () =>
+      new Promise<ProjectRulesList>((resolve, reject) => {
+        pending.push({ resolve, reject })
+      }),
+  }
+
+  let latest: ReturnType<typeof useProjectRulesRead> | undefined
+  function Probe({ projectId }: { projectId: string }) {
+    latest = useProjectRulesRead(projectId)
+    return null
+  }
+
+  const renderWith = async (insights: DecisionInsightsSource | undefined) => {
+    await act(async () => {
+      root.render(
+        <DecisionPortsProvider insights={insights} call={undefined}>
+          <Probe projectId="proj-a" />
+        </DecisionPortsProvider>,
+      )
+    })
+  }
+
+  const notify = async () => {
+    await act(async () => {
+      listeners.forEach((listener) => listener())
+    })
+  }
+
+  await renderWith(source)
+  expect(pending).toHaveLength(1)
+  await act(async () => {
+    pending[0]?.resolve({
+      rules: [{ id: "old-a", rev: 1, text: "Old ws-a rule.", source: "" }],
+      truncated: true,
+    })
+    await settle(10)
+  })
+  expect(latest?.rules?.map((each) => each.id)).toEqual(["old-a"])
+  expect(latest?.truncated).toBe(true)
+
+  await notify()
+  expect(pending).toHaveLength(2)
+  expect(latest?.rules?.map((each) => each.id)).toEqual(["old-a"])
+  expect(latest?.truncated).toBe(true)
+
+  workspace = "ws-b"
+  await notify()
+  expect(pending).toHaveLength(3)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+
+  workspace = "ws-a"
+  await notify()
+  expect(pending).toHaveLength(4)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+  expect(latest?.failed).toBe(false)
+
+  await act(async () => {
+    pending[3]?.resolve({
+      rules: [{ id: "fresh-a", rev: 2, text: "Fresh ws-a rule.", source: "" }],
+      truncated: true,
+    })
+    await settle(10)
+  })
+  expect(latest?.rules?.map((each) => each.id)).toEqual(["fresh-a"])
+  expect(latest?.truncated).toBe(true)
+
+  await renderWith(undefined)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+
+  await renderWith(source)
+  expect(pending).toHaveLength(5)
+  expect(latest?.rules).toBeUndefined()
+  expect(latest?.truncated).toBe(false)
+  expect(latest?.failed).toBe(false)
+
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await act(async () => {
+      pending[4]?.reject(new Error("ws-a failed"))
+      await settle(10)
+    })
+    expect(latest?.failed).toBe(true)
+    expect(latest?.rules).toBeUndefined()
+
+    workspace = "ws-b"
+    await notify()
+    expect(pending).toHaveLength(6)
+    expect(latest?.failed).toBe(false)
+
+    workspace = "ws-a"
+    await notify()
+    expect(pending).toHaveLength(7)
+    expect(latest?.failed).toBe(false)
+    expect(latest?.rules).toBeUndefined()
+
+    await act(async () => {
+      pending[6]?.resolve({
+        rules: [{ id: "recovered-a", rev: 3, text: "Recovered rule.", source: "" }],
+        truncated: false,
+      })
+      await settle(10)
+    })
+    expect(latest?.failed).toBe(false)
+    expect(latest?.rules?.map((each) => each.id)).toEqual(["recovered-a"])
+  } finally {
+    errSpy.mockRestore()
+  }
+})
+
+it("RulesSection transitions from error to Reading the rules while retry is in flight and renders rules when retry resolves", async () => {
+  const base = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  let shouldFail = true
+  let retryCalls = 0
+  let resolveRetry: ((value: ProjectRulesList) => void) | undefined
+  const insights: DecisionInsightsSource = {
+    ...base,
+    rules: (projectId) => {
+      if (projectId !== "payments") return base.rules(projectId)
+      if (shouldFail) return Promise.reject(new Error("rules offline"))
+      retryCalls += 1
+      return new Promise<ProjectRulesList>((resolve) => {
+        resolveRetry = resolve
+      })
+    },
+  }
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    await open({ insights })
+    await click('[data-decisions-place="overview"]')
+    await click('[data-decisions-project-row="payments"] button')
+    await act(async () => settle(10))
+
+    const rulesSection = find('section[aria-labelledby="decisions-rules"]')
+    expect(rulesSection.textContent).toContain("Could not read the rules.")
+    const tryAgain = [...rulesSection.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Try again",
+    )
+    if (!tryAgain) throw new Error("missing Try again button")
+
+    shouldFail = false
+    await act(async () => {
+      tryAgain.click()
+    })
+    expect(retryCalls).toBe(1)
+    expect(rulesSection.textContent).toContain("Reading the rules…")
+    expect(rulesSection.textContent).not.toContain("Could not read the rules.")
+
+    await act(async () => {
+      resolveRetry?.({
+        rules: [
+          {
+            id: "pay-order",
+            rev: 1,
+            text: "Keep the order of money events.",
+            source: "Confirmed",
+          },
+        ],
+        truncated: false,
+      })
+      await settle(10)
+    })
+    expect(rulesSection.textContent).toContain("Keep the order of money events.")
+    expect(rulesSection.textContent).not.toContain("Reading the rules…")
+  } finally {
+    errSpy.mockRestore()
+  }
+})
+
+it("useInsights clears prior insights when the source detaches or changes identity on the same workspace", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const dataA = await sample.read(null)
+  let resolveSecondA: ((value: typeof dataA) => void) | undefined
+  let callsA = 0
+  const sourceA: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => "ws-same",
+    subscribe: () => () => {},
+    read: () => {
+      callsA += 1
+      if (callsA === 1) return Promise.resolve(dataA)
+      return new Promise((resolve) => {
+        resolveSecondA = resolve
+      })
+    },
+  }
+  let resolveB: ((value: typeof dataA) => void) | undefined
+  const sourceB: DecisionInsightsSource = {
+    ...sample,
+    workspaceId: () => "ws-same",
+    subscribe: () => () => {},
+    read: () =>
+      new Promise((resolve) => {
+        resolveB = resolve
+      }),
+  }
+
+  let latest: ReturnType<typeof useInsights> | undefined
+  function Probe() {
+    latest = useInsights(null)
+    return null
+  }
+  const renderWith = async (insights: DecisionInsightsSource | undefined) => {
+    await act(async () => {
+      root.render(
+        <DecisionPortsProvider insights={insights} call={undefined}>
+          <Probe />
+        </DecisionPortsProvider>,
+      )
+    })
+  }
+
+  await renderWith(sourceA)
+  await act(async () => settle(10))
+  expect(latest?.read.state).toBe("read")
+  expect(latest?.read.insights).toBe(dataA)
+
+  await renderWith(sourceB)
+  expect(latest?.read.state).toBe("reading")
+  expect(latest?.read.insights).toBeUndefined()
+
+  await act(async () => {
+    resolveB?.(dataA)
+    await settle(10)
+  })
+  expect(latest?.read.state).toBe("read")
+
+  await renderWith(undefined)
+  expect(latest?.read.state).toBe("reading")
+  expect(latest?.read.insights).toBeUndefined()
+
+  await renderWith(sourceA)
+  expect(callsA).toBe(2)
+  expect(latest?.read.state).toBe("reading")
+  expect(latest?.read.insights).toBeUndefined()
+
+  await act(async () => {
+    resolveSecondA?.(dataA)
+    await settle(10)
+  })
+  expect(latest?.read.state).toBe("read")
 })

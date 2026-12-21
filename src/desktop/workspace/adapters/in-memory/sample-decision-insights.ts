@@ -379,7 +379,8 @@ export function sampleDecisionInsights({
   }
   return {
     read: (projectId) => Promise.resolve(read(projectId)),
-    rules: (projectId) => Promise.resolve(projects.get(projectId)?.rules ?? []),
+    rules: (projectId) =>
+      Promise.resolve({ rules: projects.get(projectId)?.rules ?? [], truncated: false }),
     queue: () => queue,
     explain: () => {
       changed()

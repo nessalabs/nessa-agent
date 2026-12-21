@@ -14,6 +14,7 @@ import {
   type DecisionInsights,
   type HelperSettings,
   type ProjectRule,
+  type ProjectRulesList,
   type ReasonAnswer,
   type RuleAnswer,
   type RuleProposal,
@@ -270,13 +271,18 @@ export function decisionInsightsGateway({
       }
     },
 
-    async rules(projectId: string): Promise<readonly ProjectRule[]> {
+    async rules(projectId: string): Promise<ProjectRulesList> {
       const { gatewayId, rawId } = parseQualifiedId(projectId)
       readGatewayId = gatewayId
       attachPush(gatewayId)
       const { conversation } = await connected(gatewayId)
       const result = await conversation.projectRules(gatewayChannelRef(rawId))
-      return result.rules.filter((rule) => rule.state === "confirmed").map(ruleFromWire)
+      return {
+        rules: result.rules
+          .filter((rule) => rule.state === "confirmed")
+          .map(ruleFromWire),
+        truncated: result.truncated,
+      }
     },
 
     queue() {

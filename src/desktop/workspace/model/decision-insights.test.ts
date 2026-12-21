@@ -85,6 +85,57 @@ it("[DSCR-006|test|rule-basis-read-live] a rule-based assumption is current only
   expect(proposalStale({ stale: true }, rules)).toBe(true)
 })
 
+it("does not infer retirement or staleness from absence when the rule list is truncated", () => {
+  const rules = [{ id: "r", rev: 2, text: "Keep order.", source: "" }]
+  expect(ruleState(rules, { id: "r", rev: 2 }, true)).toBe("current")
+  expect(ruleState(rules, { id: "r", rev: 1 }, true)).toBe("changed")
+  expect(ruleState(rules, { id: "omitted", rev: 1 }, false)).toBe("retired")
+  expect(ruleState(rules, { id: "omitted", rev: 1 }, true)).toBe("unknown")
+
+  expect(
+    hasStaleRuleBasis(
+      {
+        assumptions: [
+          { text: "Omitted", basis: "rule", rule: { id: "omitted", rev: 1 } },
+        ],
+      },
+      rules,
+      false,
+    ),
+  ).toBe(true)
+  expect(
+    hasStaleRuleBasis(
+      {
+        assumptions: [
+          { text: "Omitted", basis: "rule", rule: { id: "omitted", rev: 1 } },
+        ],
+      },
+      rules,
+      true,
+    ),
+  ).toBe(false)
+  expect(
+    hasStaleRuleBasis(
+      {
+        assumptions: [
+          { text: "Omitted", basis: "rule", rule: { id: "omitted", rev: 1 } },
+          { text: "Changed", basis: "rule", rule: { id: "r", rev: 1 } },
+        ],
+      },
+      rules,
+      true,
+    ),
+  ).toBe(true)
+
+  expect(proposalStale({ ruleId: "omitted", baseRev: 1 }, rules, false)).toBe(true)
+  expect(proposalStale({ ruleId: "omitted", baseRev: 1 }, rules, true)).toBe(false)
+  expect(proposalStale({ ruleId: "r", baseRev: 1 }, rules, true)).toBe(true)
+  expect(proposalStale({ ruleId: "r", baseRev: 2 }, rules, true)).toBe(false)
+  expect(proposalStale({ ruleId: "omitted", baseRev: 1, stale: true }, rules, true)).toBe(
+    true,
+  )
+})
+
 it("scales the chart to a round top and gives no percent of nothing", () => {
   expect(chartTop([])).toBe(4)
   expect(chartTop([{ dayMs: 0, byYou: 3, byHelper: 3 }])).toBe(10)
@@ -326,6 +377,41 @@ it("[PRUL-009|test|ui-basis-and-rule-offer] checks every reachable project-rule 
             afterRetire.ruleRev === state.ruleRev &&
             afterRetire.ruleState === "confirmed"
           )
+        },
+      },
+      {
+        name: "TruncatedAbsenceNeverInfersRetirement",
+        check: (state) => {
+          if (state.ask.open) {
+            const stale = hasStaleRuleBasis(
+              {
+                assumptions: [
+                  {
+                    text: "Cited rule",
+                    basis: "rule",
+                    rule: { id: "r1", rev: state.ask.citedRev },
+                  },
+                ],
+              },
+              [],
+              true,
+            )
+            if (stale) return false
+          }
+          if (state.proposal.open && state.proposal.targetsRule) {
+            const clientStale = proposalStale(
+              { ruleId: "r1", baseRev: state.proposal.baseRev },
+              [],
+              true,
+            )
+            const serverStale = proposalStale(
+              { ruleId: "r1", baseRev: state.proposal.baseRev, stale: true },
+              [],
+              true,
+            )
+            if (clientStale || !serverStale) return false
+          }
+          return true
         },
       },
     ],
