@@ -1,22 +1,148 @@
-import { enterprise, enterpriseOf, story } from "../../src/index.ts"
-
-export const placeholder =
-  "ENT-2d fills the assertions: with the authority paused and the held view past its maximum age, own members keep working and cross-organization work is refused with enterprise_view_too_old, then a fresh view restores it"
+import assert from "node:assert/strict"
+import {
+  enterprise,
+  enterpriseOf,
+  nessaClient,
+  story,
+  waitFor,
+  waitForDirectorySync,
+} from "../../src/index.ts"
+import { realTimer } from "../../src/time.ts"
+import { signInHostedSession, type HostedSession } from "../hosted-window.ts"
 
 export default story(
   {
     rule: "ENTORG-010",
     scenario: "authority-down",
-    needs: ["world.local", "enterprise.authority", "enterprise.link"],
-    world: { gateway: enterprise({ secondOrg: true }) },
+    needs: ["world.local", "enterprise.authority"],
+    world: {
+      gateway: enterprise({
+        linked: true,
+        joined: false,
+        secondOrg: true,
+        maxAgeMs: 5_000,
+      }),
+    },
   },
-  async ({ world }) => {
+  async ({ world, abort }) => {
     const harness = enterpriseOf(world)
+    let sessionA: HostedSession | undefined
+    let sessionB: HostedSession | undefined
     try {
-      await harness.issueStaleViews()
+      assert.ok(world.gateway, "world has a primary organization gateway")
+      assert.ok(harness.secondOrg, "enterprise world includes a second organization")
+      await waitForDirectorySync(harness.idp, realTimer())
+
+      const wallNow = () => world.clock.wallNow()
+      sessionA = await signInHostedSession(
+        world.gateway.url,
+        "admin_a",
+        wallNow,
+        "eval-auth-down-a",
+      )
+      sessionB = await signInHostedSession(
+        harness.secondOrg.url,
+        "admin_b",
+        wallNow,
+        "eval-auth-down-b",
+      )
+      const ownerA = sessionA.client
+      const ownerB = sessionB.client
+
+      const beforeA = await ownerA.enterprise.status()
+      const beforeB = await ownerB.enterprise.status()
+      const keysA = await ownerA.org.keys()
+      const keysB = await ownerB.org.keys()
+      const keyA = keysA.keys[0]
+      const keyB = keysB.keys[0]
+      assert.ok(keyA, "org A exposes a signing key")
+      assert.ok(keyB, "org B exposes a signing key")
+
+      const inviteA = await harness.invite(keysA.organizationName, {
+        organization: keysA.organizationId,
+        key: keyA,
+        ofOne: beforeA.enterpriseId,
+      })
+      const inviteB = await harness.invite(keysB.organizationName, {
+        organization: keysB.organizationId,
+        key: keyB,
+        ofOne: beforeB.enterpriseId,
+      })
+      const joinedA = await ownerA.enterprise.join({ token: inviteA.token })
+      assert.equal(joinedA.state, "joined")
+      const joinedB = await ownerB.enterprise.join({ token: inviteB.token })
+      assert.equal(joinedB.state, "joined")
+
+      const statusA = await waitFor(
+        () => ownerA.enterprise.status(),
+        (status) =>
+          status.ofOne === false &&
+          status.view.fresh &&
+          status.organizations.filter((org) => org.state === "joined").length >= 2,
+        abort,
+        "org A holds a fresh view with both joined organizations",
+      )
+      const orgB = statusA.organizations.find((org) => !org.yours)
+      assert.ok(orgB, "org A sees sibling organization B")
+
+      const freshSearch = await waitFor(
+        () => ownerA.enterprise.searchPeople({ query: "" }),
+        (page) => page.people.length > 0,
+        abort,
+        "directory search lists joined people while the enterprise view is fresh",
+      )
+      assert.ok(freshSearch.people.length > 0)
+
       await harness.authorityDown()
-      throw new Error(placeholder)
+
+      const staleStatus = await waitFor(
+        () => ownerA.enterprise.status(),
+        (status) => status.view.fresh === false,
+        abort,
+        "held enterprise view ages past maxAgeMs while authority is paused",
+      )
+      assert.ok(staleStatus.view.ageMs > staleStatus.view.maxAgeMs)
+
+      const ownChoices = await ownerA.channels.ownerChoices()
+      assert.ok(
+        ownChoices.owners.length > 0,
+        "own members keep working while the authority is unreachable",
+      )
+
+      const { DirectoryErrorCode, NessaRpcError } = await nessaClient()
+      const isDirectoryViewTooOld = (error: unknown): boolean =>
+        error instanceof NessaRpcError &&
+        error.code === DirectoryErrorCode.DirectoryViewTooOld
+
+      await assert.rejects(
+        ownerA.enterprise.searchPeople({ query: "" }),
+        isDirectoryViewTooOld,
+        "cross-organization people search is refused with directory_view_too_old",
+      )
+      await assert.rejects(
+        ownerA.enterprise.teams({ organization: orgB.organizationId }),
+        isDirectoryViewTooOld,
+        "cross-organization team listing is refused with directory_view_too_old",
+      )
+
+      await harness.authorityUp()
+      await harness.issueFreshViews()
+
+      await waitFor(
+        () => ownerA.enterprise.status(),
+        (status) => status.view.fresh === true,
+        abort,
+        "org A recovers a fresh signed view once the authority returns",
+      )
+
+      const recovered = await ownerA.enterprise.searchPeople({ query: "" })
+      assert.ok(
+        recovered.people.length > 0,
+        "cross-organization directory search recovers on the next signed view",
+      )
     } finally {
+      sessionA?.client.close()
+      sessionB?.client.close()
       await harness.calm()
     }
   },

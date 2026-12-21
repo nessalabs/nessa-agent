@@ -146,6 +146,7 @@ export type SecondOrg = {
 export type EnterpriseOptions = {
   readonly orgs?: number
   readonly joined?: boolean
+  readonly linked?: boolean
   readonly secondOrg?: boolean
   readonly maxAgeMs?: number
   readonly local?: LocalGatewayOptions
@@ -513,6 +514,7 @@ function writeMtlsBundle(
       "-extfile",
       "leaf.ext",
     )
+    writeFileSync(join(orgDir, "ca.pem"), caPem)
     certs.set(name, {
       certPem: readFileSync(join(orgDir, "cert.pem")),
       keyPem: readFileSync(join(orgDir, "key.pem")),
@@ -875,36 +877,77 @@ function secondOrgHandle(prepared: PreparedHarness): SecondOrg {
 }
 
 export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
-  const first = gateway.local(options.local)
+  const probe = gateway.local(options.local)
   return {
     name: "local",
-    provides: [...first.provides, "enterprise.authority"],
-    capabilities: first.capabilities,
+    provides: [...probe.provides, "enterprise.authority"],
+    capabilities: probe.capabilities,
     async prepare(context: ProcessContext) {
       const host = options.host ?? process.env
       const executable = authorityExecutable(host, repoRoot)
       if (!existsSync(executable))
         throw new Error(`no enterprise authority at ${executable} (${AUTHORITY_BUILD})`)
-      const prepared = await first.prepare(context)
-      let second: PreparedHarness | undefined
+      const linked = options.linked ?? false
+      const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
+      mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
+      const tlsDir = join(authorityDir, "tls")
+      const orgNames = Array.from(
+        { length: Math.max(linked ? 2 : 1, options.orgs ?? 2) },
+        (_, index) => `org-${String.fromCharCode(97 + index)}`,
+      )
+      const bundle = writeMtlsBundle(tlsDir, orgNames, context.run, host.PATH ?? "")
+      let wallClock = realWallMs
       let idp: HostedIdentityProvider | undefined
+      let prepared: PreparedHarness | undefined
+      let second: PreparedHarness | undefined
       try {
-        if (options.secondOrg)
-          second = await gateway
-            .local({
-              instance: SECOND_ORG_PROCESS,
-              directory: SECOND_ORG_PROCESS,
-              process: SECOND_ORG_PROCESS,
-            })
-            .prepare(context)
-        const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
-        mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
-        const tlsDir = join(authorityDir, "tls")
-        const orgNames = Array.from(
-          { length: options.orgs ?? 2 },
-          (_, index) => `org-${String.fromCharCode(97 + index)}`,
-        )
-        const bundle = writeMtlsBundle(tlsDir, orgNames, context.run, host.PATH ?? "")
+        idp = await startHostedOidc({
+          provider: "oidc",
+          organization: linked,
+          timer: {
+            ...realTimer(),
+            now: () => wallClock(),
+            wallNow: () => wallClock(),
+          },
+        })
+        if (linked) {
+          idp.member(FOUNDER_SUBJECT, "admin")
+          idp.member("admin_a", "admin")
+          idp.member("admin_b", "admin")
+        }
+        const firstOptions: LocalGatewayOptions = linked
+          ? {
+              ...options.local,
+              native: true,
+              skipOwnerProvision: true,
+              environment: {
+                ...idp.environment(),
+                NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[0]!),
+                ...options.local?.environment,
+              },
+            }
+          : (options.local ?? {})
+        prepared = await gateway.local(firstOptions).prepare(context)
+        if (options.secondOrg) {
+          const secondOptions: LocalGatewayOptions = linked
+            ? {
+                instance: SECOND_ORG_PROCESS,
+                directory: SECOND_ORG_PROCESS,
+                process: SECOND_ORG_PROCESS,
+                native: true,
+                skipOwnerProvision: true,
+                environment: {
+                  ...idp.environment(),
+                  NESSA_ENTERPRISE_IDENTITY_DIR: join(tlsDir, orgNames[1]!),
+                },
+              }
+            : {
+                instance: SECOND_ORG_PROCESS,
+                directory: SECOND_ORG_PROCESS,
+                process: SECOND_ORG_PROCESS,
+              }
+          second = await gateway.local(secondOptions).prepare(context)
+        }
         const orgList = orgNames.map((name) => {
           const pair = bundle.certs.get(name)
           if (pair === undefined) throw new Error(`missing client cert for ${name}`)
@@ -914,17 +957,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
         const controlPort = await freePort()
         const origin = `https://127.0.0.1:${callPort}`
         const evalBoot = `boot-${context.worldId}`
-
-        let wallClock = realWallMs
-        idp = await startHostedOidc({
-          provider: "oidc",
-          organization: false,
-          timer: {
-            ...realTimer(),
-            now: () => wallClock(),
-            wallNow: () => wallClock(),
-          },
-        })
 
         const baseEnv: Record<string, string> = {
           ...signedOutEnvironment(authorityDir, host),
@@ -1051,7 +1083,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
         authorities.set(context.controlDir, authority)
         const dispose = async () => {
           authorities.delete(context.controlDir)
-          await Promise.allSettled([prepared.dispose(), second?.dispose(), idp?.close()])
+          await Promise.allSettled([prepared?.dispose(), second?.dispose(), idp?.close()])
         }
         return {
           ...prepared,
@@ -1064,7 +1096,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           dispose,
         }
       } catch (error) {
-        await Promise.allSettled([prepared.dispose(), second?.dispose(), idp?.close()])
+        await Promise.allSettled([prepared?.dispose(), second?.dispose(), idp?.close()])
         throw error
       }
     },
@@ -1077,6 +1109,7 @@ export type EnterpriseHarness = {
   readonly maxAgeMs: number
   readonly orgs: readonly FixtureOrg[]
   readonly secondOrg: SecondOrg | undefined
+  readonly idp: HostedIdentityProvider
   call(organization: string, method: string, params: unknown): Promise<Answer>
   replay(
     fromOrganization: string,
@@ -1090,6 +1123,19 @@ export type EnterpriseHarness = {
     after?: { readonly revision: number; readonly issuedAtMs: number },
   ): Promise<Answer>
   publish(organization: string, revision: number): Promise<Answer>
+  invite(
+    organizationName: string,
+    register?: {
+      readonly organization: string
+      readonly key: string
+      readonly ofOne?: string
+    },
+  ): Promise<{
+    readonly revision: number
+    readonly invite: string
+    readonly inviteId: string
+    readonly token: string
+  }>
   leave(organization: string): Promise<Answer>
   revision(): Promise<number>
   rows(): Promise<readonly EnterpriseRow[]>
@@ -1127,6 +1173,7 @@ export function enterpriseOf(world: World): EnterpriseHarness {
       key: authority.orgs.get(org.organization)?.key ?? "",
     })),
     secondOrg: authority.secondOrg,
+    idp: authority.idp,
     call: (organization, method, params) => send(authority, organization, method, params),
     replay: (fromOrganization, overOrganization, method, params) =>
       sendSigned(authority, fromOrganization, overOrganization, method, params, null),
@@ -1163,6 +1210,74 @@ export function enterpriseOf(world: World): EnterpriseHarness {
           origin: null,
         },
       }),
+    async invite(organizationName, register) {
+      await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
+      let inviteResult
+      try {
+        if (register !== undefined) {
+          const encodedKey = /^[0-9a-f]{64}$/i.test(register.key)
+            ? Buffer.from(register.key, "hex").toString("base64url")
+            : register.key
+          const registerArgs = [
+            "enterprise",
+            "register-org",
+            "--enterprise",
+            current().enterprise,
+            "--organization",
+            register.organization,
+            "--key",
+            encodedKey,
+            ...(register.ofOne === undefined ? [] : ["--of-one", register.ofOne]),
+          ]
+          const registerResult = authority.run(
+            authority.executable,
+            registerArgs,
+            authority.baseEnv,
+          )
+          if (registerResult.status !== 0)
+            throw new Error(
+              `nessa enterprise register-org ${register.organization} failed: ${registerResult.stderr}`,
+            )
+        }
+        inviteResult = authority.run(
+          authority.executable,
+          [
+            "enterprise",
+            "invite",
+            "--enterprise",
+            current().enterprise,
+            "--organization-name",
+            organizationName,
+          ],
+          authority.baseEnv,
+        )
+      } finally {
+        await world.faults.restart(AUTHORITY_PROCESS)
+        authority.paused = false
+      }
+      if (inviteResult.status !== 0)
+        throw new Error(
+          `nessa enterprise invite ${organizationName} failed: ${inviteResult.stderr}`,
+        )
+      const invited = JSON.parse(inviteResult.stdout) as Record<string, unknown>
+      const revision = field(invited, "revision")
+      if (typeof revision !== "number")
+        throw new Error(`invite returned no revision: ${inviteResult.stdout}`)
+      const inviteRef = text(invited, "invite")
+      const token = text(invited, "token")
+      const decoded = decodeInviteToken(token)
+      const expectedRoot = certSpkiSha256(authority.serverCaPem).toString("base64url")
+      if (decoded.tlsRootSha256 !== expectedRoot)
+        throw new Error("invite token TLS root hash does not match authority CA")
+      authority.seq += 1
+      authority.answers.push({
+        seq: authority.seq,
+        boot: authority.boot ?? null,
+        method: "enterprise.admin",
+        answer: { kind: "invited", revision, invite: inviteRef, token },
+      })
+      return { revision, invite: inviteRef, inviteId: decoded.invite, token }
+    },
     leave: (organization) =>
       send(authority, organization, "enterprise.leave", { organization }),
     async revision() {
