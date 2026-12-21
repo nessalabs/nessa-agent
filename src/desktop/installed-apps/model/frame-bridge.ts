@@ -85,13 +85,16 @@ function callOf(
   const id = event.id
   if (typeof id !== "string" && typeof id !== "number") return undefined
   if (typeof event.method !== "string" || event.method.length === 0) return undefined
-  const text = JSON.stringify(event.params) as string | undefined
+  const params = JSON.stringify(event.params) as string | undefined
   return {
     document: event.document,
     id,
     method: event.method,
     params: event.params,
-    bytes: text === undefined ? 0 : utf8.encode(text).length,
+    bytes:
+      utf8.encode(JSON.stringify(id)).length +
+      utf8.encode(event.method).length +
+      (params === undefined ? 0 : utf8.encode(params).length),
   }
 }
 

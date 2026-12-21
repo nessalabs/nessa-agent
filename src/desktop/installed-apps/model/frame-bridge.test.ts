@@ -21,7 +21,7 @@ interface World {
   readonly contextStray: boolean
 }
 
-const limits: BridgeLimits = { calls: 2, bytes: 19 }
+const limits: BridgeLimits = { calls: 2, bytes: 45 }
 const large = { note: "0123456" }
 
 type Step = typeof bridgeStep
@@ -256,7 +256,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         event.type === "frameCall" &&
         state.session === "open" &&
         state.sent.length < state.limits.calls &&
-        state.sent.reduce((total, call) => total + call.bytes, 2) <= state.limits.bytes
+        state.sent.reduce((total, call) => total + call.bytes, 15) <= state.limits.bytes
           ? [
               {
                 ...state,
@@ -267,7 +267,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
                     id: event.id as number,
                     method: "issue.create",
                     params: {},
-                    bytes: 2,
+                    bytes: 15,
                   },
                 ],
               },
@@ -280,7 +280,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
                         id: event.id as number,
                         method: event.method,
                         params: {},
-                        bytes: 2,
+                        bytes: 15,
                       },
                     },
                   ]
@@ -370,6 +370,33 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
         params: {},
       })[1],
     ).toEqual([])
+  })
+
+  it("counts a call's id and method against the held bytes", () => {
+    const [same, refused] = bridgeStep(openBridge("a", limits), {
+      type: "frameCall",
+      document: 0,
+      id: "x".repeat(limits.bytes),
+      method: "issue.create",
+      params: {},
+    })
+    expect(same.waiting).toEqual([])
+    expect(refused).toEqual([
+      {
+        kind: "post",
+        document: 0,
+        id: "x".repeat(limits.bytes),
+        answer: { kind: "error", code: "too_many_requests" },
+      },
+    ])
+    const [alsoSame] = bridgeStep(openBridge("a", limits), {
+      type: "frameCall",
+      document: 0,
+      id: 1,
+      method: "m".repeat(limits.bytes),
+      params: {},
+    })
+    expect(alsoSame.waiting).toEqual([])
   })
 
   it("refuses a call past either bound at once and holds nothing for it", () => {

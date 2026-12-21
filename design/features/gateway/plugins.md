@@ -98,7 +98,7 @@ Sources:
   bridge in `widgets/app/application/bridge.ts` puts on an app's requests
   waiting on the host, so one number owns it) are outstanding per app frame,
   counting those waiting for the session and those sent and not yet
-  answered, and their params together hold at most `retainedBytesLimit`
+  answered, and their ids, methods and params together hold at most `retainedBytesLimit`
   (8 MiB of JSON, UTF-8; each message alone is already bounded by
   `messageBounds`, which bounds one copy, not the sum). A call past either
   bound is answered at once `too_many_requests` and nothing of it is kept
@@ -357,7 +357,7 @@ Checks that have landed:
   a superseded session's calls are answered closed and the next call
   issues again; 1,000 calls while the credential is pending keep
   `pendingLimit`, the rest answered `too_many_requests` at once, and a
-  call whose params would pass `retainedBytesLimit` is refused; a gone
+  call whose id, method and params would pass `retainedBytesLimit` is refused; a gone
   document is never answered; a gone app is answered
   `app_unavailable`; the gateway's refusal is posted as is; the credential
   is never posted); `host-gateway.test.ts` (the app's session is opened
