@@ -8,6 +8,7 @@ import {
   groupByDay,
   heroSentence,
   minutesLabel,
+  sheetSave,
   shortCode,
   studySheet,
   todayProgress,
@@ -118,5 +119,18 @@ describe("a study sheet (PLUGIN-003)", () => {
     expect(studySheet(courseById(LIFE_ADMIN_COURSE_ID), []).content).toBe(
       "# Life & admin: study sheet\n\nNo active weak spots.\n",
     )
+  })
+
+  it("retries a failed save with its own request and sheet, and starts afresh after", () => {
+    const failed = {
+      requestId: "study-sheet-bio-104-1",
+      sheet: { name: "a.md", content: "a" },
+    }
+    const fresh = () => ({
+      requestId: "study-sheet-bio-104-2",
+      sheet: { name: "b.md", content: "b" },
+    })
+    expect(sheetSave(failed, fresh)).toBe(failed)
+    expect(sheetSave(undefined, fresh)).toEqual(fresh())
   })
 })

@@ -77,6 +77,7 @@ import {
   relativeDay,
   resourcesFor,
   sampleItems,
+  sheetSave,
   studySheet,
   timeLabel,
   timeRange,
@@ -84,6 +85,7 @@ import {
   upNext,
   weekdayName,
   type Resource,
+  type SheetSave,
 } from "./model"
 
 type View =
@@ -192,15 +194,20 @@ function SaveStudySheet({
   const [saved, setSaved] = React.useState<"idle" | "saving" | "saved" | "refused">(
     "idle",
   )
+  const failed = React.useRef<SheetSave | undefined>(undefined)
   if (!host || project === undefined) return null
   const save = () => {
     setSaved("saving")
-    saveStudySheet(
-      host,
-      studySheet(course, weakSpots),
-      `study-sheet-${course.id}-${clock()}`,
-    ).then(
-      () => setSaved("saved"),
+    const attempt = sheetSave(failed.current, () => ({
+      requestId: `study-sheet-${course.id}-${clock()}`,
+      sheet: studySheet(course, weakSpots),
+    }))
+    failed.current = attempt
+    saveStudySheet(host, attempt.sheet, attempt.requestId).then(
+      () => {
+        failed.current = undefined
+        setSaved("saved")
+      },
       () => setSaved("refused"),
     )
   }

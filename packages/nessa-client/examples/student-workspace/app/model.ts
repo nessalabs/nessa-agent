@@ -651,3 +651,15 @@ export function studySheet(
     content: `# ${title}: study sheet\n\n${spots}\n`,
   }
 }
+
+export interface SheetSave {
+  readonly requestId: string
+  readonly sheet: { readonly name: string; readonly content: string }
+}
+
+export function sheetSave(
+  failed: SheetSave | undefined,
+  fresh: () => SheetSave,
+): SheetSave {
+  return failed ?? fresh()
+}
