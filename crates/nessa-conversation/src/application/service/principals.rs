@@ -156,7 +156,7 @@ impl ConversationService {
         let usage = PrincipalUsage {
             kept: match conversation {
                 // Only a create adds one, so only a create needs the count.
-                None => self.kept(caller).await?.len() as u64,
+                None => self.counted(caller).await?.len() as u64,
                 Some(_) => 0,
             },
             busy: busy.len() as u64,
@@ -189,7 +189,7 @@ impl ConversationService {
             // outside the gate: the marks are loaded before anything is
             // judged settled.
             self.load_unfinished_marks().await?;
-            gate.busy.extend(self.kept(caller).await?);
+            gate.busy.extend(self.counted(caller).await?);
             gate.seeded = true;
         }
         let mut busy = HashSet::new();
@@ -261,15 +261,27 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<HashSet<ConversationId>, ConversationError> {
-        let metadata = &self.inner.metadata;
-        let mut kept: HashSet<ConversationId> =
-            metadata.owned(&caller.owner()).await?.into_iter().collect();
-        kept.extend(
-            metadata
+        Ok(self
+            .inner
+            .metadata
+            .owned(&caller.owner())
+            .await?
+            .into_iter()
+            .collect())
+    }
+
+    async fn counted(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<HashSet<ConversationId>, ConversationError> {
+        let mut counted = self.kept(caller).await?;
+        counted.extend(
+            self.inner
+                .metadata
                 .made_for(&caller.organization_id, &caller.principal_id)
                 .await?,
         );
-        Ok(kept)
+        Ok(counted)
     }
 
     /// What `caller`'s principal keeps and has at work now.
@@ -284,7 +296,7 @@ impl ConversationService {
             .await;
         let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
         Ok(PrincipalActivity {
-            kept: self.kept(caller).await?.len() as u64,
+            kept: self.counted(caller).await?.len() as u64,
             busy,
         })
     }

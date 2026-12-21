@@ -115,8 +115,8 @@ Sources:
   Required scenarios: artifact-by-app, issue-by-app
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat still counts as the app's own work: its kept count, its running limit and a stop of its work include it. An app reaches no chat in any other project this way.
-  Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat
+- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way.
+  Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
 - **PLUGIN-013**: A setup that stops at any step resumes from its recorded step, never shows the app half made, and finishes.
@@ -204,13 +204,16 @@ Checks that have landed:
   `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
   `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
   the retry removes the project and records it before the app goes).
-- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs` and `tests/conversation/channels.rs`
+- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
   (`app.made_for_act/read/locate` for the app the chat's project was made
   for, and nothing for another app, organization, a plain chat, a deleted
   one, erase, share or move) and in `tests/conversation/channels.rs` (the
   app starts, sends in and reads a chat in its project; another app can
   neither start one there nor read it; the app reads no chat in another
-  project).
+  project; a chat in the app's project, the app's or the person's, counts
+  toward what the app may keep, refuses the app's create past its limit, and
+  is left by the app's own delete; after a restart a turn owed a retry in
+  such a chat is counted at work and ended by the app's stop).
 - PLUGIN-016, 011: eval story `verification/eval/desktop/stories/app-project-chat.ts`
   (an app starts and talks in a chat in its project, the person reads it,
   another app neither reads nor starts one there; uninstall records
