@@ -2,14 +2,14 @@ use super::conversation::{caller, conversation_failure, requested_agent};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{AppArtifactSave, ConversationError, RequestedConversation};
-use crate::conversation::domain::ChannelId;
+use crate::conversation::domain::{ChannelId, Conversation};
 use nessa_auth::application::session::ScopedAppSession;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated::{ArtifactSaveParams, ArtifactSaveResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use sha2::{Digest, Sha256};
 
-const MAX_REQUEST_ID_BYTES: usize = 256;
+const MAX_REQUEST_ID_BYTES: usize = Conversation::MAX_CREATOR_CONTEXT_BYTES;
 
 pub(super) async fn save(
     state: &ProductRouteState,
@@ -47,7 +47,7 @@ pub(super) async fn save(
             context.principal_id().as_str(),
             &params.request_id,
         )?;
-        let chat_caller = caller(app, format!("artifact-save-chat-{}", params.request_id));
+        let chat_caller = caller(app, chat_action(&id));
         let default_mode = service
             .creation_default_mode(&chat_caller, channel.as_ref())
             .await?;
@@ -109,6 +109,10 @@ fn save_chat(
     bytes.copy_from_slice(&digest[..16]);
     ConversationId::new(&uuid::Uuid::from_bytes(bytes).to_string())
         .map_err(|_| ConversationError::Unavailable)
+}
+
+fn chat_action(chat: &ConversationId) -> String {
+    format!("artifact-save-chat-{chat}")
 }
 
 #[cfg(test)]
