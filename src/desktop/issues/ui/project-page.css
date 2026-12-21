@@ -306,6 +306,16 @@
   display: none;
 }
 
+.workspace[data-panel="closed"]
+  .project-page[data-stripless]
+  .project-browser
+  .workspace-browser-toolbar {
+  padding-right: calc(
+    6px + var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) +
+      var(--desktop-gutter)
+  );
+}
+
 .project-tabs-space {
   flex: 1;
   align-self: stretch;
