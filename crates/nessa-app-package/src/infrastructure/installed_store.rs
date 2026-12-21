@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, path::Path};
 
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
+use nessa_apps_core::source::AppSource;
 use nessa_apps_core::update::VersionTrust;
 use nessa_local_database::{
     rusqlite::{
@@ -13,6 +14,7 @@ use nessa_local_database::{
 };
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 
+use crate::application::version_policy::TeamRules;
 use crate::{
     parse_manifest, PackageError, PackageManifest, VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES,
     MAX_PATH_BYTES,
@@ -46,7 +48,24 @@ PRAGMA user_version = 2;",
 
 PRAGMA user_version = 3;",
     ),
+    Upgrade::new(
+        3,
+        "CREATE TABLE team_approved_versions (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+CREATE TABLE team_blocked_sources (
+    source TEXT PRIMARY KEY NOT NULL
+) STRICT;
+
+PRAGMA user_version = 4;",
+    ),
 ];
+
+pub const MAX_APPROVED_VERSIONS: usize = 256;
+pub const MAX_BLOCKED_SOURCES: usize = 256;
 
 /// A private database operation or revalidation failed.
 #[derive(Debug)]
@@ -62,6 +81,8 @@ pub enum StoreError {
     StepOutOfOrder,
     GenerationExhausted,
     Blocked,
+    TeamRulesFull,
+    InvalidTeamRule,
     /// The store holds an invalid installed app identity.
     InvalidStoredAppId,
     /// The stored manifest and asset bytes failed package validation.
@@ -81,6 +102,8 @@ impl From<rusqlite::Error> for StoreError {
 pub struct InstalledApp {
     app_id: ExtensionAppId,
     package_version: String,
+    digest: String,
+    source: Option<AppSource>,
     mounted_sidebar: bool,
 }
 
@@ -95,8 +118,26 @@ impl InstalledApp {
         &self.package_version
     }
 
+    pub fn digest(&self) -> &str {
+        &self.digest
+    }
+
+    pub fn source(&self) -> Option<&AppSource> {
+        self.source.as_ref()
+    }
+
     pub fn mounted_sidebar(&self) -> bool {
         self.mounted_sidebar
+    }
+
+    fn of(manifest: &PackageManifest, mounted_sidebar: bool) -> Self {
+        Self {
+            app_id: manifest.app_id().clone(),
+            package_version: manifest.package_version().to_owned(),
+            digest: manifest.digest(),
+            source: manifest.source().cloned(),
+            mounted_sidebar,
+        }
     }
 }
 
@@ -410,11 +451,7 @@ impl InstalledAppStore {
             let app_id = ExtensionAppId::new(id).map_err(|_| StoreError::InvalidStoredAppId)?;
             let manifest = stored_manifest(row.get_ref(1)?, 1, &app_id)?;
             let sidebar: i64 = row.get(2)?;
-            installed.push(InstalledApp {
-                app_id,
-                package_version: manifest.package_version().to_owned(),
-                mounted_sidebar: sidebar != 0,
-            });
+            installed.push(InstalledApp::of(&manifest, sidebar != 0));
         }
         Ok(installed)
     }
@@ -444,11 +481,106 @@ impl InstalledAppStore {
             params![app_id, flag],
         )?;
         transaction.commit()?;
-        Ok(InstalledApp {
-            app_id: app.clone(),
-            package_version: manifest.package_version().to_owned(),
-            mounted_sidebar: sidebar,
-        })
+        Ok(InstalledApp::of(&manifest, sidebar))
+    }
+
+    pub fn team_rules(&self) -> Result<TeamRules, StoreError> {
+        let mut approved = Vec::new();
+        {
+            let mut query = self.connection.prepare(
+                "SELECT app_id, digest FROM team_approved_versions ORDER BY app_id, digest",
+            )?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                let app: String = row.get(0)?;
+                let app = ExtensionAppId::new(app).map_err(|_| StoreError::InvalidTeamRule)?;
+                approved.push((app, row.get::<_, String>(1)?));
+            }
+        }
+        let mut blocked = Vec::new();
+        {
+            let mut query = self
+                .connection
+                .prepare("SELECT source FROM team_blocked_sources ORDER BY source")?;
+            let mut rows = query.query([])?;
+            while let Some(row) = rows.next()? {
+                let source: String = row.get(0)?;
+                blocked.push(AppSource::new(source).map_err(|_| StoreError::InvalidTeamRule)?);
+            }
+        }
+        Ok(TeamRules::new(approved, blocked))
+    }
+
+    pub fn set_approved(
+        &mut self,
+        app: &ExtensionAppId,
+        digest: &str,
+        approved: bool,
+    ) -> Result<bool, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let before = transaction
+            .query_row(
+                "SELECT 1 FROM team_approved_versions WHERE app_id = ?1 AND digest = ?2",
+                params![app.as_str(), digest],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if approved && !before {
+            let held: i64 = transaction.query_row(
+                "SELECT count(*) FROM team_approved_versions",
+                [],
+                |row| row.get(0),
+            )?;
+            if usize::try_from(held).map_or(true, |held| held >= MAX_APPROVED_VERSIONS) {
+                return Err(StoreError::TeamRulesFull);
+            }
+            transaction.execute(
+                "INSERT INTO team_approved_versions (app_id, digest) VALUES (?1, ?2)",
+                params![app.as_str(), digest],
+            )?;
+        }
+        if !approved && before {
+            transaction.execute(
+                "DELETE FROM team_approved_versions WHERE app_id = ?1 AND digest = ?2",
+                params![app.as_str(), digest],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(before)
+    }
+
+    pub fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let before = transaction
+            .query_row(
+                "SELECT 1 FROM team_blocked_sources WHERE source = ?1",
+                [source.as_str()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if blocked && !before {
+            let held: i64 =
+                transaction.query_row("SELECT count(*) FROM team_blocked_sources", [], |row| {
+                    row.get(0)
+                })?;
+            if usize::try_from(held).map_or(true, |held| held >= MAX_BLOCKED_SOURCES) {
+                return Err(StoreError::TeamRulesFull);
+            }
+            transaction.execute(
+                "INSERT INTO team_blocked_sources (source) VALUES (?1)",
+                [source.as_str()],
+            )?;
+        }
+        if !blocked && before {
+            transaction.execute(
+                "DELETE FROM team_blocked_sources WHERE source = ?1",
+                [source.as_str()],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(before)
     }
 
     /// Remove the exact installed app and its assets in one transaction.

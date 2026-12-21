@@ -755,6 +755,18 @@
       "lane": "requests",
       "result": "AppsUninstallResult"
     },
+    "apps.approveVersion": {
+      "params": "AppsApproveVersionParams",
+      "grant": "org.policy.set",
+      "lane": "requests",
+      "result": "AppsApproveVersionResult"
+    },
+    "apps.blockSource": {
+      "params": "AppsBlockSourceParams",
+      "grant": "org.policy.set",
+      "lane": "requests",
+      "result": "AppsBlockSourceResult"
+    },
     "apps.setMounted": {
       "params": "AppsSetMountedParams",
       "grant": "credential.manage",

@@ -36,18 +36,20 @@ use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime};
+use nessa_apps_core::source::AppSource;
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
-    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode, AppsInstallParams,
-    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
-    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
-    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
-    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, InstalledApp,
+    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsApproveVersionParams,
+    AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult, AppsErrorCode,
+    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
+    AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
+    AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
+    AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
+    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
+    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
+    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -86,12 +88,16 @@ pub(super) async fn dispatch(
                 AppServerRuntime::Bun => ServerRuntime::Bun,
             });
             let checked = match (params.page, params.page_transfer, server) {
-                (None, None, server) => apps.starter(params.app_id, params.package_version, server),
+                (None, None, server) => {
+                    apps.starter(params.app_id, params.package_version, server)
+                        .await
+                }
                 (Some(page), None, None) => {
                     let Ok(page) = STANDARD.decode(page) else {
                         return failure(&id, "invalid_request");
                     };
                     apps.page_starter(params.app_id, params.package_version, &page)
+                        .await
                 }
                 (None, Some(transfer), None) => {
                     let page = match held_bytes(state, &transfer) {
@@ -99,6 +105,7 @@ pub(super) async fn dispatch(
                         Err(code) => return failure(&id, code),
                     };
                     apps.page_starter(params.app_id, params.package_version, &page)
+                        .await
                 }
                 _ => return failure(&id, "invalid_request"),
             };
@@ -115,7 +122,7 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
-            match apps.review(&package) {
+            match apps.review(&package).await {
                 Ok(review) => success(&id, &wire_review(review)),
                 Err(error) => failure(&id, code(error).as_str()),
             }
@@ -257,6 +264,66 @@ pub(super) async fn dispatch(
                     &AppsUninstallResult {
                         request_id: params.request_id,
                         app_id,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.approveVersion" => {
+            let Some((params, app)) = decode::<AppsApproveVersionParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 || !is_digest(&p.digest) {
+                    return None;
+                }
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps
+                .approve_version(
+                    caller_of(session),
+                    params.request_id.clone(),
+                    app,
+                    params.digest,
+                    params.approved,
+                )
+                .await
+            {
+                Ok(changed) => success(
+                    &id,
+                    &AppsApproveVersionResult {
+                        request_id: params.request_id,
+                        changed,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.blockSource" => {
+            let Some((params, source)) = decode::<AppsBlockSourceParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 {
+                    return None;
+                }
+                let source = AppSource::new(p.source.clone()).ok()?;
+                Some((p, source))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps
+                .block_source(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    source,
+                    params.blocked,
+                )
+                .await
+            {
+                Ok(ended) => success(
+                    &id,
+                    &AppsBlockSourceResult {
+                        request_id: params.request_id,
+                        ended,
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -671,6 +738,7 @@ fn wire_review(review: Review) -> AppReview {
             .collect(),
         place: review.place.map(str::to_owned),
         trust: wire_trust(review.trust),
+        source: review.source,
     }
 }
 
@@ -683,6 +751,8 @@ fn wire_app(
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
+        digest: app.digest,
+        source: app.source,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
         mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
@@ -740,5 +810,14 @@ fn code(error: AppsError) -> AppsErrorCode {
         AppsError::CredentialConflict => AppsErrorCode::AppCredentialConflict,
         AppsError::CredentialsUnavailable => AppsErrorCode::AppCredentialsUnavailable,
         AppsError::ConversationsUnavailable => AppsErrorCode::AppConversationsUnavailable,
+        AppsError::Blocked => AppsErrorCode::AppBlocked,
+        AppsError::TeamRulesFull => AppsErrorCode::AppTeamRulesFull,
     }
+}
+
+fn is_digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }

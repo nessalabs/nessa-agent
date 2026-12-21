@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 359,
+          "maxItems": 361,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -10671,6 +10671,10 @@
           "$ref": "#/$defs/AppTrust",
           "description": "Who vouches for this version, as the gateway decides it. A blocked version can't be set up."
         },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain the package says it comes from. Absent for a package that names none, which is a local app."
+        },
         "place": {
           "type": "string",
           "enum": ["sidebar"],
@@ -10877,7 +10881,7 @@
     "InstalledApp": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One installed app.",
+      "description": "One installed app, with its source, version and digest.",
       "properties": {
         "appId": {
           "type": "string",
@@ -10893,6 +10897,14 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The version label the package declares."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the installed version's bytes."
+        },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain the installed package says it comes from. Absent for a local app."
         },
         "conversations": {
           "type": "integer",
@@ -10913,7 +10925,7 @@
           "description": "Where its setup stands. Absent when it could not be read."
         }
       },
-      "required": ["appId", "packageVersion"]
+      "required": ["appId", "packageVersion", "digest"]
     },
     "AppsSetMountedParams": {
       "type": "object",
@@ -11057,6 +11069,121 @@
         }
       },
       "required": ["appId"]
+    },
+    "AppDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes."
+    },
+    "AppSource": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 253,
+      "x-utf8MaxBytes": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes."
+    },
+    "AppsApproveVersionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the version's bytes, as apps.review answers it."
+        },
+        "approved": {
+          "type": "boolean",
+          "description": "true approves the version, false withdraws its approval."
+        }
+      },
+      "required": ["requestId", "appId", "digest", "approved"]
+    },
+    "AppsApproveVersionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.approveVersion did. changed is false when the version already stood as asked.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "changed": {
+          "type": "boolean",
+          "description": "Whether the approval changed."
+        }
+      },
+      "required": ["requestId", "changed"]
+    },
+    "AppsBlockSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An organization admin blocks every app whose source is this domain or lies under it, or lifts that block (apps.blockSource). Cedar decides who may, and Cedar decides from the blocks which versions may be installed. A block ends each installed app it now refuses through the same teardown as apps.uninstall, recorded with the block as its cause; an app whose teardown failed is ended by a retry.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain to block or unblock; every source under it is covered."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "true blocks the domain, false lifts the block."
+        }
+      },
+      "required": ["requestId", "source", "blocked"]
+    },
+    "AppsBlockSourceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.blockSource did: the apps it ended, in identity order. Empty when it lifted a block or no installed app came from the domain.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "ended": {
+          "type": "array",
+          "description": "The apps the block ended, in identity order.",
+          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+          }
+        }
+      },
+      "required": ["requestId", "ended"]
     },
     "AppsUninstallParams": {
       "type": "object",
@@ -11465,9 +11592,11 @@
         "app_conversations_unavailable",
         "app_transfer_not_found",
         "app_transfer_mismatch",
-        "app_transfer_capacity"
+        "app_transfer_capacity",
+        "app_blocked",
+        "app_team_rules_full"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps; remove one first."
     },
     "McpServersRevokeParams": {
       "type": "object",

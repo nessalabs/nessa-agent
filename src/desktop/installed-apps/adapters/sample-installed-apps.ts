@@ -56,18 +56,14 @@ export function sampleInstalledApps(): InstalledAppsGateway {
   let cached: Promise<CheckedAppPackage> | undefined
   const studentPackage = () => (cached ??= buildStudentPackage())
 
-  const list = (): readonly InstalledApp[] =>
-    installed
-      ? [
-          {
-            appId: "student-workspace",
-            packageVersion: "0.1.0",
-            ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
-            conversations: 0,
-            running: 0,
-          },
-        ]
-      : []
+  const listed = async (sidebar: boolean): Promise<InstalledApp> => ({
+    appId: "student-workspace",
+    packageVersion: "0.1.0",
+    digest: (await studentPackage()).review.digest,
+    ...(sidebar ? { mountedSidebar: true as const } : {}),
+  })
+  const list = async (): Promise<readonly InstalledApp[]> =>
+    installed ? [{ ...(await listed(mountedSidebar)), conversations: 0, running: 0 }] : []
 
   return {
     starter: async () => studentPackage(),
@@ -75,11 +71,7 @@ export function sampleInstalledApps(): InstalledAppsGateway {
     review: async () => (await studentPackage()).review,
     install: async () => {
       installed = true
-      return {
-        appId: "student-workspace",
-        packageVersion: "0.1.0",
-        ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
-      }
+      return listed(mountedSidebar)
     },
     installed: async () => list(),
     read: async (appId) => {
@@ -100,11 +92,7 @@ export function sampleInstalledApps(): InstalledAppsGateway {
         throw new NessaRpcError("app_not_installed", "App is not installed")
       }
       mountedSidebar = sidebar
-      return {
-        appId: "student-workspace",
-        packageVersion: "0.1.0",
-        ...(sidebar ? { mountedSidebar: true as const } : {}),
-      }
+      return listed(sidebar)
     },
     setPermission: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")

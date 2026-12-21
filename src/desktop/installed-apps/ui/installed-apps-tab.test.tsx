@@ -14,6 +14,8 @@ import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import { InstalledAppsProvider } from "./installed-apps-context"
 import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
 
+const DIGEST = "a".repeat(64)
+
 const host = vi.hoisted(() => ({
   canInstallApps: vi.fn(() => true),
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
@@ -112,7 +114,7 @@ function keeping() {
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
       expect(digest).toBe("a".repeat(64))
-      const app = { appId: "notes", packageVersion: "1.0.0" }
+      const app = { appId: "notes", packageVersion: "1.0.0", digest: DIGEST }
       installed.set(app.appId, app)
       return app
     }),
@@ -122,7 +124,11 @@ function keeping() {
       installed.delete(appId)
     }),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
-      const current = installed.get(appId) ?? { appId, packageVersion: "1.0.0" }
+      const current = installed.get(appId) ?? {
+        appId,
+        packageVersion: "1.0.0",
+        digest: DIGEST,
+      }
       const updated = { ...current, mountedSidebar: sidebar }
       installed.set(appId, updated)
       return updated
@@ -420,12 +426,14 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 3,
     running: 2,
   })
   gateway.installed_.set("maps", {
     appId: "maps",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 0,
     running: 0,
   })
@@ -456,6 +464,7 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 1,
     running: 0,
   })
@@ -518,8 +527,16 @@ it("installs a published page through the same steps as New app, and nothing on 
 
 it("shows switches only for what an app asks for on this computer, and turns them through the host", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
-  gateway.installed_.set("todo", { appId: "todo", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  gateway.installed_.set("todo", {
+    appId: "todo",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
     appId === "notes"
@@ -551,7 +568,11 @@ it("shows switches only for what an app asks for on this computer, and turns the
 
 it("says why a switch did not turn, and shows what the host holds after", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
   host.installedAppGrants.mockImplementation(async () => ({
@@ -579,7 +600,11 @@ it("says why a switch did not turn, and shows what the host holds after", async 
 
 it("hands no credential to a program this computer has not let run, and asks before it does", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   gateway.servers_.set("notes", "node")
   let granted: string[] = []
   host.installedAppGrants.mockImplementation(async () => ({
@@ -689,11 +714,13 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
     appId: "maps",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     setup: { step: "live", trust: "local" },
   })
   draw(gateway)

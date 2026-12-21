@@ -202,7 +202,7 @@ Sources:
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
-- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. A live app whose source becomes blocked is ended through the teardown, audited. Every installed app is listed with its source, version and digest.
+- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up or issued a credential, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes. A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; until that teardown finishes the app gets no credential and no setup step, and a retry of the block finishes it. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (`"place": "sidebar"`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
@@ -230,7 +230,12 @@ Sources:
 - PLUGIN-001: `gateway-app-setup-grants#ApprovedBytesOnly`
 - PLUGIN-002: `gateway-app-setup-grants#AdmittedUnderCurrentGrant`
 - PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`
-- PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`
+- PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`; the `app_version.*`
+  policy table and mutant check in `nessa-app-package`
+  (`tests/cedar/app_version_table.rs`); the Kani proof
+  `proof_plugin_006_every_domain_of_a_source_is_a_source_it_ends_with`
+  (`nessa-apps-core`, `source_proofs.rs`); and `spec_plugin_006_*` tests
+  (Verification).
 - PLUGIN-008: `gateway-app-setup-grants#OneProject`, `gateway-app-setup-grants#LiveHasItsPlace`
 - PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`, `gateway-app-project-chats#NoOrphanChats`, `gateway-app-project-chats#UninstallLeavesNoChats`, `gateway-app-project-chats#OtherProjectsKept`, `gateway-app-project-chats#RetiredNeverLive`
 - PLUGIN-016: `gateway-app-project-chats#AppActsOnlyInItsProject`
@@ -273,6 +278,10 @@ Cores, bounds and reused parts, before code.
   256; a sheet is O(p) in the manifest's permissions, p bounded by the
   capability enum; a grant change waits for at most one admitted call per
   gate slot and does O(1) writes; a domain block is O(n) over installs.
+  The team keeps at most `MAX_APPROVED_VERSIONS` = 256 approvals and
+  `MAX_BLOCKED_SOURCES` = 256 blocked domains; one `app_version.*` check is
+  O(a + b + d) in the approvals, the blocks and the source's domains, d
+  bounded by 127 labels.
 
 ## Verification
 
@@ -436,8 +445,33 @@ Checks that have landed:
   the mounted page opens one issue in the app's own project, with a lead,
   naming the app and the person).
 
-Not built yet: team approval and
-domain blocks (PLUGIN-006 beyond the model), updates asking again
+- PLUGIN-006: `spec_plugin_006_team_approves_version` and
+  `spec_plugin_006_team_blocks_domain` in
+  `crates/nessa-app-package/tests/cedar/app_version_table.rs` (the
+  `app_version.*` rows: an approval names one app's bytes; a block covers
+  every domain under it, never a text suffix or a parent, never a package
+  with no source, and beats an approval), with every mutant caught;
+  `spec_plugin_006_*` in `nessa-apps-core`'s `source.rs` (a source is a
+  lowercase domain of two labels or more, and lies under each parent);
+  `spec_plugin_006_*` in `tests/installed_apps/mod.rs` through the real
+  SQLite store and the checked-in policy (an approved version reviews and
+  installs as team and its next version stays local; a blocked version is
+  refused before anything is recorded and installs again once unblocked;
+  a block ends the live app it reaches through the uninstall teardown, each
+  record naming the block as its cause, while a failed teardown refuses the
+  app's setup and the retry ends it; the registry lists source, version and
+  digest; approvals past the bound are refused and recorded); and in
+  `tests/product/socket/installed_apps.rs` (`apps.approveVersion` and
+  `apps.blockSource` are admitted as `org.policy.set` and refused to a
+  member; a malformed digest or domain is refused; the wire listing names
+  source and digest; an app its failed block has not yet ended is issued no
+  credential). Eval story
+  `verification/eval/desktop/stories/app-team-block.ts` (the registry lists
+  the source and digest, the team approves the version, a block ends the
+  running app, its session and credential, records the teardown with the
+  block as cause, and the app can't be installed again). It runs in CI only.
+
+Not built yet: updates asking again
 (PLUGIN-005 beyond the model), and the Library's by-app filter (an app's
 artifact is listed as the person's until then).
 A chat keeps its project's `madeFor` from the moment it is made (the
@@ -452,11 +486,13 @@ erasure is not finished keeps the project, and the uninstall fails so a
 retry finishes it. The folder Nessa made for the project goes only when it
 is empty: files an agent left there are the person's. The record of past
 owner moves (`channel_transfers`) is kept, as it is never changed. Trust is decided in one
-place, `trust_of` in the gateway, and is `local` for every version until a
-shipped list and team approval exist. Refusing a blocked version is meant
-to be a Cedar decision in the gateway before anything is audited
-(PLUGIN-006); until it exists the store's refusal of a blocked trust is only
-a guard, and it can't be reached. An install of the same bytes is a retry
+place, Cedar's `app_version.*` policies (`CedarAppVersionPolicy` in
+`nessa-app-package`), asked by the gateway's installed apps: blocked when
+`install` is denied, team when `installOnCheck` is allowed, local
+otherwise; made by Nessa waits for a shipped list. An install keeps the
+trust it was decided under, and a later approval does not change it. The
+store's refusal of a blocked trust stays a guard: a blocked version is
+refused before the store is asked. An install of the same bytes is a retry
 only when it makes the same choices the install stored (`chosen_off`,
 `chosen_sidebar`, kept apart from later permission and sidebar changes);
 with other choices it is refused as already installed. Setup runs under the

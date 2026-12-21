@@ -1434,13 +1434,18 @@ function fakeApps(): import("@nessa/client").AppsApi {
       const app = unpack(pkg)
       if (app.review.digest !== reviewedDigest) throw new Error("app_review_stale")
       installed.set(app.review.appId, app)
-      return { appId: app.review.appId, packageVersion: app.review.packageVersion }
+      return {
+        appId: app.review.appId,
+        packageVersion: app.review.packageVersion,
+        digest: app.review.digest,
+      }
     },
     installed: async () =>
       [...installed.values()]
         .map(({ review }) => ({
           appId: review.appId,
           packageVersion: review.packageVersion,
+          digest: review.digest,
           ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
           // A starter signs in to nothing, so it starts no chats.
           conversations: 0,
@@ -1460,6 +1465,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
       return {
         appId: app.review.appId,
         packageVersion: app.review.packageVersion,
+        digest: app.review.digest,
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },
@@ -1479,6 +1485,8 @@ function fakeApps(): import("@nessa/client").AppsApi {
       if (!installed.has(appId)) throw new Error("app_not_installed")
       return 0
     },
+    approveVersion: async () => false,
+    blockSource: async () => [],
   }
 }
 

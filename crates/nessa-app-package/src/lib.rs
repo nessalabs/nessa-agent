@@ -10,6 +10,9 @@ mod infrastructure;
 pub use application::desktop_policy::{
     AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
 };
+pub use application::version_policy::{
+    AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
+};
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
 pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
@@ -20,7 +23,7 @@ pub use domain::static_package::{
     AppPlace, AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime,
     VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
-pub use infrastructure::cedar::CedarAppDesktopPolicy;
+pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
 pub use infrastructure::desktop_call::parse_call;
 pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
@@ -47,4 +50,7 @@ pub use infrastructure::server::{
 pub use infrastructure::server_process::SystemServerProcesses;
 
 #[cfg(feature = "disposable-store")]
-pub use infrastructure::installed_store::{AppSetup, InstalledApp, InstalledAppStore, StoreError};
+pub use infrastructure::installed_store::{
+    AppSetup, InstalledApp, InstalledAppStore, StoreError, MAX_APPROVED_VERSIONS,
+    MAX_BLOCKED_SOURCES,
+};

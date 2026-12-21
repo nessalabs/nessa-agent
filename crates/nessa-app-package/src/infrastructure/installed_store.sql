@@ -27,4 +27,14 @@ CREATE TABLE installed_app_setup (
     chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
 ) STRICT;
 
-PRAGMA user_version = 3;
+CREATE TABLE team_approved_versions (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+CREATE TABLE team_blocked_sources (
+    source TEXT PRIMARY KEY NOT NULL
+) STRICT;
+
+PRAGMA user_version = 4;
