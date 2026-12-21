@@ -14,7 +14,7 @@ describe("PLUGIN-010", () => {
         { kind: "person", person: "p-1", app: "student-workspace" },
         "Claude",
       ),
-    ).toBe("Student workspace for you")
+    ).toBe("Student workspace for Unnamed person")
   })
 
   it("names the agent or the person when no app wrote it", () => {

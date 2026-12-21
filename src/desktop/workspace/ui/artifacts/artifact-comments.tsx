@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client"
-import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"
+import { artifactWriterName } from "../../model/artifact-writer"
 import {
   artifactCommentsWidth,
   artifactCommentsWidths,
@@ -296,7 +296,9 @@ export function CommentsRail({
             {quote || replyTo ? (
               <div className="artifact-composer-context">
                 <span>
-                  {replyTo ? `Replying to ${authorName(replyTo.author, agent)}` : quote}
+                  {replyTo
+                    ? `Replying to ${artifactWriterName(replyTo.author, agent)}`
+                    : quote}
                 </span>
                 <button
                   type="button"
@@ -406,11 +408,6 @@ export function namesAgent(text: string, agent: string): boolean {
   return false
 }
 
-function authorName(author: ArtifactAuthor, agent: string): string {
-  if (author.kind === "agent") return agent
-  return personName({ displayName: author.personName })
-}
-
 function PendingBody({ text, agent }: { text: string; agent: string }) {
   return <CommentBody author={{ kind: "person", person: "" }} text={text} agent={agent} />
 }
@@ -426,7 +423,7 @@ function CommentBody({
   text: string
   agent: string
 }) {
-  const name = authorName(author, agent)
+  const name = artifactWriterName(author, agent)
   return (
     <div className="artifact-comment">
       <div className="artifact-comment-by">
