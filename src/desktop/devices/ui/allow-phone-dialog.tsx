@@ -138,3 +138,5 @@ function AllowPhone({
     </Dialog>
   )
 }
+
+export default AllowPhoneDialog

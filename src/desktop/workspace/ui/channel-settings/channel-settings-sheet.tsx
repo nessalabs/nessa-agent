@@ -1,10 +1,8 @@
 import { useId, useReducer, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import {
-  ReplyStyleControl,
-  useReplyStyleGateway,
-} from "../../../settings/ui/reply-style-control"
+import { ReplyStyleControl } from "../../../settings/ui/reply-style-control"
+import { useReplyStyleGateway } from "../../../settings/ui/settings-wiring"
 import { Choice, ItemRow, RowAction } from "../../../settings/ui/settings-controls"
 import { channelFailure } from "../../application/ports"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
@@ -36,7 +34,8 @@ import {
   type PlaceFailure,
   type WorkingElsewhere,
 } from "../../model/project-place"
-import { IssueSourceSetting, useIssues } from "../../../issues"
+import { useIssues } from "../../../issues"
+import { IssueSourceSetting } from "../../../issues/ui/issue-source"
 import { useFeature } from "../../../app-mode"
 import { ProjectAccessPage } from "./project-access-page"
 import "../../../settings/ui/settings.css"

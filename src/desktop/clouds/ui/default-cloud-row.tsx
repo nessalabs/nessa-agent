@@ -6,7 +6,7 @@
  */
 import { useContext, useEffect, useState } from "react"
 import { setting } from "../../settings/model/settings-catalogue"
-import { useAgent37Gateway } from "../../settings/ui/agent37-row"
+import { useAgent37Gateway } from "../../settings/ui/settings-wiring"
 import { Choice, FoundSetting, ItemRow } from "../../settings/ui/settings-controls"
 import { cloudChoices, type Cloud } from "../model/clouds"
 import { useCloudStates } from "./cloud-states"

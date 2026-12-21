@@ -1,21 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
-import { DesktopIcon } from "../../../ui/icons"
-import {
-  SelectionTooltip,
-  SelectionTooltipCompose,
-  SelectionTooltipComposeTrigger,
-  SelectionTooltipLabel,
-  SelectionTooltipPanel,
-} from "@nessa-ui/react/selection-tooltip"
+import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 import {
-  QUOTED_SELECTION_LIMITS,
   quotedPassageOf,
   type QuotedSelectionRefusal,
 } from "../../model/quoted-selections"
 import { selectionPlace } from "../../../ui/selection-place"
-import "./quote-selection.css"
+
+export const quoteSelectionPillSurface = lazySurface(
+  "Quote selection",
+  () => import("./quote-selection-pill"),
+)
 
 const PILL = { roomAbove: 56, halfWidth: 120 }
 const QUOTING = "workspace-quote-selection"
@@ -138,40 +134,21 @@ export function QuoteSelection({
     dismiss()
   }
   return (
-    <SelectionTooltip
-      className="workspace-quote-selection"
-      data-quote-selection=""
-      data-below={place.below || undefined}
-      side={place.below ? "bottom" : "top"}
-      style={{ left: place.left, top: place.top }}
-      aria-label="Selected words"
-      composing={composing}
-      onComposingChange={setComposing}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || composing) return
-        event.preventDefault()
-        dismiss()
-      }}
-    >
-      <SelectionTooltipComposeTrigger aria-label="Comment">
-        <DesktopIcon name="comment" aria-hidden="true" />
-        <SelectionTooltipLabel>Comment</SelectionTooltipLabel>
-      </SelectionTooltipComposeTrigger>
-      <SelectionTooltipCompose
-        aria-label="Comment on the selection"
-        placeholder="Add a comment…"
-        submitLabel="Add to message"
-        value={comment}
-        onValueChange={setComment}
-        onSubmit={add}
-      />
-      {refused === "too-many" || refused === "too-long" ? (
-        <SelectionTooltipPanel className="workspace-quote-selection-note" role="status">
-          {refused === "too-many"
-            ? `A message can carry ${QUOTED_SELECTION_LIMITS.quotes} quotes.`
-            : "This message has no room for another quote."}
-        </SelectionTooltipPanel>
-      ) : null}
-    </SelectionTooltip>
+    <SurfaceBoundary place="overlay" onClose={dismiss}>
+      <Suspense fallback={null}>
+        <quoteSelectionPillSurface.Surface
+          left={place.left}
+          top={place.top}
+          below={place.below}
+          composing={composing}
+          onComposingChange={setComposing}
+          comment={comment}
+          onCommentChange={setComment}
+          refused={refused}
+          onSubmit={add}
+          onDismiss={dismiss}
+        />
+      </Suspense>
+    </SurfaceBoundary>
   )
 }

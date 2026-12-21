@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import type { BoatGateway } from "../../settings/adapters/boat-gateway"
-import { BoatProvider } from "../../settings/ui/boat-row"
 import type { Agent37Gateway } from "../../settings/adapters/agent37-gateway"
-import { Agent37Provider } from "../../settings/ui/agent37-row"
+import type { BoatGateway } from "../../settings/adapters/boat-gateway"
+import { Agent37Provider, BoatProvider } from "../../settings/ui/settings-wiring"
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

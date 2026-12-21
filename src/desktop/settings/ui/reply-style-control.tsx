@@ -1,32 +1,9 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useEffect, useRef, useState } from "react"
 import type { ReplyStyleChoice, ReplyStyleRole, ReplyStyles } from "@nessa/client"
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import { Choice, ItemRow } from "./settings-controls"
-
-const ReplyStyleContext = createContext<ReplyStyleGateway | undefined>(undefined)
-export function ReplyStyleProvider({
-  gateway,
-  children,
-}: {
-  gateway?: ReplyStyleGateway
-  children: ReactNode
-}) {
-  return (
-    <ReplyStyleContext.Provider value={gateway}>{children}</ReplyStyleContext.Provider>
-  )
-}
-export function useReplyStyleGateway() {
-  return useContext(ReplyStyleContext)
-}
 
 /** The most bytes of a person's own style, as the gateway takes it. */
 const MAX_TEXT_BYTES = 4096

@@ -1,12 +1,14 @@
-import { Agent37Provider } from "./settings/ui/agent37-row"
+import {
+  Agent37Provider,
+  BoatProvider,
+  ReplyStyleProvider,
+} from "./settings/ui/settings-wiring"
 import { hostGrants } from "./permissions/adapters/host-grants"
 import { offeredPermissions } from "./permissions/model/permissions"
 import type { PermissionGrants } from "./permissions/model/grant-port"
 import { PermissionGrantsProvider } from "./permissions/ui/permission-grants-context"
 import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source"
-import { BoatProvider } from "./settings/ui/boat-row"
 import { openInBrowser } from "./settings/adapters/boat-gateway"
-import { ReplyStyleProvider } from "./settings/ui/reply-style-control"
 import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-context"
 import { TeamsProvider } from "./settings/ui/teams-context"
 import { SharesProvider } from "./shares"

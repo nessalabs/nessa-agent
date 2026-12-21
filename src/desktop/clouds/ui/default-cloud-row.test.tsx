@@ -5,8 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest"
 import type { Agent37Status, BoatStatus, Cloud } from "@nessa/client"
 import type { Agent37Gateway } from "../../settings/adapters/agent37-gateway"
 import type { BoatGateway } from "../../settings/adapters/boat-gateway"
-import { Agent37Provider } from "../../settings/ui/agent37-row"
-import { BoatProvider } from "../../settings/ui/boat-row"
+import { Agent37Provider, BoatProvider } from "../../settings/ui/settings-wiring"
 import { DefaultCloudRow } from "./default-cloud-row"
 
 let root: Root

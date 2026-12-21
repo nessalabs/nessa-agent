@@ -272,3 +272,5 @@ export function MountedAppPage({ appId }: { appId: string }) {
     </div>
   )
 }
+
+export default MountedAppPage
