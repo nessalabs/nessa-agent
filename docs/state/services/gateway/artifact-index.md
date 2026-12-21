@@ -34,7 +34,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "d3f33a830c9b25566c738c0f50360046c80e003f"
+sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
@@ -157,7 +157,8 @@ write still running past that leaves the chat owed for a later pass, so one
 stuck save never stops the drain of every other chat. It lets the lock go,
 then, in one transaction, replaces that chat's listing rows:
 
-- An unchanged head (same version and digest) keeps its row and its `seq`.
+- An unchanged head (same version, digest and app) keeps its row and its
+  `seq`.
   Giving it a new one would move an unchanged row past a reader's cursor.
 - A changed head takes the next `seq`, in the order the snapshot published
   the heads.
@@ -171,9 +172,14 @@ then, in one transaction, replaces that chat's listing rows:
 
 ## The file, and a new one
 
-The listing is a cache of the snapshots, so it is not kept across builds,
-backups or resets. A file that is absent, of another version, or that SQLite
-cannot read is removed and made again with a new incarnation. Before the
+The listing is a cache of the snapshots, so it is not kept across backups
+or resets. A file that is absent, of a version no upgrade starts from, or
+that SQLite cannot read is removed and made again with a new incarnation.
+A version 3 file (before `app`) is upgraded instead, in the transaction that
+opens it, because `artifact_opened` holds people's opened marks, which no
+snapshot can give back: the step adds `app` as the new file has it and marks
+every listed chat owed with a fresh token, and since the drain counts a head
+whose `app` differs as changed, the drain gives each row its app. Before the
 gateway serves anything, it marks every chat its metadata holds owed in the
 transaction that records the file seeded (`listing_identity.seeded`), once
 per file. One rule covers the first run, a restore (a backup does not copy
@@ -188,7 +194,9 @@ listing has a Postgres adapter.
 ## The table
 
 `artifact_listing(conversation, artifact, name, name_folded, media_type,
-size, version, digest, recorded_at_ms, actor_kind, turn, seq)`. `seq` comes
+size, version, digest, recorded_at_ms, actor_kind, app, turn, seq)`. `app`
+is the installed app that saved the head for the person (its source app,
+PLUGIN-010), absent for any other source. `seq` comes
 from the file's own sequence; a cursor carries the file's incarnation, and a
 stale cursor is refused. The kind is derived from `media_type` through one
 published table beside `media_type_for` (`artifact_kind`), never stored. Its
@@ -239,7 +247,10 @@ gateway listing more than 65,536 artifacts in all, whatever the query
 matches, or with more than 4,096 chats holding a listed artifact that matches
 the query (readable or not), or with one among them the policy could not
 decide, names none rather than a part. Counting them changes neither
-`whole` nor the rows. Later pages name none.
+`whole` nor the rows. Later pages name none. The same count names `apps`:
+the apps that saved an artifact passing every filter but `app`, by id, so a
+client's App filter offers only apps there is something of (PLUGIN-010); a
+page that would name more than 64 names none.
 
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as

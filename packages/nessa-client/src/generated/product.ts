@@ -1331,6 +1331,8 @@ export interface ArtifactLibraryParams {
   reach?: ArtifactReach
   /** Only artifacts of this kind. */
   kind?: ArtifactKind
+  /** Only artifacts whose newest version the installed app with this id saved (source app). */
+  app?: string
   /** Only artifacts whose name holds this text, case folded; at most 128 characters. */
   query?: string
 }
@@ -1356,6 +1358,8 @@ export interface ArtifactLibraryRow {
   recordedAt: number
   /** Who recorded its newest version. */
   publisher: ArtifactActorKind
+  /** The installed app that saved its newest version for the person, by app id (its source app); publisher is then person. Absent for any other source. */
+  app?: string
   /** How the caller reaches its chat. */
   reach: ArtifactReach
   /** The project channel its chat is in. Absent for a chat in the default channel. */
@@ -1377,6 +1381,8 @@ export interface ArtifactLibraryResult {
   whole: boolean
   /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
+  /** The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts. */
+  apps?: string[]
 }
 /** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
 export interface ArtifactOpenedParams {

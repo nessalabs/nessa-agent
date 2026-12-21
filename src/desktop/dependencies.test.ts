@@ -665,6 +665,18 @@ describe("the window's workspace", () => {
     ).toBeUndefined()
   })
 
+  it("gives Settings the cookie-helper source composition names, and none without one", () => {
+    const cookieHelpers = {
+      read: () => Promise.resolve({ kind: "helpers" as const, helpers: [] }),
+    }
+    expect(
+      createDesktopDependencies({ sample: sampleWorkspace, cookieHelpers }).cookieHelpers,
+    ).toBe(cookieHelpers)
+    expect(
+      createDesktopDependencies({ sample: sampleWorkspace }).cookieHelpers,
+    ).toBeUndefined()
+  })
+
   it("is the source composition names, ahead of a gateway", () => {
     const named = fakeSource()
     expect(

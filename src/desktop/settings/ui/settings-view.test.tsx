@@ -10,6 +10,12 @@ import { settingsCategoryPages } from "./settings-tabs"
 import { SettingsHost } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
+import type { InstalledApp } from "@nessa/client"
+import {
+  InstalledAppsContext,
+  type InstalledAppsContextValue,
+} from "../../installed-apps/ui/installed-apps-context"
+import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
 
 const platform = vi.hoisted(() => ({ mac: true }))
 vi.mock("../../adapters/platform", () => ({
@@ -500,5 +506,96 @@ describe("what Settings offers", () => {
     } finally {
       Element.prototype.scrollIntoView = originalScrollIntoView
     }
+  })
+})
+
+describe("Plugins", () => {
+  const installed: InstalledAppsContextValue = {
+    gateway: {} as InstalledAppsGateway,
+    outsideKeys: undefined,
+    sandbox: undefined,
+    appSessions: undefined,
+    installable: true,
+    requestId: () => "r",
+    listing: {
+      kind: "ready",
+      apps: [
+        {
+          appId: "student-workspace",
+          packageVersion: "1.3.0",
+          digest: "a".repeat(64),
+          setup: { step: "live", trust: "local" },
+        } as InstalledApp,
+      ],
+    },
+    mountedApps: [],
+    refresh: () => {},
+    markChanged: () => {},
+    setMounted: async () => undefined,
+    setUp: async () => false,
+    update: async () => false,
+  }
+  const navItem = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
+      (item) => item.textContent?.trim() === label,
+    )
+  const titles = () => [
+    document.querySelector(".settings-masthead .settings-title")?.textContent ?? null,
+    document.querySelector(".settings-bar-title")?.textContent,
+  ]
+  const openCard = () =>
+    act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-plugin="app:student-workspace"] .settings-plugin-open',
+        )
+        ?.click(),
+    )
+  const page = () => document.querySelector("[data-plugin-page]")
+  const plugins = "Plugins in This Mac"
+
+  it("[PLUGIN-017|test|chosen-again-lists] gives the page title back when a plugin page is left by the sidebar or search", async () => {
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <InstalledAppsContext.Provider value={installed}>
+              <Harness />
+            </InstalledAppsContext.Provider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await act(async () => setOpen(true))
+    await act(async () => navItem("Plugins")?.click())
+    expect(titles()).toEqual([plugins, plugins])
+    await openCard()
+    expect(page()).not.toBeNull()
+    expect(titles()).toEqual([null, ""])
+    await act(async () => navItem("Plugins")?.click())
+    expect(page()).toBeNull()
+    expect(titles()).toEqual([plugins, plugins])
+    await openCard()
+    await act(async () => navItem("Appearance")?.click())
+    expect(titles()).toEqual(["Appearance", "Appearance"])
+    await act(async () => navItem("Plugins")?.click())
+    expect(page()).toBeNull()
+    await openCard()
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search settings"]',
+    )
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        search,
+        "plugins",
+      )
+      search?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const result = [
+      ...document.querySelectorAll<HTMLButtonElement>("#settings-results button"),
+    ].find((each) => each.textContent?.includes("Plugins"))
+    await act(async () => result?.click())
+    expect(page()).toBeNull()
+    expect(titles()).toEqual([plugins, plugins])
   })
 })

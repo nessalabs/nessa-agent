@@ -232,6 +232,36 @@ export const streamOwners = [
       /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|setDecisionHelper)["'`]/,
     ],
   },
+  {
+    stream: "the gateway's stored MCP servers and what their list means",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/settings/ui/use-mcp-servers.ts",
+        "src/desktop/settings/ui/settings-wiring.tsx",
+        "src/desktop/settings/ui/integrations-tab.tsx",
+        "src/desktop/settings/model/mcp-servers.ts",
+      ],
+    },
+    fakes: [],
+    patterns: [/\bMcpServersContext\b/, /\bmcpServersReducer\b/],
+  },
+  {
+    stream: "each agent's native hooks choice",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/settings/ui/native-hooks-rows.tsx",
+        "src/desktop/settings/ui/settings-wiring.tsx",
+      ],
+    },
+    fakes: [],
+    patterns: [/\bNativeHooksContext\b/],
+  },
+  {
+    stream: "this computer's sign-in cookie helpers",
+    owners: { "src/desktop/": "src/desktop/settings/adapters/cookie-helpers-source.ts" },
+    fakes: [],
+    patterns: [/\bbrowserProfile\s*\(\s*\{\s*kind\s*:\s*["'`]helpers["'`]/],
+  },
 ]
 
 function ownersFor(owners, path) {

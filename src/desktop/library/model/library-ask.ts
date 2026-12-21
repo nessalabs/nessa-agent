@@ -1,3 +1,4 @@
+import { appName } from "../../installed-apps/model/app-name"
 import { channelOnGateway, rootsOf } from "../../workspace/model/project-join"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
@@ -21,6 +22,7 @@ export interface LibraryQuestion {
   readonly scope: LibraryScope
   readonly from: LibraryFrom
   readonly type: LibraryType
+  readonly app: string | null
   readonly query: string
 }
 
@@ -33,6 +35,7 @@ export const everything: LibraryQuestion = {
   scope: { kind: "all" },
   from: "anyone",
   type: "any",
+  app: null,
   query: "",
 }
 
@@ -99,6 +102,26 @@ export function typeOffers(
 
 export const fromChoices = Object.keys(fromNames) as readonly LibraryFrom[]
 
+export const anyApp = "*"
+
+export function appOffers(
+  apps: readonly string[] | null,
+  rows: readonly Pick<LibraryRow, "app">[],
+  chosen: string | null,
+): readonly string[] {
+  const known = apps ?? rows.flatMap((row) => (row.app === undefined ? [] : [row.app]))
+  const offered = new Set(chosen === null ? known : [...known, chosen])
+  return offered.size === 0 ? [] : [anyApp, ...[...offered].sort()]
+}
+
+export function appChoiceName(choice: string): string {
+  return choice === anyApp ? "Any app" : appName(choice)
+}
+
+export function appOfChoice(choice: string): string | null {
+  return choice === anyApp ? null : choice
+}
+
 export function queryOf(typed: string, queryCharacters: number): string {
   return [...typed.trim()].slice(0, queryCharacters).join("")
 }
@@ -125,6 +148,7 @@ export function askFor(
     ...(channelId !== undefined ? { channelId } : {}),
     ...(reach ? { reach } : {}),
     ...(question.type !== "any" ? { kind: question.type } : {}),
+    ...(question.app !== null ? { app: question.app } : {}),
     ...(query !== "" ? { query } : {}),
   }
 }

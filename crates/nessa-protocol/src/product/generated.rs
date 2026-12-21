@@ -1621,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -1636,6 +1638,8 @@ pub struct ArtifactLibraryRow {
     pub digest: String,
     pub recorded_at: u64,
     pub publisher: ArtifactActorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
@@ -1655,6 +1659,8 @@ pub struct ArtifactLibraryResult {
     pub whole: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<ArtifactKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

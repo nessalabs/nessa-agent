@@ -216,8 +216,16 @@ Sources:
   (the credential's approving owner, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
   the wire it is `source: {kind: "app", app}` with `actor: {kind:
-  "person", person, surface}`; the Library lists it as the person's until
-  its by-app filter exists.
+  "person", person, surface}`. The Library's listing keeps that app beside
+  the row (`artifact_listing.app`, from the record's source; a listing file
+  from before it is upgraded, keeping its opened marks, and every listed
+  chat is owed again so the drain fills in the app), and the app filter is the
+  gateway's (`artifact.library` `app`, with the apps on offer as `apps`),
+  not the window's: the Library pages, so a filter over the rows already
+  drawn would show a short or empty page while the app's artifacts sat
+  further down. An app is named as everywhere else in the window
+  (`appName`), from its id, so an artifact of an app no longer installed
+  still lists under a name.
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for
@@ -249,7 +257,8 @@ Sources:
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>".
-  Required scenarios: artifact-by-app, issue-by-app
+  The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifact.library` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
+  Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
 - **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way.
@@ -262,6 +271,8 @@ Sources:
   Required scenarios: audit-every-transition
 - **PLUGIN-015**: Secrets and host tokens never enter an app's frame.
   Required scenarios: frame-gets-no-secret
+- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
+  Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
 
 ## Model rules
 
@@ -293,6 +304,11 @@ Sources:
   state of `src/desktop/installed-apps/model/app-session-share.ts`, two
   frames): `OneIssueAtATime`, `OpenOnlyWhileHeld`, `EveryHolderKnowsItsSession`,
   `StaleNewsChangesNothing`, each with a negative control in the same file.
+- PLUGIN-017: `plugins.test.ts` (TS pure model, every reachable state of
+  `src/desktop/settings/model/plugins.ts` over sources that appear, go and
+  fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`
+  (expected from the sources' names, not the cards' ids), `PartialSaysSo`,
+  each with a negative control in the same file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
@@ -327,6 +343,28 @@ Cores, bounds and reused parts, before code.
   `MAX_BLOCKED_SOURCES` = 256 blocked domains; one `app_version.*` check is
   O(a + b + d) in the approvals, the blocks and the source's domains, d
   bounded by 127 labels.
+- Settings › Plugins (PLUGIN-017) is `src/desktop/settings/model/plugins.ts`,
+  pure: the four readings in, the cards, what is still read and what could
+  not be read out. Building the listing is O(n log n) in its cards (sorted
+  by name), n at most 256 apps plus the servers, agents and helpers listed;
+  grouping servers by name is O(s) with one map; search is O(n * q) in the
+  query's words. Grouping servers is the MCP servers tab's own `groupsOf`,
+  O(s). `ui/plugins-tab.tsx` reads each source through what its owner
+  publishes: `InstalledAppsContext.listing`; `useMcpServerList`
+  (`ui/use-mcp-servers.ts`, the MCP servers tab's own reducer and requests,
+  with `listStanding` in `model/mcp-servers.ts` saying what its list means:
+  reading, none, unread with the tab's sentence, or its groups);
+  `useNativeHooksChoice` (`ui/native-hooks-rows.tsx`, with its focus and
+  visibility re-read); and `useCookieHelpers` (`ui/browser-settings.tsx`,
+  which alone decides a helper is ready). Each of those holds its answer with
+  the source it came from, so a replaced source reads as being read and its
+  late answer changes nothing. `scripts/architecture/stream-owners.mjs` names
+  these owners, so a third reader fails the architecture check. Plugins keeps
+  nothing between visits and sends no write.
+  Not built, for want of a source: the "Made by Nessa" and "From your team"
+  sections (no shipped list, no listing of team approvals), the Skills tab,
+  example prompts and about text (no manifest field), Try now, team
+  connectors and issue providers (no window read), and agent entries.
 
 ## Verification
 
@@ -458,6 +496,41 @@ Checks that have landed:
   study sheet on the mounted page saves one artifact in the app's own
   project, unasked, reading as source app and the person as actor, version
   1). It runs in CI only, like every eval story here.
+- PLUGIN-010 (`library-filters-by-app`, `library-app-menu-offers-apps-that-exist`):
+  `spec_plugin_010_library_filters_by_app` in
+  `crates/nessa-conversation/tests/conversation/artifact_library.rs` through
+  real Cedar, the listing and the store (the app filter lists only that
+  app's artifacts and never reaches a chat the caller cannot read; `apps`
+  names every readable app in id order whatever app is asked, narrows with
+  every other filter, and only on a first page; `kinds` narrows with the
+  app); `spec_plugin_010_library_apps_past_their_bound_are_absent` there
+  (64 apps are named, 65 are not, and the kinds are named either way);
+  `spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing` in
+  `artifact_listing_store.rs` (both walks and the per-chat count read the
+  app back; a stored app that is no app id fails the walk);
+  `spec_plugin_010_a_version_3_listing_keeps_its_opened_marks_and_is_owed_again`
+  there (a version 3 file keeps its incarnation, rows and opened marks, comes
+  out the new file's shape with every listed chat owed, and the drain gives
+  the row its app); the PLUGIN-010
+  save test in `channels.rs` (the drain's heads keep the app as the
+  person's); `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
+  in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
+  `app` and `apps` reach the wire, an `app` that is no app id is refused) and
+  `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full
+  page of rows at every field's bound, with a cursor, every kind and 64
+  apps of 64 bytes, fits one frame); `artifacts-gateway.test.ts`,
+  `library-ask.test.ts` and `library-feed.test.ts` (the ask, the menu's
+  offers, the union once every computer answered, nothing known when one
+  said nothing), `library-feed.property.test.ts` (every ordering of asks,
+  fetches and answers offers the current question's apps once all
+  answered); and the eval story
+  `verification/eval/desktop/stories/library-filters-by-app.ts`, where an
+  agent's plan is listed beside the sheet the app saved from the window:
+  "Any app" lists both, choosing "Student workspace" in the App menu lists
+  the sheet alone, and "Any app" again lists both. The setup that saves the
+  sheet through the window is shared with `app-frame-save-study-sheet.ts`
+  (`saveStudySheetInWindow` in `mounted-app.ts`). The coherence screen `library-app-menu` shoots the
+  open menu over the sample's study sheet.
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
   store (an app's issue and its opening entry read back as the app and the
@@ -559,8 +632,33 @@ Checks that have landed:
   person's yes, a version the team did not approve asks with what is off).
   It runs in CI only, like every eval story here.
 
-Not built yet: the Library's by-app filter (an app's artifact is listed as
-the person's until then).
+- PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the
+  four sources appearing, failing, being read and going while a card's page
+  is open: `EveryReadCardListed`, `PartialSaysSo`, `ShownPageIsListed`, each
+  with a negative control; and `lists-every-owner`, `one-name-one-card`,
+  `unread-source-said`, `search-narrows`), and `plugins-tab.test.tsx`
+  through the owners' contexts (`lists-every-owner`, `unread-source-said`
+  with a replaced gateway's late answer ignored, `search-narrows`,
+  `opens-its-owner` with the page owning the Settings header,
+  `page-follows-the-listing` when the open app is uninstalled and installed
+  again, the owner's sentence for a refused list and none for a gateway not
+  managing servers, "Nothing installed yet." only once whole, every source
+  reading before any answer, no replaced source's card painted in any
+  commit, and late hooks and helpers answers ignored). `listStanding` is
+  tested in `mcp-servers.test.ts`. No conversation reaches the page
+  (gate 19), but its focus is measured in real browsers: the eval stories
+  `verification/eval/desktop/stories/settings-plugins-focus.ts` and
+  `settings-plugins-focus-webkit.ts` (`focus-follows-the-page`, in Chromium
+  and WebKit, through `verification/eval/desktop/plugins-focus.ts` on
+  `settings-preview.html?view=plugins`) Tab to a card's open button and
+  press Enter, then Shift+Tab to the breadcrumb's Plugins step and press
+  Enter, and do the same with the mouse on another card, asserting the
+  active element is `#settings-heading` on the page and that card's open
+  button after Back. CI's eval workflow runs them (`pnpm eval --tier full
+  --engine chromium|webkit`, and the merge tier's stories). The
+  coherence screens `settings-plugins` and `settings-plugins-page` shoot
+  the list and a card's page.
+
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
 the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and

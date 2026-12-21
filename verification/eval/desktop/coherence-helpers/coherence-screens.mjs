@@ -916,6 +916,40 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/use-mcp-servers.ts",
+      "src/desktop/settings/model/mcp-servers.ts",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
+    name: "settings-plugins-page",
+    page: "/settings-preview.html?view=plugins",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="mcpServer:name:github"] .settings-plugin-open')
+        .click()
+      await page.locator("[data-plugin-page]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
     name: "settings-linked-devices",
     page: "/settings-preview.html?view=linked-devices",
     ready: '[data-linked="on"] [data-tunnel-more]',
@@ -2029,6 +2063,18 @@ export const screens = [
     open: async (page) => {
       await openLibrary(page)
       await page.locator('[data-library-filter="type"]').click()
+      await page.getByRole("menuitemradio").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "library-app-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.locator('[data-library-filter="app"]').click()
       await page.getByRole("menuitemradio").first().waitFor()
     },
     sources: librarySources,

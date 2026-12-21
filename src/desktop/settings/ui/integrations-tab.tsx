@@ -2,7 +2,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useReducer,
   useRef,
   useState,
   type KeyboardEvent,
@@ -20,7 +19,6 @@ import {
   commandLine,
   editedServer,
   endsWithLineBreak,
-  authorizationLabel,
   formReady,
   groupsOf,
   sharesName,
@@ -29,9 +27,11 @@ import {
   linesOf,
   namesKept,
   valuesWaiting,
-  initialMcpServersState,
-  mcpServersReducer,
+  rowDetail,
   sentences,
+  serverLabel,
+  serverPlace,
+  sharedRowDetail,
   type FormField,
   type InspectedTool,
   type ListedServer,
@@ -59,6 +59,7 @@ import {
   Toggle,
 } from "./settings-controls"
 import { McpServersContext } from "./settings-wiring"
+import { serverIcons, useMcpServers, type McpServersDispatch } from "./use-mcp-servers"
 
 /**
  * Settings › Connections › MCP servers: the gateway's stored MCP servers
@@ -106,44 +107,7 @@ export function IntegrationsTab() {
   return <ManagedServers gateway={gateway} />
 }
 
-type Dispatch = (event: McpServersEvent) => void
-
-/** Sends the request the state names, once for each `seq`, and hands its answer back. */
-function useRequests(
-  gateway: McpServersGateway,
-  state: McpServersState,
-  dispatch: Dispatch,
-) {
-  const sent = useRef(0)
-  const inspected = useRef(0)
-  const pending = state.pending
-  useEffect(() => {
-    // Once per request, even where the effect runs twice for one (StrictMode).
-    if (!pending || sent.current === pending.seq) return
-    sent.current = pending.seq
-    const answer =
-      pending.kind === "list"
-        ? gateway.list()
-        : pending.kind === "save"
-          ? gateway.save(pending.request)
-          : pending.kind === "remove"
-            ? gateway.remove(pending.request)
-            : pending.kind === "authorize"
-              ? gateway.authorize(pending.id, pending.revision)
-              : gateway.revoke(pending.id, pending.revision)
-    void answer.then((outcome) =>
-      dispatch({ type: "answered", seq: pending.seq, outcome }),
-    )
-  }, [gateway, pending, dispatch])
-  const running = state.inspection?.phase === "running" ? state.inspection : undefined
-  useEffect(() => {
-    if (!running || inspected.current === running.seq) return
-    inspected.current = running.seq
-    void gateway
-      .inspect(running.name)
-      .then((outcome) => dispatch({ type: "inspected", seq: running.seq, outcome }))
-  }, [gateway, running, dispatch])
-}
+type Dispatch = McpServersDispatch
 
 /**
  * A button focus may go back to: a row's or a group's by its server's name,
@@ -249,13 +213,7 @@ function useFocusReturn(state: McpServersState) {
 }
 
 function ManagedServers({ gateway }: { gateway: McpServersGateway }) {
-  const [state, dispatch] = useReducer(
-    mcpServersReducer,
-    gateway.limits,
-    initialMcpServersState,
-  )
-  useEffect(() => gateway.follow(dispatch), [gateway])
-  useRequests(gateway, state, dispatch)
+  const { state, dispatch } = useMcpServers(gateway)
   const { container, fallback } = useFocusReturn(state)
   const phase =
     state.access === "notAdmin"
@@ -554,29 +512,9 @@ function TooLargeBody({
 function ServerTile({ server }: { server: ListedServer }) {
   return (
     <span className="settings-tile" aria-hidden="true">
-      <DesktopIcon
-        name={server.managed ? "connections" : server.url ? "site" : "terminal"}
-      />
+      <DesktopIcon name={serverIcons[serverPlace(server)]} />
     </span>
   )
-}
-
-/** A remote server's host, for its row; the address as given when it has none. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url
-  } catch {
-    return url
-  }
-}
-
-/** A row's one short line: where it runs, and what it holds or how it stands. */
-function rowDetail(server: ListedServer): string {
-  if (server.managed) return sentences.managed
-  if (server.url) return authorizationLabel(server) ?? hostOf(server.url)
-  return server.envNames.length === 0
-    ? sentences.local
-    : `${sentences.local} · ${sentences.variables(server.envNames.length)}`
 }
 
 /** A row's ⋯ menu: every action on the server, each opening its own dialog. */
@@ -672,7 +610,7 @@ function ServerRow({
       data-mcp-server={server.name}
       data-managed={server.managed || undefined}
       leading={<ServerTile server={server} />}
-      label={server.managed ? "Nessa" : server.name}
+      label={serverLabel(server)}
       detail={rowDetail(server)}
       control={
         <span className="settings-server-actions">
@@ -681,7 +619,7 @@ function ServerRow({
             <Toggle
               key="switch"
               checked={server.enabled}
-              label={server.managed ? "Nessa" : server.name}
+              label={serverLabel(server)}
               disabled={server.managed || !writable}
               onChange={() => dispatch({ type: "toggle", name: server.name })}
             />,
@@ -758,12 +696,7 @@ function SharedGroup({
             <code className="settings-server-command">
               {commandLine(server.command, server.args)}
             </code>
-            <small>
-              {[
-                sentences.variables(server.envNames.length),
-                ...(server.enabled ? [] : [sentences.notOffered]),
-              ].join(" · ")}
-            </small>
+            <small>{sharedRowDetail(server)}</small>
           </li>
         ))}
       </ul>

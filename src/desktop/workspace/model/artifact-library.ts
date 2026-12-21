@@ -35,6 +35,7 @@ export interface LibraryWireRow {
   readonly digest: string
   readonly recordedAt: number
   readonly publisher: "person" | "agent"
+  readonly app?: string
   readonly reach: LibraryReach
   readonly channelId?: string
   readonly chatTitle?: string
@@ -57,6 +58,7 @@ export interface LibraryAsk {
   readonly channelId?: string
   readonly reach?: LibraryReach
   readonly kind?: LibraryKind
+  readonly app?: string
   readonly query?: string
 }
 
@@ -65,6 +67,7 @@ export interface LibraryPage {
   readonly next?: LibraryCursor
   readonly whole: boolean
   readonly kinds?: readonly LibraryKind[]
+  readonly apps?: readonly string[]
 }
 
 export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"

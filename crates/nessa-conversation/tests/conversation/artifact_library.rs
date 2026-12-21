@@ -15,6 +15,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_types::app_identity::ExtensionAppId;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -163,6 +164,15 @@ impl Library {
     }
 
     async fn publish(&self, chat: &ConversationId, heads: &[(&str, &str, &str)]) {
+        self.publish_from(chat, None, heads).await;
+    }
+
+    async fn publish_from(
+        &self,
+        chat: &ConversationId,
+        app: Option<&str>,
+        heads: &[(&str, &str, &str)],
+    ) {
         let token = self.store.owe(&chat.to_string()).await.unwrap();
         let heads = heads
             .iter()
@@ -175,7 +185,11 @@ impl Library {
                 version: 1,
                 digest: format!("sha256:{}", artifact.repeat(64).get(..64).unwrap()),
                 recorded_at_ms: 7,
-                actor: crate::application::ListedActor::Agent,
+                actor: match app {
+                    Some(_) => crate::application::ListedActor::Person,
+                    None => crate::application::ListedActor::Agent,
+                },
+                app: app.map(|app| ExtensionAppId::new(app).unwrap()),
                 turn: None,
             })
             .collect();
@@ -523,6 +537,169 @@ async fn spec_library_011_a_first_page_names_the_kinds_every_filter_but_kind_kee
         second.rows[0].artifact.name, two.rows[1].artifact.name,
         "counting kinds past a full page leaves its next where the page ended"
     );
+}
+
+#[tokio::test]
+async fn spec_plugin_010_library_filters_by_app() {
+    use crate::application::ArtifactKind;
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    let study = library.chat(OWNER, "study").await;
+    let notes = library.chat(OWNER, "notes").await;
+    let theirs = library.chat(READER, "theirs").await;
+    library.listed(&[&own, &study, &notes, &theirs]).await;
+    library
+        .publish(&own, &[("a", "Plan.md", "text/markdown")])
+        .await;
+    library
+        .publish_from(
+            &study,
+            Some("student-workspace"),
+            &[
+                ("b", "Sheet.md", "text/markdown"),
+                ("c", "Chart.png", "image/png"),
+            ],
+        )
+        .await;
+    library
+        .publish_from(&notes, Some("notes"), &[("d", "Note.html", "text/html")])
+        .await;
+    library
+        .publish_from(
+            &theirs,
+            Some("hidden-app"),
+            &[("e", "Secret.md", "text/markdown")],
+        )
+        .await;
+    let app = |id: &str| ExtensionAppId::new(id).unwrap();
+
+    let first = library.page(OWNER, ask(10)).await.unwrap();
+    assert_eq!(
+        first.apps,
+        Some(vec![app("notes"), app("student-workspace")]),
+        "the apps of every readable artifact, in id order; an unreadable chat names none"
+    );
+    let study_rows: Vec<_> = first
+        .rows
+        .iter()
+        .filter(|row| row.artifact.app == Some(app("student-workspace")))
+        .map(|row| row.artifact.name.clone())
+        .collect();
+    assert_eq!(study_rows, vec!["Chart.png", "Sheet.md"]);
+
+    let by_app = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                app: Some(app("student-workspace")),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        by_app
+            .rows
+            .iter()
+            .map(|row| row.artifact.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Chart.png", "Sheet.md"]
+    );
+    assert_eq!(
+        by_app.apps, first.apps,
+        "the app filter narrows the rows, never the apps offered"
+    );
+    assert_eq!(
+        by_app.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
+        "the app filter narrows the kinds"
+    );
+
+    let images = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                kind: Some(ArtifactKind::Image),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        images.apps,
+        Some(vec![app("student-workspace")]),
+        "every other filter narrows the apps"
+    );
+
+    let none = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                app: Some(app("hidden-app")),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        none.rows.is_empty(),
+        "an app filter reaches no chat the caller cannot read"
+    );
+
+    let later = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                cursor: Some(LibraryCursor {
+                    incarnation: first.incarnation.clone(),
+                    seq: i64::MAX,
+                    at: None,
+                }),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(later.apps, None, "only a first page names apps");
+}
+
+#[tokio::test]
+async fn spec_plugin_010_library_apps_past_their_bound_are_absent() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    let heads = |count: usize| -> Vec<ListedArtifact> {
+        (0..count)
+            .map(|at| ListedArtifact {
+                artifact: format!("{at:032x}"),
+                name: format!("Sheet {at}.md"),
+                name_folded: format!("sheet {at}.md"),
+                media_type: "text/markdown".to_owned(),
+                size: 3,
+                version: 1,
+                digest: format!("sha256:{at:064x}"),
+                recorded_at_ms: 7,
+                actor: crate::application::ListedActor::Person,
+                app: Some(ExtensionAppId::new(format!("app-{at}")).unwrap()),
+                turn: None,
+            })
+            .collect()
+    };
+    for (count, named) in [(LIBRARY_APPS, true), (LIBRARY_APPS + 1, false)] {
+        let token = library.store.owe(&own.to_string()).await.unwrap();
+        library
+            .store
+            .replace(&own.to_string(), heads(count), token)
+            .await
+            .unwrap();
+        let page = library.page(OWNER, ask(1)).await.unwrap();
+        assert_eq!(
+            page.apps.map(|apps| apps.len()),
+            named.then_some(count),
+            "{count} apps"
+        );
+        assert!(page.kinds.is_some(), "the kinds are named either way");
+    }
 }
 
 #[tokio::test]

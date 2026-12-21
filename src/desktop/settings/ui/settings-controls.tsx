@@ -5,6 +5,7 @@ import {
   isValidElement,
   useContext,
   useId,
+  useLayoutEffect,
   useRef,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -23,6 +24,7 @@ import {
   setting,
   type GateOpen,
   type SettingId,
+  type SettingsTabId,
 } from "../model/settings-catalogue"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { type WorkspaceLayoutId, workspaceLayouts } from "../../model/workspace-layout"
@@ -55,6 +57,23 @@ export const FoundSetting = createContext<SettingId | null>(null)
 export const SettingsGroupSurface = createContext<"card" | "flat">("flat")
 
 export const SettingsGateOpen = createContext<GateOpen>(() => true)
+
+export const SettingsOpenTab = createContext<(tab: SettingsTabId) => void>(() => {})
+
+export const settingsHeadingId = "settings-heading"
+
+export const SettingsOwnHeader = createContext<(owned: boolean) => void>(() => {})
+
+export const SettingsPageChosen = createContext(0)
+
+export function useOwnHeader(owned: boolean) {
+  const own = useContext(SettingsOwnHeader)
+  useLayoutEffect(() => {
+    if (!owned) return
+    own(true)
+    return () => own(false)
+  }, [own, owned])
+}
 
 /**
  * What describes the controls of the enclosing row, as ids for their

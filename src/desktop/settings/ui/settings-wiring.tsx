@@ -9,6 +9,7 @@ import type {
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
+import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import type { GithubGateway } from "../adapters/github-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
@@ -21,6 +22,7 @@ import type { PermissionRulesGateway } from "../adapters/permission-rules-gatewa
 import type { ReplyStyleGateway } from "../adapters/reply-style-gateway"
 import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { autoPickWords } from "../model/decision-wait"
+import { CookieHelpersContext } from "./browser-settings"
 
 export interface McpServersWiring {
   readonly gateway: McpServersGateway | undefined
@@ -135,13 +137,19 @@ export const NativeHooksContext = createContext<NativeHooksGateway | undefined>(
 
 export function NativeHooksProvider({
   gateway,
+  cookieHelpers,
   children,
 }: {
   gateway: NativeHooksGateway | undefined
+  cookieHelpers?: CookieHelpersSource
   children: ReactNode
 }) {
   return (
-    <NativeHooksContext.Provider value={gateway}>{children}</NativeHooksContext.Provider>
+    <NativeHooksContext.Provider value={gateway}>
+      <CookieHelpersContext.Provider value={cookieHelpers}>
+        {children}
+      </CookieHelpersContext.Provider>
+    </NativeHooksContext.Provider>
   )
 }
 

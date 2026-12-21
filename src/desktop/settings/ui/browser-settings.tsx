@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import {
   browserProfile,
   hasNativeHost,
   type CookieHelperRow,
   type CookieHelperState,
 } from "../../../host/window"
+import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { setting } from "../model/settings-catalogue"
 import {
   searchEngines,
@@ -17,10 +18,51 @@ import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
 
 type SignInLabel = "kept" | "none"
 
-const helperLabels: Record<CookieHelperState, string> = {
+export const helperLabels: Record<CookieHelperState, string> = {
   ready: "Ready",
   missing: "Helper not found",
   failed: "Last run failed",
+}
+
+export function helperReady(state: CookieHelperState): boolean {
+  return state === "ready"
+}
+
+export const CookieHelpersContext = createContext<CookieHelpersSource | undefined>(
+  undefined,
+)
+
+export type CookieHelpers =
+  | { readonly kind: "absent" }
+  | { readonly kind: "reading" }
+  | { readonly kind: "unread" }
+  | { readonly kind: "read"; readonly helpers: readonly CookieHelperRow[] }
+
+const restingHelpers = (source: CookieHelpersSource | undefined): CookieHelpers =>
+  source ? { kind: "reading" } : { kind: "absent" }
+
+export function useCookieHelpers(): CookieHelpers {
+  const source = useContext(CookieHelpersContext)
+  const [held, setHeld] = useState(() => ({ source, helpers: restingHelpers(source) }))
+  useEffect(() => {
+    if (!source) return
+    let live = true
+    setHeld({ source, helpers: { kind: "reading" } })
+    void source.read().then((answer) => {
+      if (!live) return
+      setHeld({
+        source,
+        helpers:
+          answer.kind === "helpers"
+            ? { kind: "read", helpers: answer.helpers }
+            : { kind: "unread" },
+      })
+    })
+    return () => {
+      live = false
+    }
+  }, [source])
+  return held.source === source ? held.helpers : restingHelpers(source)
 }
 
 export function BrowserTab() {
@@ -29,7 +71,8 @@ export function BrowserTab() {
   const [custom, setCustom] = useState(engine.id === "custom" ? engine.template : "")
   const [customOpen, setCustomOpen] = useState(engine.id === "custom")
   const [signIn, setSignIn] = useState<SignInLabel>("kept")
-  const [helpers, setHelpers] = useState<CookieHelperRow[]>([])
+  const cookieHelpers = useCookieHelpers()
+  const helpers = cookieHelpers.kind === "read" ? cookieHelpers.helpers : []
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const shown = customOpen ? "custom" : engine.id
@@ -40,9 +83,6 @@ export function BrowserTab() {
     void browserProfile({ kind: "signIns" }).then((answer) => {
       if (!live) return
       if (answer.kind === "noneSignedIn") setSignIn("none")
-    })
-    void browserProfile({ kind: "helpers" }).then((answer) => {
-      if (live && answer.kind === "helpers") setHelpers(answer.helpers)
     })
     return () => {
       live = false
@@ -116,16 +156,16 @@ export function BrowserTab() {
             </RowAction>
           }
         />
-        {helpers.map((helper) => (
+        {helpers.map((helper, index) => (
           <ItemRow
-            key={helper.hosts.join(" ")}
+            key={index}
             label={helper.hosts.join(", ")}
             detail="Sign-in cookie helper"
             data-cookie-helper={helper.state}
             control={
               <span
                 className="settings-value settings-cookie-helper-state"
-                data-problem={helper.state === "ready" ? undefined : true}
+                data-problem={helperReady(helper.state) ? undefined : true}
               >
                 {helperLabels[helper.state]}
               </span>

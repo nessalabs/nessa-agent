@@ -19,6 +19,10 @@ import { pageNames } from "../../workspace/model/sidebar-view"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
 import {
+  appChoiceName,
+  appOfChoice,
+  appOffers,
+  anyApp,
   fromChoices,
   fromNames,
   kindNames,
@@ -51,33 +55,46 @@ export interface RowActions {
 export function LibraryFilters({
   question,
   onQuestion,
-  kinds,
+  feed,
   layout,
   onLayout,
 }: {
   question: LibraryQuestion
   onQuestion: (question: LibraryQuestion) => void
-  kinds: readonly LibraryKind[] | null
+  feed: LibraryFeed
   layout: LibraryLayout
   onLayout: (layout: LibraryLayout) => void
 }) {
+  const apps = appOffers(feed.apps, rowsDrawn(feed), question.app)
   return (
     <div className="library-filters">
       <FilterMenu
         label={typeNames[question.type]}
         name="Type"
         value={question.type}
-        choices={typeOffers(kinds, question.type)}
-        names={typeNames}
+        choices={typeOffers(feed.kinds, question.type)}
+        nameOf={(type) => typeNames[type]}
         icons={typeIcons}
         onChoose={(type: LibraryType) => onQuestion({ ...question, type })}
       />
+      {apps.length > 0 ? (
+        <FilterMenu
+          label={appChoiceName(question.app ?? anyApp)}
+          name="App"
+          value={question.app ?? anyApp}
+          choices={apps}
+          nameOf={appChoiceName}
+          onChoose={(choice: string) =>
+            onQuestion({ ...question, app: appOfChoice(choice) })
+          }
+        />
+      ) : null}
       <FilterMenu
         label={fromNames[question.from]}
         name="From"
         value={question.from}
         choices={fromChoices}
-        names={fromNames}
+        nameOf={(from) => fromNames[from]}
         onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
       />
       <SegmentedControl
@@ -103,7 +120,7 @@ function FilterMenu<T extends string>({
   name,
   value,
   choices,
-  names,
+  nameOf,
   icons,
   onChoose,
 }: {
@@ -111,7 +128,7 @@ function FilterMenu<T extends string>({
   name: string
   value: T
   choices: readonly T[]
-  names: Readonly<Record<T, string>>
+  nameOf: (choice: T) => string
   icons?: Readonly<Record<T, DesktopIconRole>>
   onChoose: (value: T) => void
 }) {
@@ -139,7 +156,7 @@ function FilterMenu<T extends string>({
           {choices.map((choice) => (
             <MenuRadioItem key={choice} value={choice}>
               {icons ? <DesktopIcon name={icons[choice]} /> : null}
-              {names[choice]}
+              {nameOf(choice)}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
@@ -181,7 +198,10 @@ export function LibraryResults({
     <>
       {rows.length === 0 && !loading && !hasMore(feed) ? (
         <p className="library-empty">
-          {question.query !== "" || question.type !== "any" || question.from !== "anyone"
+          {question.query !== "" ||
+          question.type !== "any" ||
+          question.from !== "anyone" ||
+          question.app !== null
             ? "Nothing matches."
             : "Nothing published yet."}
         </p>

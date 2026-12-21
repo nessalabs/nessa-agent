@@ -36,7 +36,7 @@ export function ProjectArtifacts({ project }: { project: string }) {
         />
       </div>
       <LibraryFilters
-        kinds={feed.kinds}
+        feed={feed}
         question={question}
         onQuestion={setQuestion}
         layout={layout}
