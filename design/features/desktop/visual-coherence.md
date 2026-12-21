@@ -8,7 +8,7 @@ From [CODING_STANDARDS.md](../../../CODING_STANDARDS.md#visual-coherence-review)
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| COHERENCE-001 | Desktop workspace and Settings screens have no row alignment near-misses, no leading icons off the first line of a multi-line row, and at most one row action at rest or on hover. | `spec-test: verification/eval/desktop/stories/visual-coherence.ts` |
+| COHERENCE-001 | Desktop workspace and Settings screens have no row alignment near-misses (leading icons may share a centre line instead of a left edge), no leading icons off the first line of a multi-line row, and at most one row action at rest or on hover. | `spec-test: verification/eval/desktop/stories/visual-coherence.ts`, `verification/eval/src/coherence-marks.test.ts` |
 
 ## Scenarios
 
