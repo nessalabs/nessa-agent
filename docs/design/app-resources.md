@@ -31,7 +31,9 @@ conversations, and only as policy allows:
   message (`app_call.shape`).
 - **Agent leads.** An app may open an issue with an agent lead only in its
   own project, and only with `issues` and `tabs` left on (`app_call.shape`,
-  `startLead`). The issue names the app and the person who set it up.
+  `startLead`). The issue names the app and the person who set it up. The
+  lead is a chat in the app's project like any other the app starts there:
+  the person owns it, and it goes with the project at uninstall.
 
 ## Not reachable in the first release
 

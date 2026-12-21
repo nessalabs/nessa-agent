@@ -2950,6 +2950,74 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
 }
 
 #[tokio::test]
+async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app() {
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let lead = new_id();
+    let store = fixture.service.commands().expect("the creation store");
+    fixture
+        .service
+        .create_command(
+            store,
+            lead.clone(),
+            caller(app.as_str(), "issue-lead-start"),
+            RequestedConversation {
+                approval_mode: Some(ConversationApprovalMode::Auto),
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    let stored = super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
+        .await
+        .unwrap()
+        .expect("the lead is kept");
+    assert_eq!(stored.owner(), &caller("person", "x").owner());
+    assert_eq!(stored.made_for(), Some(&app));
+    fixture
+        .service
+        .read(lead.clone(), caller("person", "open"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .principal_activity(&caller(app.as_str(), "activity"))
+            .await
+            .unwrap()
+            .kept,
+        1
+    );
+    assert!(fixture
+        .service
+        .delete(lead.clone(), caller(app.as_str(), "issue-lead-delete"))
+        .await
+        .is_err());
+    fixture
+        .service
+        .read(lead.clone(), caller("person", "open"))
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(fixture
+        .service
+        .read(lead, caller("person", "open"))
+        .await
+        .is_err());
+}
+
+#[tokio::test]
 async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
     let mut erasers = ProviderSessionErasers::default();
     erasers.register(AgentId::CODEX, Arc::new(Erased));

@@ -17,7 +17,7 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -303,14 +303,20 @@ impl Call<'_> {
             .creation_default_mode(&caller, channel.as_ref())
             .await
             .map_err(|_| Refused::Unavailable)?;
-        super::owner_phone::admit_creation(self.state, self.session, None, default_mode.as_str())
-            .await
-            .map_err(|_| Refused::Project)?;
+        let approval_mode = self.app.as_ref().map(|_| ConversationApprovalMode::Auto);
+        super::owner_phone::admit_creation(
+            self.state,
+            self.session,
+            approval_mode.map(ConversationApprovalMode::as_str),
+            default_mode.as_str(),
+        )
+        .await
+        .map_err(|_| Refused::Project)?;
         let store = conversations.commands().ok_or(Refused::Unavailable)?;
         let requested = RequestedConversation {
             agent: super::conversation::requested_agent(start.agent.as_deref()),
             model: start.model.clone(),
-            approval_mode: None,
+            approval_mode,
             environment: None,
             channel,
             fork: false,
@@ -337,6 +343,9 @@ impl Call<'_> {
         let Some(thread) = started else {
             return;
         };
+        if self.app.is_some() {
+            return;
+        }
         let (Some(conversations), Ok(id)) = (
             self.state.conversation.service.as_ref(),
             ConversationId::new(thread.as_str()),

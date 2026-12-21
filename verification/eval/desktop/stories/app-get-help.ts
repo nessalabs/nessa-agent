@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { story } from "../../src/index.ts"
 import { AGENT, appWorld, installedApp } from "../apps.ts"
 import { refusal } from "../conversations.ts"
@@ -28,7 +29,13 @@ export default story(
         title: "Help me with chapter 3",
         startLead: { agent: AGENT },
       })
-      assert.ok(help.lead?.threadId, "the issue starts its agent lead")
+      const lead = help.lead?.threadId
+      assert.ok(lead, "the issue starts its agent lead")
+      assert.equal(
+        (await owner.conversation.read(lead)).conversationId,
+        lead,
+        "PLUGIN-016: the lead is the person's chat in the app's project",
+      )
       assert.deepEqual(
         help.createdBy,
         {
@@ -55,6 +62,12 @@ export default story(
       )
       const listed = await owner.issues.list({ projectId: narrowProject })
       assert.equal(listed.issues.length, 0, "a refused lead writes nothing")
+      await owner.apps.uninstall("student-workspace", randomUUID())
+      assert.notEqual(
+        await refusal(owner.conversation.read(lead)),
+        "allowed",
+        "PLUGIN-011: uninstall removes the lead with the app's project",
+      )
     } finally {
       app.close()
       narrow.close()

@@ -123,10 +123,15 @@ Sources:
   credential's approving owner, `AppCredentialBinding::person`) with the
   app's id beside it (`created_by_app`, `author_app`, store version 9), so
   counts by person still find it and the app is never a person of its own.
-- An app's lead conversation is started under the app's principal in its own
-  project, admitted by the `startLead` ask in `app_call.shape` and then, like
-  any app conversation, by `app.channel_use` and `appCredential.use`; the
-  owner's `conversation.create` admission is not asked for an app.
+- An app's lead conversation is started the way any app chat in its own
+  project is (PLUGIN-016): admitted by the `startLead` ask in
+  `app_call.shape`, then created by the conversation service as the app, in
+  `auto` like every chat an app starts, so the person owns it and its
+  `made_for` is the app. The owner's `conversation.create` admission is not
+  asked for an app. If the issue is then refused, the lead is not deleted:
+  the app cannot delete a chat in its project, so it stays the person's and
+  goes with the project at uninstall. Rejected: a lead owned by the app's
+  principal, a second ownership rule beside PLUGIN-016's.
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for
@@ -300,7 +305,13 @@ Checks that have landed:
   capability, without `ownProject`, in another project even with
   `allIssues`, and on any other method), and
   `spec_plugin_003_an_issue_asking_for_a_lead_says_so` in
-  `tests/product/app_session.rs`.
+  `tests/product/app_session.rs`, and
+  `spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app`
+  in `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  real conversation and channel stores and the checked-in policy (the lead,
+  created as the app in its project, is the person's, made for the app,
+  opened by the person, counted as the app's, left by the app's own delete,
+  and removed with the project).
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
   store (an app's issue and its opening entry read back as the app and the
@@ -311,7 +322,8 @@ Checks that have landed:
 - PLUGIN-003, 010: eval story `verification/eval/desktop/stories/app-get-help.ts`
   (an app with `issues` and `tabs` opens an issue with an agent lead in its
   own project without any ask, and the issue names the app and the person;
-  without `tabs` the same call is refused and nothing is written).
+  the person opens the lead chat, and uninstall removes it; without `tabs`
+  the same call is refused and nothing is written).
 - PLUGIN-003, 015: the frame bridge in the window.
   `sandboxed-document-frame.test.tsx` (a call is heard only from the
   mounted frame, only once a document is in it, never after the proxy says
@@ -366,6 +378,4 @@ permission change revokes the app's credentials and ends its work before it
 stores the new set, so a failed revoke changes nothing. The store's version 3 schema is not migrated from older
 stores (alpha: stores reset). An app's `issue.create` asking for an agent
 lead (`startLead`) without `tabs` left on, or outside its own project, is
-refused by `app_call.shape` before anything is written. The lead
-conversation is the app's own (owned by its principal) until app chats in
-its project are owned by the person (PLUGIN-016).
+refused by `app_call.shape` before anything is written.
