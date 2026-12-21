@@ -54,10 +54,9 @@ describe("a quoted message", () => {
           const one: QuotedPassage = { quote, comment }
           for (const passages of [[], [one], [one, { quote: "x", comment: "" }]]) {
             const written = quotedMessageText(passages, text)
-            expect(quotedMessageOf(written) ?? { passages: [], text: written }).toEqual({
-              passages,
-              text,
-            })
+            const read = quotedMessageOf(written) ?? { passages: [], text: written }
+            if (JSON.stringify(read) !== JSON.stringify({ passages, text }))
+              expect(read).toEqual({ passages, text })
             checked += 1
           }
         }
