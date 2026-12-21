@@ -701,6 +701,42 @@ fn a_person_writes_a_later_version_and_never_the_first() {
 }
 
 #[test]
+fn spec_plugin_010_an_app_writes_a_first_version_for_the_person_without_a_lease() {
+    let app = || ArtifactSource::App {
+        app: nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap(),
+    };
+    let snapshot = under(None);
+    let first = ArtifactRecord {
+        source: app(),
+        actor: actor("save-1"),
+        ..artifact("lease-1", None)
+    };
+    assert_eq!(first.turn(), None);
+    assert_eq!(
+        first.source.app().map(|app| app.as_str()),
+        Some("student-workspace")
+    );
+    assert_eq!(first.admit(&snapshot, known(&snapshot)), Ok(()));
+    let mut kept = snapshot.clone();
+    kept.artifacts.push(first.clone());
+    assert_eq!(validate_saved(&kept), Ok(()));
+    let again = ArtifactRecord {
+        id: ArtifactId::from_bytes([2; 16]),
+        ..first.clone()
+    };
+    assert_eq!(
+        again.admit(&kept, known(&kept)),
+        Err(ArtifactRefusal::Identity)
+    );
+    let next = ArtifactRecord {
+        version: 2,
+        actor: actor("save-2"),
+        ..first
+    };
+    assert_eq!(next.admit(&kept, known(&kept)), Ok(()));
+}
+
+#[test]
 fn comments_owed_name_removed_artifacts_once_each_within_the_bound() {
     let snapshot = under(fold(&[issued("lease-1")]));
     let mut owed = snapshot.clone();

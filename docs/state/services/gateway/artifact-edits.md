@@ -65,6 +65,11 @@ stateDiagram-v2
 - **A person's revise.** `artifact.revise` must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone
   else's in a merge, and those blocks are audited.
+- **An app's save makes a new artifact.** `artifact.save` from an installed
+  app's own session records version 1 of a new name in a chat it has just
+  started in its own project (`ArtifactSource::App`, the person as actor).
+  It never writes over a version, so none of the rules above is asked of it;
+  a later version is the person's revise or the agent's write.
 
 Status: built. One chat's writes (publish, edit, revise) take turns: each
 holds the chat's publish slot from reading the newest version to answering.

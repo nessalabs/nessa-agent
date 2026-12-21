@@ -179,6 +179,11 @@ impl ChannelFolders for TableFolders {
     }
 }
 
+struct Bound {
+    policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    attachments: Option<Arc<dyn crate::application::ConversationAttachments>>,
+}
+
 struct Fixture {
     service: ConversationService,
     source: Arc<RecordingSource>,
@@ -284,7 +289,10 @@ impl Fixture {
             provider_sessions,
             channel_store,
             environment,
-            policy,
+            Bound {
+                policy,
+                attachments: None,
+            },
         )
     }
 
@@ -296,7 +304,32 @@ impl Fixture {
             ProviderSessionErasers::default(),
             None,
             |_| crate::infrastructure::in_process_environment().into(),
-            crate::conversation_test_support::access_policy(),
+            Bound {
+                policy: crate::conversation_test_support::access_policy(),
+                attachments: None,
+            },
+        )
+    }
+
+    fn holding(attachments: Arc<dyn crate::application::ConversationAttachments>) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        nessa_local_storage::create_directory(&directory.path().join("gateway")).unwrap();
+        let source = Arc::new(RecordingSource {
+            factory: Arc::new(ProviderFactory::default()),
+            asked: Mutex::new(Vec::new()),
+            styles: Mutex::new(Vec::new()),
+        });
+        Self::over(
+            directory,
+            source,
+            TableFolders::default(),
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            Bound {
+                policy: crate::conversation_test_support::access_policy(),
+                attachments: Some(attachments),
+            },
         )
     }
 
@@ -307,7 +340,10 @@ impl Fixture {
         provider_sessions: ProviderSessionErasers,
         channel_store: Option<Arc<dyn ChannelStore>>,
         environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
-        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        Bound {
+            policy,
+            attachments,
+        }: Bound,
     ) -> Self {
         let root = &directory.path().join("gateway");
         let environment = environment(root);
@@ -334,7 +370,7 @@ impl Fixture {
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
                 turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-                attachments: None,
+                attachments,
                 summaries: metadata.clone(),
                 listing: metadata.clone(),
                 deletion_audit: Arc::new(AcceptingDeletionAudit),
@@ -3017,6 +3053,93 @@ async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app
         .is_err());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced() {
+    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let filed = std::sync::atomic::AtomicUsize::new(0);
+    let file = || async {
+        filed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    };
+    let start = |lead: &ConversationId| caller(app.as_str(), &format!("issue-lead-start-{lead}"));
+    let within = std::time::Duration::from_secs(10);
+    let lead = new_id();
+    let late = new_id();
+
+    tokio::time::timeout(
+        within,
+        fixture.service.create_then_while_unfenced(
+            lead.clone(),
+            start(&lead),
+            requested(),
+            &caller(app.as_str(), "issue-1"),
+            file(),
+        ),
+    )
+    .await
+    .expect("the issue is not held behind its own lead's gate")
+    .unwrap()
+    .unwrap();
+    assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let stored = super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
+        .await
+        .unwrap()
+        .expect("the lead is kept");
+    assert_eq!(stored.made_for(), Some(&app));
+
+    fixture
+        .service
+        .fence_principal(&caller(app.as_str(), "erase"))
+        .await;
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.create_then_while_unfenced(
+                late.clone(),
+                start(&late),
+                requested(),
+                &caller(app.as_str(), "issue-2"),
+                file(),
+            ),
+        )
+        .await
+        .unwrap(),
+        Err(CreationFailure::Target(ConversationError::PrincipalFenced))
+    ));
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.create_then_while_unfenced(
+                lead.clone(),
+                start(&lead),
+                requested(),
+                &caller(app.as_str(), "issue-3"),
+                file(),
+            ),
+        )
+        .await
+        .unwrap(),
+        Ok(Err(ConversationError::PrincipalFenced))
+    ));
+    assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(
+        super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &late)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[tokio::test]
 async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
     let mut erasers = ProviderSessionErasers::default();
@@ -3341,4 +3464,349 @@ async fn spec_plugin_011_deleting_an_apps_project_clears_its_rules_and_decisions
     .await
     .unwrap();
     assert_eq!(default_rules.len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let app_id = || nessa_types::app_identity::ExtensionAppId::new("notes").unwrap();
+    let save = |person: &str, content: &[u8]| crate::application::AppArtifactSave {
+        app: app_id(),
+        person: PrincipalId::new(person).unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: content.to_vec(),
+    };
+    let project = app_project(&fixture, &app).await;
+    let chat = create_in(&fixture, app.as_str(), Some(&project))
+        .await
+        .unwrap();
+    held.ownership.give(&chat.to_string(), "org", "person");
+
+    let written = fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(app.as_str(), "save-1"),
+            save("person", b"# Cells\n"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(written.version, 1);
+    let listing = fixture
+        .service
+        .artifact_versions(
+            &chat,
+            &caller("person", "read"),
+            crate::application::CommentReader::Checked,
+            &written.id,
+        )
+        .await
+        .unwrap();
+    assert_eq!(listing.versions.len(), 1);
+    let record = &listing.versions[0];
+    assert_eq!(
+        record.source,
+        nessa_sdk::application::agent_execution::sessions::ArtifactSource::App { app: app_id() }
+    );
+    assert_eq!(record.actor.principal_id(), "person");
+    assert_eq!(record.file.media_type().as_str(), "text/markdown");
+    assert_eq!(record.file.size(), 8);
+    assert_eq!(
+        fixture
+            .service
+            .save_for_app(
+                chat.clone(),
+                caller(app.as_str(), "save-1"),
+                save("person", b"# Cells\n")
+            )
+            .await
+            .unwrap(),
+        written
+    );
+
+    let other = PrincipalId::new("app:person:other").unwrap();
+    assert!(fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(other.as_str(), "save-2"),
+            save("person", b"x")
+        )
+        .await
+        .is_err());
+    assert!(fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(app.as_str(), "save-3"),
+            save("someone", b"x")
+        )
+        .await
+        .is_err());
+    assert!(matches!(
+        fixture
+            .service
+            .save_for_app(chat.clone(), caller(app.as_str(), "save-4"), {
+                let mut big = save("person", b"");
+                big.content = vec![b'a'; crate::application::MAX_APP_ARTIFACT_BYTES + 1];
+                big
+            })
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    let plain = create_in(&fixture, "person", None).await.unwrap();
+    held.ownership.give(&plain.to_string(), "org", "person");
+    assert!(fixture
+        .service
+        .save_for_app(plain, caller(app.as_str(), "save-5"), save("person", b"x"))
+        .await
+        .is_err());
+    assert_eq!(
+        fixture
+            .service
+            .artifact_versions(
+                &chat,
+                &caller("person", "read"),
+                crate::application::CommentReader::Checked,
+                &written.id,
+            )
+            .await
+            .unwrap()
+            .versions
+            .len(),
+        1
+    );
+
+    held.ownership.give(&chat.to_string(), "org", "owner");
+    let mine = held
+        .upload(&chat.to_string(), b"# Cells\n\nmine\n", "text/markdown")
+        .await;
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let revised = fixture
+        .service
+        .revise(
+            chat.clone(),
+            caller("person", "save-1"),
+            crate::application::ArtifactRevise {
+                artifact: written.id,
+                base_version: 1,
+                digest: mine.digest().to_string(),
+                size: mine.size(),
+                replace: false,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (revised.recorded.id, revised.recorded.version),
+        (written.id, 2)
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_once_fenced() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = |content: &[u8]| crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: content.to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let chat = new_id();
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let within = std::time::Duration::from_secs(10);
+
+    let written = tokio::time::timeout(
+        within,
+        fixture.service.save_for_app_in_chat(
+            chat.clone(),
+            caller(app.as_str(), "artifact-save-chat"),
+            requested(),
+            caller(app.as_str(), "save-1"),
+            save(b"# Cells\n"),
+        ),
+    )
+    .await
+    .expect("the save is not held behind its own principal gate")
+    .unwrap()
+    .unwrap();
+    assert_eq!(written.version, 1);
+
+    fixture
+        .service
+        .fence_principal(&caller(app.as_str(), "erase"))
+        .await;
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.save_for_app_in_chat(
+                chat.clone(),
+                caller(app.as_str(), "artifact-save-chat"),
+                requested(),
+                caller(app.as_str(), "save-2"),
+                save(b"# Late\n"),
+            ),
+        )
+        .await
+        .unwrap(),
+        Ok(Err(ConversationError::PrincipalFenced))
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .artifact_versions(
+                &chat,
+                &caller("person", "read"),
+                crate::application::CommentReader::Checked,
+                &written.id,
+            )
+            .await
+            .unwrap()
+            .versions
+            .len(),
+        1
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_plugin_010_the_longest_save_request_is_kept_and_answered_again() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = || crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: b"# Cells\n".to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let chat = new_id();
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let longest = "r".repeat(crate::domain::Conversation::MAX_CREATOR_CONTEXT_BYTES);
+    let attempt = || {
+        fixture.service.save_for_app_in_chat(
+            chat.clone(),
+            caller(app.as_str(), "artifact-save-chat"),
+            requested(),
+            caller(app.as_str(), &longest),
+            save(),
+        )
+    };
+
+    let first = attempt().await.unwrap().unwrap();
+    let again = attempt().await.unwrap().unwrap();
+    assert_eq!(first.version, 1);
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.version, 1);
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat() {
+    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(0)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = || crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: b"# Cells\n".to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let attempt = |request: &'static str| {
+        let chat = new_id();
+        held.ownership.give(&chat.to_string(), "org", "person");
+        let service = &fixture.service;
+        let requested = requested();
+        let app = &app;
+        async move {
+            let answer = service
+                .save_for_app_in_chat(
+                    chat.clone(),
+                    caller(app.as_str(), "artifact-save-chat"),
+                    requested,
+                    caller(app.as_str(), request),
+                    save(),
+                )
+                .await;
+            (chat, answer)
+        }
+    };
+
+    let (full, answer) = attempt("save-1").await;
+    assert!(matches!(
+        answer,
+        Err(CreationFailure::Target(
+            ConversationError::PrincipalLimitReached
+        ))
+    ));
+    for request in ["\n", "   "] {
+        let (blank, answer) = attempt(request).await;
+        assert!(matches!(
+            answer,
+            Err(CreationFailure::Target(ConversationError::InvalidInput))
+        ));
+        assert!(matches!(
+            fixture.service.read(blank, caller("person", "read")).await,
+            Err(ConversationError::NotFound)
+        ));
+    }
+    assert!(matches!(
+        fixture.service.read(full, caller("person", "read")).await,
+        Err(ConversationError::NotFound)
+    ));
 }

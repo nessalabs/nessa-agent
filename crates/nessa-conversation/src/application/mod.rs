@@ -347,6 +347,7 @@ pub use ports::{
     StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
     SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
     UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -412,15 +413,16 @@ pub use service::{
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
+    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
+    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
+};
+pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
     CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
     LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_ARTIFACTS,
     LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
     SHARE_READ,
-};
-pub use service::{
-    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
-    PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

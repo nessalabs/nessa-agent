@@ -1988,6 +1988,12 @@ describe("the view's artifacts", () => {
         actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
         executionId: undefined,
       },
+      {
+        ...artifact,
+        source: { kind: "app", app: "student-workspace" },
+        actor: { kind: "person", person: "owner", surface: "app" },
+        executionId: undefined,
+      },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
       listed,
@@ -2040,6 +2046,28 @@ describe("the view's artifacts", () => {
       [{ ...artifact, source: { kind: "lease" } }, /lease/],
       [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
       [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
+      [
+        { ...artifact, source: { kind: "lease", lease: "lease-1", app: "notes" } },
+        /source/,
+      ],
+      [
+        {
+          ...artifact,
+          source: { kind: "app" },
+          actor: { kind: "person", person: "owner", surface: "app" },
+          executionId: undefined,
+        },
+        /app/,
+      ],
+      [
+        {
+          ...artifact,
+          source: { kind: "app", app: "a".repeat(65) },
+          actor: { kind: "person", person: "owner", surface: "app" },
+          executionId: undefined,
+        },
+        /app/,
+      ],
       [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
       [{ ...artifact, recordedAt: -1 }, /recordedAt/],
       [{ ...artifact, name: "" }, /name/],

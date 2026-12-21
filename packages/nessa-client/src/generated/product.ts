@@ -1235,8 +1235,12 @@ export interface ArtifactReadParams {
 export type ArtifactId = string
 /** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_cap refuses another). */
 export type ArtifactVersion = number
-/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). */
-export const ArtifactSourceKind = { Lease: "lease", Person: "person" } as const
+/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them. */
+export const ArtifactSourceKind = {
+  Lease: "lease",
+  Person: "person",
+  App: "app",
+} as const
 export type ArtifactSourceKind =
   (typeof ArtifactSourceKind)[keyof typeof ArtifactSourceKind]
 /** Where a version came from. */
@@ -1245,6 +1249,8 @@ export interface ArtifactSource {
   kind: ArtifactSourceKind
   /** The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
   lease?: string
+  /** The installed app that saved it, by app id, present exactly when kind is app. */
+  app?: string
 }
 /** person: someone acting from a surface of theirs. agent: the conversation's agent, acting under a turn's lease for the person that turn ran for. */
 export const ArtifactActorKind = { Person: "person", Agent: "agent" } as const
@@ -1432,6 +1438,30 @@ export interface ArtifactWriteResult {
   version: ArtifactVersion
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
+}
+/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
+export interface ArtifactSaveParams {
+  /** The app's own project, as nessa/app-context names it. */
+  projectId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The file name it is saved under, for people only. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character). */
+  name: string
+  /** What the content is. */
+  mediaType: "text/markdown" | "text/plain"
+  /** The file's text, at most 8 KiB of UTF-8, so the whole request fits one 64 KiB frame however its JSON is escaped. */
+  content: string
+}
+/** The chat the app's file was saved in, and the artifact it is. */
+export interface ArtifactSaveResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat in the app's own project the file was saved in. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its version: 1. */
+  version: ArtifactVersion
 }
 /** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
 export interface ArtifactUnpublishParams {
@@ -10373,7 +10403,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 358,
+  maxReadyMethods: 359,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10685,6 +10715,7 @@ export const ProductMethod = {
   ArtifactLibrary: "artifact.library",
   ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
+  ArtifactSave: "artifact.save",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -11069,6 +11100,7 @@ export const productReadyMethods = [
   "artifact.library",
   "artifact.opened",
   "artifact.revise",
+  "artifact.save",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -11431,6 +11463,7 @@ export const productMethodGrants = {
   "artifact.library": "conversation.read",
   "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
+  "artifact.save": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",

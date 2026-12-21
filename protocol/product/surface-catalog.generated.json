@@ -21,6 +21,10 @@
       "reason": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog."
     },
     {
+      "method": "artifact.save",
+      "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifact.revise and an agent publishes with publish_file."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },

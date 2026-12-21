@@ -150,6 +150,7 @@ pub(super) fn artifact(record: &ArtifactRecord) -> usize {
             .len()
             .saturating_add(turn.as_ref().map_or(0, |turn| turn.as_str().len())),
         super::ArtifactSource::Person => 0,
+        super::ArtifactSource::App { app } => app.as_str().len(),
     };
     source
         .saturating_add(record.name.as_str().len())

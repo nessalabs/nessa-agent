@@ -23,10 +23,11 @@
 //! docs/state/tla/services/gateway/AppPrincipalGate.tla and
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
-use crate::application::load_conversation;
+use crate::application::{load_conversation, RequestedConversation};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -328,6 +329,21 @@ impl ConversationService {
         let answer = work.await;
         drop(gate);
         Ok(answer)
+    }
+
+    pub async fn create_then_while_unfenced<T>(
+        &self,
+        id: ConversationId,
+        chat: ConversationCaller,
+        requested: RequestedConversation,
+        caller: &ConversationCaller,
+        work: impl std::future::Future<Output = T>,
+    ) -> Result<Result<T, ConversationError>, CreationFailure<ConversationError>> {
+        let store = self
+            .commands()
+            .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
+        self.create_command(store, id, chat, requested).await?;
+        Ok(self.while_unfenced(caller, work).await)
     }
 
     /// Admit `caller`'s principal's work again: it holds a credential anew.

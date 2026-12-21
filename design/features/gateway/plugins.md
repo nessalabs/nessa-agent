@@ -149,10 +149,38 @@ Sources:
   `app_call.shape`, then created by the conversation service as the app, in
   `auto` like every chat an app starts, so the person owns it and its
   `made_for` is the app. The owner's `conversation.create` admission is not
-  asked for an app. If the issue is then refused, the lead is not deleted:
+  asked for an app. The lead is created before the issue is filed under
+  the app's fence (`create_then_while_unfenced`), so the issue call never
+  holds the gate the lead's create waits for. If the issue is then refused,
+  the lead is not deleted:
   the app cannot delete a chat in its project, so it stays the person's and
   goes with the project at uninstall. Rejected: a lead owned by the app's
   principal, a second ownership rule beside PLUGIN-016's.
+- An app saves an artifact with `artifact.save {projectId, requestId, name,
+  mediaType, content}`: markdown or plain text, at most 8 KiB, sent inline,
+  since the app session has no upload route and a study sheet is small; 8
+  KiB leaves the whole request inside one 64 KiB frame however its JSON is
+  escaped (six bytes for a control character), so a save at the limit is
+  answered rather than closing the session. It
+  is admitted by `app_call.artifacts` on the `artifacts` capability, and
+  `app_call.shape` lets its project be only the app's own (`ownProject`).
+  Each save starts a chat in that project the way a lead is started (as
+  the app, `auto`, the person's, `made_for` the app) and records the file
+  there as version 1 of a new artifact (`ConversationService::save_for_app`,
+  `conversation.act` as the app, so only `app.made_for_act` admits it). The
+  bytes are kept as the person's own upload into their chat (begun and
+  received like any upload, checked against digest and size), so no hold
+  needs a lease. A person's session is refused `artifact.save`
+  (`forbidden`); people revise and agents publish. Rejected: saving into a
+  chat the app names (the page would first have to start and remember a
+  chat, which a static app cannot keep), and an upload ticket handed to the
+  page (a second write path into the person's chat that Cedar never sees).
+- Who wrote an artifact is one fact too: the record's actor is the person
+  (the credential's approving owner, who must own the chat), with the app
+  beside them as the record's source (`ArtifactSource::App { app }`). On
+  the wire it is `source: {kind: "app", app}` with `actor: {kind:
+  "person", person, surface}`; the Library lists it as the person's until
+  its by-app filter exists.
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for
@@ -168,7 +196,8 @@ Sources:
 - **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
 - **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability. A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues` and `tabs` on.
-  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
+  An app saves an artifact (`artifact.save`) only in its own project and only when the person left `artifacts` on; each save starts a chat there that the person owns and that is made for the app, and records the file as version 1.
+  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, save-only-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
 - **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, reach all your issues, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
@@ -181,7 +210,7 @@ Sources:
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
-- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`.
+- **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>".
   Required scenarios: artifact-by-app, issue-by-app
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
@@ -334,7 +363,47 @@ Checks that have landed:
   real conversation and channel stores and the checked-in policy (the lead,
   created as the app in its project, is the person's, made for the app,
   opened by the person, counted as the app's, left by the app's own delete,
-  and removed with the project).
+  and removed with the project), and
+  `spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced`
+  there (with principal admission bound, the lead and its issue land within
+  a timeout; once fenced, neither a new lead nor the issue does).
+- PLUGIN-003: `app-saves-in-own-project` in the `nessa-auth` policy table
+  (`spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifacts`:
+  allowed with `artifacts` and `ownProject`; refused in another project,
+  even with `allIssues`, with `channel`, with `startLead`, without
+  `artifacts`, and `artifacts` admits no `conversation.create`), with
+  `app_call.artifacts` in the mutant check, and
+  `spec_plugin_003_a_save_asks_for_the_project_it_names` in
+  `tests/product/app_session.rs`.
+- PLUGIN-010: `spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`
+  in `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  real conversation, channel and attachment stores and the checked-in policy
+  (the app's file is held and recorded as version 1 with the person as
+  actor and the app as source; the same request is answered with the same
+  version; another app, another person, a file past 8 KiB and a chat not
+  made for the app are refused; the person's own revision under the app's
+  request id is applied, not answered with the app's version);
+  `spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat`
+  there (an app at its conversation limit is refused as at its limit, and a
+  blank or control-character request id is refused before any chat exists);
+  `spec_plugin_010_the_largest_save_fits_one_frame_however_it_is_escaped`
+  in `tests/product/app_artifacts.rs`;
+  `spec_plugin_010_an_app_writes_a_first_version_for_the_person_without_a_lease`
+  in the SDK's artifact tests and the session storage round trip (an app's
+  record and a malformed one);
+  `spec_plugin_010_an_apps_artifact_reads_as_the_person_with_the_app_beside`
+  in `nessa-projection`.
+- PLUGIN-003, 010: Save as study sheet in the window and the page.
+  `artifacts-gateway.test.ts` (an app's version reads as the person with
+  the app beside them) and `artifact-writer.test.ts` (the toolbar names
+  "<app> for <person>"); the student workspace's `app/host.test.ts`
+  (`artifact.save` in its own project, nothing before it knows its project)
+  and `app/model.test.ts` (the sheet holds the course's open weak spots,
+  under a name with no `/`); and the eval story
+  `verification/eval/desktop/stories/app-frame-save-study-sheet.ts` (Save as
+  study sheet on the mounted page saves one artifact in the app's own
+  project, unasked, reading as source app and the person as actor, version
+  1). It runs in CI only, like every eval story here.
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
   store (an app's issue and its opening entry read back as the app and the
@@ -367,13 +436,10 @@ Checks that have landed:
   the mounted page opens one issue in the app's own project, with a lead,
   naming the app and the person).
 
-Not built yet: Save as study sheet, because an app saving an
-artifact has no method yet (PLUGIN-003 save-study-sheet,
-PLUGIN-010 artifact-by-app: artifacts live in a conversation and are
-written by `record_artifact` with an `ArtifactSource` and a
-`WholeWriter` of agent or person, neither of which names an app), team approval and
+Not built yet: team approval and
 domain blocks (PLUGIN-006 beyond the model), updates asking again
-(PLUGIN-005 beyond the model), and the Library's by-app filter.
+(PLUGIN-005 beyond the model), and the Library's by-app filter (an app's
+artifact is listed as the person's until then).
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
 the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and

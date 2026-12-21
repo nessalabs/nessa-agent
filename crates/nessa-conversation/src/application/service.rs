@@ -2,7 +2,8 @@ mod agent_tools;
 mod artifact_listing;
 mod artifacts;
 pub use artifacts::{
-    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;

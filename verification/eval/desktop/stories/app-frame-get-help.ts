@@ -21,7 +21,7 @@ export default story(
     const owner = await people.owner.client()
     const pkg = await loadStudentWorkspacePackage()
     const review = await owner.apps.review(pkg)
-    assert.deepEqual(review.requestedCapabilities, ["issues", "tabs"])
+    assert.deepEqual(review.requestedCapabilities, ["artifacts", "issues", "tabs"])
     await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
     await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
     const own = (await owner.apps.installed()).find(
@@ -38,7 +38,10 @@ export default story(
     const app = page
       .frameLocator('iframe[data-mounted-app-frame="student-workspace"]')
       .frameLocator("iframe")
-    await app.getByRole("button", { name: /Systems & Algorithms/ }).first().click()
+    await app
+      .getByRole("button", { name: /Systems & Algorithms/ })
+      .first()
+      .click()
     await app.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
     await app.getByRole("button", { name: "Get help" }).click()
     await app.getByRole("status").filter({ hasText: "An agent is on it" }).waitFor()

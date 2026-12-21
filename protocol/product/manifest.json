@@ -450,6 +450,12 @@
       "lane": "controls",
       "result": "ArtifactWriteResult"
     },
+    "artifact.save": {
+      "params": "ArtifactSaveParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactSaveResult"
+    },
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",

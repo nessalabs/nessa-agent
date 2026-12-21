@@ -69,7 +69,7 @@ impl ListedArtifact {
                 recorded_at_ms: record.recorded_at_ms,
                 actor: match record.source {
                     ArtifactSource::Lease { .. } => ListedActor::Agent,
-                    ArtifactSource::Person => ListedActor::Person,
+                    ArtifactSource::Person | ArtifactSource::App { .. } => ListedActor::Person,
                 },
                 turn: record.turn().map(|turn| turn.as_str().to_owned()),
             })
