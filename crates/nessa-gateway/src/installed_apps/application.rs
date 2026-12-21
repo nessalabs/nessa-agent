@@ -1483,6 +1483,27 @@ impl InstalledApps {
             let app = self.listed(&review.app_id).await?;
             return Ok(UpdateOutcome::Updated { app, setup, review });
         }
+        let listed: Vec<Installed> = self
+            .with_store(|store| store.inventory())
+            .await?
+            .map_err(|_| AppsError::StorageUnavailable)?
+            .into_iter()
+            .map(|entry| {
+                if entry.app_id == review.app_id {
+                    Installed {
+                        package_version: review.package_version.clone(),
+                        digest: review.digest.clone(),
+                        source: review.source.clone(),
+                        ..entry
+                    }
+                } else {
+                    entry
+                }
+            })
+            .collect();
+        if !(self.listing_fits)(&listed) {
+            return Err(AppsError::LimitReached);
+        }
         let widened = widens(&asks_of(&existing), &asks_of(&verified));
         let still_off: Vec<AppCapability> = review
             .requested_capabilities

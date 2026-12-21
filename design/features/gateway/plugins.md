@@ -537,7 +537,8 @@ Checks that have landed:
   capability or a new computer ask is recorded asked as widened; an update
   whose chats cannot be stopped is recorded failed and keeps the old bytes,
   one whose request cannot be recorded is not made; an app not live is not
-  updated); `spec_plugin_005_*` in `tests/product/socket/installed_apps.rs`
+  updated; one the installed list could not hold in a frame is refused
+  before anything is recorded or ended); `spec_plugin_005_*` in `tests/product/socket/installed_apps.rs`
   (the wire: `turnedOff` without a reviewed digest is refused, the asked
   answer names what is off and no app, the person's yes answers the app at
   its new digest, a stale digest is refused, `apps.update` is admitted as

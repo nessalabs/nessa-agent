@@ -59,17 +59,18 @@ fn owner() -> AppsCaller {
 }
 
 fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
+    apps_fitting(crate::product::listing_fits)
+}
+
+fn apps_fitting(
+    fits: super::application::ListingFits,
+) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
     let store = SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap();
     let audit = Arc::new(Kept::default());
-    let apps = InstalledApps::new(
-        Box::new(store),
-        audit.clone(),
-        versions(),
-        crate::product::listing_fits,
-    );
+    let apps = InstalledApps::new(Box::new(store), audit.clone(), versions(), fits);
     (folder, apps, audit)
 }
 
@@ -2590,5 +2591,37 @@ async fn spec_plugin_005_an_app_not_set_up_is_not_updated() {
         Err(AppsError::NotInstalled)
     );
     assert_eq!(events(&audit).len(), recorded);
+    assert_eq!(held_digest(&apps).await, first_digest);
+}
+
+fn fits_below_two(listed: &[super::application::Installed]) -> bool {
+    listed
+        .iter()
+        .all(|app| app.package_version.as_str() < "2.0.0")
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_update_the_list_cannot_hold_installs_nothing() {
+    let (_folder, apps, audit) = apps_fitting(fits_below_two);
+    let apps = apps.with_credentials(Arc::new(Principals));
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["list"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "2.0.0", &["list"], &[], None).await;
+    live_notes(&apps, &first, &first_digest, vec![]).await;
+    let recorded = events(&audit).len();
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    assert_eq!(
+        apps.update(
+            owner(),
+            Some(&chats),
+            "u1".into(),
+            &next,
+            Some(approved_by_person(&next_digest))
+        )
+        .await,
+        Err(AppsError::LimitReached)
+    );
+    assert_eq!(events(&audit).len(), recorded, "nothing was recorded");
+    assert!(chats.asked.lock().unwrap().is_empty(), "nothing ended");
     assert_eq!(held_digest(&apps).await, first_digest);
 }
