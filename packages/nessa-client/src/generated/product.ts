@@ -4051,7 +4051,7 @@ export interface AppsStarterParams {
   /** A complete transfer holding the page's bytes, in place of page. Not with server or page. */
   pageTransfer?: string
 }
-/** A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
+/** A verified package and its review (apps.starter, apps.read, apps.catalogueRead). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
 export interface AppsPackageResult {
   package?: AppPackage
   transfer?: AppTransfer
@@ -4175,11 +4175,45 @@ export interface AppsReadParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
+/** One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
+export interface AppCatalogueEntry {
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** What the app is called: the shipped name for a version made by Nessa, its app id for a team's version. */
+  name: string
+  /** The version label the package declares. */
+  packageVersion: string
+  /** The digest of the version's bytes. apps.catalogueRead and apps.install name the version by it. */
+  digest: AppDigest
+  /** What the app does, for a version made by Nessa. Absent for a team's version, whose manifest has no such field. */
+  description?: string
+  /** Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed. */
+  trust: AppCatalogueTrust
+  /** What the version asks to do in Nessa, in a fixed order. */
+  requestedCapabilities: AppCapability[]
+  /** What the version asks for on this computer, in a fixed order. */
+  desktop: AppDesktopRequest[]
+}
+/** Why a version is on offer: made by Nessa, or approved by your team. */
+export const AppCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
+export type AppCatalogueTrust = (typeof AppCatalogueTrust)[keyof typeof AppCatalogueTrust]
+/** The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add. */
+export interface AppsCatalogueResult {
+  /** The versions on offer. */
+  entries: AppCatalogueEntry[]
+}
+/** Read one version apps.catalogue lists, to review it on the setup sheet (apps.catalogueRead). A version not listed now is refused app_not_installed. Installing it is apps.install with these bytes and the reviewed digest. */
+export interface AppsCatalogueReadParams {
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** The listed version's digest. */
+  digest: AppDigest
+}
 /** The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes. */
 export type AppDigest = string
 /** The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes. */
 export type AppSource = string
-/** An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under. */
+/** An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Approving uploads the version: exactly one of package, inline, and transfer, a complete transfer holding its JSON, verified as apps.review verifies; bytes whose app or digest are not appId and digest are refused app_review_stale and nothing is kept. The gateway keeps the verified bytes with the approval, and apps.catalogue offers them under From your team. Withdrawing names neither and removes the approval and its bytes. An approval apps.catalogue could not answer in one frame is refused app_team_rules_full. Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under. */
 export interface AppsApproveVersionParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -4189,6 +4223,10 @@ export interface AppsApproveVersionParams {
   digest: AppDigest
   /** true approves the version, false withdraws its approval. */
   approved: boolean
+  /** The version's bytes, inline, when approving. Not with transfer, and never when withdrawing. */
+  package?: AppPackage
+  /** A complete transfer holding the version's JSON, in place of package, when approving. */
+  transfer?: string
 }
 /** What apps.approveVersion did. changed is false when the version already stood as asked. */
 export interface AppsApproveVersionResult {
@@ -4336,7 +4374,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps; remove one first. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -10476,7 +10514,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 362,
+  maxReadyMethods: 364,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10838,6 +10876,8 @@ export const ProductMethod = {
   AppsUpdate: "apps.update",
   AppsInstalled: "apps.installed",
   AppsRead: "apps.read",
+  AppsCatalogue: "apps.catalogue",
+  AppsCatalogueRead: "apps.catalogueRead",
   AppsUninstall: "apps.uninstall",
   AppsApproveVersion: "apps.approveVersion",
   AppsBlockSource: "apps.blockSource",
@@ -11226,6 +11266,8 @@ export const productReadyMethods = [
   "apps.update",
   "apps.installed",
   "apps.read",
+  "apps.catalogue",
+  "apps.catalogueRead",
   "apps.uninstall",
   "apps.approveVersion",
   "apps.blockSource",
@@ -11592,6 +11634,8 @@ export const productMethodGrants = {
   "apps.update": "credential.manage",
   "apps.installed": "credential.manage",
   "apps.read": "credential.manage",
+  "apps.catalogue": "credential.manage",
+  "apps.catalogueRead": "credential.manage",
   "apps.uninstall": "credential.manage",
   "apps.approveVersion": "org.policy.set",
   "apps.blockSource": "org.policy.set",

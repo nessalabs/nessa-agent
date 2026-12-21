@@ -29,8 +29,9 @@ use std::sync::{Arc, Mutex};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    admits_use, caller_of, AppActivity, AppConversations, AppsError, Checked, Installed,
-    IssuedAppCredential, Review, SetupChoice, UpdateApproval, UpdateOutcome,
+    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
+    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
+    UpdateOutcome,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
@@ -40,9 +41,10 @@ use nessa_apps_core::source::AppSource;
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
-    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsApproveVersionParams,
-    AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult, AppsErrorCode,
+    AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppDesktopRequest, AppPackage,
+    AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust,
+    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
+    AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
     AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
     AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
     AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
@@ -295,6 +297,34 @@ pub(super) async fn dispatch(
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
+        "apps.catalogue" => {
+            if !(frame.params.is_null() || frame.params == json!({})) {
+                return failure(&id, "invalid_request");
+            }
+            match apps.catalogue().await {
+                Ok(entries) => success(
+                    &id,
+                    &AppsCatalogueResult {
+                        entries: entries.into_iter().filter_map(wire_entry).collect(),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.catalogueRead" => {
+            let Some((app, digest)) = decode::<AppsCatalogueReadParams>(&frame).and_then(|p| {
+                if !is_digest(&p.digest) {
+                    return None;
+                }
+                Some((ExtensionAppId::new(p.app_id).ok()?, p.digest))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps.catalogue_read(app, digest).await {
+                Ok(checked) => answer_package(state, &id, checked),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
         "apps.uninstall" => {
             let Some((params, app)) = decode::<AppsUninstallParams>(&frame).and_then(|p| {
                 let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
@@ -331,13 +361,23 @@ pub(super) async fn dispatch(
             }) else {
                 return failure(&id, "invalid_request");
             };
+            let change = match (params.approved, params.package, params.transfer) {
+                (false, None, None) => ApprovalChange::Withdraw,
+                (true, package, transfer) if package.is_some() != transfer.is_some() => {
+                    match named_package(state, package, transfer) {
+                        Ok(package) => ApprovalChange::Approve(package),
+                        Err(code) => return failure(&id, code),
+                    }
+                }
+                _ => return failure(&id, "invalid_request"),
+            };
             match apps
                 .approve_version(
                     caller_of(session),
                     params.request_id.clone(),
                     app,
                     params.digest,
-                    params.approved,
+                    change,
                 )
                 .await
             {
@@ -779,15 +819,7 @@ fn wire_review(review: Review) -> AppReview {
                 ServerRuntime::Bun => AppServerRuntime::Bun,
             },
         }),
-        desktop: review
-            .desktop
-            .into_iter()
-            .map(|request| match request {
-                DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
-                DesktopRequest::Notifications => AppDesktopRequest::Notifications,
-                DesktopRequest::Tray => AppDesktopRequest::Tray,
-            })
-            .collect(),
+        desktop: review.desktop.into_iter().map(wire_desktop).collect(),
         place: review.place.map(str::to_owned),
         trust: wire_trust(review.trust),
         source: review.source,
@@ -835,6 +867,55 @@ pub fn listing_fits(listed: &[Installed]) -> bool {
         })
         .collect();
     success(&"\u{1}".repeat(256), &AppsInstalledResult { apps })
+        .to_wire_text()
+        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
+}
+
+fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
+    use nessa_apps_core::update::VersionTrust;
+    let trust = match entry.trust {
+        VersionTrust::MadeByNessa => AppCatalogueTrust::Nessa,
+        VersionTrust::ApprovedByTeam => AppCatalogueTrust::Team,
+        VersionTrust::Local | VersionTrust::Blocked => return None,
+    };
+    Some(AppCatalogueEntry {
+        app_id: entry.app_id,
+        name: entry.name,
+        package_version: entry.package_version,
+        digest: entry.digest,
+        description: entry.description,
+        trust,
+        requested_capabilities: entry
+            .requested_capabilities
+            .into_iter()
+            .map(wire_capability)
+            .collect(),
+        desktop: entry.desktop.into_iter().map(wire_desktop).collect(),
+    })
+}
+
+fn wire_desktop(request: DesktopRequest) -> AppDesktopRequest {
+    match request {
+        DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
+        DesktopRequest::Notifications => AppDesktopRequest::Notifications,
+        DesktopRequest::Tray => AppDesktopRequest::Tray,
+    }
+}
+
+pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
+    let entries = entries
+        .iter()
+        .cloned()
+        .filter_map(|entry| {
+            wire_entry(CatalogueEntry {
+                trust: nessa_apps_core::update::VersionTrust::MadeByNessa,
+                requested_capabilities: GrantedCapability::ALL.to_vec(),
+                desktop: DesktopRequest::ALL.to_vec(),
+                ..entry
+            })
+        })
+        .collect();
+    success(&"\u{1}".repeat(256), &AppsCatalogueResult { entries })
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
 }
