@@ -59,6 +59,7 @@ import type { ChatPanel } from "../model/chat-panel"
 import { noChatDetails, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
+import type { QuotedSelection } from "../model/quoted-selections"
 import {
   defaultAccess,
   settledBy,
@@ -138,6 +139,7 @@ export type ComposerDraft = Readonly<{ text: string; revision: number }>
 export type ComposerSelection = Readonly<{
   draft: ComposerDraft | undefined
   imageIds?: readonly string[]
+  quoteIds?: readonly string[]
 }>
 
 export function holdsOutboxEntry(
@@ -268,6 +270,7 @@ export interface WorkspaceState {
    * message.
    */
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
+  readonly composerQuotes: Readonly<Record<string, readonly QuotedSelection[]>>
   /** Where conversations sit; none until the index arrives. */
   readonly panes: PaneLayout | null
   /**
@@ -558,6 +561,7 @@ export const initialWorkspace: WorkspaceState = {
   composerText: {},
   composerRevision: 0,
   composerImages: {},
+  composerQuotes: {},
   panes: null,
   panels: {},
   panelled: [],
@@ -1016,6 +1020,7 @@ export function withPanes(
     ...Object.values(state.tabLayouts).flatMap((saved) => paneIds(saved)),
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
+    ...Object.keys(state.composerQuotes),
   ])
   const drafts = keepShownDrafts(state.drafts, kept)
   const dropped =
@@ -1038,6 +1043,7 @@ export function letGoOfDrafts(
     drafts: gone.reduce(without, state.drafts),
     composerText: gone.reduce(without, state.composerText),
     composerImages: gone.reduce(without, state.composerImages),
+    composerQuotes: gone.reduce(without, state.composerQuotes),
     accessChoices: gone.reduce(without, state.accessChoices),
     panels: gone.reduce(without, state.panels),
   }
@@ -1058,7 +1064,8 @@ export function keptDraftIn(
         draft.channelId === channelId &&
         !shown.has(draft.id) &&
         (Object.hasOwn(state.composerText, draft.id) ||
-          Object.hasOwn(state.composerImages, draft.id)),
+          Object.hasOwn(state.composerImages, draft.id) ||
+          Object.hasOwn(state.composerQuotes, draft.id)),
     )
     .at(-1)?.id
 }
@@ -1154,6 +1161,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     profilePicks: without(state.profilePicks, sessionId),
     composerText: without(state.composerText, sessionId),
     composerImages: without(state.composerImages, sessionId),
+    composerQuotes: without(state.composerQuotes, sessionId),
     overview:
       state.overview.selected === sessionId
         ? { ...state.overview, selected: null }
@@ -1194,6 +1202,7 @@ export function rehomeDraft(
     profilePicks: moved(state.profilePicks),
     composerText: moved(state.composerText),
     composerImages: moved(state.composerImages),
+    composerQuotes: moved(state.composerQuotes),
     overview:
       state.overview.selected === from
         ? { ...state.overview, selected: to }

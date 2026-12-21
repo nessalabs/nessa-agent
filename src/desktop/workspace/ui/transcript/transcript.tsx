@@ -42,6 +42,7 @@ import { type Message as MessageValue, refusedOpening } from "../../model/transc
 import { TranscriptHeading } from "./transcript-heading"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import "./transcript.css"
+import { QuoteSelection } from "./quote-selection"
 import { readFailureCopy } from "../failure-copy"
 import { watchToolDisclosure } from "./tool-disclosure"
 import { isAppPluginId } from "../../../widgets"
@@ -884,6 +885,9 @@ export const Transcript = memo(function Transcript({
               ))
             : null}
         </div>
+        {own ? (
+          <QuoteSelection key={sessionId} sessionId={sessionId} surface={scrollRef} />
+        ) : null}
       </div>
       {placeJump(
         <IconButton

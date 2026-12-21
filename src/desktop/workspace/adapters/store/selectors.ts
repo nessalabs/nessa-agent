@@ -12,6 +12,7 @@ import { cardOpenOn, workspaceKeysSuspended } from "../../model/chat-details"
 import type { ChatPanel } from "../../model/chat-panel"
 import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
+import type { QuotedSelection } from "../../model/quoted-selections"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
 import { belongsToActiveWorkspace } from "../../model/active-workspace"
@@ -259,6 +260,14 @@ export const selectComposerImages = (
   state: Root,
   sessionId: string,
 ): readonly DraftImage[] => entry(state.workspace.composerImages, sessionId) ?? noImages
+
+const noQuotes: readonly QuotedSelection[] = []
+
+export const selectComposerQuotes = (
+  state: Root,
+  sessionId: string,
+): readonly QuotedSelection[] =>
+  entry(state.workspace.composerQuotes, sessionId) ?? noQuotes
 
 /** The model a session's next message is sent with: chosen in its composer, else its own. */
 export const selectNextModel = (state: Root, sessionId: string): ModelRef | undefined =>
