@@ -78,7 +78,17 @@ function makeOverview(
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
     ...overrides,
   }
@@ -101,8 +111,38 @@ function makeClient(
       }),
       changeRule: vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
       setDecisionHelper: vi.fn().mockResolvedValue({
-        helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 2 },
+        helper: {
+          defaults: {
+            screen: true,
+            sendBack: false,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: true,
+          },
+          rev: 2,
+        },
       }),
+      decisionHelperQueue: vi.fn().mockResolvedValue({
+        screening: 0,
+        returned: [],
+        answered: [],
+        truncated: false,
+      }),
+      showDecisionAnyway: vi.fn().mockResolvedValue({
+        ask: {
+          askId: "c".repeat(32),
+          question: "Re-shown question",
+          choices: [
+            { label: "Yes", consequence: "Proceed." },
+            { label: "No", consequence: "Stop." },
+          ],
+          recommended: 0,
+          reason: "Re-surfaced",
+          askedAtMs: 2_000,
+          shownAtMs: 2_000,
+        },
+      }),
+      forgetDecisionNote: vi.fn().mockResolvedValue({ deleted: true }),
       ...overrides,
     },
     ...(on ? { on } : {}),
@@ -976,10 +1016,23 @@ describe("decisionInsightsGateway", () => {
           question: "Make refund delay a rule?",
         },
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: true, ruleQuestions: false },
+          defaults: {
+            screen: true,
+            sendBack: false,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: true,
+          },
+          own: {
+            screen: true,
+            sendBack: true,
+            answer: false,
+            askWhy: true,
+            ruleQuestions: false,
+          },
           rev: 4,
         },
+        notes: [],
       }),
     )
 
@@ -1252,5 +1305,203 @@ describe("decisionInsightsGateway", () => {
     const whole = await gateway.rules("gw:org-acme:payments")
     expect(whole.truncated).toBe(false)
     expect(whole.rules).toHaveLength(1)
+  })
+
+  it("loads live helperQueue, notes, showAnyway, forgetNote, and helper model changes", async () => {
+    const decisionHelperQueue = vi.fn().mockResolvedValue({
+      screening: 2,
+      returned: [
+        {
+          conversationId: "00000000-0000-4000-8000-000000000021",
+          askId: "d".repeat(32),
+          question: "Use Redis?",
+          why: "Already decided in rule rul_cache.",
+          atMs: 5_000,
+        },
+      ],
+      answered: [],
+      truncated: false,
+    })
+    const showDecisionAnyway = vi.fn().mockResolvedValue({
+      ask: {
+        askId: "e".repeat(32),
+        question: "Use Redis?",
+        choices: [
+          { label: "Redis", consequence: "Fast." },
+          { label: "Postgres", consequence: "Simple." },
+        ],
+        recommended: 0,
+        reason: "Fast.",
+        askedAtMs: 6_000,
+        shownAtMs: 6_000,
+      },
+    })
+    const forgetDecisionNote = vi.fn().mockResolvedValue({ deleted: true })
+    const setDecisionHelper = vi.fn().mockResolvedValue({
+      helper: {
+        defaults: {
+          screen: true,
+          sendBack: true,
+          answer: false,
+          askWhy: true,
+          ruleQuestions: true,
+          agent: "claude",
+          model: "claude-sonnet-4",
+        },
+        rev: 2,
+      },
+    })
+    const decisionOverview = vi.fn().mockResolvedValue(
+      makeOverview({
+        notes: [
+          {
+            id: "note_1",
+            text: "Prefers reversible rollouts.",
+            source: "Learned from your decisions",
+            projectId: "payments",
+          },
+        ],
+      }),
+    )
+    const client = makeClient({
+      decisionHelperQueue,
+      showDecisionAnyway,
+      forgetDecisionNote,
+      setDecisionHelper,
+      decisionOverview,
+    })
+    const gateway = decisionInsightsGateway({
+      connected: async () => client,
+      activeWorkspaceId: () => "org-acme",
+    })
+
+    const unsub = gateway.subscribe(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const queue = gateway.queue()
+    expect(queue.screening).toBe(2)
+    expect(queue.returned).toEqual([
+      {
+        sessionId: "gw:org-acme:00000000-0000-4000-8000-000000000021",
+        askId: "d".repeat(32),
+        question: "Use Redis?",
+        why: "Already decided in rule rul_cache.",
+      },
+    ])
+
+    const overview = await gateway.read("gw:org-acme:payments")
+    expect(overview.notes).toEqual([
+      {
+        id: "note_1",
+        text: "Prefers reversible rollouts.",
+        source: "Learned from your decisions",
+        projectId: "gw:org-acme:payments",
+      },
+    ])
+
+    await expect(
+      gateway.showAnyway(
+        "gw:org-acme:00000000-0000-4000-8000-000000000021",
+        "d".repeat(32),
+      ),
+    ).resolves.toBe("sent")
+    expect(showDecisionAnyway).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000021",
+      "d".repeat(32),
+    )
+
+    await expect(gateway.forgetNote("note_1")).resolves.toBe("done")
+    expect(forgetDecisionNote).toHaveBeenCalledWith("note_1")
+
+    await expect(
+      gateway.setHelper(
+        null,
+        { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
+        1,
+      ),
+    ).resolves.toBe("done")
+    expect(setDecisionHelper).toHaveBeenCalledWith({
+      change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" },
+      baseRev: 1,
+    })
+
+    await expect(gateway.setHelper(null, { kind: "clearModel" }, 2)).resolves.toBe("done")
+    expect(setDecisionHelper).toHaveBeenLastCalledWith({
+      change: { kind: "clearModel" },
+      baseRev: 2,
+    })
+    unsub()
+  })
+
+  it("[DHLP-002|test|screening-transition-refreshes-queue] refreshes helper queue and notifies when an ask transitions from screening to surfaced on the same askId", async () => {
+    const decisionHelperQueue = vi
+      .fn()
+      .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
+      .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
+      .mockResolvedValueOnce({ screening: 0, returned: [], answered: [] })
+    const client = makeClient({ decisionHelperQueue })
+    const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
+    const emit = (update: WorkspaceUpdate) => {
+      changeListeners.forEach((listener) => listener(update))
+    }
+    const gateway = decisionInsightsGateway({
+      connected: async () => client,
+      activeWorkspaceId: () => "local",
+      subscribeChanges: (listener) => {
+        changeListeners.add(listener)
+        return () => changeListeners.delete(listener)
+      },
+    })
+    const notified = vi.fn()
+    const unsub = gateway.subscribe(notified)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const callsAfterMount = notified.mock.calls.length
+
+    emit({
+      kind: "session",
+      session: makeSession({
+        id: "00000000-0000-4000-8000-000000000099",
+        updatedAt: 5_000,
+        ask: {
+          askId: "f".repeat(32),
+          question: "Use Redis?",
+          choices: [
+            { label: "Yes", consequence: "Fast" },
+            { label: "No", consequence: "Simple" },
+          ],
+          recommended: 0,
+          reason: "Fast",
+          screeningDeadlineMs: 25_000,
+        },
+        revision: 1,
+      }),
+    })
+    expect(notified.mock.calls.length).toBe(callsAfterMount + 1)
+
+    emit({
+      kind: "session",
+      session: makeSession({
+        id: "00000000-0000-4000-8000-000000000099",
+        updatedAt: 5_000,
+        ask: {
+          askId: "f".repeat(32),
+          question: "Use Redis?",
+          choices: [
+            { label: "Yes", consequence: "Fast" },
+            { label: "No", consequence: "Simple" },
+          ],
+          recommended: 0,
+          reason: "Fast",
+          shownAtMs: 7_000,
+          stakes: "high",
+          whyYou: "Production latency depends on this.",
+        },
+        revision: 2,
+      }),
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(notified.mock.calls.length).toBeGreaterThanOrEqual(callsAfterMount + 2)
+    expect(decisionHelperQueue).toHaveBeenCalledTimes(3)
+    expect(gateway.queue().screening).toBe(0)
+    unsub()
   })
 })

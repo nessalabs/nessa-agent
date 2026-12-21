@@ -63,6 +63,32 @@ impl Creation {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConversationRole {
+    #[default]
+    Standard,
+    DecisionHelper,
+}
+
+impl ConversationRole {
+    pub const MAX_BYTES: usize = "decision_helper".len();
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::DecisionHelper => "decision_helper",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "standard" => Some(Self::Standard),
+            "decision_helper" => Some(Self::DecisionHelper),
+            _ => None,
+        }
+    }
+}
+
 /// Durable ownership of one conversation, shared by the owner's authenticated surfaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conversation {
@@ -74,6 +100,7 @@ pub struct Conversation {
     approval_mode: ConversationApprovalMode,
     app_namespace: AppNamespace,
     made_for: Option<PrincipalId>,
+    role: ConversationRole,
     deletion: Option<ConversationDeletion>,
 }
 impl Conversation {
@@ -101,6 +128,20 @@ impl Conversation {
 
     pub fn made_for(&self) -> Option<&PrincipalId> {
         self.made_for.as_ref()
+    }
+
+    #[must_use]
+    pub fn with_role(mut self, role: ConversationRole) -> Self {
+        self.role = role;
+        self
+    }
+
+    pub fn role(&self) -> ConversationRole {
+        self.role
+    }
+
+    pub fn is_decision_helper(&self) -> bool {
+        self.role == ConversationRole::DecisionHelper
     }
 
     pub fn with_approval_mode(mut self, mode: ConversationApprovalMode) -> Self {
@@ -141,6 +182,7 @@ impl Conversation {
             approval_mode,
             app_namespace: AppNamespace::DEFAULT,
             made_for: None,
+            role: ConversationRole::Standard,
             deletion: None,
         }
     }
@@ -164,6 +206,7 @@ impl Conversation {
             approval_mode,
             app_namespace: AppNamespace::DEFAULT,
             made_for: None,
+            role: ConversationRole::Standard,
             deletion: None,
         })
     }

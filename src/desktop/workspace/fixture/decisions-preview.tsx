@@ -87,6 +87,8 @@ const webhooks: Ask = {
     "Counted dropped events in last week's logs",
     "Checked how Stripe orders its retries",
   ],
+  stakes: "high",
+  whyYou: "Money events can arrive out of order while the database is busy.",
 }
 
 const invoices: Ask = {

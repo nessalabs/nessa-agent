@@ -173,10 +173,10 @@ export interface OwnerAsk {
   readonly steps?: readonly string[]
   readonly assumptions?: readonly OwnerAskAssumption[]
   readonly kind?: "rule"
-  /**
-   * Set when the agent asked to raise the session's access: the red card,
-   * whose first choice is Approve and whose words are Nessa's.
-   */
+  readonly shownAtMs?: number
+  readonly screeningDeadlineMs?: number
+  readonly stakes?: "low" | "medium" | "high"
+  readonly whyYou?: string
   readonly access?: {
     readonly mode: "auto" | "full"
     readonly grants: readonly string[]

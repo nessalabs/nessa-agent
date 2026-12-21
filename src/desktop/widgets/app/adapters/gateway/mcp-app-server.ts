@@ -175,6 +175,8 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.StaleRuleBasis]: "failed",
   [ConversationErrorCode.RuleLimitReached]: "failed",
   [ConversationErrorCode.RuleQuestionNotAllowed]: "failed",
+  [ConversationErrorCode.HelperAnswerDisabled]: "failed",
+  [ConversationErrorCode.AskNotReturned]: "failed",
 }
 
 /** What an app asked for: its server's tool or resource, or its conversation. */

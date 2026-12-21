@@ -603,7 +603,7 @@ fn a_switch_without_identity_evidence_is_refused_in_place() {
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap()
     };
-    assert_eq!(version(), 24);
+    assert_eq!(version(), 25);
     for column in [
         "prior_provider",
         "prior_context",
@@ -629,5 +629,5 @@ fn a_switch_without_identity_evidence_is_refused_in_place() {
         Err(ConversationStoreOpenError::Metadata(OpenError::Damaged(_)))
     ));
     assert_eq!(shape(), before);
-    assert_eq!(version(), 24);
+    assert_eq!(version(), 25);
 }

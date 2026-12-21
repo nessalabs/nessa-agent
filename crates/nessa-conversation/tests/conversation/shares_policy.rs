@@ -16,6 +16,8 @@ enum Asker {
     OtherApp(&'static str),
     Turn(&'static str, bool),
     TurnElsewhere(&'static str),
+    Helper(&'static str),
+    HelperElsewhere(&'static str),
 }
 
 #[derive(Clone, Copy)]
@@ -782,6 +784,126 @@ const ROWS: &[Row] = &[
             ShareRole::Use,
         )
     },
+    Row {
+        asker: Asker::Helper("kai"),
+        asked_of: Some("kai"),
+        today: true,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        asked_of: Some("ana"),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        asked_of: Some("kai"),
+        api_key: Some(false),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        asked_of: Some("kai"),
+        deleted: true,
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        asked_of: Some("kai"),
+        share: Some((ShareRole::Use, Ends::Passed)),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::HelperElsewhere("kai"),
+        asked_of: Some("kai"),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("ana"),
+        asked_of: Some("ana"),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::DecisionScreen,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        today: true,
+        ..kai(
+            "helper-shares",
+            AccessAction::HelperContextRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        deleted: true,
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::HelperContextRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        asker: Asker::Helper("kai"),
+        share: Some((ShareRole::Read, Ends::Passed)),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::HelperContextRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        asker: Asker::HelperElsewhere("kai"),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::HelperContextRead,
+            ShareRole::Read,
+        )
+    },
+    Row {
+        asker: Asker::Helper("ana"),
+        today: false,
+        ..kai(
+            "helper-shares",
+            AccessAction::HelperContextRead,
+            ShareRole::Read,
+        )
+    },
 ];
 
 #[derive(Clone, Copy)]
@@ -929,8 +1051,10 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
     };
     let named = |who: &str| principal(who);
     let (who, org, namespace) = match row.asker {
-        Asker::Person(who) | Asker::Turn(who, _) => (named(who), &home, &AppNamespace::DEFAULT),
-        Asker::Elsewhere(who) | Asker::TurnElsewhere(who) => {
+        Asker::Person(who) | Asker::Turn(who, _) | Asker::Helper(who) => {
+            (named(who), &home, &AppNamespace::DEFAULT)
+        }
+        Asker::Elsewhere(who) | Asker::TurnElsewhere(who) | Asker::HelperElsewhere(who) => {
             (named(who), &elsewhere, &AppNamespace::DEFAULT)
         }
         Asker::OtherApp(who) => (named(who), &home, &other_app),
@@ -949,16 +1073,18 @@ fn answer(bundle: &Bundle, row: &Row) -> bool {
         AccessResource::asked(&chat, row.asked_of)
     };
     let turn = match row.asker {
-        Asker::Turn(_, owner_initiated) => Some(owner_initiated),
-        Asker::TurnElsewhere(_) => Some(false),
+        Asker::Turn(_, owner_initiated) => Some((owner_initiated, false)),
+        Asker::TurnElsewhere(_) => Some((false, false)),
+        Asker::Helper(_) | Asker::HelperElsewhere(_) => Some((true, true)),
         _ => None,
     };
-    if let Some(owner_initiated) = turn {
+    if let Some((owner_initiated, is_helper)) = turn {
         ask.subject = AccessSubject::AgentTurn {
             organization: org,
             principal: &who,
             owner_initiated,
             conversation: "turn-chat",
+            is_helper,
         };
     }
     allowed(&bundle.policy.evaluate(&ask))
@@ -1125,6 +1251,16 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("owner.shares", "owner-shares", "    principal.organization == resource.organization &&\n", ""),
     ("owner.shares", "owner-shares", "    principal in resource.owner &&\n", ""),
     ("owner.unshare", "owner-shares", "    principal.appNamespace == resource.appNamespace\n", "    true\n"),
+    ("share.helper_decision_screen", "helper-shares", "    resource.askedOf == principal.id &&\n", ""),
+    ("share.helper_decision_screen", "helper-shares", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.helper_decision_screen", "helper-shares", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.helper_decision_screen", "helper-shares", "    !resource.deleted &&\n", ""),
+    ("share.helper_decision_screen", "helper-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("share.helper_decision_screen", "helper-shares", "    principal in context.share.subject &&\n", ""),
+    ("share.helper_context_read", "helper-shares", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.helper_context_read", "helper-shares", "    !resource.deleted &&\n", ""),
+    ("share.helper_context_read", "helper-shares", "    principal.organization == resource.organization &&\n", ""),
+    ("share.helper_context_read", "helper-shares", "    principal in context.share.subject &&\n", ""),
 ];
 
 const EQUIVALENT: &[(&str, &str, &str, &str)] = &[

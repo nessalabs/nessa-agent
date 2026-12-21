@@ -415,6 +415,7 @@ impl ConversationService {
                 principal: &principal,
                 owner_initiated,
                 conversation: &conversation,
+                is_helper: false,
             },
             action: AccessAction::ConnectorUse,
             resource: AccessResource::Connector {

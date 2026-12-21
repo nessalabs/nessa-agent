@@ -15,6 +15,7 @@ use crate::domain::{ToolChoice, ToolPolicy, ToolPreset};
 use super::bundle::Bundle;
 
 pub(super) const OWNER: &str = "Nessa::Owner";
+pub(super) const HELPER: &str = "Nessa::Helper";
 pub(super) const GRANT: &str = "Nessa::Grant";
 pub(super) const ACTION: &str = "Nessa::Action";
 /// A grant whose policy is its own rules names this as its preset, so no
@@ -99,6 +100,10 @@ pub(super) fn entity(
 /// The conversation's owner.
 pub(super) fn owner() -> Result<Entity, ToolPolicyUnavailable> {
     entity(OWNER, "owner", [])
+}
+
+pub(super) fn helper() -> Result<Entity, ToolPolicyUnavailable> {
+    entity(HELPER, "helper", [])
 }
 
 /// A Drive grant, with its tool policy's preset (`rules` for its own rules).

@@ -214,6 +214,43 @@ when {
     (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
 };
 
+@id("share.helper_decision_screen")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"decision.screen",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.isHelper &&
+    context has share &&
+    context has nowMs &&
+    context has agentCredential &&
+    context.agentCredential == "api_key" &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("drive") &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    resource has askedOf &&
+    resource.askedOf == principal.id &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
+@id("share.helper_context_read")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"helper.context_read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal.isHelper &&
+    context has share &&
+    context has nowMs &&
+    principal in context.share.subject &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
 // A share reaches only an active member of the organization: someone whose
 // membership ended, or who is denied, holds no share, not even one naming
 // them. The registry's answer is read when the request is asked.

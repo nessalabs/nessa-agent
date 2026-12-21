@@ -9,7 +9,7 @@ use crate::infrastructure::validated::Validated;
 
 use super::bundle::Bundle;
 use super::grant_rules::grant_policies;
-use super::request::{decide, entity, grant, owner, Ask};
+use super::request::{decide, entity, grant, helper, owner, Ask};
 
 pub(super) const TOOL: &str = "Nessa::Tool";
 pub(super) const TOOL_CALL: &str = "tool.call";
@@ -74,6 +74,7 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
     ) -> Result<ToolDecision, ToolPolicyUnavailable> {
         match initiator {
             ToolInitiator::Owner => self.decide(owner()?, self.bundle.policies(), call),
+            ToolInitiator::Helper => self.decide(helper()?, self.bundle.policies(), call),
             ToolInitiator::Grant { grant: id, policy } => {
                 let policies = match policy.tools() {
                     ToolChoice::Preset(_) => None,

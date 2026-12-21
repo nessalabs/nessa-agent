@@ -2587,6 +2587,12 @@ export interface OwnerAsk {
   askedOf?: string
   /** Present as rule when this ask is a project rule question rather than a blocking agent decision. */
   kind?: "rule"
+  /** When an ask still in decision-helper screening will be surfaced automatically by the gateway clock, in Unix milliseconds. */
+  screeningDeadlineMs?: number
+  /** Stakes level assigned by the decision helper when surfacing the ask. */
+  stakes?: "low" | "medium" | "high"
+  /** One-line explanation from the decision helper of why this ask needs the person. */
+  whyYou?: string
 }
 /** Confirmed project rule cited by an ask assumption. */
 export interface OwnerAskRuleRef {
@@ -2660,8 +2666,8 @@ export interface OwnerDecisionOutcome {
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
-  settledBy?: "chat" | "pill" | "voice" | "auto_pick"
+  /** Decided or returned: who settled it through decision.settle; pill and helper may return. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over; helper the decision helper. */
+  settledBy?: "chat" | "pill" | "voice" | "auto_pick" | "helper"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
@@ -2799,6 +2805,8 @@ export interface DecisionRecentRow {
   against: boolean
   /** Short summary of what the decision taught, if a reason was given. */
   taught?: string
+  /** Conversation holding this decision, used to offer Show me anyway on helper-returned rows. */
+  conversationId?: string
 }
 /** Overview statistics computed from the caller's project decision log. */
 export interface DecisionOverviewResult {
@@ -2820,7 +2828,9 @@ export interface DecisionOverviewResult {
   nextQuestion?: DecisionRuleQuestion
   /** Persisted helper settings for the requested scope. */
   helper: DecisionHelperSettingsState
-  /** Whether projects, recent rows, proposals, or guesses were capped to the protocol limit. */
+  /** Notes the decision helper keeps about how the person decides in this scope. */
+  notes: DecisionHelperNote[]
+  /** Whether projects, recent rows, proposals, guesses, or notes were capped to the protocol limit. */
   truncated: boolean
 }
 /** Structured origin of a project rule or proposal; never carries a person's private decision reason. */
@@ -2960,12 +2970,22 @@ export interface RuleChangeResult {
   /** Whether rule history entries were capped to the protocol payload limit. */
   truncated: boolean
 }
-/** Persisted helper preference flags for decisions and project rules. */
+/** Persisted helper preference flags and optional model choice for decisions and project rules. */
 export interface DecisionHelperFlags {
+  /** Whether the decision helper screens new asks before showing them in Decisions. */
+  screen: boolean
+  /** Whether the decision helper may return asks to the coding agent (off by default). */
+  sendBack: boolean
+  /** Whether the decision helper may answer easy-to-undo asks automatically (off and disabled until phase 6). */
+  answer: boolean
   /** Whether the decision page asks for a short reason after a correction. */
   askWhy: boolean
   /** Whether rule questions and post-reason rule offers are enabled. */
   ruleQuestions: boolean
+  /** Optional agent identifier chosen for the decision helper; omitted uses the gateway default. */
+  agent?: string
+  /** Optional model identifier chosen for the decision helper; omitted uses the agent default. */
+  model?: string
 }
 /** Persisted helper defaults, optional project override, and CAS revision. */
 export interface DecisionHelperSettingsState {
@@ -2978,12 +2998,16 @@ export interface DecisionHelperSettingsState {
 }
 /** Keyed change to helper settings applied with compare-and-set on baseRev. */
 export interface DecisionHelperChange {
-  /** set updates one flag; inherit drops a project override; own forks defaults into a project override. */
-  kind: "set" | "inherit" | "own"
+  /** set updates one boolean flag; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
+  kind: "set" | "inherit" | "own" | "setModel" | "clearModel"
   /** Setting key to update when kind is set. */
-  key?: "askWhy" | "ruleQuestions"
+  key?: "screen" | "sendBack" | "answer" | "askWhy" | "ruleQuestions"
   /** New boolean value when kind is set. */
   value?: boolean
+  /** Agent identifier when kind is setModel. */
+  agent?: string
+  /** Model identifier when kind is setModel. */
+  model?: string
 }
 /** Parameters for updating helper settings with compare-and-set on baseRev. */
 export interface DecisionSetHelperParams {
@@ -2998,6 +3022,87 @@ export interface DecisionSetHelperParams {
 export interface DecisionSetHelperResult {
   /** Latest helper settings and incremented revision. */
   helper: DecisionHelperSettingsState
+}
+/** One note the decision helper keeps about how the person decides. */
+export interface DecisionHelperNote {
+  /** Unique identifier of the helper note. */
+  id: string
+  /** Note text or pointer to a confirmed project rule. */
+  text: string
+  /** Short label of where this note was learned. */
+  source: string
+  /** Project identifier owning this note. */
+  projectId?: string
+  /** Confirmed project rule identifier when this note became a rule pointer. */
+  ruleId?: string
+  /** Revision of the confirmed rule pointed to by this note. */
+  ruleRev?: number
+}
+/** One ask returned to a coding agent by the decision helper. */
+export interface DecisionHelperReturn {
+  /** Conversation where the ask was returned. */
+  conversationId: string
+  /** Identifier of the returned ask. */
+  askId: string
+  /** Question text of the returned ask. */
+  question: string
+  /** Reason the decision helper sent the ask back. */
+  why: string
+  /** When the ask was returned, in Unix milliseconds. */
+  atMs: number
+}
+/** One ask answered automatically by the decision helper (populated in phase 6). */
+export interface DecisionHelperAnswered {
+  /** Conversation where the ask was answered. */
+  conversationId: string
+  /** Identifier of the answered ask. */
+  askId: string
+  /** Question text of the answered ask. */
+  question: string
+  /** Choice label picked by the decision helper. */
+  choice: string
+  /** One-line reason for the helper's choice. */
+  reason: string
+  /** When the ask was answered, in Unix milliseconds. */
+  atMs: number
+}
+/** Parameters for reading the caller's live decision helper queue. */
+export interface DecisionHelperQueueParams {
+  /** Optional project identifier filter; omitted returns across all projects. */
+  projectId?: string
+}
+/** Live screening count and helper-returned asks for the caller. */
+export interface DecisionHelperQueueResult {
+  /** Number of open asks currently being screened by the helper. */
+  screening: number
+  /** Asks returned by the helper that have not been re-shown anyway. */
+  returned: DecisionHelperReturn[]
+  /** Asks answered by the helper (always empty in phase 5). */
+  answered: DecisionHelperAnswered[]
+  /** Whether returned or answered lists were capped to fit the frame payload limit. */
+  truncated: boolean
+}
+/** Parameters for re-surfacing a helper-returned ask to the person. */
+export interface DecisionShowAnywayParams {
+  /** Conversation that held the returned ask. */
+  conversationId: string
+  /** Ask identifier of the helper-returned ask. */
+  askId: string
+}
+/** Freshly surfaced ask re-opened for the person after Show me anyway. */
+export interface DecisionShowAnywayResult {
+  /** Re-surfaced ask waiting in Decisions with shownAtMs set. */
+  ask: OwnerAsk
+}
+/** Parameters for deleting one decision helper note owned by the caller. */
+export interface DecisionForgetNoteParams {
+  /** Identifier of the helper note to delete. */
+  noteId: string
+}
+/** Result of deleting a decision helper note. */
+export interface DecisionForgetNoteResult {
+  /** Whether the named note existed and was removed. */
+  deleted: boolean
 }
 /** Recurring guess assumption agents made across settled decisions. */
 export interface DecisionAgentGuess {
@@ -4559,6 +4664,8 @@ export const ConversationErrorCode = {
   StaleRuleBasis: "stale_rule_basis",
   RuleLimitReached: "rule_limit_reached",
   RuleQuestionNotAllowed: "rule_question_not_allowed",
+  HelperAnswerDisabled: "helper_answer_disabled",
+  AskNotReturned: "ask_not_returned",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -10371,7 +10478,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 358,
+  maxReadyMethods: 361,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10672,6 +10779,9 @@ export const ProductMethod = {
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
   DecisionSetHelper: "decision.setHelper",
+  DecisionHelperQueue: "decision.helperQueue",
+  DecisionShowAnyway: "decision.showAnyway",
+  DecisionForgetNote: "decision.forgetNote",
   ProjectRules: "project.rules",
   RuleChange: "rule.change",
   ConversationDelete: "conversation.delete",
@@ -11056,6 +11166,9 @@ export const productReadyMethods = [
   "decision.log",
   "decision.overview",
   "decision.setHelper",
+  "decision.helperQueue",
+  "decision.showAnyway",
+  "decision.forgetNote",
   "project.rules",
   "rule.change",
   "conversation.delete",
@@ -11418,6 +11531,9 @@ export const productMethodGrants = {
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
   "decision.setHelper": "conversation.write",
+  "decision.helperQueue": "conversation.write",
+  "decision.showAnyway": "conversation.write",
+  "decision.forgetNote": "conversation.write",
   "project.rules": "conversation.write",
   "rule.change": "conversation.write",
   "conversation.delete": "conversation.write",

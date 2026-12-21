@@ -301,6 +301,39 @@ async fn create_conversation(
         .unwrap();
 }
 
+async fn create_helper_conversation(
+    store: &LocalConversationStore,
+    org: &str,
+    principal: &str,
+    now_ms: u64,
+) -> ConversationId {
+    let id = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+    let owner = Owner::person(
+        OrganizationId::new(org).unwrap(),
+        PrincipalId::new(principal).unwrap(),
+    );
+    let creation = Creation::new(
+        owner,
+        PrincipalId::new(principal).unwrap(),
+        "decision-helper".into(),
+        format!("helper-create-{id}"),
+        now_ms.saturating_sub(1_000),
+    )
+    .unwrap();
+    let conversation = Conversation::new(
+        id.clone(),
+        creation,
+        AgentId::parse("claude").unwrap(),
+        ConversationModelId::new("claude-sonnet-4").unwrap(),
+        ConversationApprovalMode::Ask,
+    )
+    .with_role(crate::domain::ConversationRole::DecisionHelper);
+    ConversationRepository::create(store, conversation)
+        .await
+        .unwrap();
+    id
+}
+
 fn sample_ask(
     ask_id: &str,
     assumptions: Vec<AskAssumption>,
@@ -343,6 +376,9 @@ fn sample_ask(
         assumptions,
         asked_of: Some("owner".into()),
         kind: OwnerAskKind::Decision,
+        screening_deadline_ms: None,
+        stakes: None,
+        why_you: None,
     }
 }
 
@@ -534,7 +570,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
         .service
         .change_rule_as_helper(
             caller("org", "kai", "helper-confirm"),
-            &coord_id,
+            &create_helper_conversation(&h.store, "org", "kai", 2_000_000).await,
             RuleChangeRequest {
                 project_id: channel_id.as_str().into(),
                 op: RuleChangeOp::Confirm,
@@ -555,7 +591,7 @@ async fn spec_prul_002_group_member_edits_retires_and_posts_chat() {
         .service
         .change_rule_as_helper(
             caller("org", "kai", "helper-propose"),
-            &coord_id,
+            &create_helper_conversation(&h.store, "org", "kai", 2_000_000).await,
             RuleChangeRequest {
                 project_id: channel_id.as_str().into(),
                 op: RuleChangeOp::Propose,
@@ -804,7 +840,7 @@ async fn spec_prul_003_cas_rejects_stale_proposal_and_edit() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "p1"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::Propose,
@@ -1288,7 +1324,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-no-guess"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1336,7 +1372,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-1"),
-            &chat,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1403,7 +1439,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-2-blocked"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1462,7 +1498,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-after-decline"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1520,7 +1556,7 @@ async fn spec_prul_007_rule_questions_lifecycle_and_setting() {
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-setting-off"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1808,7 +1844,7 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
         .service
         .change_rule_as_helper(
             caller("org", "alice", "alice-q1"),
-            &alice_chat,
+            &create_helper_conversation(&h.store, "org", "alice", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1834,7 +1870,7 @@ async fn spec_prul_001_default_project_multi_user_isolation() {
         .service
         .change_rule_as_helper(
             caller("org", "bob", "bob-q1"),
-            &bob_chat,
+            &create_helper_conversation(&h.store, "org", "bob", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -1961,7 +1997,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-existing"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2044,7 +2080,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-long"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2152,7 +2188,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-shadow"),
-            &chat3,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2183,7 +2219,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-erase"),
-            &chat4,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2214,7 +2250,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-withdraw"),
-            &chat5,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2281,7 +2317,7 @@ async fn spec_prul_007_rule_question_deadlocks_bounds_decline_shadowing_and_chat
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-limit"),
-            &chat6,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2463,7 +2499,7 @@ async fn spec_prul_008_overview_proposals_cap_and_next_question_no_starvation() 
     h.service
         .change_rule_as_helper(
             caller("org", "bob", "bob-private-q"),
-            &bob_coord,
+            &create_helper_conversation(&h.store, "org", "bob", 2_000_000).await,
             RuleChangeRequest {
                 project_id: bob_ch_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2516,7 +2552,7 @@ async fn spec_prul_008_overview_proposals_cap_and_next_question_no_starvation() 
         .service
         .change_rule_as_helper(
             caller("org", "alice", "alice-ch-q"),
-            &alice_coord,
+            &create_helper_conversation(&h.store, "org", "alice", 2_000_000).await,
             RuleChangeRequest {
                 project_id: alice_ch1_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -2943,7 +2979,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-deny-confirm"),
-            &chat_confirm,
+            &create_helper_conversation(&h_denied.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3021,7 +3057,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-deny-decline"),
-            &chat_decline,
+            &create_helper_conversation(&h_denied.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3122,7 +3158,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
             .service
             .change_rule_as_helper(
                 caller("org", "owner", &format!("q-cedar-{idx}")),
-                &chat,
+                &create_helper_conversation(&h_cedar.store, "org", "owner", 2_000_000).await,
                 RuleChangeRequest {
                     project_id: "default".into(),
                     op: RuleChangeOp::AskQuestion,
@@ -3252,7 +3288,7 @@ async fn spec_prul_007_rule_question_settlement_enforces_cedar_rule_change_autho
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-ch-unauth"),
-            &ch_chat,
+            &create_helper_conversation(&h_cedar.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: ch_id.as_str().into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3409,7 +3445,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-wrong-rev"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3434,7 +3470,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-missing-rule"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3459,7 +3495,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-rev1"),
-            &chat1,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3577,7 +3613,7 @@ async fn spec_prul_007_rule_question_captures_base_rev_and_refuses_stale_decline
         .service
         .change_rule_as_helper(
             caller("org", "owner", "q-rev2"),
-            &chat2,
+            &create_helper_conversation(&h.store, "org", "owner", 2_000_000).await,
             RuleChangeRequest {
                 project_id: "default".into(),
                 op: RuleChangeOp::AskQuestion,
@@ -3760,4 +3796,405 @@ async fn spec_prul_004_project_rules_filters_by_rule_id() {
         filtered.proposals[0].proposal.rule_id.as_deref(),
         Some(r1.id.as_str())
     );
+}
+
+#[tokio::test]
+async fn dhlp_phase5_screening_return_notes_settings_and_isolation() {
+    use crate::application::{
+        ConversationListing, DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput,
+        HelperSettingsChange, HelperSettingsKey, Reader,
+    };
+    use nessa_conversation_core::decision_helper::ScreeningVerdictKind;
+
+    let h = harness(None);
+    let org = OrganizationId::new("org").unwrap();
+    let owner_id = PrincipalId::new("owner").unwrap();
+    let owner = Owner::person(org.clone(), owner_id.clone());
+
+    let standard_chat = ConversationId::new("00000000-0000-4000-8000-000000009001").unwrap();
+    create_conversation(&h.store, &standard_chat, owner.clone(), owner_id.clone(), 2_000_000).await;
+    let helper_chat = create_helper_conversation(&h.store, "org", "owner", 2_000_000).await;
+    let registered = ConversationSummaries::register_channel_helper(
+        h.store.as_ref(),
+        &org,
+        "default",
+        &owner_id,
+        &helper_chat,
+        2_000_000,
+    )
+    .await
+    .unwrap();
+    assert_eq!(registered, helper_chat);
+
+    let blank_summary = ConversationSummary::new(
+        Some(nessa_protocol::conversation::domain::ConversationTitle::new("Visible chat").unwrap()),
+        None,
+        2_000_000,
+        false,
+    )
+    .unwrap();
+    ConversationSummaries::record(h.store.as_ref(), &standard_chat, blank_summary.clone(), "default", None)
+        .await
+        .unwrap();
+    ConversationSummaries::record(h.store.as_ref(), &helper_chat, blank_summary, "default", None)
+        .await
+        .unwrap();
+
+    let listed = ConversationListing::list(
+        h.store.as_ref(),
+        &owner,
+        false,
+        50,
+        &Reader::Owner,
+    )
+    .await
+    .unwrap();
+    let listed_ids: Vec<_> = listed.conversations.iter().map(|c| c.conversation.id()).collect();
+    assert!(listed_ids.contains(&&standard_chat));
+    assert!(!listed_ids.contains(&&helper_chat));
+
+    let ask_surface_id = "1".repeat(32);
+    let mut ask1 = sample_ask(&ask_surface_id, vec![], None, 2_000_000);
+    ask1.shown_at_ms = None;
+    ask1.screening_deadline_ms = Some(2_020_000);
+    ask1.asked_of = Some("owner".into());
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &standard_chat,
+        ConversationSummary::after_asking(None, ask1),
+        "default",
+        None,
+    )
+    .await
+    .unwrap();
+
+    let queue_screening = h
+        .service
+        .helper_queue(caller("org", "owner", "q-screen"), Some("default".into()))
+        .await
+        .unwrap();
+    assert_eq!(queue_screening.screening, 1);
+
+    let answer_err = h
+        .service
+        .decision_screen(
+            &helper_chat,
+            &caller("org", "owner", "scr-ans"),
+            DecisionScreenInput {
+                ask_id: ask_surface_id.clone(),
+                verdict: ScreeningVerdictKind::Answer,
+                stakes: None,
+                why_you: None,
+                return_reason: None,
+                prediction_option: Some(0),
+                prediction_confidence: Some(0.9),
+                note: None,
+            },
+        )
+        .await;
+    assert!(matches!(answer_err, Err(ConversationError::HelperAnswerDisabled)));
+
+    let return_disabled = h
+        .service
+        .decision_screen(
+            &helper_chat,
+            &caller("org", "owner", "scr-ret-off"),
+            DecisionScreenInput {
+                ask_id: ask_surface_id.clone(),
+                verdict: ScreeningVerdictKind::Return,
+                stakes: None,
+                why_you: None,
+                return_reason: Some("Already in memory".into()),
+                prediction_option: Some(0),
+                prediction_confidence: Some(0.8),
+                note: None,
+            },
+        )
+        .await;
+    assert!(matches!(return_disabled, Err(ConversationError::InvalidInput)));
+
+    let surfaced = h
+        .service
+        .decision_screen(
+            &helper_chat,
+            &caller("org", "owner", "scr-surf"),
+            DecisionScreenInput {
+                ask_id: ask_surface_id.clone(),
+                verdict: ScreeningVerdictKind::Surface,
+                stakes: Some("high".into()),
+                why_you: Some("Changes billing schema.".into()),
+                return_reason: None,
+                prediction_option: Some(0),
+                prediction_confidence: Some(0.92),
+                note: Some("Needs owner sign-off.".into()),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(surfaced, DecisionScreenOutcome::Surfaced { .. }));
+
+    let late = h
+        .service
+        .decision_screen(
+            &helper_chat,
+            &caller("org", "owner", "scr-late"),
+            DecisionScreenInput {
+                ask_id: ask_surface_id.clone(),
+                verdict: ScreeningVerdictKind::Surface,
+                stakes: Some("low".into()),
+                why_you: Some("Late".into()),
+                return_reason: None,
+                prediction_option: Some(1),
+                prediction_confidence: Some(0.5),
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(late, DecisionScreenOutcome::DroppedLate);
+
+    let after_surface = ConversationSummaries::load(h.store.as_ref(), &standard_chat)
+        .await
+        .unwrap()
+        .unwrap();
+    let shown_ask = after_surface.ask().unwrap();
+    assert!(shown_ask.shown_at_ms.is_some());
+    assert_eq!(shown_ask.stakes.as_deref(), Some("high"));
+    assert_eq!(shown_ask.why_you.as_deref(), Some("Changes billing schema."));
+
+    let settled_summary = ConversationSummary::after_message(
+        Some(&after_surface),
+        "Keep order",
+        None,
+        h.now_ms + 5_000,
+    )
+    .answering(
+        Some(&ask_surface_id),
+        "Keep order",
+        nessa_protocol::conversation::view::Settlement {
+            by: DecisionActor::Pill,
+            kind: nessa_protocol::conversation::view::SettleKind::Decided,
+        },
+        h.now_ms + 5_000,
+    );
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &standard_chat,
+        settled_summary,
+        "default",
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+
+    let overview = h
+        .service
+        .decision_overview(caller("org", "owner", "ov-agree"), Some("default".into()))
+        .await
+        .unwrap();
+    assert_eq!(overview.totals.guessed, 1);
+    assert_eq!(overview.totals.predicted, 1);
+
+    let learn1 = ConversationSummaries::claim_learn_dispatch(
+        h.store.as_ref(),
+        &standard_chat,
+        &ask_surface_id,
+        h.now_ms + 6_000,
+    )
+    .await
+    .unwrap();
+    let learn2 = ConversationSummaries::claim_learn_dispatch(
+        h.store.as_ref(),
+        &standard_chat,
+        &ask_surface_id,
+        h.now_ms + 7_000,
+    )
+    .await
+    .unwrap();
+    assert!(learn1);
+    assert!(!learn2);
+
+    let ask_timeout_id = "2".repeat(32);
+    let mut ask_timeout = sample_ask(&ask_timeout_id, vec![], None, h.now_ms.saturating_sub(25_000));
+    ask_timeout.shown_at_ms = None;
+    ask_timeout.screening_deadline_ms = Some(h.now_ms.saturating_sub(5_000));
+    ask_timeout.asked_of = Some("owner".into());
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &standard_chat,
+        ConversationSummary::after_asking(None, ask_timeout),
+        "default",
+        None,
+    )
+    .await
+    .unwrap();
+    let _ = h.service.sweep_screening_deadlines().await;
+    let timed_out = ConversationSummaries::load(h.store.as_ref(), &standard_chat)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(timed_out.ask().unwrap().shown_at_ms.is_some());
+    assert!(timed_out.ask().unwrap().screening_deadline_ms.is_none());
+
+    let helper_answer_err = h
+        .service
+        .set_helper_settings(
+            caller("org", "owner", "set-ans"),
+            None,
+            HelperSettingsChange::Set {
+                key: HelperSettingsKey::Answer,
+                value: true,
+            },
+            1,
+        )
+        .await;
+    assert!(matches!(helper_answer_err, Err(ConversationError::HelperAnswerDisabled)));
+
+    let updated = h
+        .service
+        .set_helper_settings(
+            caller("org", "owner", "set-sb"),
+            None,
+            HelperSettingsChange::Set {
+                key: HelperSettingsKey::SendBack,
+                value: true,
+            },
+            1,
+        )
+        .await
+        .unwrap();
+    assert!(updated.defaults.send_back);
+    assert!(!updated.defaults.answer);
+
+    let ask_return_id = "3".repeat(32);
+    let mut ask_ret = sample_ask(&ask_return_id, vec![], None, h.now_ms);
+    ask_ret.shown_at_ms = None;
+    ask_ret.screening_deadline_ms = Some(h.now_ms + 20_000);
+    ask_ret.asked_of = Some("owner".into());
+    let ret_chat = ConversationId::new("00000000-0000-4000-8000-000000009002").unwrap();
+    create_conversation(&h.store, &ret_chat, owner.clone(), owner_id.clone(), h.now_ms).await;
+    let asked_summary = ConversationSummary::after_asking(None, ask_ret);
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &ret_chat,
+        asked_summary.clone(),
+        "default",
+        None,
+    )
+    .await
+    .unwrap();
+    let returned_summary = ConversationSummary::after_message(
+        Some(&asked_summary),
+        "[Decision helper] Already covered in project memory.",
+        None,
+        h.now_ms + 1_000,
+    )
+    .answering(
+        Some(&ask_return_id),
+        "Already covered in project memory.",
+        nessa_protocol::conversation::view::Settlement {
+            by: DecisionActor::Helper,
+            kind: nessa_protocol::conversation::view::SettleKind::Returned,
+        },
+        h.now_ms + 1_000,
+    );
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &ret_chat,
+        returned_summary,
+        "default",
+        Some("owner"),
+    )
+    .await
+    .unwrap();
+    let queue_returned = h
+        .service
+        .helper_queue(caller("org", "owner", "q-ret"), Some("default".into()))
+        .await
+        .unwrap();
+    assert_eq!(queue_returned.returned.len(), 1);
+    assert_eq!(queue_returned.returned[0].ask_id, ask_return_id);
+
+    let reopened = h
+        .service
+        .show_decision_anyway(
+            caller("org", "owner", "show-anyway"),
+            ret_chat.clone(),
+            ask_return_id.clone(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(reopened.ask_id, ask_return_id);
+    assert!(reopened.shown_at_ms.is_some());
+    let queue_after_reopen = h
+        .service
+        .helper_queue(caller("org", "owner", "q-ret-2"), Some("default".into()))
+        .await
+        .unwrap();
+    assert!(queue_after_reopen.returned.is_empty());
+
+    let note_out = h
+        .service
+        .helper_notes_edit(
+            &helper_chat,
+            &caller("org", "owner", "note-add"),
+            HelperNotesEditInput {
+                action: "upsert".into(),
+                note_id: Some("note_order".into()),
+                text: Some("Always keep money events ordered".into()),
+                source_label: Some("Learned from your decisions".into()),
+                topic: Some("Always keep money events ordered".into()),
+                source_ask_id: Some(ask_surface_id.clone()),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(note_out["note"]["id"], "note_order");
+
+    let confirmed = h
+        .service
+        .change_rule(
+            caller("org", "owner", "rule-confirm"),
+            RuleChangeRequest {
+                project_id: "default".into(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Always keep money events ordered".into()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap()
+        .rule
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    let notes_after_rule = ConversationSummaries::list_helper_notes(
+        h.store.as_ref(),
+        &org,
+        &owner_id,
+        Some("default"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(notes_after_rule.len(), 1);
+    assert_eq!(notes_after_rule[0].rule_id.as_deref(), Some(confirmed.id.as_str()));
+    assert_eq!(notes_after_rule[0].rule_rev, Some(confirmed.rev));
+
+    let forgot = h
+        .service
+        .forget_helper_note(caller("org", "owner", "note-del"), "note_order".into())
+        .await
+        .unwrap();
+    assert!(forgot);
+    let notes_empty = ConversationSummaries::list_helper_notes(
+        h.store.as_ref(),
+        &org,
+        &owner_id,
+        Some("default"),
+    )
+    .await
+    .unwrap();
+    assert!(notes_empty.is_empty());
 }

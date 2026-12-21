@@ -8,7 +8,7 @@
 import type { OwnerAsk } from "./workspace-index"
 import { clockTime, dayLabel } from "../../model/day-label"
 
-export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick"
+export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick" | "helper"
 
 export type DecisionOutcome =
   | { readonly state: "waiting" }
@@ -107,7 +107,7 @@ export function decisionLine(decision: Decision, now: number): string {
     case "decided":
       return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
     case "returned":
-      return `Sent back · ${ago(outcome.atMs, now)}`
+      return `${outcome.settledBy === "helper" ? "Sent back by the helper" : "Sent back"} · ${ago(outcome.atMs, now)}`
     case "replaced":
       return "Replaced by a newer question"
     case "withdrawn":

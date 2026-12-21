@@ -2,6 +2,7 @@
   "Nessa": {
     "entityTypes": {
       "Owner": {},
+      "Helper": {},
       "Grant": {
         "shape": {
           "type": "Record",
@@ -69,7 +70,7 @@
     "actions": {
       "tool.call": {
         "appliesTo": {
-          "principalTypes": ["Owner", "Grant"],
+          "principalTypes": ["Owner", "Grant", "Helper"],
           "resourceTypes": ["Tool"]
         }
       },

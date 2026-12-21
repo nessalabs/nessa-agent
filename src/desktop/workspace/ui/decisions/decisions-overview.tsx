@@ -15,6 +15,9 @@ import {
   TableRow,
 } from "@nessa-ui/react/table"
 import { DesktopIcon } from "../../../ui/icons"
+import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
+import { agentForProvider } from "../../../model/composer-options"
+import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,22 +25,31 @@ import {
   MenuItem,
 } from "../../../ui/menu"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import {
+  selectActiveGatewayId,
+  selectWaitingDecisions,
+} from "../../adapters/store/selectors"
+import { gatewayModels } from "../../application/workspace-state"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
+  agreementCopy,
   chartTop,
   dayTotal,
   helperFor,
   helperSettingKeys,
   inherits,
+  isHelperSettingEnabled,
   percent,
   proposalStale,
+  type ChangeAnswer,
   type DecisionDay,
   type DecisionInsights,
   type HelperSettingKey,
   type HelperChange,
   type ProjectRow,
   type ProjectRule,
+  type RecentDecision,
   type RuleAnswer,
   type RuleChange,
 } from "../../model/decision-insights"
@@ -67,7 +79,7 @@ const settingWords: Readonly<
   },
   answer: {
     label: "Answer for me when the choice is easy to undo",
-    detail: "Only easy-to-undo choices, and you can change any answer it gives.",
+    detail: "Only easy-to-undo choices. Coming soon.",
     short: "Answers for you",
   },
   askWhy: {
@@ -330,8 +342,8 @@ function Tiles({ insights }: { insights: DecisionInsights }) {
         caption="Helper guessed right"
         value={guessed === undefined ? "–" : `${guessed}%`}
       >
-        <span className="decisions-overview-faint">
-          {totals.guessed} of {totals.predicted} picks
+        <span className="decisions-overview-faint" data-decisions-agreement="">
+          {agreementCopy(totals.guessed, totals.predicted)}
         </span>
       </Stat>
       <Stat
@@ -539,12 +551,39 @@ function HelperSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
+  const activeGatewayId = useWorkspaceSelector(selectActiveGatewayId)
+  const targetGatewayId =
+    insights.projectId === null
+      ? (activeGatewayId ?? LOCAL_GATEWAY_ID)
+      : parseQualifiedId(insights.projectId).gatewayId
+  const models = useWorkspaceSelector((state) =>
+    gatewayModels(state.workspace, targetGatewayId),
+  )
   if (!source) return null
   const settings = helperFor(insights)
   const inherited = projectName !== undefined && inherits(insights)
   const set = (change: HelperChange) =>
     saving.run(source.setHelper(insights.projectId, change, insights.helper.rev))
   const flip = (key: HelperSettingKey, on: boolean) => set({ kind: "set", key, on })
+  const fallbackProvider =
+    settings.agent === undefined
+      ? undefined
+      : agentChoice(settings.agent)?.description.catalogProvider
+  const selectedModel =
+    settings.model === undefined
+      ? undefined
+      : (models.find(
+          (each) =>
+            each.modelId === settings.model &&
+            (settings.agent === undefined ||
+              agentForProvider(each.provider) === settings.agent),
+        ) ??
+        (fallbackProvider === undefined
+          ? undefined
+          : {
+              provider: fallbackProvider,
+              modelId: settings.model,
+            }))
   return (
     <section
       className="decisions-overview-section"
@@ -591,24 +630,75 @@ function HelperSection({
                   <dd>{settings[key] ? "On" : "Off"}</dd>
                 </div>
               ))}
+              {settings.model ? (
+                <div>
+                  <dt>Model</dt>
+                  <dd>{settings.model}</dd>
+                </div>
+              ) : null}
             </dl>
           </SettingsRow>
         ) : (
-          helperSettingKeys.map((key) => (
-            <SettingsRow
-              key={key}
-              label={settingWords[key].label}
-              detail={settingWords[key].detail}
-              control={
-                <Switch
-                  checked={settings[key]}
-                  disabled={saving.busy}
-                  data-decisions-helper-setting={key}
-                  onCheckedChange={(on) => flip(key, on)}
+          <>
+            {helperSettingKeys.map((key) => {
+              const enabled = isHelperSettingEnabled(key)
+              return (
+                <SettingsRow
+                  key={key}
+                  label={settingWords[key].label}
+                  detail={settingWords[key].detail}
+                  control={
+                    <Switch
+                      checked={enabled ? settings[key] : false}
+                      disabled={saving.busy || !enabled}
+                      data-decisions-helper-setting={key}
+                      onCheckedChange={(on) => flip(key, on)}
+                    />
+                  }
                 />
-              }
-            />
-          ))
+              )
+            })}
+            {models.length > 0 ? (
+              <SettingsRow
+                label="Helper model"
+                detail={
+                  settings.model
+                    ? `Uses ${settings.model}.`
+                    : "Uses the gateway default model."
+                }
+                control={
+                  <div
+                    className="decisions-overview-model-control"
+                    data-decisions-helper-model=""
+                  >
+                    <CatalogueModelPicker
+                      models={models}
+                      value={selectedModel}
+                      disabled={saving.busy}
+                      className="decisions-helper-model-picker"
+                      onChange={(model) => {
+                        const agent = agentForProvider(model.provider)
+                        if (agent) {
+                          set({ kind: "setModel", agent, model: model.modelId })
+                        }
+                      }}
+                    />
+                    {settings.model ? (
+                      <Button
+                        variant="plain"
+                        size="24"
+                        disabled={saving.busy}
+                        data-decisions-helper-model-reset=""
+                        onClick={() => set({ kind: "clearModel" })}
+                      >
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+              />
+            ) : null}
+          </>
         )}
       </SettingsGroup>
     </section>
@@ -657,6 +747,65 @@ function NotesSection({ insights }: { insights: DecisionInsights }) {
   )
 }
 
+function RecentDecisionItem({ each }: { each: RecentDecision }) {
+  const source = useInsightsSource()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<Exclude<ChangeAnswer, "sent">>()
+  const showAnyway = () => {
+    if (!source || !each.sessionId) return
+    setBusy(true)
+    setFailed(undefined)
+    source.showAnyway(each.sessionId, each.askId).then(
+      (result) => {
+        setBusy(false)
+        if (result !== "sent") setFailed(result)
+      },
+      () => {
+        setBusy(false)
+        setFailed("unavailable")
+      },
+    )
+  }
+  return (
+    <li data-decisions-recent-row={each.askId}>
+      <span className="decisions-overview-item">
+        <span>{each.question}</span>
+        <span className="decisions-overview-faint">
+          {each.answer}
+          {each.taught ? ` · ${each.taught}` : ""}
+        </span>
+        {failed ? (
+          <span className="decisions-overview-faint" role="status">
+            {failed === "gone"
+              ? "That ask is no longer open."
+              : "Could not show that ask again."}
+          </span>
+        ) : null}
+      </span>
+      {each.by === "sent-back" && each.sessionId && source ? (
+        <Button
+          variant="plain"
+          size="24"
+          disabled={busy}
+          data-decisions-recent-show-anyway={each.askId}
+          onClick={showAnyway}
+        >
+          Show me anyway
+        </Button>
+      ) : null}
+      <Badge variant="secondary" className="decisions-overview-tag" data-by={each.by}>
+        {each.by === "helper"
+          ? "By the helper"
+          : each.by === "sent-back"
+            ? "Sent back"
+            : each.against
+              ? "Against the recommendation"
+              : "By you"}
+      </Badge>
+    </li>
+  )
+}
+
 function ProjectParts({
   insights,
   project,
@@ -678,28 +827,7 @@ function ProjectParts({
           <>
             <ul className="decisions-overview-list" data-decisions-recent="">
               {insights.recent.map((each) => (
-                <li key={each.askId}>
-                  <span className="decisions-overview-item">
-                    <span>{each.question}</span>
-                    <span className="decisions-overview-faint">
-                      {each.answer}
-                      {each.taught ? ` · ${each.taught}` : ""}
-                    </span>
-                  </span>
-                  <Badge
-                    variant="secondary"
-                    className="decisions-overview-tag"
-                    data-by={each.by}
-                  >
-                    {each.by === "helper"
-                      ? "By the helper"
-                      : each.by === "sent-back"
-                        ? "Sent back"
-                        : each.against
-                          ? "Against the recommendation"
-                          : "By you"}
-                  </Badge>
-                </li>
+                <RecentDecisionItem key={each.askId} each={each} />
               ))}
             </ul>
             {insights.truncated && (

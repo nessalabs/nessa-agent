@@ -304,6 +304,7 @@ pub struct AgentBrief {
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
     pub initiator: Option<ActionContext>,
     pub conversation: Option<ConversationId>,
+    pub is_decision_helper: bool,
 }
 
 impl AgentBrief {
@@ -1236,6 +1237,18 @@ impl ConversationService {
                     Err(error) => return Err(error),
                 }
             }
+            for helper_conv in self
+                .inner
+                .summaries
+                .channel_helpers_in_project(found.owner().organization(), id.as_str())
+                .await?
+            {
+                match self.delete(helper_conv, caller.clone()).await {
+                    Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
+                    Err(ConversationError::NotFound | ConversationError::Deleted) => {}
+                    Err(error) => return Err(error),
+                }
+            }
             let moving = self.inner.owner_moves.moving().await;
             for placed in store.conversations_in(id).await? {
                 if super::load_conversation(self.inner.metadata.as_ref(), &placed)
@@ -1395,6 +1408,21 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<AgentBrief, ConversationError> {
+        let is_decision_helper = super::load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .is_some_and(|record| record.is_decision_helper());
+        if is_decision_helper {
+            let place = self.helper_agent_place(id).await?;
+            return Ok(AgentBrief {
+                place,
+                job: Some(super::decision_helper::HELPER_SYSTEM_INSTRUCTIONS.to_owned()),
+                style: None,
+                account: None,
+                initiator: None,
+                conversation: Some(id.clone()),
+                is_decision_helper: true,
+            });
+        }
         let (job, style) = self.role_and_style(id).await?;
         Ok(AgentBrief {
             place: self.agent_place(id).await?,
@@ -1403,7 +1431,40 @@ impl ConversationService {
             account: None,
             initiator: None,
             conversation: Some(id.clone()),
+            is_decision_helper: false,
         })
+    }
+
+    async fn helper_agent_place(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<AgentPlace>, ConversationError> {
+        let Some(binding) = self
+            .inner
+            .summaries
+            .helper_project_for_conversation(id)
+            .await?
+        else {
+            return Ok(None);
+        };
+        if binding.project_id == ChannelId::DEFAULT {
+            return Ok(self.inner.workspace.as_ref().map(|folder| AgentPlace {
+                folder: PathBuf::from(folder),
+                instructions: format!(
+                    "Decision helper workspace for default project at {folder}."
+                ),
+            }));
+        }
+        let Ok(channel_id) = ChannelId::new(&binding.project_id) else {
+            return Ok(None);
+        };
+        let Some(store) = self.channel_store() else {
+            return Ok(None);
+        };
+        let Some(found) = store.get(&channel_id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(AgentPlace::of(&found)))
     }
 
     /// The folder of stored channel `id`, `None` when no such channel is

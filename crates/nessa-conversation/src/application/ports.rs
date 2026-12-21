@@ -944,6 +944,114 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, StoredHelperSettings> {
         Box::pin(async { Err(ConversationError::Unavailable) })
     }
+    fn channel_helper(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner: &PrincipalId,
+    ) -> ConversationFuture<'_, Option<ConversationId>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn register_channel_helper(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner: &PrincipalId,
+        _conversation_id: &ConversationId,
+        _created_at_ms: u64,
+    ) -> ConversationFuture<'_, ConversationId> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn channel_helpers_in_project(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn helper_project_for_conversation(
+        &self,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, Option<HelperConversationBinding>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn due_screening_asks(&self) -> ConversationFuture<'_, Vec<DueScreeningAsk>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn surface_screening_ask(
+        &self,
+        _update: SurfaceScreeningUpdate,
+    ) -> ConversationFuture<'_, Option<nessa_protocol::conversation::view::OwnerAsk>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn record_screening_prediction(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+        _screening_note: Option<&str>,
+        _prediction_json: Option<&str>,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn claim_learn_dispatch(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+        _at_ms: u64,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn claim_reason_dispatch(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+        _at_ms: u64,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn mark_shown_anyway(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn helper_queue(
+        &self,
+        _organization: &OrganizationId,
+        _owner: &PrincipalId,
+        _project_id: Option<&str>,
+    ) -> ConversationFuture<'_, StoredHelperQueue> {
+        Box::pin(async { Ok(StoredHelperQueue::default()) })
+    }
+    fn list_helper_notes(
+        &self,
+        _organization: &OrganizationId,
+        _owner: &PrincipalId,
+        _project_id: Option<&str>,
+    ) -> ConversationFuture<'_, Vec<StoredHelperNote>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn upsert_helper_note(
+        &self,
+        _write: HelperNoteWrite,
+    ) -> ConversationFuture<'_, StoredHelperNote> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn delete_helper_note(
+        &self,
+        _organization: &OrganizationId,
+        _owner: &PrincipalId,
+        _note_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn convert_notes_to_rule_pointer(
+        &self,
+        _pointer: HelperNoteRulePointer,
+    ) -> ConversationFuture<'_, u64> {
+        Box::pin(async { Ok(0) })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1026,22 +1134,32 @@ pub struct RuleQuestionResolution<'a> {
     pub at_ms: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HelperSettingsFlags {
+    pub screen: bool,
+    pub send_back: bool,
+    pub answer: bool,
     pub ask_why: bool,
     pub rule_questions: bool,
+    pub agent: Option<String>,
+    pub model: Option<String>,
 }
 
 impl Default for HelperSettingsFlags {
     fn default() -> Self {
         Self {
+            screen: true,
+            send_back: false,
+            answer: false,
             ask_why: true,
             rule_questions: true,
+            agent: None,
+            model: None,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredHelperSettings {
     pub defaults: HelperSettingsFlags,
     pub own: Option<HelperSettingsFlags>,
@@ -1049,22 +1167,107 @@ pub struct StoredHelperSettings {
 }
 
 impl StoredHelperSettings {
-    pub fn effective(self) -> HelperSettingsFlags {
-        self.own.unwrap_or(self.defaults)
+    pub fn effective(&self) -> HelperSettingsFlags {
+        self.own.clone().unwrap_or_else(|| self.defaults.clone())
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HelperSettingsKey {
+    Screen,
+    SendBack,
+    Answer,
     AskWhy,
     RuleQuestions,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HelperSettingsChange {
     Set { key: HelperSettingsKey, value: bool },
     Inherit,
     Own,
+    SetModel { agent: String, model: String },
+    ClearModel,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HelperConversationBinding {
+    pub organization_id: OrganizationId,
+    pub project_id: String,
+    pub owner_id: PrincipalId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DueScreeningAsk {
+    pub conversation_id: ConversationId,
+    pub organization_id: OrganizationId,
+    pub project_id: String,
+    pub ask: nessa_protocol::conversation::view::OwnerAsk,
+    pub deadline_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SurfaceScreeningUpdate {
+    pub conversation_id: ConversationId,
+    pub ask_id: String,
+    pub shown_at_ms: u64,
+    pub stakes: Option<String>,
+    pub why_you: Option<String>,
+    pub screening_note: Option<String>,
+    pub prediction_json: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredHelperNote {
+    pub project_id: String,
+    pub note_id: String,
+    pub text: String,
+    pub source: String,
+    pub topic_key: Option<String>,
+    pub rule_id: Option<String>,
+    pub rule_rev: Option<u64>,
+    pub source_ask_id: Option<String>,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HelperNoteWrite {
+    pub organization_id: OrganizationId,
+    pub project_id: String,
+    pub owner_id: PrincipalId,
+    pub note_id: String,
+    pub text: String,
+    pub source: String,
+    pub topic_key: Option<String>,
+    pub source_ask_id: Option<String>,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HelperNoteRulePointer {
+    pub organization_id: OrganizationId,
+    pub project_id: String,
+    pub topic_key: String,
+    pub rule_id: String,
+    pub rule_rev: u64,
+    pub rule_text: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredHelperReturn {
+    pub conversation_id: ConversationId,
+    pub ask_id: String,
+    pub question: String,
+    pub why: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoredHelperQueue {
+    pub screening: u64,
+    pub returned: Vec<StoredHelperReturn>,
 }
 
 #[derive(Clone, Debug)]
@@ -1155,6 +1358,10 @@ pub struct StoredDecisionLogRow {
     pub changes: Vec<DecisionChangeRecord>,
     pub asked_at_ms: u64,
     pub shown_at_ms: Option<u64>,
+    pub prediction_choice: Option<u8>,
+    pub shown_anyway: bool,
+    pub learned_at_ms: Option<u64>,
+    pub reason_sent_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

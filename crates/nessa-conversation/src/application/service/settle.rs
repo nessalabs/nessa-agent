@@ -1,6 +1,8 @@
 use super::agent_tools::AnswerState;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
-use crate::application::access_policy::{AutoPickFact, SettleFact, VoiceSettleFact};
+use crate::application::access_policy::{
+    AutoPickFact, HelperSettleFact, SettleFact, VoiceSettleFact,
+};
 use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_auth::domain::PrincipalId;
@@ -34,6 +36,7 @@ pub(super) fn settlement_of(
 ) -> Option<Settlement> {
     let by = match origin? {
         TurnOrigin::AutoPick => DecisionActor::AutoPick,
+        TurnOrigin::DecisionHelper => DecisionActor::Helper,
         TurnOrigin::Person { .. } => match (expected, spoken) {
             (None, _) => DecisionActor::Chat,
             (Some(_), true) => DecisionActor::Voice,
@@ -129,13 +132,35 @@ impl ConversationService {
         let stale_rule_basis = self
             .has_stale_rule_basis(record.organization(), &project_id, record.owner(), ask)
             .await?;
+        let helper = match settlement.by {
+            DecisionActor::Helper => {
+                let flags = self
+                    .inner
+                    .summaries
+                    .helper_settings(
+                        &sender.organization_id,
+                        &sender.principal_id,
+                        Some(&project_id),
+                    )
+                    .await?
+                    .effective();
+                Some(HelperSettleFact {
+                    send_back_on: flags.send_back,
+                    answer_on: false,
+                    access: ask.access.is_some(),
+                })
+            }
+            _ => None,
+        };
         let fact = SettleFact {
             actor: settlement.by,
             kind: settlement.kind,
             ask_kind: ask.kind,
             stale_rule_basis,
+            still_screening: ask.shown_at_ms.is_none(),
             auto_pick,
             voice,
+            helper,
         };
         Ok(self
             .access()
@@ -217,6 +242,7 @@ impl ConversationService {
             kind: SettleKind::Decided,
             ask_kind: effective.kind,
             stale_rule_basis,
+            still_screening: effective.shown_at_ms.is_none(),
             auto_pick: Some(AutoPickFact::of(
                 &effective,
                 settings,
@@ -224,6 +250,7 @@ impl ConversationService {
                 deadline,
             )),
             voice: None,
+            helper: None,
         };
         Ok(self
             .access()

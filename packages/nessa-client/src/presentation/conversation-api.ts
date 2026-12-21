@@ -28,10 +28,13 @@ import type {
   ConversationMessageStatusResult,
   ConversationDecisionsResult,
   DecisionExplainResult,
+  DecisionForgetNoteResult,
+  DecisionHelperQueueResult,
   DecisionLogResult,
   DecisionOverviewResult,
   DecisionSetHelperParams,
   DecisionSetHelperResult,
+  DecisionShowAnywayResult,
   ProjectRulesParams,
   ProjectRulesResult,
   RuleChangeParams,
@@ -88,9 +91,12 @@ import {
   conversationMessageStatus,
   conversationDecisions,
   decisionExplain,
+  decisionForgetNote,
+  decisionHelperQueue,
   decisionLog,
   decisionOverview,
   decisionSetHelper,
+  decisionShowAnyway,
   decisionSettings,
   pauseAutoPickApplied,
   projectRules,
@@ -515,6 +521,12 @@ export type ConversationApi = {
   ) => Promise<ProjectRulesResult>
   changeRule: (params: RuleChangeParams) => Promise<RuleChangeResult>
   setDecisionHelper: (params: DecisionSetHelperParams) => Promise<DecisionSetHelperResult>
+  decisionHelperQueue: (projectId?: string) => Promise<DecisionHelperQueueResult>
+  showDecisionAnyway: (
+    conversationId: string,
+    askId: string,
+  ) => Promise<DecisionShowAnywayResult>
+  forgetDecisionNote: (noteId: string) => Promise<DecisionForgetNoteResult>
   /**
    * The owner's remembered permission rules, in the order they were stored.
    * A shared user is refused. A rule is one tool in one workspace.
@@ -1620,6 +1632,30 @@ export function createConversationApi(
         throw new TypeError("Invalid decision setHelper params")
       return decisionSetHelper(
         await session.request(ProductMethod.DecisionSetHelper, params),
+      )
+    },
+    decisionHelperQueue: async (projectId) => {
+      const params = projectId === undefined ? {} : { projectId }
+      if (!fitsProductShape(params, "DecisionHelperQueueParams"))
+        throw new TypeError("Invalid decision helperQueue params")
+      return decisionHelperQueue(
+        await session.request(ProductMethod.DecisionHelperQueue, params),
+      )
+    },
+    showDecisionAnyway: async (convId, askId) => {
+      const params = { conversationId: convId, askId }
+      if (!fitsProductShape(params, "DecisionShowAnywayParams"))
+        throw new TypeError("Invalid decision showAnyway params")
+      return decisionShowAnyway(
+        await session.request(ProductMethod.DecisionShowAnyway, params),
+      )
+    },
+    forgetDecisionNote: async (noteId) => {
+      const params = { noteId }
+      if (!fitsProductShape(params, "DecisionForgetNoteParams"))
+        throw new TypeError("Invalid decision forgetNote params")
+      return decisionForgetNote(
+        await session.request(ProductMethod.DecisionForgetNote, params),
       )
     },
     delete: (id, options) =>

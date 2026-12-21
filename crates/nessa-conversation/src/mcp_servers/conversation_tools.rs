@@ -9,10 +9,14 @@ use crate::application::{
     MAX_EVENT_READERS,
 };
 use crate::application::{
-    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DirectoryToolAnswer,
-    DirectoryToolRequest, PublishKept, PublishOver, TurnChain, TurnOrigin, TurnReading,
-    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS,
-    MAX_TURN_HOPS, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DecisionScreenInput,
+    DecisionScreenOutcome, DirectoryToolAnswer, DirectoryToolRequest, HelperNotesEditInput,
+    HelperProposeRuleInput, PublishKept, PublishOver, TurnChain, TurnOrigin, TurnReading,
+    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+    HELPER_NOTES_EDIT_TOOL, HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL,
+    HELPER_READ_PROJECT_ARTIFACT_TOOL, HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_DIRECTORY_WRITE_BYTES,
+    MAX_EARLIER_TURNS, MAX_TURN_HOPS, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -322,6 +326,121 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "additionalProperties": false,
                 },
                 "annotations": {"readOnlyHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": DECISION_SCREEN_TOOL,
+                "description": "Record a single screening verdict (surface or return) and private prediction for an open ask in this project. Available only to the person's decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "askId": {"type": "string", "minLength": 32, "maxLength": 32},
+                        "verdict": {"type": "string", "enum": ["surface", "return", "answer"]},
+                        "stakes": {"type": "string", "enum": ["low", "medium", "high"]},
+                        "whyYou": {"type": "string", "minLength": 1, "maxLength": 160},
+                        "returnReason": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "prediction": {
+                            "type": "object",
+                            "properties": {
+                                "option": {"type": "integer", "minimum": 0, "maximum": 3},
+                                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                            },
+                            "required": ["option"],
+                            "additionalProperties": false,
+                        },
+                        "note": {"type": "string", "minLength": 1, "maxLength": 240},
+                    },
+                    "required": ["askId", "verdict"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_READ_PROJECT_CONTEXT_TOOL,
+                "description": "Read-only snapshot of project instructions, memory files, confirmed rules, project chat, other threads' summaries, and your notes. Available only to the decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "askingConversationId": {"type": "string", "minLength": 36, "maxLength": 36},
+                    },
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_READ_CHAT_TOOL,
+                "description": "Read-only bounded transcript of a conversation in this project (such as the asking chat or project chat). Available only to the decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "conversationId": {"type": "string", "minLength": 36, "maxLength": 36},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+                    },
+                    "required": ["conversationId"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_LIST_PROJECT_ARTIFACTS_TOOL,
+                "description": "Read-only list of published artifacts across this project or one conversation in it. Available only to the decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "conversationId": {"type": "string", "minLength": 36, "maxLength": 36},
+                    },
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_READ_PROJECT_ARTIFACT_TOOL,
+                "description": "Read-only bounded text content of a published artifact in this project. Available only to the decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "conversationId": {"type": "string", "minLength": 36, "maxLength": 36},
+                        "artifactId": {"type": "string", "minLength": 32, "maxLength": 32},
+                        "version": {"type": "integer", "minimum": 1},
+                    },
+                    "required": ["conversationId", "artifactId"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_NOTES_EDIT_TOOL,
+                "description": "List, upsert, or delete your own private decision helper notes for this person and project.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "action": {"type": "string", "enum": ["list", "upsert", "delete"]},
+                        "noteId": {"type": "string", "minLength": 1, "maxLength": 64},
+                        "text": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "source": {"type": "string", "minLength": 1, "maxLength": 128},
+                        "topic": {"type": "string", "minLength": 1, "maxLength": 160},
+                        "sourceAskId": {"type": "string", "minLength": 32, "maxLength": 32},
+                    },
+                    "required": ["action"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+            }),
+            json!({
+                "name": HELPER_PROPOSE_RULE_TOOL,
+                "description": "Propose a new or updated project rule for a person to review and confirm. Available only to the decision helper.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "ruleId": {"type": "string", "minLength": 1, "maxLength": 64},
+                        "baseRev": {"type": "integer", "minimum": 1},
+                        "askId": {"type": "string", "minLength": 32, "maxLength": 32},
+                        "label": {"type": "string", "minLength": 1, "maxLength": 128},
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
             json!({
                 "name": REQUEST_ACCESS_TOOL,
@@ -1480,6 +1599,305 @@ async fn run(
                     .collect::<Vec<_>>(),
             }))
         }
+        DECISION_SCREEN_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct PredictionArgs {
+                option: u8,
+                #[serde(default)]
+                confidence: Option<f64>,
+            }
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct ScreenArgs {
+                ask_id: String,
+                verdict: String,
+                #[serde(default)]
+                stakes: Option<String>,
+                #[serde(default)]
+                why_you: Option<String>,
+                #[serde(default)]
+                return_reason: Option<String>,
+                #[serde(default)]
+                prediction: Option<PredictionArgs>,
+                #[serde(default)]
+                note: Option<String>,
+            }
+            let args: ScreenArgs = parse(arguments)?;
+            let verdict = match args.verdict.as_str() {
+                "surface" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Surface,
+                "return" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Return,
+                "answer" => nessa_conversation_core::decision_helper::ScreeningVerdictKind::Answer,
+                _ => return Err("invalid_request".to_owned()),
+            };
+            let action = identity(&source, &call, "decision-screen");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            let outcome = service
+                .decision_screen(
+                    source.conversation(),
+                    &source.caller(),
+                    DecisionScreenInput {
+                        ask_id: args.ask_id,
+                        verdict,
+                        stakes: args.stakes,
+                        why_you: args.why_you,
+                        return_reason: args.return_reason,
+                        prediction_option: args.prediction.as_ref().map(|p| p.option),
+                        prediction_confidence: args.prediction.and_then(|p| p.confidence),
+                        note: args.note,
+                    },
+                )
+                .await
+                .map_err(code)?;
+            Ok(match outcome {
+                DecisionScreenOutcome::Surfaced { shown_at_ms } => {
+                    json!({ "status": "surfaced", "shownAtMs": shown_at_ms })
+                }
+                DecisionScreenOutcome::Returned => json!({ "status": "returned" }),
+                DecisionScreenOutcome::DroppedLate => json!({ "status": "dropped_late" }),
+            })
+        }
+        HELPER_READ_PROJECT_CONTEXT_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                #[serde(default)]
+                asking_conversation_id: Option<String>,
+            }
+            let args: Args = parse(arguments)?;
+            let asking_conv = args
+                .asking_conversation_id
+                .as_deref()
+                .map(|raw| ConversationId::new(raw).map_err(|_| "invalid_request".to_owned()))
+                .transpose()?;
+            let action = identity(&source, &call, "helper-read-project-context");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_read_project_context(source.conversation(), &source.caller(), asking_conv)
+                .await
+                .map_err(code)
+        }
+        HELPER_READ_CHAT_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                conversation_id: String,
+                #[serde(default)]
+                limit: Option<usize>,
+            }
+            let args: Args = parse(arguments)?;
+            let target =
+                ConversationId::new(&args.conversation_id).map_err(|_| "invalid_request".to_owned())?;
+            let action = identity(&source, &call, "helper-read-chat");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_read_chat(source.conversation(), &source.caller(), target, args.limit)
+                .await
+                .map_err(code)
+        }
+        HELPER_LIST_PROJECT_ARTIFACTS_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                #[serde(default)]
+                conversation_id: Option<String>,
+            }
+            let args: Args = parse(arguments)?;
+            let target = args
+                .conversation_id
+                .as_deref()
+                .map(|raw| ConversationId::new(raw).map_err(|_| "invalid_request".to_owned()))
+                .transpose()?;
+            let action = identity(&source, &call, "helper-list-project-artifacts");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_list_project_artifacts(source.conversation(), &source.caller(), target)
+                .await
+                .map_err(code)
+        }
+        HELPER_READ_PROJECT_ARTIFACT_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                conversation_id: String,
+                artifact_id: String,
+                #[serde(default)]
+                version: Option<u32>,
+            }
+            let args: Args = parse(arguments)?;
+            let target =
+                ConversationId::new(&args.conversation_id).map_err(|_| "invalid_request".to_owned())?;
+            let action = identity(&source, &call, "helper-read-project-artifact");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: action,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_read_project_artifact(
+                    source.conversation(),
+                    &source.caller(),
+                    target,
+                    args.artifact_id,
+                    args.version,
+                )
+                .await
+                .map_err(code)
+        }
+        HELPER_NOTES_EDIT_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                action: String,
+                #[serde(default)]
+                note_id: Option<String>,
+                #[serde(default)]
+                text: Option<String>,
+                #[serde(default)]
+                source: Option<String>,
+                #[serde(default)]
+                topic: Option<String>,
+                #[serde(default)]
+                source_ask_id: Option<String>,
+            }
+            let args: Args = parse(arguments)?;
+            let cmd = identity(&source, &call, "helper-notes-edit");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: cmd,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_notes_edit(
+                    source.conversation(),
+                    &source.caller(),
+                    HelperNotesEditInput {
+                        action: args.action,
+                        note_id: args.note_id,
+                        text: args.text,
+                        source_label: args.source,
+                        topic: args.topic,
+                        source_ask_id: args.source_ask_id,
+                    },
+                )
+                .await
+                .map_err(code)
+        }
+        HELPER_PROPOSE_RULE_TOOL => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Args {
+                text: String,
+                #[serde(default)]
+                rule_id: Option<String>,
+                #[serde(default)]
+                base_rev: Option<u64>,
+                #[serde(default)]
+                ask_id: Option<String>,
+                #[serde(default)]
+                label: Option<String>,
+            }
+            let args: Args = parse(arguments)?;
+            let cmd = identity(&source, &call, "helper-propose-rule");
+            let source = service
+                .admit_agent_tool(
+                    source,
+                    call.clone(),
+                    tool,
+                    None,
+                    AgentToolRequest {
+                        logical: call,
+                        command: cmd,
+                    },
+                    stop,
+                )
+                .await
+                .map_err(code)?;
+            service
+                .helper_propose_rule(
+                    source.conversation(),
+                    &source.caller(),
+                    HelperProposeRuleInput {
+                        text: args.text,
+                        rule_id: args.rule_id,
+                        base_rev: args.base_rev,
+                        ask_id: args.ask_id,
+                        label: args.label,
+                    },
+                )
+                .await
+                .map_err(code)
+        }
         REQUEST_ACCESS_TOOL => {
             let (access, ask_id, reason) = parse::<RequestAccess>(arguments)?.kept()?;
             let action = identity(&source, &call, "request-access");
@@ -1687,6 +2105,7 @@ fn turn_chain(chain: &TurnChain) -> Value {
             TurnOrigin::App { .. } => "app",
             TurnOrigin::Event { .. } => "event",
             TurnOrigin::AutoPick => "autoPick",
+            TurnOrigin::DecisionHelper => "helper",
             TurnOrigin::Internal | TurnOrigin::Nudge { .. } => "internal",
             TurnOrigin::Agent { .. }
             | TurnOrigin::Resumed { .. }
@@ -1771,7 +2190,7 @@ fn turn_entry(turn: &TurnReading, room: usize) -> Value {
             entry["from"] = json!({"threadId": thread, "executionId": execution});
         }
         TurnOrigin::App { server, tool } => entry["app"] = json!({"server": server, "tool": tool}),
-        TurnOrigin::AutoPick | TurnOrigin::Internal => {}
+        TurnOrigin::AutoPick | TurnOrigin::DecisionHelper | TurnOrigin::Internal => {}
     }
     entry
 }

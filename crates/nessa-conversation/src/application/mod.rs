@@ -253,13 +253,14 @@ pub use window_control_audit::{
 };
 mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
+pub use drive_tools::{helper_refusal, helper_tool_call};
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
-    EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, OwnerAccess, PairedAccess,
-    PairedParty, PairedRefusal, ProfileFact, RequestShape, RuleChangeActor, RuleChangeFact,
-    RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
-    VoiceSettleFact, EXPLAIN_WINDOW_MS,
+    EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, HelperSettleFact,
+    OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact, RequestShape,
+    RuleChangeActor, RuleChangeFact, RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact,
+    ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -339,14 +340,16 @@ pub use ports::{
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, CreationCount, DecisionChangeRecord,
-    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, HelperSettingsChange,
-    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations,
-    ObservationCursor, ObservedConversations, OwnerTransfer, ProjectRuleWrite,
-    ProjectRuleWriteOutcome, RuleQuestionResolution, RuntimeReadiness, SentFrom,
-    StoredDecisionLogRow, StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
-    StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
-    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    DecisionLogPage, DecisionsRead, DueScreeningAsk, HeldRange, HeldRangeError,
+    HelperConversationBinding, HelperNoteRulePointer, HelperNoteWrite, HelperSettingsChange,
+    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations, ObservationCursor,
+    ObservedConversations, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
+    RuleQuestionResolution, RuntimeReadiness, SentFrom, StoredDecisionLogRow, StoredHelperNote,
+    StoredHelperQueue, StoredHelperReturn, StoredHelperSettings, StoredProjectRule,
+    StoredProjectRuleHistoryEntry, StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource,
+    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
+    SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
+    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -382,10 +385,13 @@ pub use service::{
     ThreadEvent,
 };
 pub use service::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
+    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, DecisionScreenInput,
+    DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput, ProjectRuleProposalView,
     ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
-    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
-    RULE_QUESTION_ONCE_LABEL,
+    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
+    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL, PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL,
+    RULE_QUESTION_DECLINE_LABEL, RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,

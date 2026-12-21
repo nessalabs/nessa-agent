@@ -9,9 +9,12 @@ import {
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   decisionExplain,
+  decisionForgetNote,
+  decisionHelperQueue,
   decisionLog,
   decisionOverview,
   decisionSetHelper,
+  decisionShowAnyway,
   decisionWordsKept,
   maxPolicyRevision,
   minExpectedPolicyRevision,
@@ -2267,7 +2270,17 @@ describe("decision schema string validation", () => {
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
     ...overrides,
   })
@@ -2607,25 +2620,41 @@ describe("decision schema string validation", () => {
       }),
     ).toThrow("Invalid conversation askId")
 
+    const baseFlags = {
+      screen: true,
+      sendBack: false,
+      answer: false,
+      askWhy: true,
+      ruleQuestions: true,
+    }
+    const ownFlags = {
+      screen: true,
+      sendBack: true,
+      answer: false,
+      askWhy: false,
+      ruleQuestions: true,
+      agent: "claude",
+      model: "claude-sonnet-4",
+    }
     expect(
       decisionSetHelper({
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: false, ruleQuestions: true },
+          defaults: baseFlags,
+          own: ownFlags,
           rev: 2,
         },
       }),
     ).toEqual({
       helper: {
-        defaults: { askWhy: true, ruleQuestions: true },
-        own: { askWhy: false, ruleQuestions: true },
+        defaults: baseFlags,
+        own: ownFlags,
         rev: 2,
       },
     })
 
     expect(() =>
       decisionSetHelper({
-        helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 0 },
+        helper: { defaults: baseFlags, rev: 0 },
       }),
     ).toThrow("Invalid decision helper rev")
 
@@ -2639,16 +2668,63 @@ describe("decision schema string validation", () => {
           question: "Make refund delay a rule?",
         },
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: true, ruleQuestions: false },
+          defaults: baseFlags,
+          own: { ...baseFlags, ruleQuestions: false },
           rev: 3,
         },
+        notes: [
+          {
+            id: "note_1",
+            text: "Prefers reversible changes.",
+            source: "Learned from your decisions",
+            projectId: "payments",
+          },
+        ],
       }),
     )
     expect(extended.proposals).toHaveLength(1)
     expect(extended.guesses).toEqual([{ text: "Refund delay", count: 3 }])
     expect(extended.nextQuestion?.askId).toBe(askId)
     expect(extended.helper.own?.ruleQuestions).toBe(false)
+    expect(extended.notes).toHaveLength(1)
+
+    expect(
+      decisionHelperQueue({
+        screening: 1,
+        returned: [
+          {
+            conversationId: CONVERSATION,
+            askId,
+            question: "Use Redis?",
+            why: "Already answered in rules.",
+            atMs: 5_000,
+          },
+        ],
+        answered: [],
+        truncated: false,
+      }),
+    ).toMatchObject({ screening: 1, truncated: false })
+
+    expect(
+      decisionShowAnyway({
+        ask: {
+          askId,
+          question: "Use Redis?",
+          choices: [
+            { label: "Redis", consequence: "Fast." },
+            { label: "Postgres", consequence: "Simple." },
+          ],
+          recommended: 0,
+          reason: "Fast.",
+          askedAtMs: 5_000,
+          shownAtMs: 5_000,
+          stakes: "medium",
+          whyYou: "Affects deployment footprint.",
+        },
+      }).ask.whyYou,
+    ).toBe("Affects deployment footprint.")
+
+    expect(decisionForgetNote({ deleted: true })).toEqual({ deleted: true })
 
     expect(() =>
       decisionOverview(

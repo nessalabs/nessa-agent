@@ -3279,7 +3279,17 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
   }
   const request = vi
@@ -3374,16 +3384,60 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
   const changeResult = { projectId: "payments", rule, truncated: false }
   const helperResult = {
     helper: {
-      defaults: { askWhy: true, ruleQuestions: true },
-      own: { askWhy: true, ruleQuestions: false },
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      own: {
+        screen: true,
+        sendBack: true,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: false,
+      },
       rev: 2,
     },
   }
+  const queueResult = {
+    screening: 1,
+    returned: [
+      {
+        conversationId: "11111111-1111-4111-8111-111111111111",
+        askId: "a".repeat(32),
+        question: "Use Redis?",
+        why: "Already decided.",
+        atMs: 1_000,
+      },
+    ],
+    answered: [],
+    truncated: false,
+  }
+  const showAnywayResult = {
+    ask: {
+      askId: "b".repeat(32),
+      question: "Use Redis?",
+      choices: [
+        { label: "Redis", consequence: "Fast." },
+        { label: "Postgres", consequence: "Simple." },
+      ],
+      recommended: 0,
+      reason: "Fast.",
+      askedAtMs: 2_000,
+      shownAtMs: 2_000,
+    },
+  }
+  const forgetResult = { deleted: true }
   const request = vi
     .fn()
     .mockResolvedValueOnce(rulesResult)
     .mockResolvedValueOnce(changeResult)
     .mockResolvedValueOnce(helperResult)
+    .mockResolvedValueOnce(queueResult)
+    .mockResolvedValueOnce(showAnywayResult)
+    .mockResolvedValueOnce(forgetResult)
   const api = createConversationApi({ request }, () => "generated")
 
   await expect(
@@ -3439,4 +3493,24 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
       baseRev: 0,
     }),
   ).rejects.toThrow(TypeError)
+
+  await expect(api.decisionHelperQueue("payments")).resolves.toEqual(queueResult)
+  expect(request).toHaveBeenNthCalledWith(4, "decision.helperQueue", {
+    projectId: "payments",
+  })
+
+  await expect(
+    api.showDecisionAnyway("11111111-1111-4111-8111-111111111111", "a".repeat(32)),
+  ).resolves.toEqual(showAnywayResult)
+  expect(request).toHaveBeenNthCalledWith(5, "decision.showAnyway", {
+    conversationId: "11111111-1111-4111-8111-111111111111",
+    askId: "a".repeat(32),
+  })
+  await expect(api.showDecisionAnyway("bad-id", "a".repeat(32))).rejects.toThrow(
+    TypeError,
+  )
+
+  await expect(api.forgetDecisionNote("note_1")).resolves.toEqual(forgetResult)
+  expect(request).toHaveBeenNthCalledWith(6, "decision.forgetNote", { noteId: "note_1" })
+  await expect(api.forgetDecisionNote("")).rejects.toThrow(TypeError)
 })

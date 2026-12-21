@@ -996,3 +996,11 @@ p.decisions-overview-faint {
     margin: 12px 16px 0;
   }
 }
+
+.decisions-overview-model-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}

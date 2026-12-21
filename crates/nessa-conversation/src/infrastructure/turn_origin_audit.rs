@@ -112,7 +112,7 @@ fn origin_value(conversation: &str, origin: &TurnOrigin) -> Value {
         TurnOrigin::App { server, tool } => {
             value["app"] = json!({"server": server, "tool": tool});
         }
-        TurnOrigin::AutoPick | TurnOrigin::Internal => {}
+        TurnOrigin::AutoPick | TurnOrigin::DecisionHelper | TurnOrigin::Internal => {}
     }
     value
 }

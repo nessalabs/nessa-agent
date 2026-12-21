@@ -374,6 +374,12 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),
     ...(ask.kind === undefined ? {} : { kind: ask.kind }),
+    ...(ask.shownAtMs === undefined ? {} : { shownAtMs: ask.shownAtMs }),
+    ...(ask.screeningDeadlineMs === undefined
+      ? {}
+      : { screeningDeadlineMs: ask.screeningDeadlineMs }),
+    ...(ask.stakes === undefined ? {} : { stakes: ask.stakes }),
+    ...(ask.whyYou === undefined ? {} : { whyYou: ask.whyYou }),
   }
 }
 
@@ -401,8 +407,12 @@ const sameField: {
   now: Object.is,
   pinned: Object.is,
   unread: Object.is,
-  // An ask is never changed in place: a new one has a new id.
-  ask: (a, b) => a?.askId === b?.askId,
+  ask: (a, b) =>
+    a?.askId === b?.askId &&
+    a?.shownAtMs === b?.shownAtMs &&
+    a?.screeningDeadlineMs === b?.screeningDeadlineMs &&
+    a?.stakes === b?.stakes &&
+    a?.whyYou === b?.whyYou,
   // A question is never changed in place either: a new one has a new key,
   // and it changes only as all it asks is read.
   questions: (a, b) =>

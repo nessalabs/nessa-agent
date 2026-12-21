@@ -20,8 +20,10 @@ import {
   listLine,
   stateLabel,
   type Decision,
+  type DecisionWriter,
   type DecisionsFilter,
 } from "../../model/decisions"
+import type { ChangeAnswer } from "../../model/decision-insights"
 import { agentName, agentOf } from "../../model/workspace-index"
 import { answerText } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -36,6 +38,7 @@ import {
   useWaitingAnswer,
 } from "../decisions/decision-answers"
 import { waitingForTurn } from "../failure-copy"
+import { useInsightsSource } from "../decisions/decision-ports"
 import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
 import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
@@ -386,13 +389,14 @@ function DecisionDetail({
         </div>
       ) : null}
       {outcome.state === "returned" ? (
-        <div className="decisions-detail-banner" data-returned="">
-          <p className="decisions-detail-banner-head">
-            <b>You sent it back</b>
-            <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
-          </p>
-          <blockquote className="decisions-dialog-said">{outcome.reason}</blockquote>
-        </div>
+        <ReturnedBanner
+          sessionId={sessionId}
+          askId={ask.askId}
+          settledBy={outcome.settledBy}
+          reason={outcome.reason}
+          atMs={outcome.atMs}
+          now={now}
+        />
       ) : null}
       {outcome.state === "replaced" ? (
         <div className="decisions-detail-banner" data-replaced="">
@@ -498,5 +502,72 @@ function DecisionDetail({
         </section>
       ) : null}
     </article>
+  )
+}
+
+function ReturnedBanner({
+  sessionId,
+  askId,
+  settledBy,
+  reason,
+  atMs,
+  now,
+}: {
+  sessionId: string
+  askId: string
+  settledBy: DecisionWriter
+  reason: string
+  atMs: number
+  now: number
+}) {
+  const insights = useInsightsSource()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<Exclude<ChangeAnswer, "sent">>()
+  const fromHelper = settledBy === "helper"
+  const showAnyway = () => {
+    if (!insights || busy) return
+    setBusy(true)
+    setFailed(undefined)
+    insights.showAnyway(sessionId, askId).then(
+      (result) => {
+        setBusy(false)
+        if (result !== "sent") setFailed(result)
+      },
+      () => {
+        setBusy(false)
+        setFailed("unavailable")
+      },
+    )
+  }
+  return (
+    <div
+      className="decisions-detail-banner"
+      data-returned=""
+      data-returned-by={settledBy}
+    >
+      <p className="decisions-detail-banner-head">
+        <b>{fromHelper ? "Sent back by the helper" : "You sent it back"}</b>
+        <span className="decisions-dialog-line">{dayAndTime(atMs, now)}</span>
+      </p>
+      <blockquote className="decisions-dialog-said">{reason}</blockquote>
+      {fromHelper && insights ? (
+        <Button
+          variant="plain"
+          size="24"
+          disabled={busy}
+          data-decision-show-anyway={askId}
+          onClick={showAnyway}
+        >
+          Show me anyway
+        </Button>
+      ) : null}
+      {failed ? (
+        <p className="decisions-dialog-line" role="status">
+          {failed === "gone"
+            ? "That ask is no longer open."
+            : "Could not show that ask again."}
+        </p>
+      ) : null}
+    </div>
   )
 }

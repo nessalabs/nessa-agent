@@ -320,6 +320,9 @@ mod tests {
             steps: Vec::new(),
             asked_of: None,
             kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         }
     }
 

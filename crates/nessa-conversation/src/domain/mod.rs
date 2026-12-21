@@ -39,7 +39,7 @@ pub use browser_bridge::{
     GrantBasis, GrantInitiator, Site,
 };
 pub use command_policy::{program_name, CommandPolicy};
-pub use entities::{Conversation, ConversationRefusal, Creation};
+pub use entities::{Conversation, ConversationRefusal, ConversationRole, Creation};
 pub use profile_id::ProfileId;
 pub use receiver::{
     PairedReceiver, ReceiverBinding, ReceiverInitiator, ReceiverIntent, ReceiverTransition,

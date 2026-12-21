@@ -14,6 +14,13 @@ mod browser_reads;
 mod changes;
 mod channels;
 mod creation;
+mod decision_helper;
+pub use decision_helper::{
+    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
+    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
+    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL,
+};
 mod decision_log;
 pub use decision_log::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
@@ -1382,6 +1389,7 @@ struct Inner {
     /// Wakes auto-pick when an ask is kept, paused or resumed, or an owner's
     /// decision settings change (`auto_picks.rs`).
     auto_pick_wakeup: Notify,
+    screening_wakeup: Notify,
     /// Asks auto-pick could not send, with when to try again and how many
     /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
@@ -2066,6 +2074,7 @@ impl ConversationService {
                 sign_in_reports: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
+                screening_wakeup: Notify::new(),
                 auto_pick_failures: std::sync::Mutex::default(),
                 decision_traces: decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
@@ -2250,6 +2259,7 @@ impl ConversationService {
             account: None,
             initiator: caller.actor().ok(),
             conversation: Some(id.clone()),
+            is_decision_helper: false,
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -2922,6 +2932,7 @@ impl ConversationService {
                                     shared: Arc::new(shared_use::ServiceSharedCalls::new(
                                         Arc::downgrade(&service.inner),
                                     )),
+                                    is_helper: place.is_decision_helper,
                                 }));
                             }
                             if let Some(hold) = &opening.hold {
@@ -5935,6 +5946,9 @@ impl ConversationService {
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
+            if let Some(ask_id) = id.as_str().strip_prefix("screen-") {
+                self.surface_screening_if_still_unshown(ask_id).await;
+            }
             return true;
         }
         if !live.watched.lock().await.insert(id.clone()) {
@@ -5957,6 +5971,9 @@ impl ConversationService {
             service.after_settle(&conversation, live).await;
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
+            }
+            if let Some(ask_id) = id.as_str().strip_prefix("screen-") {
+                service.surface_screening_if_still_unshown(ask_id).await;
             }
         });
         false
@@ -6577,6 +6594,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
                 .await;
+            self.spawn_learn_if_confirmed(id.clone(), project_id, settled);
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);

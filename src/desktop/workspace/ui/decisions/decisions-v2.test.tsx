@@ -887,6 +887,9 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
     )
   })
   expect(document.activeElement).toBe(bars[12])
+  expect(find("[data-decisions-agreement]").textContent).toBe(
+    "Guessed your choice in 34 of 40 decisions",
+  )
   await click('[data-decisions-project-row="payments"] button')
   await act(async () => settle(10))
   expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
@@ -896,10 +899,13 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
   await click("[data-decisions-helper-inherit]")
   expect(setHelper).toHaveBeenCalledWith("payments", { kind: "own" }, expect.any(Number))
   await act(async () => settle(10))
-  await click('[data-decisions-helper-setting="answer"]')
+  const answerToggle = find<HTMLButtonElement>('[data-decisions-helper-setting="answer"]')
+  expect(answerToggle.disabled).toBe(true)
+  expect(answerToggle.getAttribute("aria-checked")).toBe("false")
+  await click('[data-decisions-helper-setting="sendBack"]')
   expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
-    { kind: "set", key: "answer", on: true },
+    { kind: "set", key: "sendBack", on: false },
     expect.any(Number),
   )
 })

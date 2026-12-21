@@ -325,14 +325,19 @@ impl ConversationService {
 
     pub(super) fn notify_decision_explained(&self, event: DecisionExplainedEvent) {
         if let Some(hook) = self.inner.decision_helper_hook.get() {
-            hook.on_decision_explained(event);
+            hook.on_decision_explained(event.clone());
         }
+        self.spawn_reason_if_explained(event);
     }
 
     fn notify_rule_confirmed(&self, event: RuleConfirmedEvent) {
         if let Some(hook) = self.inner.decision_helper_hook.get() {
-            hook.on_rule_confirmed(event);
+            hook.on_rule_confirmed(event.clone());
         }
+        let service = self.clone();
+        tokio::spawn(async move {
+            service.convert_notes_on_rule_confirmed(&event).await;
+        });
     }
 
     async fn resolve_project(
@@ -658,6 +663,9 @@ impl ConversationService {
     ) -> Result<RuleChangeOutcome, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        let source_record = load_conversation(self.inner.metadata.as_ref(), source_conversation)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
         let resolved = self.resolve_project(&caller, &request.project_id).await?;
         let conv_str = source_conversation.to_string();
         let subject = AccessSubject::AgentTurn {
@@ -665,6 +673,7 @@ impl ConversationService {
             principal: caller.answerer(),
             owner_initiated: true,
             conversation: &conv_str,
+            is_helper: source_record.is_decision_helper(),
         };
         let fact = RuleChangeFact {
             actor: RuleChangeActor::Helper,
@@ -1110,6 +1119,9 @@ impl ConversationService {
             assumptions: Vec::new(),
             asked_of: Some(caller.answerer().as_str().to_owned()),
             kind: OwnerAskKind::Rule,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         };
         ask.check().map_err(|_| ConversationError::InvalidInput)?;
 
@@ -1612,6 +1624,17 @@ impl ConversationService {
                 return Err(ConversationError::ChannelNotFound);
             }
         }
+        let change = match change {
+            HelperSettingsChange::Set {
+                key: crate::application::HelperSettingsKey::Answer,
+                value: true,
+            } => return Err(ConversationError::HelperAnswerDisabled),
+            HelperSettingsChange::SetModel { agent, model } => {
+                let (agent, model) = self.validate_helper_model_selection(&agent, &model).await?;
+                HelperSettingsChange::SetModel { agent, model }
+            }
+            other => other,
+        };
         let updated = self
             .inner
             .summaries
@@ -1731,7 +1754,7 @@ impl ConversationService {
         }
     }
 
-    async fn broadcast_rule_change(
+    pub(super) async fn broadcast_rule_change(
         &self,
         organization_id: &OrganizationId,
         project_id: &str,

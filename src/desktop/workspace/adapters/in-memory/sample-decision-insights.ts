@@ -112,6 +112,14 @@ function seedProjects(): Map<string, SampleProject> {
             by: "helper",
             against: false,
           },
+          {
+            askId: "helper-lint",
+            sessionId: "helper-sample-lint",
+            question: "Fix the lint warning in billing.rs?",
+            answer: "The agent can decide this itself",
+            by: "sent-back",
+            against: false,
+          },
         ],
       },
     ],
@@ -483,10 +491,27 @@ export function sampleDecisionInsights({
       }
       const one = projectId === null ? undefined : projects.get(projectId)
       if (projectId !== null && !one) return Promise.resolve("refused")
+      if (change.kind === "set" && change.key === "answer" && change.on) {
+        return Promise.resolve("refused")
+      }
       if (change.kind === "inherit") {
         if (one) delete one.own
       } else if (change.kind === "own") {
         if (one) one.own = one.own ?? defaults
+      } else if (change.kind === "setModel") {
+        if (one) {
+          one.own = { ...(one.own ?? defaults), agent: change.agent, model: change.model }
+        } else {
+          defaults = { ...defaults, agent: change.agent, model: change.model }
+        }
+      } else if (change.kind === "clearModel") {
+        if (one) {
+          const { agent: _a, model: _m, ...rest } = one.own ?? defaults
+          one.own = rest
+        } else {
+          const { agent: _a, model: _m, ...rest } = defaults
+          defaults = rest
+        }
       } else if (one) {
         one.own = { ...(one.own ?? defaults), [change.key]: change.on }
       } else defaults = { ...defaults, [change.key]: change.on }

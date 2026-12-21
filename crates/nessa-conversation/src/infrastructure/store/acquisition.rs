@@ -1,5 +1,5 @@
 //! Bounded SQLite text selection before UTF-8 conversion and owned acquisition.
-use crate::domain::Conversation;
+use crate::domain::{Conversation, ConversationRole};
 use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -45,6 +45,7 @@ pub(super) fn conversation(prefix: &str) -> String {
         text(&column("creation_owner_kind"), "person".len(), false),
         text(&column("creation_owner_id"), MAX_IDENTIFIER_BYTES, false),
         text(&column("made_for"), MAX_IDENTIFIER_BYTES, true),
+        text(&column("role"), ConversationRole::MAX_BYTES, false),
     ].join(", ")
 }
 

@@ -141,6 +141,9 @@ impl Ask {
                 .collect::<Result<Vec<_>, String>>()?,
             asked_of: None,
             kind: OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         };
         ask.check().map_err(|refusal| refusal.code().to_owned())?;
         Ok(ask)

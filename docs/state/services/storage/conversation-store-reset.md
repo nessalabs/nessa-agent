@@ -51,7 +51,7 @@ start removes it).
 Metadata version 19 adds the selection journal fields for model handoffs.
 Starting this build with version 18 and no newer channels file removes the
 conversations folder, including channels and session history. The regression
-`version_23_resets_to_version_24` exercises the reset and reopens an empty store.
+`version_24_resets_to_version_25` exercises the reset and reopens an empty store.
 
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,

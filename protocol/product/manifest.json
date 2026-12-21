@@ -381,6 +381,24 @@
       "lane": "requests",
       "result": "DecisionSetHelperResult"
     },
+    "decision.helperQueue": {
+      "params": "DecisionHelperQueueParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionHelperQueueResult"
+    },
+    "decision.showAnyway": {
+      "params": "DecisionShowAnywayParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionShowAnywayResult"
+    },
+    "decision.forgetNote": {
+      "params": "DecisionForgetNoteParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionForgetNoteResult"
+    },
     "project.rules": {
       "params": "ProjectRulesParams",
       "grant": "conversation.write",

@@ -6,6 +6,8 @@ export interface HelperSettings {
   readonly answer: boolean
   readonly askWhy: boolean
   readonly ruleQuestions: boolean
+  readonly agent?: string
+  readonly model?: string
 }
 
 export const helperSettingKeys = [
@@ -18,12 +20,29 @@ export const helperSettingKeys = [
 
 export type HelperSettingKey = (typeof helperSettingKeys)[number]
 
+export function isHelperSettingEnabled(key: HelperSettingKey): boolean {
+  return key !== "answer"
+}
+
+export function agreementCopy(guessed: number, predicted: number): string {
+  if (predicted <= 0) return "No predictions yet"
+  return `Guessed your choice in ${guessed} of ${predicted} decisions`
+}
+
 export const helperOff: HelperSettings = {
   screen: false,
   sendBack: false,
   answer: false,
   askWhy: false,
   ruleQuestions: false,
+}
+
+export const helperDefault: HelperSettings = {
+  screen: true,
+  sendBack: false,
+  answer: false,
+  askWhy: true,
+  ruleQuestions: true,
 }
 
 export interface DecisionTotals {
@@ -81,12 +100,16 @@ export interface HelperNote {
   readonly id: string
   readonly text: string
   readonly source: string
+  readonly projectId?: string
+  readonly ruleId?: string
+  readonly ruleRev?: number
 }
 
 export type DecidedBy = "you" | "helper" | "sent-back"
 
 export interface RecentDecision {
   readonly askId: string
+  readonly sessionId?: string
   readonly question: string
   readonly answer: string
   readonly by: DecidedBy
@@ -176,6 +199,8 @@ export type HelperChange =
   | { readonly kind: "set"; readonly key: HelperSettingKey; readonly on: boolean }
   | { readonly kind: "inherit" }
   | { readonly kind: "own" }
+  | { readonly kind: "setModel"; readonly agent: string; readonly model: string }
+  | { readonly kind: "clearModel" }
 
 export type RuleAnswer = "done" | "stale" | "refused" | "unavailable"
 
@@ -189,6 +214,114 @@ export function helperFor(insights: Pick<DecisionInsights, "helper">): HelperSet
 
 export function inherits(insights: Pick<DecisionInsights, "helper">): boolean {
   return insights.helper.own === undefined
+}
+
+export interface HelperScopeState {
+  readonly defaults: HelperSettings
+  readonly own?: HelperSettings
+  readonly rev: number
+}
+
+export type HelperTransitionResult =
+  | { readonly status: "done"; readonly next: HelperScopeState }
+  | { readonly status: "stale" | "refused"; readonly next: HelperScopeState }
+
+function applyFlagToSettings(
+  settings: HelperSettings,
+  key: HelperSettingKey,
+  on: boolean,
+): HelperSettings | undefined {
+  if (key === "answer" && on) return undefined
+  return { ...settings, [key]: on }
+}
+
+function dropModel(settings: HelperSettings): HelperSettings {
+  const { agent: _agent, model: _model, ...rest } = settings
+  return rest
+}
+
+export function applyHelperSettingsChange(
+  state: HelperScopeState,
+  scopedProject: boolean,
+  change: HelperChange,
+  baseRev: number,
+): HelperTransitionResult {
+  if (baseRev !== state.rev) {
+    return { status: "stale", next: state }
+  }
+  const nextRev = state.rev + 1
+  if (!scopedProject) {
+    if (change.kind === "inherit" || change.kind === "own") {
+      return { status: "refused", next: state }
+    }
+    if (change.kind === "set") {
+      const updated = applyFlagToSettings(state.defaults, change.key, change.on)
+      if (!updated) return { status: "refused", next: state }
+      return {
+        status: "done",
+        next: { ...state, defaults: updated, rev: nextRev },
+      }
+    }
+    if (change.kind === "setModel") {
+      if (!change.agent.trim() || !change.model.trim()) {
+        return { status: "refused", next: state }
+      }
+      return {
+        status: "done",
+        next: {
+          ...state,
+          defaults: { ...state.defaults, agent: change.agent, model: change.model },
+          rev: nextRev,
+        },
+      }
+    }
+    return {
+      status: "done",
+      next: { ...state, defaults: dropModel(state.defaults), rev: nextRev },
+    }
+  }
+  if (change.kind === "inherit") {
+    return {
+      status: "done",
+      next: { defaults: state.defaults, rev: nextRev },
+    }
+  }
+  if (change.kind === "own") {
+    return {
+      status: "done",
+      next: {
+        defaults: state.defaults,
+        own: state.own ?? state.defaults,
+        rev: nextRev,
+      },
+    }
+  }
+  const base = state.own ?? state.defaults
+  if (change.kind === "set") {
+    const updated = applyFlagToSettings(base, change.key, change.on)
+    if (!updated) return { status: "refused", next: state }
+    return {
+      status: "done",
+      next: { defaults: state.defaults, own: updated, rev: nextRev },
+    }
+  }
+  if (change.kind === "setModel") {
+    if (!change.agent.trim() || !change.model.trim()) {
+      return { status: "refused", next: state }
+    }
+    return {
+      status: "done",
+      next: {
+        defaults: state.defaults,
+        own: { ...base, agent: change.agent, model: change.model },
+        rev: nextRev,
+      },
+    }
+  }
+  return {
+    status: "done",
+    next: { defaults: state.defaults, own: dropModel(base), rev: nextRev },
+  }
 }
 
 export function percent(part: number, whole: number): number | undefined {

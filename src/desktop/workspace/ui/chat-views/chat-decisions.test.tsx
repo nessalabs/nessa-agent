@@ -39,7 +39,9 @@ import {
 import { ThreeColumns } from "../layouts/three-columns"
 import { emptyTranscript } from "../../model/transcript"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
+import { DecisionPortsProvider } from "../decisions/decision-ports"
 import { DecisionsProvider } from "../chrome/decisions-source"
+import { sampleDecisionInsights } from "../../adapters/in-memory/sample-decision-insights"
 
 const minute = 60_000
 const now = 100 * minute
@@ -626,5 +628,73 @@ describe("Decisions in the focus view", () => {
     await click(host.querySelector("[data-chat-context-button]"))
     expect(host.querySelector("[data-chat-context]")).not.toBeNull()
     expect(section()).toBeNull()
+  })
+
+  it("[DHLP-002|test|chat-decisions-returned-by-helper] distinguishes helper-returned asks with Show me anyway from person-returned asks", async () => {
+    const fake = fakeSource()
+    const insights = sampleDecisionInsights({ now: () => now })
+    const shownCalls: [string, string][] = []
+    const wrappedInsights = {
+      ...insights,
+      showAnyway: async (sessionId: string, askId: string) => {
+        shownCalls.push([sessionId, askId])
+        return "sent" as const
+      },
+    }
+    const { source } = decisionsOf(() => [
+      decision("helperRet", 85, {
+        state: "returned",
+        settledBy: "helper",
+        reason: "Already answered in project instructions.",
+        atMs: 86 * minute,
+      }),
+      decision("pillRet", 80, {
+        state: "returned",
+        settledBy: "pill",
+        reason: "Please pick the simpler option yourself.",
+        atMs: 81 * minute,
+      }),
+    ])
+    const store = testStore(fake)
+    await store.dispatch(loadWorkspace())
+    await settle()
+    store.dispatch(followWorkspace())
+    store.dispatch(openSession({ sessionId: "a" }))
+    await settle()
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
+            <ClockProvider now={() => now} elapsed={() => now}>
+              <DecisionsProvider source={source}>
+                <DecisionPortsProvider insights={wrappedInsights}>
+                  <DecisionAnswersProvider>
+                    <ThreeColumns hostKind="browser" browserSurface />
+                  </DecisionAnswersProvider>
+                </DecisionPortsProvider>
+              </DecisionsProvider>
+            </ClockProvider>
+          </WidgetRegistryProvider>
+        </Provider>,
+      ),
+    )
+    await frames()
+    await click(host.querySelector("[data-chat-context-button]"))
+    await settle()
+    await frames()
+
+    await openOn("helperRet")
+    const helperBanner = dialog()?.querySelector('[data-returned-by="helper"]')
+    expect(helperBanner?.textContent).toContain("Sent back by the helper")
+    const showBtn = helperBanner?.querySelector('[data-decision-show-anyway="helperRet"]')
+    expect(showBtn?.textContent).toBe("Show me anyway")
+    await click(showBtn)
+    await settle()
+    expect(shownCalls).toEqual([["a", "helperRet"]])
+
+    await openOn("pillRet")
+    const pillBanner = dialog()?.querySelector('[data-returned-by="pill"]')
+    expect(pillBanner?.textContent).toContain("You sent it back")
+    expect(pillBanner?.querySelector("[data-decision-show-anyway]")).toBeNull()
   })
 })
