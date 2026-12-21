@@ -645,9 +645,19 @@ Checks that have landed:
   managing servers, "Nothing installed yet." only once whole, every source
   reading before any answer, no replaced source's card painted in any
   commit, and late hooks and helpers answers ignored). `listStanding` is
-  tested in `mcp-servers.test.ts`. No evaluation story: the page is not reached through a
-  conversation (gate 19). The coherence screens `settings-plugins` and
-  `settings-plugins-page` shoot the list and a card's page.
+  tested in `mcp-servers.test.ts`. No conversation reaches the page
+  (gate 19), but its focus is measured in real browsers: the eval stories
+  `verification/eval/desktop/stories/settings-plugins-focus.ts` and
+  `settings-plugins-focus-webkit.ts` (`focus-follows-the-page`, in Chromium
+  and WebKit, through `verification/eval/desktop/plugins-focus.ts` on
+  `settings-preview.html?view=plugins`) Tab to a card's open button and
+  press Enter, then Shift+Tab to the breadcrumb's Plugins step and press
+  Enter, and do the same with the mouse on another card, asserting the
+  active element is `#settings-heading` on the page and that card's open
+  button after Back. CI's eval workflow runs them (`pnpm eval --tier full
+  --engine chromium|webkit`, and the merge tier's stories). The
+  coherence screens `settings-plugins` and `settings-plugins-page` shoot
+  the list and a card's page.
 
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
