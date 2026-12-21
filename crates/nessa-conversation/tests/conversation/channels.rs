@@ -2342,3 +2342,107 @@ async fn spec_projdef_002_each_change_is_audited_and_only_the_owner_of_a_made_pr
         SettingsOutcome::Applied { .. }
     ));
 }
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_starts_and_acts_on_a_chat_in_its_own_project() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller(app.as_str(), "create"),
+            RequestedConversation {
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .submit(
+            id.clone(),
+            caller(app.as_str(), "say"),
+            "say".to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "hello".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .read(id.clone(), caller(app.as_str(), "read"))
+        .await
+        .unwrap();
+    fixture
+        .service
+        .read(id.clone(), caller("person", "read"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .read(id.clone(), caller("app:person:tasks", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .create(
+                new_id(),
+                caller("app:person:tasks", "create"),
+                RequestedConversation {
+                    channel: Some(project.id().clone()),
+                    ..RequestedConversation::default()
+                },
+            )
+            .await,
+        Err(ConversationError::ChannelNotFound)
+    ));
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_cannot_act_on_a_chat_outside_its_project() {
+    let fixture = Fixture::new();
+    let plain = fixture.channel("request-1", None).await;
+    let id = new_id();
+    fixture
+        .service
+        .create(
+            id.clone(),
+            caller("person", "create"),
+            RequestedConversation {
+                channel: Some(plain.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .read(id, caller("app:person:notes", "read"))
+            .await,
+        Err(ConversationError::NotFound)
+    ));
+}

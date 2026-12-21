@@ -13,24 +13,36 @@ export const probes = [
   },
   {
     document,
+    name: "Uninstall removes every chat, not only the app's project",
+    expectedRules: ["OtherProjectsKept"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ live' = FALSE /\\ chats' = chats \\ {inst}",
+        "/\\ live' = FALSE /\\ chats' = {}",
+      ),
+  },
+  {
+    document,
     name: "Uninstall without waiting for an act in flight",
     expectedRules: ["AppActsOnlyInItsProject"],
     mutate: (spec) =>
       spec.replace(
-        "    /\\ live /\\ acting = 0\n    /\\ live' = FALSE",
+        "    /\\ live /\\ acting = NotActing\n    /\\ live' = FALSE",
         "    /\\ live\n    /\\ live' = FALSE",
       ),
   },
   {
     document,
-    name: "An app acts on a chat it was not made for",
+    name: "An app acts on a chat its project was not made for",
     expectedRules: ["AppActsOnlyInItsProject"],
     mutate: (spec) =>
-      spec
-        .replace("MadeForThisInstall(c) == c = inst", "MadeForThisInstall(c) == TRUE")
-        .replace(
-          "/\\ live' = FALSE /\\ chats' = chats \\ {inst}",
-          "/\\ live' = FALSE /\\ chats' = chats",
-        ),
+      spec.replace("MadeForThisInstall(c) == c = inst", "MadeForThisInstall(c) == TRUE"),
+  },
+  {
+    document,
+    name: "Setup revives an uninstalled install",
+    expectedRules: ["RetiredNeverLive"],
+    mutate: (spec) =>
+      spec.replace("/\\ ~live /\\ inst \\notin retired\n", "/\\ ~live\n"),
   },
 ]

@@ -2321,7 +2321,8 @@ impl ConversationService {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
             None => caller.owner(),
         };
-        let proposed = proposed_under(owner)?;
+        let proposed = proposed_under(owner)?
+            .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
         service.refuse_hosted_person_work(&proposed, &caller)?;
         // Decided on the owner just read, before anything is written: a
         // channel moved to someone the caller does not reach takes no row.
@@ -6239,6 +6240,7 @@ impl ConversationService {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
         )
     }
