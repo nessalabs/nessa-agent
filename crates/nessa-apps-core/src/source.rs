@@ -27,21 +27,53 @@ impl AppSource {
 
     pub fn domains(&self) -> impl Iterator<Item = &str> {
         let text = self.0.as_str();
-        core::iter::once(0)
-            .chain(text.match_indices('.').map(|(dot, _)| dot + 1))
-            .map(move |start| &text[start..])
-            .filter(|domain| domain.contains('.'))
+        domain_starts(text.as_bytes()).map(move |start| &text[start..])
     }
 }
 
-fn check(text: &[u8]) -> Result<(), SourceError> {
+pub(crate) fn domain_starts(text: &[u8]) -> DomainStarts<'_> {
+    DomainStarts {
+        text,
+        next: Some(0),
+    }
+}
+
+pub(crate) struct DomainStarts<'a> {
+    text: &'a [u8],
+    next: Option<usize>,
+}
+
+impl Iterator for DomainStarts<'_> {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        let start = self.next.take()?;
+        let mut at = start;
+        while at < self.text.len() {
+            if self.text[at] == b'.' {
+                self.next = Some(at + 1);
+                return Some(start);
+            }
+            at += 1;
+        }
+        None
+    }
+}
+
+pub(crate) fn check(text: &[u8]) -> Result<(), SourceError> {
     if text.len() > MAX_SOURCE_BYTES {
         return Err(SourceError::TooLong);
     }
     let mut labels = 0usize;
-    for label in text.split(|byte| *byte == b'.') {
-        check_label(label)?;
-        labels += 1;
+    let mut start = 0usize;
+    let mut at = 0usize;
+    while at <= text.len() {
+        if at == text.len() || text[at] == b'.' {
+            check_label(&text[start..at])?;
+            labels += 1;
+            start = at + 1;
+        }
+        at += 1;
     }
     if labels < 2 {
         return Err(SourceError::OneLabel);
