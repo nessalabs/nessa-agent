@@ -199,6 +199,7 @@ impl ViewOf<&ArtifactRecord> for ConversationArtifact {
                 ConversationArtifactSource {
                     kind: ConversationArtifactSourceKind::Lease,
                     lease: Some(lease.as_str().into()),
+                    app: None,
                 },
                 ConversationArtifactActorKind::Agent,
             ),
@@ -206,6 +207,15 @@ impl ViewOf<&ArtifactRecord> for ConversationArtifact {
                 ConversationArtifactSource {
                     kind: ConversationArtifactSourceKind::Person,
                     lease: None,
+                    app: None,
+                },
+                ConversationArtifactActorKind::Person,
+            ),
+            ArtifactSource::App { app } => (
+                ConversationArtifactSource {
+                    kind: ConversationArtifactSourceKind::App,
+                    lease: None,
+                    app: Some(app.as_str().into()),
                 },
                 ConversationArtifactActorKind::Person,
             ),

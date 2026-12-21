@@ -216,6 +216,7 @@ impl Shape {
             (Artifact, "source") => Text(KEY_BYTES),
             (Artifact, "lease") => Text(LeaseId::MAX_BYTES),
             (Artifact, "turn") => Text(ExecutionId::MAX_BYTES),
+            (Artifact, "app") => Text(nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES),
             (Artifact, "name") => Text(ArtifactName::MAX_BYTES),
             (Artifact, "digest") => Text(DIGEST_BYTES),
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
@@ -470,6 +471,7 @@ impl Shape {
                     | "source"
                     | "lease"
                     | "turn"
+                    | "app"
                     | "name"
                     | "digest"
                     | "media_type"

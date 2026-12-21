@@ -2112,12 +2112,15 @@ pub struct ConversationArtifactSource {
     pub kind: ConversationArtifactSourceKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversationArtifactSourceKind {
     Lease,
     Person,
+    App,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

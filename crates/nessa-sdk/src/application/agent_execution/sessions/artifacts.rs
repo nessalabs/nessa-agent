@@ -16,7 +16,12 @@
 //! command runs for — and its id and version follow the records before it
 //! (the next version of its name's artifact, or version 1 of a new id); the
 //! same rule reads it back. A record a person wrote is refused by this
-//! build both ways (`docs/state/services/gateway/artifact-edits.md`). A record past
+//! build both ways (`docs/state/services/gateway/artifact-edits.md`) when it
+//! would be the first version of its name. A record an installed app wrote
+//! ([`ArtifactSource::App`]) names the app beside the person in its actor and
+//! follows the same identity, version and room rules; which app may write
+//! into which conversation, and for whom, is the caller's to decide before
+//! it asks. A record past
 //! [`ArtifactRecord::MAX_PER_CONVERSATION`] is refused, never made room for;
 //! only the owner's unpublish takes records out. An artifact recorded under a lease this build cannot read is
 //! kept as written, as that lease's own records are.
@@ -30,6 +35,7 @@ use crate::domain::agent_execution::{
     leases::{LeaseId, LeasePhase},
 };
 use crate::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_types::app_identity::ExtensionAppId;
 use std::{collections::HashMap, error::Error, fmt};
 
 /// A value of an artifact record is outside what one may hold.
@@ -177,6 +183,28 @@ pub enum ArtifactSource {
     /// Written by the person in the record's actor, from a surface of
     /// theirs (`artifact.revise`): never the first version of a name.
     Person,
+    /// Written by the installed app `app` for the person in the record's
+    /// actor (`artifact.save` on the app's own session). The person is the
+    /// one who acted, as for [`Self::Person`]; the app is named beside them
+    /// and is never a person of its own. It may be the first version of a
+    /// name. This type does not check that the app was allowed to write
+    /// for that person into this conversation: the caller decides that
+    /// before it records.
+    App {
+        /// The app that wrote it.
+        app: ExtensionAppId,
+    },
+}
+
+impl ArtifactSource {
+    /// The installed app that wrote a record from this source, if an app
+    /// did.
+    pub fn app(&self) -> Option<&ExtensionAppId> {
+        match self {
+            Self::App { app } => Some(app),
+            Self::Lease { .. } | Self::Person => None,
+        }
+    }
 }
 
 /// What a write asks of the artifact it records a version of, decided under
@@ -427,7 +455,7 @@ impl ArtifactRecord {
     pub fn turn(&self) -> Option<&ExecutionId> {
         match &self.source {
             ArtifactSource::Lease { turn, .. } => turn.as_ref(),
-            ArtifactSource::Person => None,
+            ArtifactSource::Person | ArtifactSource::App { .. } => None,
         }
     }
 
@@ -481,6 +509,7 @@ impl ArtifactRecord {
     ) -> Result<(), ArtifactRefusal> {
         let (lease, turn) = match &self.source {
             ArtifactSource::Person => return self.admit_person(snapshot),
+            ArtifactSource::App { .. } => return self.admit_written(snapshot),
             ArtifactSource::Lease { lease, turn } => (lease, turn),
         };
         let current = snapshot
@@ -518,6 +547,10 @@ impl ArtifactRecord {
         if self.version < 2 {
             return Err(ArtifactRefusal::PersonSource);
         }
+        self.admit_written(snapshot)
+    }
+
+    fn admit_written(&self, snapshot: &SessionSnapshot) -> Result<(), ArtifactRefusal> {
         if self.version > Self::MAX_VERSIONS {
             return Err(ArtifactRefusal::VersionCap);
         }
