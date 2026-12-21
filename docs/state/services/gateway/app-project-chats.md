@@ -68,8 +68,11 @@ stateDiagram-v2
   the lead started, the lead stays, since the app's own delete leaves it.
 - **So is a saved artifact's chat.** `artifact.save` (PLUGIN-003, 010)
   starts its chat the same way and records the file there for the person,
-  with the app beside them; if the record is refused, the chat stays, as a
-  refused issue's lead does.
+  with the app beside them. A save whose name, type or size is refused
+  starts no chat. The chat's id comes from the app and the save's
+  `requestId`, so a retry finds the chat and the record its first attempt
+  made instead of saving twice; if the record is refused, the chat stays, as
+  a refused issue's lead does.
 - **Under the gate.** Uninstall waits for an act in flight to land, then
   removes the project and its chats, so nothing the app started is left
   behind and no act lands after.

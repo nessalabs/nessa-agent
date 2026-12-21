@@ -53,6 +53,22 @@ pub struct AppArtifactSave {
 pub const MAX_APP_ARTIFACT_BYTES: usize = 64 * 1024;
 const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
 
+impl AppArtifactSave {
+    pub fn checked(&self) -> Result<(ArtifactName, MediaType), ConversationError> {
+        let name =
+            ArtifactName::new(self.name.clone()).map_err(|_| ConversationError::InvalidInput)?;
+        if !APP_ARTIFACT_TYPES.contains(&self.media_type.as_str())
+            || self.content.is_empty()
+            || self.content.len() > MAX_APP_ARTIFACT_BYTES
+        {
+            return Err(ConversationError::InvalidInput);
+        }
+        let media_type =
+            MediaType::parse(&self.media_type).map_err(|_| ConversationError::InvalidInput)?;
+        Ok((name, media_type))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArtifactWritten {
     pub recorded: ArtifactRecorded,
@@ -363,16 +379,10 @@ impl ConversationService {
             return Err(ConversationError::NotFound);
         }
         let actor = person.actor()?;
-        let name = ArtifactName::new(save.name).map_err(|_| ConversationError::InvalidInput)?;
-        if !APP_ARTIFACT_TYPES.contains(&save.media_type.as_str())
-            || save.content.is_empty()
-            || save.content.len() > MAX_APP_ARTIFACT_BYTES
-        {
-            return Err(ConversationError::InvalidInput);
-        }
+        let (name, media_type) = save.checked()?;
         let file = PublishedFile::new(
             Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into()),
-            MediaType::parse(&save.media_type).map_err(|_| ConversationError::InvalidInput)?,
+            media_type,
             save.content.len() as u64,
         )
         .map_err(|_| ConversationError::InvalidInput)?;
