@@ -125,8 +125,13 @@ export const PaneHome = memo(function PaneHome({
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const voice = useComposerVoice(sessionId)
+  const quotes = useComposerQuotes(sessionId)
   const sendHome = () =>
-    onSend(sessionId, { draft, imageIds: images.images.map((image) => image.id) })
+    onSend(sessionId, {
+      draft,
+      imageIds: images.images.map((image) => image.id),
+      quoteIds: quotes.quotes.map((quote) => quote.id),
+    })
   const profile = useComposerProfile(sessionId)
 
   return (
@@ -138,6 +143,7 @@ export const PaneHome = memo(function PaneHome({
       onModelChange={changeModel}
       access={access}
       images={images}
+      quotes={quotes}
       text={draft?.text ?? ""}
       onTextChange={onTextChange}
       // Talk starts the chat by voice: the call's first send starts it, and

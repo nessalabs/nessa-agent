@@ -146,6 +146,8 @@ function QuoteCard({
   const surface = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
+  const [asked, setAsked] = useState<string | null>(null)
+  const refused = asked !== null && asked.length > passage.comment.length
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return
@@ -158,7 +160,8 @@ function QuoteCard({
     const from = anchor.getBoundingClientRect()
     const most = window.innerWidth - card.offsetWidth - 8
     card.style.left = `${Math.max(8, Math.min(from.left, most))}px`
-    card.style.top = `${position.y}px`
+    const lowest = window.innerHeight - card.offsetHeight - 8
+    card.style.top = `${Math.max(8, Math.min(position.y, lowest))}px`
     card.dataset.side = position.side
   }, [anchor])
   useEffect(() => {
@@ -215,7 +218,11 @@ function QuoteCard({
             placeholder="Add a comment…"
             rows={2}
             value={passage.comment}
-            onChange={(event) => onEdit(event.target.value)}
+            aria-describedby={refused ? `${id}-full` : undefined}
+            onChange={(event) => {
+              setAsked(event.target.value)
+              onEdit(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (
                 event.key !== "Enter" ||
@@ -249,6 +256,11 @@ function QuoteCard({
         </div>
       ) : passage.comment.trim() ? (
         <p className="desktop-quote-card-comment">{passage.comment.trim()}</p>
+      ) : null}
+      {onEdit ? (
+        <p id={`${id}-full`} className="desktop-quote-card-full" role="status">
+          {refused ? "This message has no room for a longer comment." : null}
+        </p>
       ) : null}
     </PopoverSurface>
   )

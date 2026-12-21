@@ -40,13 +40,15 @@ its comment before the message; the sent bubble shows the same chips.
   like the block itself; words with no quotes are sent as typed, except that a
   first line that is the opening tag gets a backslash. A conversation's title
   and preview are its words, else its first comment, else its first quote,
-  never the tags.
-  Required scenarios: format-round-trip
+  never the tags. A message sent again (a retry) is sent as its own text,
+  never written a second time.
+  Required scenarios: format-round-trip, resend-keeps-quotes
 - **QUOTE-002**: Selecting words in a reply offers Comment; a
   comment puts one chip on the composer; the chip opens a card that shows the
   quote and edits the comment; Send gives the agent the quote, its comment,
   then the words, clears the chips, and the sent bubble shows the chip and
-  never the raw block.
+  never the raw block. A new chat's first message carries its chips too. A
+  comment refused for room stays in the field with a note saying why.
   Required scenarios: quote-comment-edit-send
 - **QUOTE-003**: In every interleaving of add, edit, remove, typing, Send
   pressed, the message taken, and a refused message let go, each quote is in
@@ -75,7 +77,7 @@ in the quotes held, since the bound is measured over the written text.
 
 | Rule | Check |
 | --- | --- |
-| QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-protocol/tests/conversation/quoted_message.rs` (the shared cases, titles and previews) |
+| QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-protocol/tests/conversation/quoted_message.rs` (the shared cases, titles and previews); `src/desktop/workspace/adapters/store/session-commands.test.ts` resend-keeps-quotes |
 | QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send |
 | QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
 | QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window) |

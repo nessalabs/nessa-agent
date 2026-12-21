@@ -278,6 +278,19 @@ describe("quotes on a composer's next message", () => {
       selection: { draft: undefined, imageIds: [], quoteIds: ["q"] },
     })
     expect(stale).toBe(later)
+    const edited = composerQuoteEdited(one, {
+      sessionId: SESSION,
+      quoteId: "q",
+      comment: "why not",
+    })
+    expect(
+      messageSent(edited, {
+        sessionId: SESSION,
+        message,
+        initiator: "person",
+        selection: { draft: undefined, imageIds: [], quoteIds: ["q"] },
+      }),
+    ).toBe(edited)
     const taken = messageSent(one, {
       sessionId: SESSION,
       message,

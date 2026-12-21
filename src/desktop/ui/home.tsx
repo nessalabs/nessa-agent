@@ -8,6 +8,7 @@ import {
   type ComposerImages,
   type ComposerVoice,
 } from "./composer"
+import type { ComposerQuotes } from "./composer-quotes"
 import { HeaderArt } from "./header-art"
 import { greetingAt } from "../model/greeting"
 import type { ComposerProfile } from "./composer-profile-picker"
@@ -38,6 +39,7 @@ export function Home({
   composerClassName,
   access,
   images,
+  quotes,
   voice,
   voiceDock,
   profile,
@@ -58,6 +60,7 @@ export function Home({
   access?: ComposerAccess
   /** The images on the first message, held by the caller. */
   images?: ComposerImages
+  quotes?: ComposerQuotes
   /**
    * A voice call, so a new chat can be started by talking: what the person
    * asks first starts it, as the first typed message would.
@@ -100,6 +103,7 @@ export function Home({
               onTextChange={onTextChange}
               access={access}
               images={images}
+              quotes={quotes}
               voice={voice}
               profile={profile}
             />

@@ -339,7 +339,9 @@ export function sendMessage({
     const quoted = selection?.quoteIds
       ? (entry(getState().workspace.composerQuotes, sessionId) ?? [])
       : []
-    const content = quotedMessageText(quoted, selection?.draft?.text ?? text ?? "")
+    const content = selection
+      ? quotedMessageText(quoted, selection.draft?.text ?? "")
+      : (text ?? "").trim()
     if (!content && !selection?.imageIds?.length) return "not-asked"
     const before = getState().workspace
     if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {

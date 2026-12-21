@@ -68,10 +68,12 @@ export function QuoteSelection({
   const composingNow = useRef(false)
   composingNow.current = composing
   const [refused, setRefused] = useState<QuotedSelectionRefusal | null>(null)
+  const [comment, setComment] = useState("")
   const dismiss = useCallback(() => {
     setPlace(undefined)
     setComposing(false)
     setRefused(null)
+    setComment("")
   }, [])
   useEffect(() => {
     const root = surface.current
@@ -84,6 +86,7 @@ export function QuoteSelection({
       setPlace(next)
       setComposing(false)
       setRefused(null)
+      setComment("")
     }
     const press = (event: Event) => {
       if (!inPill(event)) dismiss()
@@ -129,7 +132,6 @@ export function QuoteSelection({
     const refusal = dispatch(addComposerQuote({ sessionId, quote: place.quote, comment }))
     if (refusal) {
       setRefused(refusal)
-      setComposing(false)
       return
     }
     surface.current?.ownerDocument.getSelection()?.removeAllRanges()
@@ -159,6 +161,8 @@ export function QuoteSelection({
         aria-label="Comment on the selection"
         placeholder="Add a comment…"
         submitLabel="Add to message"
+        value={comment}
+        onValueChange={setComment}
         onSubmit={add}
       />
       {refused === "too-many" || refused === "too-long" ? (
