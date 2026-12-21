@@ -306,6 +306,12 @@
   display: none;
 }
 
+.project-page[data-stripless] .project-browser .workspace-browser-toolbar {
+  padding-top: calc(
+    (var(--desktop-titlebar-height) - var(--desktop-control-size)) / 2 - 9px
+  );
+}
+
 .workspace[data-panel="closed"]
   .project-page[data-stripless]
   .project-browser

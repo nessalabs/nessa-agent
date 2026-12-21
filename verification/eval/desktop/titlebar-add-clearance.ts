@@ -7,6 +7,8 @@ type Engine = "chromium" | "webkit"
 interface Clearance {
   readonly actionsRight: number | null
   readonly titlebarLeft: number | null
+  readonly actionsMiddle: number | null
+  readonly addMiddle: number | null
 }
 
 const TOOLBAR =
@@ -16,6 +18,12 @@ async function clearance(page: Page): Promise<Clearance> {
   return page.evaluate((toolbar) => {
     const actions = document
       .querySelector(`${toolbar} .workspace-browser-actions`)
+      ?.getBoundingClientRect()
+    const button = document
+      .querySelector(`${toolbar} .workspace-browser-actions button`)
+      ?.getBoundingClientRect()
+    const add = document
+      .querySelector(".workspace-titlebar-extra .issues-add")
       ?.getBoundingClientRect()
     const titlebar = Array.from(
       document.querySelectorAll(
@@ -27,6 +35,8 @@ async function clearance(page: Page): Promise<Clearance> {
       titlebarLeft: titlebar.length
         ? Math.min(...titlebar.map((each) => each.left))
         : null,
+      actionsMiddle: button ? (button.top + button.bottom) / 2 : null,
+      addMiddle: add ? (add.top + add.bottom) / 2 : null,
     }
   }, TOOLBAR)
 }
@@ -79,6 +89,13 @@ export async function titlebarAddClearance(
           measured.actionsRight <= measured.titlebarLeft,
         `${engine} at ${width}px: the browser's Downloads and Private browsing end before the titlebar's Add ` +
           `(actions right ${measured.actionsRight}, titlebar left ${measured.titlebarLeft})`,
+      )
+      assert.ok(
+        measured.actionsMiddle !== null &&
+          measured.addMiddle !== null &&
+          Math.abs(measured.actionsMiddle - measured.addMiddle) <= 0.5,
+        `${engine} at ${width}px: the browser's buttons sit on the titlebar Add's line ` +
+          `(buttons middle ${measured.actionsMiddle}, Add middle ${measured.addMiddle})`,
       )
     }
   } finally {
