@@ -8,6 +8,11 @@ const seeds: readonly (readonly [string, string, number])[] = [
     "Pull requests · nessalabs/nessa-agent",
     4,
   ],
+  [
+    "https://github.com/nessalabs/nessa-agent/issues/2439?q=is%3Aopen+label%3Adesktop+label%3Abrowser+sort%3Aupdated-desc",
+    "The browser's address box keeps a very long page title clear of Downloads and Private browsing at every window width · Issue 2439",
+    8,
+  ],
   ["https://docs.nessalabs.com/guides/projects", "Projects · Nessa Docs", 12],
   ["https://nessalabs.com/", "Nessa", 25],
   ["https://www.youtube.com/", "YouTube", 48],
@@ -26,6 +31,23 @@ const seeds: readonly (readonly [string, string, number])[] = [
     600,
   ],
 ]
+
+const sampleColors = new Map([
+  ["github.com", "#0d1117"],
+  ["docs.nessalabs.com", "#ffffff"],
+  ["nessalabs.com", "#101012"],
+  ["www.youtube.com", "#0f0f0f"],
+  ["x.com", "#000000"],
+  ["news.ycombinator.com", "#ff6600"],
+  ["developer.apple.com", "#f5f5f7"],
+  ["www.figma.com", "#ffffff"],
+  ["react.dev", "#23272f"],
+])
+
+export function samplePageColor(url: string): string {
+  const host = URL.canParse(url) ? new URL(url).host : ""
+  return sampleColors.get(host) ?? "#ffffff"
+}
 
 const historyEvent = "nessa://browser-history"
 

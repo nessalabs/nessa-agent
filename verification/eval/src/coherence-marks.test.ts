@@ -110,6 +110,42 @@ test("a card's tile is held to its title and subtext like a row's", () => {
   assert.deepEqual(screenFindings({ rest: [], tiles: [fixed] }), [])
 })
 
+function sidebarRow(key: number, left: number, width: number): MeasuredRow {
+  const top = key * 31
+  return {
+    ...row({ left, top: top + 7, right: left + width, bottom: top + 23 }),
+    key,
+    box: { left: 16, top, right: 232, bottom: top + 30 },
+    label: {
+      left: 56,
+      top: top + 6,
+      right: 120,
+      bottom: top + 24,
+      lines: 1,
+      blockBottom: top + 24,
+    },
+  }
+}
+
+test("icons of two widths on one centre line pass", () => {
+  assert.deepEqual(
+    screenFindings({
+      rest: [sidebarRow(0, 27.5, 15), sidebarRow(1, 24, 22)],
+      hovered: [],
+    }),
+    [],
+  )
+})
+
+test("icons that share neither a left edge nor a centre line are found", () => {
+  const found = screenFindings({
+    rest: [sidebarRow(0, 26, 15), sidebarRow(1, 24, 22)],
+    hovered: [],
+  })
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /leading icon .* starts at 24 px/)
+})
+
 test("a breadcrumb whose first step starts on the page's column passes", () => {
   assert.deepEqual(crumbFindings([{ text: "Plugins", x: 488, column: 488 }]), [])
 })

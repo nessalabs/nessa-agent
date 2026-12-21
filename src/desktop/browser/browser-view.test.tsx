@@ -657,3 +657,33 @@ function addressOf(root: HTMLElement): string | null {
   if (field) return field.value
   return root.querySelector(".browser-address")?.getAttribute("data-url") ?? null
 }
+
+it("BROWSERTINT-003 paints the toolbar in the page's colour", async () => {
+  const start = "http://localhost:3000/"
+  let color: string | null = "#0d1117"
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "read"
+      ? {
+          url: start,
+          favicon: null,
+          faviconSettled: true,
+          title: null,
+          color,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+        }
+      : null,
+  )
+  await act(async () => {
+    show(<BrowserView initialUrl={start} active />)
+  })
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  const toolbar = () => host.querySelector<HTMLElement>(".workspace-browser-toolbar")
+  expect(toolbar()?.style.backgroundColor).toBe("rgb(13, 17, 23)")
+  expect(toolbar()?.dataset.pageInk).toBe("light")
+  color = "#ffffff"
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(toolbar()?.dataset.pageInk).toBe("dark")
+})
