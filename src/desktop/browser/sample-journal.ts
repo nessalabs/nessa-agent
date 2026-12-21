@@ -8,6 +8,11 @@ const seeds: readonly (readonly [string, string, number])[] = [
     "Pull requests · nessalabs/nessa-agent",
     4,
   ],
+  [
+    "https://github.com/nessalabs/nessa-agent/issues/2439?q=is%3Aopen+label%3Adesktop+label%3Abrowser+sort%3Aupdated-desc",
+    "The browser's address box keeps a very long page title clear of Downloads and Private browsing at every window width · Issue 2439",
+    8,
+  ],
   ["https://docs.nessalabs.com/guides/projects", "Projects · Nessa Docs", 12],
   ["https://nessalabs.com/", "Nessa", 25],
   ["https://www.youtube.com/", "YouTube", 48],

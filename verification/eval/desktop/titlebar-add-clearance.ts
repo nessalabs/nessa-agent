@@ -121,3 +121,110 @@ export async function titlebarAddClearance(
     await page.setViewportSize(viewport)
   }
 }
+
+async function shownAt(page: Page) {
+  return page.evaluate((toolbar) => {
+    const opacity = (label: string) => {
+      const found = document.querySelector(`${toolbar} button[aria-label="${label}"]`)
+      return found ? getComputedStyle(found).opacity : ""
+    }
+    const box = (selector: string) =>
+      document.querySelector(`${toolbar} ${selector}`)?.getBoundingClientRect()
+    const shade = box(".browser-address-box")
+    const actions = box(".workspace-browser-actions")
+    const text = box(".browser-address")
+    const title = document.querySelector(`${toolbar} .browser-address-rest`)
+    return {
+      reload: opacity("Reload"),
+      back: opacity("Back"),
+      downloads: opacity("Downloads"),
+      private: opacity("Private browsing"),
+      inside:
+        !!shade &&
+        !!actions &&
+        actions.left >= shade.left &&
+        actions.right <= shade.right + 0.5,
+      clear: !!text && !!actions && text.right <= actions.left + 0.5,
+      cut: !!title && title.scrollWidth > title.clientWidth,
+      titleRight: title?.getBoundingClientRect().right ?? 0,
+      actionsLeft: actions?.left ?? 0,
+    }
+  }, TOOLBAR)
+}
+
+export async function toolbarRestsQuietly(
+  engine: Engine,
+  { people, abort }: CheckContext,
+): Promise<void> {
+  const opened = await people.owner.window(engine, { host: "desktop" })
+  const { page } = opened
+  await page.evaluate(() =>
+    window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+  )
+  await page.reload()
+  await page.evaluate(() => {
+    const win = window as unknown as Record<string, unknown>
+    let url = ""
+    win.__fakeBrowser = (_key: string, action: { kind: string; url?: string }) => {
+      if (action.kind === "show" || action.kind === "navigate") url = action.url ?? url
+      if (action.kind === "close" || action.kind === "place") return Promise.resolve(null)
+      return Promise.resolve({
+        url,
+        favicon: null,
+        faviconSettled: true,
+        title: "A very long page title ".repeat(12).trim(),
+        color: null,
+        audible: false,
+        snapshot: null,
+        canGoBack: false,
+        canGoForward: false,
+      })
+    }
+  })
+  await page.locator(".issues-side .issues-side-new").click()
+  const field = page.locator(".project-new-tab-field input")
+  await field.waitFor()
+  await field.fill("long.test")
+  await page.keyboard.press("Enter")
+  const toolbar = page.locator(TOOLBAR)
+  await toolbar.locator(".browser-address-rest").waitFor()
+  await page.mouse.move(640, 500)
+  const rest = await waitFor(
+    () => shownAt(page),
+    (each) => each.downloads === "0" && each.reload === "0.6" && each.cut,
+    abort,
+    `${engine}: the header to rest with Reload dimmed and its long title cut short`,
+  )
+  assert.equal(rest.back, "0", `${engine}: Back is gone while it has nowhere to go`)
+  assert.equal(rest.private, "0", `${engine}: Private browsing waits for the pointer`)
+  await toolbar.hover()
+  const hovered = await waitFor(
+    () => shownAt(page),
+    (each) => each.downloads === "1" && each.private === "1" && each.reload === "1",
+    abort,
+    `${engine}: every control to show under the pointer`,
+  )
+  assert.ok(
+    hovered.inside,
+    `${engine}: Downloads and Private browsing sit in the address box`,
+  )
+  assert.ok(
+    hovered.clear && hovered.titleRight <= hovered.actionsLeft,
+    `${engine}: a long title ends before Downloads (${hovered.titleRight}, ${hovered.actionsLeft})`,
+  )
+  await page.mouse.move(640, 500)
+  await waitFor(
+    () => shownAt(page),
+    (each) => each.downloads === "0",
+    abort,
+    `${engine}: the header to go quiet again`,
+  )
+  await page.keyboard.press("Tab")
+  await toolbar.getByRole("button", { name: "Downloads" }).focus()
+  await waitFor(
+    () => shownAt(page),
+    (each) => each.downloads === "1" && each.private === "1",
+    abort,
+    `${engine}: the keyboard to bring the controls back`,
+  )
+}

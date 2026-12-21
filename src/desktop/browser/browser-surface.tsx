@@ -837,18 +837,21 @@ export function BrowserSurface({
         <IconButton
           icon="back"
           label="Back"
+          className="workspace-browser-travel"
           disabled={!page?.canGoBack && !page?.storeBack}
           onClick={() => command("back")}
         />
         <IconButton
           icon="forward"
           label="Forward"
+          className="workspace-browser-travel"
           disabled={!page?.canGoForward && !page?.storeForward}
           onClick={() => command("forward")}
         />
         <IconButton
           icon={<RotateCw />}
           label="Reload"
+          className="workspace-browser-travel"
           disabled={!ready}
           onClick={() => command("reload")}
         />
@@ -874,54 +877,56 @@ export function BrowserSurface({
           onGo={(url) => void visit(url)}
           {...(onAsk ? { onAsk } : {})}
           onPrepare={prepareCover}
-        />
-        <span className="workspace-browser-actions" data-private={priv || undefined}>
-          {popupOpen ? (
+        >
+          <span className="workspace-browser-actions">
+            {popupOpen ? (
+              <IconButton
+                icon="close"
+                label="Close sign-in"
+                className="workspace-browser-kept"
+                onClick={() => {
+                  const key = owner.current
+                  if (key) void previewPane(key, { kind: "closePopup" })
+                }}
+              />
+            ) : null}
             <IconButton
-              icon="close"
-              label="Close sign-in"
-              onClick={() => {
-                const key = owner.current
-                if (key) void previewPane(key, { kind: "closePopup" })
-              }}
+              icon="downloads"
+              label="Downloads"
+              aria-haspopup="dialog"
+              onPointerEnter={prepareCover}
+              onClick={openDownloads}
             />
-          ) : null}
-          <IconButton
-            icon="downloads"
-            label="Downloads"
-            aria-haspopup="dialog"
-            onPointerEnter={prepareCover}
-            onClick={openDownloads}
-          />
-          <IconButton
-            icon="privateBrowsing"
-            label={priv ? "Leave private browsing" : "Private browsing"}
-            aria-pressed={priv}
-            className="workspace-browser-private"
-            onClick={togglePrivate}
-          />
-          <BrowserMenu
-            ready={ready}
-            zoom={zoom}
-            onPrepare={prepareCover}
-            onZoom={(factor) => {
-              if (!privateRef.current) rememberZoom(current.current, factor)
-              const key = owner.current
-              zoomRef.current = factor
-              setZoom(factor)
-              if (key && native.current) void previewPane(key, { kind: "zoom", factor })
-            }}
-            onPrint={() => {
-              const key = owner.current
-              if (key && native.current) void previewPane(key, { kind: "print" })
-            }}
-            onDownloads={openDownloads}
-            {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
-            onClearData={() => setClearOpen(true)}
-            onOpenInBrowser={() => command("openInBrowser")}
-            onSettings={() => openSettings("browser")}
-          />
-        </span>
+            <IconButton
+              icon="privateBrowsing"
+              label={priv ? "Leave private browsing" : "Private browsing"}
+              aria-pressed={priv}
+              className="workspace-browser-private"
+              onClick={togglePrivate}
+            />
+          </span>
+        </AddressBar>
+        <BrowserMenu
+          ready={ready}
+          zoom={zoom}
+          onPrepare={prepareCover}
+          onZoom={(factor) => {
+            if (!privateRef.current) rememberZoom(current.current, factor)
+            const key = owner.current
+            zoomRef.current = factor
+            setZoom(factor)
+            if (key && native.current) void previewPane(key, { kind: "zoom", factor })
+          }}
+          onPrint={() => {
+            const key = owner.current
+            if (key && native.current) void previewPane(key, { kind: "print" })
+          }}
+          onDownloads={openDownloads}
+          {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
+          onClearData={() => setClearOpen(true)}
+          onOpenInBrowser={() => command("openInBrowser")}
+          onSettings={() => openSettings("browser")}
+        />
       </div>
       {clearOpen ? <ClearBrowsingDialog onClose={() => setClearOpen(false)} /> : null}
       {downloadsOpen ? (

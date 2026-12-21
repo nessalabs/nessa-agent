@@ -85,18 +85,21 @@ export function SampleBrowser({
         <IconButton
           icon="back"
           label="Back"
+          className="workspace-browser-travel"
           disabled={stops.at <= 0}
           onClick={() => travel(-1)}
         />
         <IconButton
           icon="forward"
           label="Forward"
+          className="workspace-browser-travel"
           disabled={stops.at >= stops.list.length - 1}
           onClick={() => travel(1)}
         />
         <IconButton
           icon={<RotateCw />}
           label="Reload"
+          className="workspace-browser-travel"
           disabled={!here}
           onClick={() => undefined}
         />
@@ -115,15 +118,16 @@ export function SampleBrowser({
           }
           onGo={(url) => void go(url)}
           {...(onAsk ? { onAsk } : {})}
-        />
-        <span className="workspace-browser-actions">
-          <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
-          <IconButton
-            icon="privateBrowsing"
-            label="Private browsing"
-            onClick={() => undefined}
-          />
-        </span>
+        >
+          <span className="workspace-browser-actions">
+            <IconButton icon="downloads" label="Downloads" onClick={() => undefined} />
+            <IconButton
+              icon="privateBrowsing"
+              label="Private browsing"
+              onClick={() => undefined}
+            />
+          </span>
+        </AddressBar>
       </div>
       <div className="workspace-browser-page workspace-browser-sample" {...tint}>
         {here ? (
