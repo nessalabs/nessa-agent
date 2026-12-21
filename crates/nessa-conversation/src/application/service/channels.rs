@@ -1200,7 +1200,13 @@ impl ConversationService {
             .await
         {
             Ok(found) => found,
-            Err(ConversationError::ChannelNotFound) => return Ok(0),
+            Err(ConversationError::ChannelNotFound) => {
+                let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
+                if store.get(id).await?.is_none() {
+                    self.let_go_made_folder(id)?;
+                }
+                return Ok(0);
+            }
             Err(error) => return Err(error),
         };
         if found.made_for_app() != Some(app) {
@@ -1218,15 +1224,19 @@ impl ConversationService {
             }
             if store.remove(id).await? {
                 if found.folder().made {
-                    self.channel_folders()
-                        .ok_or(ConversationError::Unavailable)?
-                        .let_go(id)
-                        .map_err(|_| ConversationError::Unavailable)?;
+                    self.let_go_made_folder(id)?;
                 }
                 return Ok(deleted);
             }
         }
         Err(ConversationError::Unavailable)
+    }
+
+    fn let_go_made_folder(&self, id: &ChannelId) -> Result<(), ConversationError> {
+        self.channel_folders()
+            .ok_or(ConversationError::Unavailable)?
+            .let_go(id)
+            .map_err(|_| ConversationError::Unavailable)
     }
 
     pub(super) async fn channel_for_action(

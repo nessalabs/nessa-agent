@@ -128,6 +128,7 @@ impl ConversationAgentSource for RecordingSource {
 #[derive(Clone, Default)]
 struct TableFolders {
     gone: Arc<Mutex<Vec<String>>>,
+    holding: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl TableFolders {
@@ -167,6 +168,9 @@ impl ChannelFolders for TableFolders {
         Ok(ChannelPath::new(PathBuf::from(absolute(&format!("/data/channels/{id}")))).unwrap())
     }
     fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal> {
+        if self.holding.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(FolderRefusal::Unavailable);
+        }
         self.gone
             .lock()
             .unwrap()
@@ -2562,6 +2566,7 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
             .await,
         Ok(0)
     ));
+    assert!(fixture.folders.gone.lock().unwrap().is_empty());
     assert_eq!(
         fixture
             .service
@@ -2602,6 +2607,62 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
             .unwrap(),
         0
     );
+}
+
+#[tokio::test]
+async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let folder = ChannelPath::new(PathBuf::from(absolute(&format!(
+        "/data/channels/{}",
+        project.id()
+    ))))
+    .unwrap();
+    fixture
+        .folders
+        .holding
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert!(!fixture.folders.is_gone(&folder));
+    assert!(fixture
+        .service
+        .channel_for_creation(&caller("person", "x"), Some(project.id()))
+        .await
+        .is_err());
+    fixture
+        .folders
+        .holding
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(fixture.folders.is_gone(&folder));
 }
 
 struct Erased;
