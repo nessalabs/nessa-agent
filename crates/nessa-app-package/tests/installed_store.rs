@@ -678,3 +678,57 @@ fn spec_plugin_002_a_permission_change_moves_the_generation() {
     assert!(on.turned_off.is_empty());
     assert_eq!(on.generation.get(), 2);
 }
+
+#[test]
+fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_apps_core::update::VersionTrust;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let next = package_with_version("notes", "1.1.0", b"<p>notes 2</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store
+        .install_with(&notes, VersionTrust::Local, "install-1", &["read"], true)
+        .unwrap();
+    store
+        .record_step(&id, "install-1", SetupStep::Project, Some("ch_aaaaaaaaaa"))
+        .unwrap();
+    store
+        .record_step(&id, "install-1", SetupStep::Live, None)
+        .unwrap();
+    assert!(matches!(
+        store.update_with(&next, "install-2", &[]),
+        Err(StoreError::NotInstalled)
+    ));
+    assert_eq!(
+        store.load(&id).unwrap().unwrap().digest(),
+        notes.digest(),
+        "a refused update keeps the bytes"
+    );
+    let updated = store.update_with(&next, "install-1", &["read"]).unwrap();
+    assert_eq!(updated.install_id, "install-1");
+    assert_eq!(updated.step, SetupStep::Live);
+    assert_eq!(updated.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
+    assert_eq!(updated.generation.get(), 1);
+    assert_eq!(
+        updated.trust,
+        VersionTrust::Local,
+        "an app keeps the trust it was installed under"
+    );
+    assert_eq!(updated.turned_off, ["read"]);
+    drop(store);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let loaded = store.load(&id).unwrap().unwrap();
+    assert_eq!(loaded.digest(), next.digest());
+    assert_eq!(loaded.manifest().package_version(), "1.1.0");
+    assert!(
+        store.inventory().unwrap()[0].mounted_sidebar(),
+        "where the person put the app stays where it is"
+    );
+    assert!(matches!(
+        store.update_with(&notes, "install-1", &[]),
+        Ok(setup) if setup.generation.get() == 2
+    ));
+}

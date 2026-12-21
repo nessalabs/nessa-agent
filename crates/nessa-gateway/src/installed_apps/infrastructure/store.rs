@@ -56,6 +56,18 @@ impl AppStore for SqliteAppStore {
             .map_err(refusal)
     }
 
+    fn update(
+        &mut self,
+        package: &VerifiedPackage,
+        install_id: &str,
+        turned_off: &[AppCapability],
+    ) -> Result<AppSetup, StoreRefusal> {
+        let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
+        self.store
+            .update_with(package, install_id, &names)
+            .map_err(refusal)
+    }
+
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal> {
         self.store.setup(app).map_err(refusal)
     }

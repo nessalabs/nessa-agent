@@ -4138,6 +4138,27 @@ export interface AppsInstallResult {
   requestId: string
   app: InstalledApp
 }
+/** Update an installed app to another version of it (apps.update): exactly one of package and transfer, a complete transfer holding its JSON; the package names the app. Without reviewedDigest the gateway decides from Cedar's app_version.installOnCheck and what the version asks for: a version made by Nessa or approved by the team, of an app installed as one, that asks for nothing the installed version did not ask for, installs on its check alone; any other version, and every local app's, is not installed and the answer carries its review to show on the setup sheet again. With reviewedDigest the person approved that sheet: the version installs only if its digest is the one reviewed, with turnedOff as what the person left off. Either way an installed update revokes the app's credentials and stops its running chats first, keeps the app's project, its setup and its install, bumps the generation, and is recorded. A blocked version is refused app_blocked before anything is recorded. An app whose setup is not live is refused app_not_installed. */
+export interface AppsUpdateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  package?: AppPackage
+  /** A complete transfer holding the package's JSON, in place of package. */
+  transfer?: string
+  /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
+  reviewedDigest?: string
+  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
+  turnedOff?: AppCapability[]
+}
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off. */
+export interface AppsUpdateResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  review: AppReview
+  app?: InstalledApp
+  /** When the version asks again, what the person has turned off now that it still requests. */
+  turnedOff?: AppCapability[]
+}
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
   /** The installed apps. */
@@ -10449,7 +10470,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 361,
+  maxReadyMethods: 362,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10808,6 +10829,7 @@ export const ProductMethod = {
   AppsStarter: "apps.starter",
   AppsReview: "apps.review",
   AppsInstall: "apps.install",
+  AppsUpdate: "apps.update",
   AppsInstalled: "apps.installed",
   AppsRead: "apps.read",
   AppsUninstall: "apps.uninstall",
@@ -11195,6 +11217,7 @@ export const productReadyMethods = [
   "apps.starter",
   "apps.review",
   "apps.install",
+  "apps.update",
   "apps.installed",
   "apps.read",
   "apps.uninstall",
@@ -11560,6 +11583,7 @@ export const productMethodGrants = {
   "apps.starter": "credential.manage",
   "apps.review": "credential.manage",
   "apps.install": "credential.manage",
+  "apps.update": "credential.manage",
   "apps.installed": "credential.manage",
   "apps.read": "credential.manage",
   "apps.uninstall": "credential.manage",

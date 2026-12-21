@@ -393,3 +393,60 @@ it("[PLUGIN-006|unit|team-approves-version] approves a version and blocks a sour
     ["apps.blockSource", { requestId: "b1", source: "example.com", blocked: true }],
   ])
 })
+
+it("answers an update installed on its check, or asked again with what is off", async () => {
+  const next = { ...review, digest: "b".repeat(64), trust: "team" }
+  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest }
+  const { asked, session } = requester([
+    { requestId: "u1", review: next, app },
+    { requestId: "u2", review: { ...next, trust: "local" }, turnedOff: ["create"] },
+    { requestId: "u3", review: next, app },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.update(pkg, "u1")).resolves.toEqual({
+    kind: "updated",
+    app,
+    review: next,
+  })
+  await expect(apps.update(pkg, "u2")).resolves.toEqual({
+    kind: "asked",
+    review: { ...next, trust: "local" },
+    turnedOff: ["create"],
+  })
+  await expect(
+    apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["list"] }),
+  ).resolves.toEqual({ kind: "updated", app, review: next })
+  expect(asked).toEqual([
+    ["apps.update", { requestId: "u1", transfer: expect.any(String) }],
+    ["apps.update", { requestId: "u2", transfer: expect.any(String) }],
+    [
+      "apps.update",
+      {
+        requestId: "u3",
+        transfer: expect.any(String),
+        reviewedDigest: next.digest,
+        turnedOff: ["list"],
+      },
+    ],
+  ])
+})
+
+it("refuses an update answer that is neither updated nor asked", async () => {
+  const next = { ...review, digest: "b".repeat(64) }
+  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest }
+  const { session } = requester([
+    { requestId: "u1", review: next, app, turnedOff: [] },
+    { requestId: "u2", review: next },
+    { requestId: "u3", review: next, app: { ...app, digest } },
+    { requestId: "u4", review: next, turnedOff: [] },
+    { requestId: "other", review: next, app },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.update(pkg, "u1")).rejects.toThrow()
+  await expect(apps.update(pkg, "u2")).rejects.toThrow()
+  await expect(apps.update(pkg, "u3")).rejects.toThrow()
+  await expect(
+    apps.update(pkg, "u4", { reviewedDigest: next.digest, turnedOff: [] }),
+  ).rejects.toThrow()
+  await expect(apps.update(pkg, "u5")).rejects.toThrow()
+})

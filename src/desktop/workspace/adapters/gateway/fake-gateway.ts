@@ -1440,6 +1440,24 @@ function fakeApps(): import("@nessa/client").AppsApi {
         digest: app.review.digest,
       }
     },
+    update: async (pkg, _requestId, approval) => {
+      const app = unpack(pkg)
+      if (!installed.has(app.review.appId)) throw new Error("app_not_installed")
+      if (approval === undefined)
+        return { kind: "asked", review: app.review, turnedOff: [] }
+      if (app.review.digest !== approval.reviewedDigest)
+        throw new Error("app_review_stale")
+      installed.set(app.review.appId, app)
+      return {
+        kind: "updated",
+        review: app.review,
+        app: {
+          appId: app.review.appId,
+          packageVersion: app.review.packageVersion,
+          digest: app.review.digest,
+        },
+      }
+    },
     installed: async () =>
       [...installed.values()]
         .map(({ review }) => ({

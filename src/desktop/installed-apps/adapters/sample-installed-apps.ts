@@ -73,6 +73,14 @@ export function sampleInstalledApps(): InstalledAppsGateway {
       installed = true
       return listed(mountedSidebar)
     },
+    update: async () => {
+      const checked = await studentPackage()
+      return {
+        kind: "updated",
+        app: await listed(mountedSidebar),
+        review: checked.review,
+      }
+    },
     installed: async () => list(),
     read: async (appId) => {
       if (!installed || appId !== "student-workspace") {

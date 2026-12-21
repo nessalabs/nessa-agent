@@ -737,6 +737,12 @@
       "lane": "requests",
       "result": "AppsInstallResult"
     },
+    "apps.update": {
+      "params": "AppsUpdateParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsUpdateResult"
+    },
     "apps.installed": {
       "params": null,
       "grant": "credential.manage",

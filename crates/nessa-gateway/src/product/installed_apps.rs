@@ -30,7 +30,7 @@ use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
     admits_use, caller_of, AppActivity, AppConversations, AppsError, Checked, Installed,
-    IssuedAppCredential, Review, SetupChoice,
+    IssuedAppCredential, Review, SetupChoice, UpdateApproval, UpdateOutcome,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
@@ -49,7 +49,8 @@ use nessa_protocol::product::generated::{
     AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
     AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
     AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
-    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
+    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, AppsUpdateParams,
+    AppsUpdateResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -197,6 +198,57 @@ pub(super) async fn dispatch(
                     app: wire_app(installed, None, setup, setup_runs),
                 },
             )
+        }
+        "apps.update" => {
+            let Some(params) = decode::<AppsUpdateParams>(&frame) else {
+                return failure(&id, "invalid_request");
+            };
+            let approval = match (params.reviewed_digest, params.turned_off) {
+                (Some(reviewed_digest), turned_off) => Some(UpdateApproval {
+                    reviewed_digest,
+                    turned_off: turned_off
+                        .iter()
+                        .flatten()
+                        .map(granted_capability)
+                        .collect(),
+                }),
+                (None, None) => None,
+                (None, Some(_)) => return failure(&id, "invalid_request"),
+            };
+            let package = match named_package(state, params.package, params.transfer) {
+                Ok(package) => package,
+                Err(code) => return failure(&id, code),
+            };
+            let outcome = apps
+                .update(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    &package,
+                    approval,
+                )
+                .await;
+            match outcome {
+                Ok(UpdateOutcome::Updated { app, setup, review }) => success(
+                    &id,
+                    &AppsUpdateResult {
+                        request_id: params.request_id,
+                        review: wire_review(review),
+                        app: Some(wire_app(app, None, Some(setup), setup_runs)),
+                        turned_off: None,
+                    },
+                ),
+                Ok(UpdateOutcome::Asked { review, turned_off }) => success(
+                    &id,
+                    &AppsUpdateResult {
+                        request_id: params.request_id,
+                        review: wire_review(review),
+                        app: None,
+                        turned_off: Some(turned_off.into_iter().map(wire_capability).collect()),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
         }
         "apps.installed" => {
             if !(frame.params.is_null() || frame.params == json!({})) {

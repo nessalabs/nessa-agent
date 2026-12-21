@@ -267,6 +267,55 @@ impl InstalledAppStore {
         Ok(())
     }
 
+    pub fn update_with(
+        &mut self,
+        package: &VerifiedPackage,
+        install_id: &str,
+        turned_off: &[&str],
+    ) -> Result<AppSetup, StoreError> {
+        let app = package.manifest().app_id();
+        let Some(setup) = self.setup(app)? else {
+            return Err(StoreError::NotInstalled);
+        };
+        if setup.install_id != install_id {
+            return Err(StoreError::NotInstalled);
+        }
+        let next = setup
+            .generation
+            .next()
+            .ok_or(StoreError::GenerationExhausted)?;
+        let stored = i64::try_from(next.get()).map_err(|_| StoreError::GenerationExhausted)?;
+        let mut turned_off: Vec<&str> = turned_off.to_vec();
+        turned_off.sort_unstable();
+        turned_off.dedup();
+        let turned_off =
+            serde_json::to_string(&turned_off).map_err(|_| StoreError::StepOutOfOrder)?;
+        let transaction = self.connection.transaction()?;
+        let app_id = app.as_str();
+        transaction.execute(
+            "UPDATE installed_apps SET manifest = ?2 WHERE app_id = ?1",
+            params![app_id, package.manifest().json()],
+        )?;
+        transaction.execute(
+            "DELETE FROM installed_app_assets WHERE app_id = ?1",
+            [app_id],
+        )?;
+        {
+            let mut insert = transaction.prepare(
+                "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES (?1, ?2, ?3)",
+            )?;
+            for (path, bytes) in package.assets() {
+                insert.execute(params![app_id, path, bytes])?;
+            }
+        }
+        transaction.execute(
+            "UPDATE installed_app_setup SET turned_off = ?2, generation = ?3 WHERE app_id = ?1",
+            params![app_id, turned_off, stored],
+        )?;
+        transaction.commit()?;
+        self.setup(app)?.ok_or(StoreError::NotInstalled)
+    }
+
     pub fn setup(&self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreError> {
         let row = self
             .connection

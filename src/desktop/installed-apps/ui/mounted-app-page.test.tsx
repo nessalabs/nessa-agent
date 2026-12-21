@@ -316,24 +316,27 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     origin: "https://sandbox.invalid",
   }
 
-  async function mountPage(
-    appId: string,
-    gateway: unknown,
-    listing:
-      | { readonly kind: "reading" }
-      | {
-          readonly kind: "ready"
-          readonly apps: readonly {
-            readonly appId: string
-            readonly packageVersion: string
-            readonly digest: string
-            readonly mountedSidebar?: boolean
-          }[]
-        },
-  ) {
+  type Listing =
+    | { readonly kind: "reading" }
+    | {
+        readonly kind: "ready"
+        readonly apps: readonly {
+          readonly appId: string
+          readonly packageVersion: string
+          readonly digest: string
+          readonly mountedSidebar?: boolean
+        }[]
+      }
+
+  async function mountPage(appId: string, gateway: unknown, listing: Listing) {
     activeContainer = document.createElement("div")
     document.body.appendChild(activeContainer)
     activeRoot = createRoot(activeContainer)
+    await renderPage(appId, gateway, listing)
+    return activeContainer
+  }
+
+  async function renderPage(appId: string, gateway: unknown, listing: Listing) {
     await act(async () => {
       activeRoot?.render(
         <InstalledAppsContext.Provider
@@ -353,6 +356,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             markChanged: vi.fn(),
             setMounted: vi.fn(),
             setUp: vi.fn(),
+            update: vi.fn(),
           }}
         >
           <MountedAppPage appId={appId} />
@@ -360,8 +364,55 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       )
     })
     await flush()
-    return activeContainer
   }
+
+  it("reloads a mounted app when an update installs a new digest, and not otherwise", async () => {
+    const first = await buildStaticPackage("update-notes", {
+      "index.html": "<h1>first</h1>",
+    })
+    const second = await buildStaticPackage("update-notes", {
+      "index.html": "<h1>second</h1>",
+    })
+    const read = vi.fn().mockResolvedValue(first)
+    const gateway = { read }
+    const listed = (digest: string): Listing => ({
+      kind: "ready",
+      apps: [
+        {
+          appId: "update-notes",
+          packageVersion: "1.0.0",
+          digest,
+          mountedSidebar: true,
+        },
+      ],
+    })
+    await mountPage("update-notes", gateway, listed(first.review.digest))
+    expect(read).toHaveBeenCalledTimes(1)
+    const firstFrame = await vi.waitFor(() => {
+      const shown = activeContainer?.querySelector(
+        '[data-mounted-app-frame="update-notes"]',
+      )
+      expect(shown).not.toBeNull()
+      return shown
+    })
+
+    await renderPage("update-notes", gateway, listed(first.review.digest))
+    expect(read).toHaveBeenCalledTimes(1)
+
+    read.mockResolvedValue(second)
+    await renderPage("update-notes", gateway, listed(second.review.digest))
+    expect(read).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => {
+      const shown = activeContainer?.querySelector(
+        '[data-mounted-app-frame="update-notes"]',
+      )
+      expect(shown).not.toBeNull()
+      expect(shown).not.toBe(firstFrame)
+    })
+
+    await renderPage("update-notes", gateway, listed(second.review.digest))
+    expect(read).toHaveBeenCalledTimes(2)
+  })
 
   it("renders a single Open standalone action for dynamic apps and prepares missing credentials", async () => {
     vi.clearAllMocks()

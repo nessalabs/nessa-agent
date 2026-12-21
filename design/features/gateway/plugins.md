@@ -70,6 +70,43 @@ Sources:
   version the person's organization approved (approved by your team),
   anything else (local app). A team app's version the team has not approved
   is a local version.
+- An update is `apps.update`: a new version of an installed, live app (the
+  package names it). Cedar's `app_version.*` gives the new version's trust,
+  as for an install; whether it asks for a new permission is
+  `nessa_apps_core::update::widens` over the names of what each version asks
+  for, in Nessa (`requestedCapabilities`) and on this computer (`desktop`,
+  local code included): anything the installed version did not ask for is
+  new, so a dropped permission asked for again is new too. `update::decide`
+  takes the installed trust, the new trust, the verifier's result and that
+  answer: a version installs on its check alone only if both trusts are
+  made by Nessa or approved by the team and it widens nothing; a blocked
+  version is refused before anything is recorded; anything else asks again.
+  An update keeps the trust the app was installed under, so every version
+  of an app installed as local asks again, even one the team approved. The
+  signature check is the verifier's digest check: a
+  package that fails it is refused as invalid before trust is asked.
+- An update that asks again changes nothing and is recorded as asked. The
+  answer carries the version's review and what the person has off now that
+  it still asks for; the desktop shows the setup sheet again ("Update
+  <app>"), opened with those off and with the computer asks the person has
+  off, and with no sidebar switch (where the app sits stays as it is). The
+  person's Update sends `apps.update` again with the reviewed digest and
+  what they left off; Cancel sends nothing. An update that installs, on its
+  check or the person's yes, takes the change lock, records the request,
+  revokes the app's credentials and fences and stops its chats (as a
+  permission change does), then replaces the bytes and what is off in one
+  store write that keeps the install id, the project, the setup
+  step and the sidebar place and bumps the generation, then records it
+  updated with the generation. A revoke or store write that fails is
+  recorded failed and the old bytes stay; a request that cannot be recorded
+  is not made. An update to the bytes already installed is answered as
+  updated and recorded again, so a retry whose record was lost writes it.
+  The host's computer grants are written again for the new digest: an
+  update on its check keeps what was granted; one the person approved
+  grants what they left on. Rejected: folding updates into `apps.install`
+  (an install refuses another version of an installed app, and its
+  choices are a new install's), and keeping the sheet's sidebar switch on
+  an update (the person moves the app in Settings).
 - Placement reuses today's slots (`docs/design/mounted-apps.md`): the
   manifest asks for `"place": "sidebar"` or none, and the existing `set_mounted`
   path records what the person accepted. Every app's own project is listed
@@ -201,6 +238,7 @@ Sources:
 - **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, reach all your issues, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
+  A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
 - **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up or issued a credential, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes. A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; until that teardown finishes the app gets no credential and no setup step, and a retry of the block finishes it. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the failed block's record names the apps it ended and the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source
@@ -229,7 +267,12 @@ Sources:
 
 - PLUGIN-001: `gateway-app-setup-grants#ApprovedBytesOnly`
 - PLUGIN-002: `gateway-app-setup-grants#AdmittedUnderCurrentGrant`
-- PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`
+- PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`;
+  the Kani proofs
+  `proof_plugin_005_install_without_asking_only_when_vouched_signed_and_not_wider`
+  and
+  `proof_plugin_005_an_update_widens_exactly_when_it_asks_something_not_asked_before`
+  (`nessa-apps-core`, `update_proofs.rs`).
 - PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`; the `app_version.*`
   policy table and mutant check in `nessa-app-package`
   (`tests/cedar/app_version_table.rs`); the Kani proof
@@ -261,8 +304,9 @@ runner can't read a liveness counterexample.
 Cores, bounds and reused parts, before code.
 
 - `nessa-apps-core` (new, zero dependencies, `#[cfg(kani)]` with `u8`
-  ids): `SetupSaga::next(step, found) -> Effect`, `UpdateDecision::decide(trust,
-  signature_ok, widened) -> Install | Ask | Refuse`, `Generation::bump` with
+  ids): `SetupSaga::next(step, found) -> Effect`, `UpdateDecision::decide(installed,
+  trust, signature_ok, widened) -> Install | Ask | Refuse`,
+  `widens(asked_before, asks)`, `Generation::bump` with
   `checked_add`. Time and ids are inputs. The gateway shell is the single
   production caller.
 - `src/desktop/installed-apps/model/setup-sheet.ts`: pure grouping (flat up
@@ -475,9 +519,48 @@ Checks that have landed:
   running app, its session and credential, records the teardown with the
   block as cause, and the app can't be installed again). It runs in CI only.
 
-Not built yet: updates asking again
-(PLUGIN-005 beyond the model), and the Library's by-app filter (an app's
-artifact is listed as the person's until then).
+- PLUGIN-005: `spec_plugin_005_*` in `nessa-apps-core`'s `update.rs`
+  (a local app's version and a local version ask; a wider one asks; a
+  blocked one is refused); `spec_plugin_005_*` in
+  `tests/installed_apps/mod.rs` through the real SQLite store and the
+  checked-in policy (`trust-tags`: local, team and blocked reviews, and an
+  asked update carries its tag; `blocked-cannot-set-up`: a version whose
+  source is blocked is refused, even with the person's yes, before anything
+  is recorded; `local-update-asks-again`: a local app's update installs
+  nothing and is recorded asked with what is off, still asks once the team
+  approves it, a stale digest is refused, and the person's yes revokes,
+  fences and stops, keeps install, project, step and the installed trust,
+  moves the generation, stores what they left off and is recorded requested, revoked, stopped and
+  updated under one operation, and a retry is answered as updated;
+  `wider-update-asks-again`: a team version asking the same in another order
+  or less installs on its check and keeps what was off, one asking a new
+  capability or a new computer ask is recorded asked as widened; an update
+  whose chats cannot be stopped is recorded failed and keeps the old bytes,
+  one whose request cannot be recorded is not made; an app not live is not
+  updated; one the installed list could not hold in a frame is refused
+  before anything is recorded or ended); `spec_plugin_005_*` in `tests/product/socket/installed_apps.rs`
+  (the wire: `turnedOff` without a reviewed digest is refused, the asked
+  answer names what is off and no app, the person's yes answers the app at
+  its new digest, a stale digest is refused, `apps.update` is admitted as
+  `credential.manage`); `spec_plugin_005_*` in
+  `crates/nessa-app-package/tests/installed_store.rs` (an update keeps the
+  install id, project, step, place and trust, moves the generation, and
+  refuses another install's id); `setup-sheet.test.ts` (every
+  reachable sheet state, an update sheet among them, offers no place;
+  trust tags; an update sheet opens with what is off; a blocked update gives
+  no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:
+  installing a page as an installed app's id asks the gateway, shows the
+  sheet as an update with the trust tag and what is off, Cancel sends
+  nothing more, Update sends the reviewed digest and what was left off;
+  an update on its check shows no sheet and keeps the computer's grants);
+  `apps-api.test.ts`; and the eval story
+  `verification/eval/desktop/stories/app-update-asks-again.ts` (a team
+  version asking nothing new installs, a wider one asks and installs on the
+  person's yes, a version the team did not approve asks with what is off).
+  It runs in CI only, like every eval story here.
+
+Not built yet: the Library's by-app filter (an app's artifact is listed as
+the person's until then).
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
 the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and

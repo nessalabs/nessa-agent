@@ -21,6 +21,7 @@ import {
   type AppsTrustedResult,
   type AppsUninstallResult,
   type AppsUntrustResult,
+  type AppsUpdateResult,
   type InstalledApp,
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
@@ -37,6 +38,23 @@ export type AppSetupChoice = {
   readonly turnedOff?: readonly AppCapability[]
   readonly mountedSidebar?: boolean
 }
+
+export type AppUpdateApproval = {
+  readonly reviewedDigest: string
+  readonly turnedOff: readonly AppCapability[]
+}
+
+export type AppUpdate =
+  | {
+      readonly kind: "updated"
+      readonly app: InstalledApp
+      readonly review: AppReview
+    }
+  | {
+      readonly kind: "asked"
+      readonly review: AppReview
+      readonly turnedOff: readonly AppCapability[]
+    }
 
 export type AppsApi = {
   /** The servers whose apps are always allowed, in name order. */
@@ -82,6 +100,11 @@ export type AppsApi = {
     requestId: string,
     setup?: AppSetupChoice,
   ): Promise<InstalledApp>
+  update(
+    pkg: AppPackage,
+    requestId: string,
+    approval?: AppUpdateApproval,
+  ): Promise<AppUpdate>
   /**
    * Every installed app, in identity order, with how many conversations it
    * keeps and runs when they could be counted. Empty means none is
@@ -204,6 +227,25 @@ export function createAppsApi(port: RpcRequester): AppsApi {
           "Invalid app install response",
         ).app,
       ),
+    update: async (pkg, requestId, approval) => {
+      const answer = echoed(
+        (await session.request(
+          ProductMethod.AppsUpdate,
+          approval === undefined
+            ? { requestId, transfer: await sendTransfer(session, packageBytes(pkg)) }
+            : {
+                requestId,
+                transfer: await sendTransfer(session, packageBytes(pkg)),
+                reviewedDigest: approval.reviewedDigest,
+                turnedOff: [...approval.turnedOff],
+              },
+        )) as AppsUpdateResult,
+        requestId,
+        undefined,
+        "Invalid app update response",
+      )
+      return appUpdate(answer, approval)
+    },
     installed: async () =>
       (
         (await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult
@@ -319,6 +361,18 @@ function installedApp(app: InstalledApp): InstalledApp {
   if ((app.conversations === undefined) !== (app.running === undefined))
     throw new Error("Invalid installed app")
   return app
+}
+
+function appUpdate(
+  answer: AppsUpdateResult,
+  approval: AppUpdateApproval | undefined,
+): AppUpdate {
+  const { app, review, turnedOff } = answer
+  if (app && !turnedOff && app.appId === review.appId && app.digest === review.digest)
+    return { kind: "updated", app: installedApp(app), review }
+  if (!app && turnedOff && approval === undefined)
+    return { kind: "asked", review, turnedOff }
+  throw new Error("Invalid app update response")
 }
 
 /**
