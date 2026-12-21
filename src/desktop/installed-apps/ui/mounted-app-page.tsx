@@ -10,6 +10,7 @@ import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import { openStandaloneApp } from "../adapters/open-standalone-app"
 import { prepareMountedPackage } from "../model/mounted-package"
+import { listedDigest, seeListedDigest, unseenVersion } from "../model/mounted-version"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
 import { appName } from "../model/app-name"
@@ -36,6 +37,14 @@ export function MountedAppPage({ appId }: { appId: string }) {
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [version, setVersion] = useState(() => unseenVersion(appId))
+  const seenVersion = seeListedDigest(
+    version,
+    appId,
+    listedDigest(listing.kind === "ready" ? listing.apps : undefined, appId),
+  )
+  if (seenVersion !== version) setVersion(seenVersion)
+  const generation = seenVersion.generation
   const [openingStandalone, setOpeningStandalone] = useState(false)
   const [standaloneError, setStandaloneError] = useState<string | null>(null)
   const ownerRef = useRef({ mounted: true, appId })
@@ -119,7 +128,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
     return () => {
       cancelled = true
     }
-  }, [appId, gateway, sandbox, reloadNonce])
+  }, [appId, gateway, sandbox, reloadNonce, generation])
 
   const handleOpenStandalone = () => {
     if (!gateway || !installable || openingStandalone) return
@@ -142,7 +151,7 @@ export function MountedAppPage({ appId }: { appId: string }) {
       <div className="mounted-app-body">
         {phase.kind === "ready" && sandbox ? (
           <SandboxedDocumentFrame
-            key={`${appId}:${reloadNonce}`}
+            key={`${appId}:${reloadNonce}:${generation}`}
             html={phase.html}
             title={phase.title}
             sandbox={sandbox}
