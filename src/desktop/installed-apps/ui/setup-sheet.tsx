@@ -113,6 +113,7 @@ export function SetupSheet({
               <SettingsGroup
                 key={line.name}
                 title={index === 0 ? "Only if you trust where it came from" : undefined}
+                tone="critical"
                 disabled={!settable}
               >
                 {row(line, { "data-setup-critical": line.name })}
