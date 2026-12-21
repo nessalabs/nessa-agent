@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
-import type { QuotedPassage, QuotedSelection } from "../workspace/model/quoted-selections"
+import {
+  quotedCommentText,
+  type QuotedPassage,
+  type QuotedSelection,
+} from "../workspace/model/quoted-selections"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./composer-quotes.css"
@@ -147,7 +151,7 @@ function QuoteCard({
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
   const [asked, setAsked] = useState<string | null>(null)
-  const refused = asked !== null && asked !== passage.comment
+  const refused = asked !== null && quotedCommentText(asked) !== passage.comment
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return

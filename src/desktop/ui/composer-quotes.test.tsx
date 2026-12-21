@@ -26,7 +26,13 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function Held({ admits }: { admits: (comment: string) => boolean }) {
+function Held({
+  admits,
+  keeps = (comment) => comment,
+}: {
+  admits: (comment: string) => boolean
+  keeps?: (comment: string) => string
+}) {
   const [comment, setComment] = useState("a")
   return (
     <ul>
@@ -34,7 +40,7 @@ function Held({ admits }: { admits: (comment: string) => boolean }) {
         quotes={{
           quotes: [{ id: "q", quote: "the passage", comment }],
           onEdit: (_id, next) => {
-            if (admits(next)) setComment(next)
+            if (admits(next)) setComment(keeps(next))
           },
           onRemove: () => {},
         }}
@@ -43,12 +49,16 @@ function Held({ admits }: { admits: (comment: string) => boolean }) {
   )
 }
 
-async function typeInCard(admits: (comment: string) => boolean, text: string) {
+async function typeInCard(
+  admits: (comment: string) => boolean,
+  text: string,
+  keeps?: (comment: string) => string,
+) {
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
   mounted.push({ root, host })
-  await act(async () => root.render(<Held admits={admits} />))
+  await act(async () => root.render(<Held admits={admits} keeps={keeps} />))
   await act(async () =>
     host.querySelector<HTMLButtonElement>(".desktop-quote-chip")?.click(),
   )
@@ -73,4 +83,14 @@ it("[QUOTE-002|test|quote-comment-edit-send] says the message has no room when t
 
 it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store takes the edit", async () => {
   expect(await typeInCard(() => true, "é")).toBe("")
+})
+
+it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store takes the edit with its line breaks made plain", async () => {
+  expect(
+    await typeInCard(
+      () => true,
+      "x\u2028y",
+      (comment) => comment.replace("\u2028", "\n"),
+    ),
+  ).toBe("")
 })

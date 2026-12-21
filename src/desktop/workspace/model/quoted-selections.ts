@@ -41,6 +41,10 @@ export function quotedPassageOf(
   return { quote: passage, comment: clipped(lines(comment).trim(), limits.commentBytes) }
 }
 
+export function quotedCommentText(comment: string): string {
+  return lines(comment)
+}
+
 export function quotedComment(
   held: readonly QuotedSelection[],
   id: string,
@@ -55,7 +59,7 @@ export function quotedComment(
         "",
       ),
     )
-  const next = clipped(lines(comment), limits.commentBytes)
+  const next = clipped(quotedCommentText(comment), limits.commentBytes)
   return written(next) <= Math.max(limits.messageBytes, written(existing))
     ? next
     : existing
