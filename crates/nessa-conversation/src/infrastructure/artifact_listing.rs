@@ -5,7 +5,7 @@ use crate::application::{
 };
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
@@ -13,6 +13,21 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 const DEFINITION: &str = include_str!("artifact_listing.sql");
+
+const UPGRADES: &[Upgrade] = &[Upgrade::new(
+    3,
+    "ALTER TABLE artifact_listing ADD COLUMN app TEXT CHECK (app IS NULL OR actor_kind = 'person');
+
+INSERT INTO artifact_owed (conversation, token)
+SELECT conversation, (SELECT last_token FROM listing_identity) + row_number() OVER (ORDER BY conversation)
+FROM (SELECT DISTINCT conversation FROM artifact_listing
+      WHERE conversation NOT IN (SELECT conversation FROM artifact_owed));
+
+UPDATE listing_identity
+SET last_token = max(last_token, (SELECT coalesce(max(token), 0) FROM artifact_owed));
+
+PRAGMA user_version = 4;",
+)];
 
 const BUSY: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -22,7 +37,7 @@ pub struct LocalArtifactListing {
 
 impl LocalArtifactListing {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let schema = Schema::new(DEFINITION)?;
+        let schema = Schema::new(DEFINITION)?.with_upgrades(UPGRADES)?;
         let connection = match nessa_local_database::open(path, &schema) {
             Err(OpenError::Version { .. } | OpenError::Unreadable(_) | OpenError::Damaged(_)) => {
                 tracing::info!(
@@ -96,7 +111,7 @@ fn sql_u64(value: u64) -> Result<i64, ConversationError> {
     i64::try_from(value).map_err(|_| ConversationError::Metadata)
 }
 
-type KeptHead = (i64, String);
+type KeptHead = (i64, String, Option<String>);
 
 impl ArtifactListingStore for LocalArtifactListing {
     fn owe(&self, conversation: &str) -> ConversationFuture<'_, OwedToken> {
@@ -171,13 +186,13 @@ impl ArtifactListingStore for LocalArtifactListing {
             let kept: HashMap<String, KeptHead> = {
                 let mut statement = transaction
                     .prepare(
-                        "SELECT artifact, version, digest FROM artifact_listing \
+                        "SELECT artifact, version, digest, app FROM artifact_listing \
                          WHERE conversation = ?1",
                     )
                     .map_err(failed)?;
                 let rows = statement
                     .query_map([&conversation], |row| {
-                        Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+                        Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
                     })
                     .map_err(failed)?
                     .collect::<Result<HashMap<_, _>, _>>()
@@ -202,7 +217,11 @@ impl ArtifactListingStore for LocalArtifactListing {
                 .iter()
                 .filter(|head| {
                     kept.get(&head.artifact)
-                        != Some(&(i64::from(head.version), head.digest.clone()))
+                        != Some(&(
+                            i64::from(head.version),
+                            head.digest.clone(),
+                            head.app.as_ref().map(|app| app.as_str().to_owned()),
+                        ))
                 })
                 .collect();
             if !changed.is_empty() {

@@ -157,7 +157,8 @@ write still running past that leaves the chat owed for a later pass, so one
 stuck save never stops the drain of every other chat. It lets the lock go,
 then, in one transaction, replaces that chat's listing rows:
 
-- An unchanged head (same version and digest) keeps its row and its `seq`.
+- An unchanged head (same version, digest and app) keeps its row and its
+  `seq`.
   Giving it a new one would move an unchanged row past a reader's cursor.
 - A changed head takes the next `seq`, in the order the snapshot published
   the heads.
@@ -171,9 +172,14 @@ then, in one transaction, replaces that chat's listing rows:
 
 ## The file, and a new one
 
-The listing is a cache of the snapshots, so it is not kept across builds,
-backups or resets. A file that is absent, of another version, or that SQLite
-cannot read is removed and made again with a new incarnation. Before the
+The listing is a cache of the snapshots, so it is not kept across backups
+or resets. A file that is absent, of a version no upgrade starts from, or
+that SQLite cannot read is removed and made again with a new incarnation.
+A version 3 file (before `app`) is upgraded instead, in the transaction that
+opens it, because `artifact_opened` holds people's opened marks, which no
+snapshot can give back: the step adds `app` as the new file has it and marks
+every listed chat owed with a fresh token, and since the drain counts a head
+whose `app` differs as changed, the drain gives each row its app. Before the
 gateway serves anything, it marks every chat its metadata holds owed in the
 transaction that records the file seeded (`listing_identity.seeded`), once
 per file. One rule covers the first run, a restore (a backup does not copy
