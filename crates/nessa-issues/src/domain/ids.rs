@@ -1,4 +1,5 @@
 use nessa_auth::domain::PrincipalId;
+use nessa_types::app_identity::ExtensionAppId;
 use std::fmt;
 
 use super::ValueError;
@@ -85,6 +86,10 @@ impl IssueNumber {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Actor {
     Person(PrincipalId),
+    App {
+        app: ExtensionAppId,
+        person: PrincipalId,
+    },
     Thread(ThreadId),
     Tracker(super::ExternalSource),
 }

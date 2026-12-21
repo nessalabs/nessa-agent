@@ -13,6 +13,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-gateway/src/installed_apps/application.rs
   - crates/nessa-conversation/src/application/service/principals.rs
+  - crates/nessa-gateway/src/product/issues.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppProjectChats.tla
@@ -60,6 +61,11 @@ stateDiagram-v2
 - **One owner.** The person owns the chat, so it is listed, moved and
   deleted like the rest of the project. The app's reach is a separate
   permit keyed on the project's `madeFor`, never ownership.
+- **The issue lead is one of them.** An agent lead the app starts with an
+  issue (`startLead`, PLUGIN-003) is created the same way, as the app in
+  its project, so it is the person's chat made for the app: counted as the
+  app's work and removed with the project. When the issue is refused after
+  the lead started, the lead stays, since the app's own delete leaves it.
 - **Under the gate.** Uninstall waits for an act in flight to land, then
   removes the project and its chats, so nothing the app started is left
   behind and no act lands after.

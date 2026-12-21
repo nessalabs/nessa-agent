@@ -13,7 +13,7 @@ const EXAMPLE_DIR = resolve(
   "../../../packages/nessa-client/examples/student-workspace",
 )
 
-async function loadStudentWorkspacePackage() {
+export async function loadStudentWorkspacePackage() {
   const manifestBytes = await readFile(resolve(EXAMPLE_DIR, "manifest.json"))
   const indexBytes = await readFile(resolve(EXAMPLE_DIR, "index.html"))
   return {

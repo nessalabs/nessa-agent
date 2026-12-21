@@ -17,7 +17,7 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -177,7 +177,10 @@ pub(super) async fn dispatch_for_app(
         state,
         session: app,
         service: &service,
-        author: Actor::Person(app.context().principal_id().clone()),
+        author: Actor::App {
+            app: app_session.binding().app().clone(),
+            person: app_session.binding().person().clone(),
+        },
         owner,
         access: BoardAccess::Owner,
         app: Some(AppReach {
@@ -280,13 +283,15 @@ impl Call<'_> {
             .service
             .as_ref()
             .ok_or(Refused::Unavailable)?;
-        admit_now(
-            self.state,
-            self.session,
-            nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
-        )
-        .await
-        .map_err(|_| Refused::Project)?;
+        if self.app.is_none() {
+            admit_now(
+                self.state,
+                self.session,
+                nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
+            )
+            .await
+            .map_err(|_| Refused::Project)?;
+        }
         let channel = (project.as_str() != ChannelId::DEFAULT)
             .then(|| ChannelId::new(project.as_str()))
             .transpose()
@@ -298,14 +303,20 @@ impl Call<'_> {
             .creation_default_mode(&caller, channel.as_ref())
             .await
             .map_err(|_| Refused::Unavailable)?;
-        super::owner_phone::admit_creation(self.state, self.session, None, default_mode.as_str())
-            .await
-            .map_err(|_| Refused::Project)?;
+        let approval_mode = self.app.as_ref().map(|_| ConversationApprovalMode::Auto);
+        super::owner_phone::admit_creation(
+            self.state,
+            self.session,
+            approval_mode.map(ConversationApprovalMode::as_str),
+            default_mode.as_str(),
+        )
+        .await
+        .map_err(|_| Refused::Project)?;
         let store = conversations.commands().ok_or(Refused::Unavailable)?;
         let requested = RequestedConversation {
             agent: super::conversation::requested_agent(start.agent.as_deref()),
             model: start.model.clone(),
-            approval_mode: None,
+            approval_mode,
             environment: None,
             channel,
             fork: false,
@@ -332,6 +343,9 @@ impl Call<'_> {
         let Some(thread) = started else {
             return;
         };
+        if self.app.is_some() {
+            return;
+        }
         let (Some(conversations), Ok(id)) = (
             self.state.conversation.service.as_ref(),
             ConversationId::new(thread.as_str()),
@@ -948,14 +962,22 @@ fn wire_actor(actor: &Actor) -> wire::IssueActor {
         Actor::Person(person) => wire::IssueActor {
             kind: "person".to_owned(),
             id: person.as_str().to_owned(),
+            person: None,
+        },
+        Actor::App { app, person } => wire::IssueActor {
+            kind: "app".to_owned(),
+            id: app.as_str().to_owned(),
+            person: Some(person.as_str().to_owned()),
         },
         Actor::Thread(thread) => wire::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
+            person: None,
         },
         Actor::Tracker(source) => wire::IssueActor {
             kind: "tracker".to_owned(),
             id: source.as_str().to_owned(),
+            person: None,
         },
     }
 }

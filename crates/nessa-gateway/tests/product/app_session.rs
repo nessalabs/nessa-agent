@@ -141,6 +141,29 @@ fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
 }
 
 #[test]
+fn spec_plugin_003_an_issue_asking_for_a_lead_says_so() {
+    let start = json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help", "startLead": {} });
+    let mut own = frame("issue.create", start.clone());
+    assert_eq!(
+        asks(&mut own, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject, AppCallAsk::StartLead])
+    );
+    let mut other = frame("issue.create", start);
+    assert_eq!(
+        asks(&mut other, Some("ch_bbbbbbbbbb")),
+        Ok(vec![AppCallAsk::OtherProject, AppCallAsk::StartLead])
+    );
+    let mut plain = frame(
+        "issue.create",
+        json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help" }),
+    );
+    assert_eq!(
+        asks(&mut plain, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject])
+    );
+}
+
+#[test]
 fn a_message_that_links_files_says_so() {
     let base = json!({
         "conversationId": "c", "requestId": "r", "executionId": "e",

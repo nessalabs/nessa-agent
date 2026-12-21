@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { appDocument, cspPolicy } from "../model/csp"
+import { copyJson } from "../model/json-rpc"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../application/ports"
@@ -7,6 +8,33 @@ import type { SandboxOrigin } from "../application/ports"
 export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
 export const hostContextNotification = "nessa/host-context"
+export const pageCall = "nessa/call"
+export const pageListening = "nessa/ready"
+
+export interface FrameBridgeLink {
+  opened(post: (message: unknown) => void): void
+  listening(): void
+  heard(id: unknown, method: unknown, params: unknown): void
+  left(): void
+}
+
+export function heardCall(data: unknown): {
+  readonly id: unknown
+  readonly method: unknown
+  readonly params: unknown
+} {
+  const message = data as { id?: unknown; params?: unknown }
+  const asked = message.params as { method?: unknown; params?: unknown } | undefined
+  if (!asked || typeof asked !== "object") {
+    return { id: message.id, method: undefined, params: undefined }
+  }
+  const params = asked.params === undefined ? {} : copyJson(asked.params)
+  return {
+    id: message.id,
+    method: params === undefined ? undefined : asked.method,
+    params,
+  }
+}
 
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024
 const SAFE_EXPORT_MIMES = new Set([
@@ -170,6 +198,7 @@ export function SandboxedDocumentFrame({
   onReady,
   onTimeout,
   onCrashed,
+  bridge,
   dataAttributes,
 }: {
   html: string
@@ -182,6 +211,7 @@ export function SandboxedDocumentFrame({
   onReady?: () => void
   onTimeout?: () => void
   onCrashed?: () => void
+  bridge?: FrameBridgeLink
   dataAttributes?: Readonly<Record<string, string>>
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -189,14 +219,35 @@ export function SandboxedDocumentFrame({
   const ready = useRef(false)
   const injectRef = useRef(injectHostTokens)
   injectRef.current = injectHostTokens
-  const callbacks = useRef({ onOpenLink, onSaveFile, onReady, onTimeout, onCrashed })
-  callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed }
+  const callbacks = useRef({
+    onOpenLink,
+    onSaveFile,
+    onReady,
+    onTimeout,
+    onCrashed,
+    bridge,
+  })
+  callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed, bridge }
+  const poster = useRef<((message: unknown) => void) | undefined>(undefined)
+  const listening = useRef(false)
+
+  useEffect(() => {
+    if (!poster.current) return
+    bridge?.opened(poster.current)
+    if (listening.current) bridge?.listening()
+  }, [bridge])
 
   useEffect(() => {
     const element = frame.current
     const view = element?.ownerDocument.defaultView
     if (!element || !view) return
     ready.current = false
+    const documentLeft = () => {
+      if (!poster.current) return
+      poster.current = undefined
+      listening.current = false
+      callbacks.current.bridge?.left()
+    }
 
     const deadline = view.setTimeout(() => {
       if (!ready.current) callbacks.current.onTimeout?.()
@@ -226,9 +277,15 @@ export function SandboxedDocumentFrame({
           },
           sandbox.origin,
         )
+        documentLeft()
+        const post = (answer: unknown) =>
+          element.contentWindow?.postMessage(answer, sandbox.origin)
+        poster.current = post
+        callbacks.current.bridge?.opened(post)
         callbacks.current.onReady?.()
       } else if (message.method === sandboxMethods.appLeft) {
         ready.current = false
+        documentLeft()
         if (callbacks.current.onCrashed) callbacks.current.onCrashed()
         else setRemounts((count) => count + 1)
       } else if (
@@ -243,6 +300,12 @@ export function SandboxedDocumentFrame({
       ) {
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
+      } else if (message.method === pageListening && poster.current) {
+        listening.current = true
+        callbacks.current.bridge?.listening()
+      } else if (message.method === pageCall && poster.current) {
+        const call = heardCall(event.data)
+        callbacks.current.bridge?.heard(call.id, call.method, call.params)
       }
     }
 
@@ -251,6 +314,7 @@ export function SandboxedDocumentFrame({
     return () => {
       view.clearTimeout(deadline)
       view.removeEventListener("message", listener)
+      documentLeft()
     }
   }, [sandbox, html, remounts])
 

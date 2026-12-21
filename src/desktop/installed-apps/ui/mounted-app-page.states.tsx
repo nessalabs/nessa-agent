@@ -96,6 +96,7 @@ function frame(
               gateway: options.gateway as InstalledAppsGateway | undefined,
               outsideKeys: undefined,
               sandbox: "sandbox" in options ? options.sandbox : liveSandbox(),
+              appSessions: undefined,
               installable: options.installable ?? true,
               requestId: () => "lightbox-req",
               listing: {

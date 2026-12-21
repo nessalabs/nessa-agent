@@ -42,6 +42,8 @@ There is **no second mini-app system**, **no second runtime**, and **no second s
 - **Dynamic apps (`review.server !== undefined`) in Slice 1:** `MountedAppPage` does **not** spawn `node`/`bun`, does **not** inject `window.nessaApp = { server, token }`, and never relaxes `connect-src 'none'`. Attempting to mount a dynamic app renders a typed refusal state (`dynamic_standalone_only`), offering an **Open standalone** button **only** when `InstalledAppsContext.installable` (`canInstallApps()`) is true.
 - **`browserSurface` / `vite preview`:** `appSandbox()` (`serve.ts:93`) runs in Vite dev mode; `vite preview` and gateway-served `web_app` (`crates/nessa-gateway/src/web_app/`) currently have `dependencies.pageSandbox === undefined`. When `pageSandbox === undefined`, `MountedAppPage` enters `unshowable("no_sandbox")` cleanly (matching `HtmlPage`), and `Open standalone` is hidden when `!installable`.
 
+- **Calls from a static app's page** go through the frame bridge ([PLUGIN-003](../../design/features/gateway/plugins.md)): `SandboxedDocumentFrame` hears `nessa/call` only from its own frame while a document is in it, and `MountedAppPage` (`useFrameBridge`) sends it on the app's own session, one per app in the window (`AppSessions`), opened with `apps.issueCredential` on the first call. The credential stays in the window; the page is told only its own project (`nessa/app-context`), and only once it has said it listens (`nessa/ready`).
+
 ### Dynamic apps (Slice 2+, aligned with `application-framework.md` Slice 2/5)
 - The gateway owns and starts the single `node`/`bun` process on local IPC (`application-framework.md` "One process").
 - Standalone `nessa-app-host` and embedded mounted frames both **attach** to that single gateway-owned row rather than competing for `apps.issueCredential` (which revokes prior credentials for `appId`).
@@ -76,7 +78,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 ## Mobile / Phone Rendering via Gateway + Relay (Slices 2–3)
 
 - **Static apps on phone:** `NessaNative` / `NativeProductWorker` (`crates/nessa-device-client`) already supports `apps.read` + chunked `apps.transferRead` (32 KiB chunks within `NativeSocket`'s 64/128 KiB bounds up to `MAX_PACKAGE_BYTES = 2 MiB`). Once `apps.installed`/`apps.read` are permitted for `OwnerPhoneReadWrite`, the phone verifies `review.digest` via `verify_inline_package()`, caches verified bytes by `(gateway_id, app_id, digest)` so static apps work even when the desktop sleeps (`away`), and renders them in a dedicated non-persistent `WKWebView` (`WKURLSchemeHandler` on `nessa-app://`, `APP_CONTENT_SECURITY_POLICY`, `NO_PEER_CONNECTIONS`, `safeAreaInsets` `HostContext`, and `WKScriptMessageHandler` bridging `postMessage`).
-- **Confused-deputy guard:** App bridge calls from the phone must never execute under the phone's `OwnerPhoneReadWrite` authority; app-scoped operations route through gateway-mediated `apps.call` evaluated under the app's `AppActor` principal and `app_call.*` Cedar rules.
+- **Confused-deputy guard:** App bridge calls from the phone must never execute under the phone's `OwnerPhoneReadWrite` authority; app-scoped operations go out on the app's own session (the frame bridge, [PLUGIN-003](../../design/features/gateway/plugins.md)), so they are evaluated under the app's principal and `app_call.*` Cedar rules; no person-session method calls as an app.
 - **WASM:** UI rendering uses native `WKWebView` / Android `WebView` (not WASM). Adding `'wasm-unsafe-eval'` to CSP optionally allows `.wasm` modules inside static packages for portable offline compute (spaced repetition, calculators, local parsing) while persistent state stays in gateway-owned `apps.kv` / SQLite mirrored to `RetainedCache`.
 
 ## Architecture & Single Authorities
@@ -88,6 +90,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 | Active sidebar view (`tasks \| places \| shared \| library \| app`) & open `appId` | `src/desktop/workspace/model/sidebar-view.ts` (`nextSidebarView`) | Ad-hoc component state or overlays |
 | Sandboxed HTML frame, CSP, link handling, and theme/token injection | `SandboxedDocumentFrame` over `widgets/app/sandbox/proxy.html` + `csp.ts` | A second custom `<iframe>` renderer in `installed-apps/` |
 | What capabilities an app may call | Cedar policy + `AppCapability` grants on the app's integration principal | Frontend `if` checks |
+| An installed app's session in this window, and its credential | `AppSessions` (`installed-apps/adapters/app-sessions.ts`) over `model/app-session-share.ts` | A credential per frame, or anything posted into the frame |
 | Voice WebRTC transport & ephemeral `clientSecret` | `src/desktop/voice/` (or mobile host) | Untrusted app frames |
 
 ## SidebarViewState & Window Chrome Contract

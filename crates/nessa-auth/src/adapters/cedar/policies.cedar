@@ -364,7 +364,13 @@ unless {
         (resource has appCapabilities && resource has appMethod &&
             ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
             resource.appCapabilities.contains("issues") &&
-            resource.appCapabilities.contains("allIssues")))
+            resource.appCapabilities.contains("allIssues"))) &&
+    (!resource.appAsks.contains("startLead") ||
+        (resource has appCapabilities && resource has appMethod &&
+            resource.appMethod == "issue.create" &&
+            resource.appAsks.contains("ownProject") &&
+            resource.appCapabilities.contains("issues") &&
+            resource.appCapabilities.contains("tabs")))
 };
 
 // What an app session may call. The owner approved the app's operations at

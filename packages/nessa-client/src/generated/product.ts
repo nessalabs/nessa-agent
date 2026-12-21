@@ -8086,10 +8086,12 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
-  kind: "person" | "thread" | "tracker"
-  /** The principal id, the conversation id, or the tracker's source. */
+  /** person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  kind: "person" | "app" | "thread" | "tracker"
+  /** The principal id, the app id, the conversation id, or the tracker's source. */
   id: string
+  /** For an app, and only then: the principal id of the person it acted for, the one who set it up. */
+  person?: string
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
 export interface IssueExternal {

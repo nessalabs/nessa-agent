@@ -4507,6 +4507,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-policy-table",
  "nessa-timer",
+ "nessa-types",
  "serde",
  "serde_json",
  "sha2 0.10.9",

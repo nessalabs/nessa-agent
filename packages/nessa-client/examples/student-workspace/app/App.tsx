@@ -56,6 +56,7 @@ import {
   type FocusSession,
 } from "./focus"
 import { SubjectIcon } from "./subject"
+import { askForHelp, type HostBridge } from "./host"
 import {
   calendarItems,
   countdowns,
@@ -115,11 +116,65 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function App({ clock }: { clock: () => number }) {
+export function App({ clock, host }: { clock: () => number; host?: HostBridge }) {
   return (
     <ClockContext.Provider value={clock}>
-      <Workspace />
+      <HostContext.Provider value={host}>
+        <Workspace />
+      </HostContext.Provider>
     </ClockContext.Provider>
+  )
+}
+
+const HostContext = React.createContext<HostBridge | undefined>(undefined)
+
+function useHostProject(host: HostBridge | undefined): string | undefined {
+  const [project, setProject] = React.useState(() => host?.project())
+  React.useEffect(() => {
+    if (!host) return
+    setProject(host.project())
+    return host.onProject(setProject)
+  }, [host])
+  return project
+}
+
+function GetHelp({ course }: { course: Course }) {
+  const host = React.useContext(HostContext)
+  const project = useHostProject(host)
+  const [asked, setAsked] = React.useState<"idle" | "asking" | "asked" | "refused">(
+    "idle",
+  )
+  if (!host || project === undefined) return null
+  const ask = () => {
+    setAsked("asking")
+    askForHelp(host, `Help with ${courseName(course)}`).then(
+      () => setAsked("asked"),
+      () => setAsked("refused"),
+    )
+  }
+  return (
+    <section>
+      <h2 className="sw-side-title">Stuck?</h2>
+      <button
+        type="button"
+        className="sw-practice"
+        disabled={asked === "asking"}
+        onClick={ask}
+      >
+        <span>{asked === "asking" ? "Asking for help…" : "Get help"}</span>
+        <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
+      </button>
+      {asked === "asked" && (
+        <p className="sw-empty" role="status">
+          An agent is on it. You’ll find it in Issues.
+        </p>
+      )}
+      {asked === "refused" && (
+        <p className="sw-empty" role="alert">
+          Couldn’t ask for help. Try again.
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -1274,6 +1329,7 @@ function CourseView(
               <ArrowRight size={14} strokeWidth={1.75} aria-hidden />
             </button>
           )}
+          <GetHelp course={course} />
         </aside>
       </div>
     </div>

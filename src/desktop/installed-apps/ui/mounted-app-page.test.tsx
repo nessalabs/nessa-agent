@@ -340,6 +340,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             gateway: gateway as never,
             outsideKeys: undefined,
             sandbox,
+            appSessions: undefined,
             installable: true,
             requestId: () => "req-1",
             listing,

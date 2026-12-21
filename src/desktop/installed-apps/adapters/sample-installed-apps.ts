@@ -1,4 +1,9 @@
-import { NessaRpcError, type CheckedAppPackage, type InstalledApp } from "@nessa/client"
+import {
+  NessaRpcError,
+  type AppCapability,
+  type CheckedAppPackage,
+  type InstalledApp,
+} from "@nessa/client"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
@@ -23,6 +28,7 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
     appId: string
     packageVersion: string
     entrypoint: string
+    requestedCapabilities: AppCapability[]
     assets: readonly unknown[]
   }
   const digest = await sha256Hex(studentManifest)
@@ -37,7 +43,7 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
       entrypoint: parsed.entrypoint,
       assetCount: parsed.assets.length,
       digest,
-      requestedCapabilities: [],
+      requestedCapabilities: parsed.requestedCapabilities,
       desktop: [],
       trust: "local",
     },
