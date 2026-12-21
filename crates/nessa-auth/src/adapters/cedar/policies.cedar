@@ -358,6 +358,7 @@ unless {
     (!resource.appAsks.contains("ownProject") ||
         (resource has appCapabilities && resource has appMethod &&
             ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
+             (resource.appMethod == "artifact.save" && resource.appCapabilities.contains("artifacts")) ||
              (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
               resource.appCapabilities.contains("issues"))))) &&
     (!resource.appAsks.contains("otherProject") ||
@@ -480,6 +481,21 @@ when {
     resource has appCapabilities && resource has appMethod &&
     resource.appCapabilities.contains("issues") &&
     ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod)
+};
+
+@id("app_call.artifacts")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("artifacts") &&
+    resource.appMethod == "artifact.save"
 };
 
 // How much one app may keep and run at once, so one runaway app cannot

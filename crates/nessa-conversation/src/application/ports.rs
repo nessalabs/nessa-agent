@@ -1509,6 +1509,17 @@ pub struct AttachmentRelease {
     pub correlation_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenFile {
+    pub organization_id: OrganizationId,
+    pub conversation_id: ConversationId,
+    pub principal_id: PrincipalId,
+    pub surface_id: String,
+    pub request_id: String,
+    pub file: PublishedFile,
+    pub bytes: Vec<u8>,
+}
+
 /// What a conversation needs from wherever uploaded files are kept.
 ///
 /// A message refers to images by digest. Before accepting one, the service asks
@@ -1542,6 +1553,10 @@ pub trait ConversationAttachments: Send + Sync {
         _ask: super::PublishAsk,
     ) -> super::PublishFuture<'_, super::PublishKept, super::PublishRefusal> {
         Box::pin(async { Err(super::PublishRefusal::Unavailable) })
+    }
+
+    fn keep_written(&self, _written: WrittenFile) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
     }
 
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;

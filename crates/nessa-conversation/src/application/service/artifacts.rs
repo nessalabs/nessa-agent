@@ -5,16 +5,18 @@ use super::publish_file::{
 use super::{load_conversation, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
-    ConversationError, HeldRange,
+    ConversationError, HeldRange, WrittenFile,
 };
 use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
+use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
-    is_document, published_files, ArtifactId, ArtifactRecord, ArtifactRecordError,
+    is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
     ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
     PublishedFile, WholeWriter,
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_types::app_identity::ExtensionAppId;
 use sha2::Digest;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +40,18 @@ pub struct ArtifactRevise {
     pub size: u64,
     pub replace: bool,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppArtifactSave {
+    pub app: ExtensionAppId,
+    pub person: PrincipalId,
+    pub name: String,
+    pub media_type: String,
+    pub content: Vec<u8>,
+}
+
+pub const MAX_APP_ARTIFACT_BYTES: usize = 64 * 1024;
+const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArtifactWritten {
@@ -319,6 +333,128 @@ impl ConversationService {
             recorded,
             change: artifact_change(
                 newest_version,
+                self.comment_changes(&id, &recorded.id).await?,
+            ),
+        })
+    }
+
+    pub async fn save_for_app(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        save: AppArtifactSave,
+    ) -> Result<ArtifactWritten, ConversationError> {
+        let _admission = self.admit().await?;
+        let record = load_conversation(self.inner.metadata.as_ref(), &id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit_to(
+            AccessAction::Act,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        )?;
+        let person = ConversationCaller::owner_of(
+            &record,
+            caller.surface_id.clone(),
+            caller.action_id.clone(),
+        )?;
+        if person.principal_id != save.person || record.made_for() != Some(&caller.principal_id) {
+            return Err(ConversationError::NotFound);
+        }
+        let actor = person.actor()?;
+        let name = ArtifactName::new(save.name).map_err(|_| ConversationError::InvalidInput)?;
+        if !APP_ARTIFACT_TYPES.contains(&save.media_type.as_str())
+            || save.content.is_empty()
+            || save.content.len() > MAX_APP_ARTIFACT_BYTES
+        {
+            return Err(ConversationError::InvalidInput);
+        }
+        let file = PublishedFile::new(
+            Sha256Digest::from_bytes(sha2::Sha256::digest(&save.content).into()),
+            MediaType::parse(&save.media_type).map_err(|_| ConversationError::InvalidInput)?,
+            save.content.len() as u64,
+        )
+        .map_err(|_| ConversationError::InvalidInput)?;
+        let attachments = self
+            .inner
+            .attachments
+            .clone()
+            .ok_or(ConversationError::Unavailable)?;
+        let live = self.resolve(&id, &caller).await?;
+        let _slot = self.inner.records.publishes().lock(&id).await;
+        let manager = live.agent.session_manager();
+        let receipt = manager
+            .artifact_receipt(person.principal_id.as_str(), &caller.action_id)
+            .await;
+        let outcome = async {
+            if let Some(recorded) = receipt {
+                return Ok(recorded);
+            }
+            attachments
+                .keep_written(WrittenFile {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    principal_id: person.principal_id.clone(),
+                    surface_id: caller.surface_id.clone(),
+                    request_id: caller.action_id.clone(),
+                    file: file.clone(),
+                    bytes: save.content,
+                })
+                .await?;
+            let held = {
+                let attachments = attachments.clone();
+                let organization = caller.organization_id.clone();
+                let id = id.clone();
+                let file = file.clone();
+                async move {
+                    attachments
+                        .publish_holds(&organization, &id, &file)
+                        .await
+                        .unwrap_or(false)
+                }
+            };
+            manager
+                .record_artifact(
+                    NewArtifact {
+                        source: ArtifactSource::App { app: save.app },
+                        name,
+                        file: file.clone(),
+                        actor,
+                        recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
+                        fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
+                        write: ArtifactWrite::Publish,
+                        request: Some(caller.action_id.clone().into()),
+                    },
+                    held,
+                )
+                .await
+                .map_err(record_refusal)
+        }
+        .await;
+        let released = manager
+            .release_unnamed(&file, |file| {
+                let attachments = attachments.clone();
+                let release = AttachmentRelease {
+                    organization_id: caller.organization_id.clone(),
+                    conversation_id: id.clone(),
+                    cause: AttachmentReleaseCause::RevisionRefused,
+                    initiator_principal_id: caller.principal_id.clone(),
+                    initiator_surface_id: caller.surface_id.clone(),
+                    correlation_id: caller.action_id.clone(),
+                };
+                async move { attachments.release_file(release, &file).await }
+            })
+            .await;
+        if let Some(Err(error)) = released {
+            tracing::warn!(conversation = %id, ?error, "a refused app file was not let go of");
+        }
+        let recorded = outcome?;
+        self.inner.live_changes.publish(&id);
+        Ok(ArtifactWritten {
+            recorded,
+            change: artifact_change(
+                recorded.version,
                 self.comment_changes(&id, &recorded.id).await?,
             ),
         })

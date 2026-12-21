@@ -179,6 +179,11 @@ impl ChannelFolders for TableFolders {
     }
 }
 
+struct Bound {
+    policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+    attachments: Option<Arc<dyn crate::application::ConversationAttachments>>,
+}
+
 struct Fixture {
     service: ConversationService,
     source: Arc<RecordingSource>,
@@ -284,7 +289,10 @@ impl Fixture {
             provider_sessions,
             channel_store,
             environment,
-            policy,
+            Bound {
+                policy,
+                attachments: None,
+            },
         )
     }
 
@@ -296,7 +304,32 @@ impl Fixture {
             ProviderSessionErasers::default(),
             None,
             |_| crate::infrastructure::in_process_environment().into(),
-            crate::conversation_test_support::access_policy(),
+            Bound {
+                policy: crate::conversation_test_support::access_policy(),
+                attachments: None,
+            },
+        )
+    }
+
+    fn holding(attachments: Arc<dyn crate::application::ConversationAttachments>) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        nessa_local_storage::create_directory(&directory.path().join("gateway")).unwrap();
+        let source = Arc::new(RecordingSource {
+            factory: Arc::new(ProviderFactory::default()),
+            asked: Mutex::new(Vec::new()),
+            styles: Mutex::new(Vec::new()),
+        });
+        Self::over(
+            directory,
+            source,
+            TableFolders::default(),
+            ProviderSessionErasers::default(),
+            None,
+            |_| crate::infrastructure::in_process_environment().into(),
+            Bound {
+                policy: crate::conversation_test_support::access_policy(),
+                attachments: Some(attachments),
+            },
         )
     }
 
@@ -307,7 +340,10 @@ impl Fixture {
         provider_sessions: ProviderSessionErasers,
         channel_store: Option<Arc<dyn ChannelStore>>,
         environment: impl FnOnce(&std::path::Path) -> crate::application::Environments,
-        policy: Arc<dyn crate::application::ConversationAccessPolicyEvaluator>,
+        Bound {
+            policy,
+            attachments,
+        }: Bound,
     ) -> Self {
         let root = &directory.path().join("gateway");
         let environment = environment(root);
@@ -334,7 +370,7 @@ impl Fixture {
                 creation_audit: Arc::new(AcceptingCreationAudit),
                 file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
                 turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-                attachments: None,
+                attachments,
                 summaries: metadata.clone(),
                 listing: metadata.clone(),
                 deletion_audit: Arc::new(AcceptingDeletionAudit),
@@ -3341,4 +3377,126 @@ async fn spec_plugin_011_deleting_an_apps_project_clears_its_rules_and_decisions
     .await
     .unwrap();
     assert_eq!(default_rules.len(), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it() {
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let app_id = || nessa_types::app_identity::ExtensionAppId::new("notes").unwrap();
+    let save = |person: &str, content: &[u8]| crate::application::AppArtifactSave {
+        app: app_id(),
+        person: PrincipalId::new(person).unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: content.to_vec(),
+    };
+    let project = app_project(&fixture, &app).await;
+    let chat = create_in(&fixture, app.as_str(), Some(&project))
+        .await
+        .unwrap();
+    held.ownership.give(&chat.to_string(), "org", "person");
+
+    let written = fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(app.as_str(), "save-1"),
+            save("person", b"# Cells\n"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(written.recorded.version, 1);
+    let listing = fixture
+        .service
+        .artifact_versions(
+            &chat,
+            &caller("person", "read"),
+            crate::application::CommentReader::Checked,
+            &written.recorded.id,
+        )
+        .await
+        .unwrap();
+    assert_eq!(listing.versions.len(), 1);
+    let record = &listing.versions[0];
+    assert_eq!(
+        record.source,
+        nessa_sdk::application::agent_execution::sessions::ArtifactSource::App { app: app_id() }
+    );
+    assert_eq!(record.actor.principal_id(), "person");
+    assert_eq!(record.file.media_type().as_str(), "text/markdown");
+    assert_eq!(record.file.size(), 8);
+    assert_eq!(
+        fixture
+            .service
+            .save_for_app(
+                chat.clone(),
+                caller(app.as_str(), "save-1"),
+                save("person", b"# Cells\n")
+            )
+            .await
+            .unwrap()
+            .recorded,
+        written.recorded
+    );
+
+    let other = PrincipalId::new("app:person:other").unwrap();
+    assert!(fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(other.as_str(), "save-2"),
+            save("person", b"x")
+        )
+        .await
+        .is_err());
+    assert!(fixture
+        .service
+        .save_for_app(
+            chat.clone(),
+            caller(app.as_str(), "save-3"),
+            save("someone", b"x")
+        )
+        .await
+        .is_err());
+    assert!(matches!(
+        fixture
+            .service
+            .save_for_app(chat.clone(), caller(app.as_str(), "save-4"), {
+                let mut big = save("person", b"");
+                big.content = vec![b'a'; crate::application::MAX_APP_ARTIFACT_BYTES + 1];
+                big
+            })
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    let plain = create_in(&fixture, "person", None).await.unwrap();
+    held.ownership.give(&plain.to_string(), "org", "person");
+    assert!(fixture
+        .service
+        .save_for_app(plain, caller(app.as_str(), "save-5"), save("person", b"x"))
+        .await
+        .is_err());
+    assert_eq!(
+        fixture
+            .service
+            .artifact_versions(
+                &chat,
+                &caller("person", "read"),
+                crate::application::CommentReader::Checked,
+                &written.recorded.id,
+            )
+            .await
+            .unwrap()
+            .versions
+            .len(),
+        1
+    );
 }

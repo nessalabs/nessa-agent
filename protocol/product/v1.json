@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 358,
+          "maxItems": 359,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3082,8 +3082,8 @@
     },
     "ArtifactSourceKind": {
       "type": "string",
-      "enum": ["lease", "person"],
-      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise)."
+      "enum": ["lease", "person", "app"],
+      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them."
     },
     "ArtifactSource": {
       "type": "object",
@@ -3100,6 +3100,13 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The installed app that saved it, by app id, present exactly when kind is app."
         }
       },
       "required": ["kind"]
@@ -3570,6 +3577,71 @@
         }
       },
       "required": ["requestId", "artifactId", "version", "change"]
+    },
+    "ArtifactSaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The app's own project, as nessa/app-context names it."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The file name it is saved under, for people only. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character)."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["text/markdown", "text/plain"],
+          "description": "What the content is."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 65536,
+          "x-utf8MaxBytes": 65536,
+          "description": "The file's text, at most 64 KiB of UTF-8."
+        }
+      },
+      "required": ["projectId", "requestId", "name", "mediaType", "content"]
+    },
+    "ArtifactSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat the app's file was saved in, and the artifact it is.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat in the app's own project the file was saved in."
+        },
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "version": { "$ref": "#/$defs/ArtifactVersion", "description": "Its version: 1." }
+      },
+      "required": ["requestId", "conversationId", "artifactId", "version"]
     },
     "ArtifactUnpublishParams": {
       "type": "object",
@@ -20582,10 +20654,7 @@
       },
       "allOf": [
         {
-          "if": {
-            "properties": { "kind": { "const": "app" } },
-            "required": ["kind"]
-          },
+          "if": { "properties": { "kind": { "const": "app" } }, "required": ["kind"] },
           "then": { "required": ["person"] },
           "else": { "not": { "required": ["person"] } }
         }

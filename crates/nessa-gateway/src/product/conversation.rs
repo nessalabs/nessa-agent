@@ -130,7 +130,7 @@ pub async fn dispatch_from(
     }
 }
 
-fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
+pub(super) fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
     match error {
         ConversationError::SelectionNotApplied { code } => failure_with_details(
             request_id,
