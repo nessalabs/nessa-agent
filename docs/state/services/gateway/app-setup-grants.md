@@ -97,7 +97,8 @@ stateDiagram-v2
   write that keeps the install, its project and its step and moves the
   generation; a failed revoke or write is recorded and keeps the old bytes.
 - **Team block.** An organization admin approves a version by app and
-  digest, and blocks a source domain; Cedar's `app_version.*` policies decide
+  digest, sending its bytes, which are kept with the approval so the team's
+  plugins can be added from Settings, and blocks a source domain; Cedar's `app_version.*` policies decide
   both. A blocked version neither installs nor gets a credential. Blocking a
   source ends each live app under it the same way as uninstall, and each
   teardown record names the blocked source as its cause. Each app's

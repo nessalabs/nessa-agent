@@ -356,7 +356,7 @@ trust tag, and the app then shows under Installed.
   Required scenarios: frame-gets-no-secret
 - **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
   Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
-- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
+- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
   Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
 
 ## Model rules
@@ -496,11 +496,19 @@ Cores, bounds and reused parts, before code.
   - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`
     source (`absent | reading | unread` with its sentence `| read`
     entries), cards keyed `catalogue:<app>:<digest>`, a section per trust,
-    `+` and Add only for a card not installed. The reader is one adapter
-    (`src/desktop/installed-apps/adapters/installed-apps-gateway.ts`, which
-    already owns `apps.installed`), registered as its own stream in
-    `scripts/architecture/stream-owners.mjs`. Add hands the read package to
-    the existing setup sheet and install flow in `installed-apps`.
+    `+` and Add only for a card not installed. The reader is one hook,
+    `useAppCatalogue` (`src/desktop/installed-apps/ui/use-app-catalogue.ts`),
+    over the adapter that already owns `apps.installed`
+    (`adapters/installed-apps-gateway.ts`), registered as its own stream in
+    `scripts/architecture/stream-owners.mjs`. It reads when Plugins opens and
+    again when the installed listing changes. Its state is pure
+    (`installed-apps/model/app-catalogue.ts`): a reading is held with the
+    gateway it was asked of and the ask it answers, so a replaced gateway
+    reads as being read and a late answer changes nothing. Add hands the
+    read package to `setUp` in `installed-apps-context.tsx`, the setup sheet
+    and install every app takes, unless the gateway was replaced or Plugins
+    left while it was read. Building the sections is O(c log c) in the c
+    entries.
 
   | Fact | Owner | Used, extended or new |
   | --- | --- | --- |
@@ -516,7 +524,7 @@ Cores, bounds and reused parts, before code.
   | What is installed | `apps.installed` and `InstalledAppStore` | Used |
   | Installing an added version | `apps.install` with the reviewed digest | Used |
   | The setup sheet | `installed-apps/model/setup-sheet.ts` | Used |
-  | The catalogue stream in the window | `installed-apps-gateway.ts` | New stream |
+  | The catalogue stream in the window | `use-app-catalogue.ts` over `installed-apps-gateway.ts` | New stream |
 
   Second owner guards: a copy of the approvals beside
   `team_approved_packages` fails `spec_plugin_018_an_approval_is_one_record`
@@ -871,19 +879,28 @@ Checks that have landed:
   `..._a_source_blocked_before_add_installs_nothing`,
   `..._an_app_another_window_added_is_not_added_again`).
 
-Planned for PLUGIN-018, not landed yet (the desktop):
-
-- `catalogue-unread-said`, `add-through-setup-sheet`: `plugins.test.ts`
-  (the Model rules invariants, sections split by trust, + only when not
-  installed), `plugins-tab.test.tsx` (a refused or unanswered catalogue
-  says so in its sentence; a replaced gateway's late answer draws nothing;
-  Add opens the setup sheet with the trust tag and Cancel sends nothing),
-  and the eval story
-  `verification/eval/desktop/stories/plugins-catalogue-add.ts` (browse to
-  Made by Nessa, open Student workspace, Add, the setup sheet shows "Made
-  by Nessa", set up, and it is listed under Installed and not under Made by
-  Nessa). It runs in CI only, like every eval story here. The coherence
-  screen `settings-plugins-catalogue` shoots the three sections.
+- PLUGIN-018 (`catalogue-unread-said`, `add-through-setup-sheet`, the
+  desktop): `apps-api.test.ts` (approving carries the bytes and withdrawing
+  does not; `apps.catalogue`; `apps.catalogueRead` inline and by transfer,
+  another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
+  `EveryOfferedVersionListedOnce` and `ReplacedCatalogueDrawsNothing` over
+  every reachable state, each with a negative control; sections split by
+  trust; what a version asks for in the setup sheet's words; who vouched for
+  an installed app); `plugins-tab.test.tsx` through the real
+  `InstalledAppsProvider` (a refused or unanswered catalogue says so in its
+  sentence; a replaced gateway's late answer draws nothing; Add opens the
+  setup sheet with the trust tag, Cancel sends nothing and gives focus back;
+  the reviewed bytes and digest are installed and the card moves with focus;
+  the page becomes the installed app's; a version no longer offered is said;
+  no sheet for a version read from a replaced gateway; no + where apps cannot
+  be installed); `stream-owners.test.mjs` (a second reader is refused); and
+  the eval story `verification/eval/desktop/stories/plugins-catalogue-add.ts`
+  (in the window: open Student workspace under Made by Nessa, Add, Cancel,
+  Add again, the setup sheet says "Made by Nessa", set up, and it is under
+  Installed only; then + on a team version under From your team the same way,
+  with the focused element checked at each step). The coherence screens
+  `settings-plugins-catalogue` and `settings-plugins-catalogue-page` shoot
+  the three sections and the page with Add.
 
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
