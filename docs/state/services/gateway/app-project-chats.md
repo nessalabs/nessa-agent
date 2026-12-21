@@ -7,11 +7,12 @@ parent: gateway
 summary: The person owns every chat in an app's project; the app acts on a chat
   only because its project was made for this install; uninstall removes the
   project and its chats, so a reinstall starts clean.
-sourceRevision: "ea3b78ffb819a8bd035f1dd0f50b464874040a8a"
+sourceRevision: "7749aa58de049217e708dbe7638eb09648ea3314"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-gateway/src/installed_apps/application.rs
+  - crates/nessa-conversation/src/application/service/principals.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppProjectChats.tla
@@ -65,6 +66,11 @@ stateDiagram-v2
 - **New install, new project.** Uninstall retires the install, so setup
   can never make it live again. A reinstall cannot reach the old
   install's chats: they went with the old project.
+- **Counted as the app's work.** Every chat in the project, the app's or
+  the person's, counts toward what the app may keep and run, read from the
+  chats' `madeFor` under [the app's gate](app-principal-gate.md), and the
+  app's stop ends its work there, across a restart too. The app's own
+  delete leaves them: they are the person's, and go with the project.
 - **Only the app's project.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
   other project of the person's, even while that chat exists.
