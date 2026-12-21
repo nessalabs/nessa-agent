@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest"
+import { checkReachable } from "../../model/check-reachable"
+import {
+  bridgeStep,
+  openBridge,
+  type BridgeEffect,
+  type BridgeEvent,
+  type BridgeState,
+} from "./frame-bridge"
+
+interface World {
+  readonly bridge: BridgeState
+  readonly endedSeen: boolean
+  readonly staleSent: boolean
+  readonly strayPost: boolean
+  readonly sentAfterEnd: boolean
+  readonly doubleAnswer: boolean
+}
+
+type Step = typeof bridgeStep
+
+const start: World = {
+  bridge: openBridge("student-workspace"),
+  endedSeen: false,
+  staleSent: false,
+  strayPost: false,
+  sentAfterEnd: false,
+  doubleAnswer: false,
+}
+
+function events(world: World): readonly BridgeEvent[] {
+  const { bridge } = world
+  const calls: BridgeEvent[] = [bridge.document, bridge.document - 1]
+    .filter((document) => document >= 0)
+    .flatMap((document) =>
+      [1, 2].map((id) => ({
+        type: "frameCall" as const,
+        document,
+        id,
+        method: "issue.create",
+        params: {},
+      })),
+    )
+  return [
+    ...calls,
+    {
+      type: "frameCall",
+      document: bridge.document,
+      id: 3,
+      method: 7,
+      params: {},
+    },
+    { type: "sessionOpened" },
+    { type: "sessionRefused", ended: false },
+    { type: "sessionRefused", ended: true },
+    { type: "sessionClosed", ended: false },
+    { type: "sessionClosed", ended: true },
+    ...bridge.sent.map((call) => ({
+      type: "answered" as const,
+      call,
+      answer: { kind: "result" as const, result: null },
+    })),
+    ...(bridge.document < 2 ? [{ type: "documentLeft" as const }] : []),
+  ]
+}
+
+function owed(state: BridgeState, event: BridgeEvent): readonly string[] {
+  const held = [...state.waiting, ...state.sent].map(
+    (call) => `${call.document}:${String(call.id)}`,
+  )
+  const asking =
+    event.type === "frameCall" &&
+    (typeof event.id === "string" || typeof event.id === "number") &&
+    !held.includes(`${event.document}:${String(event.id)}`)
+      ? [`${event.document}:${String(event.id)}`]
+      : []
+  return [...held, ...asking]
+}
+
+function advance(step: Step) {
+  return (world: World, event: BridgeEvent): World => {
+    const before = world.bridge
+    const [bridge, effects] = step(before, event)
+    const sends = effects.filter(
+      (effect): effect is Extract<BridgeEffect, { kind: "send" }> =>
+        effect.kind === "send",
+    )
+    const posts = effects.filter(
+      (effect): effect is Extract<BridgeEffect, { kind: "post" }> =>
+        effect.kind === "post",
+    )
+    const keys = posts.map((post) => `${post.document}:${post.id}`)
+    return {
+      bridge,
+      endedSeen:
+        world.endedSeen ||
+        (event.type === "sessionClosed" && event.ended && before.session === "open") ||
+        (event.type === "sessionRefused" && event.ended && before.session === "opening"),
+      staleSent:
+        world.staleSent ||
+        sends.some((send) => send.call.document !== before.document) ||
+        (event.type === "frameCall" &&
+          event.document !== before.document &&
+          effects.length > 0),
+      strayPost:
+        world.strayPost || posts.some((post) => post.document !== before.document),
+      sentAfterEnd:
+        world.sentAfterEnd ||
+        (world.endedSeen && effects.some((effect) => effect.kind !== "post")),
+      doubleAnswer:
+        world.doubleAnswer ||
+        keys.some(
+          (key, index) =>
+            !owed(before, event).includes(key) || keys.indexOf(key) !== index,
+        ),
+    }
+  }
+}
+
+const invariants = [
+  { name: "OnlyTheLiveDocumentIsHeard", check: (world: World) => !world.staleSent },
+  { name: "AnsweredOnlyToTheLiveDocument", check: (world: World) => !world.strayPost },
+  { name: "NothingSentOnceEnded", check: (world: World) => !world.sentAfterEnd },
+  { name: "AnsweredOnlyWhenOwed", check: (world: World) => !world.doubleAnswer },
+  {
+    name: "NoneOwedWithoutASession",
+    check: (world: World) =>
+      world.bridge.session !== "none" ||
+      (world.bridge.waiting.length === 0 && world.bridge.sent.length === 0),
+  },
+]
+
+function check(step: Step) {
+  return checkReachable<World, BridgeEvent>({
+    initial: start,
+    actions: events,
+    step: advance(step),
+    key: (world) => JSON.stringify(world),
+    invariants,
+    maxStates: 200_000,
+  })
+}
+
+describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
+  it("holds every invariant in every reachable state", () => {
+    const result = check(bridgeStep)
+    expect(result.violation).toBeUndefined()
+    expect(result.truncated).toBe(false)
+    expect(result.ok).toBe(true)
+  })
+
+  const controls: readonly [string, string, Step][] = [
+    [
+      "a call from a document that has gone is sent",
+      "OnlyTheLiveDocumentIsHeard",
+      (state, event) =>
+        bridgeStep(
+          state,
+          event.type === "frameCall" ? { ...event, document: state.document } : event,
+        ),
+    ],
+    [
+      "an answer reaches the document that replaced the caller",
+      "AnsweredOnlyToTheLiveDocument",
+      (state, event) =>
+        event.type === "answered"
+          ? [
+              { ...state, sent: state.sent.filter((call) => call !== event.call) },
+              [
+                {
+                  kind: "post",
+                  document: event.call.document,
+                  id: event.call.id,
+                  answer: event.answer,
+                },
+              ],
+            ]
+          : bridgeStep(state, event),
+    ],
+    [
+      "an ended app is opened again",
+      "NothingSentOnceEnded",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return [{ ...next, ended: false }, effects]
+      },
+    ],
+    [
+      "a repeated id is taken as a new call",
+      "AnsweredOnlyWhenOwed",
+      (state, event) =>
+        event.type === "frameCall" && state.session === "open"
+          ? [
+              {
+                ...state,
+                sent: [
+                  ...state.sent,
+                  {
+                    document: event.document,
+                    id: event.id as number,
+                    method: "issue.create",
+                    params: {},
+                  },
+                ],
+              },
+              event.document === state.document && typeof event.method === "string"
+                ? [
+                    {
+                      kind: "send",
+                      call: {
+                        document: event.document,
+                        id: event.id as number,
+                        method: event.method,
+                        params: {},
+                      },
+                    },
+                  ]
+                : [],
+            ]
+          : bridgeStep(state, event),
+    ],
+    [
+      "a closed session leaves its calls unanswered",
+      "NoneOwedWithoutASession",
+      (state, event) =>
+        event.type === "sessionClosed" && state.session === "open"
+          ? [{ ...state, session: "none" }, []]
+          : bridgeStep(state, event),
+    ],
+  ]
+
+  it.each(controls)("catches a bridge where %s", (_name, invariant, step) => {
+    const result = check(step)
+    expect(result.ok).toBe(false)
+    expect(result.violation?.invariant).toBe(invariant)
+  })
+
+  it("refuses a call that names no method and ignores one with no id", () => {
+    const [, refused] = bridgeStep(openBridge("a"), {
+      type: "frameCall",
+      document: 0,
+      id: "x",
+      method: "",
+      params: {},
+    })
+    expect(refused).toEqual([
+      {
+        kind: "post",
+        document: 0,
+        id: "x",
+        answer: { kind: "error", code: "invalid_request" },
+      },
+    ])
+    expect(
+      bridgeStep(openBridge("a"), {
+        type: "frameCall",
+        document: 0,
+        id: {},
+        method: "issue.create",
+        params: {},
+      })[1],
+    ).toEqual([])
+  })
+})
