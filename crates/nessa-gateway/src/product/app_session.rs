@@ -329,7 +329,7 @@ fn asks(
         "issue.create" | "issue.list" | "issue.read" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
             match (named, own_project) {
-                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::Channel),
+                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::OtherProject),
                 (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
                 (_, None) => asks.push(AppCallAsk::Channel),
             }

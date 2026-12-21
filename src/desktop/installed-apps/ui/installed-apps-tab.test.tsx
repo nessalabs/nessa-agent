@@ -343,6 +343,24 @@ it("hands a new app with a server its credential, and only that app", async () =
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
 })
 
+it("[PLUGIN-004|unit|all-gateway-asks-off] opens a server app whose person turned off every gateway ask, with no credential", async () => {
+  const gateway = keeping()
+  gateway.issueCredential.mockRejectedValue(
+    new NessaRpcError("app_requests_nothing", "App requests no capabilities"),
+  )
+  setUpAnswer = true
+  draw(gateway)
+  await settle()
+  await pickKind("bun")
+  type("[data-create-app-id]", "notes")
+  await press("[data-create-app]")
+  expect(container.textContent).not.toContain("App requests no capabilities")
+  await press('[data-installed-app-open="notes"]')
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
+  expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
+  expect(host.openInstalledApp).toHaveBeenCalledTimes(1)
+})
+
 it("issues no credential under a server the host says is running", async () => {
   const gateway = keeping()
   setUpAnswer = true

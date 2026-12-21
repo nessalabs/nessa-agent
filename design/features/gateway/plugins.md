@@ -204,7 +204,12 @@ Checks that have landed:
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
   in `tests/product/issues.rs` (one refusal for missing and elsewhere, a
-  list head from the shown issues only).
+  list head from the shown issues only), and
+  `spec_plugin_009_an_issue_call_naming_another_project_asks_for_it` in
+  `tests/product/app_session.rs` (the session's first ask is `otherProject`,
+  never `channel`, which `app_call.shape` refuses outright).
+- PLUGIN-004: `all-gateway-asks-off` in `installed-apps-tab.test.tsx` (a
+  server app with every gateway ask turned off opens with no credential).
 
 Not built yet: the frame bridge a static app's page needs to call its own
 methods (Get help, Save as study sheet: PLUGIN-003, 010), team approval and

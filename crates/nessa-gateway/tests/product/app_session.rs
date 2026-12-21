@@ -117,6 +117,30 @@ fn a_new_conversation_runs_in_auto_and_names_what_else_it_asks_for() {
 }
 
 #[test]
+fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
+    for method in ["issue.create", "issue.list", "issue.read"] {
+        let mut other = frame(method, json!({ "projectId": "ch_bbbbbbbbbb" }));
+        assert_eq!(
+            asks(&mut other, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OtherProject]),
+            "{method}"
+        );
+        let mut own = frame(method, json!({ "projectId": "ch_aaaaaaaaaa" }));
+        assert_eq!(
+            asks(&mut own, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OwnProject]),
+            "{method}"
+        );
+        let mut unnamed = frame(method, json!({}));
+        assert_eq!(
+            asks(&mut unnamed, Some("ch_aaaaaaaaaa")),
+            Ok(vec![AppCallAsk::OwnProject]),
+            "{method}"
+        );
+    }
+}
+
+#[test]
 fn a_message_that_links_files_says_so() {
     let base = json!({
         "conversationId": "c", "requestId": "r", "executionId": "e",
