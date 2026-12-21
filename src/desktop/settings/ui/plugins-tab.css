@@ -96,6 +96,12 @@
   margin: 16px 0 8px;
 }
 
+.settings-plugin-about {
+  margin: 12px 0 0;
+  font-size: var(--desktop-text-body);
+  color: var(--desktop-muted);
+}
+
 .settings-plugin-parts-heading {
   display: flex;
   gap: 6px;

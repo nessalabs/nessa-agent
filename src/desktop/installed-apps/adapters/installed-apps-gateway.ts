@@ -6,6 +6,7 @@
 import {
   NessaRpcError,
   type AppCapability,
+  type AppCatalogueEntry,
   type AppPackage,
   type AppSetupChoice,
   type AppReview,
@@ -29,6 +30,8 @@ export interface InstalledAppsClient {
     | "update"
     | "installed"
     | "read"
+    | "catalogue"
+    | "catalogueRead"
     | "uninstall"
     | "setMounted"
     | "setPermission"
@@ -63,6 +66,8 @@ export interface InstalledAppsGateway {
   ): Promise<AppUpdate>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
+  catalogue(): Promise<readonly AppCatalogueEntry[]>
+  catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
   setPermission(
@@ -93,6 +98,9 @@ export function installedAppsGateway(
       (await connected()).apps.update(pkg, requestId, approval),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
+    catalogue: async () => (await connected()).apps.catalogue(),
+    catalogueRead: async (appId, digest) =>
+      (await connected()).apps.catalogueRead(appId, digest),
     uninstall: async (appId, requestId) =>
       (await connected()).apps.uninstall(appId, requestId),
     setMounted: async (appId, sidebar, requestId) =>
@@ -132,5 +140,32 @@ export function refusalWords(cause: unknown): string {
       return "Apps aren’t available on this gateway right now."
     default:
       return "That didn’t work. Try again."
+  }
+}
+
+export function catalogueUnreadWords(cause: unknown): string {
+  const code = cause instanceof NessaRpcError ? cause.code : undefined
+  switch (code) {
+    case "forbidden":
+      return "Only an administrator can see the plugins you could add."
+    case "apps_not_configured":
+    case "apps_storage_unavailable":
+      return "This gateway can’t list plugins to add right now."
+    default:
+      return "Couldn’t read the plugins you could add."
+  }
+}
+
+export function addRefusalWords(cause: unknown): string {
+  const code = cause instanceof NessaRpcError ? cause.code : undefined
+  switch (code) {
+    case "app_not_installed":
+      return "This plugin isn’t offered any more."
+    case "app_blocked":
+      return "Your team blocked this plugin, so it can’t be added."
+    case "app_already_installed":
+      return "This plugin is already installed."
+    default:
+      return refusalWords(cause)
   }
 }

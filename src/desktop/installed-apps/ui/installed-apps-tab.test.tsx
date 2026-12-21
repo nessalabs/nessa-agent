@@ -148,6 +148,8 @@ function keeping() {
     uninstall: vi.fn(async (appId: string) => {
       installed.delete(appId)
     }),
+    catalogue: vi.fn(async () => []),
+    catalogueRead: vi.fn(async (appId: string) => checked(appId, "1.0.0")),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
       const current = installed.get(appId) ?? {
         appId,

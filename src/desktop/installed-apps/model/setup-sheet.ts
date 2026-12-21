@@ -83,8 +83,18 @@ function computerAsk(name: string): name is ComputerAsk {
 
 export const FOLD_AFTER = 5
 
+export const CRITICAL_WORDS = "Only if you trust where it came from"
+
+const UNKNOWN_GROUP = "This version of Nessa doesn’t know it"
+
 export function askFacts(name: AskName): AskFacts {
   return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
+}
+
+export function namedAsk(name: string): AskFacts {
+  return gatewayAsk(name) || computerAsk(name)
+    ? askFacts(name)
+    : { label: name, group: UNKNOWN_GROUP, critical: false }
 }
 
 export interface AskLine {

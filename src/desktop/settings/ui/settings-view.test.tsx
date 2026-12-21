@@ -511,7 +511,9 @@ describe("what Settings offers", () => {
 
 describe("Plugins", () => {
   const installed: InstalledAppsContextValue = {
-    gateway: {} as InstalledAppsGateway,
+    gateway: {
+      catalogue: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway,
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,

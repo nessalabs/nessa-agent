@@ -6,6 +6,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react"
 import { Breadcrumb } from "@nessa-ui/react/breadcrumb"
@@ -13,6 +14,8 @@ import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
+import { addRefusalWords } from "../../installed-apps/adapters/installed-apps-gateway"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
 import { IconButton } from "../../ui/icon-button"
@@ -26,10 +29,12 @@ import {
 } from "../../ui/menu"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
+  addedPlugin,
   cardLine,
   isWhole,
   listWords,
-  pluginKindWords,
+  offerSections,
+  pluginPartWords,
   pluginsListing,
   pluginsViewAfter,
   searchPlugins,
@@ -38,9 +43,10 @@ import {
   type HooksFacts,
   type InstalledAppFacts,
   type PluginCard,
-  type PluginKind,
   type PluginPart,
+  type PluginPartKind,
   type PluginSources,
+  type PluginsViewEvent,
   type Reading,
 } from "../model/plugins"
 import {
@@ -59,14 +65,18 @@ import {
 import { serverIcons, useMcpServerList } from "./use-mcp-servers"
 import "./plugins-tab.css"
 
-const kindIcons: Record<PluginKind, DesktopIconRole> = {
+const kindIcons: Record<PluginPartKind, DesktopIconRole> = {
   app: "installApp",
   mcpServer: "connections",
   hooks: "access",
   cookieHelper: "site",
+  askInNessa: "privacy",
+  askOnComputer: "device",
 }
 
-const iconOf = (kind: PluginKind, of: { readonly place?: PluginPart["place"] }) =>
+const addedElsewhere = "Plugins are added in the Nessa desktop app."
+
+const iconOf = (kind: PluginPartKind, of: { readonly place?: PluginPart["place"] }) =>
   of.place ? serverIcons[of.place] : kindIcons[kind]
 
 const absent = { kind: "absent" } as const
@@ -83,6 +93,7 @@ function useAppsReading(): Reading<InstalledAppFacts> {
         name: appName(app.appId),
         version: app.packageVersion,
         ...(app.source === undefined ? {} : { source: app.source }),
+        ...(app.setup === undefined ? {} : { trust: app.setup.trust }),
         live: setupIsLive(app.setup),
       })),
     }
@@ -119,12 +130,13 @@ function useCookieHelpersReading(): Reading<CookieHelperFacts> {
   }
 }
 
-function usePluginSources(): PluginSources {
+function usePluginSources(catalogue: PluginSources["catalogue"]): PluginSources {
   return {
     app: useAppsReading(),
     mcpServer: useMcpServerList(),
     hooks: useHooksReading(),
     cookieHelper: useCookieHelpersReading(),
+    catalogue,
   }
 }
 
@@ -135,10 +147,20 @@ function ownerTrail(tab: SettingsTabId): string {
 }
 
 export function PluginsTab() {
-  const sources = usePluginSources()
+  const catalogue = useAppCatalogue()
+  const sources = usePluginSources(catalogue.reading)
   const listing = pluginsListing(sources)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
+  const [adding, setAdding] = useState<string>()
+  const [refused, setRefused] = useState<{
+    readonly id: string
+    readonly words: string
+  }>()
+  const go = (event: PluginsViewEvent) => {
+    setRefused(undefined)
+    dispatch(event)
+  }
   const openTab = useContext(SettingsOpenTab)
   const chosen = useContext(SettingsPageChosen)
   const seenChosen = useRef(chosen)
@@ -146,6 +168,10 @@ export function PluginsTab() {
   const list = useRef<HTMLDivElement>(null)
   const shown = shownPlugin(listing, view.opened)
   const gone = view.opened !== undefined && shown === undefined
+  const added = addedPlugin(listing, view.opened ?? view.adding)?.id
+  useEffect(() => {
+    if (added !== undefined) dispatch({ kind: "added", id: added })
+  }, [added])
   useEffect(() => {
     if (gone) dispatch({ kind: "left" })
   }, [gone])
@@ -156,6 +182,7 @@ export function PluginsTab() {
   }, [chosen])
   useEffect(() => {
     const focus = view.focus
+    if (focus?.onlyIfLost && !focusIsLost()) return
     if (focus?.kind === "heading") heading.current?.focus()
     else if (focus?.kind === "card")
       [...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? [])]
@@ -164,16 +191,42 @@ export function PluginsTab() {
         ?.focus()
   }, [view])
   useOwnHeader(shown !== undefined)
+  const { add } = catalogue
+  const onAdd =
+    add &&
+    ((card: PluginCard, control: HTMLButtonElement) => {
+      const { offer } = card
+      if (adding !== undefined || offer === undefined) return
+      control.focus()
+      setAdding(card.id)
+      setRefused(undefined)
+      dispatch({ kind: "add", id: card.id })
+      add(offer.appId, offer.digest)
+        .catch((cause: unknown) =>
+          setRefused({ id: card.id, words: addRefusalWords(cause) }),
+        )
+        .finally(() => setAdding(undefined))
+    })
+  const refusal =
+    refused === undefined || (shown && shown.id !== refused.id) ? null : (
+      <p className="settings-plugins-note" role="alert" data-plugins-refused="">
+        {refused.words}
+      </p>
+    )
   if (shown)
     return (
       <PluginPage
         card={shown}
+        adding={adding === shown.id}
+        refusal={refusal}
+        onAdd={onAdd}
         heading={heading}
-        onBack={() => dispatch({ kind: "back" })}
+        onBack={() => go({ kind: "back" })}
         onOwner={() => openTab(shown.owner)}
       />
     )
   const cards = searchPlugins(listing.cards, query)
+  const sections = offerSections(searchPlugins(listing.offers, query))
   return (
     <div ref={list} className="settings-plugins" data-plugins="">
       <div className="settings-plugins-bar">
@@ -203,22 +256,27 @@ export function PluginsTab() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <h2 className="settings-plugins-heading">Installed</h2>
+      {refusal}
+      {cards.length > 0 || sections.length === 0 || query.trim() === "" ? (
+        <h2 className="settings-plugins-heading">Installed</h2>
+      ) : null}
       {cards.length > 0 ? (
         <div className="settings-plugins-grid">
           {cards.map((card) => (
             <PluginCardView
               key={card.id}
               card={card}
-              onOpen={() => dispatch({ kind: "open", id: card.id })}
+              onOpen={() => go({ kind: "open", id: card.id })}
               onOwner={() => openTab(card.owner)}
             />
           ))}
         </div>
       ) : query.trim() !== "" ? (
-        <p className="settings-plugins-note" data-plugins-empty="">
-          {`No plugins match “${query.trim()}”.`}
-        </p>
+        sections.length > 0 ? null : (
+          <p className="settings-plugins-note" data-plugins-empty="">
+            {`No plugins match “${query.trim()}”.`}
+          </p>
+        )
       ) : isWhole(listing) ? (
         <p className="settings-plugins-note" data-plugins-empty="">
           Nothing installed yet.
@@ -239,16 +297,60 @@ export function PluginsTab() {
           {note}
         </p>
       ))}
+      {sections.map((section) => (
+        <section key={section.trust} data-plugins-section={section.trust}>
+          <h2 className="settings-plugins-heading">{section.title}</h2>
+          <div className="settings-plugins-grid">
+            {section.cards.map((card) => (
+              <PluginCardView
+                key={card.id}
+                card={card}
+                adding={adding === card.id}
+                onAdd={onAdd}
+                onOpen={() => go({ kind: "open", id: card.id })}
+                onOwner={() => openTab(card.owner)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+      {sections.length > 0 && !onAdd ? (
+        <p className="settings-plugins-note">{addedElsewhere}</p>
+      ) : null}
+      {listing.catalogue.kind === "reading" ? (
+        <p className="settings-plugins-note" data-plugins-catalogue="reading">
+          Reading plugins you could add…
+        </p>
+      ) : listing.catalogue.kind === "unread" ? (
+        <p
+          className="settings-plugins-note"
+          role="status"
+          data-plugins-catalogue="unread"
+        >
+          {listing.catalogue.text}
+        </p>
+      ) : null}
     </div>
   )
 }
 
+function focusIsLost(): boolean {
+  const active = document.activeElement
+  return active === null || active === document.body
+}
+
+type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
+
 function PluginCardView({
   card,
+  adding = false,
+  onAdd,
   onOpen,
   onOwner,
 }: {
   card: PluginCard
+  adding?: boolean
+  onAdd?: AddPlugin
   onOpen: () => void
   onOwner: () => void
 }) {
@@ -268,38 +370,55 @@ function PluginCardView({
           </span>
         </span>
       </button>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <IconButton
-            icon="moreHorizontal"
-            label={`More for ${card.name}`}
-            size="sm"
-            data-plugin-more=""
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <MenuItem onSelect={onOpen} data-plugin-details="">
-            <DesktopIcon name="details" />
-            Details
-          </MenuItem>
-          <MenuItem onSelect={onOwner} data-plugin-owner="">
-            <DesktopIcon name="preferences" />
-            {`Open ${ownerTrail(card.owner)}`}
-          </MenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {card.offer === undefined ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <IconButton
+              icon="moreHorizontal"
+              label={`More for ${card.name}`}
+              size="sm"
+              data-plugin-more=""
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuItem onSelect={onOpen} data-plugin-details="">
+              <DesktopIcon name="details" />
+              Details
+            </MenuItem>
+            <MenuItem onSelect={onOwner} data-plugin-owner="">
+              <DesktopIcon name="preferences" />
+              {`Open ${ownerTrail(card.owner)}`}
+            </MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : onAdd ? (
+        <IconButton
+          icon="add"
+          label={`Add ${card.name}`}
+          size="sm"
+          aria-busy={adding || undefined}
+          onClick={(event) => onAdd(card, event.currentTarget)}
+          data-plugin-add=""
+        />
+      ) : null}
     </div>
   )
 }
 
 function PluginPage({
   card,
+  adding,
+  refusal,
   heading,
+  onAdd,
   onBack,
   onOwner,
 }: {
   card: PluginCard
+  adding: boolean
+  refusal: ReactNode
   heading: RefObject<HTMLHeadingElement | null>
+  onAdd: AddPlugin | undefined
   onBack: () => void
   onOwner: () => void
 }) {
@@ -322,17 +441,35 @@ function PluginPage({
           />
           <span className="settings-plugin-line">{card.author}</span>
         </div>
-        <IconButton
-          icon="preferences"
-          label={`Open ${ownerTrail(card.owner)}`}
-          onClick={onOwner}
-          data-plugin-owner=""
-        />
+        {card.offer === undefined ? (
+          <IconButton
+            icon="preferences"
+            label={`Open ${ownerTrail(card.owner)}`}
+            onClick={onOwner}
+            data-plugin-owner=""
+          />
+        ) : onAdd ? (
+          <Button
+            size="sm"
+            aria-busy={adding || undefined}
+            onClick={(event) => onAdd(card, event.currentTarget)}
+            data-plugin-add=""
+          >
+            Add
+          </Button>
+        ) : null}
       </div>
+      {refusal}
+      {card.offer?.description === undefined ? null : (
+        <p className="settings-plugin-about">{card.offer.description}</p>
+      )}
+      {card.offer !== undefined && !onAdd ? (
+        <p className="settings-plugins-note">{addedElsewhere}</p>
+      ) : null}
       {card.parts.map((group) => (
         <section key={group.kind} className="settings-plugin-parts">
           <h3 className="settings-plugin-parts-heading">
-            {pluginKindWords[group.kind].many}
+            {pluginPartWords[group.kind]}
             <span>{group.items.length}</span>
           </h3>
           {group.items.map((part, index) => (
