@@ -363,7 +363,10 @@ impl Call<'_> {
     }
 
     async fn project_allowed(&self, project: &ProjectId) -> Result<(), Refused> {
-        self.app_reaches(project).await?;
+        if self.app.is_some() {
+            self.app_reaches(project).await?;
+            return on_board(self.state, &self.owner, project).await;
+        }
         reached(
             self.state,
             self.session,
@@ -387,7 +390,11 @@ impl Call<'_> {
             }
             found => found?,
         };
-        self.app_reaches(&found.project).await?;
+        if self.app.is_some() {
+            self.app_reaches(&found.project).await?;
+            on_board(self.state, &self.owner, &found.project).await?;
+            return Ok(found);
+        }
         reached(
             self.state,
             self.session,
@@ -1117,18 +1124,11 @@ pub(super) fn board_access(
     Ok(shared_action(method).map(BoardAccess::Shared))
 }
 
-async fn reached(
+async fn on_board(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    request: &str,
     board: &Owner,
-    access: BoardAccess,
     project: &ProjectId,
-    issue: Option<&IssueId>,
 ) -> Result<(), Refused> {
-    let BoardAccess::Shared(action) = access else {
-        return allowed(state, session, request, board, project).await;
-    };
     let channel = ChannelId::new(project.as_str()).map_err(|_| Refused::Project)?;
     let on_board = match state.conversation.service.as_ref() {
         None => channel.is_default(),
@@ -1141,9 +1141,26 @@ async fn reached(
             Err(_) => false,
         },
     };
-    if !on_board {
-        return Err(Refused::Project);
+    if on_board {
+        Ok(())
+    } else {
+        Err(Refused::Project)
     }
+}
+
+async fn reached(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request: &str,
+    board: &Owner,
+    access: BoardAccess,
+    project: &ProjectId,
+    issue: Option<&IssueId>,
+) -> Result<(), Refused> {
+    let BoardAccess::Shared(action) = access else {
+        return allowed(state, session, request, board, project).await;
+    };
+    on_board(state, board, project).await?;
     let Some(service) = state.issues.as_ref() else {
         return Err(Refused::Unavailable);
     };

@@ -207,7 +207,10 @@ Checks that have landed:
   list head from the shown issues only), and
   `spec_plugin_009_an_issue_call_naming_another_project_asks_for_it` in
   `tests/product/app_session.rs` (the session's first ask is `otherProject`,
-  never `channel`, which `app_call.shape` refuses outright).
+  never `channel`, which `app_call.shape` refuses outright). For an app,
+  that Cedar answer is the one reach decision: the project check after it
+  only confirms the project is on the person's board (`on_board`), never
+  `channel_use` as the app, which allows only its own project.
 - PLUGIN-004: `all-gateway-asks-off` in `installed-apps-tab.test.tsx` (a
   server app with every gateway ask turned off opens with no credential).
 
