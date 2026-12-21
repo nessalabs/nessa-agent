@@ -1,6 +1,3 @@
-// Runs inside the visited page. Canvas reads follow that page's origin and
-// CORS rules. Only a small raster image, the title and the colour at the
-// page's top edge ever cross back into toolbar chrome.
 (() => {
   const declared = [...document.querySelectorAll("link[rel][href]")].reverse()
     .find(link => link.rel.toLowerCase().split(/\s+/).includes("icon"))

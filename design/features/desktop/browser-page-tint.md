@@ -7,6 +7,7 @@ Saurav, 2026-12-21: with a web page open, the browser's header and address box s
 ## Observations and assumptions
 
 - The page is a native view drawn over the window, so only the page itself knows its colour. The read that already answers its title and icon answers its colour too, every 800 ms while shown and every second while hidden.
+- The read runs inside the visited page, so its canvas follows that page's origin and CORS rules. Only a small raster icon, the title and the colour ever cross back into the header.
 - The colour is the one painted at the page's top edge, so it follows a fixed header and the scroll position. A picture, gradient or video there has no one colour: the page's `theme-color` stands in, then its background. A dark page that names no colour, and a page still loading that has set none, answer none. Not seen by the read: a colour painted by `::before`/`::after`, by an element that ignores the pointer, or inside a closed shadow root; what lies under it answers instead.
 - A reply for an earlier address never reaches the window: the host drops a read whose address moved, and the window drops one whose navigation or owner moved.
 - The page chooses the colour, so nothing it sends is used but six hex digits, and the text over it is picked by contrast, never by the page.
