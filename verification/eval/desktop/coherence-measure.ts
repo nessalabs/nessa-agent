@@ -36,6 +36,12 @@ export type NearMiss = {
   readonly gap: number
 }
 
+export type MeasuredCrumb = {
+  readonly text: string
+  readonly x: number
+  readonly column: number
+}
+
 export type CoherenceScreen = {
   readonly name: string
   readonly page: string
@@ -160,17 +166,36 @@ export function actionFindings(
   )
 }
 
+export function crumbFindings(
+  crumbs: readonly MeasuredCrumb[],
+  { same = EDGE_SAME, near = EDGE_NEAR }: { same?: number; near?: number } = {},
+): readonly string[] {
+  return crumbs.flatMap((crumb) => {
+    const x = round(crumb.x)
+    const column = round(crumb.column)
+    const gap = Math.abs(x - column)
+    return gap > same && gap <= near
+      ? [
+          `the breadcrumb's first step ${quoted(crumb.text)} starts at ${x} px and the page's column at ${column} px: ${gap} px apart, so the trail reads as misaligned with the page it heads`,
+        ]
+      : []
+  })
+}
+
 export function screenFindings({
   rest,
   hovered = [],
   tiles = [],
+  crumbs = [],
 }: {
   readonly rest: readonly MeasuredRow[]
   readonly hovered?: readonly MeasuredRow[]
   readonly tiles?: readonly MeasuredRow[]
+  readonly crumbs?: readonly MeasuredCrumb[]
 }): readonly string[] {
   return [
     ...new Set([
+      ...crumbFindings(crumbs),
       ...alignmentFindings(rest),
       ...markFindings(rest),
       ...markFindings(tiles),
@@ -474,4 +499,55 @@ export function collectTiles({
     })
   }
   return found
+}
+
+export function collectCrumbs({
+  scope = null,
+}: { readonly scope?: string | null } = {}): MeasuredCrumb[] {
+  const root = scope ? document.querySelector(scope) : document.body
+  if (!root) return []
+  const shown = (element: Element): boolean => {
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      const style = getComputedStyle(at)
+      if (style.visibility === "hidden" || style.display === "none") return false
+      if (Number(style.opacity) < 0.05) return false
+    }
+    const rect = element.getBoundingClientRect()
+    return rect.width >= 4 && rect.height >= 4
+  }
+  const trails = Array.from(
+    root.querySelectorAll('nav[aria-label], [data-slot="breadcrumb"]'),
+  ).filter(
+    (nav) =>
+      nav.querySelector(
+        '[data-slot="breadcrumb-link"], [data-slot="breadcrumb-step"], [data-slot="breadcrumb-current"]',
+      ) !== null && shown(nav),
+  )
+  return trails.flatMap((nav): MeasuredCrumb[] => {
+    for (let prev = nav.previousElementSibling; prev; prev = prev.previousElementSibling)
+      if (shown(prev)) return []
+    const following: Element[] = []
+    for (let next = nav.nextElementSibling; next; next = next.nextElementSibling)
+      if (shown(next)) following.push(next)
+    if (!following.length) return []
+    const walker = document.createTreeWalker(nav, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement
+      if (!parent || (node.textContent ?? "").trim() === "" || !shown(parent)) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const rect = Array.from(range.getClientRects()).find((each) => each.width > 0)
+      if (!rect) continue
+      return [
+        {
+          text: (node.textContent ?? "").trim().slice(0, 40),
+          x: +rect.left.toFixed(1),
+          column: +Math.min(
+            ...following.map((each) => each.getBoundingClientRect().left),
+          ).toFixed(1),
+        },
+      ]
+    }
+    return []
+  })
 }
