@@ -56,7 +56,7 @@ export async function sheetCoveredBy(
       const shown = sheet.querySelectorAll(
         '[data-slot="dialog-title"], [data-setup-trust], [data-setup-ask], [data-setup-cancel], [data-setup-accept]',
       )
-      return [...shown].flatMap((each) => {
+      return Array.from(shown).flatMap((each) => {
         each.scrollIntoView({ block: "nearest" })
         const box = each.getBoundingClientRect()
         const hit = document.elementFromPoint(
