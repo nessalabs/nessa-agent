@@ -164,6 +164,12 @@ function QuoteCard({
         ? from.top - gap - margin
         : window.innerHeight - from.bottom - gap - margin
     card.style.maxHeight = `${Math.max(0, room)}px`
+    const typed = field.current
+    if (typed) {
+      typed.style.maxHeight = ""
+      const over = card.scrollHeight - card.clientHeight
+      if (over > 0) typed.style.maxHeight = `${Math.max(24, typed.offsetHeight - over)}px`
+    }
     const most = window.innerWidth - card.offsetWidth - margin
     card.style.left = `${Math.max(margin, Math.min(from.left, most))}px`
     card.style.top = `${
