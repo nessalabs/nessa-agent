@@ -1,5 +1,6 @@
 export const hostCall = "nessa/call"
 export const appContext = "nessa/app-context"
+export const hostListening = "nessa/ready"
 
 export class HostRefusal extends Error {
   constructor(readonly code: string) {
@@ -54,13 +55,19 @@ export function hostBridge(port: HostPort): HostBridge {
       new HostRefusal(typeof error?.message === "string" ? error.message : "unavailable"),
     )
   })
+  port.post({ jsonrpc: "2.0", method: hostListening })
 
   return {
     call: (method, params) =>
       new Promise((resolve, reject) => {
         next += 1
         waiting.set(next, { resolve, reject })
-        port.post({ jsonrpc: "2.0", id: next, method: hostCall, params: { method, params } })
+        port.post({
+          jsonrpc: "2.0",
+          id: next,
+          method: hostCall,
+          params: { method, params },
+        })
       }),
     project: () => projectId,
     onProject: (listener) => {
@@ -70,10 +77,7 @@ export function hostBridge(port: HostPort): HostBridge {
   }
 }
 
-export function askForHelp(
-  host: HostBridge,
-  title: string,
-): Promise<unknown> {
+export function askForHelp(host: HostBridge, title: string): Promise<unknown> {
   const projectId = host.project()
   if (projectId === undefined) return Promise.reject(new HostRefusal("app_unavailable"))
   return host.call("issue.create", { projectId, title, startLead: {} })

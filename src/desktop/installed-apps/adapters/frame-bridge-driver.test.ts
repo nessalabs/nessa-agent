@@ -135,7 +135,11 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       {
         jsonrpc: "2.0",
         id: 7,
-        error: { code: -32000, message: "app_unavailable", data: { code: "app_unavailable" } },
+        error: {
+          code: -32000,
+          message: "app_unavailable",
+          data: { code: "app_unavailable" },
+        },
       },
     ])
   })
@@ -169,20 +173,92 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   })
 })
 
+describe("a session that closes before it is heard (PLUGIN-015)", () => {
+  it("refuses the frame's call when the client closed before its listener, and issues again on the next call", async () => {
+    let issued = 0
+    const connected: { closed: boolean; calls: number }[] = []
+    const sessions = appSessions({
+      gateway: {
+        issueCredential: async () => {
+          issued += 1
+          return { credential: `x-${issued}` } as never
+        },
+      },
+      connect: async () => {
+        const record = { closed: connected.length === 0, calls: 0 }
+        connected.push(record)
+        return {
+          appRelay: {
+            call: async (method) => {
+              record.calls += 1
+              return { method }
+            },
+          },
+          onClose: (handler) => {
+            if (record.closed) handler(new Error("closed"))
+            return () => {}
+          },
+          close: () => {
+            record.closed = true
+          },
+        }
+      },
+      requestId: () => "r",
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(1, "issue.list", {})
+    await settle()
+    expect(posted).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        error: {
+          code: -32000,
+          message: "app_session_closed",
+          data: { code: "app_session_closed" },
+        },
+      },
+    ])
+    bridge.heard(2, "issue.list", {})
+    await settle()
+    expect(issued).toBe(2)
+    expect(connected[1]?.calls).toBe(1)
+    expect(posted[1]).toEqual({ jsonrpc: "2.0", id: 2, result: { method: "issue.list" } })
+  })
+})
+
 describe("the app's own context", () => {
-  it("tells each new document the app's project, and nothing secret", () => {
+  const context = {
+    jsonrpc: "2.0",
+    method: "nessa/app-context",
+    params: { projectId: "ch_abcdefgh27" },
+  }
+
+  it("tells each document the app's project once it listens, and nothing secret", () => {
     const { sessions } = world()
     const bridge = frameBridge("student-workspace", sessions, "a")
     const posted: unknown[] = []
     bridge.project("ch_abcdefgh27")
     bridge.opened((message) => posted.push(message))
+    expect(posted).toEqual([])
+    bridge.listening()
     bridge.left()
     bridge.opened((message) => posted.push(message))
-    const context = {
-      jsonrpc: "2.0",
-      method: "nessa/app-context",
-      params: { projectId: "ch_abcdefgh27" },
-    }
+    expect(posted).toEqual([context])
+    bridge.listening()
     expect(posted).toEqual([context, context])
+    expect(JSON.stringify(posted)).not.toContain(SECRET)
+  })
+
+  it("tells a listening document the project once it is known", () => {
+    const { sessions } = world()
+    const bridge = frameBridge("student-workspace", sessions, "a")
+    const posted: unknown[] = []
+    bridge.opened((message) => posted.push(message))
+    bridge.listening()
+    expect(posted).toEqual([])
+    bridge.project("ch_abcdefgh27")
+    bridge.project("ch_abcdefgh27")
+    expect(posted).toEqual([context])
   })
 })

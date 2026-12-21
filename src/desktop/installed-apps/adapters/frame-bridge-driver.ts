@@ -45,14 +45,7 @@ export function frameBridge(
 ): FrameBridge {
   let state = openBridge(appId)
   let post: ((message: unknown) => void) | undefined
-  let projectId: string | undefined
   let ended = false
-
-  const tellContext = () => {
-    if (projectId !== undefined) {
-      post?.({ jsonrpc: "2.0", method: appContextNotification, params: { projectId } })
-    }
-  }
 
   const dispatch = (event: BridgeEvent) => {
     if (ended) return
@@ -74,7 +67,15 @@ export function frameBridge(
           (cause: unknown) => answered({ kind: "error", code: refusalCode(cause) }),
         )
       } else if (effect.document === state.document) {
-        post?.(frameAnswer(effect.id, effect.answer))
+        post?.(
+          effect.kind === "context"
+            ? {
+                jsonrpc: "2.0",
+                method: appContextNotification,
+                params: { projectId: effect.projectId },
+              }
+            : frameAnswer(effect.id, effect.answer),
+        )
       }
     }
   }
@@ -82,13 +83,9 @@ export function frameBridge(
   return {
     opened: (poster) => {
       post = poster
-      tellContext()
     },
-    project: (next) => {
-      if (next === projectId) return
-      projectId = next
-      tellContext()
-    },
+    listening: () => dispatch({ type: "documentListening", document: state.document }),
+    project: (projectId) => dispatch({ type: "project", projectId }),
     heard: (id, method, params) =>
       dispatch({ type: "frameCall", document: state.document, id, method, params }),
     left: () => {

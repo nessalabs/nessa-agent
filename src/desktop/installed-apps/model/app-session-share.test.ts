@@ -15,6 +15,7 @@ interface World {
   readonly views: Readonly<Record<string, View>>
   readonly secondOpen: boolean
   readonly staleActed: boolean
+  readonly lastClosed: number
 }
 
 type Step = typeof shareStep
@@ -26,6 +27,7 @@ const start: World = {
   views: { a: "none", b: "none" },
   secondOpen: false,
   staleActed: false,
+  lastClosed: 0,
 }
 
 function events(world: World): readonly ShareEvent[] {
@@ -69,8 +71,11 @@ function advance(step: Step) {
       secondOpen:
         world.secondOpen ||
         effects.some((effect) => effect.kind === "open" && before.phase !== "none"),
-      staleActed:
-        world.staleActed || (stale && (effects.length > 0 || share !== before)),
+      staleActed: world.staleActed || (stale && (effects.length > 0 || share !== before)),
+      lastClosed:
+        event.type === "closed"
+          ? Math.max(world.lastClosed, event.epoch)
+          : world.lastClosed,
     }
   }
 }
@@ -85,7 +90,8 @@ const invariants = [
   { name: "OneIssueAtATime", check: (world: World) => !world.secondOpen },
   {
     name: "OpenOnlyWhileHeld",
-    check: (world: World) => world.share.phase !== "open" || world.share.holders.length > 0,
+    check: (world: World) =>
+      world.share.phase !== "open" || world.share.holders.length > 0,
   },
   {
     name: "EveryHolderKnowsItsSession",
@@ -93,6 +99,11 @@ const invariants = [
       holders.every((holder) => world.views[holder] === told(world, holder)),
   },
   { name: "StaleNewsChangesNothing", check: (world: World) => !world.staleActed },
+  {
+    name: "NeverOpenOnAClosedClient",
+    check: (world: World) =>
+      world.share.phase !== "open" || world.lastClosed !== world.share.epoch,
+  },
 ]
 
 function check(step: Step) {
@@ -120,9 +131,15 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
       "a second frame issues its own credential",
       "OneIssueAtATime",
       (state, event) =>
-        event.type === "want" && state.phase === "opening" && !state.holders.includes(event.holder)
+        event.type === "want" &&
+        state.phase === "opening" &&
+        !state.holders.includes(event.holder)
           ? [
-              { ...state, epoch: state.epoch + 1, holders: [...state.holders, event.holder] },
+              {
+                ...state,
+                epoch: state.epoch + 1,
+                holders: [...state.holders, event.holder],
+              },
               [{ kind: "open", epoch: state.epoch + 1 }],
             ]
           : shareStep(state, event),
@@ -149,6 +166,14 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
       (state, event) =>
         event.type === "closed" && state.phase === "open"
           ? shareStep(state, { ...event, epoch: state.epoch })
+          : shareStep(state, event),
+    ],
+    [
+      "a close heard while opening is ignored",
+      "NeverOpenOnAClosedClient",
+      (state, event) =>
+        event.type === "closed" && state.phase === "opening"
+          ? [state, []]
           : shareStep(state, event),
     ],
   ]

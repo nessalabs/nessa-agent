@@ -9,16 +9,20 @@ export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
 export const hostContextNotification = "nessa/host-context"
 export const pageCall = "nessa/call"
+export const pageListening = "nessa/ready"
 
 export interface FrameBridgeLink {
   opened(post: (message: unknown) => void): void
+  listening(): void
   heard(id: unknown, method: unknown, params: unknown): void
   left(): void
 }
 
-export function heardCall(
-  data: unknown,
-): { readonly id: unknown; readonly method: unknown; readonly params: unknown } {
+export function heardCall(data: unknown): {
+  readonly id: unknown
+  readonly method: unknown
+  readonly params: unknown
+} {
   const message = data as { id?: unknown; params?: unknown }
   const asked = message.params as { method?: unknown; params?: unknown } | undefined
   if (!asked || typeof asked !== "object") {
@@ -225,9 +229,12 @@ export function SandboxedDocumentFrame({
   })
   callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed, bridge }
   const poster = useRef<((message: unknown) => void) | undefined>(undefined)
+  const listening = useRef(false)
 
   useEffect(() => {
-    if (poster.current) bridge?.opened(poster.current)
+    if (!poster.current) return
+    bridge?.opened(poster.current)
+    if (listening.current) bridge?.listening()
   }, [bridge])
 
   useEffect(() => {
@@ -238,6 +245,7 @@ export function SandboxedDocumentFrame({
     const documentLeft = () => {
       if (!poster.current) return
       poster.current = undefined
+      listening.current = false
       callbacks.current.bridge?.left()
     }
 
@@ -292,6 +300,9 @@ export function SandboxedDocumentFrame({
       ) {
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
+      } else if (message.method === pageListening && poster.current) {
+        listening.current = true
+        callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         const call = heardCall(event.data)
         callbacks.current.bridge?.heard(call.id, call.method, call.params)

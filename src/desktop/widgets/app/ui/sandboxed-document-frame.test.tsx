@@ -6,6 +6,7 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageListening,
   type FrameBridgeLink,
 } from "./sandboxed-document-frame"
 
@@ -33,6 +34,7 @@ function recorder() {
   const said: string[] = []
   const link: FrameBridgeLink = {
     opened: () => said.push("opened"),
+    listening: () => said.push("listening"),
     heard: (...call) => heard.push(call),
     left: () => said.push("left"),
   }
@@ -120,5 +122,31 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
     act(() => root.render(<div />))
     expect(said).toEqual(["opened", "left"])
+  })
+
+  it("says the document listens only once one is in it, and again to a new bridge", () => {
+    const first = recorder()
+    render(first.link, () => {})
+    say({ jsonrpc: "2.0", method: pageListening })
+    expect(first.said).toEqual([])
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({ jsonrpc: "2.0", method: pageListening }, window)
+    say({ jsonrpc: "2.0", method: pageListening })
+    expect(first.said).toEqual(["opened", "listening"])
+    const second = recorder()
+    render(second.link, () => {})
+    expect(second.said).toEqual(["opened", "listening"])
+  })
+
+  it("forgets that a document listened once it leaves", () => {
+    const first = recorder()
+    render(first.link, () => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({ jsonrpc: "2.0", method: pageListening })
+    say({ jsonrpc: "2.0", method: sandboxMethods.appLeft, params: {} })
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    const second = recorder()
+    render(second.link, () => {})
+    expect(second.said).toEqual(["opened"])
   })
 })

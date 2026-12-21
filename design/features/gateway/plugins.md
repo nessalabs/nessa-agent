@@ -103,7 +103,10 @@ Sources:
   same app (a second desktop window, or a phone once it mounts apps)
   can supersede each other only call by call: the superseded window's owed
   calls are answered `app_session_closed` and its next call issues again,
-  never a loop. A dynamic app is never mounted (`dynamic_standalone_only`),
+  never a loop. A session whose client closes before the window hears its
+  close (a credential superseded while it connects) ends its opening: the
+  frames waiting on it are answered `app_session_closed` and the next call
+  issues again (`NeverOpenOnAClosedClient`). A dynamic app is never mounted (`dynamic_standalone_only`),
   so the standalone launcher's credential and the bridge's never meet.
   Rejected: a credential per frame (each mount ends the last one's session)
   and letting the gateway keep several live credentials per app (it would
@@ -114,7 +117,12 @@ Sources:
   code (or `app_unavailable`, `app_session_closed`, `invalid_request`) as
   its `message` and `data.code`. The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId}`,
-  since an issue call names its project. The relay is `@nessa/client`'s
+  since an issue call names its project. It tells a document only after that
+  document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
+  once its listener is in place, and again whenever the project changes: the
+  sandbox proxy relays to the frame as soon as it makes it, before the
+  document's script runs, so a context sent with the document would be lost
+  (`model/frame-bridge.ts`, `AListeningDocumentKnowsItsProject`). The relay is `@nessa/client`'s
   `appRelay.call` on the app's session, the answer checked against the
   method's declared result: the window keeps no list of methods an app may
   call, so `APP_METHODS` and Cedar stay the only ones.

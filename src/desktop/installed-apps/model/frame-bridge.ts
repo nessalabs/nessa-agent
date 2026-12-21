@@ -14,6 +14,8 @@ export interface BridgeState {
   readonly waiting: readonly FrameCall[]
   readonly sent: readonly FrameCall[]
   readonly ended: boolean
+  readonly projectId: string | undefined
+  readonly listening: boolean
 }
 
 export type BridgeRefusal = "app_unavailable" | "app_session_closed" | "invalid_request"
@@ -35,6 +37,8 @@ export type BridgeEvent =
       readonly answer: BridgeAnswer
     }
   | { readonly type: "documentLeft" }
+  | { readonly type: "documentListening"; readonly document: number }
+  | { readonly type: "project"; readonly projectId: string | undefined }
 
 export type BridgeAnswer =
   | { readonly kind: "result"; readonly result: unknown }
@@ -49,9 +53,19 @@ export type BridgeEffect =
       readonly id: string | number
       readonly answer: BridgeAnswer
     }
+  | { readonly kind: "context"; readonly document: number; readonly projectId: string }
 
 export function openBridge(appId: string): BridgeState {
-  return { appId, document: 0, session: "none", waiting: [], sent: [], ended: false }
+  return {
+    appId,
+    document: 0,
+    session: "none",
+    waiting: [],
+    sent: [],
+    ended: false,
+    projectId: undefined,
+    listening: false,
+  }
 }
 
 function callOf(
@@ -70,6 +84,12 @@ function refuse(call: FrameCall, code: BridgeRefusal): BridgeEffect {
     id: call.id,
     answer: { kind: "error", code },
   }
+}
+
+function contextFor(state: BridgeState): readonly BridgeEffect[] {
+  return state.listening && state.projectId !== undefined
+    ? [{ kind: "context", document: state.document, projectId: state.projectId }]
+    : []
 }
 
 function sameCall(left: FrameCall, right: FrameCall): boolean {
@@ -170,8 +190,19 @@ export function bridgeStep(
           ...state,
           document: state.document + 1,
           waiting: [],
+          listening: false,
         },
         [],
       ]
+    case "documentListening": {
+      if (event.document !== state.document) return [state, []]
+      const next = { ...state, listening: true }
+      return [next, contextFor(next)]
+    }
+    case "project": {
+      if (event.projectId === state.projectId) return [state, []]
+      const next = { ...state, projectId: event.projectId }
+      return [next, contextFor(next)]
+    }
   }
 }

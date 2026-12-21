@@ -45,10 +45,7 @@ export function shareStep(
       const holders = [...state.holders, event.holder]
       if (state.phase === "none") {
         const epoch = state.epoch + 1
-        return [
-          { phase: "opening", epoch, holders },
-          [{ kind: "open", epoch }],
-        ]
+        return [{ phase: "opening", epoch, holders }, [{ kind: "open", epoch }]]
       }
       if (state.phase === "opening") return [{ ...state, holders }, []]
       return [
@@ -70,10 +67,7 @@ export function shareStep(
     case "opened": {
       if (event.epoch !== state.epoch || state.phase !== "opening") return [state, []]
       if (state.holders.length === 0) {
-        return [
-          { ...state, phase: "none" },
-          [{ kind: "close", epoch: state.epoch }],
-        ]
+        return [{ ...state, phase: "none" }, [{ kind: "close", epoch: state.epoch }]]
       }
       return [
         { ...state, phase: "open" },
@@ -88,7 +82,13 @@ export function shareStep(
       ]
     }
     case "closed": {
-      if (event.epoch !== state.epoch || state.phase !== "open") return [state, []]
+      if (event.epoch !== state.epoch || state.phase === "none") return [state, []]
+      if (state.phase === "opening") {
+        return [
+          { ...state, phase: "none", holders: [] },
+          tellAll(state.holders, { type: "sessionRefused", ended: false }),
+        ]
+      }
       return [
         { ...state, phase: "none", holders: [] },
         tellAll(state.holders, { type: "sessionClosed", ended: false }),

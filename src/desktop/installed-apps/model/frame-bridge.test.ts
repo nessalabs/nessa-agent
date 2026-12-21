@@ -15,6 +15,9 @@ interface World {
   readonly strayPost: boolean
   readonly sentAfterEnd: boolean
   readonly doubleAnswer: boolean
+  readonly listened: boolean
+  readonly told: string | undefined
+  readonly contextStray: boolean
 }
 
 type Step = typeof bridgeStep
@@ -26,6 +29,9 @@ const start: World = {
   strayPost: false,
   sentAfterEnd: false,
   doubleAnswer: false,
+  listened: false,
+  told: undefined,
+  contextStray: false,
 }
 
 function events(world: World): readonly BridgeEvent[] {
@@ -61,6 +67,13 @@ function events(world: World): readonly BridgeEvent[] {
       answer: { kind: "result" as const, result: null },
     })),
     ...(bridge.document < 2 ? [{ type: "documentLeft" as const }] : []),
+    ...[bridge.document, bridge.document - 1]
+      .filter((document) => document >= 0)
+      .map((document) => ({ type: "documentListening" as const, document })),
+    ...["ch_abcdefgh27", "default", undefined].map((projectId) => ({
+      type: "project" as const,
+      projectId,
+    })),
   ]
 }
 
@@ -90,6 +103,16 @@ function advance(step: Step) {
         effect.kind === "post",
     )
     const keys = posts.map((post) => `${post.document}:${post.id}`)
+    const contexts = effects.filter(
+      (effect): effect is Extract<BridgeEffect, { kind: "context" }> =>
+        effect.kind === "context",
+    )
+    const left = event.type === "documentLeft"
+    const listened =
+      !left &&
+      (world.listened ||
+        (event.type === "documentListening" && event.document === before.document))
+    const told = left ? undefined : (contexts.at(-1)?.projectId ?? world.told)
     return {
       bridge,
       endedSeen:
@@ -106,13 +129,21 @@ function advance(step: Step) {
         world.strayPost || posts.some((post) => post.document !== before.document),
       sentAfterEnd:
         world.sentAfterEnd ||
-        (world.endedSeen && effects.some((effect) => effect.kind !== "post")),
+        (world.endedSeen &&
+          effects.some(
+            (effect) => effect.kind === "send" || effect.kind === "openSession",
+          )),
       doubleAnswer:
         world.doubleAnswer ||
         keys.some(
           (key, index) =>
             !owed(before, event).includes(key) || keys.indexOf(key) !== index,
         ),
+      listened,
+      told,
+      contextStray:
+        world.contextStray ||
+        contexts.some((context) => context.document !== before.document || !listened),
     }
   }
 }
@@ -127,6 +158,17 @@ const invariants = [
     check: (world: World) =>
       world.bridge.session !== "none" ||
       (world.bridge.waiting.length === 0 && world.bridge.sent.length === 0),
+  },
+  {
+    name: "ContextOnlyToAListeningDocument",
+    check: (world: World) => !world.contextStray,
+  },
+  {
+    name: "AListeningDocumentKnowsItsProject",
+    check: (world: World) =>
+      !world.listened ||
+      world.bridge.projectId === undefined ||
+      world.told === world.bridge.projectId,
   },
 ]
 
@@ -147,6 +189,7 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
     expect(result.ok).toBe(true)
+    expect(result.visited).toBeGreaterThan(100)
   })
 
   const controls: readonly [string, string, Step][] = [
@@ -225,6 +268,25 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015)", () => {
       (state, event) =>
         event.type === "sessionClosed" && state.session === "open"
           ? [{ ...state, session: "none" }, []]
+          : bridgeStep(state, event),
+    ],
+    [
+      "the project is told before the document listens",
+      "ContextOnlyToAListeningDocument",
+      (state, event) =>
+        event.type === "project" && event.projectId !== undefined && !state.listening
+          ? [
+              { ...state, projectId: event.projectId },
+              [{ kind: "context", document: state.document, projectId: event.projectId }],
+            ]
+          : bridgeStep(state, event),
+    ],
+    [
+      "a document that says it listens is not answered",
+      "AListeningDocumentKnowsItsProject",
+      (state, event) =>
+        event.type === "documentListening" && event.document === state.document
+          ? [{ ...state, listening: true }, []]
           : bridgeStep(state, event),
     ],
   ]
