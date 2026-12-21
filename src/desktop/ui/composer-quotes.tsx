@@ -172,7 +172,10 @@ function QuoteCard({
     field.current?.focus({ preventScroll: true })
     window.addEventListener("resize", place)
     document.addEventListener("scroll", place, true)
+    const grown = new ResizeObserver(place)
+    grown.observe(card)
     return () => {
+      grown.disconnect()
       window.removeEventListener("resize", place)
       document.removeEventListener("scroll", place, true)
       if (card.matches(":popover-open")) card.hidePopover()

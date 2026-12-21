@@ -125,6 +125,14 @@
   align-items: flex-end;
   gap: 6px;
   margin-top: 8px;
+  border-radius: var(--desktop-radius-sm);
+  padding: 4px 4px 4px 8px;
+  background: color-mix(in oklab, var(--foreground) 5.5%, transparent);
+  transition: background-color var(--desktop-fast) ease;
+}
+
+.desktop-quote-card-edit:focus-within {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
 .desktop-quote-card-edit textarea {
@@ -139,12 +147,6 @@
   resize: none;
   outline: none;
   field-sizing: content;
-}
-
-.desktop-quote-card-edit textarea:focus-visible {
-  border-radius: var(--desktop-radius-sm);
-  outline: var(--desktop-focus-outline);
-  outline-offset: 2px;
 }
 
 .desktop-quote-card-edit textarea::placeholder {
@@ -189,6 +191,7 @@
 
 .desktop-quote-card-full {
   margin: 0;
+  padding-inline-start: 10px;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-footnote);
 }
