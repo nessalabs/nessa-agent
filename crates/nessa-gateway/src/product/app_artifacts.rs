@@ -1,15 +1,13 @@
-use super::conversation::{caller, conversation_failure, requested_agent};
+use super::conversation::{caller, conversation_failure, creation_failure, requested_agent};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{AppArtifactSave, ConversationError, RequestedConversation};
-use crate::conversation::domain::{ChannelId, Conversation};
+use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::ScopedAppSession;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated::{ArtifactSaveParams, ArtifactSaveResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use sha2::{Digest, Sha256};
-
-const MAX_REQUEST_ID_BYTES: usize = Conversation::MAX_CREATOR_CONTEXT_BYTES;
 
 pub(super) async fn save(
     state: &ProductRouteState,
@@ -22,9 +20,6 @@ pub(super) async fn save(
     let Ok(params) = serde_json::from_value::<ArtifactSaveParams>(frame.params.clone()) else {
         return failure(&frame.id, "invalid_request");
     };
-    if params.request_id.is_empty() || params.request_id.len() > MAX_REQUEST_ID_BYTES {
-        return failure(&frame.id, "invalid_request");
-    }
     let app = app_session.app_identity();
     let save = AppArtifactSave {
         app: app_session.binding().app().clone(),
@@ -74,7 +69,8 @@ pub(super) async fn save(
                 caller(app, params.request_id.clone()),
                 save,
             )
-            .await?;
+            .await
+            .map_err(creation_failure)??;
         Ok::<_, ConversationError>((id, written))
     };
     match work.await {
@@ -83,8 +79,8 @@ pub(super) async fn save(
             &ArtifactSaveResult {
                 request_id: params.request_id,
                 conversation_id: id.to_string(),
-                artifact_id: written.recorded.id.to_string(),
-                version: u64::from(written.recorded.version),
+                artifact_id: written.id.to_string(),
+                version: u64::from(written.version),
             },
         ),
         Err(error) => conversation_failure(&frame.id, error),

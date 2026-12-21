@@ -157,8 +157,11 @@ Sources:
   goes with the project at uninstall. Rejected: a lead owned by the app's
   principal, a second ownership rule beside PLUGIN-016's.
 - An app saves an artifact with `artifact.save {projectId, requestId, name,
-  mediaType, content}`: markdown or plain text, at most 64 KiB, sent inline,
-  since the app session has no upload route and a study sheet is small. It
+  mediaType, content}`: markdown or plain text, at most 8 KiB, sent inline,
+  since the app session has no upload route and a study sheet is small; 8
+  KiB leaves the whole request inside one 64 KiB frame however its JSON is
+  escaped (six bytes for a control character), so a save at the limit is
+  answered rather than closing the session. It
   is admitted by `app_call.artifacts` on the `artifacts` capability, and
   `app_call.shape` lets its project be only the app's own (`ownProject`).
   Each save starts a chat in that project the way a lead is started (as
@@ -377,8 +380,14 @@ Checks that have landed:
   real conversation, channel and attachment stores and the checked-in policy
   (the app's file is held and recorded as version 1 with the person as
   actor and the app as source; the same request is answered with the same
-  version; another app, another person, a file past 64 KiB and a chat not
-  made for the app are refused);
+  version; another app, another person, a file past 8 KiB and a chat not
+  made for the app are refused; the person's own revision under the app's
+  request id is applied, not answered with the app's version);
+  `spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat`
+  there (an app at its conversation limit is refused as at its limit, and a
+  blank or control-character request id is refused before any chat exists);
+  `spec_plugin_010_the_largest_save_fits_one_frame_however_it_is_escaped`
+  in `tests/product/app_artifacts.rs`;
   `spec_plugin_010_an_app_writes_a_first_version_for_the_person_without_a_lease`
   in the SDK's artifact tests and the session storage round trip (an app's
   record and a malformed one);

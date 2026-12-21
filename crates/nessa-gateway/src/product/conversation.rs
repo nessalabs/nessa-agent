@@ -2531,7 +2531,7 @@ fn command_receipt_from_creation(
         outcome: None,
     }
 }
-fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
+pub(super) fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
     match failure {
         CreationFailure::Target(error) => error,
         CreationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),

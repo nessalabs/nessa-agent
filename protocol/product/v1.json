@@ -3612,9 +3612,9 @@
         "content": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 65536,
-          "x-utf8MaxBytes": 65536,
-          "description": "The file's text, at most 64 KiB of UTF-8."
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "The file's text, at most 8 KiB of UTF-8, so the whole request fits one 64 KiB frame however its JSON is escaped."
         }
       },
       "required": ["projectId", "requestId", "name", "mediaType", "content"]

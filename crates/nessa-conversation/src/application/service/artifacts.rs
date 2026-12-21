@@ -10,6 +10,7 @@ use crate::application::{
 use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_sdk::application::agent_execution::sessions::{
     is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
     ArtifactRecorded, ArtifactReplacement, ArtifactSource, ArtifactWrite, NewArtifact,
@@ -50,7 +51,7 @@ pub struct AppArtifactSave {
     pub content: Vec<u8>,
 }
 
-pub const MAX_APP_ARTIFACT_BYTES: usize = 64 * 1024;
+pub const MAX_APP_ARTIFACT_BYTES: usize = 8 * 1024;
 const APP_ARTIFACT_TYPES: [&str; 2] = ["text/markdown", "text/plain"];
 
 impl AppArtifactSave {
@@ -94,6 +95,10 @@ impl EditArtifactError {
             Self::TooLarge => "too_large",
         }
     }
+}
+
+fn app_save_request(action: &str) -> String {
+    format!("artifact.save {action}")
 }
 
 fn record_refusal(error: ArtifactRecordError) -> ConversationError {
@@ -361,16 +366,19 @@ impl ConversationService {
         requested: RequestedConversation,
         caller: ConversationCaller,
         save: AppArtifactSave,
-    ) -> Result<ArtifactWritten, ConversationError> {
-        self.create_then_while_unfenced(
-            id.clone(),
-            chat,
-            requested,
-            &caller,
-            self.save_for_app(id, caller.clone(), save),
-        )
-        .await
-        .map_err(|_| ConversationError::Unavailable)??
+    ) -> Result<Result<ArtifactRecorded, ConversationError>, CreationFailure<ConversationError>>
+    {
+        caller.actor().map_err(CreationFailure::Target)?;
+        Ok(self
+            .create_then_while_unfenced(
+                id.clone(),
+                chat,
+                requested,
+                &caller,
+                self.save_for_app(id, caller.clone(), save),
+            )
+            .await?
+            .and_then(|saved| saved))
     }
 
     pub async fn save_for_app(
@@ -378,7 +386,7 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         save: AppArtifactSave,
-    ) -> Result<ArtifactWritten, ConversationError> {
+    ) -> Result<ArtifactRecorded, ConversationError> {
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -413,13 +421,18 @@ impl ConversationService {
         let live = self.resolve(&id, &caller).await?;
         let _slot = self.inner.records.publishes().lock(&id).await;
         let manager = live.agent.session_manager();
+        let request = app_save_request(&caller.action_id);
         let receipt = manager
-            .artifact_receipt(person.principal_id.as_str(), &caller.action_id)
+            .artifact_receipt(person.principal_id.as_str(), &request)
             .await;
+        if let Some(recorded) = receipt {
+            manager
+                .save_retained_lease_records()
+                .await
+                .map_err(ConversationError::Storage)?;
+            return Ok(recorded);
+        }
         let outcome = async {
-            if let Some(recorded) = receipt {
-                return Ok(recorded);
-            }
             attachments
                 .keep_written(WrittenFile {
                     organization_id: caller.organization_id.clone(),
@@ -453,7 +466,7 @@ impl ConversationService {
                         recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),
                         fresh: fresh_id().ok_or(ConversationError::Unavailable)?,
                         write: ArtifactWrite::Publish,
-                        request: Some(caller.action_id.clone().into()),
+                        request: Some(request.clone().into()),
                     },
                     held,
                 )
@@ -480,13 +493,7 @@ impl ConversationService {
         }
         let recorded = outcome?;
         self.inner.live_changes.publish(&id);
-        Ok(ArtifactWritten {
-            recorded,
-            change: artifact_change(
-                recorded.version,
-                self.comment_changes(&id, &recorded.id).await?,
-            ),
-        })
+        Ok(recorded)
     }
 
     pub async fn edit_artifact(

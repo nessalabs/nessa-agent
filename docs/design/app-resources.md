@@ -35,7 +35,7 @@ conversations, and only as policy allows:
   lead is a chat in the app's project like any other the app starts there:
   the person owns it, and it goes with the project at uninstall.
 - **Saved artifacts.** An app may save a small text file (markdown or plain,
-  at most 64 KiB) only in its own project, and only with `artifacts` left
+  at most 8 KiB, so one request fits one frame) only in its own project, and only with `artifacts` left
   on (`artifact.save`, `app_call.artifacts`, `app_call.shape`). Each save
   starts a chat there, the person's and made for the app like the lead, and
   records the file as version 1 of a new artifact. The record's actor is the

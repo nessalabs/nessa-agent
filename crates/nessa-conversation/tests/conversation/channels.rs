@@ -3500,14 +3500,14 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         )
         .await
         .unwrap();
-    assert_eq!(written.recorded.version, 1);
+    assert_eq!(written.version, 1);
     let listing = fixture
         .service
         .artifact_versions(
             &chat,
             &caller("person", "read"),
             crate::application::CommentReader::Checked,
-            &written.recorded.id,
+            &written.id,
         )
         .await
         .unwrap();
@@ -3529,9 +3529,8 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
                 save("person", b"# Cells\n")
             )
             .await
-            .unwrap()
-            .recorded,
-        written.recorded
+            .unwrap(),
+        written
     );
 
     let other = PrincipalId::new("app:person:other").unwrap();
@@ -3578,13 +3577,38 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
                 &chat,
                 &caller("person", "read"),
                 crate::application::CommentReader::Checked,
-                &written.recorded.id,
+                &written.id,
             )
             .await
             .unwrap()
             .versions
             .len(),
         1
+    );
+
+    held.ownership.give(&chat.to_string(), "org", "owner");
+    let mine = held
+        .upload(&chat.to_string(), b"# Cells\n\nmine\n", "text/markdown")
+        .await;
+    held.ownership.give(&chat.to_string(), "org", "person");
+    let revised = fixture
+        .service
+        .revise(
+            chat.clone(),
+            caller("person", "save-1"),
+            crate::application::ArtifactRevise {
+                artifact: written.id,
+                base_version: 1,
+                digest: mine.digest().to_string(),
+                size: mine.size(),
+                replace: false,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (revised.recorded.id, revised.recorded.version),
+        (written.id, 2)
     );
 }
 
@@ -3631,8 +3655,9 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
     )
     .await
     .expect("the save is not held behind its own principal gate")
+    .unwrap()
     .unwrap();
-    assert_eq!(written.recorded.version, 1);
+    assert_eq!(written.version, 1);
 
     fixture
         .service
@@ -3651,7 +3676,7 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
         )
         .await
         .unwrap(),
-        Err(ConversationError::PrincipalFenced)
+        Ok(Err(ConversationError::PrincipalFenced))
     ));
     assert_eq!(
         fixture
@@ -3660,7 +3685,7 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
                 &chat,
                 &caller("person", "read"),
                 crate::application::CommentReader::Checked,
-                &written.recorded.id,
+                &written.id,
             )
             .await
             .unwrap()
@@ -3668,4 +3693,76 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
             .len(),
         1
     );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat() {
+    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    let held = nessa_attachments::test_support::Fixture::new(
+        nessa_attachments::application::AttachmentLimits::default(),
+    );
+    let fixture = Fixture::holding(Arc::new(crate::attachments::ConversationHolds::new(
+        held.service.clone(),
+        held.reads(),
+    )));
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(0)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let save = || crate::application::AppArtifactSave {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: PrincipalId::new("person").unwrap(),
+        name: "Cells study sheet.md".into(),
+        media_type: "text/markdown".into(),
+        content: b"# Cells\n".to_vec(),
+    };
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let attempt = |request: &'static str| {
+        let chat = new_id();
+        held.ownership.give(&chat.to_string(), "org", "person");
+        let service = &fixture.service;
+        let requested = requested();
+        let app = &app;
+        async move {
+            let answer = service
+                .save_for_app_in_chat(
+                    chat.clone(),
+                    caller(app.as_str(), "artifact-save-chat"),
+                    requested,
+                    caller(app.as_str(), request),
+                    save(),
+                )
+                .await;
+            (chat, answer)
+        }
+    };
+
+    let (full, answer) = attempt("save-1").await;
+    assert!(matches!(
+        answer,
+        Err(CreationFailure::Target(
+            ConversationError::PrincipalLimitReached
+        ))
+    ));
+    for request in ["\n", "   "] {
+        let (blank, answer) = attempt(request).await;
+        assert!(matches!(
+            answer,
+            Err(CreationFailure::Target(ConversationError::InvalidInput))
+        ));
+        assert!(matches!(
+            fixture.service.read(blank, caller("person", "read")).await,
+            Err(ConversationError::NotFound)
+        ));
+    }
+    assert!(matches!(
+        fixture.service.read(full, caller("person", "read")).await,
+        Err(ConversationError::NotFound)
+    ));
 }

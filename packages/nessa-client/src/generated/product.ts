@@ -1449,7 +1449,7 @@ export interface ArtifactSaveParams {
   name: string
   /** What the content is. */
   mediaType: "text/markdown" | "text/plain"
-  /** The file's text, at most 64 KiB of UTF-8. */
+  /** The file's text, at most 8 KiB of UTF-8, so the whole request fits one 64 KiB frame however its JSON is escaped. */
   content: string
 }
 /** The chat the app's file was saved in, and the artifact it is. */
