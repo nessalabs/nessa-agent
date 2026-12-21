@@ -3144,6 +3144,11 @@ function reasonFor(
     case ConversationErrorCode.RateLimited:
     case ConversationErrorCode.AskNotSettled:
     case ConversationErrorCode.ExplainWindowExpired:
+    case ConversationErrorCode.RuleNotFound:
+    case ConversationErrorCode.RuleStale:
+    case ConversationErrorCode.StaleRuleBasis:
+    case ConversationErrorCode.RuleLimitReached:
+    case ConversationErrorCode.RuleQuestionNotAllowed:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before
     // injection. The attempt is settled, so it is not a clean refusal.

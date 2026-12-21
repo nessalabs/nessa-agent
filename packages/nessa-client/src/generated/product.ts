@@ -2585,13 +2585,24 @@ export interface OwnerAsk {
   assumptions?: OwnerAskAssumption[]
   /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
   askedOf?: string
+  /** Present as rule when this ask is a project rule question rather than a blocking agent decision. */
+  kind?: "rule"
+}
+/** Confirmed project rule cited by an ask assumption. */
+export interface OwnerAskRuleRef {
+  /** Identifier of the cited project rule. */
+  id: string
+  /** Exact revision of the cited project rule when the ask was created. */
+  rev: number
 }
 /** One thing an agent assumed when it asked. */
 export interface OwnerAskAssumption {
   /** The assumption, in one line. */
   text: string
-  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log). */
-  basis: "guess" | "fact"
+  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log); rule when it rested on a confirmed project rule. */
+  basis: "guess" | "fact" | "rule"
+  /** Cited project rule and revision when basis is rule; omitted for guess or fact. */
+  rule?: OwnerAskRuleRef
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -2801,8 +2812,217 @@ export interface DecisionOverviewResult {
   projects: DecisionProjectSummary[]
   /** Most recent settled decisions in the requested scope. */
   recent: DecisionRecentRow[]
-  /** Whether projects or recent rows were capped to the protocol limit. */
+  /** Open project rule proposals waiting for a person's review. */
+  proposals: ProjectRuleProposal[]
+  /** Most common guess assumptions agents still make in the requested scope. */
+  guesses: DecisionAgentGuess[]
+  /** Currently open rule question for the requested scope, if one is waiting. */
+  nextQuestion?: DecisionRuleQuestion
+  /** Persisted helper settings for the requested scope. */
+  helper: DecisionHelperSettingsState
+  /** Whether projects, recent rows, proposals, or guesses were capped to the protocol limit. */
   truncated: boolean
+}
+/** Structured origin of a project rule or proposal; never carries a person's private decision reason. */
+export interface ProjectRuleSource {
+  /** Category of origin that produced the rule or proposal. */
+  kind:
+    | "vision_doc"
+    | "decision_ask"
+    | "confirmed_assumption"
+    | "rule_question"
+    | "helper_note"
+    | "manual"
+  /** Short human-readable source label shown next to the rule. */
+  label: string
+  /** Decision or rule-question ask identifier when originated from an ask. */
+  askId?: string
+  /** Zero-based assumption index when originated from a confirmed assumption. */
+  assumption?: number
+  /** Link to the vision document when originated from a vision document. */
+  visionUrl?: string
+  /** Content digest of the referenced vision document. */
+  contentHash?: string
+}
+/** One committed revision entry in a project rule's append-only history. */
+export interface ProjectRuleHistoryEntry {
+  /** Revision number assigned by this change. */
+  rev: number
+  /** Transition recorded at this revision. */
+  action: "confirm" | "edit" | "retire" | "decline"
+  /** Principal identifier of the person who made this change. */
+  actor: string
+  /** Unix timestamp in milliseconds when the change committed. */
+  atMs: number
+  /** Rule statement recorded at this revision. */
+  text: string
+}
+/** One project rule record with its state, current revision, origin, and optional history. */
+export interface ProjectRuleRecord {
+  /** Stable identifier of the rule within the project. */
+  id: string
+  /** Project identifier owning this rule. */
+  projectId: string
+  /** Short statement agents follow without asking. */
+  text: string
+  /** Lifecycle state of the rule. */
+  state: "confirmed" | "retired" | "declined"
+  /** Monotonic revision incremented on every committed change. */
+  rev: number
+  /** Structured origin of this rule. */
+  source: ProjectRuleSource
+  /** Unix timestamp in milliseconds of the latest revision. */
+  updatedAtMs: number
+  /** Append-only history of committed revisions when requested. */
+  history?: ProjectRuleHistoryEntry[]
+}
+/** Proposed project rule waiting for a person to confirm or dismiss. */
+export interface ProjectRuleProposal {
+  /** Stable identifier of the proposal. */
+  id: string
+  /** Project identifier the proposal belongs to. */
+  projectId: string
+  /** Proposed rule statement. */
+  text: string
+  /** Actor who proposed the rule. */
+  proposer: string
+  /** Structured origin of the proposal. */
+  source: ProjectRuleSource
+  /** Existing rule identifier when proposing an update to a rule. */
+  ruleId?: string
+  /** Rule revision this proposal was based on (0 for a new rule). */
+  baseRev: number
+  /** True when the targeted rule moved past baseRev or is no longer confirmed. */
+  stale: boolean
+  /** Unix timestamp in milliseconds when the proposal was created. */
+  createdAtMs: number
+}
+/** Parameters for reading a project's rules and pending proposals. */
+export interface ProjectRulesParams {
+  /** Project identifier (channel id or default). */
+  projectId: string
+  /** Filter the response to one rule identifier and its matching proposals. */
+  ruleId?: string
+  /** Include per-rule revision history when true. */
+  includeHistory?: boolean
+  /** Include retired and declined rules in addition to confirmed rules when true. */
+  includeInactive?: boolean
+}
+/** Rules and open proposals for one project. */
+export interface ProjectRulesResult {
+  /** Project identifier. */
+  projectId: string
+  /** Matching project rules at their current revisions. */
+  rules: ProjectRuleRecord[]
+  /** Open proposals waiting for review in this project. */
+  proposals: ProjectRuleProposal[]
+  /** Whether rules, proposals, or per-rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
+}
+/** Operation requested through rule.change. */
+export const RuleChangeAction = {
+  Propose: "propose",
+  Confirm: "confirm",
+  Reject: "reject",
+  Edit: "edit",
+  Retire: "retire",
+  Decline: "decline",
+  AskQuestion: "ask_question",
+} as const
+export type RuleChangeAction = (typeof RuleChangeAction)[keyof typeof RuleChangeAction]
+/** Parameters for changing a project rule, proposal, or opening a rule question. */
+export interface RuleChangeParams {
+  /** Project identifier (channel id or default). */
+  projectId: string
+  /** Mutation to perform under Cedar action rule.change. */
+  action: RuleChangeAction
+  /** Target rule identifier for edit, retire, decline, or updating proposals. */
+  ruleId?: string
+  /** Target proposal identifier when confirming or rejecting a proposal. */
+  proposalId?: string
+  /** Expected current rule revision for compare-and-set edits, retires, declines, and proposal confirmation. */
+  baseRev?: number
+  /** Rule or proposal text. */
+  text?: string
+  /** Structured origin of the rule, proposal, or rule question. */
+  source?: ProjectRuleSource
+}
+/** Outcome of a committed rule.change request. */
+export interface RuleChangeResult {
+  /** Project identifier. */
+  projectId: string
+  /** Updated rule record when the change committed a rule transition. */
+  rule?: ProjectRuleRecord
+  /** Created or resolved proposal when the change touched a proposal. */
+  proposal?: ProjectRuleProposal
+  /** Ask identifier when action ask_question opened a rule question. */
+  askId?: string
+  /** Whether rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
+}
+/** Persisted helper preference flags for decisions and project rules. */
+export interface DecisionHelperFlags {
+  /** Whether the decision page asks for a short reason after a correction. */
+  askWhy: boolean
+  /** Whether rule questions and post-reason rule offers are enabled. */
+  ruleQuestions: boolean
+}
+/** Persisted helper defaults, optional project override, and CAS revision. */
+export interface DecisionHelperSettingsState {
+  /** All-projects default helper settings for this person. */
+  defaults: DecisionHelperFlags
+  /** Project-specific override when this project does not inherit defaults. */
+  own?: DecisionHelperFlags
+  /** Current compare-and-set revision for helper settings in this scope. */
+  rev: number
+}
+/** Keyed change to helper settings applied with compare-and-set on baseRev. */
+export interface DecisionHelperChange {
+  /** set updates one flag; inherit drops a project override; own forks defaults into a project override. */
+  kind: "set" | "inherit" | "own"
+  /** Setting key to update when kind is set. */
+  key?: "askWhy" | "ruleQuestions"
+  /** New boolean value when kind is set. */
+  value?: boolean
+}
+/** Parameters for updating helper settings with compare-and-set on baseRev. */
+export interface DecisionSetHelperParams {
+  /** Project identifier for a project-level override, or omitted for all-projects defaults. */
+  projectId?: string
+  /** Keyed change to apply. */
+  change: DecisionHelperChange
+  /** Expected helper settings revision for compare-and-set. */
+  baseRev: number
+}
+/** Updated helper settings after a committed decision.setHelper call. */
+export interface DecisionSetHelperResult {
+  /** Latest helper settings and incremented revision. */
+  helper: DecisionHelperSettingsState
+}
+/** Recurring guess assumption agents made across settled decisions. */
+export interface DecisionAgentGuess {
+  /** Guess assumption statement. */
+  text: string
+  /** Number of settled decisions that relied on this guess. */
+  count: number
+}
+/** Currently open rule question waiting for a person's answer. */
+export interface DecisionRuleQuestion {
+  /** Conversation holding the open rule question. */
+  conversationId: string
+  /** Ask identifier of the open rule question. */
+  askId: string
+  /** Question text shown to the person. */
+  question: string
+}
+/** Push notification emitted when a project's rules, proposals, or helper settings change so open views refresh. */
+export interface RuleChanged {
+  /** Project identifier whose rules or proposals changed. */
+  projectId: string
+  /** Rule identifier affected by the change, when applicable. */
+  ruleId?: string
+  /** Current revision after the change, or 0 for proposal-only changes. */
+  rev: number
 }
 /** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
 export interface ConversationPlanProgress {
@@ -4334,6 +4554,11 @@ export const ConversationErrorCode = {
   SelectionChanged: "selection_changed",
   ExplainWindowExpired: "explain_window_expired",
   AskNotSettled: "ask_not_settled",
+  RuleNotFound: "rule_not_found",
+  RuleStale: "rule_stale",
+  StaleRuleBasis: "stale_rule_basis",
+  RuleLimitReached: "rule_limit_reached",
+  RuleQuestionNotAllowed: "rule_question_not_allowed",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -10146,7 +10371,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 355,
+  maxReadyMethods: 358,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10446,6 +10671,9 @@ export const ProductMethod = {
   DecisionExplain: "decision.explain",
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
+  DecisionSetHelper: "decision.setHelper",
+  ProjectRules: "project.rules",
+  RuleChange: "rule.change",
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
@@ -10764,6 +10992,7 @@ export const ProductEvent = {
   ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
   TerminalListed: "terminal.listed",
+  RuleChanged: "rule.changed",
 } as const
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
@@ -10826,6 +11055,9 @@ export const productReadyMethods = [
   "decision.explain",
   "decision.log",
   "decision.overview",
+  "decision.setHelper",
+  "project.rules",
+  "rule.change",
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
@@ -11185,6 +11417,9 @@ export const productMethodGrants = {
   "decision.explain": "conversation.write",
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
+  "decision.setHelper": "conversation.write",
+  "project.rules": "conversation.write",
+  "rule.change": "conversation.write",
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",

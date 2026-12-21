@@ -344,6 +344,9 @@ export async function runDecisionOverviewStory(
     await whyPrompt.waitFor({ state: "visible", timeout: STEP_MS })
 
     await view.locator("[data-decisions-why-save]").click({ timeout: STEP_MS })
+    const offer = view.locator('[data-decisions-reason-step="offer"]')
+    await offer.waitFor({ state: "visible", timeout: STEP_MS })
+    await view.locator("[data-decisions-just-once]").click({ timeout: STEP_MS })
     await view
       .locator("[data-decisions-reason-saved]")
       .waitFor({ state: "visible", timeout: STEP_MS })

@@ -170,6 +170,8 @@ pub enum ExecutionError {
     /// A cancellation code is in the namespace only the runner writes, and was
     /// not issued for the review it would withdraw.
     ReservedCancellationCode,
+    /// A project rule context carries an invalid revision or control character.
+    InvalidProjectRule(&'static str),
 }
 impl fmt::Display for ExecutionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -132,6 +132,7 @@ impl ConversationService {
             person: None,
         };
         self.auto_pick_due(&record, &waiting.ask, &person, waiting.settings, false)
+            .await
     }
 
     pub(crate) async fn auto_pick(

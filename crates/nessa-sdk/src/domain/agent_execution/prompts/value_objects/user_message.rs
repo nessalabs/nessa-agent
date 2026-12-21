@@ -2,7 +2,7 @@
 
 use super::{
     AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    PromptText, UploadedFileReference,
+    ProjectRuleContext, PromptText, UploadedFileReference,
 };
 use crate::domain::{
     agent_execution::ExecutionError,
@@ -213,6 +213,7 @@ pub struct UserMessage {
     uploads: Box<[UploadedFileReference]>,
     sender: MessageSender,
     app_model_context: Box<[AppModelContext]>,
+    project_rules: Box<[ProjectRuleContext]>,
     notes: Box<[NoteContext]>,
     history: Option<Box<CarriedHistory>>,
     artifact: Option<Box<ArtifactAsk>>,
@@ -249,6 +250,9 @@ impl UserMessage {
     /// Most notes one message carries: with [`NoteContext::MAX_TEXT_BYTES`]
     /// each, at most 64 KiB of note text goes with one turn.
     pub const MAX_NOTES: usize = 8;
+
+    /// Most confirmed project rules one message carries per turn.
+    pub const MAX_PROJECT_RULES: usize = 64;
 
     /// Combine optional text with images, local paths and uploaded references,
     /// each in attachment order, carrying no app's context. All collections
@@ -300,6 +304,7 @@ impl UserMessage {
             uploads: uploads.into_boxed_slice(),
             sender: MessageSender::Person,
             app_model_context: Box::default(),
+            project_rules: Box::default(),
             notes: Box::default(),
             history: None,
             artifact: None,
@@ -316,6 +321,7 @@ impl UserMessage {
             uploads: Box::default(),
             sender: MessageSender::Person,
             app_model_context: Box::default(),
+            project_rules: Box::default(),
             notes: Box::default(),
             history: None,
             artifact: None,
@@ -375,6 +381,26 @@ impl UserMessage {
         }
         Ok(Self {
             app_model_context: contexts.into_boxed_slice(),
+            ..self
+        })
+    }
+    /// This message, carrying confirmed project `rules` injected ahead of what the user said.
+    ///
+    /// # Errors
+    ///
+    /// [`ExecutionError::TooManyValues`] past [`Self::MAX_PROJECT_RULES`].
+    pub fn with_project_rules(
+        self,
+        rules: Vec<ProjectRuleContext>,
+    ) -> Result<Self, ExecutionError> {
+        if rules.len() > Self::MAX_PROJECT_RULES {
+            return Err(ExecutionError::TooManyValues {
+                field: "user message project rules",
+                max: Self::MAX_PROJECT_RULES,
+            });
+        }
+        Ok(Self {
+            project_rules: rules.into_boxed_slice(),
             ..self
         })
     }
@@ -487,6 +513,11 @@ impl UserMessage {
     /// part of what it says; empty when none did.
     pub fn app_model_context(&self) -> &[AppModelContext] {
         &self.app_model_context
+    }
+    /// Confirmed project rules injected for this turn, sent ahead of the message
+    /// and never part of the visible user message text.
+    pub fn project_rules(&self) -> &[ProjectRuleContext] {
+        &self.project_rules
     }
     /// Notes left in the conversation that this turn takes, sent ahead of
     /// the message and not part of what it says; empty when it takes none.

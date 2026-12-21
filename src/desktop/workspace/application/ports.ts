@@ -80,7 +80,7 @@ import type {
   DecisionInsights,
   HelperChange,
   HelperQueue,
-  ProjectRule,
+  ProjectRulesList,
   ReasonAnswer,
   RuleAnswer,
   RuleChange,
@@ -453,7 +453,7 @@ export interface DecisionSource {
 export interface DecisionInsightsSource {
   workspaceId?(): string
   read(projectId: string | null): Promise<DecisionInsights>
-  rules(projectId: string): Promise<readonly ProjectRule[]>
+  rules(projectId: string): Promise<ProjectRulesList>
   queue(): HelperQueue
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
   changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>

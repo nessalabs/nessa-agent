@@ -28,7 +28,8 @@ use crate::domain::{
         },
         prompts::{
             AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference, LinkedFile,
-            McpAppSource, MessageSender, PromptText, UploadedFileReference, UserMessage,
+            McpAppSource, MessageSender, ProjectRuleContext as DomainProjectRuleContext,
+            PromptText, UploadedFileReference, UserMessage,
         },
         questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
         sessions::ExecutionSessionId,
@@ -232,6 +233,27 @@ impl AppModelContext {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct SavedProjectRule {
+    pub(super) id: String,
+    pub(super) rev: u64,
+    pub(super) text: String,
+}
+impl From<&DomainProjectRuleContext> for SavedProjectRule {
+    fn from(value: &DomainProjectRuleContext) -> Self {
+        Self {
+            id: value.id().to_owned(),
+            rev: value.rev(),
+            text: value.text().to_owned(),
+        }
+    }
+}
+impl SavedProjectRule {
+    fn decode(self) -> Result<DomainProjectRuleContext, StorageError> {
+        DomainProjectRuleContext::new(self.id, self.rev, self.text).map_err(corrupt)
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Metadata {
     /// Absence is no resumption evidence; never infer origin from input shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -262,6 +284,8 @@ pub(super) struct Metadata {
     pub(super) user_internal: bool,
     /// What apps gave the model with this message; empty when none did.
     pub(super) user_app_model_context: Vec<AppModelContext>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) user_project_rules: Vec<SavedProjectRule>,
     pub(super) estimated_input_tokens: u64,
     pub(super) reserved_output_tokens: u32,
     pub(super) actor: Actor,
@@ -586,6 +610,13 @@ impl From<&InvocationRecord> for Metadata {
                 .iter()
                 .map(Into::into)
                 .collect(),
+            user_project_rules: value
+                .request
+                .user_message
+                .project_rules()
+                .iter()
+                .map(Into::into)
+                .collect(),
             estimated_input_tokens: value.request.estimated_input_tokens,
             reserved_output_tokens: value.request.reserved_output_tokens,
             actor: (&value.actor).into(),
@@ -825,6 +856,13 @@ impl Metadata {
                     self.user_app_model_context
                         .into_iter()
                         .map(AppModelContext::decode)
+                        .collect::<Result<_, _>>()?,
+                )
+                .map_err(corrupt)?
+                .with_project_rules(
+                    self.user_project_rules
+                        .into_iter()
+                        .map(SavedProjectRule::decode)
                         .collect::<Result<_, _>>()?,
                 )
                 .map_err(corrupt)?,

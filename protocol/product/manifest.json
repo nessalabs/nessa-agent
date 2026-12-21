@@ -375,6 +375,24 @@
       "lane": "requests",
       "result": "DecisionOverviewResult"
     },
+    "decision.setHelper": {
+      "params": "DecisionSetHelperParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionSetHelperResult"
+    },
+    "project.rules": {
+      "params": "ProjectRulesParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProjectRulesResult"
+    },
+    "rule.change": {
+      "params": "RuleChangeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "RuleChangeResult"
+    },
     "conversation.delete": {
       "params": "ConversationDeleteParams",
       "grant": "conversation.write",
@@ -2195,7 +2213,8 @@
     "conversation.events": "ConversationEvents",
     "artifact.changed": "ArtifactChanged",
     "terminal.output": "TerminalOutput",
-    "terminal.listed": "TerminalListed"
+    "terminal.listed": "TerminalListed",
+    "rule.changed": "RuleChanged"
   },
   "handshakeMethod": "session.authenticate"
 }

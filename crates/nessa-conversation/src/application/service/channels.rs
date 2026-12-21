@@ -375,6 +375,12 @@ pub struct ChannelBinding {
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
 }
 
+impl ChannelBinding {
+    pub(super) fn store(&self) -> Option<&Arc<dyn ChannelStore>> {
+        self.store.get()
+    }
+}
+
 /// A channel id made from its owner, the owner's kind included, and the
 /// request id, so a retried creation names the same channel, and the same
 /// folder, every time.
@@ -1195,6 +1201,9 @@ impl ConversationService {
         id: &ChannelId,
         app: &PrincipalId,
     ) -> Result<u64, ConversationError> {
+        if id.is_default() {
+            return Err(ConversationError::RequestConflict);
+        }
         let found = match self
             .channel_for_action(&caller, id, AccessAction::ChannelSettings)
             .await
@@ -1203,6 +1212,11 @@ impl ConversationService {
             Err(ConversationError::ChannelNotFound) => {
                 let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
                 if store.get(id).await?.is_none() {
+                    let _ = self
+                        .inner
+                        .summaries
+                        .delete_project_decisions(&caller.organization_id, id.as_str())
+                        .await?;
                     self.let_go_made_folder(id)?;
                 }
                 return Ok(0);
@@ -1234,6 +1248,11 @@ impl ConversationService {
             let removed = store.remove(id).await?;
             drop(moving);
             if removed {
+                let _ = self
+                    .inner
+                    .summaries
+                    .delete_project_decisions(found.owner().organization(), id.as_str())
+                    .await?;
                 if found.folder().made {
                     self.let_go_made_folder(id)?;
                 }

@@ -288,6 +288,18 @@
     "readOnly": true,
     "destructive": false
   },
+  "decision.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "project.rules": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "rule.change": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.delete": {
     "readOnly": false,
     "destructive": true

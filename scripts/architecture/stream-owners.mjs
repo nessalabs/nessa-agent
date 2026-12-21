@@ -218,7 +218,8 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "the gateway's decision explain, log and overview methods",
+    stream:
+      "the gateway's decision explain, log, overview, rules and helper settings methods",
     owners: {
       "src/desktop/":
         "src/desktop/workspace/adapters/gateway/decision-insights-gateway.ts",
@@ -226,9 +227,9 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview)\s*\(/,
-      /["'`]decision\.(?:explain|log|overview)["'`]/,
-      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview)["'`]/,
+      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|setDecisionHelper)\s*\(/,
+      /["'`](?:decision\.(?:explain|log|overview|setHelper)|project\.rules|rule\.(?:change|changed))["'`]/,
+      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|setDecisionHelper)["'`]/,
     ],
   },
 ]

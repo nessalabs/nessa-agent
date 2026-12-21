@@ -196,6 +196,11 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   model_change_not_applied: "invalid-request",
   explain_window_expired: "invalid-request",
   ask_not_settled: "invalid-request",
+  rule_not_found: "invalid-request",
+  rule_stale: "invalid-request",
+  stale_rule_basis: "invalid-request",
+  rule_limit_reached: "invalid-request",
+  rule_question_not_allowed: "invalid-request",
   approval_request_conflict: "approval-request-conflict",
   turn_running: "turn-running",
   conversations_not_configured: "conversations-not-configured",
@@ -388,6 +393,11 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   selection_changed: "unavailable",
   ask_not_settled: "unavailable",
   explain_window_expired: "unavailable",
+  rule_not_found: "unavailable",
+  rule_stale: "unavailable",
+  stale_rule_basis: "unavailable",
+  rule_limit_reached: "unavailable",
+  rule_question_not_allowed: "unavailable",
   // An MCP App's calls answer these, never a read; written out so the table
   // stays total.
   mcp_app_unknown: "unavailable",

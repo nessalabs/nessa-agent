@@ -355,11 +355,25 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     ...(ask.background === undefined ? {} : { background: ask.background }),
     ...(ask.steps?.length ? { steps: [...ask.steps] } : {}),
     ...(ask.assumptions?.length
-      ? { assumptions: ask.assumptions.map(({ text, basis }) => ({ text, basis })) }
+      ? {
+          assumptions: ask.assumptions.map((each) =>
+            each.basis === "rule" && each.rule !== undefined
+              ? {
+                  text: each.text,
+                  basis: "rule" as const,
+                  rule: { id: each.rule.id, rev: each.rule.rev },
+                }
+              : {
+                  text: each.text,
+                  basis: each.basis === "fact" ? ("fact" as const) : ("guess" as const),
+                },
+          ),
+        }
       : {}),
     ...(ask.access
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),
+    ...(ask.kind === undefined ? {} : { kind: ask.kind }),
   }
 }
 

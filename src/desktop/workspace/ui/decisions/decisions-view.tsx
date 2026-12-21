@@ -39,9 +39,11 @@ import { failureWords, useDecisionAnswers, useWaitingAnswer } from "./decision-a
 import {
   acceptedByDefault,
   answerText,
+  queueGroups,
   suggested,
   type WaitingDecision,
 } from "../../model/waiting-decisions"
+import { hasStaleRuleBasis } from "../../model/decision-insights"
 import "./decisions-accent.css"
 import "./decisions-view.css"
 import "./decisions-v2.css"
@@ -54,7 +56,12 @@ import {
 } from "../../adapters/store/selectors"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { callOn } from "../../model/decisions-call"
-import { useCallState, useInsightsSource, useScreensV2 } from "./decision-ports"
+import {
+  useCallState,
+  useInsightsSource,
+  useProjectRules,
+  useScreensV2,
+} from "./decision-ports"
 import {
   TalkPill,
   TalkThroughButton,
@@ -541,9 +548,12 @@ function Queue({
     { label: "Decided", rows: gone.filter((each) => !each.sentBack) },
     { label: "Sent back", rows: gone.filter((each) => each.sentBack) },
   ].filter((group) => group.rows.length > 0)
-  const urgent = shown.filter((each) => each.blocking)
-  const calm = shown.filter((each) => !each.blocking)
-  const split = urgent.length > 0 && calm.length > 0
+  const { urgent, ruleQuestions, calm } = queueGroups(shown)
+  const hasMultipleGroups =
+    Number(urgent.length > 0) +
+      Number(ruleQuestions.length > 0) +
+      Number(calm.length > 0) >
+    1
   const row = (each: WaitingDecision) => {
     const kept = locked(viewer, each)
     const lock = entryOf(viewer.locks, each.ask.askId)
@@ -560,9 +570,8 @@ function Queue({
         <span className="decisions-view-row-text">
           <span className="decisions-view-row-q">{each.ask.question}</span>
           <span className="decisions-view-row-sub">
-            {each.ask.kind === "rule" ? "Rule question · " : ""}
             {each.title}
-            {each.blocking ? " · its agent is waiting" : ""}
+            {each.blocking && each.ask.kind !== "rule" ? " · its agent is waiting" : ""}
           </span>
         </span>
         {kept && lock ? (
@@ -573,9 +582,19 @@ function Queue({
   }
   return (
     <div className="decisions-view-list">
-      {split ? <p className="decisions-view-list-label">Waiting on you</p> : null}
+      {urgent.length > 0 && hasMultipleGroups ? (
+        <p className="decisions-view-list-label">Waiting on you</p>
+      ) : null}
       {urgent.map(row)}
-      {split ? <p className="decisions-view-list-label">Not urgent</p> : null}
+      {ruleQuestions.length > 0 ? (
+        <p className="decisions-view-list-label" data-decisions-rule-questions="">
+          Rule questions
+        </p>
+      ) : null}
+      {ruleQuestions.map(row)}
+      {calm.length > 0 && hasMultipleGroups ? (
+        <p className="decisions-view-list-label">Not urgent</p>
+      ) : null}
       {calm.map(row)}
       {groups.map((group) => (
         <Fragment key={group.label}>
@@ -643,6 +662,13 @@ function DecisionPage({
   const fromCall = useChosenOnCall(askId)
   const talking = callOn(useCallState())
   const screensV2 = useScreensV2()
+  const insights = useInsightsSource()
+  const hasRuleAssumption =
+    ask.assumptions?.some((assumption) => assumption.basis === "rule") === true
+  const ruleList = useProjectRules(
+    insights && hasRuleAssumption ? decision.channelId : undefined,
+  )
+  const staleRule = hasStaleRuleBasis(ask, ruleList?.rules, ruleList?.truncated ?? false)
   const [folded, setFolded] = useState(false)
 
   const chosen: ViewerDraft | undefined =
@@ -730,7 +756,9 @@ function DecisionPage({
   useEffect(() => {
     if (!viewer.moved || ownOpen || noting) return
     pageRef.current
-      ?.querySelector<HTMLButtonElement>("[data-decisions-send]")
+      ?.querySelector<HTMLButtonElement>(
+        "[data-decisions-send], [data-decisions-rethink-primary]",
+      )
       ?.focus({ preventScroll: true })
   }, [noting, ownOpen, viewer.moved])
 
@@ -742,7 +770,11 @@ function DecisionPage({
       return
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
-      decide()
+      if (staleRule && picked.length === 0 && !page && !ownOpen && !noting) {
+        rethink()
+      } else {
+        decide()
+      }
       return
     }
     if (typing(event) || event.metaKey || event.ctrlKey || event.altKey || lock || held)
@@ -778,7 +810,11 @@ function DecisionPage({
       !(event.target instanceof HTMLAnchorElement)
     ) {
       event.preventDefault()
-      decide()
+      if (staleRule && picked.length === 0 && !page && !ownOpen && !noting) {
+        rethink()
+      } else {
+        decide()
+      }
     }
   }
   keys.current = onKeyDown
@@ -896,7 +932,7 @@ function DecisionPage({
           </Button>
         </div>
       ) : null}
-      {page ? null : (
+      {page || staleRule || ask.kind === "rule" ? null : (
         <div className="decisions-view-auto-pick">
           <AutoPickLine sessionId={decision.sessionId} askId={askId} />
         </div>
@@ -926,6 +962,7 @@ function DecisionPage({
             multiple={multiple}
             ownAllowed={ownAllowed}
             rethinkAllowed={!page}
+            staleRule={staleRule}
             onGo={decide}
             onPick={pick}
             onOwn={openOwn}

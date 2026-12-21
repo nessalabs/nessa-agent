@@ -31,6 +31,7 @@ import {
   helperSettingKeys,
   inherits,
   percent,
+  proposalStale,
   type DecisionDay,
   type DecisionInsights,
   type HelperSettingKey,
@@ -296,7 +297,13 @@ function Tiles({ insights }: { insights: DecisionInsights }) {
   const against = percent(totals.against, mine)
   const guessed = percent(totals.guessed, totals.predicted)
   const project = insights.projectId !== null
-  const rules = useProjectRules(insights.projectId ?? undefined)
+  const ruleList = useProjectRules(insights.projectId ?? undefined)
+  const rulesCount =
+    ruleList === undefined
+      ? "–"
+      : ruleList.truncated
+        ? Math.max(totals.rules, ruleList.rules.length)
+        : ruleList.rules.length
   return (
     <div className="decisions-overview-tiles" data-decisions-tiles="">
       <Stat
@@ -331,7 +338,7 @@ function Tiles({ insights }: { insights: DecisionInsights }) {
         size="md"
         className="decisions-overview-tile"
         caption={project ? "Rules" : "Sent back to agents"}
-        value={project ? (rules?.length ?? "–") : totals.sentBack}
+        value={project ? rulesCount : totals.sentBack}
       >
         <span className="decisions-overview-faint">
           {project ? "agents here read them" : "the agent could decide"}
@@ -722,7 +729,7 @@ function RulesSection({
     readonly text: string
     readonly baseRev?: number
   }>()
-  const { rules, failed, retry } = useProjectRulesRead(project.projectId)
+  const { rules, truncated, failed, retry } = useProjectRulesRead(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
     saving.run(
@@ -735,7 +742,7 @@ function RulesSection({
     window.requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(
-          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-accept="${id}"]`,
+          `[data-decisions-rule-menu="${id}"], [data-decisions-proposal-menu="${id}"]`,
         )
         ?.focus()
     })
@@ -834,18 +841,29 @@ function RulesSection({
               "Reading the rules…"
             )}
           </p>
-        ) : rules.length === 0 ? (
+        ) : rules.length === 0 && !truncated ? (
           <p className="decisions-overview-quiet" data-decisions-rules-empty="">
             No rules yet.
           </p>
         ) : (
-          <ul className="decisions-overview-list" data-decisions-rules="">
-            {rules.map((rule) => (
-              <li key={rule.id} data-decisions-rule={rule.id}>
-                {ruleRow(rule)}
-              </li>
-            ))}
-          </ul>
+          <>
+            {rules.length > 0 ? (
+              <ul className="decisions-overview-list" data-decisions-rules="">
+                {rules.map((rule) => (
+                  <li key={rule.id} data-decisions-rule={rule.id}>
+                    {ruleRow(rule)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {truncated ? (
+              <p className="decisions-overview-faint" data-decisions-rules-truncated="">
+                {rules.length === 0
+                  ? "Some rules could not be shown."
+                  : `Showing the first ${rules.length} ${rules.length === 1 ? "rule" : "rules"}.`}
+              </p>
+            ) : null}
+          </>
         )}
         {saving.failure === "stale" ? (
           <p className="decisions-overview-quiet" role="status">
@@ -865,42 +883,80 @@ function RulesSection({
         >
           <h4 id="decisions-proposed">Proposed from your decisions</h4>
           <ul className="decisions-overview-list" data-decisions-proposals="">
-            {insights.proposals.map((proposal) => (
-              <li key={proposal.id} data-decisions-proposal={proposal.id}>
-                {editRow(proposal.id, (text) =>
-                  change({ kind: "accept", proposalId: proposal.id, text }),
-                ) ?? (
-                  <>
-                    <span className="decisions-overview-item">
-                      <span>{proposal.text}</span>
-                      <span className="decisions-overview-faint">{proposal.source}</span>
-                    </span>
-                    <span className="decisions-overview-actions">
-                      <Button
-                        size="28"
-                        className="decisions-rule-make"
-                        disabled={saving.busy}
-                        data-decisions-proposal-accept={proposal.id}
-                        onClick={() =>
-                          change({
-                            kind: "accept",
-                            proposalId: proposal.id,
-                            text: proposal.text,
-                          })
-                        }
-                      >
-                        Make it a rule
-                      </Button>
-                      <Button
-                        variant="plain"
-                        size="28"
-                        disabled={saving.busy}
-                        onClick={() =>
-                          setEditing({ id: proposal.id, text: proposal.text })
-                        }
-                      >
-                        Edit
-                      </Button>
+            {insights.proposals.map((proposal) => {
+              const isStale = proposalStale(proposal, rules, truncated)
+              const acceptProposal = (text: string) =>
+                change({
+                  kind: "accept",
+                  proposalId: proposal.id,
+                  text,
+                  ...(proposal.ruleId === undefined ? {} : { ruleId: proposal.ruleId }),
+                  ...(proposal.baseRev === undefined
+                    ? {}
+                    : { baseRev: proposal.baseRev }),
+                })
+              return (
+                <li
+                  key={proposal.id}
+                  data-decisions-proposal={proposal.id}
+                  data-proposal-stale={isStale ? "" : undefined}
+                >
+                  {!isStale ? (
+                    (editRow(proposal.id, acceptProposal) ?? (
+                      <>
+                        <span className="decisions-overview-item">
+                          <span>{proposal.text}</span>
+                          <span className="decisions-overview-faint">
+                            {proposal.source}
+                          </span>
+                        </span>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="plain"
+                              size="icon-sm"
+                              className="decisions-overview-more"
+                              disabled={saving.busy}
+                              aria-label={`More for: ${proposal.text}`}
+                              data-decisions-proposal-menu={proposal.id}
+                            >
+                              <DesktopIcon name="moreHorizontal" size={15} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <MenuItem
+                              data-decisions-proposal-accept={proposal.id}
+                              onSelect={() => acceptProposal(proposal.text)}
+                            >
+                              <span>Make it a rule</span>
+                            </MenuItem>
+                            <MenuItem
+                              onSelect={() =>
+                                setEditing({ id: proposal.id, text: proposal.text })
+                              }
+                            >
+                              <span>Edit</span>
+                            </MenuItem>
+                            <MenuItem
+                              data-decisions-proposal-reject={proposal.id}
+                              onSelect={() =>
+                                change({ kind: "reject", proposalId: proposal.id })
+                              }
+                            >
+                              <span>Not a rule</span>
+                            </MenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </>
+                    ))
+                  ) : (
+                    <>
+                      <span className="decisions-overview-item">
+                        <span>{proposal.text}</span>
+                        <span className="decisions-overview-faint" role="status">
+                          Out of date — the rule changed since this was proposed
+                        </span>
+                      </span>
                       <Button
                         variant="plain"
                         size="28"
@@ -910,13 +966,13 @@ function RulesSection({
                           change({ kind: "reject", proposalId: proposal.id })
                         }
                       >
-                        Not a rule
+                        Dismiss
                       </Button>
-                    </span>
-                  </>
-                )}
-              </li>
-            ))}
+                    </>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
       ) : null}
@@ -934,7 +990,7 @@ function GuessesSection({
   onAnswer: (askId: string) => boolean
 }) {
   const next = insights.nextQuestion
-  const rules = useProjectRules(project.projectId)
+  const ruleList = useProjectRules(project.projectId)
   const [gone, setGone] = useState<string>()
   return (
     <section className="decisions-overview-section" aria-labelledby="decisions-guesses">
@@ -979,7 +1035,10 @@ function GuessesSection({
             Answer
           </Button>
         </div>
-      ) : !project.vision && rules?.length === 0 ? (
+      ) : !project.vision &&
+        ruleList !== undefined &&
+        !ruleList.truncated &&
+        ruleList.rules.length === 0 ? (
         <p className="decisions-overview-quiet">
           The helper asks one rule question at a time, only after a real decision needed
           it.

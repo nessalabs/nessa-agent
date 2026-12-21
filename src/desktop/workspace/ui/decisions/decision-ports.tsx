@@ -14,6 +14,7 @@ import {
   type DecisionInsights,
   type HelperQueue,
   type ProjectRule,
+  type ProjectRulesList,
 } from "../../model/decision-insights"
 import { callIdle, type CallState } from "../../model/decisions-call"
 
@@ -81,34 +82,48 @@ export function useInsights(projectId: string | null): {
   const workspace = source?.workspaceId?.() ?? ""
   const [tries, setTries] = useState(0)
   const [held, setHeld] = useState<{
+    readonly source: DecisionInsightsSource
     readonly workspace: string
     readonly projectId: string | null
     readonly insights?: DecisionInsights
     readonly state: InsightsRead["state"]
-  }>({ workspace, projectId, state: "reading" })
+  }>()
   useEffect(() => {
-    if (!source) return
+    if (!source) {
+      setHeld(undefined)
+      return
+    }
     let current = true
     setHeld((was) => ({
+      source,
       workspace,
       projectId,
       state: "reading",
-      ...(was.workspace === workspace && was.projectId === projectId && was.insights
+      ...(was &&
+      was.source === source &&
+      was.workspace === workspace &&
+      was.projectId === projectId &&
+      was.insights
         ? { insights: was.insights }
         : {}),
     }))
     source.read(projectId).then(
       (insights) => {
-        if (current) setHeld({ workspace, projectId, state: "read", insights })
+        if (current) setHeld({ source, workspace, projectId, state: "read", insights })
       },
       (error: unknown) => {
         console.error("Reading decision insights failed", error)
         if (current)
           setHeld((was) => ({
+            source,
             workspace,
             projectId,
             state: "failed",
-            ...(was.workspace === workspace && was.projectId === projectId && was.insights
+            ...(was &&
+            was.source === source &&
+            was.workspace === workspace &&
+            was.projectId === projectId &&
+            was.insights
               ? { insights: was.insights }
               : {}),
           }))
@@ -119,7 +134,12 @@ export function useInsights(projectId: string | null): {
     }
   }, [source, workspace, projectId, revision, tries])
   const retry = useCallback(() => setTries((at) => at + 1), [])
-  const sameScope = held.workspace === workspace && held.projectId === projectId
+  const sameScope =
+    source !== null &&
+    held !== undefined &&
+    held.source === source &&
+    held.workspace === workspace &&
+    held.projectId === projectId
   const mine = sameScope ? held.insights : undefined
   const read: InsightsRead =
     sameScope && held.state === "read" && mine
@@ -132,44 +152,73 @@ export function useInsights(projectId: string | null): {
 
 export function useProjectRules(
   projectId: string | undefined,
-): readonly ProjectRule[] | undefined {
-  return useProjectRulesRead(projectId).rules
+): ProjectRulesList | undefined {
+  const { rules, truncated } = useProjectRulesRead(projectId)
+  return useMemo(
+    () => (rules === undefined ? undefined : { rules, truncated }),
+    [rules, truncated],
+  )
 }
 
 export function useProjectRulesRead(projectId: string | undefined): {
   readonly rules?: readonly ProjectRule[]
+  readonly truncated: boolean
   readonly failed: boolean
   readonly retry: () => void
 } {
   const source = useInsightsSource()
   const revision = useSourceRevision(source)
+  const workspace = source?.workspaceId?.() ?? ""
   const [attempt, setAttempt] = useState(0)
   const [held, setHeld] = useState<{
+    readonly source: DecisionInsightsSource
+    readonly workspace: string
     readonly projectId: string
-    readonly rules?: readonly ProjectRule[]
+    readonly list?: ProjectRulesList
     readonly failed?: true
   }>()
   useEffect(() => {
-    if (!source || !projectId) return
+    if (!source || !projectId) {
+      setHeld(undefined)
+      return
+    }
+    setHeld((was) =>
+      was &&
+      was.source === source &&
+      was.workspace === workspace &&
+      was.projectId === projectId &&
+      !was.failed
+        ? was
+        : undefined,
+    )
     let current = true
     source.rules(projectId).then(
-      (rules) => {
-        if (current) setHeld({ projectId, rules })
+      (list) => {
+        if (current) setHeld({ source, workspace, projectId, list })
       },
       (error: unknown) => {
         console.error("Reading project rules failed", error)
-        if (current) setHeld({ projectId, failed: true })
+        if (current) setHeld({ source, workspace, projectId, failed: true })
       },
     )
     return () => {
       current = false
     }
-  }, [source, projectId, revision, attempt])
-  const mine = held && held.projectId === projectId ? held : undefined
+  }, [source, workspace, projectId, revision, attempt])
+  const retry = useCallback(() => setAttempt((was) => was + 1), [])
+  const mine =
+    source &&
+    held &&
+    held.source === source &&
+    held.workspace === workspace &&
+    held.projectId === projectId
+      ? held
+      : undefined
   return {
-    ...(mine?.rules ? { rules: mine.rules } : {}),
+    ...(mine?.list ? { rules: mine.list.rules } : {}),
+    truncated: mine?.list?.truncated === true,
     failed: mine?.failed === true,
-    retry: () => setAttempt((was) => was + 1),
+    retry,
   }
 }
 

@@ -376,6 +376,7 @@ mod tests {
                 background: Some("Three refunds arrived first.".into()),
                 steps: vec!["Read webhook.rs".into()],
                 asked_of: None,
+                kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
             },
             chat: "Person: hi".into(),
             folder: true,

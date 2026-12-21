@@ -1,3 +1,5 @@
+import type { OwnerAsk } from "./workspace-index"
+
 export interface HelperSettings {
   readonly screen: boolean
   readonly sendBack: boolean
@@ -61,12 +63,18 @@ export interface ProjectRule {
   readonly from?: RuleOrigin
 }
 
+export interface ProjectRulesList {
+  readonly rules: readonly ProjectRule[]
+  readonly truncated: boolean
+}
+
 export interface RuleProposal {
   readonly id: string
   readonly text: string
   readonly source: string
   readonly ruleId?: string
   readonly baseRev?: number
+  readonly stale?: boolean
 }
 
 export interface HelperNote {
@@ -141,7 +149,13 @@ export const emptyHelperQueue: HelperQueue = { screening: 0, answered: [], retur
 
 export type RuleChange =
   | { readonly kind: "confirm"; readonly text: string; readonly from?: RuleOrigin }
-  | { readonly kind: "accept"; readonly proposalId: string; readonly text: string }
+  | {
+      readonly kind: "accept"
+      readonly proposalId: string
+      readonly text: string
+      readonly ruleId?: string
+      readonly baseRev?: number
+    }
   | {
       readonly kind: "edit"
       readonly ruleId: string
@@ -150,6 +164,13 @@ export type RuleChange =
     }
   | { readonly kind: "retire"; readonly ruleId: string; readonly baseRev: number }
   | { readonly kind: "reject"; readonly proposalId: string }
+  | {
+      readonly kind: "decline"
+      readonly ruleId?: string
+      readonly baseRev?: number
+      readonly text?: string
+      readonly askId?: string
+    }
 
 export type HelperChange =
   | { readonly kind: "set"; readonly key: HelperSettingKey; readonly on: boolean }
@@ -195,13 +216,66 @@ export function findProjects(
   return projects.filter((project) => project.name.toLowerCase().includes(words))
 }
 
+export type RuleBasisState = "current" | "changed" | "retired" | "unknown"
+
 export function ruleState(
   rules: readonly ProjectRule[],
   basis: { readonly id: string; readonly rev: number },
-): "current" | "changed" | "retired" {
+  truncated = false,
+): RuleBasisState {
   const rule = rules.find((each) => each.id === basis.id)
-  if (!rule) return "retired"
+  if (!rule) return truncated ? "unknown" : "retired"
   return rule.rev === basis.rev ? "current" : "changed"
+}
+
+export function hasStaleRuleBasis(
+  ask: Pick<OwnerAsk, "assumptions">,
+  rules: readonly ProjectRule[] | undefined,
+  truncated = false,
+): boolean {
+  if (!rules || !ask.assumptions?.length) return false
+  return ask.assumptions.some((assumption) => {
+    if (assumption.basis !== "rule") return false
+    const state = ruleState(rules, assumption.rule, truncated)
+    return state === "changed" || state === "retired"
+  })
+}
+
+export function proposalStale(
+  proposal: Pick<RuleProposal, "stale" | "ruleId" | "baseRev">,
+  rules: readonly ProjectRule[] | undefined,
+  truncated = false,
+): boolean {
+  if (proposal.stale === true) return true
+  if (
+    proposal.ruleId !== undefined &&
+    proposal.baseRev !== undefined &&
+    rules !== undefined
+  ) {
+    const state = ruleState(
+      rules,
+      { id: proposal.ruleId, rev: proposal.baseRev },
+      truncated,
+    )
+    return state === "changed" || state === "retired"
+  }
+  return false
+}
+
+export const maxRuleTextBytes = 240
+
+export function fitRuleText(raw: string, maxBytes = maxRuleTextBytes): string {
+  const trimmed = raw.trim()
+  let bytes = 0
+  let out = ""
+  for (const ch of trimmed) {
+    const cp = ch.codePointAt(0) ?? 0
+    const width = cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4
+    if (bytes + width > maxBytes) break
+    bytes += width
+    out += ch
+  }
+  return out.trimEnd()
 }
 
 export const reasonAsksPerWindow = 3

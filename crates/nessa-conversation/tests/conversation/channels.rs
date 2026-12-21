@@ -3105,3 +3105,172 @@ async fn spec_plugin_011_a_project_whose_chats_are_not_yet_erased_stays_for_a_re
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn spec_plugin_011_deleting_an_apps_project_clears_its_rules_and_decisions() {
+    use crate::application::{
+        ConversationSummaries, HelperSettingsChange, HelperSettingsKey, RuleChangeOp,
+        RuleChangeRequest,
+    };
+
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CODEX, Arc::new(Erased));
+    let fixture = Fixture::with_erasers(erasers);
+    let org = OrganizationId::new("org").unwrap();
+    let person = PrincipalId::new("person").unwrap();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    let other = fixture.channel("request-2", None).await;
+    let chat = new_id();
+    fixture
+        .service
+        .create(
+            chat.clone(),
+            caller(app.as_str(), "create"),
+            RequestedConversation {
+                channel: Some(project.id().clone()),
+                ..RequestedConversation::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    for (project_id, text) in [
+        (project.id().as_str(), "Keep notes sorted by date"),
+        (other.id().as_str(), "Keep other project rule"),
+        (ChannelId::DEFAULT, "Keep default project rule"),
+    ] {
+        fixture
+            .service
+            .change_rule(
+                caller("person", "rule-confirm"),
+                RuleChangeRequest {
+                    project_id: project_id.to_owned(),
+                    op: RuleChangeOp::Confirm,
+                    rule_id: None,
+                    proposal_id: None,
+                    base_rev: None,
+                    text: Some(text.to_owned()),
+                    source: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    fixture
+        .service
+        .change_rule(
+            caller("person", "rule-propose"),
+            RuleChangeRequest {
+                project_id: project.id().as_str().to_owned(),
+                op: RuleChangeOp::Propose,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some("Proposed note format".to_owned()),
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .set_helper_settings(
+            caller("person", "helper-set"),
+            Some(project.id().as_str().to_owned()),
+            HelperSettingsChange::Set {
+                key: HelperSettingsKey::RuleQuestions,
+                value: false,
+            },
+            1,
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        fixture
+            .service
+            .delete_app_project(
+                caller("person", "uninstall"),
+                &ChannelId::default_channel(),
+                &app,
+            )
+            .await,
+        Err(ConversationError::RequestConflict)
+    ));
+    assert_eq!(
+        fixture
+            .service
+            .delete_app_project(caller("person", "uninstall"), project.id(), &app)
+            .await
+            .unwrap(),
+        1
+    );
+
+    let rules_after = ConversationSummaries::list_project_rules(
+        fixture.metadata.as_ref(),
+        &org,
+        project.id().as_str(),
+        "",
+        true,
+        true,
+    )
+    .await
+    .unwrap();
+    assert!(rules_after.is_empty());
+    let proposals_after = ConversationSummaries::list_project_rule_proposals(
+        fixture.metadata.as_ref(),
+        &org,
+        Some(project.id().as_str()),
+        person.as_str(),
+    )
+    .await
+    .unwrap();
+    assert!(proposals_after.is_empty());
+    let helper_after = ConversationSummaries::helper_settings(
+        fixture.metadata.as_ref(),
+        &org,
+        &person,
+        Some(project.id().as_str()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(helper_after.rev, 1);
+    assert!(helper_after.own.is_none());
+    assert!(helper_after.defaults.rule_questions);
+
+    let other_rules = ConversationSummaries::list_project_rules(
+        fixture.metadata.as_ref(),
+        &org,
+        other.id().as_str(),
+        "",
+        true,
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(other_rules.len(), 1);
+    let default_rules = ConversationSummaries::list_project_rules(
+        fixture.metadata.as_ref(),
+        &org,
+        ChannelId::DEFAULT,
+        person.as_str(),
+        true,
+        true,
+    )
+    .await
+    .unwrap();
+    assert_eq!(default_rules.len(), 1);
+}

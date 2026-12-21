@@ -13,7 +13,7 @@ use crate::{
     domain::agent_execution::{
         executions::{ExecutionId, ExecutionOutcome, Initiation, Initiator, QueueMutation},
         leases::{CommandTerms, EnvironmentRef, LeaseTerms, LeaseWork, PeerEnvironment},
-        prompts::{AppModelContext, MessageSender},
+        prompts::{AppModelContext, MessageSender, ProjectRuleContext},
     },
 };
 use std::{collections::HashMap, mem::size_of};
@@ -453,6 +453,14 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
                 .app_model_context()
                 .iter()
                 .map(AppModelContext::payload_bytes)
+                .fold(0usize, usize::saturating_add),
+        )
+        .saturating_add(std::mem::size_of_val(message.project_rules()))
+        .saturating_add(
+            message
+                .project_rules()
+                .iter()
+                .map(ProjectRuleContext::payload_bytes)
                 .fold(0usize, usize::saturating_add),
         );
     let events = record

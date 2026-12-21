@@ -3277,6 +3277,9 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
         taught: "Said “Keep Fridays quiet”",
       },
     ],
+    proposals: [],
+    guesses: [],
+    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
     truncated: false,
   }
   const request = vi
@@ -3350,4 +3353,90 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
     request.mockResolvedValueOnce(bad)
     await expect(api.decisionOverview("payments")).rejects.toThrow()
   }
+})
+
+it("sends project.rules, rule.change, and decision.setHelper with validated params and results", async () => {
+  const rule = {
+    id: "rul_order",
+    projectId: "payments",
+    text: "Keep money event order.",
+    state: "confirmed" as const,
+    rev: 1,
+    source: { kind: "manual" as const, label: "Project rule" },
+    updatedAtMs: 1_700_000_000_000,
+  }
+  const rulesResult = {
+    projectId: "payments",
+    rules: [rule],
+    proposals: [],
+    truncated: false,
+  }
+  const changeResult = { projectId: "payments", rule, truncated: false }
+  const helperResult = {
+    helper: {
+      defaults: { askWhy: true, ruleQuestions: true },
+      own: { askWhy: true, ruleQuestions: false },
+      rev: 2,
+    },
+  }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(rulesResult)
+    .mockResolvedValueOnce(changeResult)
+    .mockResolvedValueOnce(helperResult)
+  const api = createConversationApi({ request }, () => "generated")
+
+  await expect(
+    api.projectRules("payments", {
+      ruleId: "rul_order",
+      includeHistory: true,
+      includeInactive: false,
+    }),
+  ).resolves.toEqual(rulesResult)
+  expect(request).toHaveBeenNthCalledWith(1, "project.rules", {
+    projectId: "payments",
+    ruleId: "rul_order",
+    includeHistory: true,
+    includeInactive: false,
+  })
+  await expect(api.projectRules("")).rejects.toThrow(TypeError)
+
+  await expect(
+    api.changeRule({
+      projectId: "payments",
+      action: "confirm",
+      text: "  Keep money event order.  ",
+    }),
+  ).resolves.toEqual(changeResult)
+  expect(request).toHaveBeenNthCalledWith(2, "rule.change", {
+    projectId: "payments",
+    action: "confirm",
+    text: "Keep money event order.",
+  })
+  await expect(
+    api.changeRule({
+      projectId: "payments",
+      action: "confirm",
+      text: "語".repeat(81),
+    }),
+  ).rejects.toThrow(TypeError)
+
+  await expect(
+    api.setDecisionHelper({
+      projectId: "payments",
+      change: { kind: "set", key: "ruleQuestions", value: false },
+      baseRev: 1,
+    }),
+  ).resolves.toEqual(helperResult)
+  expect(request).toHaveBeenNthCalledWith(3, "decision.setHelper", {
+    projectId: "payments",
+    change: { kind: "set", key: "ruleQuestions", value: false },
+    baseRev: 1,
+  })
+  await expect(
+    api.setDecisionHelper({
+      change: { kind: "set", key: "ruleQuestions", value: false },
+      baseRev: 0,
+    }),
+  ).rejects.toThrow(TypeError)
 })

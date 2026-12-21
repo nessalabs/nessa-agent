@@ -33,6 +33,7 @@ export function DecisionPill({
   multiple,
   ownAllowed,
   rethinkAllowed,
+  staleRule = false,
   onGo,
   onPick,
   onOwn,
@@ -53,6 +54,7 @@ export function DecisionPill({
   multiple: boolean
   ownAllowed: boolean
   rethinkAllowed: boolean
+  staleRule?: boolean
   onGo: () => void
   onPick: (index: number) => void
   onOwn: (open: boolean) => void
@@ -102,8 +104,19 @@ export function DecisionPill({
             back: "Back to the options",
           }
 
+  const offerRethink = staleRule && rethinkAllowed && picked.length === 0
+
   return (
     <div className="decision-pill-dock" data-folded={folded || undefined}>
+      {offerRethink && mode.kind === "choose" ? (
+        <span
+          className="decisions-view-failure"
+          role="status"
+          data-decisions-stale-rule=""
+        >
+          Rule changed since this was asked
+        </span>
+      ) : null}
       {status}
       {folded ? (
         <Button
@@ -212,15 +225,26 @@ export function DecisionPill({
           </>
         ) : (
           <>
-            <Button
-              className="decision-pill-go"
-              disabled={goDisabled}
-              data-decisions-send=""
-              onClick={onGo}
-            >
-              <span className="decision-pill-go-words">{go}</span>
-              <Kbd aria-hidden="true">↵</Kbd>
-            </Button>
+            {offerRethink ? (
+              <Button
+                className="decision-pill-go"
+                data-decisions-rethink-primary=""
+                onClick={onRethink}
+              >
+                <span className="decision-pill-go-words">Rethink</span>
+                <Kbd aria-hidden="true">R</Kbd>
+              </Button>
+            ) : (
+              <Button
+                className="decision-pill-go"
+                disabled={goDisabled}
+                data-decisions-send=""
+                onClick={onGo}
+              >
+                <span className="decision-pill-go-words">{go}</span>
+                <Kbd aria-hidden="true">↵</Kbd>
+              </Button>
+            )}
             <div
               className="decision-pill-letters"
               role={multiple ? "group" : "radiogroup"}
@@ -238,7 +262,9 @@ export function DecisionPill({
                   title={choice.label}
                   data-decisions-choice={choice.label}
                   data-suggested={
-                    picked.length === 0 && at === ask.recommended ? "" : undefined
+                    !offerRethink && picked.length === 0 && at === ask.recommended
+                      ? ""
+                      : undefined
                   }
                   onClick={() => onPick(at)}
                 >

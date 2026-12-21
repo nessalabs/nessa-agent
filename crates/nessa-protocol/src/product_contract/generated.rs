@@ -281,6 +281,16 @@ pub enum ConversationErrorCode {
     ExplainWindowExpired,
     #[serde(rename = "ask_not_settled")]
     AskNotSettled,
+    #[serde(rename = "rule_not_found")]
+    RuleNotFound,
+    #[serde(rename = "rule_stale")]
+    RuleStale,
+    #[serde(rename = "stale_rule_basis")]
+    StaleRuleBasis,
+    #[serde(rename = "rule_limit_reached")]
+    RuleLimitReached,
+    #[serde(rename = "rule_question_not_allowed")]
+    RuleQuestionNotAllowed,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -380,6 +390,11 @@ impl ConversationErrorCode {
             Self::SelectionChanged => "selection_changed",
             Self::ExplainWindowExpired => "explain_window_expired",
             Self::AskNotSettled => "ask_not_settled",
+            Self::RuleNotFound => "rule_not_found",
+            Self::RuleStale => "rule_stale",
+            Self::StaleRuleBasis => "stale_rule_basis",
+            Self::RuleLimitReached => "rule_limit_reached",
+            Self::RuleQuestionNotAllowed => "rule_question_not_allowed",
         }
     }
 }

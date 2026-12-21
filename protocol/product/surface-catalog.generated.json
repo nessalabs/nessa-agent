@@ -564,6 +564,27 @@
       "destructive": false
     },
     {
+      "name": "decision.setHelper",
+      "params": "DecisionSetHelperParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "project.rules",
+      "params": "ProjectRulesParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "rule.change",
+      "params": "RuleChangeParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.delete",
       "params": "ConversationDeleteParams",
       "grant": "conversation.write",

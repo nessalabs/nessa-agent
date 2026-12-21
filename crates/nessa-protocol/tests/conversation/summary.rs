@@ -290,6 +290,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
         background: None,
         steps: Vec::new(),
         asked_of: None,
+        kind: crate::conversation::view::OwnerAskKind::Decision,
     }
 }
 
@@ -529,6 +530,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
         access: None,
         summary: Some(quoted(MAX_ASK_LINE_BYTES)),
         auto_pick: Some(AutoPick::Never),
+        kind: crate::conversation::view::OwnerAskKind::Decision,
     };
     assert_eq!(ask.check(), Ok(()));
     let json = serde_json::to_string(&ask).unwrap();
