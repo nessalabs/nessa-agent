@@ -77,6 +77,10 @@ nothing. `openTab` and a search hit's `go` select through one step; only
 claims the page header with `useOwnHeader` (`SettingsOwnHeader`): while it
 holds it, the masthead and the bar's small title are not drawn, and the
 item's own title is the page's heading.
+Choosing a category, from the sidebar, a search result or `openTab`, also
+counts in `SettingsPageChosen`, even when it is the category already shown;
+a page that drilled into an item goes back to its top level when the count
+changes, so choosing it again gives back the masthead and the bar's title.
 
 Plugins is a `workspace` category whose cards are of both scopes: installed
 apps and MCP servers are the workspace gateway's, while each agent's own
