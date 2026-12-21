@@ -157,8 +157,10 @@ Sources:
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`.
   Required scenarios: artifact-by-app, issue-by-app
-- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it.
-  Required scenarios: uninstall-leaves-nothing
+- **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
+  Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
+- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way.
+  Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
 - **PLUGIN-013**: A setup that stops at any step resumes from its recorded step, never shows the app half made, and finishes.
@@ -175,7 +177,8 @@ Sources:
 - PLUGIN-005: `gateway-app-setup-grants#LocalUpdateAskedPerson`, `gateway-app-setup-grants#NoSilentWidening`
 - PLUGIN-006: `gateway-app-setup-grants#BlockedLeavesNothing`
 - PLUGIN-008: `gateway-app-setup-grants#OneProject`, `gateway-app-setup-grants#LiveHasItsPlace`
-- PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`
+- PLUGIN-011: `gateway-app-setup-grants#UninstallLeavesNothing`, `gateway-app-project-chats#NoOrphanChats`, `gateway-app-project-chats#UninstallLeavesNoChats`, `gateway-app-project-chats#OtherProjectsKept`, `gateway-app-project-chats#RetiredNeverLive`
+- PLUGIN-016: `gateway-app-project-chats#AppActsOnlyInItsProject`
 - PLUGIN-013: `gateway-app-setup-grants#SetupNeverHalfMade`, `gateway-app-setup-grants#SetupFinishes`
 - PLUGIN-003, 012, 015: `frame-bridge.test.ts` (TS pure model, every reachable state of
   `src/desktop/installed-apps/model/frame-bridge.ts`): `OnlyTheLiveDocumentIsHeard`,
@@ -187,7 +190,8 @@ Sources:
   `StaleNewsChangesNothing`, each with a negative control in the same file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
-each break one guard and are caught. `SetupFinishes` has no probe: the probe
+and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
+guard and are caught. `SetupFinishes` has no probe: the probe
 runner can't read a liveness counterexample.
 
 ## Plan
@@ -243,6 +247,31 @@ Checks that have landed:
   the real conversation service and channel store (a retry after the project
   defaults changed finds the same project; a request id used for another
   app's project is refused).
+- PLUGIN-011: `spec_plugin_011_*` in
+  `crates/nessa-conversation/tests/conversation/channels.rs`, through the
+  real conversation and channel stores and the checked-in policy (deleting
+  an app's project removes its chats, its row and its folder and leaves
+  another project's chat; another app's id is refused; a project whose chats
+  are not yet erased stays for a retry), and
+  `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
+  `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
+  the retry removes the project and records it before the app goes).
+- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
+  (`app.made_for_act/read/locate` for the app the chat's project was made
+  for, and nothing for another app, organization, a plain chat, a deleted
+  one, erase, share or move) and in `tests/conversation/channels.rs` (the
+  app starts, sends in and reads a chat in its project; another app can
+  neither start one there nor read it; the app reads no chat in another
+  project; a chat in the app's project, the app's or the person's, counts
+  toward what the app may keep, refuses the app's create past its limit, and
+  is left by the app's own delete; after a restart a turn owed a retry in
+  such a chat is counted at work and ended by the app's stop).
+- PLUGIN-016, 011: eval story `verification/eval/desktop/stories/app-project-chat.ts`
+  (an app starts and talks in a chat in its project, the person reads it,
+  another app neither reads nor starts one there; uninstall records
+  `app_project removed`, the project leaves the person's list and its chat
+  is gone). Every eval story stops at gateway start in this container, so
+  it runs in CI only.
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
   in `tests/product/socket/installed_apps.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
@@ -307,10 +336,18 @@ written by `record_artifact` with an `ArtifactSource` and a
 `WholeWriter` of agent or person, neither of which names an app), team approval and
 domain blocks (PLUGIN-006 beyond the model), updates asking again
 (PLUGIN-005 beyond the model), and the Library's by-app filter.
-Uninstall does not yet remove the app's project (PLUGIN-011 beyond the
-model), so a project keeps `madeFor` after its app is gone and a reinstall
-under the same app id can start conversations there again, as it can
-already read the conversations that id started. Trust is decided in one
+A chat keeps its project's `madeFor` from the moment it is made (the
+project's is fixed for its life), so every conversation check reads it from
+the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and
+`app.made_for_locate` let only that app act on it, never erase, share or
+move it. Uninstall, after fencing and erasing the app's own work, deletes
+the project as the person (`delete_app_project`): every chat in it, then
+the project row, its places, coordinator replacements and reply styles, in
+one write that refuses while a chat is still placed there. A chat whose
+erasure is not finished keeps the project, and the uninstall fails so a
+retry finishes it. The folder Nessa made for the project goes only when it
+is empty: files an agent left there are the person's. The record of past
+owner moves (`channel_transfers`) is kept, as it is never changed. Trust is decided in one
 place, `trust_of` in the gateway, and is `local` for every version until a
 shipped list and team approval exist. Refusing a blocked version is meant
 to be a Cedar decision in the gateway before anything is audited

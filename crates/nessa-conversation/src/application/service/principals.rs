@@ -156,7 +156,7 @@ impl ConversationService {
         let usage = PrincipalUsage {
             kept: match conversation {
                 // Only a create adds one, so only a create needs the count.
-                None => self.kept(caller).await?.len() as u64,
+                None => self.counted(caller).await?.len() as u64,
                 Some(_) => 0,
             },
             busy: busy.len() as u64,
@@ -192,6 +192,12 @@ impl ConversationService {
             gate.busy.extend(self.kept(caller).await?);
             gate.seeded = true;
         }
+        gate.busy.extend(
+            self.inner
+                .metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
         let mut busy = HashSet::new();
         for id in std::mem::take(&mut gate.busy) {
             if self.has_work(caller, &id).await {
@@ -270,6 +276,20 @@ impl ConversationService {
             .collect())
     }
 
+    async fn counted(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<HashSet<ConversationId>, ConversationError> {
+        let mut counted = self.kept(caller).await?;
+        counted.extend(
+            self.inner
+                .metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
+        Ok(counted)
+    }
+
     /// What `caller`'s principal keeps and has at work now.
     pub async fn principal_activity(
         &self,
@@ -282,7 +302,7 @@ impl ConversationService {
             .await;
         let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
         Ok(PrincipalActivity {
-            kept: self.kept(caller).await?.len() as u64,
+            kept: self.counted(caller).await?.len() as u64,
             busy,
         })
     }

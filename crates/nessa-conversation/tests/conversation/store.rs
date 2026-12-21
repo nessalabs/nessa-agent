@@ -1261,7 +1261,7 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2)",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2, NULL)",
                 params![id, owner, revision],
             )
             .unwrap();

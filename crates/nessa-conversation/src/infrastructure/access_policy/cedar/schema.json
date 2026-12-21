@@ -415,6 +415,10 @@
             "askedOf": {
               "type": "String",
               "required": false
+            },
+            "madeFor": {
+              "type": "String",
+              "required": false
             }
           },
           "additionalAttributes": false

@@ -66,6 +66,44 @@ when {
     !resource.deleted
 };
 
+@id("app.made_for_locate")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.locate",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization
+};
+
+@id("app.made_for_act")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.act",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.made_for_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
 // A question an agent asked (`ask_owner`, a turn's questions) is seen and
 // answered by the person it is for: the person whose turn asked it. On a
 // person's own conversation a question that names no one is its owner's; on

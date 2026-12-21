@@ -91,6 +91,12 @@ impl crate::conversation::application::ChannelFolders for AnyFolder {
         ))))
         .unwrap())
     }
+    fn let_go(
+        &self,
+        _: &crate::conversation::domain::ChannelId,
+    ) -> Result<(), crate::conversation::application::FolderRefusal> {
+        Ok(())
+    }
 }
 
 #[tokio::test]
