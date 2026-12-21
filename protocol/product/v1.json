@@ -19951,17 +19951,34 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["person", "thread", "tracker"],
-          "description": "person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
+          "enum": ["person", "app", "thread", "tracker"],
+          "description": "person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
         },
         "id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The principal id, the conversation id, or the tracker's source."
+          "description": "The principal id, the app id, the conversation id, or the tracker's source."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For an app, and only then: the principal id of the person it acted for, the one who set it up."
         }
       },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "app" } },
+            "required": ["kind"]
+          },
+          "then": { "required": ["person"] },
+          "else": { "not": { "required": ["person"] } }
+        }
+      ],
       "description": "Who did something to an issue."
     },
     "IssueExternal": {

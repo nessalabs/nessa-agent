@@ -218,6 +218,23 @@ fn a_project_sourced_elsewhere_has_its_code_and_a_tracker_reads_as_one() {
     );
 }
 
+#[test]
+fn spec_plugin_010_an_apps_issue_reads_as_the_app_for_the_person() {
+    let app = wire_actor(&Actor::App {
+        app: nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap(),
+        person: PrincipalId::new("person-1").unwrap(),
+    });
+    assert_eq!(
+        serde_json::to_value(app).unwrap(),
+        json!({"kind": "app", "id": "student-workspace", "person": "person-1"})
+    );
+    let person = wire_actor(&Actor::Person(PrincipalId::new("person-1").unwrap()));
+    assert_eq!(
+        serde_json::to_value(person).unwrap(),
+        json!({"kind": "person", "id": "person-1"})
+    );
+}
+
 fn schema_limit(definition: &str, path: &[&str], key: &str) -> usize {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();

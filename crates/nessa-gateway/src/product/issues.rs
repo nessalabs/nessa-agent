@@ -177,7 +177,10 @@ pub(super) async fn dispatch_for_app(
         state,
         session: app,
         service: &service,
-        author: Actor::Person(app.context().principal_id().clone()),
+        author: Actor::App {
+            app: app_session.binding().app().clone(),
+            person: app_session.binding().person().clone(),
+        },
         owner,
         access: BoardAccess::Owner,
         app: Some(AppReach {
@@ -950,14 +953,22 @@ fn wire_actor(actor: &Actor) -> wire::IssueActor {
         Actor::Person(person) => wire::IssueActor {
             kind: "person".to_owned(),
             id: person.as_str().to_owned(),
+            person: None,
+        },
+        Actor::App { app, person } => wire::IssueActor {
+            kind: "app".to_owned(),
+            id: app.as_str().to_owned(),
+            person: Some(person.as_str().to_owned()),
         },
         Actor::Thread(thread) => wire::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
+            person: None,
         },
         Actor::Tracker(source) => wire::IssueActor {
             kind: "tracker".to_owned(),
             id: source.as_str().to_owned(),
+            person: None,
         },
     }
 }
