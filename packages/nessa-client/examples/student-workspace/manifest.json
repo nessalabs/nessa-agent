@@ -4,12 +4,15 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": [],
+  "requestedCapabilities": [
+    "issues",
+    "tabs"
+  ],
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 637673,
-      "sha256": "4ead254096b46c700ecbc9d3ad24bed16498a728d7ef125ebff1a0fc1fea4cfe"
+      "sizeBytes": 640342,
+      "sha256": "a7afe98e93f909e6eff1c26db252f53434a715dd32ce1374fca7b2f938cab156"
     }
   ]
 }

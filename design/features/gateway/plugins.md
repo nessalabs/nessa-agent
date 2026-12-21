@@ -93,6 +93,31 @@ Sources:
   same `app_call.*` policies a server app meets. Rejected: a person-session
   method that names an app and runs as it, which would make the person's
   session a second way to act as the app and a second admission path.
+- One app session per app in a window. Issuing an app's credential revokes
+  the one it held (`issue_credential`, "revoking any it held before"), so
+  two frames that each issued one would end each other's session. The
+  window keeps one share per app id (`model/app-session-share.ts`): the
+  first frame that has a call to send issues the credential and opens the
+  session, later frames join it, and it is closed when the last frame goes.
+  A session opens only for a call, never on mount, so two windows mounting the
+  same app (a second desktop window, or a phone once it mounts apps)
+  can supersede each other only call by call: the superseded window's owed
+  calls are answered `app_session_closed` and its next call issues again,
+  never a loop. A dynamic app is never mounted (`dynamic_standalone_only`),
+  so the standalone launcher's credential and the bridge's never meet.
+  Rejected: a credential per frame (each mount ends the last one's session)
+  and letting the gateway keep several live credentials per app (it would
+  widen PLUGIN-002's one-credential-per-generation).
+- The page names its call as `{jsonrpc: "2.0", id, method: "nessa/call",
+  params: {method, params}}`, `method` an app session method; the answer is
+  JSON-RPC's `result`, or `error` with code -32000 and the gateway's refusal
+  code (or `app_unavailable`, `app_session_closed`, `invalid_request`) as
+  its `message` and `data.code`. The window tells each document the app's
+  own project, from `apps.installed`, as `nessa/app-context` `{projectId}`,
+  since an issue call names its project. The relay is `@nessa/client`'s
+  `appRelay.call` on the app's session, the answer checked against the
+  method's declared result: the window keeps no list of methods an app may
+  call, so `APP_METHODS` and Cedar stay the only ones.
 - Who made an issue is one fact, written once: the issue's `created_by` and
   each entry's author. An app's write is recorded as the person (the
   credential's approving owner, `AppCredentialBinding::person`) with the
@@ -117,7 +142,7 @@ Sources:
 - **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
 - **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability. A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues` and `tabs` on.
-  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, frame-heard-only-from-its-document
+  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
 - **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read other projects and chats, reach all your issues, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
@@ -156,6 +181,10 @@ Sources:
   `src/desktop/installed-apps/model/frame-bridge.ts`): `OnlyTheLiveDocumentIsHeard`,
   `AnsweredOnlyToTheLiveDocument`, `NothingSentOnceEnded`, `AnsweredOnlyWhenOwed`,
   `NoneOwedWithoutASession`, each with a negative control in the same file.
+- PLUGIN-003, 015: `app-session-share.test.ts` (TS pure model, every reachable
+  state of `src/desktop/installed-apps/model/app-session-share.ts`, two
+  frames): `OneIssueAtATime`, `OpenOnlyWhileHeld`, `EveryHolderKnowsItsSession`,
+  `StaleNewsChangesNothing`, each with a negative control in the same file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 each break one guard and are caught. `SetupFinishes` has no probe: the probe
@@ -254,12 +283,28 @@ Checks that have landed:
   (an app with `issues` and `tabs` opens an issue with an agent lead in its
   own project without any ask, and the issue names the app and the person;
   without `tabs` the same call is refused and nothing is written).
+- PLUGIN-003, 015: the frame bridge in the window.
+  `sandboxed-document-frame.test.tsx` (a call is heard only from the
+  mounted frame, only once a document is in it, never after the proxy says
+  it left, and JSON-unsafe params name no method);
+  `frame-bridge-driver.test.ts` over the real share and a fake app session
+  (the call is relayed on the app's session and its answer posted; two
+  frames share one credential issue and the session closes with the last;
+  a superseded session's calls are answered closed and the next call
+  issues again; a gone document is never answered; a gone app is answered
+  `app_unavailable`; the gateway's refusal is posted as is; the credential
+  is never posted); `host-gateway.test.ts` (the app's session is opened
+  with the app's credential alone); `app-relay-api.test.ts`; the student
+  workspace's `app/host.test.ts`; and the eval story
+  `verification/eval/desktop/stories/app-frame-get-help.ts` (Get help on
+  the mounted page opens one issue in the app's own project, with a lead,
+  naming the app and the person).
 
-Not built yet: the desktop side of the frame bridge (the frame hearing
-`nessa/call`, the app session it opens, and the student workspace's Get help
-and Save as study sheet; only its model has landed), an app saving an
-artifact (no app method writes one yet: PLUGIN-003 save-study-sheet,
-PLUGIN-010 artifact-by-app), team approval and
+Not built yet: Save as study sheet, because an app saving an
+artifact has no method yet (PLUGIN-003 save-study-sheet,
+PLUGIN-010 artifact-by-app: artifacts live in a conversation and are
+written by `record_artifact` with an `ArtifactSource` and a
+`WholeWriter` of agent or person, neither of which names an app), team approval and
 domain blocks (PLUGIN-006 beyond the model), updates asking again
 (PLUGIN-005 beyond the model), and the Library's by-app filter.
 Uninstall does not yet remove the app's project (PLUGIN-011 beyond the

@@ -1320,3 +1320,8 @@ body {
 .sw-main {
   scroll-padding-bottom: 150px;
 }
+
+.sw-practice:disabled {
+  color: var(--sw-faint);
+  cursor: default;
+}

@@ -42,6 +42,8 @@ There is **no second mini-app system**, **no second runtime**, and **no second s
 - **Dynamic apps (`review.server !== undefined`) in Slice 1:** `MountedAppPage` does **not** spawn `node`/`bun`, does **not** inject `window.nessaApp = { server, token }`, and never relaxes `connect-src 'none'`. Attempting to mount a dynamic app renders a typed refusal state (`dynamic_standalone_only`), offering an **Open standalone** button **only** when `InstalledAppsContext.installable` (`canInstallApps()`) is true.
 - **`browserSurface` / `vite preview`:** `appSandbox()` (`serve.ts:93`) runs in Vite dev mode; `vite preview` and gateway-served `web_app` (`crates/nessa-gateway/src/web_app/`) currently have `dependencies.pageSandbox === undefined`. When `pageSandbox === undefined`, `MountedAppPage` enters `unshowable("no_sandbox")` cleanly (matching `HtmlPage`), and `Open standalone` is hidden when `!installable`.
 
+- **Calls from a static app's page** go through the frame bridge ([PLUGIN-003](../../design/features/gateway/plugins.md)): `SandboxedDocumentFrame` hears `nessa/call` only from its own frame while a document is in it, and `MountedAppPage` (`useFrameBridge`) sends it on the app's own session, one per app in the window (`AppSessions`), opened with `apps.issueCredential` on the first call. The credential stays in the window; the page is told only its own project (`nessa/app-context`).
+
 ### Dynamic apps (Slice 2+, aligned with `application-framework.md` Slice 2/5)
 - The gateway owns and starts the single `node`/`bun` process on local IPC (`application-framework.md` "One process").
 - Standalone `nessa-app-host` and embedded mounted frames both **attach** to that single gateway-owned row rather than competing for `apps.issueCredential` (which revokes prior credentials for `appId`).
@@ -88,6 +90,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 | Active sidebar view (`tasks \| places \| shared \| library \| app`) & open `appId` | `src/desktop/workspace/model/sidebar-view.ts` (`nextSidebarView`) | Ad-hoc component state or overlays |
 | Sandboxed HTML frame, CSP, link handling, and theme/token injection | `SandboxedDocumentFrame` over `widgets/app/sandbox/proxy.html` + `csp.ts` | A second custom `<iframe>` renderer in `installed-apps/` |
 | What capabilities an app may call | Cedar policy + `AppCapability` grants on the app's integration principal | Frontend `if` checks |
+| An installed app's session in this window, and its credential | `AppSessions` (`installed-apps/adapters/app-sessions.ts`) over `model/app-session-share.ts` | A credential per frame, or anything posted into the frame |
 | Voice WebRTC transport & ephemeral `clientSecret` | `src/desktop/voice/` (or mobile host) | Untrusted app frames |
 
 ## SidebarViewState & Window Chrome Contract
