@@ -224,14 +224,19 @@ export async function headerTakesPageColor(
       page.evaluate((toolbar) => {
         const rest = document.querySelector(`${toolbar} .browser-address-rest`)
         const box = document.querySelector(`${toolbar} .browser-address-box`)
+        const add = document.querySelector(".workspace-titlebar-extra .issues-add")
         return {
+          add: add ? getComputedStyle(add).backgroundColor : "",
           text: rest ? getComputedStyle(rest).color : "",
           shade: box ? getComputedStyle(box).backgroundColor : "",
         }
       }, TOOLBAR),
-    (each) => each.text === black && /^color\(srgb 1 1 1 \/ 0\.07\)$/.test(each.shade),
+    (each) =>
+      each.text === black &&
+      /^oklab\((1|0\.99\d*) .* \/ 0\.07\)$/.test(each.add) &&
+      /^color\(srgb 1 1 1 \/ 0\.07\)$/.test(each.shade),
     abort,
-    `${engine}: the title in full ink on a lightened address box over a mid-tone page`,
+    `${engine}: the title in full ink, and the address box and Add lightened, over a mid-tone page`,
   )
   await visit("silent.test")
   await waitFor(
