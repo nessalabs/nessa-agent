@@ -3,7 +3,7 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    ConversationCaller, ConversationError, RequestedConversation,
+    ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
@@ -17,7 +17,7 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -177,7 +177,10 @@ pub(super) async fn dispatch_for_app(
         state,
         session: app,
         service: &service,
-        author: Actor::Person(app.context().principal_id().clone()),
+        author: Actor::App {
+            app: app_session.binding().app().clone(),
+            person: app_session.binding().person().clone(),
+        },
         owner,
         access: BoardAccess::Owner,
         app: Some(AppReach {
@@ -186,19 +189,49 @@ pub(super) async fn dispatch_for_app(
         }),
         frame: &frame,
     };
-    let work = async {
-        match frame.method.as_str() {
-            "issue.create" => call.create().await,
-            "issue.list" => call.list().await,
-            "issue.read" => call.read().await,
-            _ => Err(Refused::Invalid),
-        }
+    let gate = super::conversation::caller(app, frame.id.clone());
+    let answer = match frame.method.as_str() {
+        "issue.create" => call.create_for_app(conversations, &gate).await,
+        "issue.list" => unfenced(conversations, &gate, call.list()).await,
+        "issue.read" => unfenced(conversations, &gate, call.read()).await,
+        _ => Err(Refused::Invalid),
     };
-    let app_caller = super::conversation::caller(app, frame.id.clone());
-    match conversations.while_unfenced(&app_caller, work).await {
-        Ok(Ok(value)) => success(&frame.id, &value),
-        Ok(Err(refused)) => failure(&frame.id, code(&refused).as_str()),
-        Err(_) => failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str()),
+    match answer {
+        Ok(value) => success(&frame.id, &value),
+        Err(refused) => failure(&frame.id, code(&refused).as_str()),
+    }
+}
+
+async fn unfenced(
+    conversations: &ConversationService,
+    gate: &ConversationCaller,
+    work: impl std::future::Future<Output = Answer>,
+) -> Answer {
+    conversations
+        .while_unfenced(gate, work)
+        .await
+        .map_err(|_| Refused::Project)?
+}
+
+struct Lead {
+    id: ConversationId,
+    caller: ConversationCaller,
+    requested: RequestedConversation,
+}
+
+impl Lead {
+    fn thread(&self) -> Result<ThreadId, Refused> {
+        ThreadId::new(&self.id.to_string()).map_err(|_| Refused::Invalid)
+    }
+}
+
+fn lead_refused(failure: CreationFailure<ConversationError>) -> Refused {
+    match failure {
+        CreationFailure::Target(ConversationError::PrincipalFenced) => Refused::Project,
+        CreationFailure::Target(ConversationError::Unavailable | ConversationError::Storage(_))
+        | CreationFailure::Storage(_)
+        | CreationFailure::TaskFault(_) => Refused::Unavailable,
+        _ => Refused::ThreadNotStarted,
     }
 }
 
@@ -280,13 +313,36 @@ impl Call<'_> {
             .service
             .as_ref()
             .ok_or(Refused::Unavailable)?;
-        admit_now(
-            self.state,
-            self.session,
-            nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
-        )
-        .await
-        .map_err(|_| Refused::Project)?;
+        let lead = self.lead(project, start).await?;
+        let thread = lead.thread()?;
+        let store = conversations.commands().ok_or(Refused::Unavailable)?;
+        conversations
+            .create_command(store, lead.id, lead.caller, lead.requested)
+            .await
+            .map_err(lead_refused)?;
+        Ok(thread)
+    }
+
+    async fn lead(
+        &self,
+        project: &ProjectId,
+        start: &wire::IssueStartLead,
+    ) -> Result<Lead, Refused> {
+        let conversations = self
+            .state
+            .conversation
+            .service
+            .as_ref()
+            .ok_or(Refused::Unavailable)?;
+        if self.app.is_none() {
+            admit_now(
+                self.state,
+                self.session,
+                nessa_protocol::product::generated::product_method::CONVERSATION_CREATE,
+            )
+            .await
+            .map_err(|_| Refused::Project)?;
+        }
         let channel = (project.as_str() != ChannelId::DEFAULT)
             .then(|| ChannelId::new(project.as_str()))
             .transpose()
@@ -298,30 +354,27 @@ impl Call<'_> {
             .creation_default_mode(&caller, channel.as_ref())
             .await
             .map_err(|_| Refused::Unavailable)?;
-        super::owner_phone::admit_creation(self.state, self.session, None, default_mode.as_str())
-            .await
-            .map_err(|_| Refused::Project)?;
-        let store = conversations.commands().ok_or(Refused::Unavailable)?;
-        let requested = RequestedConversation {
-            agent: super::conversation::requested_agent(start.agent.as_deref()),
-            model: start.model.clone(),
-            approval_mode: None,
-            environment: None,
-            channel,
-            fork: false,
-        };
-        conversations
-            .create_command(store, id.clone(), caller, requested)
-            .await
-            .map_err(|failure| match failure {
-                CreationFailure::Target(
-                    ConversationError::Unavailable | ConversationError::Storage(_),
-                )
-                | CreationFailure::Storage(_)
-                | CreationFailure::TaskFault(_) => Refused::Unavailable,
-                _ => Refused::ThreadNotStarted,
-            })?;
-        ThreadId::new(&id.to_string()).map_err(|_| Refused::Invalid)
+        let approval_mode = self.app.as_ref().map(|_| ConversationApprovalMode::Auto);
+        super::owner_phone::admit_creation(
+            self.state,
+            self.session,
+            approval_mode.map(ConversationApprovalMode::as_str),
+            default_mode.as_str(),
+        )
+        .await
+        .map_err(|_| Refused::Project)?;
+        Ok(Lead {
+            id,
+            caller,
+            requested: RequestedConversation {
+                agent: super::conversation::requested_agent(start.agent.as_deref()),
+                model: start.model.clone(),
+                approval_mode,
+                environment: None,
+                channel,
+                fork: false,
+            },
+        })
     }
 
     fn lead_caller(&self, step: &str, thread: &ConversationId) -> ConversationCaller {
@@ -332,6 +385,9 @@ impl Call<'_> {
         let Some(thread) = started else {
             return;
         };
+        if self.app.is_some() {
+            return;
+        }
         let (Some(conversations), Ok(id)) = (
             self.state.conversation.service.as_ref(),
             ConversationId::new(thread.as_str()),
@@ -465,6 +521,46 @@ impl Call<'_> {
     }
 
     async fn create(&self) -> Answer {
+        let (mut create, lead) = self.prepared_create().await?;
+        let started = match lead {
+            Some(start) => {
+                let thread = self.start_lead(&create.project, &start).await?;
+                create.lead = Some(thread.clone());
+                Some(thread)
+            }
+            None => None,
+        };
+        self.land_create(create, started).await
+    }
+
+    async fn create_for_app(
+        &self,
+        conversations: &ConversationService,
+        gate: &ConversationCaller,
+    ) -> Answer {
+        let (mut create, start) = self.prepared_create().await?;
+        let Some(start) = start else {
+            return unfenced(conversations, gate, self.land_create(create, None)).await;
+        };
+        let lead = self.lead(&create.project, &start).await?;
+        let thread = lead.thread()?;
+        create.lead = Some(thread.clone());
+        conversations
+            .create_then_while_unfenced(
+                lead.id,
+                lead.caller,
+                lead.requested,
+                gate,
+                self.land_create(create, Some(thread)),
+            )
+            .await
+            .map_err(lead_refused)?
+            .map_err(|_| Refused::Project)?
+    }
+
+    async fn prepared_create(
+        &self,
+    ) -> Result<(CreateIssue, Option<wire::IssueStartLead>), Refused> {
         if [
             "description",
             "priority",
@@ -487,8 +583,8 @@ impl Call<'_> {
             self.allowed_issue(parent).await?;
         }
         let mut create = CreateIssue {
-            project: project.clone(),
-            title: title.clone(),
+            project,
+            title,
             description: Description::new(params.description.as_deref().unwrap_or(""))
                 .map_err(|_| Refused::Invalid)?,
             priority: params.priority.map(priority).unwrap_or_default(),
@@ -502,19 +598,18 @@ impl Call<'_> {
                 .collect::<Result<_, _>>()?,
             lead: None,
         };
-        let started = match (&params.lead_thread_id, &params.start_lead) {
-            (Some(_), Some(_)) => return Err(Refused::Invalid),
+        match (params.lead_thread_id, params.start_lead) {
+            (Some(_), Some(_)) => Err(Refused::Invalid),
             (Some(thread), None) => {
-                create.lead = Some(self.thread(thread).await?);
-                None
+                create.lead = Some(self.thread(&thread).await?);
+                Ok((create, None))
             }
-            (None, Some(start)) => {
-                let thread = self.start_lead(&project, start).await?;
-                create.lead = Some(thread.clone());
-                Some(thread)
-            }
-            (None, None) => None,
-        };
+            (None, start) => Ok((create, start)),
+        }
+    }
+
+    async fn land_create(&self, create: CreateIssue, started: Option<ThreadId>) -> Answer {
+        let project = create.project.clone();
         let steady = self.state.owner_moves().steady().await;
         if let Err(refused) = self.project_allowed(&project).await {
             drop(steady);
@@ -948,14 +1043,22 @@ fn wire_actor(actor: &Actor) -> wire::IssueActor {
         Actor::Person(person) => wire::IssueActor {
             kind: "person".to_owned(),
             id: person.as_str().to_owned(),
+            person: None,
+        },
+        Actor::App { app, person } => wire::IssueActor {
+            kind: "app".to_owned(),
+            id: app.as_str().to_owned(),
+            person: Some(person.as_str().to_owned()),
         },
         Actor::Thread(thread) => wire::IssueActor {
             kind: "thread".to_owned(),
             id: thread.as_str().to_owned(),
+            person: None,
         },
         Actor::Tracker(source) => wire::IssueActor {
             kind: "tracker".to_owned(),
             id: source.as_str().to_owned(),
+            person: None,
         },
     }
 }

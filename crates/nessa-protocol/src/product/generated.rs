@@ -1452,12 +1452,15 @@ pub enum ArtifactSourceKind {
     Lease,
     #[serde(rename = "person")]
     Person,
+    #[serde(rename = "app")]
+    App,
 }
 impl ArtifactSourceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Lease => "lease",
             Self::Person => "person",
+            Self::App => "app",
         }
     }
 }
@@ -1467,6 +1470,8 @@ pub struct ArtifactSource {
     pub kind: ArtifactSourceKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ArtifactActorKind {
@@ -1698,6 +1703,23 @@ pub struct ArtifactWriteResult {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSaveParams {
+    pub project_id: String,
+    pub request_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub content: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSaveResult {
+    pub request_id: String,
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4183,6 +4205,8 @@ pub struct AppReview {
     pub desktop: Vec<AppDesktopRequest>,
     pub trust: AppTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -4346,6 +4370,9 @@ pub struct AppSetupView {
 pub struct InstalledApp {
     pub app_id: String,
     pub package_version: String,
+    pub digest: AppDigest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4390,6 +4417,29 @@ pub struct AppsInstallResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateResult {
+    pub request_id: String,
+    pub review: AppReview,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<InstalledApp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsInstalledResult {
     pub apps: Vec<InstalledApp>,
 }
@@ -4397,6 +4447,35 @@ pub struct AppsInstalledResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsReadParams {
     pub app_id: String,
+}
+pub type AppDigest = String;
+pub type AppSource = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionParams {
+    pub request_id: String,
+    pub app_id: String,
+    pub digest: AppDigest,
+    pub approved: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionResult {
+    pub request_id: String,
+    pub changed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceParams {
+    pub request_id: String,
+    pub source: AppSource,
+    pub blocked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceResult {
+    pub request_id: String,
+    pub ended: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4531,6 +4610,10 @@ pub enum AppsErrorCode {
     AppTransferMismatch,
     #[serde(rename = "app_transfer_capacity")]
     AppTransferCapacity,
+    #[serde(rename = "app_blocked")]
+    AppBlocked,
+    #[serde(rename = "app_team_rules_full")]
+    AppTeamRulesFull,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4551,6 +4634,8 @@ impl AppsErrorCode {
             Self::AppTransferNotFound => "app_transfer_not_found",
             Self::AppTransferMismatch => "app_transfer_mismatch",
             Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppBlocked => "app_blocked",
+            Self::AppTeamRulesFull => "app_team_rules_full",
         }
     }
 }
@@ -9047,6 +9132,8 @@ impl IssueIntent {
 pub struct IssueActor {
     pub kind: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11736,6 +11823,7 @@ pub mod product_method {
     pub const ARTIFACT_LIBRARY: &str = "artifact.library";
     pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
+    pub const ARTIFACT_SAVE: &str = "artifact.save";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
@@ -11783,9 +11871,12 @@ pub mod product_method {
     pub const APPS_STARTER: &str = "apps.starter";
     pub const APPS_REVIEW: &str = "apps.review";
     pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_UPDATE: &str = "apps.update";
     pub const APPS_INSTALLED: &str = "apps.installed";
     pub const APPS_READ: &str = "apps.read";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
+    pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
     pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
@@ -12235,7 +12326,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 361
+                items.len() <= 365
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12336,6 +12427,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.library",
     "artifact.opened",
     "artifact.revise",
+    "artifact.save",
     "artifact.comments",
     "artifact.replies",
     "artifact.comment",
@@ -12382,9 +12474,12 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.starter",
     "apps.review",
     "apps.install",
+    "apps.update",
     "apps.installed",
     "apps.read",
     "apps.uninstall",
+    "apps.approveVersion",
+    "apps.blockSource",
     "apps.setMounted",
     "apps.setPermission",
     "apps.issueCredential",
@@ -12765,6 +12860,7 @@ pub enum ProductMethod {
     ArtifactLibrary,
     ArtifactOpened,
     ArtifactRevise,
+    ArtifactSave,
     ArtifactComments,
     ArtifactReplies,
     ArtifactComment,
@@ -12811,9 +12907,12 @@ pub enum ProductMethod {
     AppsStarter,
     AppsReview,
     AppsInstall,
+    AppsUpdate,
     AppsInstalled,
     AppsRead,
     AppsUninstall,
+    AppsApproveVersion,
+    AppsBlockSource,
     AppsSetMounted,
     AppsSetPermission,
     AppsIssueCredential,
@@ -13132,6 +13231,7 @@ impl ProductMethod {
         ProductMethod::ArtifactLibrary,
         ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
+        ProductMethod::ArtifactSave,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
@@ -13178,9 +13278,12 @@ impl ProductMethod {
         ProductMethod::AppsStarter,
         ProductMethod::AppsReview,
         ProductMethod::AppsInstall,
+        ProductMethod::AppsUpdate,
         ProductMethod::AppsInstalled,
         ProductMethod::AppsRead,
         ProductMethod::AppsUninstall,
+        ProductMethod::AppsApproveVersion,
+        ProductMethod::AppsBlockSource,
         ProductMethod::AppsSetMounted,
         ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
@@ -13502,6 +13605,7 @@ impl ProductMethod {
             "artifact.library" => Some(ProductMethod::ArtifactLibrary),
             "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
+            "artifact.save" => Some(ProductMethod::ArtifactSave),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
@@ -13550,9 +13654,12 @@ impl ProductMethod {
             "apps.starter" => Some(ProductMethod::AppsStarter),
             "apps.review" => Some(ProductMethod::AppsReview),
             "apps.install" => Some(ProductMethod::AppsInstall),
+            "apps.update" => Some(ProductMethod::AppsUpdate),
             "apps.installed" => Some(ProductMethod::AppsInstalled),
             "apps.read" => Some(ProductMethod::AppsRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
+            "apps.approveVersion" => Some(ProductMethod::AppsApproveVersion),
+            "apps.blockSource" => Some(ProductMethod::AppsBlockSource),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
             "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
@@ -13877,6 +13984,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => "artifact.library",
             ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
+            ProductMethod::ArtifactSave => "artifact.save",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
@@ -13925,9 +14033,12 @@ impl ProductMethod {
             ProductMethod::AppsStarter => "apps.starter",
             ProductMethod::AppsReview => "apps.review",
             ProductMethod::AppsInstall => "apps.install",
+            ProductMethod::AppsUpdate => "apps.update",
             ProductMethod::AppsInstalled => "apps.installed",
             ProductMethod::AppsRead => "apps.read",
             ProductMethod::AppsUninstall => "apps.uninstall",
+            ProductMethod::AppsApproveVersion => "apps.approveVersion",
+            ProductMethod::AppsBlockSource => "apps.blockSource",
             ProductMethod::AppsSetMounted => "apps.setMounted",
             ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
@@ -14248,6 +14359,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => Some("conversation.read"),
             ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
+            ProductMethod::ArtifactSave => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
@@ -14294,9 +14406,12 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some("credential.manage"),
             ProductMethod::AppsReview => Some("credential.manage"),
             ProductMethod::AppsInstall => Some("credential.manage"),
+            ProductMethod::AppsUpdate => Some("credential.manage"),
             ProductMethod::AppsInstalled => Some("credential.manage"),
             ProductMethod::AppsRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
+            ProductMethod::AppsApproveVersion => Some("org.policy.set"),
+            ProductMethod::AppsBlockSource => Some("org.policy.set"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
             ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
@@ -14618,6 +14733,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => false,
             ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
+            ProductMethod::ArtifactSave => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
@@ -14664,9 +14780,12 @@ impl ProductMethod {
             ProductMethod::AppsStarter => false,
             ProductMethod::AppsReview => false,
             ProductMethod::AppsInstall => false,
+            ProductMethod::AppsUpdate => false,
             ProductMethod::AppsInstalled => false,
             ProductMethod::AppsRead => false,
             ProductMethod::AppsUninstall => false,
+            ProductMethod::AppsApproveVersion => false,
+            ProductMethod::AppsBlockSource => false,
             ProductMethod::AppsSetMounted => false,
             ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
@@ -14986,6 +15105,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
+            ProductMethod::ArtifactSave => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
@@ -15032,9 +15152,12 @@ impl ProductMethod {
             ProductMethod::AppsStarter => ProductLane::Requests,
             ProductMethod::AppsReview => ProductLane::Requests,
             ProductMethod::AppsInstall => ProductLane::Requests,
+            ProductMethod::AppsUpdate => ProductLane::Requests,
             ProductMethod::AppsInstalled => ProductLane::Requests,
             ProductMethod::AppsRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
+            ProductMethod::AppsApproveVersion => ProductLane::Requests,
+            ProductMethod::AppsBlockSource => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
             ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
@@ -15361,6 +15484,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
             ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
+            ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
@@ -15415,9 +15539,12 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
             ProductMethod::AppsReview => Some(&["AppReview"]),
             ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
+            ProductMethod::AppsUpdate => Some(&["AppsUpdateResult"]),
             ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
+            ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
+            ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
             ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
@@ -15909,6 +16036,9 @@ impl ProductMethod {
             ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16062,6 +16192,9 @@ impl ProductMethod {
             ProductMethod::AppsInstall => ProductParams::AppsInstall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsUpdate => ProductParams::AppsUpdate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AppsInstalled => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AppsInstalled,
                 _ => return Err(ParamsRefused),
@@ -16070,6 +16203,12 @@ impl ProductMethod {
                 ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
             ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsApproveVersion => ProductParams::AppsApproveVersion(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsBlockSource => ProductParams::AppsBlockSource(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
@@ -16925,6 +17064,7 @@ pub enum ProductParams {
     ArtifactLibrary(ArtifactLibraryParams),
     ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
+    ArtifactSave(ArtifactSaveParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
@@ -16971,9 +17111,12 @@ pub enum ProductParams {
     AppsStarter(AppsStarterParams),
     AppsReview(AppsReviewParams),
     AppsInstall(AppsInstallParams),
+    AppsUpdate(AppsUpdateParams),
     AppsInstalled,
     AppsRead(AppsReadParams),
     AppsUninstall(AppsUninstallParams),
+    AppsApproveVersion(AppsApproveVersionParams),
+    AppsBlockSource(AppsBlockSourceParams),
     AppsSetMounted(AppsSetMountedParams),
     AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
@@ -17303,6 +17446,7 @@ impl ProductParams {
             ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
             ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
+            ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,
@@ -17357,9 +17501,12 @@ impl ProductParams {
             ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
             ProductParams::AppsReview(_) => ProductMethod::AppsReview,
             ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
+            ProductParams::AppsUpdate(_) => ProductMethod::AppsUpdate,
             ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
+            ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
+            ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
             ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,

@@ -2,9 +2,12 @@
 //! verifies every package it loads; this only maps its refusals.
 use std::path::Path;
 
-use nessa_app_package::{AppSetup, InstalledAppStore, StoreError, VerifiedPackage};
+use nessa_app_package::{
+    AppSetup, InstalledApp, InstalledAppStore, StoreError, TeamRules, VerifiedPackage,
+};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
+use nessa_apps_core::source::AppSource;
 use nessa_apps_core::update::VersionTrust;
 use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
@@ -31,6 +34,7 @@ fn refusal(error: StoreError) -> StoreRefusal {
     match error {
         StoreError::AlreadyInstalled => StoreRefusal::AlreadyInstalled,
         StoreError::NotInstalled => StoreRefusal::NotInstalled,
+        StoreError::TeamRulesFull => StoreRefusal::Full,
         other => {
             tracing::error!(error = ?other, "the installed-app store refused");
             StoreRefusal::Unavailable
@@ -49,6 +53,18 @@ impl AppStore for SqliteAppStore {
         let names: Vec<&str> = choice.turned_off.iter().map(|each| each.as_str()).collect();
         self.store
             .install_with(package, trust, install_id, &names, choice.sidebar)
+            .map_err(refusal)
+    }
+
+    fn update(
+        &mut self,
+        package: &VerifiedPackage,
+        install_id: &str,
+        turned_off: &[AppCapability],
+    ) -> Result<AppSetup, StoreRefusal> {
+        let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
+        self.store
+            .update_with(package, install_id, &names)
             .map_err(refusal)
     }
 
@@ -88,12 +104,8 @@ impl AppStore for SqliteAppStore {
             .store
             .inventory()
             .map_err(refusal)?
-            .into_iter()
-            .map(|app| Installed {
-                app_id: app.app_id().as_str().to_owned(),
-                package_version: app.package_version().to_owned(),
-                mounted_sidebar: app.mounted_sidebar(),
-            })
+            .iter()
+            .map(listed)
             .collect())
     }
 
@@ -103,11 +115,7 @@ impl AppStore for SqliteAppStore {
         sidebar: bool,
     ) -> Result<Installed, StoreRefusal> {
         let updated = self.store.set_mounted(app, sidebar).map_err(refusal)?;
-        Ok(Installed {
-            app_id: updated.app_id().as_str().to_owned(),
-            package_version: updated.package_version().to_owned(),
-            mounted_sidebar: updated.mounted_sidebar(),
-        })
+        Ok(listed(&updated))
     }
 
     fn load(&mut self, app: &ExtensionAppId) -> Result<Option<VerifiedPackage>, StoreRefusal> {
@@ -116,5 +124,34 @@ impl AppStore for SqliteAppStore {
 
     fn remove(&mut self, app: &ExtensionAppId) -> Result<(), StoreRefusal> {
         self.store.remove(app).map_err(refusal)
+    }
+
+    fn team_rules(&mut self) -> Result<TeamRules, StoreRefusal> {
+        self.store.team_rules().map_err(refusal)
+    }
+
+    fn set_approved(
+        &mut self,
+        app: &ExtensionAppId,
+        digest: &str,
+        approved: bool,
+    ) -> Result<bool, StoreRefusal> {
+        self.store
+            .set_approved(app, digest, approved)
+            .map_err(refusal)
+    }
+
+    fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreRefusal> {
+        self.store.set_blocked(source, blocked).map_err(refusal)
+    }
+}
+
+fn listed(app: &InstalledApp) -> Installed {
+    Installed {
+        app_id: app.app_id().as_str().to_owned(),
+        package_version: app.package_version().to_owned(),
+        digest: app.digest().to_owned(),
+        source: app.source().map(|source| source.as_str().to_owned()),
+        mounted_sidebar: app.mounted_sidebar(),
     }
 }

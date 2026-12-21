@@ -1,6 +1,7 @@
 //! Artifact records as stored: each field as text or a number, read back
 //! through the same value rules that built it. A record's source is a kind
-//! with the lease and turn beside it, present only for a lease.
+//! with the lease and turn beside it, present only for a lease, or the app
+//! beside it, present only for an app.
 //!
 //! ```text
 //! ArtifactRecord ──encode──▶ WireArtifact ──decode──▶ ArtifactRecord
@@ -21,6 +22,7 @@ use crate::{
         common::value_objects::{MediaType, Sha256Digest},
     },
 };
+use nessa_types::app_identity::ExtensionAppId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -33,6 +35,8 @@ pub(super) struct WireArtifact {
     lease: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     turn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app: Option<String>,
     name: String,
     digest: String,
     media_type: String,
@@ -51,6 +55,7 @@ pub(super) struct WireArtifact {
 enum WireSource {
     Lease,
     Person,
+    App,
 }
 impl From<&ArtifactRecord> for WireArtifact {
     fn from(value: &ArtifactRecord) -> Self {
@@ -61,6 +66,7 @@ impl From<&ArtifactRecord> for WireArtifact {
                 turn.as_ref().map(|turn| turn.as_str().into()),
             ),
             ArtifactSource::Person => (WireSource::Person, None, None),
+            ArtifactSource::App { .. } => (WireSource::App, None, None),
         };
         Self {
             id: value.id.to_string(),
@@ -68,6 +74,7 @@ impl From<&ArtifactRecord> for WireArtifact {
             source,
             lease,
             turn,
+            app: value.source.app().map(|app| app.as_str().into()),
             name: value.name.as_str().into(),
             digest: value.file.digest().to_string(),
             media_type: value.file.media_type().as_str().into(),
@@ -85,15 +92,20 @@ impl From<&ArtifactRecord> for WireArtifact {
 }
 impl WireArtifact {
     pub(super) fn decode(self) -> Result<ArtifactRecord, StorageError> {
-        let source = match (self.source, self.lease, self.turn) {
-            (WireSource::Lease, Some(lease), turn) => ArtifactSource::Lease {
+        let source = match (self.source, self.lease, self.turn, self.app) {
+            (WireSource::Lease, Some(lease), turn, None) => ArtifactSource::Lease {
                 lease: LeaseId::new(lease).map_err(corrupt)?,
                 turn: turn.map(ExecutionId::new).transpose().map_err(corrupt)?,
             },
-            (WireSource::Person, None, None) => ArtifactSource::Person,
+            (WireSource::Person, None, None, None) => ArtifactSource::Person,
+            (WireSource::App, None, None, Some(app)) => ArtifactSource::App {
+                app: ExtensionAppId::new(app).map_err(|_| {
+                    StorageError::Corrupt("artifact record: its app is not an app id".into())
+                })?,
+            },
             _ => {
                 return Err(StorageError::Corrupt(
-                    "artifact record: its source does not match its lease and turn".into(),
+                    "artifact record: its source does not match its lease, turn and app".into(),
                 ))
             }
         };
@@ -344,10 +356,15 @@ mod tests {
         let mut written = artifact("written.md", None);
         written.source = ArtifactSource::Person;
         written.version = 7;
+        let mut saved = artifact("sheet.md", None);
+        saved.source = ArtifactSource::App {
+            app: ExtensionAppId::new("student-workspace").unwrap(),
+        };
         for record in [
             artifact("report.pdf", Some("input-0")),
             artifact("é.txt", None),
             written,
+            saved,
         ] {
             let encoded = encode_batch(&[SessionChange::Artifact(record.clone())]).unwrap();
             let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
@@ -363,6 +380,8 @@ mod tests {
             ("version", serde_json::json!(0)),
             ("source", serde_json::json!("person")),
             ("source", serde_json::json!("robot")),
+            ("source", serde_json::json!("app")),
+            ("app", serde_json::json!("student-workspace")),
             ("lease", serde_json::json!("not a lease")),
             ("turn", serde_json::json!("")),
             ("name", serde_json::json!("a/b")),
@@ -392,6 +411,7 @@ mod tests {
             ("id", ArtifactId::TEXT_BYTES),
             ("lease", LeaseId::MAX_BYTES),
             ("turn", ExecutionId::MAX_BYTES),
+            ("app", nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES),
             ("name", ArtifactName::MAX_BYTES),
             ("digest", DIGEST.len()),
             ("media_type", MediaType::MAX_BYTES),

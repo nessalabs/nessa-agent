@@ -21,6 +21,10 @@
       "reason": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog."
     },
     {
+      "method": "artifact.save",
+      "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifact.revise and an agent publishes with publish_file."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },
@@ -119,6 +123,10 @@
     {
       "method": "terminal.forgetSaved",
       "reason": "Which terminal programs come back after a restart, and which kept ones are forgotten, is the person's own choice in Settings. No agent, CLI or MCP call reads or changes it."
+    },
+    {
+      "method": "apps.update",
+      "reason": "Updating an app installs other bytes under its name, and a version that asks again needs the owner's answer on the setup sheet in Nessa's Settings. No agent, CLI or MCP call updates one."
     },
     {
       "method": "apps.install",
@@ -982,6 +990,20 @@
       "grant": "credential.manage",
       "readOnly": true,
       "destructive": false
+    },
+    {
+      "name": "apps.approveVersion",
+      "params": "AppsApproveVersionParams",
+      "grant": "org.policy.set",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "apps.blockSource",
+      "params": "AppsBlockSourceParams",
+      "grant": "org.policy.set",
+      "readOnly": false,
+      "destructive": true
     },
     {
       "name": "apps.setMounted",

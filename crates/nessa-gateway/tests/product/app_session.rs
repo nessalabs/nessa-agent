@@ -14,7 +14,7 @@ fn frame(method: &str, params: Value) -> RequestFrame {
 /// The app dispatcher routes only conversation methods; which of them an
 /// app may call is the `app_call.*` policies' (tested in `nessa-auth`).
 #[test]
-fn an_app_is_routed_only_conversation_and_own_project_issue_methods() {
+fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
     for method in APP_METHODS {
         if method.starts_with("issue.") {
             assert!(
@@ -22,6 +22,10 @@ fn an_app_is_routed_only_conversation_and_own_project_issue_methods() {
                 "PLUGIN-009: {method}"
             );
             assert!(action_for_method(method).is_some(), "{method}");
+            continue;
+        }
+        if method == "artifact.save" {
+            assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
         assert!(method.starts_with("conversation."), "{method}");
@@ -138,6 +142,55 @@ fn spec_plugin_009_an_issue_call_naming_another_project_asks_for_it() {
             "{method}"
         );
     }
+}
+
+#[test]
+fn spec_plugin_003_an_issue_asking_for_a_lead_says_so() {
+    let start = json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help", "startLead": {} });
+    let mut own = frame("issue.create", start.clone());
+    assert_eq!(
+        asks(&mut own, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject, AppCallAsk::StartLead])
+    );
+    let mut other = frame("issue.create", start);
+    assert_eq!(
+        asks(&mut other, Some("ch_bbbbbbbbbb")),
+        Ok(vec![AppCallAsk::OtherProject, AppCallAsk::StartLead])
+    );
+    let mut plain = frame(
+        "issue.create",
+        json!({ "projectId": "ch_aaaaaaaaaa", "title": "Help" }),
+    );
+    assert_eq!(
+        asks(&mut plain, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject])
+    );
+}
+
+#[test]
+fn spec_plugin_003_a_save_asks_for_the_project_it_names() {
+    let save = |project: &str| {
+        json!({
+            "projectId": project,
+            "requestId": "save-1",
+            "name": "Cells.md",
+            "mediaType": "text/markdown",
+            "content": "# Cells"
+        })
+    };
+    assert!(APP_METHODS.contains(&"artifact.save"));
+    let mut own = frame("artifact.save", save("ch_aaaaaaaaaa"));
+    assert_eq!(
+        asks(&mut own, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OwnProject])
+    );
+    let mut other = frame("artifact.save", save("ch_bbbbbbbbbb"));
+    assert_eq!(
+        asks(&mut other, Some("ch_aaaaaaaaaa")),
+        Ok(vec![AppCallAsk::OtherProject])
+    );
+    let mut none = frame("artifact.save", save("ch_aaaaaaaaaa"));
+    assert_eq!(asks(&mut none, None), Ok(vec![AppCallAsk::Channel]));
 }
 
 #[test]

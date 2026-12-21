@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use nessa_apps_core::source::AppSource;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
@@ -36,6 +37,7 @@ pub enum PackageError {
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
     InvalidPlace,
+    InvalidSource,
     InvalidDigest,
     MissingAsset,
     UndeclaredAsset,
@@ -180,6 +182,7 @@ pub struct PackageManifest {
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
     place: Option<AppPlace>,
+    source: Option<AppSource>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
 }
@@ -230,6 +233,15 @@ impl PackageManifest {
 
     pub fn place(&self) -> Option<AppPlace> {
         self.place
+    }
+
+    pub fn source(&self) -> Option<&AppSource> {
+        self.source.as_ref()
+    }
+
+    pub fn digest(&self) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(&self.json))
     }
 
     /// The original validated JSON, preserved for later revalidation.
@@ -298,8 +310,7 @@ impl VerifiedPackage {
     /// bytes to them, so this one value names the whole package: two
     /// packages with the same digest hold the same bytes.
     pub fn digest(&self) -> String {
-        use sha2::{Digest, Sha256};
-        hex::encode(Sha256::digest(self.manifest.json()))
+        self.manifest.digest()
     }
 
     /// Look up verified bytes by their exact declared path.
@@ -325,6 +336,7 @@ pub(crate) struct ManifestDeclarations {
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
     pub place: Option<String>,
+    pub source: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
 
@@ -422,6 +434,11 @@ pub(crate) fn validate_declarations(
         None => None,
         Some(word) => Some(AppPlace::from_declaration(word).ok_or(PackageError::InvalidPlace)?),
     };
+    let source = input
+        .source
+        .map(AppSource::new)
+        .transpose()
+        .map_err(|_| PackageError::InvalidSource)?;
 
     Ok(PackageManifest {
         app_id: input.app_id,
@@ -432,6 +449,7 @@ pub(crate) fn validate_declarations(
         requested_capabilities,
         desktop,
         place,
+        source,
         assets,
         json,
     })

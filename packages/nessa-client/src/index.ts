@@ -33,6 +33,7 @@ export {
   type TerminalApi,
   terminalInputLimit,
   type ChannelApi,
+  type AppRelayApi,
   type AppsApi,
   channelRefusal,
   type AgentEnablementChoice,
@@ -337,7 +338,12 @@ export {
   type GithubUnreactCommentParams,
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
-export { type AppSetupChoice, type CheckedAppPackage } from "./presentation/apps-api.js"
+export {
+  type AppSetupChoice,
+  type AppUpdate,
+  type AppUpdateApproval,
+  type CheckedAppPackage,
+} from "./presentation/apps-api.js"
 export {
   AppsErrorCode,
   AppCapability,

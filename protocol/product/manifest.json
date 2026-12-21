@@ -468,6 +468,12 @@
       "lane": "controls",
       "result": "ArtifactWriteResult"
     },
+    "artifact.save": {
+      "params": "ArtifactSaveParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactSaveResult"
+    },
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",
@@ -749,6 +755,12 @@
       "lane": "requests",
       "result": "AppsInstallResult"
     },
+    "apps.update": {
+      "params": "AppsUpdateParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsUpdateResult"
+    },
     "apps.installed": {
       "params": null,
       "grant": "credential.manage",
@@ -766,6 +778,18 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "AppsUninstallResult"
+    },
+    "apps.approveVersion": {
+      "params": "AppsApproveVersionParams",
+      "grant": "org.policy.set",
+      "lane": "requests",
+      "result": "AppsApproveVersionResult"
+    },
+    "apps.blockSource": {
+      "params": "AppsBlockSourceParams",
+      "grant": "org.policy.set",
+      "lane": "requests",
+      "result": "AppsBlockSourceResult"
     },
     "apps.setMounted": {
       "params": "AppsSetMountedParams",

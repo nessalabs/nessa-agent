@@ -358,13 +358,20 @@ unless {
     (!resource.appAsks.contains("ownProject") ||
         (resource has appCapabilities && resource has appMethod &&
             ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
+             (resource.appMethod == "artifact.save" && resource.appCapabilities.contains("artifacts")) ||
              (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
               resource.appCapabilities.contains("issues"))))) &&
     (!resource.appAsks.contains("otherProject") ||
         (resource has appCapabilities && resource has appMethod &&
             ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
             resource.appCapabilities.contains("issues") &&
-            resource.appCapabilities.contains("allIssues")))
+            resource.appCapabilities.contains("allIssues"))) &&
+    (!resource.appAsks.contains("startLead") ||
+        (resource has appCapabilities && resource has appMethod &&
+            resource.appMethod == "issue.create" &&
+            resource.appAsks.contains("ownProject") &&
+            resource.appCapabilities.contains("issues") &&
+            resource.appCapabilities.contains("tabs")))
 };
 
 // What an app session may call. The owner approved the app's operations at
@@ -474,6 +481,21 @@ when {
     resource has appCapabilities && resource has appMethod &&
     resource.appCapabilities.contains("issues") &&
     ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod)
+};
+
+@id("app_call.artifacts")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("artifacts") &&
+    resource.appMethod == "artifact.save"
 };
 
 // How much one app may keep and run at once, so one runaway app cannot

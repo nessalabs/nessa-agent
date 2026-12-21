@@ -67,13 +67,13 @@ use nessa_protocol::product::generated::{
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
-    ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, ArtifactReviseParams,
-    ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
-    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, OwnerAskAssumption,
-    WorkOwner,
+    ArtifactActorKind, ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams,
+    ArtifactGetResult, ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams,
+    ArtifactReviseParams, ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult,
+    ArtifactWriteResult, ConversationArtifact as WireArtifact, ConversationMessageDelivery,
+    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
+    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
+    OwnerAskAssumption, WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -132,7 +132,7 @@ pub async fn dispatch_from(
     }
 }
 
-fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
+pub(super) fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
     match error {
         ConversationError::SelectionNotApplied { code } => failure_with_details(
             request_id,
@@ -1951,22 +1951,58 @@ async fn name_note_authors(
     session: &AuthenticatedSession,
     view: &mut WireConversationView,
 ) {
-    let people: Vec<PrincipalId> = view
-        .notes
-        .iter()
-        .filter_map(|note| note.author.person.as_deref())
+    let names = person_names(
+        state,
+        session,
+        view.notes
+            .iter()
+            .filter_map(|note| note.author.person.as_deref())
+            .chain(artifact_people(&view.artifacts)),
+    )
+    .await;
+    name_notes(&mut view.notes, &names, session.context().principal_id());
+    name_artifacts(&mut view.artifacts, &names);
+}
+
+async fn person_names<'a>(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    people: impl Iterator<Item = &'a str>,
+) -> std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName> {
+    let people: Vec<PrincipalId> = people
         .filter_map(|person| PrincipalId::new(person).ok())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
-    let names = match (people.is_empty(), state.accounts.people.as_ref()) {
+    match (people.is_empty(), state.accounts.people.as_ref()) {
         (false, Some(registry)) => registry
             .names(session.context().organization_id(), &people)
             .await
             .unwrap_or_default(),
         _ => std::collections::BTreeMap::new(),
-    };
-    name_notes(&mut view.notes, &names, session.context().principal_id());
+    }
+}
+
+fn artifact_people(artifacts: &[WireArtifact]) -> impl Iterator<Item = &str> {
+    artifacts
+        .iter()
+        .filter(|artifact| matches!(artifact.actor.kind, ArtifactActorKind::Person))
+        .map(|artifact| artifact.actor.person.as_str())
+}
+
+fn name_artifacts(
+    artifacts: &mut [WireArtifact],
+    names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+) {
+    for artifact in artifacts {
+        if !matches!(artifact.actor.kind, ArtifactActorKind::Person) {
+            continue;
+        }
+        artifact.actor.person_name = PrincipalId::new(&artifact.actor.person)
+            .ok()
+            .and_then(|person| names.get(&person))
+            .map(|name| name.as_str().to_owned());
+    }
 }
 
 /// Each note's `personName` from `names`, by its author's principal, and
@@ -2357,11 +2393,13 @@ async fn artifact_answer(
             let listing = service
                 .artifact_versions(&id, &caller(session, frame.id.clone()), reader, &artifact)
                 .await?;
-            let versions = listing
+            let mut versions = listing
                 .versions
                 .iter()
                 .map(wire_artifact)
                 .collect::<Result<Vec<_>, _>>()?;
+            let names = person_names(state, session, artifact_people(&versions)).await;
+            name_artifacts(&mut versions, &names);
             if method == "artifact.get" {
                 let newest = versions
                     .into_iter()
@@ -2580,7 +2618,7 @@ fn command_receipt_from_creation(
         outcome: None,
     }
 }
-fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
+pub(super) fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
     match failure {
         CreationFailure::Target(error) => error,
         CreationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),
@@ -4147,11 +4185,11 @@ mod sent_from {
 
 #[cfg(test)]
 mod note_names {
-    use super::name_notes;
+    use super::{artifact_people, name_artifacts, name_notes};
     use nessa_auth::domain::{PersonName, PrincipalId};
     use nessa_protocol::product::generated::{
-        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
-        ConversationNoteAuthor, ConversationNoteAuthorKind,
+        ConversationArtifact, ConversationMessageDelivery, ConversationMessageState,
+        ConversationNote, ConversationNoteAuthor, ConversationNoteAuthorKind,
     };
     use std::collections::BTreeMap;
 
@@ -4196,6 +4234,51 @@ mod note_names {
             shown,
             vec![(Some("Kai Moreno"), None), (None, Some(true)), (None, None)]
         );
+    }
+
+    #[test]
+    fn spec_plugin_010_an_app_saved_version_names_its_person_from_the_registry() {
+        let names = BTreeMap::from([(
+            PrincipalId::new("kai").unwrap(),
+            PersonName::new("Kai Moreno").unwrap(),
+        )]);
+        let artifact = |kind: &str, source: serde_json::Value, person: &str| {
+            serde_json::from_value::<ConversationArtifact>(serde_json::json!({
+                "artifactId": "0f".repeat(16),
+                "version": 1,
+                "source": source,
+                "actor": {"kind": kind, "person": person, "surface": "app"},
+                "recordedAt": 1,
+                "name": "Cells.md",
+                "digest": format!("sha256:{}", "0f".repeat(32)),
+                "mimeType": "text/markdown",
+                "size": 8
+            }))
+            .unwrap()
+        };
+        let mut artifacts = vec![
+            artifact(
+                "person",
+                serde_json::json!({"kind": "app", "app": "notes"}),
+                "kai",
+            ),
+            artifact("person", serde_json::json!({"kind": "person"}), "gone"),
+            artifact(
+                "agent",
+                serde_json::json!({"kind": "lease", "lease": "l"}),
+                "kai",
+            ),
+        ];
+        assert_eq!(
+            artifact_people(&artifacts).collect::<Vec<_>>(),
+            ["kai", "gone"]
+        );
+        name_artifacts(&mut artifacts, &names);
+        let shown: Vec<_> = artifacts
+            .iter()
+            .map(|artifact| artifact.actor.person_name.as_deref())
+            .collect();
+        assert_eq!(shown, vec![Some("Kai Moreno"), None, None]);
     }
 }
 

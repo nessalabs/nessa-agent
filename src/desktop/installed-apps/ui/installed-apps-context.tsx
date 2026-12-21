@@ -10,10 +10,16 @@ import {
   type ReactNode,
 } from "react"
 import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
-import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import {
+  acceptAppSetup,
+  canInstallApps,
+  installedAppGrants,
+  keepOnlyInstalledApps,
+} from "../../../host"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
   closedSheet,
+  offBeforeUpdate,
   setupIsLive,
   setupAnswer,
   sheetReducer,
@@ -23,6 +29,7 @@ import {
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
+import type { AppSessions } from "../adapters/app-sessions"
 
 export const setupSheetSurface = lazySurface("App setup", () => import("./setup-sheet"))
 
@@ -35,6 +42,7 @@ export interface InstalledAppsContextValue {
   readonly gateway: InstalledAppsGateway | undefined
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly sandbox: SandboxOrigin | undefined
+  readonly appSessions: AppSessions | undefined
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   /** A fresh request id per change, so a retried change is the same one. */
@@ -48,12 +56,14 @@ export interface InstalledAppsContextValue {
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
   readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
+  readonly update: (pkg: AppPackage) => Promise<boolean>
 }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   gateway: undefined,
   outsideKeys: undefined,
   sandbox: undefined,
+  appSessions: undefined,
   installable: false,
   requestId: () => crypto.randomUUID(),
   listing: { kind: "ready", apps: [] },
@@ -62,12 +72,14 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   markChanged: () => {},
   setMounted: async () => undefined,
   setUp: async () => false,
+  update: async () => false,
 })
 
 export function InstalledAppsProvider({
   gateway,
   outsideKeys,
   sandbox,
+  appSessions,
   requestId,
   installable,
   children,
@@ -75,6 +87,7 @@ export function InstalledAppsProvider({
   gateway: InstalledAppsGateway | undefined
   outsideKeys?: OutsideKeysGateway
   sandbox?: SandboxOrigin
+  appSessions?: AppSessions
   requestId?: () => string
   installable?: boolean
   children: ReactNode
@@ -201,22 +214,25 @@ export function InstalledAppsProvider({
     [settle],
   )
   const ask = useCallback(
-    (review: AppReview) =>
+    (review: AppReview, off?: readonly string[]) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
         settle(undefined)
         nextSeq.current += 1
         const seq = nextSeq.current
         pending.current = { seq, resolve }
-        dispatchSheet({
-          type: "open",
+        const opened = {
           seq,
           appId: review.appId,
           digest: review.digest,
           capabilities: review.requestedCapabilities,
           desktop: review.desktop,
-          place: review.place,
           trust: review.trust,
-        })
+        }
+        dispatchSheet(
+          off === undefined
+            ? { ...opened, type: "open", place: review.place }
+            : { ...opened, type: "openUpdate", off },
+        )
       }),
     [settle],
   )
@@ -249,6 +265,51 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
 
+  const updates = useRef<Promise<unknown>>(Promise.resolve())
+  const updateNow = useCallback(
+    async (pkg: AppPackage): Promise<boolean> => {
+      const targetGateway = gatewayRef.current
+      if (!targetGateway || !canInstall) return false
+      changes.current += 1
+      try {
+        const checked = await targetGateway.update(pkg, makeRequestId())
+        const computer = await installedAppGrants(checked.review.appId)
+        if (checked.kind === "updated") {
+          await acceptAppSetup(
+            checked.review,
+            pkg,
+            computer.granted.filter((name) => checked.review.desktop.includes(name)),
+          )
+          return true
+        }
+        const answer = await ask(
+          checked.review,
+          offBeforeUpdate(checked.turnedOff, computer),
+        )
+        if (!answer) return false
+        changes.current += 1
+        const approved = await targetGateway.update(pkg, makeRequestId(), {
+          reviewedDigest: checked.review.digest,
+          turnedOff: answer.turnedOff,
+        })
+        if (approved.kind !== "updated") return false
+        await acceptAppSetup(approved.review, pkg, answer.computer)
+        return true
+      } finally {
+        refresh()
+      }
+    },
+    [ask, canInstall, makeRequestId, refresh],
+  )
+  const update = useCallback(
+    (pkg: AppPackage): Promise<boolean> => {
+      const run = updates.current.then(() => updateNow(pkg))
+      updates.current = run.catch(() => undefined)
+      return run
+    },
+    [updateNow],
+  )
+
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -262,6 +323,7 @@ export function InstalledAppsProvider({
       gateway,
       outsideKeys,
       sandbox,
+      appSessions,
       installable: canInstall,
       requestId: makeRequestId,
       listing,
@@ -270,11 +332,13 @@ export function InstalledAppsProvider({
       markChanged,
       setMounted,
       setUp,
+      update,
     }),
     [
       gateway,
       outsideKeys,
       sandbox,
+      appSessions,
       canInstall,
       makeRequestId,
       listing,
@@ -283,6 +347,7 @@ export function InstalledAppsProvider({
       markChanged,
       setMounted,
       setUp,
+      update,
     ],
   )
 

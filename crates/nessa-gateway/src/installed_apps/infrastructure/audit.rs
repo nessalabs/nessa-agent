@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use nessa_apps_core::setup::SetupStep;
 
 use crate::installed_apps::application::{
-    step_name, AppsAudit, AppsEvent, AppsRecord, AuditUnavailable,
+    step_name, AppsAudit, AppsCause, AppsEvent, AppsRecord, AuditUnavailable, UpdateApprover,
 };
 
 pub struct DurableAppsAudit {
@@ -32,6 +32,13 @@ fn switch(on: bool) -> &'static str {
         "on"
     } else {
         "off"
+    }
+}
+
+fn approver_name(approver: UpdateApprover) -> &'static str {
+    match approver {
+        UpdateApprover::SignatureCheck => "signature_check",
+        UpdateApprover::Person => "person",
     }
 }
 
@@ -58,6 +65,50 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "failed",
             "app_install",
             json!({ "reason": reason, "after": "absent" }),
+        ),
+        AppsEvent::UpdateAsked {
+            from_digest,
+            digest,
+            package_version,
+            trust,
+            installed_trust,
+            widened,
+        } => (
+            "asked",
+            "app_update",
+            json!({ "before": from_digest, "digest": digest, "packageVersion": package_version, "trust": trust, "installedTrust": installed_trust, "widened": widened, "after": from_digest }),
+        ),
+        AppsEvent::UpdateRequested {
+            from_digest,
+            digest,
+            package_version,
+            trust,
+            installed_trust,
+            widened,
+            approved_by,
+            turned_off,
+        } => (
+            "requested",
+            "app_update",
+            json!({ "before": from_digest, "digest": digest, "packageVersion": package_version, "trust": trust, "installedTrust": installed_trust, "widened": widened, "approvedBy": approver_name(*approved_by), "turnedOff": turned_off }),
+        ),
+        AppsEvent::Updated {
+            from_digest,
+            digest,
+            generation,
+        } => (
+            "updated",
+            "app_update",
+            json!({ "before": from_digest, "after": digest, "generation": generation }),
+        ),
+        AppsEvent::UpdateFailed {
+            from_digest,
+            digest,
+            reason,
+        } => (
+            "failed",
+            "app_update",
+            json!({ "before": from_digest, "requested": digest, "after": from_digest, "reason": reason }),
         ),
         AppsEvent::UninstallRequested { package_version } => (
             "requested",
@@ -150,25 +201,90 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_mount",
             json!({ "before": before, "requested": sidebar, "after": before, "reason": reason }),
         ),
+        AppsEvent::ApprovalChangeRequested {
+            digest,
+            before,
+            approved,
+        } => (
+            "requested",
+            "app_team_approval",
+            json!({ "digest": digest, "before": before, "after": approved }),
+        ),
+        AppsEvent::ApprovalChanged {
+            digest,
+            before,
+            approved,
+        } => (
+            if *approved { "approved" } else { "unapproved" },
+            "app_team_approval",
+            json!({ "digest": digest, "before": before, "after": approved }),
+        ),
+        AppsEvent::ApprovalChangeFailed {
+            digest,
+            before,
+            approved,
+            reason,
+        } => (
+            "failed",
+            "app_team_approval",
+            json!({ "digest": digest, "before": before, "requested": approved, "after": before, "reason": reason }),
+        ),
+        AppsEvent::SourceBlockRequested {
+            source,
+            before,
+            blocked,
+        } => (
+            "requested",
+            "app_source_block",
+            json!({ "source": source, "before": before, "after": blocked }),
+        ),
+        AppsEvent::SourceBlockChanged {
+            source,
+            before,
+            blocked,
+            ended,
+        } => (
+            if *blocked { "blocked" } else { "unblocked" },
+            "app_source_block",
+            json!({ "source": source, "before": before, "after": blocked, "ended": ended }),
+        ),
+        AppsEvent::SourceBlockFailed {
+            source,
+            before,
+            blocked,
+            stored,
+            ended,
+            failed,
+            reason,
+        } => (
+            "failed",
+            "app_source_block",
+            json!({ "source": source, "before": before, "requested": blocked, "after": if *stored { *blocked } else { *before }, "ended": ended, "failed": failed, "reason": reason }),
+        ),
     };
-    (
-        phase,
-        json!({
+    let (cause, blocked_source) = match &record.cause {
+        AppsCause::CallerRequested => ("caller_requested", None),
+        AppsCause::SourceBlocked { source } => ("source_blocked", Some(source)),
+    };
+    let mut value = json!({
             "kind": kind,
             "operationId": record.operation_id,
             "requestId": record.request_id,
-            "appId": record.app_id,
+            "appId": (!record.app_id.is_empty()).then_some(&record.app_id),
             "phase": phase,
             "details": details,
-            "cause": "caller_requested",
+            "cause": cause,
             "initiator": {
                 "kind": "caller",
                 "organizationId": record.caller.organization_id,
                 "principalId": record.caller.principal_id,
                 "credentialId": record.caller.credential_id,
             },
-        }),
-    )
+    });
+    if let (Some(source), Value::Object(fields)) = (blocked_source, &mut value) {
+        fields.insert("blockedSource".into(), json!(source));
+    }
+    (phase, value)
 }
 
 impl AppsAudit for DurableAppsAudit {

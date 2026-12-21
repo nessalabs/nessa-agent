@@ -13,6 +13,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-gateway/src/installed_apps/application.rs
   - crates/nessa-conversation/src/application/service/principals.rs
+  - crates/nessa-gateway/src/product/issues.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AppProjectChats.tla
@@ -60,6 +61,25 @@ stateDiagram-v2
 - **One owner.** The person owns the chat, so it is listed, moved and
   deleted like the rest of the project. The app's reach is a separate
   permit keyed on the project's `madeFor`, never ownership.
+- **The issue lead is one of them.** An agent lead the app starts with an
+  issue (`startLead`, PLUGIN-003) is created the same way, as the app in
+  its project, so it is the person's chat made for the app: counted as the
+  app's work and removed with the project. When the issue is refused after
+  the lead started, the lead stays, since the app's own delete leaves it.
+- **So is a saved artifact's chat.** `artifact.save` (PLUGIN-003, 010)
+  starts its chat the same way and records the file there for the person,
+  with the app beside them. A save whose name, type or size is refused
+  starts no chat. The chat's id comes from the app and the save's
+  `requestId`, so a retry finds the chat and the record its first attempt
+  made instead of saving twice; if the record is refused, the chat stays, as
+  a refused issue's lead does.
+- **Chat first, then the gate.** A save's chat and an issue's lead are each
+  created as the app's own admitted create, under its gate, and the record
+  or the issue is written afterwards in `while_unfenced`
+  (`create_then_while_unfenced`); neither call holds the gate its chat's
+  create waits for, and nothing is recorded or filed once uninstall has
+  fenced the app. A lead created just before the fence is the person's chat
+  made for the app and goes with the project.
 - **Under the gate.** Uninstall waits for an act in flight to land, then
   removes the project and its chats, so nothing the app started is left
   behind and no act lands after.

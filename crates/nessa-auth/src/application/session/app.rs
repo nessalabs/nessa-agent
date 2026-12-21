@@ -143,6 +143,7 @@ pub enum AppCallAsk {
     Channel,
     OwnProject,
     OtherProject,
+    StartLead,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -157,6 +158,7 @@ impl AppCallAsk {
             Self::Channel => "channel",
             Self::OwnProject => "ownProject",
             Self::OtherProject => "otherProject",
+            Self::StartLead => "startLead",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
         }

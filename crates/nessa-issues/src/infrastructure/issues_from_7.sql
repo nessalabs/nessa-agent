@@ -50,4 +50,3 @@ UPDATE project_sources SET source_version = source_version + 1, watermark = NULL
     read_count = 0, scan_on = 0, scan_since = NULL, scan_began = NULL, scan_offset = 0,
     scan_floor = NULL, scan_last = NULL, synced_at = NULL, outcome = NULL, attempted_at = NULL
     WHERE kind = 'github';
-PRAGMA user_version = 8;

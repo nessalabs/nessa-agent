@@ -50,7 +50,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 13] = [
+pub(super) const APP_METHODS: [&str; 14] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
@@ -64,6 +64,7 @@ pub(super) const APP_METHODS: [&str; 13] = [
     "issue.create",
     "issue.list",
     "issue.read",
+    "artifact.save",
 ];
 
 /// The app session `evidence` proves, when this gateway issues app
@@ -273,6 +274,9 @@ async fn answer(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
+    if frame.method == "artifact.save" {
+        return super::app_artifacts::save(state, session, frame).await;
+    }
     if frame.method.starts_with("issue.") {
         let Some(project) = own_project else {
             return failure(&frame.id, "forbidden");
@@ -326,12 +330,15 @@ fn asks(
                 }
             }
         }
-        "issue.create" | "issue.list" | "issue.read" => {
+        "issue.create" | "issue.list" | "issue.read" | "artifact.save" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
             match (named, own_project) {
                 (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::OtherProject),
                 (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
                 (_, None) => asks.push(AppCallAsk::Channel),
+            }
+            if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
+                asks.push(AppCallAsk::StartLead);
             }
         }
         "conversation.send" | "conversation.steer" => {
