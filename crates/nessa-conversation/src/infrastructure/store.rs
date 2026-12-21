@@ -1683,6 +1683,32 @@ impl ConversationRepository for LocalConversationStore {
             .collect()
         })
     }
+    fn made_for(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let app = app.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id FROM conversations
+                     WHERE organization_id = ?1 AND made_for = ?2
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([organization, app], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            rows.map(|id| {
+                ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
+            })
+            .collect()
+        })
+    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,

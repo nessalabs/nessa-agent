@@ -115,7 +115,7 @@ Sources:
   Required scenarios: artifact-by-app, issue-by-app
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. An app reaches no chat in any other project this way.
+- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat still counts as the app's own work: its kept count, its running limit and a stop of its work include it. An app reaches no chat in any other project this way.
   Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -204,7 +204,7 @@ Checks that have landed:
   `spec_plugin_011_uninstall_removes_the_apps_project_before_it_goes` in
   `tests/installed_apps/mod.rs` (a failed removal keeps the app installed;
   the retry removes the project and records it before the app goes).
-- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs`
+- PLUGIN-016: `spec_plugin_016_*` in `tests/conversation/access_policy.rs` and `tests/conversation/channels.rs`
   (`app.made_for_act/read/locate` for the app the chat's project was made
   for, and nothing for another app, organization, a plain chat, a deleted
   one, erase, share or move) and in `tests/conversation/channels.rs` (the

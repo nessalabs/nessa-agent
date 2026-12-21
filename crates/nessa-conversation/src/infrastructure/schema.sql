@@ -52,6 +52,8 @@ CREATE TABLE conversations (
         REFERENCES catalogue_owners (organization_id, owner_kind, owner_id)
 ) STRICT;
 CREATE INDEX conversations_by_owner ON conversations (organization_id, owner_kind, owner_id);
+CREATE INDEX conversations_by_made_for ON conversations (organization_id, made_for)
+    WHERE made_for IS NOT NULL;
 CREATE INDEX conversations_by_owner_namespace ON conversations
     (organization_id, owner_kind, owner_id, app_namespace);
 CREATE INDEX conversations_catalogue ON conversations

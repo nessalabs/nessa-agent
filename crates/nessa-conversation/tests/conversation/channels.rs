@@ -2351,6 +2351,60 @@ async fn spec_projdef_002_each_change_is_audited_and_only_the_owner_of_a_made_pr
 }
 
 #[tokio::test]
+async fn spec_plugin_016_an_apps_project_chats_count_as_its_own_work() {
+    let fixture = Fixture::new();
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = fixture
+        .service
+        .create_channel(
+            caller("person", "setup-i1"),
+            caller("person", "setup-i1").owner(),
+            "setup-i1".into(),
+            ChannelRequest {
+                made_for: Some(app.clone()),
+                ..request(None)
+            },
+        )
+        .await
+        .unwrap();
+    fixture
+        .service
+        .create(
+            new_id(),
+            caller("person", "own"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    for name in ["first", "second"] {
+        fixture
+            .service
+            .create(
+                new_id(),
+                caller(app.as_str(), name),
+                RequestedConversation {
+                    channel: Some(project.id().clone()),
+                    ..RequestedConversation::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let activity = fixture
+        .service
+        .principal_activity(&caller(app.as_str(), "activity"))
+        .await
+        .unwrap();
+    assert_eq!(activity.kept, 2);
+    let other = fixture
+        .service
+        .principal_activity(&caller("app:person:tasks", "activity"))
+        .await
+        .unwrap();
+    assert_eq!(other.kept, 0);
+}
+
+#[tokio::test]
 async fn spec_plugin_016_an_app_starts_and_acts_on_a_chat_in_its_own_project() {
     let fixture = Fixture::new();
     let app = PrincipalId::new("app:person:notes").unwrap();

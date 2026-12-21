@@ -261,13 +261,15 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
     ) -> Result<HashSet<ConversationId>, ConversationError> {
-        Ok(self
-            .inner
-            .metadata
-            .owned(&caller.owner())
-            .await?
-            .into_iter()
-            .collect())
+        let metadata = &self.inner.metadata;
+        let mut kept: HashSet<ConversationId> =
+            metadata.owned(&caller.owner()).await?.into_iter().collect();
+        kept.extend(
+            metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
+        Ok(kept)
     }
 
     /// What `caller`'s principal keeps and has at work now.
