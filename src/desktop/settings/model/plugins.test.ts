@@ -23,7 +23,6 @@ const student: InstalledAppFacts = {
   name: "Student workspace",
   version: "1.3.0",
   live: true,
-  running: false,
 }
 const butler: InstalledAppFacts = {
   appId: "repo-butler",
@@ -31,7 +30,6 @@ const butler: InstalledAppFacts = {
   version: "0.1.0",
   source: "butler.example.com",
   live: false,
-  running: false,
 }
 const githubOn: McpServerFacts = {
   name: "github",

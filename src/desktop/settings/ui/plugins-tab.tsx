@@ -63,7 +63,6 @@ function useAppsReading(): Reading<InstalledAppFacts> {
         version: app.packageVersion,
         ...(app.source === undefined ? {} : { source: app.source }),
         live: setupIsLive(app.setup),
-        running: (app.running ?? 0) > 0,
       })),
     }
   }, [gateway, listing])

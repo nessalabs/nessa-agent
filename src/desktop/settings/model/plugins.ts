@@ -37,7 +37,6 @@ export interface InstalledAppFacts {
   readonly version: string
   readonly source?: string
   readonly live: boolean
-  readonly running: boolean
 }
 
 export interface McpServerFacts {
@@ -105,7 +104,7 @@ function card(
 function appCard(app: InstalledAppFacts): PluginCard {
   return card("app", app.appId, {
     name: app.name,
-    state: !app.live ? "Setup didn’t finish" : app.running ? "Running" : "Ready",
+    state: app.live ? "Ready" : "Setup didn’t finish",
     attention: !app.live,
     author: app.source === undefined ? "Local app" : `By ${app.source}`,
     parts: [
