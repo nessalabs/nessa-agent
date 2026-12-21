@@ -671,20 +671,16 @@ pub(super) struct ServedAuthorityConnector {
 
 pub(super) fn served_connector(
     organization: OrganizationId,
-    hosted: Option<&HostedIdentity>,
     identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
-) -> Option<Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector>> {
-    if hosted.is_some() {
-        return None;
-    }
-    Some(Arc::new(ServedAuthorityConnector {
+) -> Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector> {
+    Arc::new(ServedAuthorityConnector {
         organization,
         identity,
         signer,
         clock,
-    }))
+    })
 }
 
 impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
@@ -809,22 +805,12 @@ mod tests {
         })
         .await;
         assert!(matches!(result, Err(ServedStartError::IdentityEnvRefused)));
-        assert!(served_connector(
+        let _connector = served_connector(
             OrganizationId::new("org-a").unwrap(),
-            Some(hosted),
-            Arc::new(DummyIdentity),
-            signer.clone(),
-            Arc::new(FixedClock),
-        )
-        .is_none());
-        assert!(served_connector(
-            OrganizationId::new("org-a").unwrap(),
-            None,
             Arc::new(DummyIdentity),
             signer,
             Arc::new(FixedClock),
-        )
-        .is_some());
+        );
     }
 
     struct TestClock(std::sync::atomic::AtomicU64);

@@ -1221,10 +1221,9 @@ pub(super) async fn product_state(
             nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
         )),
     );
-    let connector = enterprise_identity.and_then(|identity| {
+    let connector = enterprise_identity.map(|identity| {
         super::enterprise_link::served_connector(
             organization.clone(),
-            config.hosted_identity(),
             identity,
             statement_signer.clone(),
             product.clock.clone(),

@@ -26,6 +26,7 @@ export type LocalGatewayOptions = {
   readonly environment?: Readonly<Record<string, string>>
   readonly serverArgs?: readonly string[]
   readonly native?: boolean
+  readonly skipOwnerProvision?: boolean
   readonly host?: HostEnvironment
   readonly directory?: string
   readonly process?: string
@@ -72,14 +73,16 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
           directory,
           host,
         )
-        const ownerTokenFile = provisionOwner(executable, env, directory, context.run)
+        const ownerTokenFile = options.skipOwnerProvision
+          ? ""
+          : provisionOwner(executable, env, directory, context.run)
         const namespace = join(
           directory,
           env.NESSA_STAGE,
           "instances",
           env.NESSA_INSTANCE,
         )
-        const appTokenFile = appTokenOf(namespace)
+        const appTokenFile = options.skipOwnerProvision ? "" : appTokenOf(namespace)
         const configPath = join(namespace, "config.json")
         if (context.agents !== undefined && context.agents.length > 0)
           writeAgentConfig(configPath, join(directory, "workspace"), context.agents)
