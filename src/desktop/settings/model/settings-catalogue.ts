@@ -63,6 +63,20 @@ export const settingsCategories = [
     ],
   },
   {
+    id: "plugins",
+    label: "Plugins",
+    scope: "general",
+    kind: "workspace",
+    tabs: [
+      {
+        id: "plugins",
+        label: "Plugins",
+        keywords:
+          "plugin plugins extensions installed apps mcp servers hooks cookie helpers add",
+      },
+    ],
+  },
+  {
     id: "terminal",
     label: "Terminal",
     scope: "general",

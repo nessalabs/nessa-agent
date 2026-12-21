@@ -271,6 +271,8 @@ Sources:
   Required scenarios: audit-every-transition
 - **PLUGIN-015**: Secrets and host tokens never enter an app's frame.
   Required scenarios: frame-gets-no-secret
+- **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
+  Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
 
 ## Model rules
 
@@ -302,6 +304,11 @@ Sources:
   state of `src/desktop/installed-apps/model/app-session-share.ts`, two
   frames): `OneIssueAtATime`, `OpenOnlyWhileHeld`, `EveryHolderKnowsItsSession`,
   `StaleNewsChangesNothing`, each with a negative control in the same file.
+- PLUGIN-017: `plugins.test.ts` (TS pure model, every reachable state of
+  `src/desktop/settings/model/plugins.ts` over sources that appear, go and
+  fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`
+  (expected from the sources' names, not the cards' ids), `PartialSaysSo`,
+  each with a negative control in the same file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
@@ -336,6 +343,28 @@ Cores, bounds and reused parts, before code.
   `MAX_BLOCKED_SOURCES` = 256 blocked domains; one `app_version.*` check is
   O(a + b + d) in the approvals, the blocks and the source's domains, d
   bounded by 127 labels.
+- Settings › Plugins (PLUGIN-017) is `src/desktop/settings/model/plugins.ts`,
+  pure: the four readings in, the cards, what is still read and what could
+  not be read out. Building the listing is O(n log n) in its cards (sorted
+  by name), n at most 256 apps plus the servers, agents and helpers listed;
+  grouping servers by name is O(s) with one map; search is O(n * q) in the
+  query's words. Grouping servers is the MCP servers tab's own `groupsOf`,
+  O(s). `ui/plugins-tab.tsx` reads each source through what its owner
+  publishes: `InstalledAppsContext.listing`; `useMcpServerList`
+  (`ui/use-mcp-servers.ts`, the MCP servers tab's own reducer and requests,
+  with `listStanding` in `model/mcp-servers.ts` saying what its list means:
+  reading, none, unread with the tab's sentence, or its groups);
+  `useNativeHooksChoice` (`ui/native-hooks-rows.tsx`, with its focus and
+  visibility re-read); and `useCookieHelpers` (`ui/browser-settings.tsx`,
+  which alone decides a helper is ready). Each of those holds its answer with
+  the source it came from, so a replaced source reads as being read and its
+  late answer changes nothing. `scripts/architecture/stream-owners.mjs` names
+  these owners, so a third reader fails the architecture check. Plugins keeps
+  nothing between visits and sends no write.
+  Not built, for want of a source: the "Made by Nessa" and "From your team"
+  sections (no shipped list, no listing of team approvals), the Skills tab,
+  example prompts and about text (no manifest field), Try now, team
+  connectors and issue providers (no window read), and agent entries.
 
 ## Verification
 
@@ -602,6 +631,33 @@ Checks that have landed:
   version asking nothing new installs, a wider one asks and installs on the
   person's yes, a version the team did not approve asks with what is off).
   It runs in CI only, like every eval story here.
+
+- PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the
+  four sources appearing, failing, being read and going while a card's page
+  is open: `EveryReadCardListed`, `PartialSaysSo`, `ShownPageIsListed`, each
+  with a negative control; and `lists-every-owner`, `one-name-one-card`,
+  `unread-source-said`, `search-narrows`), and `plugins-tab.test.tsx`
+  through the owners' contexts (`lists-every-owner`, `unread-source-said`
+  with a replaced gateway's late answer ignored, `search-narrows`,
+  `opens-its-owner` with the page owning the Settings header,
+  `page-follows-the-listing` when the open app is uninstalled and installed
+  again, the owner's sentence for a refused list and none for a gateway not
+  managing servers, "Nothing installed yet." only once whole, every source
+  reading before any answer, no replaced source's card painted in any
+  commit, and late hooks and helpers answers ignored). `listStanding` is
+  tested in `mcp-servers.test.ts`. No conversation reaches the page
+  (gate 19), but its focus is measured in real browsers: the eval stories
+  `verification/eval/desktop/stories/settings-plugins-focus.ts` and
+  `settings-plugins-focus-webkit.ts` (`focus-follows-the-page`, in Chromium
+  and WebKit, through `verification/eval/desktop/plugins-focus.ts` on
+  `settings-preview.html?view=plugins`) Tab to a card's open button and
+  press Enter, then Shift+Tab to the breadcrumb's Plugins step and press
+  Enter, and do the same with the mouse on another card, asserting the
+  active element is `#settings-heading` on the page and that card's open
+  button after Back. CI's eval workflow runs them (`pnpm eval --tier full
+  --engine chromium|webkit`, and the merge tier's stories). The
+  coherence screens `settings-plugins` and `settings-plugins-page` shoot
+  the list and a card's page.
 
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
