@@ -29,7 +29,7 @@ export default story(
       await owner.apps.approveVersion("blocked-notes", listed.digest, true, randomUUID()),
       "the team approves the installed version",
     )
-    assert.deepEqual(review.requestedCapabilities, FULL)
+    assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())
     const issued = await owner.apps.issueCredential("blocked-notes", randomUUID())
     const app = await connectApp(world, issued.credential)
     try {
