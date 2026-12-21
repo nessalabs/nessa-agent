@@ -11,7 +11,6 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 pub(super) async fn save(
     state: &ProductRouteState,
     app_session: &ScopedAppSession,
-    own_project: Option<&str>,
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some(service) = state.conversation.service.as_ref() else {
@@ -20,9 +19,6 @@ pub(super) async fn save(
     let Ok(params) = serde_json::from_value::<ArtifactSaveParams>(frame.params.clone()) else {
         return failure(&frame.id, "invalid_request");
     };
-    if own_project != Some(params.project_id.as_str()) {
-        return failure(&frame.id, "forbidden");
-    }
     let app = app_session.app_identity();
     let work = async {
         let channel = (params.project_id.as_str() != ChannelId::DEFAULT)

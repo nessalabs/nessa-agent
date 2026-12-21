@@ -359,7 +359,7 @@ impl ConversationService {
             caller.surface_id.clone(),
             caller.action_id.clone(),
         )?;
-        if person.principal_id != save.person || record.made_for() != Some(&caller.principal_id) {
+        if person.principal_id != save.person {
             return Err(ConversationError::NotFound);
         }
         let actor = person.actor()?;

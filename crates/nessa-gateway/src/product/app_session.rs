@@ -275,7 +275,7 @@ async fn answer(
     own_project: Option<&str>,
 ) -> OutgoingMessage {
     if frame.method == "artifact.save" {
-        return super::app_artifacts::save(state, session, own_project, frame).await;
+        return super::app_artifacts::save(state, session, frame).await;
     }
     if frame.method.starts_with("issue.") {
         let Some(project) = own_project else {
