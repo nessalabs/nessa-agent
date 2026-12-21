@@ -8,6 +8,7 @@ pub(super) mod launcher;
 pub(super) mod manifest;
 pub(super) mod server;
 pub(super) mod server_process;
+pub(super) mod shipped;
 
 #[cfg(feature = "disposable-store")]
 pub(crate) mod installed_store;

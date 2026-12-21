@@ -16,10 +16,21 @@ when
   principal.approved.contains({ app: resource.app, digest: resource.digest })
 };
 
+@id("app_version.made_by_nessa")
+permit (
+  principal is NessaAppVersion::Team,
+  action == NessaAppVersion::Action::"madeByNessa",
+  resource is NessaAppVersion::Version
+)
+when { resource.shipped };
+
 @id("app_version.blocked_source")
 forbid (
   principal is NessaAppVersion::Team,
-  action in [NessaAppVersion::Action::"install", NessaAppVersion::Action::"installOnCheck"],
+  action in
+    [NessaAppVersion::Action::"install",
+     NessaAppVersion::Action::"installOnCheck",
+     NessaAppVersion::Action::"madeByNessa"],
   resource is NessaAppVersion::Version
 )
 when

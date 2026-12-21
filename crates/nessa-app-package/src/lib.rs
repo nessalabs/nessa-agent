@@ -48,6 +48,7 @@ pub use infrastructure::server::{
     SERVER_LOG,
 };
 pub use infrastructure::server_process::SystemServerProcesses;
+pub use infrastructure::shipped::{shipped_package, shipped_version, ShippedRefusal};
 
 #[cfg(feature = "disposable-store")]
 pub use infrastructure::installed_store::{
