@@ -108,7 +108,8 @@ it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store only cl
     roomy,
     "w".repeat(QUOTED_SELECTION_LIMITS.commentBytes + 1),
   )
-  expect(bytes(typed.kept)).toBeLessThanOrEqual(QUOTED_SELECTION_LIMITS.commentBytes)
+  expect(bytes(typed.kept)).toBe(QUOTED_SELECTION_LIMITS.commentBytes)
+  expect(typed.kept.endsWith("…")).toBe(true)
   expect(typed.note).toBe("")
 })
 
