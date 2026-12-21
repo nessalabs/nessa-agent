@@ -253,6 +253,42 @@ export const screens = [
     sources: chatImageSources,
   },
   {
+    name: "chat-quote-chip",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const prose = page.locator('[data-role="agent"] .workspace-message-body p').first()
+      await prose.waitFor()
+      await prose.evaluate((node) => {
+        const text = [...node.childNodes].find(
+          (child) =>
+            child.nodeType === Node.TEXT_NODE && (child.textContent ?? "").length > 24,
+        )
+        if (!text) throw new Error("no reply words to select")
+        const range = node.ownerDocument.createRange()
+        range.setStart(text, 0)
+        range.setEnd(text, Math.min(40, text.textContent.length))
+        const selection = node.ownerDocument.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(range)
+        node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))
+      })
+      const pill = page.locator("[data-quote-selection]")
+      await pill.getByRole("button", { name: "Comment", exact: true }).click()
+      await pill
+        .getByRole("textbox", { name: "Comment on the selection" })
+        .fill("Why this order?")
+      await pill.getByRole("button", { name: "Add to message" }).click()
+      await page.locator(".desktop-composer-quote .desktop-quote-chip").first().waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/ui/composer-quotes.",
+      "src/desktop/workspace/ui/transcript/quote-selection.",
+    ],
+  },
+  {
     name: "chat-image-view",
     page: "/desktop.html",
     ready: css.workspace,

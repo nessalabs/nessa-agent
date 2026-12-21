@@ -45,3 +45,8 @@
   text-decoration: underline 2px var(--nessa-attention);
   text-underline-offset: 4px;
 }
+
+.workspace-quote-selection[data-composing="true"] > [data-slot="selection-tooltip-row"] {
+  min-width: 240px;
+  transition: min-width var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
+}
