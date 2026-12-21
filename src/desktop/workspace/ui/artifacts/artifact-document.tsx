@@ -67,7 +67,7 @@ import {
 } from "../../model/artifact-comment-pending"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
-import { artifactWriterName } from "../../model/artifact-writer"
+import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
 import { DashboardArtifact } from "./dashboard/dashboard-artifact"
 import {
@@ -437,6 +437,7 @@ export function ArtifactDocument({
     </>
   )
 
+  const writer = appWriterNote(heldVersion)
   const note = gone ? (
     <span className="artifact-toolbar-note">Deleted</span>
   ) : draft?.unsaved ? (
@@ -449,9 +450,9 @@ export function ArtifactDocument({
     >
       {refusal === "unknown" ? "Not saved yet · Try again" : refusalWords(refusal)}
     </span>
-  ) : version?.author.app !== undefined ? (
+  ) : writer !== undefined ? (
     <span className="artifact-toolbar-note" data-artifact-writer="app">
-      {artifactWriterName(version.author, "")}
+      {writer}
     </span>
   ) : null
 

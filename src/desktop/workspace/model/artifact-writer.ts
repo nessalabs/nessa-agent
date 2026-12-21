@@ -9,3 +9,10 @@ export function artifactWriterName(author: ArtifactAuthor, agent: string): strin
   if (author.kind === "agent") return agent
   return person()
 }
+
+export function appWriterNote(
+  shown: { readonly author: ArtifactAuthor } | undefined,
+): string | undefined {
+  if (shown?.author.app === undefined) return undefined
+  return artifactWriterName(shown.author, "")
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { artifactWriterName } from "./artifact-writer"
+import { appWriterNote, artifactWriterName } from "./artifact-writer"
 
 describe("PLUGIN-010", () => {
   it("names the app and the person it saved an artifact for", () => {
@@ -22,5 +22,18 @@ describe("PLUGIN-010", () => {
     expect(
       artifactWriterName({ kind: "person", person: "p-1", personName: "Ada" }, "Claude"),
     ).toBe("Ada")
+  })
+
+  it("notes the app only on the version whose text is shown", () => {
+    const app = {
+      kind: "person",
+      person: "p-1",
+      personName: "Ada",
+      app: "student-workspace",
+    } as const
+    const person = { kind: "person", person: "p-1", personName: "Ada" } as const
+    expect(appWriterNote({ author: app })).toBe("Student workspace for Ada")
+    expect(appWriterNote({ author: person })).toBeUndefined()
+    expect(appWriterNote(undefined)).toBeUndefined()
   })
 })
