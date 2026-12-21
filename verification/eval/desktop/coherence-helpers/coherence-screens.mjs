@@ -913,6 +913,8 @@ export const screens = [
       "src/desktop/settings/model/plugins.ts",
       "src/desktop/settings/ui/plugins-tab.tsx",
       "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/use-mcp-servers.ts",
+      "src/desktop/settings/model/mcp-servers.ts",
       "src/desktop/ui/mark-tile.",
     ],
   },
@@ -930,6 +932,7 @@ export const screens = [
     sources: [
       "src/desktop/settings/ui/plugins-tab.tsx",
       "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/settings/ui/settings-layout.tsx",
       "src/desktop/ui/mark-tile.",
     ],
   },

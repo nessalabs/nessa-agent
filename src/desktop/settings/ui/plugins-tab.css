@@ -92,8 +92,9 @@
 .settings-plugin-crumb {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--desktop-text-footnote);
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
   color: var(--desktop-muted);
 }
 
@@ -104,10 +105,13 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+  transition: color var(--desktop-fast) ease;
 }
 
-.settings-plugin-crumb button:hover {
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  .settings-plugin-crumb button:hover {
+    color: var(--foreground);
+  }
 }
 
 .settings-plugin-crumb span {
@@ -115,8 +119,9 @@
 }
 
 .settings-plugin-crumb svg {
-  width: 12px;
-  height: 12px;
+  flex: none;
+  width: 13px;
+  height: 13px;
 }
 
 .settings-plugin-head {
@@ -138,7 +143,7 @@
   margin: 20px 0 4px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--settings-hairline);
-  font-size: var(--desktop-text-callout);
+  font-size: var(--desktop-text-title);
   font-weight: 500;
 }
 
@@ -151,13 +156,6 @@
   align-items: center;
   gap: 12px;
   padding: 8px 0;
-}
-
-.settings-plugin-part > svg {
-  width: var(--desktop-row-icon);
-  height: var(--desktop-row-icon);
-  flex: none;
-  color: var(--desktop-muted);
 }
 
 @media (width < 720px) {

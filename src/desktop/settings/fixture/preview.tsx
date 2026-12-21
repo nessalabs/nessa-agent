@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
 import { previewGrants } from "../../permissions/fixture/preview-grants"
 import { PermissionGrantsProvider } from "../../permissions/ui/permission-grants-context"
@@ -41,6 +42,10 @@ import {
 import { changeFeatures } from "../../app-mode"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { TeamsProvider } from "../ui/teams-context"
+import { CookieHelpersContext, type CookieHelpersSource } from "../ui/browser-settings"
+import { learnAgents } from "../../../onboarding/model/onboarding"
+import describedAgents from "../../../../protocol/defaults/agents-described.json"
+import type { AgentsDescribeResult } from "@nessa/client"
 import type { TeamPerson, WaitingInvite } from "../../teams"
 
 const params = new URLSearchParams(window.location.search)
@@ -517,6 +522,67 @@ const permissionRulesFixture: PermissionRulesGateway = {
 
 const pluginsPreview = view === "plugins"
 const pluginsAppsFixture = pluginsPreview ? sampleInstalledApps() : undefined
+if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
+const pluginsMcpFixture: McpServersGateway = {
+  ...mcpLoadedFixture,
+  list: async () => ({
+    ok: true,
+    value: {
+      revision: "rev_1",
+      servers: [
+        {
+          name: "filesystem",
+          command: "npx",
+          args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"],
+          envNames: [],
+          enabled: true,
+          managed: false,
+        },
+        {
+          name: "github",
+          command: "npx",
+          args: ["-y", "@modelcontextprotocol/server-github"],
+          envNames: ["GITHUB_TOKEN"],
+          enabled: false,
+          managed: false,
+        },
+        {
+          name: "linear",
+          command: "",
+          args: [],
+          envNames: [],
+          enabled: true,
+          managed: false,
+          url: "https://mcp.linear.app/sse",
+          remoteId: "remote_linear",
+          authorization: {
+            phase: "consent_needed",
+            tokenExpired: false,
+            refreshFailing: false,
+            scopeRequired: false,
+          },
+        },
+        {
+          name: "nessa",
+          command: "nessa",
+          args: ["mcp"],
+          envNames: [],
+          enabled: true,
+          managed: true,
+        },
+      ],
+    },
+  }),
+}
+const cookieHelpersFixture: CookieHelpersSource = {
+  read: async () => ({
+    kind: "helpers",
+    helpers: [
+      { hosts: ["github.com", "gitlab.com"], state: "ready" },
+      { hosts: ["accounts.example.com"], state: "missing" },
+    ],
+  }),
+}
 const nativeHooksFixture: NativeHooksGateway = {
   read: async () => ({ ok: true, choice: { claude: true, codex: false } }),
   set: pending,
@@ -532,137 +598,161 @@ if (showPeoplePreview || view === "terminal-overflow") {
 
 const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
 
+function PluginsHelpers({ children }: { children: ReactNode }) {
+  return pluginsPreview ? (
+    <CookieHelpersContext.Provider value={cookieHelpersFixture}>
+      {children}
+    </CookieHelpersContext.Provider>
+  ) : (
+    children
+  )
+}
+
 createRoot(document.getElementById("root") as HTMLElement).render(
-  <Provider store={previewStore}>
-    <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
-      <AgentRuntimesFixture
-        claude={params.get("claude") ?? "outdated"}
-        host={runtimeHost}
-        listed={params.get("listed") !== "no"}
-        catalog={params.get("catalog")}
-      >
-        <McpServersProvider
-          gateway={view === "mcp" || pluginsPreview ? mcpLoadedFixture : gateway}
+  <PluginsHelpers>
+    <Provider store={previewStore}>
+      <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
+        <AgentRuntimesFixture
+          claude={params.get("claude") ?? "outdated"}
+          host={runtimeHost}
+          listed={params.get("listed") !== "no"}
+          catalog={params.get("catalog")}
         >
-          <NativeHooksProvider gateway={pluginsPreview ? nativeHooksFixture : undefined}>
-            <GatewayRegistryProvider
-              registry={view === "gateways" ? gatewayRegistryFixture : undefined}
+          <McpServersProvider
+            gateway={
+              view === "mcp"
+                ? mcpLoadedFixture
+                : pluginsPreview
+                  ? pluginsMcpFixture
+                  : gateway
+            }
+          >
+            <NativeHooksProvider
+              gateway={pluginsPreview ? nativeHooksFixture : undefined}
             >
-              <LaunchSourcesProvider gateway={undefined} available={view === "advanced"}>
-                <TerminalResumeProvider
-                  gateway={
-                    view === "terminal-overflow" ? terminalOverflowFixture : undefined
-                  }
+              <GatewayRegistryProvider
+                registry={view === "gateways" ? gatewayRegistryFixture : undefined}
+              >
+                <LaunchSourcesProvider
+                  gateway={undefined}
+                  available={view === "advanced"}
                 >
-                  <PermissionRulesProvider
-                    gateway={view === "privacy" ? permissionRulesFixture : undefined}
+                  <TerminalResumeProvider
+                    gateway={
+                      view === "terminal-overflow" ? terminalOverflowFixture : undefined
+                    }
                   >
-                    <PermissionGrantsProvider
-                      value={view === "privacy" ? previewGrants : undefined}
+                    <PermissionRulesProvider
+                      gateway={view === "privacy" ? permissionRulesFixture : undefined}
                     >
-                      <BoatProvider
-                        gateway={
-                          view === "accounts-clouds" ? boatConnectedFixture : undefined
-                        }
+                      <PermissionGrantsProvider
+                        value={view === "privacy" ? previewGrants : undefined}
                       >
-                        <Agent37Provider
+                        <BoatProvider
                           gateway={
-                            view === "accounts-clouds"
-                              ? agent37ConnectedFixture
-                              : undefined
+                            view === "accounts-clouds" ? boatConnectedFixture : undefined
                           }
                         >
-                          <LinkedDevicesProvider
+                          <Agent37Provider
                             gateway={
-                              view === "linked-devices" ? linkedGateway : undefined
+                              view === "accounts-clouds"
+                                ? agent37ConnectedFixture
+                                : undefined
                             }
                           >
-                            <NessaCloudProvider
+                            <LinkedDevicesProvider
                               gateway={
-                                view === "accounts" ||
-                                view === "accounts-clouds" ||
-                                view === "webhooks" ||
-                                view === "webhooks-disconnected"
-                                  ? nessaCloudFixture
-                                  : undefined
+                                view === "linked-devices" ? linkedGateway : undefined
                               }
                             >
-                              <VoiceKeyProvider
+                              <NessaCloudProvider
                                 gateway={
-                                  view === "accounts" || view === "accounts-clouds"
-                                    ? lockedVoice
+                                  view === "accounts" ||
+                                  view === "accounts-clouds" ||
+                                  view === "webhooks" ||
+                                  view === "webhooks-disconnected"
+                                    ? nessaCloudFixture
                                     : undefined
                                 }
                               >
-                                <InstalledAppsProvider
-                                  gateway={pluginsAppsFixture}
-                                  installable={pluginsPreview ? false : undefined}
-                                  outsideKeys={
-                                    view === "apps" ? outsideKeysFixture : undefined
+                                <VoiceKeyProvider
+                                  gateway={
+                                    view === "accounts" || view === "accounts-clouds"
+                                      ? lockedVoice
+                                      : undefined
                                   }
-                                  requestId={() => "preview-request"}
                                 >
-                                  <NessaCloudWebhooksProvider
-                                    gateway={
-                                      view === "webhooks"
-                                        ? webhooksFixture
-                                        : view === "webhooks-disconnected"
-                                          ? webhooksDisconnectedFixture
-                                          : undefined
+                                  <InstalledAppsProvider
+                                    gateway={pluginsAppsFixture}
+                                    installable={pluginsPreview ? false : undefined}
+                                    outsideKeys={
+                                      view === "apps" ? outsideKeysFixture : undefined
                                     }
+                                    requestId={() => "preview-request"}
                                   >
-                                    <TeamsProvider gateway={teamsPreview}>
-                                      <SettingsSurface
-                                        hostKind="browser"
-                                        browserSurface
-                                        tab={
-                                          showPeoplePreview
-                                            ? "people"
-                                            : pluginsPreview
-                                              ? "plugins"
-                                              : view === "agents"
-                                                ? "agents"
-                                                : view === "browser"
-                                                  ? "browser"
-                                                  : view === "linked-devices"
-                                                    ? "devices"
-                                                    : view === "accounts" ||
-                                                        view === "accounts-clouds"
-                                                      ? "accounts"
-                                                      : view === "webhooks" ||
-                                                          view === "webhooks-disconnected"
-                                                        ? "webhooks"
-                                                        : view === "apps"
-                                                          ? "installed-apps"
-                                                          : view === "gateways"
-                                                            ? "gateways"
-                                                            : view === "privacy"
-                                                              ? "access"
-                                                              : view === "advanced"
-                                                                ? "mode"
-                                                                : view ===
-                                                                    "terminal-overflow"
-                                                                  ? "terminal-resume"
-                                                                  : "integrations"
-                                        }
-                                        onClose={() => {}}
-                                      />
-                                    </TeamsProvider>
-                                  </NessaCloudWebhooksProvider>
-                                </InstalledAppsProvider>
-                              </VoiceKeyProvider>
-                            </NessaCloudProvider>
-                          </LinkedDevicesProvider>
-                        </Agent37Provider>
-                      </BoatProvider>
-                    </PermissionGrantsProvider>
-                  </PermissionRulesProvider>
-                </TerminalResumeProvider>
-              </LaunchSourcesProvider>
-            </GatewayRegistryProvider>
-          </NativeHooksProvider>
-        </McpServersProvider>
-      </AgentRuntimesFixture>
-    </ClockProvider>
-  </Provider>,
+                                    <NessaCloudWebhooksProvider
+                                      gateway={
+                                        view === "webhooks"
+                                          ? webhooksFixture
+                                          : view === "webhooks-disconnected"
+                                            ? webhooksDisconnectedFixture
+                                            : undefined
+                                      }
+                                    >
+                                      <TeamsProvider gateway={teamsPreview}>
+                                        <SettingsSurface
+                                          hostKind="browser"
+                                          browserSurface
+                                          tab={
+                                            showPeoplePreview
+                                              ? "people"
+                                              : pluginsPreview
+                                                ? "plugins"
+                                                : view === "agents"
+                                                  ? "agents"
+                                                  : view === "browser"
+                                                    ? "browser"
+                                                    : view === "linked-devices"
+                                                      ? "devices"
+                                                      : view === "accounts" ||
+                                                          view === "accounts-clouds"
+                                                        ? "accounts"
+                                                        : view === "webhooks" ||
+                                                            view ===
+                                                              "webhooks-disconnected"
+                                                          ? "webhooks"
+                                                          : view === "apps"
+                                                            ? "installed-apps"
+                                                            : view === "gateways"
+                                                              ? "gateways"
+                                                              : view === "privacy"
+                                                                ? "access"
+                                                                : view === "advanced"
+                                                                  ? "mode"
+                                                                  : view ===
+                                                                      "terminal-overflow"
+                                                                    ? "terminal-resume"
+                                                                    : "integrations"
+                                          }
+                                          onClose={() => {}}
+                                        />
+                                      </TeamsProvider>
+                                    </NessaCloudWebhooksProvider>
+                                  </InstalledAppsProvider>
+                                </VoiceKeyProvider>
+                              </NessaCloudProvider>
+                            </LinkedDevicesProvider>
+                          </Agent37Provider>
+                        </BoatProvider>
+                      </PermissionGrantsProvider>
+                    </PermissionRulesProvider>
+                  </TerminalResumeProvider>
+                </LaunchSourcesProvider>
+              </GatewayRegistryProvider>
+            </NativeHooksProvider>
+          </McpServersProvider>
+        </AgentRuntimesFixture>
+      </ClockProvider>
+    </Provider>
+  </PluginsHelpers>,
 )
