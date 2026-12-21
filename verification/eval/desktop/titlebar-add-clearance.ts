@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import type { Page } from "playwright"
+import { waitFor, type CheckContext } from "../src/index.ts"
+
+type Engine = "chromium" | "webkit"
+
+interface Clearance {
+  readonly actionsRight: number | null
+  readonly titlebarLeft: number | null
+}
+
+const TOOLBAR =
+  ".project-page[data-stripless] .project-browser .workspace-browser-toolbar"
+
+async function clearance(page: Page): Promise<Clearance> {
+  return page.evaluate((toolbar) => {
+    const actions = document
+      .querySelector(`${toolbar} .workspace-browser-actions`)
+      ?.getBoundingClientRect()
+    const titlebar = Array.from(
+      document.querySelectorAll(
+        ".workspace-titlebar-extra, .workspace-titlebar-trailing",
+      ),
+    ).map((each) => each.getBoundingClientRect())
+    return {
+      actionsRight: actions && actions.width > 0 ? actions.right : null,
+      titlebarLeft: titlebar.length
+        ? Math.min(...titlebar.map((each) => each.left))
+        : null,
+    }
+  }, TOOLBAR)
+}
+
+export async function titlebarAddClearance(
+  engine: Engine,
+  { people, abort }: CheckContext,
+): Promise<void> {
+  const opened = await people.owner.window(engine, { host: "desktop" })
+  const { page } = opened
+  await page.evaluate(() =>
+    window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+  )
+  await page.reload()
+  const add = page.locator(".workspace-titlebar-extra .issues-add")
+  await waitFor(
+    () => add.count(),
+    (count) => count === 1,
+    abort,
+    `${engine}: the titlebar's Add to show in the General space`,
+  )
+  await add.click()
+  const field = page.locator(".project-new-tab-field input")
+  await field.waitFor()
+  await field.fill("example.com")
+  await page.keyboard.press("Enter")
+  const toolbar = page.locator(TOOLBAR)
+  await waitFor(
+    () => toolbar.count(),
+    (count) => count === 1,
+    abort,
+    `${engine}: the General space's one browser tab to show its toolbar with no tab strip`,
+  )
+
+  const viewport = page.viewportSize()
+  assert.ok(viewport, "page has a viewport size")
+  try {
+    for (const width of [viewport.width, 900]) {
+      await page.setViewportSize({ width, height: viewport.height })
+      await toolbar.hover()
+      const measured: Clearance = await waitFor(
+        () => clearance(page),
+        (each) => each.actionsRight !== null && each.titlebarLeft !== null,
+        abort,
+        `${engine}: browser actions and titlebar controls to lay out at ${width}px`,
+      )
+      assert.ok(
+        measured.actionsRight !== null &&
+          measured.titlebarLeft !== null &&
+          measured.actionsRight <= measured.titlebarLeft,
+        `${engine} at ${width}px: the browser's Downloads and Private browsing end before the titlebar's Add ` +
+          `(actions right ${measured.actionsRight}, titlebar left ${measured.titlebarLeft})`,
+      )
+    }
+  } finally {
+    await page.setViewportSize(viewport)
+  }
+}

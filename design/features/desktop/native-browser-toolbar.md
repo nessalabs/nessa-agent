@@ -2,14 +2,16 @@
 
 ## User intent
 
-From [open-resize-expand-and-restore-the-right-panel.md](../../../docs/state/services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.md): opening a browser tab from Pane Actions renders the browser toolbar with Back, Forward, Reload, Web address, Downloads, Private browsing and More controls in canonical order.
+From [open-resize-expand-and-restore-the-right-panel.md](../../../docs/state/services/desktop/workspace/open-resize-expand-and-restore-the-right-panel.md): opening a browser tab from Pane Actions renders the browser toolbar with Back, Forward, Reload, Web address, Downloads, Private browsing and More controls in canonical order. With one browser tab in the General space there is no tab strip, so the toolbar is the window's top row; its Downloads and Private browsing buttons must stay clear of the titlebar's Add.
 
 ## Rules
 
 | ID | Rule | Check |
 | --- | --- | --- |
 | BROWSERTAB-002 | Opening a browser tab from Pane Actions renders the `.workspace-browser-toolbar` controls in the exact order Back, Forward, Reload, Web address, Downloads, Private browsing, More. | `spec-test: verification/eval/desktop/stories/native-browser-toolbar.ts` |
+| BROWSERTAB-003 | In the Issues layout, a General space whose only tab is a browser tab (no tab strip, panel closed) ends `.workspace-browser-actions` at or before the left edge of the titlebar's Add and panel toggle, at the window's width and at 900 px, in Chromium and WebKit. | `spec-test: verification/eval/desktop/stories/browser-toolbar-titlebar-add-chromium.ts`, `verification/eval/desktop/stories/browser-toolbar-titlebar-add-webkit.ts` |
 
 ## Scenarios
 
 - `browser-tab-toolbar-order-and-address-input` (`BROWSERTAB-002`): click Pane Actions, choose Open Browser Tab, wait for `input[aria-label="Web address"]`, and assert the toolbar control `aria-label` sequence matches `["Back", "Forward", "Reload", "Web address", "Downloads", "Private browsing", "More"]`.
+- `stripless-browser-toolbar-clears-titlebar-add-chromium` and `stripless-browser-toolbar-clears-titlebar-add-webkit` (`BROWSERTAB-003`): switch to the Issues layout, press the titlebar's Add, open `example.com`, hover the toolbar, and assert the actions' right edge is at or left of the titlebar controls' left edge at the window's width and at 900 px.
