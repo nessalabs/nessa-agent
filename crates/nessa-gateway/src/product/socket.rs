@@ -44,16 +44,16 @@ use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
-    action_for_method, product_event, CredentialIssueParams, CredentialIssueWindowParams,
-    CredentialListParams, CredentialListResult, CredentialRevokeParams, CredentialRevokeResult,
-    ExistingCredentialResult, IssuedCredentialResult, PairingWaiting, PermissionReviewNotice,
-    PermissionReviewWaiting, ProductLane, ProductMethod, ProductSessionReady, RuleChanged,
-    SessionAuthenticateParams, SessionChallenge, SessionTermination, WorkspaceCommand,
-    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS,
-    MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS,
-    PRODUCT_VERSION,
+    action_for_method, product_event, product_method, CredentialIssueParams,
+    CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
+    CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
+    IssuedCredentialResult, PairingWaiting, PermissionReviewNotice, PermissionReviewWaiting,
+    ProductLane, ProductMethod, ProductSessionReady, RuleChanged, SessionAuthenticateParams,
+    SessionChallenge, SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
+    MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
+    MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
+    PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS, PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -149,6 +149,12 @@ where
                 handshake,
             } = *admitted;
             record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
+            let rule_changes = state
+                .conversation
+                .service
+                .as_ref()
+                .filter(|_| !is_guest(&session))
+                .map(|service| service.subscribe_rule_changes());
             let ready = session_ready(&state, &session, &standing);
             let response = bounded_success(&request_id, &ready);
             let accepted = response.is_success();
@@ -159,7 +165,15 @@ where
             {
                 return;
             }
-            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
+            serve_authenticated(
+                socket,
+                state,
+                session,
+                handshake.client_id.into(),
+                journal,
+                rule_changes,
+            )
+            .await;
         }
     }
 }
@@ -1244,7 +1258,21 @@ where
         .await
         .map(Arc::new)
         .expect("the test session is journaled");
-    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
+    let rule_changes = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| !is_guest(&session))
+        .map(|service| service.subscribe_rule_changes());
+    serve_authenticated(
+        socket,
+        state,
+        session,
+        "test-client".into(),
+        journal,
+        rule_changes,
+    )
+    .await;
 }
 
 /// Serve an authenticated connection from `client`, the id its handshake
@@ -1255,6 +1283,9 @@ async fn serve_authenticated<S>(
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
+    rule_changes: Option<
+        tokio::sync::broadcast::Receiver<crate::conversation::application::RuleChangeNotice>,
+    >,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -1366,8 +1397,8 @@ async fn serve_authenticated<S>(
         .service
         .as_ref()
         .filter(|_| !is_guest(&session))
-        .map(|service| {
-            let updates = service.subscribe_rule_changes();
+        .zip(rule_changes)
+        .map(|(service, updates)| {
             tokio::spawn(forward_rule_changes(
                 Arc::clone(service),
                 updates,
@@ -2100,6 +2131,21 @@ async fn forward_pairing_waiting(
     .await;
 }
 
+async fn admit_rule_changes_session(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<AuthenticatedSession, &'static str> {
+    let current = current_session_now(state, session).await?;
+    let frame = RequestFrame {
+        kind: "req".to_owned(),
+        id: String::new(),
+        method: product_method::PROJECT_RULES.to_owned(),
+        params: serde_json::Value::Null,
+    };
+    super::read_access::admit_request(state, &current, &frame).await?;
+    Ok(current)
+}
+
 async fn forward_rule_changes(
     service: Arc<crate::conversation::application::ConversationService>,
     mut updates: tokio::sync::broadcast::Receiver<
@@ -2110,52 +2156,69 @@ async fn forward_rule_changes(
     state: ProductRouteState,
     session: AuthenticatedSession,
 ) {
-    if !matches!(
-        super::read_access::paired_binding(&state, &session).await,
-        Ok(None)
-    ) {
+    let Ok(mut session) = admit_rule_changes_session(&state, &session).await else {
         return;
-    }
-    let caller = crate::conversation::application::ConversationCaller {
-        organization_id: session.context().organization_id().clone(),
-        principal_id: session.context().principal_id().clone(),
-        surface_id: session.context().credential_id().as_str().to_owned(),
-        action_id: "rule-changed".to_owned(),
-        person: None,
     };
     loop {
-        let notice = match updates.recv().await {
-            Ok(notice) => notice,
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+        let payload = match updates.recv().await {
+            Ok(notice) => {
+                if notice.organization_id != *session.context().organization_id() {
+                    continue;
+                }
+                if notice
+                    .owner_principal
+                    .as_ref()
+                    .is_some_and(|owner| owner != session.context().principal_id())
+                {
+                    continue;
+                }
+                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
+                    return;
+                };
+                session = current;
+                if notice.organization_id != *session.context().organization_id() {
+                    continue;
+                }
+                if notice
+                    .owner_principal
+                    .as_ref()
+                    .is_some_and(|owner| owner != session.context().principal_id())
+                {
+                    continue;
+                }
+                let caller = super::conversation::caller(&session, "rule-changed".to_owned());
+                let admitted = service
+                    .admits_project_read(&caller, &notice.project_id)
+                    .await
+                    .unwrap_or(false);
+                if !admitted {
+                    continue;
+                }
+                RuleChanged {
+                    project_id: notice.project_id,
+                    rule_id: notice.rule_id,
+                    rev: notice.rev,
+                }
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
+                    return;
+                };
+                session = current;
+                RuleChanged {
+                    project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
+                    rule_id: None,
+                    rev: 0,
+                }
+            }
             Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
         };
-        if notice.organization_id != *session.context().organization_id() {
-            continue;
-        }
-        if notice
-            .owner_principal
-            .as_ref()
-            .is_some_and(|owner| owner != session.context().principal_id())
-        {
-            continue;
-        }
-        let admitted = service
-            .admits_project_read(&caller, &notice.project_id)
-            .await
-            .unwrap_or(false);
-        if !admitted {
-            continue;
-        }
         let Ok(permit) = slots.clone().acquire_owned().await else {
             break;
         };
         let queued = QueuedResponse {
             message: WireResponse::RuleChanged {
-                payload: Box::new(RuleChanged {
-                    project_id: notice.project_id,
-                    rule_id: notice.rule_id,
-                    rev: notice.rev,
-                }),
+                payload: Box::new(payload),
             },
             _slot: Arc::new(permit),
             _record_work: None,
@@ -4677,6 +4740,9 @@ mod tests {
     }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
+    }
+    mod rule_changes_tests {
+        include!("../../tests/product/socket/rule_changes.rs");
     }
     mod browser_sessions {
         include!(concat!(
@@ -11395,138 +11461,5 @@ mod tests {
                 "{code}"
             );
         }
-    }
-
-    struct DelayedUnpairedBinding {
-        entered: Arc<tokio::sync::Notify>,
-        release: Arc<tokio::sync::Notify>,
-    }
-
-    impl ReceiverAuthority for DelayedUnpairedBinding {
-        fn resolve<'a>(
-            &'a self,
-            _: &'a CredentialId,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
-        {
-            let entered = Arc::clone(&self.entered);
-            let release = Arc::clone(&self.release);
-            Box::pin(async move {
-                entered.notify_one();
-                release.notified().await;
-                Ok(None)
-            })
-        }
-    }
-
-    #[tokio::test]
-    async fn forward_rule_changes_delivers_notices_buffered_before_paired_binding_resolves() {
-        let (service, _, _, _) = conversation_support::fixture(
-            crate::conversation::application::ConversationLimits::default(),
-        );
-        let service = Arc::new(service);
-        let entered = Arc::new(tokio::sync::Notify::new());
-        let release = Arc::new(tokio::sync::Notify::new());
-        let (state, _) = fixture(MembershipRole::Member);
-        let state = state.with_passive_read(
-            Arc::new(DelayedUnpairedBinding {
-                entered: Arc::clone(&entered),
-                release: Arc::clone(&release),
-            }),
-            repository_of(vec![]),
-            Arc::new(GrantedConversation(String::new())),
-            conversation_support::access_policy(),
-        );
-        let session = authenticate(&state).await;
-        let (tx, updates) = tokio::sync::broadcast::channel(8);
-        let first_notice = crate::conversation::application::RuleChangeNotice {
-            organization_id: session.context().organization_id().clone(),
-            project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-            owner_principal: Some(session.context().principal_id().clone()),
-            rule_id: Some("rule-pre-spawn".to_owned()),
-            rev: 1,
-        };
-        let second_notice = crate::conversation::application::RuleChangeNotice {
-            organization_id: session.context().organization_id().clone(),
-            project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-            owner_principal: Some(session.context().principal_id().clone()),
-            rule_id: Some("rule-during-binding".to_owned()),
-            rev: 2,
-        };
-        tx.send(first_notice.clone()).unwrap();
-
-        let (send, mut recv) = mpsc::channel(4);
-        let task = tokio::spawn(super::forward_rule_changes(
-            Arc::clone(&service),
-            updates,
-            send,
-            Arc::new(Semaphore::new(4)),
-            state,
-            session,
-        ));
-        nessa_timer::clock::timeout(Duration::from_secs(2), entered.notified())
-            .await
-            .expect("forward_rule_changes enters paired_binding");
-        tx.send(second_notice.clone()).unwrap();
-        release.notify_one();
-
-        for expected in [&first_notice, &second_notice] {
-            let queued = nessa_timer::clock::timeout(Duration::from_secs(2), recv.recv())
-                .await
-                .expect("buffered rule change arrives")
-                .expect("forwarder stays alive while sender is open");
-            match queued.message {
-                WireResponse::RuleChanged { payload } => {
-                    assert_eq!(payload.project_id, expected.project_id);
-                    assert_eq!(payload.rule_id, expected.rule_id);
-                    assert_eq!(payload.rev, expected.rev);
-                }
-                _ => panic!("expected RuleChanged"),
-            }
-        }
-
-        drop(tx);
-        nessa_timer::clock::timeout(Duration::from_secs(2), task)
-            .await
-            .expect("forwarder exits when broadcast closes")
-            .unwrap();
-    }
-
-    #[tokio::test]
-    async fn forward_rule_changes_drops_buffered_notices_for_paired_binding() {
-        let (service, _, _, _) = conversation_support::fixture(
-            crate::conversation::application::ConversationLimits::default(),
-        );
-        let service = Arc::new(service);
-        let (state, _) = fixture(MembershipRole::Member);
-        let state = state.with_passive_read(
-            Arc::new(DeviceBinding),
-            repository_of(vec![]),
-            Arc::new(GrantedConversation(String::new())),
-            conversation_support::access_policy(),
-        );
-        let session = authenticate(&state).await;
-        let (tx, updates) = tokio::sync::broadcast::channel(8);
-        tx.send(crate::conversation::application::RuleChangeNotice {
-            organization_id: session.context().organization_id().clone(),
-            project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-            owner_principal: Some(session.context().principal_id().clone()),
-            rule_id: Some("rule-paired-drop".to_owned()),
-            rev: 1,
-        })
-        .unwrap();
-
-        let (send, mut recv) = mpsc::channel(4);
-        super::forward_rule_changes(
-            Arc::clone(&service),
-            updates,
-            send,
-            Arc::new(Semaphore::new(4)),
-            state,
-            session,
-        )
-        .await;
-
-        assert_eq!(tx.receiver_count(), 0);
-        assert!(recv.recv().await.is_none());
     }
 }
