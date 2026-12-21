@@ -14,6 +14,13 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[ShippedVersion {
         "Courses, deadlines and study cards in one place, with an agent to help on any course.",
 }];
 
+pub const MAX_SHIPPED_VERSIONS: usize = 8;
+pub const MAX_SHIPPED_NAME_BYTES: usize = 64;
+pub const MAX_SHIPPED_PACKAGE_VERSION_BYTES: usize = 128;
+pub const MAX_SHIPPED_DESCRIPTION_BYTES: usize = 256;
+
+const _: () = assert!(SHIPPED.len() <= MAX_SHIPPED_VERSIONS);
+
 pub fn is_shipped<Id: PartialEq>(shipped: &[ShippedVersion<Id>], app: &Id, digest: &Id) -> bool {
     shipped
         .iter()
@@ -22,7 +29,9 @@ pub fn is_shipped<Id: PartialEq>(shipped: &[ShippedVersion<Id>], app: &Id, diges
 
 #[cfg(test)]
 mod tests {
-    use super::{is_shipped, ShippedVersion, SHIPPED};
+    use super::{
+        is_shipped, ShippedVersion, MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, SHIPPED,
+    };
 
     fn version(app: &'static str, digest: &'static str) -> ShippedVersion<&'static str> {
         ShippedVersion {
@@ -51,7 +60,19 @@ mod tests {
                 .iter()
                 .all(|later| (later.app, later.digest) != (version.app, version.digest)));
             assert_eq!(version.digest.len(), 64);
-            assert!(!version.name.is_empty());
+        }
+    }
+
+    #[test]
+    fn spec_plugin_018_shipped_words_fit_the_catalogue_entry() {
+        for version in SHIPPED {
+            assert!((1..=MAX_SHIPPED_NAME_BYTES).contains(&version.name.len()));
+            assert!((1..=MAX_SHIPPED_DESCRIPTION_BYTES).contains(&version.description.len()));
+            for words in [version.name, version.description] {
+                assert!(!words.contains(|letter: char| {
+                    letter.is_control() || letter == '"' || letter == '\\'
+                }));
+            }
         }
     }
 }

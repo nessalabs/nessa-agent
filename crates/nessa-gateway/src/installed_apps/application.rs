@@ -14,7 +14,10 @@ use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::{
     next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal, SetupStep,
 };
-use nessa_apps_core::shipped::SHIPPED;
+use nessa_apps_core::shipped::{
+    MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_PACKAGE_VERSION_BYTES,
+    MAX_SHIPPED_VERSIONS, SHIPPED,
+};
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::update::{
     decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust,
@@ -22,7 +25,7 @@ use nessa_apps_core::update::{
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 use uuid::Uuid;
 
 /// Who asked: the owner's session, as the audit names it.
@@ -79,9 +82,9 @@ pub const MAX_INSTALLED_APPS: usize = 256;
 
 pub type ListingFits = fn(&[Installed]) -> bool;
 
-pub const MAX_CATALOGUE_ENTRIES: usize = 257;
+pub const MAX_CATALOGUE_ENTRIES: usize = 264;
 
-const _: () = assert!(MAX_CATALOGUE_ENTRIES == MAX_APPROVED_VERSIONS + SHIPPED.len());
+const _: () = assert!(MAX_CATALOGUE_ENTRIES == MAX_APPROVED_VERSIONS + MAX_SHIPPED_VERSIONS);
 
 pub type CatalogueFits = fn(&[CatalogueEntry]) -> bool;
 
@@ -98,6 +101,19 @@ pub struct CatalogueEntry {
 }
 
 impl CatalogueEntry {
+    fn largest_shipped() -> Self {
+        Self {
+            app_id: "a".repeat(MAX_EXTENSION_APP_ID_BYTES),
+            name: "a".repeat(MAX_SHIPPED_NAME_BYTES),
+            package_version: "1".repeat(MAX_SHIPPED_PACKAGE_VERSION_BYTES),
+            digest: "0".repeat(64),
+            description: Some("a".repeat(MAX_SHIPPED_DESCRIPTION_BYTES)),
+            trust: VersionTrust::MadeByNessa,
+            requested_capabilities: Vec::new(),
+            desktop: DesktopRequest::ALL.to_vec(),
+        }
+    }
+
     fn of(manifest: &PackageManifest, trust: VersionTrust) -> Self {
         let digest = manifest.digest();
         let shipped = (trust == VersionTrust::MadeByNessa)
@@ -674,27 +690,49 @@ impl InstalledApps {
             .lock()
             .map_err(|_| AppsError::StorageUnavailable)?;
         let dropped = store.dropped_approvals().map_err(store_error)?;
-        let system = AppsCaller {
-            organization_id: String::new(),
-            principal_id: String::new(),
-            credential_id: String::new(),
-            audience_id: String::new(),
-        };
         for (app, digest) in &dropped {
-            let operation_id = Uuid::new_v4().to_string();
-            self.record_caused(
-                &operation_id,
-                &format!("store-upgrade-{}-{digest}", app.as_str()),
-                app.as_str(),
-                &system,
-                &AppsCause::StoreUpgraded,
-                AppsEvent::ApprovalDropped {
-                    digest: digest.clone(),
-                },
-            )?;
+            self.record_drop(app, digest)?;
             store.forget_dropped(app, digest).map_err(store_error)?;
         }
         Ok(dropped.len())
+    }
+
+    fn record_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
+        let operation_id = format!("store-upgrade-{}-{digest}", app.as_str());
+        self.record_caused(
+            &operation_id,
+            &operation_id,
+            app.as_str(),
+            &AppsCaller {
+                organization_id: String::new(),
+                principal_id: String::new(),
+                credential_id: String::new(),
+                audience_id: String::new(),
+            },
+            &AppsCause::StoreUpgraded,
+            AppsEvent::ApprovalDropped {
+                digest: digest.to_owned(),
+            },
+        )
+    }
+
+    async fn settle_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
+        let dropped = self
+            .with_store(|store| store.dropped_approvals())
+            .await?
+            .map_err(store_error)?;
+        if !dropped
+            .iter()
+            .any(|(held, held_digest)| held == app && held_digest == digest)
+        {
+            return Ok(());
+        }
+        self.record_drop(app, digest)?;
+        let app = app.clone();
+        let digest = digest.to_owned();
+        self.with_store(move |store| store.forget_dropped(&app, &digest))
+            .await?
+            .map_err(store_error)
     }
 
     /// The transfers of one new connection, in the gateway's shared room.
@@ -1955,6 +1993,7 @@ impl InstalledApps {
         };
         let approved = package.is_some();
         let _change = self.changes.lock().await;
+        self.settle_drop(&app, &digest).await?;
         let before = self
             .team_rules()
             .await?
@@ -2013,7 +2052,7 @@ impl InstalledApps {
     }
 
     async fn keep_approval(&self, package: VerifiedPackage) -> Result<(), AppsError> {
-        let mut largest = self.shipped_entries();
+        let mut largest = vec![CatalogueEntry::largest_shipped(); MAX_SHIPPED_VERSIONS];
         let manifests = self
             .with_store(|store| store.approved_manifests())
             .await?
@@ -2033,26 +2072,6 @@ impl InstalledApps {
             .map_err(store_error)
     }
 
-    fn shipped_entries(&self) -> Vec<CatalogueEntry> {
-        SHIPPED
-            .iter()
-            .filter_map(|version| match shipped_package(version) {
-                Ok(package) => Some(CatalogueEntry::of(
-                    package.manifest(),
-                    VersionTrust::MadeByNessa,
-                )),
-                Err(refusal) => {
-                    tracing::error!(
-                        app = version.app,
-                        ?refusal,
-                        "a shipped app does not verify; it is not offered"
-                    );
-                    None
-                }
-            })
-            .collect()
-    }
-
     pub async fn catalogue(&self) -> Result<Vec<CatalogueEntry>, AppsError> {
         let team = self.team_rules().await?;
         let manifests = self
@@ -2062,7 +2081,17 @@ impl InstalledApps {
         let installed = self.installed().await?;
         let shipped: Vec<VerifiedPackage> = SHIPPED
             .iter()
-            .filter_map(|version| shipped_package(version).ok())
+            .filter_map(|version| match shipped_package(version) {
+                Ok(package) => Some(package),
+                Err(refusal) => {
+                    tracing::error!(
+                        app = version.app,
+                        ?refusal,
+                        "a shipped app does not verify; it is not offered"
+                    );
+                    None
+                }
+            })
             .collect();
         let entries: Vec<CatalogueEntry> = shipped
             .iter()

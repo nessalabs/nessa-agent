@@ -2783,9 +2783,24 @@ async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
 }
 
 #[tokio::test]
-async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
-    let folder = tempfile::tempdir().unwrap();
-    let root = folder.path().join("private");
+async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship() {
+    use nessa_apps_core::shipped::MAX_SHIPPED_VERSIONS;
+    let (_folder, tight, _) = apps_with(crate::product::listing_fits, |entries| {
+        entries.len() <= MAX_SHIPPED_VERSIONS
+    });
+    let (package, _) = version_of(&tight, "1.0.0", &[], &[], None).await;
+    assert_eq!(
+        approve(&tight, "a1".into(), &package).await,
+        Err(AppsError::TeamRulesFull)
+    );
+    let (_folder, roomy, _) = apps_with(crate::product::listing_fits, |entries| {
+        entries.len() <= MAX_SHIPPED_VERSIONS + 1
+    });
+    assert_eq!(approve(&roomy, "a1".into(), &package).await, Ok(true));
+}
+
+fn older_store(folder: &std::path::Path, digest: &str) -> std::path::PathBuf {
+    let root = folder.join("private");
     nessa_local_storage::create_directory(&root).unwrap();
     let path = root.join("apps.sqlite3");
     drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
@@ -2798,10 +2813,17 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
     connection
         .execute(
             "INSERT INTO team_approved_versions (app_id, digest) VALUES ('notes', ?1)",
-            [&"a".repeat(64)],
+            [digest],
         )
         .unwrap();
     drop(connection);
+    path
+}
+
+#[tokio::test]
+async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = older_store(folder.path(), &"a".repeat(64));
     let audit = Arc::new(Kept::default());
     *audit.refuse_from.lock().unwrap() = Some(0);
     let open = || {
@@ -2843,6 +2865,76 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
         .unwrap()
         .iter()
         .all(|entry| entry.app_id != "notes"));
+}
+
+#[tokio::test]
+async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first() {
+    let (_starting, starter, _) = apps();
+    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = older_store(folder.path(), &digest);
+    let audit = Arc::new(Kept::default());
+    let apps = InstalledApps::new(
+        Box::new(SqliteAppStore::open(&path).unwrap()),
+        audit.clone(),
+        versions(),
+        crate::product::listing_fits,
+        crate::product::catalogue_fits,
+    );
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        approve(&apps, "a0".into(), &package).await,
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    assert_eq!(approve(&apps, "a1".into(), &package).await, Ok(true));
+    assert_eq!(
+        apps.record_dropped_approvals(),
+        Ok(0),
+        "nothing says dropped after the version is approved again"
+    );
+    let approval = |before, approved| AppsEvent::ApprovalChanged {
+        digest: digest.clone(),
+        before,
+        approved,
+    };
+    assert_eq!(
+        events(&audit),
+        vec![
+            AppsEvent::ApprovalDropped {
+                digest: digest.clone()
+            },
+            AppsEvent::ApprovalChangeRequested {
+                digest: digest.clone(),
+                before: false,
+                approved: true,
+            },
+            approval(false, true),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    for store in ["first", "again"] {
+        let held = folder.path().join(store);
+        nessa_local_storage::create_directory(&held).unwrap();
+        let path = older_store(&held, &"a".repeat(64));
+        let apps = InstalledApps::new(
+            Box::new(SqliteAppStore::open(&path).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        );
+        assert_eq!(apps.record_dropped_approvals(), Ok(1));
+    }
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
 }
 
 struct Noon;

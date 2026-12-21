@@ -317,15 +317,15 @@ impl AppsAudit for DurableAppsAudit {
             Ok(()) => {}
             Err(error)
                 if error.kind() == std::io::ErrorKind::AlreadyExists
-                    && same_record(&path, &value) => {}
+                    && same_record(&path, phase, &value) => {}
             Err(_) => return Err(AuditUnavailable),
         }
         sync_directory(&self.directory).map_err(|_| AuditUnavailable)
     }
 }
 
-fn same_record(path: &std::path::Path, value: &Value) -> bool {
-    if value.get("kind") != Some(&json!("app_setup")) {
+fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
+    if value.get("kind") != Some(&json!("app_setup")) && phase != "dropped" {
         return false;
     }
     let Ok(text) = std::fs::read_to_string(path) else {

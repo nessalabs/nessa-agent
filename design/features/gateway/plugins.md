@@ -273,7 +273,9 @@ trust tag, and the app then shows under Installed.
   files so the catalogue reads manifests only, never 256 packages' bytes,
   and a read verifies the files as an install's load does. A withdrawal
   (`approved: false`, no package) deletes the row and its files. It stays bound by `MAX_APPROVED_VERSIONS` (256) and each
-  row by the package profile, so the table holds at most 256 × 2 MiB. "Your
+  row by the package profile, so the table holds at most 256 × 2 MiB; the
+  catalogue's one frame (below) is normally the tighter bound and refuses
+  an approval first. "Your
   team" is this gateway's store, as in PLUGIN-006. A version 4 store's
   approvals hold no bytes, so opening it drops them (alpha: stores reset);
   an admin approves again with the package. The upgrade keeps each dropped
@@ -281,7 +283,9 @@ trust tag, and the app then shows under Installed.
   (`record_dropped_approvals` at composition: `app_team_approval` phase
   `dropped`, cause `store_upgraded`, initiator the system), so a record
   that cannot be written is tried again at the next start rather than
-  lost. Team MCP
+  lost. Its operation id is the app and digest, so one recorded again after
+  a crash is the same record, and approving or withdrawing a version first
+  settles its drop, so no `dropped` follows a later approval. Team MCP
   servers, hooks and issue providers are not part of this catalogue.
 - The catalogue is one read, `apps.catalogue` (no params, granted
   `credential.manage` as `apps.installed` is). Each entry is `{appId, name,
@@ -295,9 +299,13 @@ trust tag, and the app then shows under Installed.
   both shipped and approved is listed once, as Nessa. An app installed at
   any version is left out. The answer is one frame: an approval is refused
   `app_team_rules_full` when the catalogue with it would not fit, counting
-  every shipped version and every approval with the new one, installed or
+  `MAX_SHIPPED_VERSIONS` (8) shipped versions at their largest, however few
+  this Nessa ships, and every approval with the new one, installed or
   not, each asking for everything (`catalogue_fits`, as `listing_fits`
-  bounds installs); the refusal is recorded `failed` like any approval
+  bounds installs). The room kept for shipped versions means a later Nessa
+  that ships more still fits a full store. That leaves room for about 100
+  approvals with the longest ids and versions and about 175 with the
+  shortest, so the frame, not 256, is normally what a team reaches; the refusal is recorded `failed` like any approval
   that is not kept. `apps.catalogueRead {appId, digest}`
   answers `AppsPackageResult` for a listed entry the way `apps.read` answers
   an installed app (inline or a transfer), and `app_not_installed` for
@@ -492,7 +500,8 @@ Cores, bounds and reused parts, before code.
     beside `listing_fits`. `AppsCatalogueResult.entries` carries `x-whole`
     at the bound's owner, `MAX_CATALOGUE_ENTRIES` in
     `installed_apps/application.rs`, which a compile-time assertion holds to
-    `MAX_APPROVED_VERSIONS` plus the shipped list's length.
+    `MAX_APPROVED_VERSIONS` plus `MAX_SHIPPED_VERSIONS`, which another holds
+    the shipped list to.
   - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`
     source (`absent | reading | unread` with its sentence `| read`
     entries), cards keyed `catalogue:<app>:<digest>`, a section per trust,
@@ -506,8 +515,16 @@ Cores, bounds and reused parts, before code.
     gateway it was asked of and the ask it answers, so a replaced gateway
     reads as being read and a late answer changes nothing. Add hands the
     read package to `setUp` in `installed-apps-context.tsx`, the setup sheet
-    and install every app takes, unless the gateway was replaced or Plugins
-    left while it was read. Building the sections is O(c log c) in the c
+    and install every app takes, naming the gateway it was read from: `setUp`
+    and `update` refuse one the window has since replaced, and a sheet still
+    open for it closes. One add is one attempt, held by `useAppCatalogue`: a
+    replaced gateway or leaving Plugins ends it, so its late answer or
+    refusal says and asks nothing and its hung read holds no +. A refusal is
+    said by its card or page and dropped once the plugin is installed; when
+    the gateway installed it and only this computer's part failed
+    (`AppNotPlacedError`), it says that. The sheet is drawn in the layer
+    Settings publishes (`showSheetIn`), over Settings while it is open and
+    over the window otherwise. Building the sections is O(c log c) in the c
     entries.
 
   | Fact | Owner | Used, extended or new |
@@ -518,6 +535,7 @@ Cores, bounds and reused parts, before code.
   | Reading Cedar's answers as a trust | `nessa_apps_core::update::trust_of` | Moved from the gateway's `trust` |
   | Team approvals and their bytes | `team_approved_packages` in `InstalledAppStore` | Extended (replaces `team_approved_versions`) |
   | How many approvals | `MAX_APPROVED_VERSIONS` | Used |
+  | How many versions Nessa may ship, and their longest words | `nessa_apps_core::shipped` (`MAX_SHIPPED_VERSIONS`) | New |
   | One package's size | `MAX_PACKAGE_BYTES` and the 8-file profile | Used |
   | Who may approve | Cedar `org.policy.set` | Used |
   | Who may read the catalogue | Cedar `credential.manage` | Used |
@@ -859,7 +877,10 @@ Checks that have landed:
   (`spec_plugin_006_*` there); `spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded`
   in `tests/installed_apps/mod.rs` with real packages;
   `spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped`
-  there (an audit that refuses keeps them for the next start) and
+  there (an audit that refuses keeps them for the next start),
+  `spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first`
+  (nothing says dropped after the approval),
+  `spec_plugin_018_a_drop_recorded_twice_is_one_record` and
   `spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems` (the
   durable record's cause and initiator).
 - PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,
@@ -871,10 +892,14 @@ Checks that have landed:
   `spec_plugin_018_the_largest_catalogue_fits_one_frame`: approvals of a
   64-byte app id, 128-byte versions and every capability until one is
   refused `app_team_rules_full`, recorded failed, after which the
-  catalogue's answer is within one frame; `apps.catalogueRead` answers a
+  catalogue's answer is within one frame with room for every version Nessa
+  may ship, whose longest words match the protocol's; `apps.catalogueRead` answers a
   listed entry inline and by transfer, and `app_not_installed` otherwise)
+  and `spec_plugin_018_shipped_words_fit_the_catalogue_entry` in
+  `nessa-apps-core` (every shipped name and description within its bound);
   and in `tests/installed_apps/mod.rs` through the real store and policy
-  (each ordering row above: `spec_plugin_018_add_installs_under_the_trust_the_sheet_showed`,
+  (`spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship`,
+  and each ordering row above: `spec_plugin_018_add_installs_under_the_trust_the_sheet_showed`,
   `..._an_approval_withdrawn_before_add_installs_as_local`,
   `..._a_source_blocked_before_add_installs_nothing`,
   `..._an_app_another_window_added_is_not_added_again`).
@@ -892,15 +917,26 @@ Checks that have landed:
   setup sheet with the trust tag, Cancel sends nothing and gives focus back;
   the reviewed bytes and digest are installed and the card moves with focus;
   the page becomes the installed app's; a version no longer offered is said;
-  no sheet for a version read from a replaced gateway; no + where apps cannot
-  be installed); `stream-owners.test.mjs` (a second reader is refused); and
+  no sheet for a version read from a replaced gateway; a read a replaced
+  gateway refused, or never answers, says nothing and holds no + on the new
+  one; nothing is installed on a gateway the package was not read from; an
+  add under way and a refused one are said by the card or page pressed; a
+  plugin another window installed first is not refused; one this computer
+  could not finish is said to be installed; no + where apps cannot
+  be installed); `settings-view.test.tsx` (`sheet-every-step`: the setup and
+  the update sheet are drawn in Settings' layer while it is open and in the
+  window's otherwise, and stay answerable as it opens and closes); `stream-owners.test.mjs` (a second reader is refused); and
   the eval story `verification/eval/desktop/stories/plugins-catalogue-add.ts`
   (in the window: open Student workspace under Made by Nessa, Add, Cancel,
   Add again, the setup sheet says "Made by Nessa", set up, and it is under
   Installed only; then + on a team version under From your team the same way,
-  with the focused element checked at each step). The coherence screens
-  `settings-plugins-catalogue` and `settings-plugins-catalogue-page` shoot
-  the three sections and the page with Add.
+  with the focused element checked at each step, and every setup sheet, here
+  and in `app-setup-sheet.ts` from Workspace › Apps, checked to be painted
+  over Settings with the page behind it made hit-testable, which visibility
+  and a click do not show). The coherence screens
+  `settings-plugins-catalogue`, `settings-plugins-catalogue-page` and
+  `settings-plugins-setup-sheet` shoot the three sections, the page with Add
+  and the sheet over them.
 
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from

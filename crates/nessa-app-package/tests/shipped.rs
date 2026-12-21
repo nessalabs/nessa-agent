@@ -1,5 +1,5 @@
 use nessa_app_package::{shipped_package, shipped_version, ShippedRefusal};
-use nessa_apps_core::shipped::{ShippedVersion, SHIPPED};
+use nessa_apps_core::shipped::{ShippedVersion, MAX_SHIPPED_PACKAGE_VERSION_BYTES, SHIPPED};
 
 #[test]
 fn spec_plugin_018_every_shipped_package_verifies_to_its_listed_digest() {
@@ -9,6 +9,7 @@ fn spec_plugin_018_every_shipped_package_verifies_to_its_listed_digest() {
             .unwrap_or_else(|refusal| panic!("{} does not verify: {refusal:?}", version.app));
         assert_eq!(package.manifest().app_id().as_str(), version.app);
         assert_eq!(package.digest(), version.digest);
+        assert!(package.manifest().package_version().len() <= MAX_SHIPPED_PACKAGE_VERSION_BYTES);
         assert!(package.manifest().source().is_none(), "{}", version.app);
         assert_eq!(shipped_version(version.app, version.digest), Some(version));
     }

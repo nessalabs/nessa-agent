@@ -1425,7 +1425,7 @@ mod credentials {
 mod catalogue {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use nessa_apps_core::shipped::SHIPPED;
+    use nessa_apps_core::shipped::{MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_PACKAGE_VERSION_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED};
     use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
     async fn admin() -> (ProductRouteState, AuthenticatedSession, Arc<Kept>, tempfile::TempDir) {
@@ -1818,6 +1818,19 @@ mod catalogue {
         let answer = call(&state, &session, "apps.catalogue", json!({})).await;
         let text = answer.to_wire_text().unwrap();
         assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
+        let schema: Value =
+            serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).unwrap();
+        let entry = &schema["$defs"]["AppCatalogueEntry"]["properties"];
+        let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
+        assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
+        assert_eq!(bound("description"), MAX_SHIPPED_DESCRIPTION_BYTES);
+        assert_eq!(bound("packageVersion"), MAX_SHIPPED_PACKAGE_VERSION_BYTES);
+        let another = bound("appId") + bound("name") + bound("description") + bound("packageVersion");
+        assert!(
+            text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another
+                <= MAX_PAYLOAD_BYTES as usize,
+            "a full store leaves no room for the versions a later Nessa ships"
+        );
         assert_eq!(
             payload(answer)["entries"].as_array().unwrap().len(),
             approved + SHIPPED.len()
