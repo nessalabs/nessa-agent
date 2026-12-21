@@ -861,6 +861,22 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
     store.forget_dropped(&notes, &"a".repeat(64)).unwrap();
     assert!(store.dropped_approvals().unwrap().is_empty());
     drop(store);
+    let shape = |path: &std::path::Path| -> Vec<(String, String)> {
+        let connection = Connection::open(path).unwrap();
+        let mut query = connection
+            .prepare("SELECT name, coalesce(sql, '') FROM sqlite_schema ORDER BY name")
+            .unwrap();
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .map(|(name, sql)| (name, sql.split_whitespace().collect()))
+            .collect();
+        rows
+    };
+    let (_new, fresh) = private_database();
+    drop(InstalledAppStore::open(&fresh).unwrap());
+    assert_eq!(shape(&path), shape(&fresh));
     let reopened = InstalledAppStore::open(&path).unwrap();
     assert!(reopened.dropped_approvals().unwrap().is_empty());
     let version: i64 = Connection::open(&path)
