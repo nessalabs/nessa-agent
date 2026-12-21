@@ -147,7 +147,7 @@ function QuoteCard({
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
   const [asked, setAsked] = useState<string | null>(null)
-  const refused = asked !== null && asked.length > passage.comment.length
+  const refused = asked !== null && asked !== passage.comment
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return

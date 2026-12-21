@@ -78,6 +78,6 @@ in the quotes held, since the bound is measured over the written text.
 | Rule | Check |
 | --- | --- |
 | QUOTE-001 | `src/desktop/workspace/model/quoted-selections.test.ts` format-round-trip (every text of up to two lines from nine pieces, 10,000+ cases, and the shared cases); `crates/nessa-protocol/tests/conversation/quoted_message.rs` (the shared cases, titles and previews); `src/desktop/workspace/adapters/store/session-commands.test.ts` resend-keeps-quotes |
-| QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send |
+| QUOTE-002 | `verification/eval/desktop/stories/chat-quotes.ts` quote-comment-edit-send; `src/desktop/ui/composer-quotes.test.tsx` (the card says when the store keeps the old comment, a same-length Unicode edit included) |
 | QUOTE-003 | `src/desktop/workspace/application/usecases/composer-quotes.test.ts` composer-quote-states (BFS over the store's own reducers; removing the press guard fails it; forget, let go, rehome and panes carry quotes as images, and dropping one fails it) |
 | QUOTE-004 | `src/desktop/workspace/ui/transcript/quote-selection.states.tsx` pill-chip-card (Lightbox flow on the sample window) |
