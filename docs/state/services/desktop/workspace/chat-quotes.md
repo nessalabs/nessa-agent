@@ -8,7 +8,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   with the comment, onto the composer as a chip. The chip opens a card that
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips.
-sourceRevision: "cd92bec22ea681f23ff63fea5a6ffb98bff3cf89"
+sourceRevision: "be2431b5e997ee4cdcf8c33b1338b1e01131b384"
 sources:
   - design/features/desktop/chat-quotes.md
   - src/desktop/workspace/model/quoted-selections.ts
@@ -57,7 +57,7 @@ stateDiagram-v2
     Selected --> [*]: Click elsewhere, Escape, or empty selection
     Selected --> Composing: Comment
     Composing --> Held: Add to message / quote with comment
-    Selected --> Refused: Eight quotes held or no room in 8,192 bytes / show the limit
+    Composing --> Composing: Eight quotes held or no room in 8,192 bytes / keep the comment, show the limit
     Held --> Held: Edit comment in the card
     Held --> [*]: Remove quote
     Held --> Sent: Send admitted with matching quote ids and text / clear quotes
@@ -70,13 +70,15 @@ stateDiagram-v2
 
 The card edits the stored comment on every keystroke; the comment is clipped
 to 2,000 bytes; an edit that would take the written quotes past 8,192 bytes
-is not taken. The comment is trimmed only when the message is written. Send captures the quote
+is not taken, and the card says the message has no room. The comment is trimmed only when the message is written. Send captures the quote
 ids the composer rendered. The store admits the Send only when those ids match
 the live quotes and the message text equals the text the format writes from
 them, so a stale render cannot send a quote twice or drop one.
 
 A session that is forgotten, rehomed or let go carries its quotes the same way
-it carries its images.
+it carries its images, and a new chat's home composer shows and sends them as a
+conversation's composer does. A message sent again (a retry) is sent as its
+own text; only the composer's selection is written through the format.
 
 ## The message text
 
