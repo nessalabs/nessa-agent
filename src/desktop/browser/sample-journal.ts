@@ -27,6 +27,23 @@ const seeds: readonly (readonly [string, string, number])[] = [
   ],
 ]
 
+const sampleColors = new Map([
+  ["github.com", "#0d1117"],
+  ["docs.nessalabs.com", "#ffffff"],
+  ["nessalabs.com", "#101012"],
+  ["www.youtube.com", "#0f0f0f"],
+  ["x.com", "#000000"],
+  ["news.ycombinator.com", "#ff6600"],
+  ["developer.apple.com", "#f5f5f7"],
+  ["www.figma.com", "#ffffff"],
+  ["react.dev", "#23272f"],
+])
+
+export function samplePageColor(url: string): string {
+  const host = URL.canParse(url) ? new URL(url).host : ""
+  return sampleColors.get(host) ?? "#ffffff"
+}
+
 const historyEvent = "nessa://browser-history"
 
 export function sampleBrowserJournal(now: () => number) {

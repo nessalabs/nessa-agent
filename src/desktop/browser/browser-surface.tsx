@@ -2,6 +2,7 @@ import {
   useCallback,
   useImperativeHandle,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type Ref,
@@ -63,6 +64,8 @@ import { holdOverlays, listenOverlays } from "./overlay-hold"
 import { followSiteZoom, rememberZoom, sameSite, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
+import { noTint, stepTint } from "./model/page-tint"
+import { pageTintProps } from "./page-tint-props"
 import "./browser-view.css"
 
 async function closeSurface(key: string) {
@@ -215,6 +218,7 @@ export function BrowserSurface({
     title: null,
     favicon: null,
   })
+  const [tint, tintStep] = useReducer(stepTint, noTint)
   const [priv, setPriv] = useState(privateTab)
   const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
@@ -565,6 +569,7 @@ export function BrowserSurface({
   visitRef.current = visit
   const observe = useCallback(
     (observed: BrowserPage): boolean => {
+      tintStep({ kind: "read", url: observed.url, color: observed.color ?? null })
       if (
         !observed.url ||
         observed.url === "about:blank" ||
@@ -777,6 +782,7 @@ export function BrowserSurface({
     if (!key || !native.current) return
     leavePage()
     if (leaving) {
+      navigation.current++
       void (async () => {
         await previewPane(key, { kind: "close" })
         if (owner.current !== key) return
@@ -788,6 +794,7 @@ export function BrowserSurface({
         audible.current = false
         setDraft("")
         setPage(null)
+        tintStep({ kind: "gone" })
         onLocationChange({ url: "", favicon: null, title: null, audible: false })
       })()
       return
@@ -819,6 +826,7 @@ export function BrowserSurface({
     >
       <div
         className="workspace-browser-toolbar"
+        {...pageTintProps(tint)}
         onContextMenu={(event) => {
           if (event.target instanceof HTMLInputElement) return
           event.preventDefault()

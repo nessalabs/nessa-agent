@@ -61,6 +61,9 @@ button.browser-address:hover,
 }
 
 .browser-address-rows {
+  --foreground: var(--browser-app-ink);
+  --desktop-muted: var(--browser-app-muted);
+  color: var(--foreground);
   position: absolute;
   z-index: 20;
   top: calc(100% + 6px);

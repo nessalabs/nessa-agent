@@ -1967,6 +1967,7 @@ export type BrowserPage = {
   favicon: string | null
   faviconSettled: boolean
   title: string | null
+  color?: string | null
   audible: boolean
   snapshot: string | null
   canGoBack: boolean

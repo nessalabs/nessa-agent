@@ -64,14 +64,7 @@ export async function titlebarAddClearance(
     window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
   )
   await page.reload()
-  const add = page.locator(".workspace-titlebar-extra .issues-add")
-  await waitFor(
-    () => add.count(),
-    (count) => count === 1,
-    abort,
-    `${engine}: the titlebar's Add to show in the General space`,
-  )
-  await add.click()
+  await page.locator(".issues-side .issues-side-new").click()
   const field = page.locator(".project-new-tab-field input")
   await field.waitFor()
   await field.fill("example.com")

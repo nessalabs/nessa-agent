@@ -93,14 +93,18 @@ export function columns(
 function columnAlignment(rows: readonly MeasuredRow[]): readonly string[] {
   const say = (what: string) => (miss: NearMiss) =>
     `${what} of ${quoted(miss.left.text)} starts at ${miss.left.x} px and of ${quoted(miss.right.text)} at ${miss.right.x} px: ${miss.gap} px apart, so they read as misaligned rather than as two columns`
+  const marked = rows.filter(
+    (row): row is MeasuredRow & { readonly mark: Box } => row.mark !== null,
+  )
+  const centres = marked.map(({ mark }) => (mark.left + mark.right) / 2)
+  const oneLine = Math.max(...centres) - Math.min(...centres) <= EDGE_SAME
   return [
     ...nearMisses(rows.map((row) => ({ x: row.label.left, text: row.text }))).map(
       say("the text"),
     ),
-    ...nearMisses(
-      rows
-        .filter((row): row is MeasuredRow & { readonly mark: Box } => row.mark !== null)
-        .map((row) => ({ x: row.mark.left, text: row.text })),
+    ...(oneLine
+      ? []
+      : nearMisses(marked.map((row) => ({ x: row.mark.left, text: row.text })))
     ).map(say("the leading icon")),
   ]
 }

@@ -333,6 +333,13 @@
   border-radius: calc(var(--radius-lg) - 1px - var(--project-corner-gap));
 }
 
+.workspace[data-panes-alone]
+  .project-page[data-stripless]
+  .project-browser
+  .workspace-browser-toolbar {
+  padding-left: var(--desktop-titlebar-safe-start);
+}
+
 .workspace[data-panel="closed"]
   .project-page[data-stripless]
   .project-browser
