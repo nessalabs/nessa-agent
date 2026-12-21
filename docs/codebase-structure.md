@@ -397,7 +397,9 @@ against a private scripted gateway.
   agent's own hooks and the cookie helpers into cards, and
   `ui/plugins-tab.tsx` reads each through what its owner publishes
   (`useMcpServerList` in `ui/use-mcp-servers.ts`, which Settings › MCP
-  servers uses too; `useNativeHooksChoice`; `useCookieHelpers`) and sends
+  servers uses too; `useNativeHooksChoice`; `useCookieHelpers`, over the
+  source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
+  composition only in the desktop app) and sends
   each card on to the page that owns it (`SettingsOpenTab`). A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,

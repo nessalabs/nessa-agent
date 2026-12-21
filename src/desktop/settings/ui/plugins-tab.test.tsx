@@ -13,7 +13,7 @@ import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
 import { sentences } from "../model/mcp-servers"
 import type { SettingsTabId } from "../model/settings-catalogue"
-import { CookieHelpersContext, type CookieHelpersSource } from "./browser-settings"
+import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { PluginsTab } from "./plugins-tab"
 import {
   SettingsOpenTab,
@@ -144,17 +144,15 @@ function Harness({
   return (
     <InstalledAppsContext.Provider value={apps(list)}>
       <McpServersProvider gateway={mcp}>
-        <NativeHooksProvider gateway={hooks}>
-          <CookieHelpersContext.Provider value={helpers}>
-            <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
-              <SettingsOwnHeader.Provider value={(own) => owned.push(own)}>
-                <SettingsPageChosen.Provider value={chosen}>
-                  <PluginsTab />
-                  <Probe />
-                </SettingsPageChosen.Provider>
-              </SettingsOwnHeader.Provider>
-            </SettingsOpenTab.Provider>
-          </CookieHelpersContext.Provider>
+        <NativeHooksProvider gateway={hooks} cookieHelpers={helpers}>
+          <SettingsOpenTab.Provider value={(tab) => opened.push(tab)}>
+            <SettingsOwnHeader.Provider value={(own) => owned.push(own)}>
+              <SettingsPageChosen.Provider value={chosen}>
+                <PluginsTab />
+                <Probe />
+              </SettingsPageChosen.Provider>
+            </SettingsOwnHeader.Provider>
+          </SettingsOpenTab.Provider>
         </NativeHooksProvider>
       </McpServersProvider>
     </InstalledAppsContext.Provider>

@@ -4,8 +4,8 @@ import {
   hasNativeHost,
   type CookieHelperRow,
   type CookieHelperState,
-  type ProfileAnswer,
 } from "../../../host/window"
+import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { setting } from "../model/settings-catalogue"
 import {
   searchEngines,
@@ -28,12 +28,8 @@ export function helperReady(state: CookieHelperState): boolean {
   return state === "ready"
 }
 
-export interface CookieHelpersSource {
-  readonly read: () => Promise<ProfileAnswer>
-}
-
 export const CookieHelpersContext = createContext<CookieHelpersSource | undefined>(
-  hasNativeHost() ? { read: () => browserProfile({ kind: "helpers" }) } : undefined,
+  undefined,
 )
 
 export type CookieHelpers =

@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { searchEnginePreference } from "../../browser/search-engine"
-import {
-  BrowserTab,
-  CookieHelpersContext,
-  type CookieHelpersSource,
-} from "./browser-settings"
+import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
+import { BrowserTab, CookieHelpersContext } from "./browser-settings"
 
 let root: Root
 let host: HTMLDivElement
@@ -98,5 +95,20 @@ describe("Settings Browser", () => {
     await withHelpers(undefined)
     expect(host.querySelector("[data-setting='browser-sign-out']")).not.toBeNull()
     expect(helperRows()).toEqual([])
+  })
+
+  it("reads no cookie helpers in the desktop app until composition provides a source", async () => {
+    ;(window as { __TAURI_INTERNALS__?: object }).__TAURI_INTERNALS__ = {}
+    vi.resetModules()
+    try {
+      const { createElement } = await import("react")
+      const { renderToStaticMarkup } = await import("react-dom/server")
+      const { useCookieHelpers } = await import("./browser-settings")
+      const Probe = () => useCookieHelpers().kind
+      expect(renderToStaticMarkup(createElement(Probe))).toBe("absent")
+    } finally {
+      delete (window as { __TAURI_INTERNALS__?: object }).__TAURI_INTERNALS__
+      vi.resetModules()
+    }
   })
 })

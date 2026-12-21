@@ -258,7 +258,7 @@ export const streamOwners = [
   },
   {
     stream: "this computer's sign-in cookie helpers",
-    owners: { "src/desktop/": "src/desktop/settings/ui/browser-settings.tsx" },
+    owners: { "src/desktop/": "src/desktop/settings/adapters/cookie-helpers-source.ts" },
     fakes: [],
     patterns: [/\bbrowserProfile\s*\(\s*\{\s*kind\s*:\s*["'`]helpers["'`]/],
   },
