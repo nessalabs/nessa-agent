@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 361,
+          "maxItems": 362,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11039,6 +11039,69 @@
       },
       "required": ["requestId", "app"]
     },
+    "AppsUpdateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Update an installed app to another version of it (apps.update): exactly one of package and transfer, a complete transfer holding its JSON; the package names the app. Without reviewedDigest the gateway decides from Cedar's app_version.installOnCheck and what the version asks for: a version made by Nessa or approved by the team, of an app installed as one, that asks for nothing the installed version did not ask for, installs on its check alone; any other version, and every local app's, is not installed and the answer carries its review to show on the setup sheet again. With reviewedDigest the person approved that sheet: the version installs only if its digest is the one reviewed, with turnedOff as what the person left off. Either way an installed update revokes the app's credentials and stops its running chats first, keeps the app's project, its setup and its install, bumps the generation, and is recorded. A blocked version is refused app_blocked before anything is recorded. An app whose setup is not live is refused app_not_installed.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "package": { "$ref": "#/$defs/AppPackage" },
+        "transfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the package's JSON, in place of package."
+        },
+        "reviewedDigest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
+        }
+      },
+      "required": ["requestId"]
+    },
+    "AppsUpdateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "review": { "$ref": "#/$defs/AppReview" },
+        "app": { "$ref": "#/$defs/InstalledApp" },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "When the version asks again, what the person has turned off now that it still requests."
+        }
+      },
+      "required": ["requestId", "review"]
+    },
     "AppsInstalledResult": {
       "type": "object",
       "additionalProperties": false,
@@ -11126,10 +11189,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command."
         },
-        "changed": {
-          "type": "boolean",
-          "description": "Whether the approval changed."
-        }
+        "changed": { "type": "boolean", "description": "Whether the approval changed." }
       },
       "required": ["requestId", "changed"]
     },

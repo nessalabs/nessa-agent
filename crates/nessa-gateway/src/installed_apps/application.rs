@@ -14,7 +14,7 @@ use nessa_apps_core::setup::{
     next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal, SetupStep,
 };
 use nessa_apps_core::source::AppSource;
-use nessa_apps_core::update::VersionTrust;
+use nessa_apps_core::update::{decide, widens, UpdateDecision, UpdateFacts, VersionTrust};
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -153,6 +153,20 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
             RequestedCapability::ReadOthers => AppCapability::ReadOthers,
             RequestedCapability::Github => AppCapability::Github,
         })
+        .collect()
+}
+
+fn asks_of(package: &VerifiedPackage) -> Vec<&'static str> {
+    let desktop = package.manifest().desktop();
+    requested(package)
+        .into_iter()
+        .map(AppCapability::as_str)
+        .chain(
+            DesktopRequest::ALL
+                .into_iter()
+                .filter(|request| desktop.contains(request))
+                .map(DesktopRequest::as_str),
+        )
         .collect()
 }
 
@@ -313,6 +327,12 @@ pub trait AppStore: Send {
         install_id: &str,
         choice: &SetupChoice,
     ) -> Result<(), StoreRefusal>;
+    fn update(
+        &mut self,
+        package: &VerifiedPackage,
+        install_id: &str,
+        turned_off: &[AppCapability],
+    ) -> Result<AppSetup, StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
         &mut self,
@@ -360,6 +380,34 @@ pub enum AppsEvent {
         digest: String,
     },
     InstallFailed {
+        reason: &'static str,
+    },
+    UpdateAsked {
+        from_digest: String,
+        digest: String,
+        package_version: String,
+        trust: &'static str,
+        installed_trust: &'static str,
+        widened: bool,
+    },
+    UpdateRequested {
+        from_digest: String,
+        digest: String,
+        package_version: String,
+        trust: &'static str,
+        installed_trust: &'static str,
+        widened: bool,
+        approved_by: UpdateApprover,
+        turned_off: Vec<&'static str>,
+    },
+    Updated {
+        from_digest: String,
+        digest: String,
+        generation: u64,
+    },
+    UpdateFailed {
+        from_digest: String,
+        digest: String,
         reason: &'static str,
     },
     UninstallRequested {
@@ -461,6 +509,31 @@ pub enum AppsEvent {
         ended: Vec<String>,
         failed: Vec<String>,
         reason: &'static str,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateApprover {
+    SignatureCheck,
+    Person,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateApproval {
+    pub reviewed_digest: String,
+    pub turned_off: Vec<AppCapability>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateOutcome {
+    Updated {
+        app: Installed,
+        setup: AppSetup,
+        review: Review,
+    },
+    Asked {
+        review: Review,
+        turned_off: Vec<AppCapability>,
     },
 }
 
@@ -1355,6 +1428,196 @@ impl InstalledApps {
             },
         )?;
         Ok((installed, Some(operation_id)))
+    }
+
+    pub async fn update(
+        &self,
+        caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        request_id: String,
+        package: &InlinePackage,
+        approval: Option<UpdateApproval>,
+    ) -> Result<UpdateOutcome, AppsError> {
+        let verified = verify_inline_package(package)?;
+        let _change = self.changes.lock().await;
+        let team = self.team_rules().await?;
+        let review = Review::of(&verified, self.trust(&verified, &team));
+        if approval
+            .as_ref()
+            .is_some_and(|approval| approval.reviewed_digest != review.digest)
+        {
+            return Err(AppsError::ReviewStale);
+        }
+        if review.trust == VersionTrust::Blocked {
+            return Err(AppsError::Blocked);
+        }
+        let app = verified.manifest().app_id().clone();
+        let existing = {
+            let app = app.clone();
+            self.with_store(move |store| store.load(&app)).await?
+        }
+        .map_err(store_error)?
+        .ok_or(AppsError::NotInstalled)?;
+        let setup = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app)).await?
+        }
+        .map_err(store_error)?;
+        if !admits_use(setup.as_ref(), conversations.is_some()) {
+            return Err(AppsError::NotInstalled);
+        }
+        let setup = setup.ok_or(AppsError::NotInstalled)?;
+        let from_digest = existing.digest();
+        if from_digest == review.digest {
+            self.record(
+                &Uuid::new_v4().to_string(),
+                &request_id,
+                &review.app_id,
+                &caller,
+                AppsEvent::Updated {
+                    from_digest: from_digest.clone(),
+                    digest: review.digest.clone(),
+                    generation: setup.generation.get(),
+                },
+            )?;
+            let app = self.listed(&review.app_id).await?;
+            return Ok(UpdateOutcome::Updated { app, setup, review });
+        }
+        let widened = widens(&asks_of(&existing), &asks_of(&verified));
+        let still_off: Vec<AppCapability> = review
+            .requested_capabilities
+            .iter()
+            .copied()
+            .filter(|capability| {
+                setup
+                    .turned_off
+                    .iter()
+                    .any(|name| name == capability.as_str())
+            })
+            .collect();
+        let (approved_by, turned_off) = match approval {
+            Some(approval) => (
+                UpdateApprover::Person,
+                review
+                    .requested_capabilities
+                    .iter()
+                    .copied()
+                    .filter(|capability| approval.turned_off.contains(capability))
+                    .collect(),
+            ),
+            None => match decide(UpdateFacts {
+                installed: setup.trust,
+                trust: review.trust,
+                signature_ok: true,
+                widens_permissions: widened,
+            }) {
+                UpdateDecision::Install => (UpdateApprover::SignatureCheck, still_off),
+                UpdateDecision::Refuse => return Err(AppsError::Blocked),
+                UpdateDecision::AskPerson => {
+                    self.record(
+                        &Uuid::new_v4().to_string(),
+                        &request_id,
+                        &review.app_id,
+                        &caller,
+                        AppsEvent::UpdateAsked {
+                            from_digest,
+                            digest: review.digest.clone(),
+                            package_version: review.package_version.clone(),
+                            trust: trust_name(review.trust),
+                            installed_trust: trust_name(setup.trust),
+                            widened,
+                        },
+                    )?;
+                    return Ok(UpdateOutcome::Asked {
+                        review,
+                        turned_off: still_off,
+                    });
+                }
+            },
+        };
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            &review.app_id,
+            &caller,
+            AppsEvent::UpdateRequested {
+                from_digest: from_digest.clone(),
+                digest: review.digest.clone(),
+                package_version: review.package_version.clone(),
+                trust: trust_name(review.trust),
+                installed_trust: trust_name(setup.trust),
+                widened,
+                approved_by,
+                turned_off: turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect(),
+            },
+        )?;
+        let ended = self
+            .revoke_and_end(
+                conversations,
+                &caller,
+                &AppsCause::CallerRequested,
+                &request_id,
+                &app,
+                End::Fence,
+            )
+            .await;
+        let updated = match ended {
+            Ok(_) => {
+                let install_id = setup.install_id.clone();
+                self.with_store(move |store| store.update(&verified, &install_id, &turned_off))
+                    .await
+                    .and_then(|outcome| outcome.map_err(store_error))
+            }
+            Err(error) => Err(error),
+        };
+        let updated = match updated {
+            Ok(updated) => updated,
+            Err(error) => {
+                self.record_or_log(
+                    &operation_id,
+                    &request_id,
+                    &review.app_id,
+                    &caller,
+                    AppsEvent::UpdateFailed {
+                        from_digest,
+                        digest: review.digest.clone(),
+                        reason: reason(error),
+                    },
+                );
+                return Err(error);
+            }
+        };
+        self.record(
+            &operation_id,
+            &request_id,
+            &review.app_id,
+            &caller,
+            AppsEvent::Updated {
+                from_digest,
+                digest: review.digest.clone(),
+                generation: updated.generation.get(),
+            },
+        )?;
+        let app = self.listed(&review.app_id).await?;
+        Ok(UpdateOutcome::Updated {
+            app,
+            setup: updated,
+            review,
+        })
+    }
+
+    async fn listed(&self, app_id: &str) -> Result<Installed, AppsError> {
+        let app_id = app_id.to_owned();
+        self.with_store(|store| store.inventory())
+            .await?
+            .map_err(store_error)?
+            .into_iter()
+            .find(|entry| entry.app_id == app_id)
+            .ok_or(AppsError::NotInstalled)
     }
 
     /// Every installed app, in identity order.

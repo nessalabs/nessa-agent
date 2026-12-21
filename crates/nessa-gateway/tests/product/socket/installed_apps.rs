@@ -1317,4 +1317,105 @@ mod credentials {
             json!({ "requestId": "r1", "appId": "calendar", "revoked": 1 })
         );
     }
+
+    #[tokio::test]
+    async fn spec_plugin_005_local_update_asks_again() {
+        let fixture = fixture().await;
+        let first = fixture
+            .install_off("notes", &["list", "send"], &["send"])
+            .await;
+        let made = payload(
+            fixture
+                .call(
+                    "apps.starter",
+                    json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+                )
+                .await,
+        );
+        let engine = base64::engine::general_purpose::STANDARD;
+        let mut manifest: Value = serde_json::from_slice(
+            &engine
+                .decode(made["package"]["manifest"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        manifest["packageVersion"] = json!("1.1.0");
+        manifest["requestedCapabilities"] = json!(["list", "send"]);
+        let mut package = made["package"].clone();
+        package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.update",
+                        json!({ "requestId": "u0", "package": package, "turnedOff": [] }),
+                    )
+                    .await
+            ),
+            "invalid_request",
+            "what is off is the person's answer, given only with the digest they approved"
+        );
+        let asked = payload(
+            fixture
+                .call(
+                    "apps.update",
+                    json!({ "requestId": "u1", "package": package }),
+                )
+                .await,
+        );
+        assert_eq!(asked["requestId"], json!("u1"));
+        assert_eq!(asked["review"]["trust"], json!("local"));
+        assert_eq!(asked["turnedOff"], json!(["send"]));
+        assert_eq!(asked.get("app"), None);
+        let digest = asked["review"]["digest"].clone();
+        assert_ne!(digest, first["digest"]);
+        let updated = payload(
+            fixture
+                .call(
+                    "apps.update",
+                    json!({ "requestId": "u2", "package": package, "reviewedDigest": digest, "turnedOff": [] }),
+                )
+                .await,
+        );
+        assert_eq!(updated["app"]["digest"], digest);
+        assert_eq!(updated["app"]["packageVersion"], json!("1.1.0"));
+        assert_eq!(updated.get("turnedOff"), None);
+        assert_eq!(
+            payload(fixture.call("apps.installed", json!({})).await)["apps"][0]["digest"],
+            digest
+        );
+        let events: Vec<AppsEvent> = fixture
+            .kept
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|record| record.event.clone())
+            .collect();
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, AppsEvent::UpdateAsked { widened: false, .. })));
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, AppsEvent::Updated { .. })));
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.update",
+                        json!({ "requestId": "u3", "package": package, "reviewedDigest": first["digest"] }),
+                    )
+                    .await
+            ),
+            "app_review_stale"
+        );
+    }
+
+    #[test]
+    fn spec_plugin_005_an_update_is_admitted_as_credential_manage() {
+        assert_eq!(
+            nessa_protocol::product::generated::action_for_method("apps.update"),
+            Some("credential.manage")
+        );
+    }
 }

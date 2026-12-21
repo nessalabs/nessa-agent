@@ -9,6 +9,8 @@ import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
   closedSheet,
   FOLD_AFTER,
+  offBeforeUpdate,
+  trustWords,
   setupIsLive,
   setupAnswer,
   sheetLayout,
@@ -53,8 +55,31 @@ const opens: readonly SheetEvent[] = [
     trust: "local",
   },
 ]
+const updates: readonly SheetEvent[] = [
+  {
+    type: "openUpdate",
+    seq: 4,
+    appId: "notes",
+    digest: "e",
+    capabilities: ["list", "send"],
+    desktop: ["notifications"],
+    off: ["send", "notifications", "tray"],
+    trust: "local",
+  },
+  {
+    type: "openUpdate",
+    seq: 5,
+    appId: "notes",
+    digest: "e",
+    capabilities: ["list"],
+    desktop: [],
+    off: [],
+    trust: "blocked",
+  },
+]
 const events: readonly SheetEvent[] = [
   ...opens,
+  ...updates,
   ...(
     ["list", "notifications", "localCode", "issues", "readOthers", "send"] as const
   ).flatMap((name) => [
@@ -87,6 +112,13 @@ describe("setup sheet", () => {
           name: "only what the app asks for is off",
           check: (state) =>
             state.kind !== "open" || state.off.every((name) => state.asks.includes(name)),
+        },
+        {
+          name: "an update sheet offers no place and pins nothing",
+          check: (state) =>
+            state.kind !== "open" ||
+            state.purpose !== "update" ||
+            (state.place === undefined && setupAnswer(state)?.pin !== true),
         },
         {
           name: "a place is on only when asked for",
@@ -211,6 +243,47 @@ describe("setup sheet", () => {
     const state = sheetReducer(closedSheet, opens[2])
     expect(state.kind === "open" && state.asks).toEqual(["send", "localCode"])
     expect(state.kind === "open" && state.unknown).toEqual(["camera"])
+    expect(setupAnswer(state)).toBeUndefined()
+    expect(sheetReducer(state, { type: "setUp" })).toBe(state)
+  })
+})
+
+describe("an update that asks again", () => {
+  it("[PLUGIN-005|unit|trust-tags] says each trust in its own words", () => {
+    expect((["nessa", "team", "local", "blocked"] as const).map(trustWords)).toEqual([
+      "Made by Nessa",
+      "Approved by your team",
+      "Local app · not checked by Nessa",
+      "Blocked by your team",
+    ])
+  })
+
+  it("[PLUGIN-005|unit|local-update-asks-again] opens with what the person left off, only what the version still asks", () => {
+    const state = sheetReducer(closedSheet, updates[0]!)
+    expect(state).toMatchObject({
+      kind: "open",
+      purpose: "update",
+      asks: ["list", "send", "notifications"],
+      off: ["send", "notifications"],
+      place: undefined,
+    })
+    expect(setupAnswer(state)).toEqual({
+      seq: 4,
+      appId: "notes",
+      computer: [],
+      turnedOff: ["send"],
+      pin: false,
+    })
+    expect(
+      offBeforeUpdate(["send"], {
+        requested: ["notifications", "tray", "localCode"],
+        granted: ["tray"],
+      }),
+    ).toEqual(["send", "notifications", "localCode"])
+  })
+
+  it("[PLUGIN-005|unit|blocked-cannot-set-up] never answers a blocked version's update", () => {
+    const state = sheetReducer(closedSheet, updates[1]!)
     expect(setupAnswer(state)).toBeUndefined()
     expect(sheetReducer(state, { type: "setUp" })).toBe(state)
   })

@@ -2123,3 +2123,472 @@ async fn spec_plugin_006_registry_lists_source() {
     let bad = sourced(&local.package, "Example.com");
     assert_eq!(apps.review(&bad).await, Err(AppsError::PackageInvalid));
 }
+
+fn shaped(
+    package: &InlinePackage,
+    version: &str,
+    capabilities: &[&str],
+    desktop: &[&str],
+    source: Option<&str>,
+) -> InlinePackage {
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&STANDARD.decode(&package.manifest_base64).unwrap()).unwrap();
+    manifest["packageVersion"] = version.into();
+    manifest["requestedCapabilities"] = capabilities.into();
+    if !desktop.is_empty() {
+        manifest["desktop"] = desktop.into();
+    }
+    if let Some(source) = source {
+        manifest["source"] = source.into();
+    }
+    InlinePackage {
+        manifest_base64: STANDARD.encode(serde_json::to_vec(&manifest).unwrap()),
+        assets: package.assets.clone(),
+    }
+}
+
+async fn version_of(
+    apps: &InstalledApps,
+    version: &str,
+    capabilities: &[&str],
+    desktop: &[&str],
+    source: Option<&str>,
+) -> (InlinePackage, String) {
+    let starter = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
+    let package = shaped(&starter.package, version, capabilities, desktop, source);
+    let digest = apps.review(&package).await.unwrap().digest;
+    (package, digest)
+}
+
+async fn live_notes(
+    apps: &InstalledApps,
+    package: &InlinePackage,
+    digest: &str,
+    turned_off: Vec<nessa_auth::application::app_credential::AppCapability>,
+) {
+    apps.install(
+        owner(),
+        "install-notes".into(),
+        package,
+        digest,
+        SetupChoice {
+            turned_off,
+            sidebar: false,
+        },
+    )
+    .await
+    .unwrap();
+    apps.set_up(&owner(), &Rooms::default(), &id("notes"))
+        .await
+        .unwrap();
+}
+
+async fn held_digest(apps: &InstalledApps) -> String {
+    apps.read(id("notes")).await.unwrap().review.digest
+}
+
+fn approved_by_person(digest: &str) -> super::application::UpdateApproval {
+    super::application::UpdateApproval {
+        reviewed_digest: digest.to_owned(),
+        turned_off: vec![],
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_trust_tags() {
+    use super::application::UpdateOutcome;
+    use nessa_apps_core::update::VersionTrust;
+    let (_folder, apps, _audit) = apps();
+    let (first, first_digest) =
+        version_of(&apps, "1.0.0", &[], &[], Some("apps.example.com")).await;
+    let (team, team_digest) = version_of(&apps, "1.1.0", &[], &[], Some("apps.example.com")).await;
+    let (blocked, _) = version_of(&apps, "1.2.0", &[], &[], Some("apps.blocked.com")).await;
+    apps.approve_version(owner(), "a1".into(), id("notes"), team_digest.clone(), true)
+        .await
+        .unwrap();
+    apps.block_source(owner(), None, "b1".into(), source("blocked.com"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        apps.review(&first).await.unwrap().trust,
+        VersionTrust::Local
+    );
+    assert_eq!(
+        apps.review(&team).await.unwrap().trust,
+        VersionTrust::ApprovedByTeam
+    );
+    assert_eq!(
+        apps.review(&blocked).await.unwrap().trust,
+        VersionTrust::Blocked
+    );
+    apps.install(
+        owner(),
+        "install-notes".into(),
+        &first,
+        &first_digest,
+        SetupChoice::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        apps.read_setup(&id("notes")).await.unwrap().trust,
+        VersionTrust::Local
+    );
+    match apps.update(owner(), None, "u1".into(), &team, None).await {
+        Ok(UpdateOutcome::Asked { review, .. }) => {
+            assert_eq!(review.trust, VersionTrust::ApprovedByTeam);
+            assert_eq!(review.digest, team_digest);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_blocked_cannot_set_up() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (first, first_digest) = version_of(&apps, "1.0.0", &[], &[], Some("apps.good.com")).await;
+    let (moved, moved_digest) = version_of(&apps, "1.1.0", &[], &[], Some("apps.bad.com")).await;
+    live_notes(&apps, &first, &first_digest, vec![]).await;
+    apps.block_source(owner(), None, "b1".into(), source("bad.com"), true)
+        .await
+        .unwrap();
+    let recorded = events(&audit).len();
+    assert_eq!(
+        apps.update(owner(), None, "u1".into(), &moved, None).await,
+        Err(AppsError::Blocked)
+    );
+    assert_eq!(
+        apps.update(
+            owner(),
+            None,
+            "u2".into(),
+            &moved,
+            Some(approved_by_person(&moved_digest))
+        )
+        .await,
+        Err(AppsError::Blocked),
+        "the person's approval does not reach past a block"
+    );
+    assert_eq!(events(&audit).len(), recorded, "nothing is recorded");
+    assert_eq!(held_digest(&apps).await, first_digest);
+}
+
+#[tokio::test]
+async fn spec_plugin_005_local_update_asks_again() {
+    use super::application::{UpdateApprover, UpdateOutcome};
+    use nessa_apps_core::update::VersionTrust;
+    use nessa_auth::application::app_credential::AppCapability;
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["list", "send"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "1.1.0", &["list", "send"], &[], None).await;
+    live_notes(&apps, &first, &first_digest, vec![AppCapability::Send]).await;
+    let before = apps.read_setup(&id("notes")).await.unwrap();
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+
+    let asked = apps
+        .update(owner(), Some(&chats), "u1".into(), &next, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Asked { review, turned_off } = asked else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(
+        (review.digest.as_str(), review.trust, turned_off),
+        (
+            next_digest.as_str(),
+            VersionTrust::Local,
+            vec![AppCapability::Send]
+        )
+    );
+    assert_eq!(held_digest(&apps).await, first_digest, "nothing installed");
+    assert_eq!(apps.read_setup(&id("notes")).await.unwrap(), before);
+    assert!(chats.asked.lock().unwrap().is_empty(), "nothing ended");
+    let asked_record = audit.records.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        (
+            asked_record.app_id.as_str(),
+            asked_record.request_id.as_str(),
+            asked_record.caller,
+            asked_record.cause,
+            asked_record.event
+        ),
+        (
+            "notes",
+            "u1",
+            owner(),
+            AppsCause::CallerRequested,
+            AppsEvent::UpdateAsked {
+                from_digest: first_digest.clone(),
+                digest: next_digest.clone(),
+                package_version: "1.1.0".into(),
+                trust: "local",
+                installed_trust: "local",
+                widened: false,
+            }
+        )
+    );
+
+    apps.approve_version(owner(), "a1".into(), id("notes"), next_digest.clone(), true)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            apps.update(owner(), Some(&chats), "u2".into(), &next, None)
+                .await,
+            Ok(UpdateOutcome::Asked { .. })
+        ),
+        "a local app's version asks again even once the team approves it"
+    );
+    assert_eq!(
+        apps.update(
+            owner(),
+            Some(&chats),
+            "u3".into(),
+            &next,
+            Some(approved_by_person(&first_digest))
+        )
+        .await,
+        Err(AppsError::ReviewStale)
+    );
+
+    let recorded = events(&audit).len();
+    let updated = apps
+        .update(
+            owner(),
+            Some(&chats),
+            "u4".into(),
+            &next,
+            Some(super::application::UpdateApproval {
+                reviewed_digest: next_digest.clone(),
+                turned_off: vec![AppCapability::List],
+            }),
+        )
+        .await
+        .unwrap();
+    let UpdateOutcome::Updated { app, setup, .. } = updated else {
+        panic!("{updated:?}");
+    };
+    assert_eq!(
+        (app.digest.as_str(), app.package_version.as_str()),
+        (next_digest.as_str(), "1.1.0")
+    );
+    assert_eq!(setup.install_id, before.install_id);
+    assert_eq!(setup.project_id, before.project_id);
+    assert_eq!(setup.step, before.step);
+    assert_eq!(setup.generation.get(), before.generation.get() + 1);
+    assert_eq!(setup.turned_off, vec!["list".to_owned()]);
+    assert_eq!(
+        setup.trust,
+        VersionTrust::Local,
+        "an app keeps the trust it was installed under"
+    );
+    assert_eq!(held_digest(&apps).await, next_digest);
+    assert!(chats.is_fenced("app:owner:notes"));
+    assert_eq!(chats.of("app:owner:notes"), vec![("n1".into(), false)]);
+    assert_eq!(
+        events(&audit)[recorded..].to_vec(),
+        vec![
+            AppsEvent::UpdateRequested {
+                from_digest: first_digest.clone(),
+                digest: next_digest.clone(),
+                package_version: "1.1.0".into(),
+                trust: "team",
+                installed_trust: "local",
+                widened: false,
+                approved_by: UpdateApprover::Person,
+                turned_off: vec!["list"],
+            },
+            AppsEvent::CredentialsRevoked { revoked: 1 },
+            AppsEvent::ConversationsStopped,
+            AppsEvent::Updated {
+                from_digest: first_digest.clone(),
+                digest: next_digest.clone(),
+                generation: setup.generation.get(),
+            },
+        ]
+    );
+    let records = audit.records.lock().unwrap()[recorded..].to_vec();
+    assert_eq!(records[0].operation_id, records[3].operation_id);
+    assert!(records.iter().all(|record| record.request_id == "u4"));
+
+    assert!(
+        matches!(
+            apps.update(owner(), Some(&chats), "u4".into(), &next, None)
+                .await,
+            Ok(UpdateOutcome::Updated { .. })
+        ),
+        "a retry of the installed version answers it as installed"
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::Updated {
+            from_digest: next_digest.clone(),
+            digest: next_digest.clone(),
+            generation: setup.generation.get(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_005_wider_update_asks_again() {
+    use super::application::{UpdateApprover, UpdateOutcome};
+    use nessa_auth::application::app_credential::AppCapability;
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["list", "send"], &[], None).await;
+    let (same, same_digest) = version_of(&apps, "1.1.0", &["send", "list"], &[], None).await;
+    let (narrower, narrower_digest) = version_of(&apps, "1.2.0", &["send"], &[], None).await;
+    let (github, github_digest) = version_of(&apps, "1.3.0", &["send", "github"], &[], None).await;
+    let (notifying, notifying_digest) =
+        version_of(&apps, "1.4.0", &["send"], &["notifications"], None).await;
+    for digest in [
+        &first_digest,
+        &same_digest,
+        &narrower_digest,
+        &github_digest,
+        &notifying_digest,
+    ] {
+        apps.approve_version(
+            owner(),
+            format!("a-{digest}"),
+            id("notes"),
+            digest.clone(),
+            true,
+        )
+        .await
+        .unwrap();
+    }
+    live_notes(&apps, &first, &first_digest, vec![AppCapability::Send]).await;
+
+    let on_check = apps
+        .update(owner(), None, "u1".into(), &same, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Updated { setup, .. } = on_check else {
+        panic!("{on_check:?}");
+    };
+    assert_eq!(
+        setup.turned_off,
+        vec!["send".to_owned()],
+        "what was off stays off"
+    );
+    assert!(events(&audit).contains(&AppsEvent::UpdateRequested {
+        from_digest: first_digest.clone(),
+        digest: same_digest.clone(),
+        package_version: "1.1.0".into(),
+        trust: "team",
+        installed_trust: "team",
+        widened: false,
+        approved_by: UpdateApprover::SignatureCheck,
+        turned_off: vec!["send"],
+    }));
+    assert!(matches!(
+        apps.update(owner(), None, "u2".into(), &narrower, None)
+            .await,
+        Ok(UpdateOutcome::Updated { .. })
+    ));
+    assert_eq!(held_digest(&apps).await, narrower_digest);
+
+    for (wider, digest, version) in [
+        (&github, &github_digest, "1.3.0"),
+        (&notifying, &notifying_digest, "1.4.0"),
+    ] {
+        let asked = apps
+            .update(owner(), None, format!("w-{version}"), wider, None)
+            .await
+            .unwrap();
+        assert!(matches!(asked, UpdateOutcome::Asked { .. }), "{version}");
+        assert_eq!(
+            events(&audit).last(),
+            Some(&AppsEvent::UpdateAsked {
+                from_digest: narrower_digest.clone(),
+                digest: digest.clone(),
+                package_version: version.into(),
+                trust: "team",
+                installed_trust: "team",
+                widened: true,
+            })
+        );
+        assert_eq!(held_digest(&apps).await, narrower_digest);
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_update_that_cannot_end_the_app_or_be_recorded_installs_nothing() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["list"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "1.1.0", &["list"], &[], None).await;
+    live_notes(&apps, &first, &first_digest, vec![]).await;
+    let before = apps.read_setup(&id("notes")).await.unwrap();
+    let chats = Chats::default();
+    *chats.fails.lock().unwrap() = true;
+    assert_eq!(
+        apps.update(
+            owner(),
+            Some(&chats),
+            "u1".into(),
+            &next,
+            Some(approved_by_person(&next_digest))
+        )
+        .await,
+        Err(AppsError::ConversationsUnavailable)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::UpdateFailed {
+            from_digest: first_digest.clone(),
+            digest: next_digest.clone(),
+            reason: "conversations_unavailable",
+        })
+    );
+    assert_eq!(held_digest(&apps).await, first_digest);
+    assert_eq!(apps.read_setup(&id("notes")).await.unwrap(), before);
+
+    *chats.fails.lock().unwrap() = false;
+    let asked = chats.asked.lock().unwrap().len();
+    let recorded = audit.records.lock().unwrap().len();
+    *audit.refuse_from.lock().unwrap() = Some(recorded);
+    assert_eq!(
+        apps.update(
+            owner(),
+            Some(&chats),
+            "u2".into(),
+            &next,
+            Some(approved_by_person(&next_digest))
+        )
+        .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert_eq!(held_digest(&apps).await, first_digest);
+    assert_eq!(apps.read_setup(&id("notes")).await.unwrap(), before);
+    assert_eq!(chats.asked.lock().unwrap().len(), asked);
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_app_not_set_up_is_not_updated() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (first, first_digest) = version_of(&apps, "1.0.0", &["list"], &[], None).await;
+    let (next, next_digest) = version_of(&apps, "1.1.0", &["list"], &[], None).await;
+    assert_eq!(
+        apps.update(owner(), None, "u0".into(), &next, None).await,
+        Err(AppsError::NotInstalled)
+    );
+    install_from(&apps, &first, &first_digest).await;
+    let recorded = events(&audit).len();
+    assert_eq!(
+        apps.update(
+            owner(),
+            Some(&Chats::default()),
+            "u1".into(),
+            &next,
+            Some(approved_by_person(&next_digest))
+        )
+        .await,
+        Err(AppsError::NotInstalled)
+    );
+    assert_eq!(events(&audit).len(), recorded);
+    assert_eq!(held_digest(&apps).await, first_digest);
+}

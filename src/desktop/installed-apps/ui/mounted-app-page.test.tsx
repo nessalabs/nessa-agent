@@ -353,6 +353,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             markChanged: vi.fn(),
             setMounted: vi.fn(),
             setUp: vi.fn(),
+            update: vi.fn(),
           }}
         >
           <MountedAppPage appId={appId} />

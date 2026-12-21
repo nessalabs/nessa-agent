@@ -10,10 +10,16 @@ import {
   type ReactNode,
 } from "react"
 import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
-import { acceptAppSetup, canInstallApps, keepOnlyInstalledApps } from "../../../host"
+import {
+  acceptAppSetup,
+  canInstallApps,
+  installedAppGrants,
+  keepOnlyInstalledApps,
+} from "../../../host"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import {
   closedSheet,
+  offBeforeUpdate,
   setupIsLive,
   setupAnswer,
   sheetReducer,
@@ -50,6 +56,7 @@ export interface InstalledAppsContextValue {
     sidebar: boolean,
   ) => Promise<InstalledApp | undefined>
   readonly setUp: (pkg: AppPackage, review: AppReview) => Promise<boolean>
+  readonly update: (pkg: AppPackage) => Promise<boolean>
 }
 
 export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
@@ -65,6 +72,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   markChanged: () => {},
   setMounted: async () => undefined,
   setUp: async () => false,
+  update: async () => false,
 })
 
 export function InstalledAppsProvider({
@@ -206,22 +214,25 @@ export function InstalledAppsProvider({
     [settle],
   )
   const ask = useCallback(
-    (review: AppReview) =>
+    (review: AppReview, off?: readonly string[]) =>
       new Promise<SetupAnswer | undefined>((resolve) => {
         settle(undefined)
         nextSeq.current += 1
         const seq = nextSeq.current
         pending.current = { seq, resolve }
-        dispatchSheet({
-          type: "open",
+        const opened = {
           seq,
           appId: review.appId,
           digest: review.digest,
           capabilities: review.requestedCapabilities,
           desktop: review.desktop,
-          place: review.place,
           trust: review.trust,
-        })
+        }
+        dispatchSheet(
+          off === undefined
+            ? { ...opened, type: "open", place: review.place }
+            : { ...opened, type: "openUpdate", off },
+        )
       }),
     [settle],
   )
@@ -254,6 +265,42 @@ export function InstalledAppsProvider({
     [ask, canInstall, makeRequestId, refresh],
   )
 
+  const update = useCallback(
+    async (pkg: AppPackage): Promise<boolean> => {
+      const targetGateway = gatewayRef.current
+      if (!targetGateway || !canInstall) return false
+      changes.current += 1
+      try {
+        const checked = await targetGateway.update(pkg, makeRequestId())
+        const computer = await installedAppGrants(checked.review.appId)
+        if (checked.kind === "updated") {
+          await acceptAppSetup(
+            checked.review,
+            pkg,
+            computer.granted.filter((name) => checked.review.desktop.includes(name)),
+          )
+          return true
+        }
+        const answer = await ask(
+          checked.review,
+          offBeforeUpdate(checked.turnedOff, computer),
+        )
+        if (!answer) return false
+        changes.current += 1
+        const approved = await targetGateway.update(pkg, makeRequestId(), {
+          reviewedDigest: checked.review.digest,
+          turnedOff: answer.turnedOff,
+        })
+        if (approved.kind !== "updated") return false
+        await acceptAppSetup(approved.review, pkg, answer.computer)
+        return true
+      } finally {
+        refresh()
+      }
+    },
+    [ask, canInstall, makeRequestId, refresh],
+  )
+
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -276,6 +323,7 @@ export function InstalledAppsProvider({
       markChanged,
       setMounted,
       setUp,
+      update,
     }),
     [
       gateway,
@@ -290,6 +338,7 @@ export function InstalledAppsProvider({
       markChanged,
       setMounted,
       setUp,
+      update,
     ],
   )
 

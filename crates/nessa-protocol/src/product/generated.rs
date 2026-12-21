@@ -4330,6 +4330,29 @@ pub struct AppsInstallResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateResult {
+    pub request_id: String,
+    pub review: AppReview,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<InstalledApp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsInstalledResult {
     pub apps: Vec<InstalledApp>,
 }
@@ -11758,6 +11781,7 @@ pub mod product_method {
     pub const APPS_STARTER: &str = "apps.starter";
     pub const APPS_REVIEW: &str = "apps.review";
     pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_UPDATE: &str = "apps.update";
     pub const APPS_INSTALLED: &str = "apps.installed";
     pub const APPS_READ: &str = "apps.read";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
@@ -12212,7 +12236,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 361
+                items.len() <= 362
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12357,6 +12381,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.starter",
     "apps.review",
     "apps.install",
+    "apps.update",
     "apps.installed",
     "apps.read",
     "apps.uninstall",
@@ -12786,6 +12811,7 @@ pub enum ProductMethod {
     AppsStarter,
     AppsReview,
     AppsInstall,
+    AppsUpdate,
     AppsInstalled,
     AppsRead,
     AppsUninstall,
@@ -13153,6 +13179,7 @@ impl ProductMethod {
         ProductMethod::AppsStarter,
         ProductMethod::AppsReview,
         ProductMethod::AppsInstall,
+        ProductMethod::AppsUpdate,
         ProductMethod::AppsInstalled,
         ProductMethod::AppsRead,
         ProductMethod::AppsUninstall,
@@ -13525,6 +13552,7 @@ impl ProductMethod {
             "apps.starter" => Some(ProductMethod::AppsStarter),
             "apps.review" => Some(ProductMethod::AppsReview),
             "apps.install" => Some(ProductMethod::AppsInstall),
+            "apps.update" => Some(ProductMethod::AppsUpdate),
             "apps.installed" => Some(ProductMethod::AppsInstalled),
             "apps.read" => Some(ProductMethod::AppsRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
@@ -13900,6 +13928,7 @@ impl ProductMethod {
             ProductMethod::AppsStarter => "apps.starter",
             ProductMethod::AppsReview => "apps.review",
             ProductMethod::AppsInstall => "apps.install",
+            ProductMethod::AppsUpdate => "apps.update",
             ProductMethod::AppsInstalled => "apps.installed",
             ProductMethod::AppsRead => "apps.read",
             ProductMethod::AppsUninstall => "apps.uninstall",
@@ -14269,6 +14298,7 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some("credential.manage"),
             ProductMethod::AppsReview => Some("credential.manage"),
             ProductMethod::AppsInstall => Some("credential.manage"),
+            ProductMethod::AppsUpdate => Some("credential.manage"),
             ProductMethod::AppsInstalled => Some("credential.manage"),
             ProductMethod::AppsRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
@@ -14639,6 +14669,7 @@ impl ProductMethod {
             ProductMethod::AppsStarter => false,
             ProductMethod::AppsReview => false,
             ProductMethod::AppsInstall => false,
+            ProductMethod::AppsUpdate => false,
             ProductMethod::AppsInstalled => false,
             ProductMethod::AppsRead => false,
             ProductMethod::AppsUninstall => false,
@@ -15007,6 +15038,7 @@ impl ProductMethod {
             ProductMethod::AppsStarter => ProductLane::Requests,
             ProductMethod::AppsReview => ProductLane::Requests,
             ProductMethod::AppsInstall => ProductLane::Requests,
+            ProductMethod::AppsUpdate => ProductLane::Requests,
             ProductMethod::AppsInstalled => ProductLane::Requests,
             ProductMethod::AppsRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
@@ -15390,6 +15422,7 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
             ProductMethod::AppsReview => Some(&["AppReview"]),
             ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
+            ProductMethod::AppsUpdate => Some(&["AppsUpdateResult"]),
             ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
@@ -16031,6 +16064,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsInstall => ProductParams::AppsInstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsUpdate => ProductParams::AppsUpdate(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsInstalled => match params {
@@ -16946,6 +16982,7 @@ pub enum ProductParams {
     AppsStarter(AppsStarterParams),
     AppsReview(AppsReviewParams),
     AppsInstall(AppsInstallParams),
+    AppsUpdate(AppsUpdateParams),
     AppsInstalled,
     AppsRead(AppsReadParams),
     AppsUninstall(AppsUninstallParams),
@@ -17332,6 +17369,7 @@ impl ProductParams {
             ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
             ProductParams::AppsReview(_) => ProductMethod::AppsReview,
             ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
+            ProductParams::AppsUpdate(_) => ProductMethod::AppsUpdate,
             ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,

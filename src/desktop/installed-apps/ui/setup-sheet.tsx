@@ -46,11 +46,12 @@ export function SetupSheet({
     <Dialog
       open
       size="md"
-      title={`Set up ${name}`}
+      title={state.purpose === "update" ? `Update ${name}` : `Set up ${name}`}
       description={<span data-setup-trust={state.trust}>{trustWords(state.trust)}</span>}
       className="setup-sheet"
       data-setup-sheet={state.appId}
       data-setup-digest={state.digest}
+      data-setup-purpose={state.purpose}
       onOpenChange={(open) => {
         if (!open) dispatch({ type: "cancel" })
       }}
@@ -73,7 +74,7 @@ export function SetupSheet({
             onClick={() => dispatch({ type: "setUp" })}
             data-setup-accept=""
           >
-            Set up
+            {state.purpose === "update" ? "Update" : "Set up"}
           </Button>
         </>
       }

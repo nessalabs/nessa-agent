@@ -12,6 +12,8 @@ import {
   type AppServerRuntime,
   type AppsApi,
   type AppsIssueCredentialResult,
+  type AppUpdate,
+  type AppUpdateApproval,
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
@@ -24,6 +26,7 @@ export interface InstalledAppsClient {
     | "pageStarter"
     | "review"
     | "install"
+    | "update"
     | "installed"
     | "read"
     | "uninstall"
@@ -53,6 +56,11 @@ export interface InstalledAppsGateway {
     requestId: string,
     setup: AppSetupChoice,
   ): Promise<InstalledApp>
+  update(
+    pkg: AppPackage,
+    requestId: string,
+    approval?: AppUpdateApproval,
+  ): Promise<AppUpdate>
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
@@ -81,6 +89,8 @@ export function installedAppsGateway(
     review: async (pkg) => (await connected()).apps.review(pkg),
     install: async (pkg, digest, requestId, setup) =>
       (await connected()).apps.install(pkg, digest, requestId, setup),
+    update: async (pkg, requestId, approval) =>
+      (await connected()).apps.update(pkg, requestId, approval),
     installed: async () => (await connected()).apps.installed(),
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>
@@ -107,6 +117,8 @@ export function refusalWords(cause: unknown): string {
       return "This app is too large to install here."
     case "app_review_stale":
       return "The app changed after you reviewed it. Review it again."
+    case "app_blocked":
+      return "Your team blocked this app, so it can’t be set up here."
     case "app_already_installed":
       return "An app with this id is already installed. Uninstall it first."
     case "apps_limit_reached":
