@@ -67,6 +67,7 @@ import {
 } from "../../model/artifact-comment-pending"
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
+import { artifactWriterName } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
 import { DashboardArtifact } from "./dashboard/dashboard-artifact"
 import {
@@ -447,6 +448,10 @@ export function ArtifactDocument({
       data-artifact-refusal={refusal.replaceAll("-", "_")}
     >
       {refusal === "unknown" ? "Not saved yet · Try again" : refusalWords(refusal)}
+    </span>
+  ) : version?.author.app !== undefined ? (
+    <span className="artifact-toolbar-note" data-artifact-writer="app">
+      {artifactWriterName(version.author, "")}
     </span>
   ) : null
 

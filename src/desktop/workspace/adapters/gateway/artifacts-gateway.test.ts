@@ -130,6 +130,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
     digest: `d${version}`,
     mimeType: "text/markdown",
     size: 10,
+    source: { kind: "lease", lease: "l1" },
     actor: { kind: "agent", person: "p", executionId: "e1" },
     recordedAt: version,
     ...(commentId ? { commentId } : {}),
@@ -157,6 +158,23 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(answer.version.commentId).toBeUndefined()
     expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 2 }])
     expect(answer.change).toBe(7)
+  })
+
+  it("[PLUGIN-010] reads an app's version as the person with the app beside them", async () => {
+    const answer = await reading([
+      {
+        ...record(1),
+        source: { kind: "app", app: "student-workspace" },
+        actor: { kind: "person", person: "p", surface: "s" },
+      },
+    ]).newest(key)
+    expect(answer.version.author).toEqual({
+      kind: "person",
+      person: "p",
+      app: "student-workspace",
+    })
+    const agent = await reading([record(1)]).newest(key)
+    expect(agent.version.author.app).toBeUndefined()
   })
 
   it("[ARTIFACT-018] keeps the thread on the newest version when it was made for one", async () => {
