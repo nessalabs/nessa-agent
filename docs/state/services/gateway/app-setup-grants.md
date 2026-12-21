@@ -87,7 +87,11 @@ stateDiagram-v2
   digest, and blocks a source domain; Cedar's `app_version.*` policies decide
   both. A blocked version neither installs nor gets a credential. Blocking a
   source ends each live app under it the same way as uninstall, and each
-  teardown record names the blocked source as its cause.
+  teardown record names the blocked source as its cause. Each app's
+  credentials are revoked under a key derived from the block's request id
+  and the app, so a retry of the block answers from the same receipt. A
+  failed teardown does not stop the others; the failed block's record names
+  the apps it ended and the apps that failed, and a retry finishes them.
 
 ## Bounded rule model
 
