@@ -118,7 +118,8 @@ listed nothing yet. It
 checks that a finished revoke leaves nothing running or owed, that a
 finished uninstall leaves nothing kept or running, and that nothing an
 app's issue call writes (`while_unfenced`: issue create, list and read under
-the same gate) lands once the app is fenced. What an issue call writes is
+the same gate) lands once the app is fenced. An issue's lead is the app's
+own create, admitted before the issue call takes the gate. What an issue call writes is
 the person's, in the app's project, so the end leaves it.
 
 It abstracts Cedar to the two limits and the credential, a stop to closing

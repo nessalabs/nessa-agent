@@ -3053,6 +3053,93 @@ async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app
         .is_err());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced() {
+    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    let fixture = Fixture::new();
+    fixture
+        .service
+        .bind_principal_admission(Arc::new(AppKeeps(10)));
+    let app = PrincipalId::new("app:person:notes").unwrap();
+    let project = app_project(&fixture, &app).await;
+    let requested = || RequestedConversation {
+        approval_mode: Some(ConversationApprovalMode::Auto),
+        channel: Some(project.id().clone()),
+        ..RequestedConversation::default()
+    };
+    let filed = std::sync::atomic::AtomicUsize::new(0);
+    let file = || async {
+        filed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    };
+    let start = |lead: &ConversationId| caller(app.as_str(), &format!("issue-lead-start-{lead}"));
+    let within = std::time::Duration::from_secs(10);
+    let lead = new_id();
+    let late = new_id();
+
+    tokio::time::timeout(
+        within,
+        fixture.service.create_then_while_unfenced(
+            lead.clone(),
+            start(&lead),
+            requested(),
+            &caller(app.as_str(), "issue-1"),
+            file(),
+        ),
+    )
+    .await
+    .expect("the issue is not held behind its own lead's gate")
+    .unwrap()
+    .unwrap();
+    assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let stored = super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
+        .await
+        .unwrap()
+        .expect("the lead is kept");
+    assert_eq!(stored.made_for(), Some(&app));
+
+    fixture
+        .service
+        .fence_principal(&caller(app.as_str(), "erase"))
+        .await;
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.create_then_while_unfenced(
+                late.clone(),
+                start(&late),
+                requested(),
+                &caller(app.as_str(), "issue-2"),
+                file(),
+            ),
+        )
+        .await
+        .unwrap(),
+        Err(CreationFailure::Target(ConversationError::PrincipalFenced))
+    ));
+    assert!(matches!(
+        tokio::time::timeout(
+            within,
+            fixture.service.create_then_while_unfenced(
+                lead.clone(),
+                start(&lead),
+                requested(),
+                &caller(app.as_str(), "issue-3"),
+                file(),
+            ),
+        )
+        .await
+        .unwrap(),
+        Ok(Err(ConversationError::PrincipalFenced))
+    ));
+    assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(
+        super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &late)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[tokio::test]
 async fn spec_plugin_011_a_made_folder_that_stays_is_let_go_on_the_retry() {
     let mut erasers = ProviderSessionErasers::default();

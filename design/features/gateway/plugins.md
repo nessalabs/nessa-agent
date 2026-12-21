@@ -149,7 +149,10 @@ Sources:
   `app_call.shape`, then created by the conversation service as the app, in
   `auto` like every chat an app starts, so the person owns it and its
   `made_for` is the app. The owner's `conversation.create` admission is not
-  asked for an app. If the issue is then refused, the lead is not deleted:
+  asked for an app. The lead is created before the issue is filed under
+  the app's fence (`create_then_while_unfenced`), so the issue call never
+  holds the gate the lead's create waits for. If the issue is then refused,
+  the lead is not deleted:
   the app cannot delete a chat in its project, so it stays the person's and
   goes with the project at uninstall. Rejected: a lead owned by the app's
   principal, a second ownership rule beside PLUGIN-016's.
@@ -357,7 +360,10 @@ Checks that have landed:
   real conversation and channel stores and the checked-in policy (the lead,
   created as the app in its project, is the person's, made for the app,
   opened by the person, counted as the app's, left by the app's own delete,
-  and removed with the project).
+  and removed with the project), and
+  `spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced`
+  there (with principal admission bound, the lead and its issue land within
+  a timeout; once fenced, neither a new lead nor the issue does).
 - PLUGIN-003: `app-saves-in-own-project` in the `nessa-auth` policy table
   (`spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifacts`:
   allowed with `artifacts` and `ownProject`; refused in another project,

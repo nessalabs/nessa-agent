@@ -362,12 +362,15 @@ impl ConversationService {
         caller: ConversationCaller,
         save: AppArtifactSave,
     ) -> Result<ArtifactWritten, ConversationError> {
-        let store = self.commands().ok_or(ConversationError::Unavailable)?;
-        self.create_command(store, id.clone(), chat, requested)
-            .await
-            .map_err(|_| ConversationError::Unavailable)?;
-        self.while_unfenced(&caller, self.save_for_app(id, caller.clone(), save))
-            .await?
+        self.create_then_while_unfenced(
+            id.clone(),
+            chat,
+            requested,
+            &caller,
+            self.save_for_app(id, caller.clone(), save),
+        )
+        .await
+        .map_err(|_| ConversationError::Unavailable)??
     }
 
     pub async fn save_for_app(
