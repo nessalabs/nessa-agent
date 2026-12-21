@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
-import { placeTooltip } from "../model/tooltip-placement"
+import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
 import type { QuotedPassage, QuotedSelection } from "../workspace/model/quoted-selections"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
@@ -151,17 +151,24 @@ function QuoteCard({
   const place = useCallback(() => {
     const card = surface.current
     if (!card || !anchor?.isConnected) return
+    const from = anchor.getBoundingClientRect()
+    const { gap, margin } = tooltipSpacing
     const position = placeTooltip(
-      anchor.getBoundingClientRect(),
-      { width: card.offsetWidth, height: card.offsetHeight },
+      from,
+      { width: card.offsetWidth, height: card.scrollHeight },
       { width: window.innerWidth, height: window.innerHeight },
       { prefer: "above" },
     )
-    const from = anchor.getBoundingClientRect()
-    const most = window.innerWidth - card.offsetWidth - 8
-    card.style.left = `${Math.max(8, Math.min(from.left, most))}px`
-    const lowest = window.innerHeight - card.offsetHeight - 8
-    card.style.top = `${Math.max(8, Math.min(position.y, lowest))}px`
+    const room =
+      position.side === "above"
+        ? from.top - gap - margin
+        : window.innerHeight - from.bottom - gap - margin
+    card.style.maxHeight = `${Math.max(0, room)}px`
+    const most = window.innerWidth - card.offsetWidth - margin
+    card.style.left = `${Math.max(margin, Math.min(from.left, most))}px`
+    card.style.top = `${
+      position.side === "above" ? from.top - gap - card.offsetHeight : from.bottom + gap
+    }px`
     card.dataset.side = position.side
   }, [anchor])
   useEffect(() => {

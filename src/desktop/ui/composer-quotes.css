@@ -75,7 +75,6 @@
   position: fixed;
   inset: auto;
   width: 320px;
-  max-height: calc(100vh - 16px);
   margin: 0;
   overflow-y: auto;
   padding: 10px;
@@ -126,7 +125,7 @@
   gap: 6px;
   margin-top: 8px;
   border-radius: var(--desktop-radius-sm);
-  padding: 4px 4px 4px 8px;
+  padding: 4px 4px 4px 10px;
   background: color-mix(in oklab, var(--foreground) 5.5%, transparent);
   transition: background-color var(--desktop-fast) ease;
 }
@@ -135,7 +134,7 @@
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
-.desktop-quote-card-edit textarea {
+.desktop-quote-card .desktop-quote-card-edit textarea {
   flex: 1;
   min-width: 0;
   max-height: 120px;
@@ -169,7 +168,7 @@
 }
 
 .desktop-quote-card-remove:hover {
-  background: var(--accent);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
 }
 
@@ -191,7 +190,7 @@
 
 .desktop-quote-card-full {
   margin: 0;
-  padding-inline-start: 10px;
+  padding-inline-start: 12px;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-footnote);
 }
