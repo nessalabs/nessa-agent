@@ -7945,9 +7945,13 @@
           "type": "string",
           "pattern": "^[0-9a-f]{32}$",
           "description": "Ask identifier when action ask_question opened a rule question."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether rule history entries were capped to the protocol payload limit."
         }
       },
-      "required": ["projectId"]
+      "required": ["projectId", "truncated"]
     },
     "DecisionHelperFlags": {
       "type": "object",

@@ -3170,7 +3170,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   RuleChangeParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"action":{"$ref":"RuleChangeAction"},"ruleId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"proposalId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"baseRev":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"text":{"type":["string"],"minLength":1,"maxLength":240,"x-utf8MaxBytes":240},"source":{"$ref":"ProjectRuleSource"}},"required":["projectId","action"]}',
   RuleChangeResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"rule":{"$ref":"ProjectRuleRecord"},"proposal":{"$ref":"ProjectRuleProposal"},"askId":{"type":["string"],"pattern":"^[0-9a-f]{32}$"}},"required":["projectId"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"rule":{"$ref":"ProjectRuleRecord"},"proposal":{"$ref":"ProjectRuleProposal"},"askId":{"type":["string"],"pattern":"^[0-9a-f]{32}$"},"truncated":{"type":["boolean"]}},"required":["projectId","truncated"]}',
   RuleChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"ruleId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"rev":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["projectId","rev"]}',
   Sequence:

@@ -99,7 +99,7 @@ function makeClient(
         proposals: [],
         truncated: false,
       }),
-      changeRule: vi.fn().mockResolvedValue({ projectId: "default" }),
+      changeRule: vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
       setDecisionHelper: vi.fn().mockResolvedValue({
         helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 2 },
       }),
@@ -930,7 +930,7 @@ describe("decisionInsightsGateway", () => {
     })
     const changeRule = vi
       .fn()
-      .mockResolvedValueOnce({ projectId: "payments" })
+      .mockResolvedValueOnce({ projectId: "payments", truncated: false })
       .mockRejectedValueOnce(new NessaRpcError(ConversationErrorCode.RuleStale, "stale"))
       .mockRejectedValueOnce(new NessaRpcError("forbidden", "denied"))
       .mockRejectedValueOnce(new Error("offline"))

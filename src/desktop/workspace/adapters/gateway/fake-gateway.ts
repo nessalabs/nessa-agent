@@ -1133,6 +1133,7 @@ export function fakeGateway(
       changeRule: (...args) =>
         answer("changeRule", args, () => ({
           projectId: args[0].projectId,
+          truncated: false,
         })) as never,
       setDecisionHelper: (...args) =>
         answer("setDecisionHelper", args, () => ({

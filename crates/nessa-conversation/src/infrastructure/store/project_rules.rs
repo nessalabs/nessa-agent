@@ -5,8 +5,8 @@ use crate::application::{
     StoredProjectRuleHistoryEntry, StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource,
 };
 use nessa_conversation_core::project_rules::{
-    next_rule_transition, RuleMutationKind, RuleState, RuleWriteError, MAX_PROJECT_RULES,
-    MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
+    next_rule_transition, normalize_topic_key, RuleMutationKind, RuleState, RuleWriteError,
+    MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
 };
 use nessa_local_database::rusqlite::{
     params, Connection, Error as SqliteError, ErrorCode, OptionalExtension, Row,
@@ -19,13 +19,6 @@ use crate::domain::ChannelId;
 const RULE_COLUMNS: &str = "rule_id, project_id, text, state, revision, source_json, topic_key, created_by, created_at_ms, updated_by, updated_at_ms";
 const PROPOSAL_COLUMNS: &str = "proposal_id, project_id, rule_id, base_rev, proposed_text, proposer, source_json, state, created_at_ms, resolved_by, resolved_at_ms";
 const QUESTION_COLUMNS: &str = "project_id, owner_scope, ask_id, conversation_id, source_ask_id, topic_key, rule_id, base_rev, rule_text, question, state, created_at_ms, resolved_at_ms";
-
-fn normalize_topic_key(text: &str) -> String {
-    text.split_whitespace()
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
 
 fn map_write_error(error: RuleWriteError) -> ConversationError {
     match error {

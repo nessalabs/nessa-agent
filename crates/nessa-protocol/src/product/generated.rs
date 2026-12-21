@@ -3047,6 +3047,7 @@ pub struct RuleChangeResult {
     pub proposal: Option<ProjectRuleProposal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
+    pub truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

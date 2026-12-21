@@ -2957,6 +2957,8 @@ export interface RuleChangeResult {
   proposal?: ProjectRuleProposal
   /** Ask identifier when action ask_question opened a rule question. */
   askId?: string
+  /** Whether rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
 }
 /** Persisted helper preference flags for decisions and project rules. */
 export interface DecisionHelperFlags {

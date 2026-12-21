@@ -1571,6 +1571,7 @@ async fn answer(
                     rule: outcome.rule.map(wire_project_rule),
                     proposal: outcome.proposal.map(wire_project_rule_proposal),
                     ask_id: outcome.ask_id,
+                    truncated: false,
                 };
                 match fitted_rule_change(&frame.id, result) {
                     Ok(fitted) => Ok(success(&frame.id, &fitted)),
@@ -3659,6 +3660,7 @@ fn fitted_rule_change(
     mut result: RuleChangeResult,
 ) -> Result<RuleChangeResult, &'static str> {
     let limit = MAX_PAYLOAD_BYTES as usize;
+    result.truncated = false;
     let raw_len = success(request_id, &result)
         .to_wire_text()
         .map_err(|_| "internal_error")?
@@ -3670,7 +3672,11 @@ fn fitted_rule_change(
     let Some(rule) = result.rule.as_mut() else {
         return Err("response_too_large");
     };
-    let history = rule.history.take().unwrap_or_default();
+    let mut history = rule.history.take().unwrap_or_default();
+    if history.is_empty() {
+        return Err("response_too_large");
+    }
+    result.truncated = true;
     let mut size = success(request_id, &result)
         .to_wire_text()
         .map_err(|_| "internal_error")?
@@ -3679,12 +3685,16 @@ fn fitted_rule_change(
         return Err("response_too_large");
     }
 
-    if !history.is_empty() {
-        let mut pending = [history];
+    let mut truncated = true;
+    let pending_history = history.split_off(1);
+    if !pending_history.is_empty() {
+        let mut pending = [pending_history];
         if let Some(rule) = result.rule.as_mut() {
-            fit_rule_histories(std::slice::from_mut(rule), &mut pending, &mut size, limit)?;
+            truncated |=
+                fit_rule_histories(std::slice::from_mut(rule), &mut pending, &mut size, limit)?;
         }
     }
+    result.truncated = truncated;
 
     let wire_len = success(request_id, &result)
         .to_wire_text()
@@ -4561,9 +4571,11 @@ mod decision_frame_fit {
             rule: Some(rule_with_history(0, 3, 40)),
             proposal: None,
             ask_id: None,
+            truncated: false,
         };
         let fitted_small =
             fitted_rule_change("req-change-small", small).expect("small rule.change fits");
+        assert!(!fitted_small.truncated);
         assert_eq!(
             fitted_small
                 .rule
@@ -4585,6 +4597,7 @@ mod decision_frame_fit {
             rule: Some(escaped_rule_with_history(64)),
             proposal: None,
             ask_id: None,
+            truncated: false,
         };
         let raw_edit_len = success("req-change-edit", &escaped_edit)
             .to_wire_text()
@@ -4594,6 +4607,7 @@ mod decision_frame_fit {
 
         let fitted_edit = fitted_rule_change("req-change-edit", escaped_edit)
             .expect("escaped 64-history edit fits within frame");
+        assert!(fitted_edit.truncated);
         let wire_edit_len = success("req-change-edit", &fitted_edit)
             .to_wire_text()
             .unwrap()
@@ -4634,6 +4648,7 @@ mod decision_frame_fit {
                 created_at_ms: 1_700_000_200_000,
             }),
             ask_id: None,
+            truncated: false,
         };
         let raw_confirm_len = success(&max_request_id, &escaped_confirm)
             .to_wire_text()
@@ -4643,6 +4658,7 @@ mod decision_frame_fit {
 
         let fitted_confirm = fitted_rule_change(&max_request_id, escaped_confirm)
             .expect("escaped 64-history confirm with proposal and max request_id fits");
+        assert!(fitted_confirm.truncated);
         let wire_confirm_len = success(&max_request_id, &fitted_confirm)
             .to_wire_text()
             .unwrap()
@@ -4661,6 +4677,38 @@ mod decision_frame_fit {
             .windows(2)
             .all(|pair| pair[0].rev + 1 == pair[1].rev));
 
+        let boundary_result = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(rule_with_history(0, 3, 40)),
+            proposal: None,
+            ask_id: None,
+            truncated: false,
+        };
+        let boundary_base_len = success("req-b", &boundary_result)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        let one_byte_over_id =
+            "b".repeat((MAX_PAYLOAD_BYTES as usize) - boundary_base_len + "req-b".len() + 1);
+        let fitted_boundary = fitted_rule_change(&one_byte_over_id, boundary_result)
+            .expect("one-byte-over history trims oldest entry and discloses truncation");
+        assert!(fitted_boundary.truncated);
+        assert_eq!(
+            fitted_boundary
+                .rule
+                .as_ref()
+                .and_then(|r| r.history.as_ref())
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![2, 3])
+        );
+        assert!(
+            success(&one_byte_over_id, &fitted_boundary)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
         let mut tight_base_rule = escaped_rule_with_history(64);
         tight_base_rule.history = None;
         let tight_base_len = success(
@@ -4670,6 +4718,7 @@ mod decision_frame_fit {
                 rule: Some(tight_base_rule),
                 proposal: None,
                 ask_id: None,
+                truncated: true,
             },
         )
         .to_wire_text()
@@ -4684,9 +4733,11 @@ mod decision_frame_fit {
                 rule: Some(escaped_rule_with_history(64)),
                 proposal: None,
                 ask_id: None,
+                truncated: false,
             },
         )
         .expect("rule.change drops all history when zero entries fit");
+        assert!(zero_history.truncated);
         assert!(zero_history
             .rule
             .as_ref()
@@ -4709,6 +4760,7 @@ mod decision_frame_fit {
                     rule: Some(rule_with_history(0, 3, 40)),
                     proposal: None,
                     ask_id: None,
+                    truncated: false,
                 },
             )
             .err(),

@@ -409,6 +409,15 @@ pub fn resolve_rule_question_target<Id: PartialEq>(
     Err(RuleWriteError::NotFound)
 }
 
+/// Normalize rule text into a canonical topic key (`O(n)` time and space).
+#[must_use]
+pub fn normalize_topic_key(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -626,5 +635,30 @@ mod tests {
             resolve_rule_question_target(&rules, Some(&9), None),
             Err(RuleWriteError::NotFound)
         );
+    }
+
+    #[test]
+    fn topic_key_normalization_folds_case_collapses_whitespace_and_is_idempotent() {
+        assert_eq!(normalize_topic_key(""), "");
+        assert_eq!(normalize_topic_key("   \t\r\n  "), "");
+        assert_eq!(
+            normalize_topic_key("  Keep   Money\tEvents\nIn ORDER!  "),
+            "keep money events in order!"
+        );
+        assert_eq!(
+            normalize_topic_key("  ÜBER   Strasse—v2  "),
+            "über strasse—v2"
+        );
+        for sample in [
+            "",
+            "   ",
+            "Keep order.",
+            "  Keep   ORDER\t\n(v2)!  ",
+            "ÜBER   Strasse",
+        ] {
+            let once = normalize_topic_key(sample);
+            let twice = normalize_topic_key(&once);
+            assert_eq!(once, twice);
+        }
     }
 }

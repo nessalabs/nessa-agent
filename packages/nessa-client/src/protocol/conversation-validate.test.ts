@@ -2563,18 +2563,47 @@ describe("decision schema string validation", () => {
         rule,
         proposal,
         askId,
+        truncated: false,
       }),
     ).toEqual({
       projectId: "payments",
       rule,
       proposal,
       askId,
+      truncated: false,
+    })
+
+    expect(
+      ruleChange({
+        projectId: "payments",
+        rule,
+        truncated: true,
+      }),
+    ).toEqual({
+      projectId: "payments",
+      rule,
+      truncated: true,
     })
 
     expect(() =>
       ruleChange({
         projectId: "payments",
+        rule,
+      }),
+    ).toThrow()
+
+    expect(() =>
+      ruleChange({
+        projectId: "payments",
+        truncated: "true",
+      }),
+    ).toThrow()
+
+    expect(() =>
+      ruleChange({
+        projectId: "payments",
         askId: "bad-ask-id",
+        truncated: false,
       }),
     ).toThrow("Invalid conversation askId")
 

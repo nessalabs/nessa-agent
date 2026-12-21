@@ -2201,11 +2201,13 @@ export function ruleChange(value: unknown): RuleChangeResult {
   if (askId !== undefined && !validOwnerAskId(askId)) {
     throw new Error("Invalid rule change askId")
   }
+  flag(item, "truncated")
   return {
     projectId,
     ...(rule === undefined ? {} : { rule }),
     ...(proposal === undefined ? {} : { proposal }),
     ...(askId === undefined ? {} : { askId }),
+    truncated: item.truncated as boolean,
   }
 }
 

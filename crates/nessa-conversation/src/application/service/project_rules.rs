@@ -3,9 +3,9 @@ use std::sync::Arc;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::project_rules::{
-    can_open_rule_question, has_stale_rule_basis, proposal_is_stale, resolve_rule_question_target,
-    validate_cited_bases, BasisValidation, RuleBasisRef, RuleSnapshot, RuleState, RuleWriteError,
-    MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
+    can_open_rule_question, has_stale_rule_basis, normalize_topic_key, proposal_is_stale,
+    resolve_rule_question_target, validate_cited_bases, BasisValidation, RuleBasisRef,
+    RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_TEXT_BYTES,
 };
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, SettledAsk};
 use nessa_protocol::conversation::view::{
@@ -133,13 +133,6 @@ fn clean_rule_id(raw: &str) -> Result<&str, ConversationError> {
         return Err(ConversationError::InvalidInput);
     }
     Ok(trimmed)
-}
-
-fn normalize_topic_key(text: &str) -> String {
-    text.split_whitespace()
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn owner_scope_for_owner<'a>(project_id: &str, owner: &'a Owner) -> &'a str {

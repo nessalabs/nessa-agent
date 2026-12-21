@@ -3371,7 +3371,7 @@ it("sends project.rules, rule.change, and decision.setHelper with validated para
     proposals: [],
     truncated: false,
   }
-  const changeResult = { projectId: "payments", rule }
+  const changeResult = { projectId: "payments", rule, truncated: false }
   const helperResult = {
     helper: {
       defaults: { askWhy: true, ruleQuestions: true },
