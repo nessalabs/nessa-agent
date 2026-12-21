@@ -32,7 +32,11 @@ export async function waitForCards(
   )
 }
 
-export async function chooseFilter(page: Page, filter: "type" | "from", label: string) {
+export async function chooseFilter(
+  page: Page,
+  filter: "type" | "from" | "app",
+  label: string,
+) {
   await page.locator(`[data-library-filter="${filter}"]`).click()
   await page.getByRole("menuitemradio", { name: label, exact: true }).click()
 }

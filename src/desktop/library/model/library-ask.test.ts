@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
 import {
+  anyApp,
+  appChoiceName,
+  appOfChoice,
+  appOffers,
   askFor,
   everything,
   LIBRARY_PAGE,
@@ -88,5 +92,33 @@ describe("the Type menu's choices", () => {
     expect(typeOffers(["image"], "code")).toEqual(["any", "image", "code"])
     expect(typeOffers([], "any")).toEqual(["any"])
     expect(typeOffers(null, "any")).toEqual(typeChoices)
+  })
+})
+
+describe("the App menu's choices", () => {
+  it("[PLUGIN-010|test|library-app-menu-offers-apps-that-exist] offers Any app and the apps that saved something, by name, keeps the chosen one, and falls back to the rows' apps when none are known", () => {
+    expect(appOffers([], [], null)).toEqual([])
+    expect(appOffers(["student-workspace", "notes"], [], null)).toEqual([
+      anyApp,
+      "notes",
+      "student-workspace",
+    ])
+    expect(appOffers([], [], "notes")).toEqual([anyApp, "notes"])
+    expect(appOffers(null, [{ app: "notes" }, {}, { app: "notes" }], null)).toEqual([
+      anyApp,
+      "notes",
+    ])
+    expect(appOffers(null, [], null)).toEqual([])
+    expect(appChoiceName(anyApp)).toBe("Any app")
+    expect(appChoiceName("student-workspace")).toBe("Student workspace")
+    expect(appOfChoice(anyApp)).toBeNull()
+    expect(appOfChoice("notes")).toBe("notes")
+  })
+
+  it("[PLUGIN-010|test|library-filters-by-app] asks the gateway for the chosen app's artifacts only", () => {
+    expect(
+      askFor({ ...everything, app: "student-workspace" }, "local", [], QUERY_MAX),
+    ).toEqual({ sort: "newest", limit: 60, app: "student-workspace" })
+    expect(askFor(everything, "local", [], QUERY_MAX)?.app).toBeUndefined()
   })
 })

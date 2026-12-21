@@ -3520,6 +3520,14 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     assert_eq!(record.actor.principal_id(), "person");
     assert_eq!(record.file.media_type().as_str(), "text/markdown");
     assert_eq!(record.file.size(), 8);
+    let heads = crate::application::ListedArtifact::heads(&listing.versions);
+    assert_eq!(
+        heads
+            .iter()
+            .map(|head| (head.actor, head.app.clone()))
+            .collect::<Vec<_>>(),
+        vec![(crate::application::ListedActor::Person, Some(app_id()))]
+    );
     assert_eq!(
         fixture
             .service

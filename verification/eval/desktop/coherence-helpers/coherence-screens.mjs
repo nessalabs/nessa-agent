@@ -2021,6 +2021,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-app-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.locator('[data-library-filter="app"]').click()
+      await page.getByRole("menuitemradio").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "library-list",
     page: "/desktop.html",
     ready: css.workspace,

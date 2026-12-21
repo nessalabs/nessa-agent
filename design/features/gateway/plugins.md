@@ -216,8 +216,16 @@ Sources:
   (the credential's approving owner, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
   the wire it is `source: {kind: "app", app}` with `actor: {kind:
-  "person", person, surface}`; the Library lists it as the person's until
-  its by-app filter exists.
+  "person", person, surface}`. The Library's listing keeps that app beside
+  the row (`artifact_listing.app`, from the record's source; a listing file
+  from before it is upgraded, keeping its opened marks, and every listed
+  chat is owed again so the drain fills in the app), and the app filter is the
+  gateway's (`artifact.library` `app`, with the apps on offer as `apps`),
+  not the window's: the Library pages, so a filter over the rows already
+  drawn would show a short or empty page while the app's artifacts sat
+  further down. An app is named as everywhere else in the window
+  (`appName`), from its id, so an artifact of an app no longer installed
+  still lists under a name.
 - App calls are the app session's own methods (`APP_METHODS` in
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for
@@ -249,7 +257,8 @@ Sources:
 - **PLUGIN-009**: An app reaches only its own project unless it was granted reading other projects and chats. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person who set it up (the approving owner its credential names), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>".
-  Required scenarios: artifact-by-app, issue-by-app
+  The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifact.library` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
+  Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
 - **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way.
@@ -458,6 +467,41 @@ Checks that have landed:
   study sheet on the mounted page saves one artifact in the app's own
   project, unasked, reading as source app and the person as actor, version
   1). It runs in CI only, like every eval story here.
+- PLUGIN-010 (`library-filters-by-app`, `library-app-menu-offers-apps-that-exist`):
+  `spec_plugin_010_library_filters_by_app` in
+  `crates/nessa-conversation/tests/conversation/artifact_library.rs` through
+  real Cedar, the listing and the store (the app filter lists only that
+  app's artifacts and never reaches a chat the caller cannot read; `apps`
+  names every readable app in id order whatever app is asked, narrows with
+  every other filter, and only on a first page; `kinds` narrows with the
+  app); `spec_plugin_010_library_apps_past_their_bound_are_absent` there
+  (64 apps are named, 65 are not, and the kinds are named either way);
+  `spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing` in
+  `artifact_listing_store.rs` (both walks and the per-chat count read the
+  app back; a stored app that is no app id fails the walk);
+  `spec_plugin_010_a_version_3_listing_keeps_its_opened_marks_and_is_owed_again`
+  there (a version 3 file keeps its incarnation, rows and opened marks, comes
+  out the new file's shape with every listed chat owed, and the drain gives
+  the row its app); the PLUGIN-010
+  save test in `channels.rs` (the drain's heads keep the app as the
+  person's); `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
+  in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
+  `app` and `apps` reach the wire, an `app` that is no app id is refused) and
+  `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full
+  page of rows at every field's bound, with a cursor, every kind and 64
+  apps of 64 bytes, fits one frame); `artifacts-gateway.test.ts`,
+  `library-ask.test.ts` and `library-feed.test.ts` (the ask, the menu's
+  offers, the union once every computer answered, nothing known when one
+  said nothing), `library-feed.property.test.ts` (every ordering of asks,
+  fetches and answers offers the current question's apps once all
+  answered); and the eval story
+  `verification/eval/desktop/stories/library-filters-by-app.ts`, where an
+  agent's plan is listed beside the sheet the app saved from the window:
+  "Any app" lists both, choosing "Student workspace" in the App menu lists
+  the sheet alone, and "Any app" again lists both. The setup that saves the
+  sheet through the window is shared with `app-frame-save-study-sheet.ts`
+  (`saveStudySheetInWindow` in `mounted-app.ts`). The coherence screen `library-app-menu` shoots the
+  open menu over the sample's study sheet.
 - PLUGIN-010: `spec_plugin_010_*` in
   `crates/nessa-issues/tests/infrastructure/store.rs` through the real SQLite
   store (an app's issue and its opening entry read back as the app and the
@@ -559,8 +603,6 @@ Checks that have landed:
   person's yes, a version the team did not approve asks with what is off).
   It runs in CI only, like every eval story here.
 
-Not built yet: the Library's by-app filter (an app's artifact is listed as
-the person's until then).
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
 the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and

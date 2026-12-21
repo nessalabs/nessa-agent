@@ -18,6 +18,7 @@ fn row(seq: i64, name: &str) -> LibraryRow {
             digest: format!("sha256:{}", "a".repeat(64)),
             recorded_at_ms: 7,
             actor: ListedActor::Person,
+            app: None,
             turn: None,
         },
         kind: Kind::Document,
@@ -37,6 +38,7 @@ fn page(rows: Vec<LibraryRow>, next: Option<i64>) -> LibraryPage {
         }),
         whole: true,
         kinds: None,
+        apps: None,
     }
 }
 
@@ -119,6 +121,7 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
         channel_id: None,
         reach: None,
         kind: None,
+        app: None,
         query,
     };
     assert_eq!(ask(params(None, None)).unwrap().limit, DEFAULT_LIBRARY_PAGE);
@@ -161,6 +164,7 @@ fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
         channel_id: None,
         reach: None,
         kind: None,
+        app: None,
         query: None,
     };
     assert_eq!(
@@ -196,4 +200,94 @@ fn spec_library_011_a_first_pages_kinds_reach_the_wire_and_a_byte_cut_keeps_them
     );
     let none = fitted(LibrarySort::Newest, page(vec![row(9, "a.md")], None)).unwrap();
     assert_eq!(none.kinds, None);
+}
+
+#[test]
+fn spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app() {
+    let app = |id: &str| nessa_types::app_identity::ExtensionAppId::new(id).unwrap();
+    let mut saved = row(9, "Sheet.md");
+    saved.artifact.app = Some(app("student-workspace"));
+    let answer = fitted(
+        LibrarySort::Newest,
+        LibraryPage {
+            apps: Some(vec![app("notes"), app("student-workspace")]),
+            ..page(vec![saved, row(4, "Plan.md")], None)
+        },
+    )
+    .unwrap();
+    assert_eq!(answer.rows[0].app.as_deref(), Some("student-workspace"));
+    assert_eq!(answer.rows[0].publisher, ArtifactActorKind::Person);
+    assert_eq!(answer.rows[1].app, None);
+    assert_eq!(
+        answer.apps,
+        Some(vec!["notes".to_owned(), "student-workspace".to_owned()])
+    );
+    let params = |app: &str| ArtifactLibraryParams {
+        sort: ArtifactLibrarySort::Newest,
+        cursor: None,
+        limit: None,
+        channel_id: None,
+        reach: None,
+        kind: None,
+        app: Some(app.to_owned()),
+        query: None,
+    };
+    assert_eq!(
+        ask(params("student-workspace")).unwrap().app,
+        Some(app("student-workspace"))
+    );
+    for refused in ["", "Notes", "nessa", "a b"] {
+        assert!(matches!(
+            ask(params(refused)),
+            Err(ConversationError::InvalidInput)
+        ));
+    }
+}
+
+#[test]
+fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
+    let app = |index: usize| ExtensionAppId::new(format!("{index:0>64}")).unwrap();
+    let rows: Vec<LibraryRow> = (1..=MAX_LIBRARY_PAGE as i64)
+        .rev()
+        .map(|seq| {
+            let base = row(seq, &"\"".repeat(255));
+            LibraryRow {
+                at: i64::MAX.unsigned_abs(),
+                opened_at_ms: Some(u64::MAX),
+                artifact: ListedArtifact {
+                    media_type: "\"".repeat(127),
+                    size: 67_108_864,
+                    version: u32::MAX,
+                    recorded_at_ms: u64::MAX,
+                    app: Some(app(0)),
+                    ..base.artifact
+                },
+                reach: LibraryReach::Group,
+                channel: Some(ChannelId::new("ch_aaaaaaaaaa").unwrap()),
+                title: Some("\"".repeat(256)),
+                ..base
+            }
+        })
+        .collect();
+    let answer = fitted(
+        LibrarySort::Recent,
+        LibraryPage {
+            next: Some(ListingPlace {
+                at: i64::MAX.unsigned_abs(),
+                seq: i64::MAX,
+            }),
+            kinds: Some(Kind::ALL.to_vec()),
+            apps: Some((0..64).map(app).collect()),
+            ..page(rows, None)
+        },
+    )
+    .unwrap();
+    assert!(answer.next.is_some());
+    assert_eq!(answer.apps.as_ref().map(Vec::len), Some(64));
+    let wire = success(&"r".repeat(256), &answer).to_wire_text().unwrap();
+    assert!(
+        wire.len() <= nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize,
+        "{} bytes",
+        wire.len()
+    );
 }

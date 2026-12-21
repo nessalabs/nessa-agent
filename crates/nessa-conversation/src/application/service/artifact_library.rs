@@ -6,6 +6,8 @@ use crate::application::{
 use crate::domain::ChannelId;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_types::app_identity::ExtensionAppId;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
@@ -20,6 +22,8 @@ pub const LIBRARY_SCAN_BUDGET: usize = 4096;
 pub const LIBRARY_KINDS_CHATS: usize = 4096;
 
 pub const LIBRARY_KINDS_ARTIFACTS: usize = 65_536;
+
+pub const LIBRARY_APPS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryReach {
@@ -50,6 +54,7 @@ pub struct LibraryAsk {
     pub channel: Option<ChannelId>,
     pub reach: Option<LibraryReach>,
     pub kind: Option<ArtifactKind>,
+    pub app: Option<ExtensionAppId>,
     pub query: Option<String>,
 }
 
@@ -73,6 +78,12 @@ pub struct LibraryPage {
     pub next: Option<ListingPlace>,
     pub whole: bool,
     pub kinds: Option<Vec<ArtifactKind>>,
+    pub apps: Option<Vec<ExtensionAppId>>,
+}
+
+struct Facets {
+    kinds: Vec<ArtifactKind>,
+    apps: Option<Vec<ExtensionAppId>>,
 }
 
 #[derive(Clone, Debug)]
@@ -119,7 +130,12 @@ impl LibraryAsk {
             && self
                 .kind
                 .is_none_or(|kind| kind == artifact_kind(&row.media_type))
+            && self.keeps_app(row.app.as_ref())
             && self.keeps_chat(admitted)
+    }
+
+    fn keeps_app(&self, app: Option<&ExtensionAppId>) -> bool {
+        self.app.as_ref().is_none_or(|asked| Some(asked) == app)
     }
 
     fn keeps_chat(&self, admitted: &Admitted) -> bool {
@@ -246,12 +262,16 @@ impl ConversationService {
             }
         }
         let whole = whole && !admissions.unsure;
-        let kinds = match ask.cursor {
+        let facets = match ask.cursor {
             None => {
-                self.library_kinds(caller, &ask, name_holds, &mut admissions)
+                self.library_facets(caller, &ask, name_holds, &mut admissions)
                     .await?
             }
             Some(_) => None,
+        };
+        let (kinds, apps) = match facets {
+            Some(Facets { kinds, apps }) => (Some(kinds), apps),
+            None => (None, None),
         };
         Ok(LibraryPage {
             incarnation,
@@ -259,16 +279,17 @@ impl ConversationService {
             next,
             whole,
             kinds,
+            apps,
         })
     }
 
-    async fn library_kinds(
+    async fn library_facets(
         &self,
         caller: &ConversationCaller,
         ask: &LibraryAsk,
         name_holds: Option<String>,
         admissions: &mut Admissions,
-    ) -> Result<Option<Vec<ArtifactKind>>, ConversationError> {
+    ) -> Result<Option<Facets>, ConversationError> {
         let index = self
             .inner
             .artifact_listing
@@ -277,7 +298,7 @@ impl ConversationService {
             .ok_or(ConversationError::MethodUnavailable)?;
         let Some(chats) = index
             .store()
-            .chat_media_types(
+            .chat_facets(
                 name_holds,
                 KindsBound {
                     chats: LIBRARY_KINDS_CHATS,
@@ -289,6 +310,7 @@ impl ConversationService {
             return Ok(None);
         };
         let mut met = [false; ArtifactKind::ALL.len()];
+        let mut apps: BTreeSet<ExtensionAppId> = BTreeSet::new();
         for chunk in chats.chunks(WALK_BATCH) {
             let asked = admissions.undecided(chunk.iter().map(|chat| chat.conversation.as_str()));
             self.admit_library(caller, asked, admissions).await?;
@@ -302,21 +324,27 @@ impl ConversationService {
                 if !ask.keeps_chat(admitted) {
                     continue;
                 }
-                for media_type in &chat.media_types {
-                    let kind = artifact_kind(media_type);
-                    if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
-                        met[at] = true;
+                for facet in &chat.facets {
+                    let kind = artifact_kind(&facet.media_type);
+                    if ask.keeps_app(facet.app.as_ref()) {
+                        if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
+                            met[at] = true;
+                        }
+                    }
+                    if ask.kind.is_none_or(|asked| asked == kind) {
+                        apps.extend(facet.app.clone());
                     }
                 }
             }
         }
-        Ok(Some(
-            ArtifactKind::ALL
+        Ok(Some(Facets {
+            kinds: ArtifactKind::ALL
                 .into_iter()
                 .zip(met)
                 .filter_map(|(kind, met)| met.then_some(kind))
                 .collect(),
-        ))
+            apps: (apps.len() <= LIBRARY_APPS).then(|| apps.into_iter().collect()),
+        }))
     }
 
     async fn admit_library(
