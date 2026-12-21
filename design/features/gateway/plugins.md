@@ -211,6 +211,12 @@ Checks that have landed:
   app starts, sends in and reads a chat in its project; another app can
   neither start one there nor read it; the app reads no chat in another
   project).
+- PLUGIN-016, 011: eval story `verification/eval/desktop/stories/app-project-chat.ts`
+  (an app starts and talks in a chat in its project, the person reads it,
+  another app neither reads nor starts one there; uninstall records
+  `app_project removed`, the project leaves the person's list and its chat
+  is gone). Every eval story stops at gateway start in this container, so
+  it runs in CI only.
 - PLUGIN-013: `spec_plugin_013_installing_again_with_other_choices_is_not_a_retry`
   in `tests/product/socket/installed_apps.rs`.
 - PLUGIN-014: `spec_plugin_014_work_run_while_unfenced_holds_off_a_fence` in
