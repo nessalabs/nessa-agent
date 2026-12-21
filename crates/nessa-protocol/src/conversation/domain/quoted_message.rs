@@ -28,6 +28,10 @@ fn quote_line(line: &str) -> Option<&str> {
 
 impl QuotedMessage {
     pub fn parse(message: &str) -> Option<Self> {
+        let opening = message.split('\n').next().unwrap_or("");
+        if opening != OPEN && !escaped(opening, OPEN) {
+            return None;
+        }
         let all: Vec<&str> = message.split('\n').collect();
         let mut passages = Vec::new();
         let mut at = 0;

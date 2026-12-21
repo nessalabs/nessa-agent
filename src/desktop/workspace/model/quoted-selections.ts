@@ -127,6 +127,10 @@ export interface QuotedMessage {
 const quoteLine = /^>(?: ([^]*))?$/
 
 export function quotedMessageOf(message: string): QuotedMessage | null {
+  const end = message.indexOf("\n")
+  const opening = end === -1 ? message : message.slice(0, end)
+  if (opening !== OPEN && !(opening.startsWith("\\") && escapedOpen.test(opening)))
+    return null
   const all = message.split("\n")
   const passages: QuotedPassage[] = []
   let at = 0

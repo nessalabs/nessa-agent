@@ -108,11 +108,11 @@ export function QuoteSelection({
     document.addEventListener("selectionchange", changed)
     root.addEventListener("pointerup", locate)
     root.addEventListener("keyup", key)
-    root.addEventListener("pointerdown", press)
+    document.addEventListener("pointerdown", press)
     return () => {
       root.removeEventListener("pointerup", locate)
       root.removeEventListener("keyup", key)
-      root.removeEventListener("pointerdown", press)
+      document.removeEventListener("pointerdown", press)
       document.removeEventListener("selectionchange", changed)
     }
   }, [surface, dismiss])
