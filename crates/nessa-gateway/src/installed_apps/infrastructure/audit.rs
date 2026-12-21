@@ -203,11 +203,12 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             blocked,
             stored,
             ended,
+            failed,
             reason,
         } => (
             "failed",
             "app_source_block",
-            json!({ "source": source, "before": before, "requested": blocked, "after": if *stored { *blocked } else { *before }, "ended": ended, "reason": reason }),
+            json!({ "source": source, "before": before, "requested": blocked, "after": if *stored { *blocked } else { *before }, "ended": ended, "failed": failed, "reason": reason }),
         ),
     };
     let (cause, blocked_source) = match &record.cause {

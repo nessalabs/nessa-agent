@@ -457,6 +457,7 @@ pub enum AppsEvent {
         blocked: bool,
         stored: bool,
         ended: Vec<String>,
+        failed: Vec<String>,
         reason: &'static str,
     },
 }
@@ -855,7 +856,7 @@ impl InstalledApps {
             .revoke_all(
                 caller.organization_id.clone(),
                 caller.principal_id.clone(),
-                request_id.to_owned(),
+                revoke_key(cause, request_id, app),
                 app.clone(),
             )
             .await
@@ -1437,14 +1438,17 @@ impl InstalledApps {
         app: ExtensionAppId,
     ) -> Result<String, AppsError> {
         let _change = self.changes.lock().await;
+        let app_id = app.as_str().to_owned();
         self.tear_down(
             &caller,
             &AppsCause::CallerRequested,
             conversations,
             &request_id,
             app,
+            &mut Vec::new(),
         )
         .await
+        .map(|()| app_id)
     }
 
     async fn tear_down(
@@ -1454,7 +1458,8 @@ impl InstalledApps {
         conversations: Option<&dyn AppConversations>,
         request_id: &str,
         app: ExtensionAppId,
-    ) -> Result<String, AppsError> {
+        removed: &mut Vec<String>,
+    ) -> Result<(), AppsError> {
         let app_id = app.as_str().to_owned();
         let held = {
             let app = app.clone();
@@ -1523,6 +1528,7 @@ impl InstalledApps {
             );
             return Err(error);
         }
+        removed.push(app_id.clone());
         self.record_caused(
             &operation_id,
             request_id,
@@ -1530,8 +1536,7 @@ impl InstalledApps {
             caller,
             cause,
             AppsEvent::Uninstalled,
-        )?;
-        Ok(app_id)
+        )
     }
 
     pub async fn approve_version(
@@ -1623,15 +1628,15 @@ impl InstalledApps {
                 blocked,
             },
         )?;
-        let failed =
-            |stored: bool, ended: &[String], error: AppsError| AppsEvent::SourceBlockFailed {
-                source: named.clone(),
-                before,
-                blocked,
-                stored,
-                ended: ended.to_vec(),
-                reason: reason(error),
-            };
+        let failed = |stored: bool, swept: &Swept, error: AppsError| AppsEvent::SourceBlockFailed {
+            source: named.clone(),
+            before,
+            blocked,
+            stored,
+            ended: swept.ended.clone(),
+            failed: swept.failed.clone(),
+            reason: reason(error),
+        };
         let stored = {
             let source = source.clone();
             self.with_store(move |store| store.set_blocked(&source, blocked))
@@ -1644,27 +1649,27 @@ impl InstalledApps {
                 &request_id,
                 "",
                 &caller,
-                failed(false, &[], error),
+                failed(false, &Swept::default(), error),
             );
             return Err(error);
         }
-        let mut ended = Vec::new();
         let swept = if blocked {
-            self.end_blocked(&caller, &source, conversations, &request_id, &mut ended)
+            self.end_blocked(&caller, &source, conversations, &request_id)
                 .await
         } else {
-            Ok(())
+            Swept::default()
         };
-        if let Err(error) = swept {
+        if let Some(error) = swept.error {
             self.record_or_log(
                 &operation_id,
                 &request_id,
                 "",
                 &caller,
-                failed(true, &ended, error),
+                failed(true, &swept, error),
             );
             return Err(error);
         }
+        let ended = swept.ended;
         self.record(
             &operation_id,
             &request_id,
@@ -1686,27 +1691,64 @@ impl InstalledApps {
         source: &AppSource,
         conversations: Option<&dyn AppConversations>,
         request_id: &str,
-        ended: &mut Vec<String>,
-    ) -> Result<(), AppsError> {
+    ) -> Swept {
         let cause = AppsCause::SourceBlocked {
             source: source.as_str().to_owned(),
         };
-        for listed in self.installed().await? {
+        let mut swept = Swept::default();
+        let listed = match self.installed().await {
+            Ok(listed) => listed,
+            Err(error) => {
+                swept.error = Some(error);
+                return swept;
+            }
+        };
+        for listed in listed {
             let under = listed.source.as_deref().is_some_and(|held| {
                 AppSource::new(held)
                     .is_ok_and(|held| held.domains().any(|domain| domain == source.as_str()))
             });
-            let app =
-                ExtensionAppId::new(listed.app_id).map_err(|_| AppsError::StorageUnavailable)?;
-            if !under || self.installable(&app).await? {
+            if !under {
                 continue;
             }
-            ended.push(
-                self.tear_down(caller, &cause, conversations, request_id, app)
-                    .await?,
-            );
+            let Ok(app) = ExtensionAppId::new(listed.app_id.clone()) else {
+                swept.fail(listed.app_id, AppsError::StorageUnavailable);
+                continue;
+            };
+            let outcome = match self.installable(&app).await {
+                Ok(true) => continue,
+                Ok(false) => {
+                    self.tear_down(
+                        caller,
+                        &cause,
+                        conversations,
+                        request_id,
+                        app,
+                        &mut swept.ended,
+                    )
+                    .await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = outcome {
+                swept.fail(listed.app_id, error);
+            }
         }
-        Ok(())
+        swept
+    }
+}
+
+#[derive(Debug, Default)]
+struct Swept {
+    ended: Vec<String>,
+    failed: Vec<String>,
+    error: Option<AppsError>,
+}
+
+impl Swept {
+    fn fail(&mut self, app_id: String, error: AppsError) {
+        self.failed.push(app_id);
+        self.error.get_or_insert(error);
     }
 }
 
@@ -1785,6 +1827,17 @@ pub fn capability_name(capability: AppCapability) -> &'static str {
 /// The key the gateway revokes a credential under when its issued record was
 /// lost: a digest of the issue's request id, so no request id a client sends
 /// can equal it.
+fn revoke_key(cause: &AppsCause, request_id: &str, app: &ExtensionAppId) -> String {
+    use sha2::{Digest, Sha256};
+    match cause {
+        AppsCause::CallerRequested => request_id.to_owned(),
+        AppsCause::SourceBlocked { .. } => format!(
+            "nessa-app-swept-{}",
+            hex::encode(Sha256::digest(format!("{}\0{request_id}", app.as_str())))
+        ),
+    }
+}
+
 fn unrecorded_key(request_id: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(

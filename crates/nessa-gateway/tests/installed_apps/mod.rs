@@ -25,11 +25,17 @@ struct Kept {
     records: Mutex<Vec<AppsRecord>>,
     /// Refuse every record from this many onwards.
     refuse_from: Mutex<Option<usize>>,
+    refuse_once_at: Mutex<Option<usize>>,
 }
 
 impl AppsAudit for Kept {
     fn record(&self, record: &AppsRecord) -> Result<(), AuditUnavailable> {
         let mut records = self.records.lock().unwrap();
+        let mut once = self.refuse_once_at.lock().unwrap();
+        if *once == Some(records.len()) {
+            *once = None;
+            return Err(AuditUnavailable);
+        }
         if self
             .refuse_from
             .lock()
@@ -1710,6 +1716,7 @@ async fn spec_plugin_006_block_ends_live_app() {
             blocked: true,
             stored: true,
             ended: vec![],
+            failed: vec!["notes".into()],
             reason: "conversations_unavailable",
         })
     );
@@ -1799,6 +1806,232 @@ async fn spec_plugin_006_block_ends_live_app() {
         )
         .await,
         Err(AppsError::Blocked)
+    );
+}
+
+#[derive(Default)]
+struct Receipts {
+    live: Mutex<Vec<String>>,
+    receipts: Mutex<Vec<(String, String)>>,
+    asked: Mutex<Vec<(String, String)>>,
+    lose_answer_for: Mutex<Option<String>>,
+}
+
+impl Receipts {
+    fn holding(apps: &[&str]) -> Arc<Self> {
+        let receipts = Self::default();
+        *receipts.live.lock().unwrap() = apps.iter().map(|app| (*app).to_owned()).collect();
+        Arc::new(receipts)
+    }
+    fn keys_for(&self, app: &str) -> Vec<String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, held)| held == app)
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+}
+
+impl AppCredentials for Receipts {
+    fn verify_app<'a>(
+        &'a self,
+        _: &'a CredentialEvidence,
+        _: &'a AudienceId,
+    ) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+    fn read_app<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AppCredentialSnapshot> {
+        Box::pin(async { Err(AccessError::InvalidCredential) })
+    }
+}
+
+impl AppCredentialAuthority for Receipts {
+    fn issue<'a>(
+        &'a self,
+        _: &'a AuthenticatedSession,
+        _: String,
+        _: ExtensionAppId,
+        _: AppCapabilities,
+    ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
+        Box::pin(async { Err(CredentialRefusal::Unavailable) })
+    }
+    fn revoke_all<'a>(
+        &'a self,
+        _: String,
+        _: String,
+        key: String,
+        app: ExtensionAppId,
+    ) -> PortFuture<'a, usize, CredentialRefusal> {
+        let app = app.as_str().to_owned();
+        self.asked.lock().unwrap().push((key.clone(), app.clone()));
+        let mut receipts = self.receipts.lock().unwrap();
+        let answer = match receipts.iter().find(|(held, _)| *held == key) {
+            Some((_, revoked)) if *revoked == app => Ok(1),
+            Some(_) => Err(CredentialRefusal::Conflict),
+            None => {
+                let mut live = self.live.lock().unwrap();
+                match live.iter().position(|held| *held == app) {
+                    Some(index) => {
+                        live.remove(index);
+                        receipts.push((key, app.clone()));
+                        Ok(1)
+                    }
+                    None => Ok(0),
+                }
+            }
+        };
+        let lost = self.lose_answer_for.lock().unwrap().as_deref() == Some(app.as_str());
+        Box::pin(async move {
+            if lost {
+                return Err(CredentialRefusal::Unavailable);
+            }
+            answer
+        })
+    }
+    fn sessions(&self) -> &dyn AppCredentials {
+        self
+    }
+    fn principal(
+        &self,
+        owner: &AppsCaller,
+        app: &ExtensionAppId,
+    ) -> Result<String, CredentialRefusal> {
+        Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
+    }
+}
+
+async fn two_sourced_apps(apps: &InstalledApps) {
+    let (notes, notes_digest) = from_source(apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(apps, &notes, &notes_digest).await;
+    let (calendar, calendar_digest) =
+        from_source(apps, "calendar", "1.0.0", "eu.example.com").await;
+    install_from(apps, &calendar, &calendar_digest).await;
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_revokes_each_app_under_its_own_key() {
+    let (_folder, apps, audit) = apps();
+    let credentials = Receipts::holding(&["calendar", "notes"]);
+    let apps = apps.with_credentials(credentials.clone());
+    two_sourced_apps(&apps).await;
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Ok(vec!["calendar".to_owned(), "notes".to_owned()])
+    );
+    let calendar = credentials.keys_for("calendar");
+    let notes = credentials.keys_for("notes");
+    assert_eq!((calendar.len(), notes.len()), (1, 1));
+    assert_ne!(calendar[0], notes[0]);
+    for key in [&calendar[0], &notes[0]] {
+        assert_ne!(key, "b1");
+        assert!(key.len() <= 200);
+    }
+    assert!(credentials.live.lock().unwrap().is_empty());
+    let revoked: Vec<(String, String)> = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|record| matches!(record.event, AppsEvent::CredentialsRevoked { revoked: 1 }))
+        .map(|record| (record.app_id.clone(), record.request_id.clone()))
+        .collect();
+    assert_eq!(
+        revoked,
+        [
+            ("calendar".to_owned(), "b1".to_owned()),
+            ("notes".to_owned(), "b1".to_owned())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_sweeps_past_a_failed_teardown() {
+    let (_folder, apps, audit) = apps();
+    let credentials = Receipts::holding(&["calendar", "notes"]);
+    let apps = apps.with_credentials(credentials.clone());
+    two_sourced_apps(&apps).await;
+    *credentials.lose_answer_for.lock().unwrap() = Some("calendar".into());
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Err(AppsError::CredentialsUnavailable)
+    );
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::SourceBlockFailed {
+            source: "example.com".into(),
+            before: false,
+            blocked: true,
+            stored: true,
+            ended: vec!["notes".into()],
+            failed: vec!["calendar".into()],
+            reason: "credentials_unavailable",
+        })
+    );
+    let listed: Vec<String> = apps
+        .installed()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|app| app.app_id)
+        .collect();
+    assert_eq!(listed, ["calendar"]);
+    *credentials.lose_answer_for.lock().unwrap() = None;
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Ok(vec!["calendar".to_owned()])
+    );
+    let keys = credentials.keys_for("calendar");
+    assert_eq!(keys.len(), 2);
+    assert_eq!(
+        keys[0], keys[1],
+        "a retry of the block revokes under the same key"
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    assert_eq!(
+        events(&audit).last(),
+        Some(&AppsEvent::SourceBlockChanged {
+            source: "example.com".into(),
+            before: true,
+            blocked: true,
+            ended: vec!["calendar".into()],
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_block_lists_an_app_removed_before_its_record_failed() {
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    *audit.refuse_once_at.lock().unwrap() = Some(events(&audit).len() + 2);
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    let recorded = events(&audit);
+    assert_eq!(
+        recorded[recorded.len() - 2..],
+        [
+            AppsEvent::UninstallRequested {
+                package_version: "1.0.0".into()
+            },
+            AppsEvent::SourceBlockFailed {
+                source: "example.com".into(),
+                before: false,
+                blocked: true,
+                stored: true,
+                ended: vec!["notes".into()],
+                failed: vec!["notes".into()],
+                reason: "audit_unavailable",
+            },
+        ]
     );
 }
 
