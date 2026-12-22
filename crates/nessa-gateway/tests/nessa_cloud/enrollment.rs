@@ -270,6 +270,7 @@ fn test_config(issuer_pk: IssuerPublicKey) -> NessaCloudConfig {
         "webUrl": "https://cloud.nessalabs.ai",
         "hooksUrl": "https://eu1.hooks.nessalabs.ai",
         "devicesUrl": "https://devices.nessa.page",
+        "pagesUrl": "https://nessa.page",
         "issuerPublicKey": issuer_hex,
     });
     NessaCloudConfig::parse(raw.to_string().as_bytes()).unwrap()
@@ -459,6 +460,156 @@ fn spec_ncloud_001_forged_or_mismatched_bundle_rejected() {
             Err(BundleProblem::MalformedJson)
         );
     }
+}
+
+fn account_token(issuer: &Ed25519KeyPair, claims: Value) -> String {
+    nessa_protocol::nessa_cloud::tokens::sign_token(
+        &serde_json::to_vec(&claims).unwrap(),
+        nessa_protocol::nessa_cloud::tokens::ACCOUNT_CONTEXT,
+        |message| issuer.sign(message).as_ref().try_into().unwrap(),
+    )
+}
+
+fn bundle_with_account_token(issuer: &Ed25519KeyPair, token: &str) -> String {
+    mint_signed_bundle(
+        issuer,
+        GatewayPublicKey::from_bytes([0x11; 32]),
+        "user_1",
+        "free",
+        1_750_100_000,
+        Some(json!({
+            "userId": "user_1",
+            "tier": "free",
+            "expiresAt": 1_750_100_000u64,
+            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+            "accountToken": token,
+        })),
+    )
+}
+
+#[test]
+fn spec_ncloud_004_account_token_is_kept_for_its_account_and_device_only() {
+    const NOW_MS: u64 = 1_750_000_000_000;
+    let (issuer, issuer_pk) = issuer_pair();
+    let verifier = Ed25519CloudTokenVerifier::from_config(&test_config(issuer_pk));
+    let gateway = GatewayPublicKey::from_bytes([0x11; 32]);
+    let device = gateway.device_id();
+    let rogue = Ed25519KeyPair::from_seed_unchecked(&[0x99; 32]).unwrap();
+    let claims = |account: &str, device: &str, issued: u64, expires: u64| {
+        json!({"kind": "account", "account": account, "device": device,
+               "issuedAtMs": issued, "expiresAtMs": expires})
+    };
+    let good = claims("user_1", &device, NOW_MS, NOW_MS + 1_000);
+    let read = |token: &str| {
+        verifier.verify_callback_bundle(
+            &bundle_with_account_token(&issuer, token),
+            gateway,
+            NOW_MS / 1000,
+        )
+    };
+
+    let token = account_token(&issuer, good.clone());
+    let connection = read(&token).expect("the token is for this account and device");
+    let access = connection.account_access().unwrap();
+    assert_eq!(access.token.as_str(), token);
+    assert_eq!(
+        (access.account.as_str(), access.device),
+        ("user_1", device.clone())
+    );
+    assert!(!format!("{connection:?}").contains(&token));
+
+    let month = 30 * 24 * 3_600_000;
+    for (why, token, expected) in [
+        (
+            "another signer",
+            account_token(&rogue, good),
+            BundleProblem::Signature,
+        ),
+        (
+            "another account",
+            account_token(&issuer, claims("user_2", &device, NOW_MS, NOW_MS + 1)),
+            BundleProblem::ClaimMismatch,
+        ),
+        (
+            "another device",
+            account_token(&issuer, claims("user_1", "device_0", NOW_MS, NOW_MS + 1)),
+            BundleProblem::ClaimMismatch,
+        ),
+        (
+            "ended",
+            account_token(&issuer, claims("user_1", &device, NOW_MS - 1, NOW_MS)),
+            BundleProblem::Expired,
+        ),
+        (
+            "from the future",
+            account_token(
+                &issuer,
+                claims("user_1", &device, NOW_MS + 60_001, NOW_MS + 60_002),
+            ),
+            BundleProblem::ClaimMismatch,
+        ),
+        (
+            "too long",
+            account_token(
+                &issuer,
+                claims("user_1", &device, NOW_MS, NOW_MS + month + 1),
+            ),
+            BundleProblem::ClaimMismatch,
+        ),
+        (
+            "another kind",
+            account_token(
+                &issuer,
+                json!({"kind": "service", "service": "pages",
+                       "issuedAtMs": NOW_MS, "expiresAtMs": NOW_MS + 1}),
+            ),
+            BundleProblem::ClaimMismatch,
+        ),
+    ] {
+        assert_eq!(read(&token), Err(expected), "{why}");
+    }
+}
+
+#[test]
+fn spec_ncloud_004_sign_in_without_an_account_token_still_connects() {
+    let (issuer, issuer_pk) = issuer_pair();
+    let verifier = Ed25519CloudTokenVerifier::from_config(&test_config(issuer_pk));
+    let gateway = GatewayPublicKey::from_bytes([0x11; 32]);
+    let bundle = mint_signed_bundle(&issuer, gateway, "user_1", "free", 1_800_000_000, None);
+    let connection = verifier
+        .verify_callback_bundle(&bundle, gateway, 1_750_000_000)
+        .unwrap();
+    assert_eq!(connection.account_access(), None);
+}
+
+#[test]
+fn spec_ncloud_004_sign_in_names_this_device() {
+    let (_, issuer_pk) = issuer_pair();
+    let gateway = GatewayPublicKey::from_bytes([0x11; 32]);
+    let other = GatewayPublicKey::from_bytes([0x12; 32]);
+    let device = gateway.device_id();
+    assert_ne!(device, other.device_id());
+    let hex = device.strip_prefix("device_").unwrap();
+    assert!(
+        hex.len() == 32
+            && hex
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    );
+
+    let endpoint = ConfiguredCloudEndpoint::new(test_config(issuer_pk), gateway);
+    let url = crate::nessa_cloud::application::CloudEndpoint::enroll_url(
+        &endpoint,
+        "http://localhost:45123/nessa-cloud/callback",
+        "state",
+        None,
+    );
+    let named = url::Url::parse(&url)
+        .unwrap()
+        .query_pairs()
+        .find(|(name, _)| name == "device")
+        .map(|(_, value)| value.into_owned());
+    assert_eq!(named, Some(device));
 }
 
 #[tokio::test]
@@ -763,13 +914,25 @@ async fn spec_ncloud_002_disconnect_audited() {
     let redirect_parsed = url::Url::parse(&redirect_uri).unwrap();
     let port = redirect_parsed.port().unwrap();
 
+    let token = account_token(
+        &issuer,
+        json!({"kind": "account", "account": "user_real_vault",
+               "device": identity.public_key().device_id(),
+               "issuedAtMs": 1_750_000_000_000u64, "expiresAtMs": 1_750_000_100_000u64}),
+    );
     let bundle = mint_signed_bundle(
         &issuer,
         identity.public_key(),
         "user_real_vault",
         "max",
         1_800_000_000,
-        None,
+        Some(json!({
+            "userId": "user_real_vault",
+            "tier": "max",
+            "expiresAt": 1_800_000_000u64,
+            "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+            "accountToken": token,
+        })),
     );
 
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -785,6 +948,12 @@ async fn spec_ncloud_002_disconnect_audited() {
 
     let current = connections.current_connection().await.unwrap();
     assert!(current.is_some());
+    let (_, access) = connections.account_access().await.unwrap().unwrap();
+    assert_eq!(access.token.as_str(), token);
+    for entry in std::fs::read_dir(&audit_dir).unwrap() {
+        let record = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        assert!(!record.contains(&token));
+    }
 
     let after_disconnect = connections
         .disconnect(sample_caller("owner"))
@@ -1076,7 +1245,7 @@ fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement
     );
 
     let dup_config = format!(
-        r#"{{"webUrl":"https://cloud.nessalabs.ai","webUrl":"https://evil.example","hooksUrl":"https://eu1.hooks.nessalabs.ai","devicesUrl":"https://devices.nessa.page","issuerPublicKey":"{}"}}"#,
+        r#"{{"webUrl":"https://cloud.nessalabs.ai","webUrl":"https://evil.example","hooksUrl":"https://eu1.hooks.nessalabs.ai","devicesUrl":"https://devices.nessa.page","pagesUrl":"https://nessa.page","issuerPublicKey":"{}"}}"#,
         hex::encode(issuer_pk.as_bytes())
     );
     assert!(NessaCloudConfig::parse(dup_config.as_bytes()).is_err());

@@ -173,11 +173,39 @@ impl fmt::Debug for AdmissionToken {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub struct AccountToken(String);
+
+impl AccountToken {
+    pub fn new(raw: String) -> Result<Self, CloudProblem> {
+        AdmissionToken::new(raw).map(|token| Self(token.0))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for AccountToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AccountToken(..)")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountAccess {
+    pub account: String,
+    pub username: Option<String>,
+    pub device: String,
+    pub token: AccountToken,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct VerifiedCloudConnection {
     account: CloudAccount,
     gateway_key: GatewayPublicKey,
     hooks_url: String,
     admission_token: AdmissionToken,
+    account_token: Option<AccountToken>,
 }
 
 impl VerifiedCloudConnection {
@@ -193,6 +221,25 @@ impl VerifiedCloudConnection {
             gateway_key,
             hooks_url,
             admission_token,
+            account_token: None,
+        })
+    }
+
+    pub fn with_account_token(mut self, token: Option<AccountToken>) -> Self {
+        self.account_token = token;
+        self
+    }
+
+    pub fn account_token(&self) -> Option<&AccountToken> {
+        self.account_token.as_ref()
+    }
+
+    pub fn account_access(&self) -> Option<AccountAccess> {
+        Some(AccountAccess {
+            account: self.account.user_id.clone(),
+            username: self.account.username.clone(),
+            device: self.gateway_key.device_id(),
+            token: self.account_token.clone()?,
         })
     }
 
@@ -220,6 +267,7 @@ impl fmt::Debug for VerifiedCloudConnection {
             .field("gateway_key", &self.gateway_key)
             .field("hooks_url", &self.hooks_url)
             .field("admission_token", &self.admission_token)
+            .field("account_token", &self.account_token)
             .finish()
     }
 }
