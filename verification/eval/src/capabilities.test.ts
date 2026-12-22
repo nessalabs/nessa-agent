@@ -12,7 +12,6 @@ import {
   capabilityNames,
   cargoMetadataRun,
   CLOCK_BOUND,
-  EVERY_WORLD,
   detect,
   isCapability,
   linkedWorkspaceCrates,
@@ -496,10 +495,7 @@ describe("capability registry", () => {
       )("clock.warp.monotonic"),
       "cargo metadata exited with 101: no Cargo.toml",
     )
-    assert.match(
-      why(["nessa-timer", "nessa-server"])("clock.warp.wall") ?? "",
-      /^a wall warp cannot move what nessa-model-egress reads .* in every world$/,
-    )
+    assert.equal(why(["nessa-timer", "nessa-server"])("clock.warp.wall"), undefined)
     assert.deepEqual(linkedWorkspaceCrates("{}"), {
       error: "cargo metadata printed no package graph",
     })
@@ -525,6 +521,15 @@ describe("capability registry", () => {
     assert.match(
       sandbox?.reason ?? "",
       /^nessa-sandbox reads .*clock\.warp\.wall cannot move, and world\.sandbox\.root runs it$/,
+    )
+    assert.equal(
+      warpClash(["world.local", "enterprise.authority", "clock.warp.wall"]),
+      undefined,
+    )
+    const ledger = warpClash(["world.postgres", "clock.warp.wall"])
+    assert.match(
+      ledger?.reason ?? "",
+      /nessa-model-egress reads .*clock\.warp\.wall cannot move, and world\.postgres runs it$/,
     )
     const postgres = warpClash(["world.pair", "clock.warp.monotonic"])
     assert.deepEqual(postgres?.warps, ["clock.warp.monotonic"])
@@ -561,9 +566,8 @@ describe("capability registry", () => {
     )
     assert.deepEqual(stale, [])
     for (const bound of Object.values(CLOCK_BOUND))
-      if (bound.reachedBy !== EVERY_WORLD)
-        for (const capability of bound.reachedBy)
-          assert.ok(isCapability(capability), capability)
+      for (const capability of bound.reachedBy)
+        assert.ok(isCapability(capability), capability)
   })
 
   test("cargo metadata runs through the process adapter, and a failure keeps its stderr", () => {
