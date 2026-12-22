@@ -15,7 +15,7 @@ the copies of a computer that is off.
 ## Observations and assumptions
 
 - The artifact store gives each artifact a `change` number that never goes back,
-  and sends a hint after a commit (ARTSTORE-024). A hint can be lost, so the numbers decide.
+  and sends a hint after a commit (ARTSTORE-027). A hint can be lost, so the numbers decide.
 - The cloud's shelf has a run, and each artifact an attempt and a revision. What
   arrives for an earlier one is refused.
 - One gateway at a time owns the store.

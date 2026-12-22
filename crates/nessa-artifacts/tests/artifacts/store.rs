@@ -573,7 +573,7 @@ async fn spec_artstore_007_a_deletion_is_told_and_a_kept_artifact_is_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_024_a_lost_answer_is_told() {
+async fn spec_artstore_027_a_lost_answer_is_told() {
     for world in worlds() {
         let told = world.store.changes();
         world.records_faults.next(RecordsFault::OutcomeLost);
@@ -584,7 +584,7 @@ async fn spec_artstore_024_a_lost_answer_is_told() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn spec_artstore_024_every_change_is_told_and_a_read_is_not() {
+async fn spec_artstore_027_every_change_is_told_and_a_read_is_not() {
     for world in worlds() {
         let mut told = world.store.changes();
         let mut was_told = move || {
