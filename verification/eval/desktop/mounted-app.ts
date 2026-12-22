@@ -174,6 +174,7 @@ export async function mountedAppSidebar(
   await backToToday.click()
   await innerFrame.getByRole("heading", { name: "Coming up" }).waitFor()
 
+  await sidebarRow.hover()
   await page.locator('[aria-label="Unpin Student workspace"]').click()
   await waitFor(
     () => sidebarRow.count(),
