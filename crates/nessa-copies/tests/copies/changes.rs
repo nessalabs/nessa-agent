@@ -144,6 +144,57 @@ async fn an_offline_sign_out_finishes_and_the_stop_waits_for_the_same_account() 
 }
 
 #[tokio::test]
+async fn signing_out_deletes_this_computers_copies_and_keeps_the_originals() {
+    let world = World::new();
+    world.source.write(PERSON, "a", b"one".to_vec());
+    let copies = turn_on(&world).await;
+    assert_eq!(world.cloud.copies_held(), 1);
+    copies.departing(&signed_in(ME, DESK), by()).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+    let original = world.ports.source.read("a", 1, 0, 10).await.unwrap();
+    assert_eq!(original, b"one");
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+}
+
+#[tokio::test]
+async fn a_sign_out_that_cannot_be_written_down_is_owed_once_it_can() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    world.store.faults.always(Fault::Refuse);
+    copies.departing(&signed_in(ME, DESK), by()).await;
+    world.store.faults.heal();
+    world.sign_ins.set(Ok(None));
+    settle(&copies).await;
+    let owed = "copies: on -> stopping (other_account)";
+    assert_eq!(world.causes().await.last().unwrap(), owed);
+    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_off_drops_the_work_in_hand() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = Arc::new(turn_on(&world).await);
+    world.source.write(PERSON, "a", vec![2]);
+    world.cloud.faults.break_call(3, Fault::HangAfter);
+    let working = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.work().await }
+    });
+    while world.cloud.faults.calls() <= 3 {
+        tokio::task::yield_now().await;
+    }
+    copies.set(by(), "off", false).await.unwrap();
+    working.await.unwrap();
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+}
+
+#[tokio::test]
 async fn signing_in_as_somebody_else_leaves_a_stop_that_is_owed() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);

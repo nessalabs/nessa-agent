@@ -61,6 +61,20 @@ async fn signing_again_uses_the_new_account_key() {
 }
 
 #[tokio::test]
+async fn a_new_version_sent_meanwhile_is_left_alone() {
+    let (desk, copies) = desk().await;
+    let locked = copies.locked_copies().await.unwrap();
+    let from = desk.keys.key_for(&locked[0].key, None).await.unwrap().0;
+    let to = desk.keys.new_version(&locked[0].key);
+    desk.source.write(PERSON, "a", b"third".to_vec());
+    settle(&copies).await;
+    assert_eq!(desk.says(DESK, "a"), Some(2));
+    copies.seal_again(&place("a"), &from, &to).await.unwrap();
+    assert_eq!(desk.says(DESK, "a"), Some(2));
+    assert_eq!(content(&desk.reader(), DESK, "a", 3).await, b"third");
+}
+
+#[tokio::test]
 async fn locking_again_never_brings_a_removed_copy_back() {
     let (desk, copies) = desk().await;
     let locked = copies.locked_copies().await.unwrap();

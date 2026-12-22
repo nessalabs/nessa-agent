@@ -164,7 +164,10 @@ impl Copies {
             {
                 Ok(_) => break,
                 Err(Halt::Moved) => {}
-                Err(halt) => return Err(halt),
+                Err(halt) => {
+                    self.interrupt();
+                    return Err(halt);
+                }
             }
         }
         self.interrupt();

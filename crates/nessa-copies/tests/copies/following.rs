@@ -1,10 +1,24 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
-use nessa_copies::application::{ArtifactCopyState, CopiesState, Turn};
-use nessa_copies::domain::KeyProblem;
-use nessa_copies::stand_ins::Fault;
+use nessa_copies::application::{
+    ArtifactCopyState, CopiesState, CopySource, OwnedArtifact, SourceArtifact, Turn,
+};
+use nessa_copies::domain::{KeyProblem, SourceProblem};
+use nessa_copies::stand_ins::{Fault, MemorySource};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 const MIB: usize = 1024 * 1024;
+
+#[tokio::test]
+async fn nothing_is_sent_before_the_person_turns_copies_on() {
+    let world = World::new();
+    world.source.write(PERSON, "a", b"one".to_vec());
+    let copies = world.copies();
+    settle(&copies).await;
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+    assert_eq!((world.cloud.faults.calls(), world.keys.count()), (0, 0));
+}
 
 #[tokio::test]
 async fn catches_up_with_each_change_and_removes_what_is_deleted() {
@@ -285,4 +299,70 @@ async fn the_loop_follows_hints() {
     tokio::time::sleep(Duration::from_secs(20 * 60)).await;
     assert_eq!(world.says(DESK, "a"), Some(2));
     running.abort();
+}
+
+struct ChangesWhileRead {
+    source: Arc<MemorySource>,
+    left: AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl CopySource for ChangesWhileRead {
+    async fn owned(
+        &self,
+        person: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<OwnedArtifact>, SourceProblem> {
+        self.source.owned(person, after, limit).await
+    }
+
+    async fn change_of(&self, person: &str, artifact: &str) -> Result<Option<u64>, SourceProblem> {
+        self.source.change_of(person, artifact).await
+    }
+
+    async fn artifact(
+        &self,
+        person: &str,
+        artifact: &str,
+    ) -> Result<SourceArtifact, SourceProblem> {
+        self.source.artifact(person, artifact).await
+    }
+
+    async fn read(
+        &self,
+        artifact: &str,
+        version: u32,
+        offset: u64,
+        most: usize,
+    ) -> Result<Vec<u8>, SourceProblem> {
+        let read = self.source.read(artifact, version, offset, most).await;
+        if self.left.fetch_sub(1, Ordering::SeqCst) > 1 {
+            self.source.write(PERSON, artifact, vec![9]);
+        } else {
+            self.left.store(1, Ordering::SeqCst);
+        }
+        read
+    }
+}
+
+#[tokio::test]
+async fn a_change_made_while_sending_is_sent_next() {
+    let mut world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    world.ports.source = Arc::new(ChangesWhileRead {
+        source: world.source.clone(),
+        left: AtomicUsize::new(4),
+    });
+    let copies = world.copies();
+    copies.set(by(), "on", true).await.unwrap();
+    copies.work().await;
+    let state = world.state(&copies, "a").await;
+    assert_eq!(state, Some(ArtifactCopyState::Waiting));
+    for _ in 0..3 {
+        settle(&copies).await;
+    }
+    assert_eq!(world.cloud.copy_at(DESK, "a").unwrap().parts.len(), 4);
+    let state = world.state(&copies, "a").await;
+    assert_eq!(state, Some(ArtifactCopyState::Copied));
 }

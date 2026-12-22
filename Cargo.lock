@@ -4598,6 +4598,7 @@ dependencies = [
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
  "nessa-conversation",
+ "nessa-copies",
  "nessa-deployment",
  "nessa-device-client",
  "nessa-device-pairing",
