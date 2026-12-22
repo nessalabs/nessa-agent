@@ -32,6 +32,7 @@ export type LiveRooms = {
     head: Buffer,
   ): void
   joins(room: string): number
+  joined(room: string): number
   text(room: string): string
   changes(room: string): number
   upload(room: string, digest: string, bytes: Buffer): Uploaded
@@ -115,6 +116,7 @@ export function startLiveRooms(now: () => number): LiveRooms {
     open: (room, page, request, socket, head) =>
       server.handleUpgrade(request, socket, head, (line) => serve(line, room, page)),
     joins: (room) => roomOf(room).joins,
+    joined: (room) => roomOf(room).lines.size,
     text: (room) => {
       const { changes, saved, uploads } = roomOf(room)
       const parts = changes.map(({ data }) => Buffer.from(data, "base64url"))

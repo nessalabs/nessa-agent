@@ -340,7 +340,6 @@ export {
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
 export {
-  type AppPermissions,
   type AppSetupChoice,
   type AppUpdate,
   type AppUpdateApproval,
@@ -357,10 +356,12 @@ export {
   type AppDesktopRequest,
   type AppTrust,
   type AppSetupView,
+  type AppCommand,
   type AppView,
   AppServerRuntime,
   type AppServer,
   type AppsIssueCredentialResult,
+  type AppsPermissionsResult,
   type InstalledApp,
 } from "./generated/product.js"
 export { type VoiceApi } from "./presentation/voice-api.js"
@@ -521,7 +522,6 @@ export type {
   OwnerAskRuleRef,
   OwnerDecision,
   OwnerDecisionOutcome,
-  DecisionSettings,
   DecisionAgentGuess,
   DecisionChangeNote,
   DecisionDayBucket,
@@ -529,6 +529,7 @@ export type {
   DecisionExplainResult,
   DecisionHelperChange,
   DecisionHelperFlags,
+  DecisionHelperSettingsParams,
   DecisionHelperSettingsState,
   DecisionLogParams,
   DecisionLogResult,

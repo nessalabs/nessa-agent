@@ -8,9 +8,8 @@ import { DesktopIcon } from "../../ui/icons"
 import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
 import { waitingPhoneNotices } from "../adapters/phone-notices"
 import {
-  allowAnswer,
+  allowed,
   allowPhoneText,
-  declineAnswer,
   phonesToNotice,
   type IntroducedPhone,
 } from "../model/introduced-phones"
@@ -51,12 +50,12 @@ export function PhoneRequestNotices({
   const actions = {
     allow: (phone: IntroducedPhone): Promise<Outcome<Approval>> =>
       gateway.allow(phone).then((outcome) => {
-        if (allowAnswer(outcome).done) close(phone)
+        if (allowed(outcome)) close(phone)
         return outcome
       }),
     decline: (phone: IntroducedPhone): Promise<Outcome<Enrollment>> =>
       gateway.decline(phone).then((outcome) => {
-        if (declineAnswer(outcome).done) close(phone)
+        if (outcome.ok) close(phone)
         return outcome
       }),
   }

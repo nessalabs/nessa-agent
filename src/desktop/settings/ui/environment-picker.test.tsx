@@ -110,34 +110,34 @@ const page = (label: string) =>
   )
 
 const autoPick = () => row("auto-pick")
-const toggle = () => autoPick()?.querySelector<HTMLButtonElement>('[role="switch"]')
+const level = () =>
+  autoPick()?.querySelector<HTMLButtonElement>("[data-auto-pick-choice]")
 
 describe("the environment picker", () => {
   it("starts on all environments, and a setting that differs says so instead of a value", async () => {
     await open(environmentsFixture(), "decisions")
     expect(picker()?.textContent).toBe("All environments")
-    expect(toggle()).toBeNull()
-    expect(autoPick()?.querySelector("[data-choice-trigger]")?.textContent).toBe("Mixed")
+    expect(level()?.textContent).toBe("Mixed")
     expect(autoPick()?.textContent).toContain("Different on Cloud box.")
   })
 
-  it("[SETENV-004|test|offline-is-named] saves everywhere it can, names the offline one, and gives the switch focus", async () => {
+  it("[SETENV-004|test|offline-is-named] saves everywhere it can, names the offline one, and keeps focus on the choice", async () => {
     const fixture = environmentsFixture()
     await open(fixture, "decisions")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
-    expect(fixture.decisions.kept("local")?.autoPick).toBe(false)
-    expect(fixture.decisions.kept("box")?.autoPick).toBe(false)
-    expect(fixture.decisions.kept("org:acme")?.autoPick).toBe(true)
-    expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+    await choose(level(), "Wait for me")
+    expect(fixture.decisions.kept("local")?.easyChoices).toBe("you")
+    expect(fixture.decisions.kept("box")?.easyChoices).toBe("you")
+    expect(fixture.decisions.kept("org:acme")?.easyChoices).toBe("wait")
+    expect(level()?.textContent).toBe("Wait for me")
     expect(autoPick()?.textContent).toContain("Acme missed this change.")
-    expect(document.activeElement).toBe(toggle())
+    expect(document.activeElement).toBe(level())
   })
 
   it("[SETENV-004|test|failed-save-is-named] names the environment that refused the change", async () => {
     const fixture = environmentsFixture()
     await open(fixture, "decisions")
     fixture.decisions.fault("box", "refused")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    await choose(level(), "Wait for me")
     expect(autoPick()?.textContent).toContain("Cloud box and Acme missed this change.")
     expect(document.body.textContent).toContain("Couldn’t read this on Cloud box.")
   })
@@ -145,12 +145,12 @@ describe("the environment picker", () => {
   it("[SETENV-004|test|back-with-the-value-clears] stops naming one that comes back holding the value", async () => {
     const fixture = environmentsFixture()
     await open(fixture, "decisions")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "On")
+    await choose(level(), "Pick after a wait")
     expect(autoPick()?.textContent).toContain("Acme missed this change.")
     await act(async () => fixture.setOnline("org:acme", true))
     await flush()
     expect(autoPick()?.textContent).not.toContain("missed")
-    expect(toggle()?.getAttribute("aria-checked")).toBe("true")
+    expect(level()?.textContent).toBe("Pick after a wait")
   })
 
   it("one environment shows and changes only its own values", async () => {
@@ -158,19 +158,18 @@ describe("the environment picker", () => {
     await open(fixture, "decisions")
     await choose(picker(), "Cloud box")
     expect(picker()?.textContent).toBe("Cloud box")
-    expect(toggle()?.getAttribute("aria-checked")).toBe("false")
+    expect(level()?.textContent).toBe("Wait for me")
     expect(autoPick()?.textContent).toContain("Only on Cloud box.")
-    await act(async () => toggle()?.click())
-    await flush()
-    expect(fixture.decisions.kept("box")?.autoPick).toBe(true)
-    expect(fixture.decisions.kept("local")?.autoPick).toBe(true)
+    await choose(level(), "Pick after a wait")
+    expect(fixture.decisions.kept("box")?.easyChoices).toBe("wait")
+    expect(fixture.decisions.kept("local")?.easyChoices).toBe("wait")
     await choose(picker(), "Acme (offline)")
-    expect(toggle()?.disabled).toBe(true)
+    expect(level()?.disabled).toBe(true)
   })
 
   it("[SETENV-004|test|offline-is-named] still names a missed change after leaving the page and coming back", async () => {
     await open(environmentsFixture(), "decisions")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
+    await choose(level(), "Wait for me")
     const nav = (label: string) =>
       [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
         (each) => each.textContent === label,
@@ -185,19 +184,18 @@ describe("the environment picker", () => {
   it("keeps focus in place when an environment comes back with another value", async () => {
     const fixture = environmentsFixture()
     await open(fixture, "decisions")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "Off")
-    expect(document.activeElement).toBe(toggle())
+    await choose(level(), "Wait for me")
+    expect(document.activeElement).toBe(level())
     await act(async () => fixture.setOnline("org:acme", true))
     await flush()
-    const mixed = autoPick()?.querySelector("[data-choice-trigger]")
-    expect(mixed?.textContent).toBe("Mixed")
-    expect(document.activeElement).toBe(mixed)
+    expect(level()?.textContent).toBe("Mixed")
+    expect(document.activeElement).toBe(level())
   })
 
   it("refuses a cleared wait when its unit changes", async () => {
     const fixture = environmentsFixture()
     await open(fixture, "decisions")
-    await choose(autoPick()?.querySelector<HTMLElement>("[data-choice-trigger]"), "On")
+    await choose(level(), "Pick after a wait")
     const amount = row("auto-pick-after")?.querySelector("input")
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
@@ -210,7 +208,7 @@ describe("the environment picker", () => {
       row("auto-pick-after")?.querySelector<HTMLElement>("[data-auto-pick-unit]"),
       "hours",
     )
-    expect(fixture.decisions.kept("local")?.autoPickAfterSeconds).toBe(300)
+    expect(fixture.decisions.kept("local")?.easyAfterSeconds).toBe(300)
     expect(document.querySelector('[role="alert"]')?.textContent).toBe("1 to 24 hours.")
   })
 

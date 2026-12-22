@@ -69,6 +69,7 @@ outside is sent back to the people who typed it.
 | A change here | Once caught up, everything the room lacks goes as one change. The next waits for the answer. |
 | Connection lost | An unanswered change keeps its id, and the room keeps one change for each id. |
 | The gateway stops | `held`, the mirror and the unanswered change are gone. The carrier starts from the room's saved copy. A change sent twice merges to the same text. |
+| The person signs out of Nessa Cloud | The carrier stops and leaves the room at once. A locked vault only means that nobody can say who is signed in, so it changes nothing. |
 | The room asks for a saved copy | The mirror goes, with `held` as its place. |
 | A change the document can't take | It is skipped, and the ones after it that fit are still taken. At the room's end the carrier replaces the room's content with the document. |
 | Someone else replaced the content | The room's generation is new, so the carrier starts from its beginning. |

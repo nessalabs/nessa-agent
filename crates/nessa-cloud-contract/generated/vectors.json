@@ -1606,6 +1606,18 @@
         "output": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-Ig-dxyYKLPu1OUDH356lCZY3dpc3l-SSAUAy3MA9xusNSxhm6x3o2CSAtXwwinNw"
       },
       {
+        "kind": "lock_sign_in",
+        "name": "for the computer that asked",
+        "input": {
+          "device": "device_11111111111111111111111111111111",
+          "state": "c3RhdGUtb2YtdGhpcy1zaWduLWlu",
+          "answer": "{\"userId\":\"user_ana\",\"username\":\"ana\",\"email\":null,\"note\":\"é\"}",
+          "sealing": "WaYPDK2-I5XyvP9NGVglyVBSMMzeqloi9a5yfYqwaxQ",
+          "oneTimeSecret": "vbuv8B2sFzas5QU7jPPCSnoBvmWzcl3LFFGTfHON-is"
+        },
+        "output": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
+      },
+      {
         "kind": "lock_account_secret",
         "name": "for the next recovery code",
         "input": {
@@ -2408,6 +2420,61 @@
           "lanes": 1,
           "argon2id": "YaG5GexNUw0zxlgPsvzmrRRdIuJbJv4szy6QZK19gXk",
           "locked": "pgHHQFvHeazyHmOh-sPZPFqGtkdliLQLBKewFGrfpppWrK7mBd2RTi4HVl7TK8C93UAGUkFhRmP0J_w2"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_sign_in",
+        "name": "on the computer that asked",
+        "input": {
+          "device": "device_11111111111111111111111111111111",
+          "state": "c3RhdGUtb2YtdGhpcy1zaWduLWlu",
+          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
+          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
+        },
+        "output": "{\"userId\":\"user_ana\",\"username\":\"ana\",\"email\":null,\"note\":\"é\"}"
+      },
+      {
+        "kind": "open_sign_in",
+        "name": "on another computer",
+        "input": {
+          "device": "device_22222222222222222222222222222222",
+          "state": "c3RhdGUtb2YtdGhpcy1zaWduLWlu",
+          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
+          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_sign_in",
+        "name": "for another sign-in",
+        "input": {
+          "device": "device_11111111111111111111111111111111",
+          "state": "YW5vdGhlci1zaWduLWluLXN0YXRl",
+          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
+          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_sign_in",
+        "name": "with the pair of another sign-in",
+        "input": {
+          "device": "device_11111111111111111111111111111111",
+          "state": "c3RhdGUtb2YtdGhpcy1zaWduLWlu",
+          "sealingSecret": "vbuv8B2sFzas5QU7jPPCSnoBvmWzcl3LFFGTfHON-is",
+          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6up7BXt"
+        },
+        "output": null
+      },
+      {
+        "kind": "open_sign_in",
+        "name": "after a change",
+        "input": {
+          "device": "device_11111111111111111111111111111111",
+          "state": "c3RhdGUtb2YtdGhpcy1zaWduLWlu",
+          "sealingSecret": "tkymHY5BRlfUtuXk26k1wjfEtkkESZcJtK4A2wp-yHo",
+          "locked": "Ia96HECa_R57XfJ1qmVvO36s0sTUHVX1ZmdwcRgSNk-9-zdGzMkRYRJxTmaJd3ziFdHVj92NQM4LzN-GMFg3Q24AZecOYsbDlI6oN7nJhXJ-glWzS_SVjQ0j3Flxgwzrjjl0EAgFJ4D4z6upAAAA"
         },
         "output": null
       },

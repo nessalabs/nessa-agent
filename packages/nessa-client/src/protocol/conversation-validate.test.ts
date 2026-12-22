@@ -293,6 +293,7 @@ describe("conversation view agreement", () => {
             executionId: "source-turn",
           },
         },
+        { said: "Sum it up", plugin: "notes" },
         {},
       ],
       omittedTurns: 3,
@@ -323,6 +324,8 @@ describe("conversation view agreement", () => {
       { ...forked, omittedTurns: -1 },
       { ...forked, omittedTurns: 1.5 },
       { ...forked, turns: [{ said: "" }] },
+      { ...forked, turns: [{ said: "x", plugin: "Not An App" }] },
+      { ...forked, turns: [{ ...forked.turns[0], plugin: "notes" }] },
       {
         ...forked,
         turns: [
@@ -2311,7 +2314,8 @@ describe("decision schema string validation", () => {
       defaults: {
         screen: true,
         sendBack: false,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: true,
       },
@@ -2695,14 +2699,16 @@ describe("decision schema string validation", () => {
     const baseFlags = {
       screen: true,
       sendBack: false,
-      answer: false,
+      easyChoices: "wait" as const,
+      easyAfterSeconds: 300,
       askWhy: true,
       ruleQuestions: true,
     }
     const ownFlags = {
       screen: true,
       sendBack: true,
-      answer: false,
+      easyChoices: "wait" as const,
+      easyAfterSeconds: 300,
       askWhy: false,
       ruleQuestions: true,
       agent: "claude",

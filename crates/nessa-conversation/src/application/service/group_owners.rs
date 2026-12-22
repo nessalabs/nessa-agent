@@ -18,12 +18,21 @@
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
 use super::{to_its_end, ChannelError, ConversationCaller, ConversationError, ConversationService};
-use crate::application::{AccessAction, AccessResource, OwnerTransfer};
-use crate::domain::{Channel, ChannelId, Conversation};
+use crate::application::{
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    OwnerTransfer, RequestShape,
+};
+use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
-use nessa_auth::application::{group_admin::GroupClosureReader, ports::AccessError};
+use nessa_auth::application::{
+    app_credential::{is_app_principal, AppReach, AppReaches},
+    group_admin::GroupClosureReader,
+    ports::AccessError,
+};
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
 
 /// What `owner.transfer` moves.
@@ -108,6 +117,94 @@ impl ConversationService {
         let _ = self.inner.group_closure.set(groups);
     }
 
+    pub fn bind_app_reaches(&self, apps: Arc<dyn AppReaches>) {
+        let _ = self.inner.app_reaches.set(apps);
+    }
+
+    fn app_reach(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<AppReach>, ConversationError> {
+        let Some(apps) = self.inner.app_reaches.get() else {
+            return Ok(None);
+        };
+        apps.reach(
+            &caller.organization_id,
+            &caller.principal_id,
+            self.inner.clock.unix_milliseconds() / 1000,
+        )
+        .map_err(|_| ConversationError::Unavailable)
+    }
+
+    fn app_acts_for(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<Owner>, ConversationError> {
+        if !is_app_principal(&caller.principal_id) {
+            return Ok(None);
+        }
+        Ok(self
+            .app_reach(caller)?
+            .map(|reach| Owner::person(caller.organization_id.clone(), reach.acts_for)))
+    }
+
+    pub(super) fn sending_plugin(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<ExtensionAppId>, ConversationError> {
+        if !is_app_principal(&caller.principal_id) || self.inner.app_reaches.get().is_none() {
+            return Ok(None);
+        }
+        match self.app_reach(caller)? {
+            Some(reach) => Ok(Some(reach.app)),
+            None => Err(ConversationError::NotFound),
+        }
+    }
+
+    fn listed_for_app(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<Option<Owner>, ConversationError> {
+        let Some(person) = self.app_acts_for(caller)? else {
+            return Ok(None);
+        };
+        let ask = AccessAsk {
+            subject: AccessSubject::Person {
+                organization: &caller.organization_id,
+                principal: &caller.principal_id,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            action: AccessAction::List,
+            resource: AccessResource::Catalogue {
+                owner: &person,
+                app_namespace: &AppNamespace::DEFAULT,
+            },
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        };
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => Ok(Some(person)),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Unavailable),
+            AccessDecision::Deny(_) => Ok(None),
+        }
+    }
+
+    pub(super) fn unplaced_owner(
+        &self,
+        caller: &ConversationCaller,
+        proposed: impl Fn(Owner) -> Result<Conversation, ConversationError>,
+    ) -> Result<Owner, ConversationError> {
+        if let Some(person) = self.app_acts_for(caller)? {
+            match self.access().admit(&proposed(person.clone())?, caller) {
+                Ok(()) => return Ok(person),
+                Err(ConversationRefusal::NotFound | ConversationRefusal::Deleted) => {}
+                Err(refusal) => return Err(refusal.into()),
+            }
+        }
+        Ok(caller.owner())
+    }
+
     /// The catalogues a list of `caller`'s reads: `first`, then each group's
     /// in their closure now.
     ///
@@ -121,9 +218,6 @@ impl ConversationService {
         self.reached_owners(caller, first)
     }
 
-    /// `first`, then every group in `caller`'s closure now, root first. A
-    /// caller with no membership, or a disabled one, is in no group.
-    ///
     /// # Errors
     /// `Unavailable` when the registry could not be read.
     pub(super) fn reached_owners(
@@ -132,6 +226,7 @@ impl ConversationService {
         first: Owner,
     ) -> Result<Vec<Owner>, ConversationError> {
         let mut owners = vec![first];
+        owners.extend(self.listed_for_app(caller)?);
         let Some(groups) = self.inner.group_closure.get() else {
             return Ok(owners);
         };
@@ -213,6 +308,8 @@ impl ConversationService {
                         asked_of: None,
                         agent: None,
                         made_for: record.made_for(),
+                        full_access: record.approval_mode() == ConversationApprovalMode::Full,
+                        decision_helper: record.is_decision_helper(),
                     },
                 )?;
                 self.admit_channel(

@@ -11,10 +11,11 @@ sources:
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/application/service/artifacts.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-conversation/src/domain/artifact_edits.rs
+  - crates/nessa-conversation/src/application/service/live_documents.rs
+  - crates/nessa-docs-core/src/edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
+sourceRevision: "19cbb9efa1e987212d6402bfc7a1f079d4de0e21"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
@@ -34,6 +35,12 @@ modelCheck:
   unchecked: []
 ---
 # Writes to a document or page
+
+A Markdown document is a live document: these three writes go through its live
+text, where people may be typing, and
+[Save a whole document into a live one](live-doc-whole.md) owns how they are
+decided there. This page owns the rules both share, and how an HTML page's
+write is decided in the artifact store.
 
 A document (markdown) or page (HTML) changes in three ways, and the gateway
 decides each from its own newest version, never from a claim of the caller
@@ -55,12 +62,15 @@ stateDiagram-v2
 ```
 
 - **A patch needs no base.** `edit_artifact {artifactId, edits: [{old, new}]}`
-  touches only text it names, applied to the newest version in order; each
+  touches only text it names, applied in order to a Markdown document's live
+  text or an HTML page's newest version; each
   `old` must occur exactly once in the text as it stands after the edits
   before it.
 - **A whole write is a replacement.** Over an artifact whose newest version is
   markdown or HTML, `publish_file` needs `{artifactId, baseVersion}` equal to
   the newest and `replace: true`, whatever type the file's extension gives it.
+  A file of another type over a Markdown document is `not_a_document`: it
+  would take the text away from whoever is typing in it.
   It is always audited as a replacement.
 - **A person's revise.** `artifact.revise` must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone
@@ -73,9 +83,9 @@ stateDiagram-v2
 
 Status: built. One chat's writes (publish, edit, revise) take turns: each
 holds the chat's publish slot from reading the newest version to answering.
-An edit applies its edits to the newest version's bytes as read from the held
-file and writes the result as a patch `from` that version; the store
-refuses it if the newest is no longer that version (`publish_unavailable`).
+An edit of an HTML page applies its edits to the newest version's bytes and
+writes the result as a patch `from` that version; the store refuses it if the
+newest is no longer that version (`stale_version`).
 A document larger than 8 MiB (`artifact.document_bytes`) is not read: an
 agent's edit or replacement is refused `too_large`, a person's replacing
 revise `invalid_request`. At most 64 edits go in one call
@@ -86,8 +96,8 @@ saved on the record as `replaced`; past 4,096 entries the list ends with
 no audit. Whether a write is to a document is read from the newest version of
 the artifact it names, never from the new bytes or the file's name. The same
 unchanged document published again, by the same lease, turn and person, is
-answered with its newest version and is not refused. A revise is answered from its receipt first, even after
-the artifact was removed. After a revise is decided, its upload's hold is let
+answered with its newest version and is not refused. A revise is answered from its receipt first; an HTML page's
+receipt outlives the page, a Markdown document's goes with it. After a revise is decided, its upload's hold is let
 go of when nothing of the chat names that file, decided and let go under the
 session lock; an upload for an artifact the chat no longer lists, or for a
 chat that cannot be loaded, stays held until the chat lets go of its files.

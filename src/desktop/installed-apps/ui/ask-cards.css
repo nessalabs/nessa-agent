@@ -1,0 +1,10 @@
+.ask-cards-critical {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+}
+
+.ask-switch[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}

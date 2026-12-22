@@ -320,6 +320,7 @@ pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
     ConversationModelSelection, ModelRecovery,
 };
+pub use nessa_conversation_core::decision_helper::EasyChoices;
 pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{

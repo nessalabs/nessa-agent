@@ -28,6 +28,7 @@ import {
 } from "../../../ui/menu"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import { transcriptViews, type TranscriptView } from "../../model/transcript-view"
+import { ChatCommandItems } from "../chat-commands"
 import { useTerminalSource } from "../terminals/terminal-source"
 import { useOpenTerminal } from "../terminals/use-open-terminal"
 import { useWorkspaceFrame, type ShortcutCommand } from "../workspace-frame"
@@ -213,6 +214,7 @@ export function PaneMenuItems({
         Close Pane
         {shortcut("closePane")}
       </MenuItem>
+      <ChatCommandItems sessionId={sessionId} pane={pane} />
     </>
   )
 }

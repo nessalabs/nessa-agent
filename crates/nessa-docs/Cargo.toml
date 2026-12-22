@@ -20,7 +20,6 @@ yrs = "0.28.2"
 
 [dev-dependencies]
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-conversation = { path = "../nessa-conversation" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }

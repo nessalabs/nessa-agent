@@ -4,6 +4,7 @@ import {
   NessaAccountKeyError,
   NessaRpcError,
   type AccountApproval,
+  type AccountDevice,
   type AccountKeyChangeResult,
   type AccountKeyStatus,
 } from "@nessa/client"
@@ -30,10 +31,19 @@ const approval = (approvalId: string): AccountApproval => ({
   expiresAt: 2,
 })
 
+function pageAt<T>(pages: readonly T[][], cursor: string | undefined) {
+  const at = Number(cursor ?? 0)
+  return {
+    rows: pages[at] ?? [],
+    ...(at + 1 < pages.length ? { next: String(at + 1) } : {}),
+  }
+}
+
 function gateway(first: AccountKeyStatus) {
   const world = {
     status: async () => first,
     pages: [[]] as AccountApproval[][],
+    devices: [[]] as AccountDevice[][],
     refusal: undefined as unknown,
     visible: true,
     reads: 0,
@@ -52,12 +62,13 @@ function gateway(first: AccountKeyStatus) {
         return world.status()
       },
       approvals: async (cursor) => {
-        const at = Number(cursor ?? 0)
-        const more = at + 1 < world.pages.length
-        return {
-          approvals: world.pages[at] ?? [],
-          ...(more ? { next: String(at + 1) } : {}),
-        }
+        const { rows, ...next } = pageAt(world.pages, cursor)
+        return { approvals: rows, ...next }
+      },
+      devices: async (cursor) => {
+        if (world.refusal) throw world.refusal
+        const { rows, ...next } = pageAt(world.devices, cursor)
+        return { devices: rows, ...next }
       },
       create: takes("create"),
       requestApproval: takes("requestApproval"),
@@ -68,16 +79,17 @@ function gateway(first: AccountKeyStatus) {
       recover: takes("recover"),
       acceptReplaced: takes("acceptReplaced"),
       replaceCode: takes("replaceCode"),
+      removeDevice: takes("removeDevice"),
       setServerAccess: takes("setServerAccess"),
     },
   }
-  let comesBack = () => {}
+  const comesBack = new Set<() => void>()
   const source = gatewayAccountKey({
     connected: async () => client,
     returns: [
       (changed) => {
-        comesBack = changed
-        return () => (comesBack = () => {})
+        comesBack.add(changed)
+        return () => comesBack.delete(changed)
       },
     ],
     visible: () => world.visible,
@@ -93,7 +105,7 @@ function gateway(first: AccountKeyStatus) {
     source,
     pass,
     returns: async () => {
-      comesBack()
+      for (const tell of [...comesBack]) tell()
       await pass(0)
     },
   }
@@ -164,7 +176,33 @@ describe("the account key through the gateway", () => {
     })
   })
 
+  it("[ACCOUNTKEY-008|test|every-page] reads every computer that has the key, each once", async () => {
+    const { world, source } = gateway(ready)
+    const device = (deviceId: string, more: Partial<AccountDevice> = {}) => ({
+      deviceId,
+      name: "Mac mini",
+      kind: "computer" as const,
+      thisDevice: false,
+      ...more,
+    })
+    world.devices = [
+      [device("a"), device("b", { kind: "server" })],
+      [device("b", { kind: "server" }), device("c", { thisDevice: true })],
+    ]
+    expect(await source.devices()).toEqual([
+      { deviceId: "a", name: "Mac mini", kind: "computer", here: false },
+      { deviceId: "b", name: "Mac mini", kind: "server", here: false },
+      { deviceId: "c", name: "Mac mini", kind: "computer", here: true },
+    ])
+    world.refusal = refusal("account_key_missing")
+    expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
+  })
+
   it.each<[AccountKeyChange, unknown]>([
+    [
+      { kind: "remove_device", deviceId: "a", code: "7KQM" },
+      ["removeDevice", { requestId: "id", deviceId: "a", code: "7KQM" }],
+    ],
     [{ kind: "create" }, ["create", { requestId: "id" }]],
     [{ kind: "ask_devices" }, ["requestApproval", { requestId: "id" }]],
     [
@@ -225,6 +263,7 @@ describe("the account key through the gateway", () => {
     for (const change of [
       { kind: "use_recovery_code", code: "7KQM" },
       { kind: "replace_code", old: { typed: "7KQM" } },
+      { kind: "remove_device", deviceId: "a", code: "7KQM" },
     ] as const)
       expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
@@ -326,6 +365,30 @@ describe("the account key through the gateway", () => {
     world.status = async () => ready
     await pass(quietPollMs)
     expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it("[ACCOUNTKEY-016|test|removed-elsewhere] an open list looks again though the key's state stays the same", async () => {
+    const { world, source, pass, returns } = gateway(ready)
+    const told = vi.fn()
+    const quiet = vi.fn()
+    const stopStanding = source.follow(quiet)
+    const stop = source.followDevices(told)
+    await source.standing()
+    await pass(quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    world.visible = false
+    await pass(2 * quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    world.visible = true
+    await returns()
+    expect(told).toHaveBeenCalledTimes(2)
+    expect(quiet).not.toHaveBeenCalled()
+    stop()
+    stopStanding()
+    const reads = world.reads
+    await pass(3 * quietPollMs)
+    expect(told).toHaveBeenCalledTimes(2)
+    expect(world.reads).toBe(reads)
   })
 
   it("[ACCOUNTKEY-009|test|failing-reads] keeps looking for the number after one failure, and less often while failing", async () => {

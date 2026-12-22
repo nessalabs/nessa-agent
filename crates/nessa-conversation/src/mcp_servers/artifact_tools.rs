@@ -3,11 +3,11 @@ use crate::application::{
     ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
     READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
-use crate::domain::{ArtifactEdit, ArtifactEdits};
 use crate::mcp_servers::owner_ask::{parse, supplied};
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthorKind, CommentId, CommentReply, CommentText,
 };
+use nessa_docs_core::edits::{TextEdit, MAX_EDITS};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;
@@ -62,7 +62,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": EDIT_ARTIFACT_TOOL,
-            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the newest version, so the person's changes stay; read the document again after a refusal. When you make the change for a comment thread you were asked from, pass its commentId: the new version is shown in that thread as made for it. Answers artifactId and the new version. Refused: not_a_document (its newest version is not markdown or HTML), comment_target_gone (the thread named was removed), lease_ended (your turn ended).",
+            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the document as it is now, so what people typed stays, also while they type; read the document again after a refusal. When you make the change for a comment thread you were asked from, pass its commentId: the new version is shown in that thread as made for it. Answers artifactId and the new version. Refused: not_a_document (its newest version is not markdown or HTML), comment_target_gone (the thread named was removed), lease_ended (your turn ended).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -70,7 +70,7 @@ pub(super) fn definitions() -> Vec<Value> {
                     "edits": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": ArtifactEdits::MAX_EDITS,
+                        "maxItems": MAX_EDITS,
                         "items": {
                             "type": "object",
                             "properties": {
@@ -230,7 +230,7 @@ pub(super) async fn run(
             let edits = edit
                 .edits
                 .into_iter()
-                .map(|pair| ArtifactEdit {
+                .map(|pair| TextEdit {
                     old: pair.old,
                     new: pair.new,
                 })

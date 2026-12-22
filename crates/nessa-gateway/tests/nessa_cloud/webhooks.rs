@@ -763,7 +763,7 @@ impl Harness {
 #[test]
 fn spec_nchook_001_hpke_envelope_roundtrip_and_reference_vector() {
     let recipient_sk = [0x11u8; 32];
-    let ephemeral_sk = [0x22u8; 32];
+    let entropy = [0x22u8; 32];
     let keypair = inbox_keypair_from_secret_bytes(recipient_sk, 1_750_000_000);
     assert_eq!(
         hex::encode(keypair.public_key()),
@@ -773,7 +773,7 @@ fn spec_nchook_001_hpke_envelope_roundtrip_and_reference_vector() {
     let aad = b"nessa-hooks-v1-vector-aad";
     let plaintext = b"hello from rfc9180 dhkem-x25519 chacha20poly1305";
     let sealed = nessa_hpke::seal(
-        &ephemeral_sk,
+        &entropy,
         keypair.public_key(),
         ENVELOPE_INFO,
         aad,

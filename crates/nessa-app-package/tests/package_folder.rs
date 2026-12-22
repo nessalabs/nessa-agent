@@ -29,7 +29,7 @@ fn refusal(folder: &Path) -> FolderRefusal {
 }
 
 #[test]
-fn spec_plugin_021_an_app_is_read_from_its_folder_byte_for_byte() {
+fn spec_plugin_023_an_app_is_read_from_its_folder_byte_for_byte() {
     let folder = tempfile::tempdir().unwrap();
     let digest = app_in(folder.path());
     fs::write(folder.path().join("notes.txt"), "not part of the app").unwrap();
@@ -39,7 +39,7 @@ fn spec_plugin_021_an_app_is_read_from_its_folder_byte_for_byte() {
 }
 
 #[test]
-fn spec_plugin_021_the_sample_app_in_this_repository_is_read() {
+fn spec_plugin_023_the_sample_app_in_this_repository_is_read() {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/nessa-client/examples/student-workspace");
     let package = verify_inline_package(&read_package_folder(&sample).unwrap()).unwrap();
@@ -47,7 +47,7 @@ fn spec_plugin_021_the_sample_app_in_this_repository_is_read() {
 }
 
 #[test]
-fn spec_plugin_021_a_folder_that_holds_no_whole_app_says_which() {
+fn spec_plugin_023_a_folder_that_holds_no_whole_app_says_which() {
     let folder = tempfile::tempdir().unwrap();
     assert_eq!(refusal(folder.path()), FolderRefusal::NoApp);
     assert_eq!(
@@ -77,7 +77,7 @@ fn spec_plugin_021_a_folder_that_holds_no_whole_app_says_which() {
 }
 
 #[test]
-fn spec_plugin_021_an_app_declared_past_the_profile_is_too_large() {
+fn spec_plugin_023_an_app_declared_past_the_profile_is_too_large() {
     let folder = tempfile::tempdir().unwrap();
     app_in(folder.path());
     let manifest = folder.path().join(APP_MANIFEST);
@@ -90,7 +90,7 @@ fn spec_plugin_021_an_app_declared_past_the_profile_is_too_large() {
 
 #[cfg(unix)]
 #[test]
-fn spec_plugin_021_a_link_out_of_the_folder_is_not_followed() {
+fn spec_plugin_023_a_link_out_of_the_folder_is_not_followed() {
     let folder = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     app_in(folder.path());

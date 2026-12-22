@@ -61,9 +61,12 @@ export {
   HeldFilesProvider,
   heldFileFailureText,
   useHeldFile,
+  HELD_FILE_NOT_SAVED_TEXT,
   useReadHeldFile,
+  useSaveBytes,
   useRetryHeldFile,
   useSaveHeldFile,
+  type HeldFileSaving,
 } from "./ui/held-files"
 // Input reference tiles, also used by desktop metadata placeholders.
 export { MessageImages } from "./ui/message-images"

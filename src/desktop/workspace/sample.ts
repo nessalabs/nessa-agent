@@ -37,6 +37,7 @@ export { sampleWorkspace as sampleWorkspaceIndex } from "./adapters/in-memory/sa
 export { sampleTrips, tripArtifacts } from "./adapters/in-memory/sample-trips"
 export {
   retryBudgetSession,
+  sampleAnsweredSession,
   sampleAppSession,
   sampleWidgetSession,
 } from "./adapters/in-memory/sample-labs"

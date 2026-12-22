@@ -7,14 +7,14 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
-    CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, HelperSettingsChange, HelperSettingsKey, ListedPermissionRule,
-    ObservationPage, PermissionRuleCatalog, PreferenceUpdate, ProjectRuleProposalView,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest, RulePrincipal, SentFrom,
-    StoredHelperSettings, StoredProjectRule, StoredRuleSource, SubmissionMode, SubmittedArtifact,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    CommentReader, ConversationCaller, ConversationError, ConversationService, EasyChoices,
+    FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
+    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
+    ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest,
+    RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule, StoredRuleSource,
+    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
@@ -32,15 +32,15 @@ use nessa_protocol::product::generated::{
     ConversationAnswerQuestionParams, ConversationArchiveParams, ConversationCancelParams,
     ConversationCloseParams, ConversationCommandOperation, ConversationCommandOutcome,
     ConversationCommandReceipt, ConversationCommandStage, ConversationCreateParams,
-    ConversationCreateResult, ConversationDecisionSettingsParams, ConversationDecisionsParams,
-    ConversationDecisionsResult, ConversationDeleteParams, ConversationForkParams,
-    ConversationListParams, ConversationListResult, ConversationMutationResult,
-    ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
-    ConversationPauseAutoPickParams, ConversationPauseAutoPickResult,
-    ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
-    ConversationPermissionReviewResult, ConversationPermissionRulesParams,
-    ConversationPermissionRulesResult, ConversationPermissionSelectionState,
-    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    ConversationCreateResult, ConversationDecisionsParams, ConversationDecisionsResult,
+    ConversationDeleteParams, ConversationForkParams, ConversationListParams,
+    ConversationListResult, ConversationMutationResult, ConversationObserveCursor,
+    ConversationObserveParams, ConversationObserveResult, ConversationPauseAutoPickParams,
+    ConversationPauseAutoPickResult, ConversationPermissionAnswerErrorDetails,
+    ConversationPermissionReviewParams, ConversationPermissionReviewResult,
+    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
+    ConversationPermissionSelectionState, ConversationPlanProgress,
+    ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
     ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
     ConversationRemoveParams, ConversationRenameParams, ConversationReorderParams,
@@ -54,16 +54,17 @@ use nessa_protocol::product::generated::{
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
     ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionAgentGuess,
     DecisionChangeNote, DecisionDayBucket, DecisionExplainParams, DecisionExplainResult,
-    DecisionForgetNoteParams, DecisionForgetNoteResult, DecisionHelperFlags, DecisionHelperNote,
-    DecisionHelperQueueParams, DecisionHelperQueueResult, DecisionHelperReturn,
-    DecisionHelperSettingsState, DecisionLogParams, DecisionLogResult, DecisionLogRow,
-    DecisionOverviewParams, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
-    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion, DecisionSetHelperParams,
-    DecisionSetHelperResult, DecisionSettings, DecisionShowAnywayParams, DecisionShowAnywayResult,
-    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision,
-    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
-    ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource,
-    ProjectRulesParams, ProjectRulesResult, RuleChangeAction, RuleChangeParams, RuleChangeResult,
+    DecisionForgetNoteParams, DecisionForgetNoteResult, DecisionHelperAnswered,
+    DecisionHelperFlags, DecisionHelperNote, DecisionHelperQueueParams, DecisionHelperQueueResult,
+    DecisionHelperReturn, DecisionHelperSettingsParams, DecisionHelperSettingsState,
+    DecisionLogParams, DecisionLogResult, DecisionLogRow, DecisionOverviewParams,
+    DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
+    DecisionRecentRow, DecisionRuleQuestion, DecisionSetHelperParams, DecisionSetHelperResult,
+    DecisionShowAnywayParams, DecisionShowAnywayResult, ModelChangeEffect, OwnerAsk,
+    OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision, OwnerDecisionOutcome,
+    OwnerDecisionState, PermissionRule, PermissionRuleEffect, ProjectRuleHistoryEntry,
+    ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesParams,
+    ProjectRulesResult, RuleChangeAction, RuleChangeParams, RuleChangeResult,
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
@@ -210,7 +211,7 @@ async fn answer(
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
     };
-    if ["expectedAskId", "returnsAsk"]
+    if ["expectedAskId", "returnsAsk", "followUpOf"]
         .iter()
         .any(|key| frame.params.get(*key).is_some_and(Value::is_null))
     {
@@ -903,6 +904,7 @@ async fn answer(
                         if has_creation_hints(&params)
                             || params.expected_ask_id.is_some()
                             || params.returns_ask.is_some()
+                            || params.follow_up_of.is_some()
                             || params.text.is_some()
                             || params.attachments.is_some()
                             || params.files.is_some()
@@ -1419,30 +1421,6 @@ async fn answer(
                     &ConversationPauseAutoPickResult { applied },
                 ))
             }
-            "conversation.decisionSettings" => {
-                let ConversationDecisionSettingsParams {} =
-                    params!(ConversationDecisionSettingsParams);
-                let settings = service.decision_settings(caller(frame.id.clone())).await?;
-                Ok(success(&frame.id, &wire_decision_settings(settings)))
-            }
-            "conversation.setDecisionSettings" => {
-                let DecisionSettings {
-                    auto_pick,
-                    auto_pick_after_seconds,
-                } = params!(DecisionSettings);
-                let auto_pick_after_seconds = u32::try_from(auto_pick_after_seconds)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let settings = service
-                    .set_decision_settings(
-                        caller(frame.id.clone()),
-                        nessa_protocol::conversation::view::DecisionSettings {
-                            auto_pick,
-                            auto_pick_after_seconds,
-                        },
-                    )
-                    .await?;
-                Ok(success(&frame.id, &wire_decision_settings(settings)))
-            }
             "decision.explain" => {
                 let params = params!(DecisionExplainParams);
                 let target_conversation = params
@@ -1498,6 +1476,13 @@ async fn answer(
                     Err(code) => Ok(failure(&frame.id, code)),
                 }
             }
+            "decision.helperSettings" => {
+                let params = params!(DecisionHelperSettingsParams);
+                let helper = service
+                    .helper_settings(caller(frame.id.clone()), params.project_id)
+                    .await?;
+                Ok(success(&frame.id, &wire_helper_settings(helper)))
+            }
             "decision.setHelper" => {
                 let params = params!(DecisionSetHelperParams);
                 let change = parse_helper_change(params.change)?;
@@ -1528,7 +1513,11 @@ async fn answer(
                         .into_iter()
                         .filter_map(wire_helper_return)
                         .collect(),
-                    answered: Vec::new(),
+                    answered: queue
+                        .answered
+                        .into_iter()
+                        .filter_map(wire_helper_answered)
+                        .collect(),
                     truncated: queue.truncated,
                 };
                 match fitted_helper_queue(&frame.id, raw) {
@@ -2245,6 +2234,7 @@ fn requested_conversation_from_receipt(
     if params.execution_id.is_some()
         || params.expected_ask_id.is_some()
         || params.returns_ask.is_some()
+        || params.follow_up_of.is_some()
         || params.text.is_some()
         || params.attachments.is_some()
         || params.files.is_some()
@@ -2441,6 +2431,7 @@ fn submitted_message(
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
         returns_ask: params.returns_ask.unwrap_or(false),
+        follow_up_of: params.follow_up_of.clone(),
         voice_grant_id: params.voice_grant_id.clone(),
         expected_selection: params
             .expected_selection
@@ -2506,6 +2497,7 @@ fn submitted_message_from_receipt(
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
         returns_ask: params.returns_ask.unwrap_or(false),
+        follow_up_of: params.follow_up_of.clone(),
         voice_grant_id: None,
         expected_selection: None,
         sent_from: None,
@@ -3105,16 +3097,6 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
     }
 }
 
-/// An owner's decision settings as the wire carries them.
-fn wire_decision_settings(
-    settings: nessa_protocol::conversation::view::DecisionSettings,
-) -> DecisionSettings {
-    DecisionSettings {
-        auto_pick: settings.auto_pick,
-        auto_pick_after_seconds: u64::from(settings.auto_pick_after_seconds),
-    }
-}
-
 fn wire_decision_outcome(
     outcome: nessa_protocol::conversation::view::OwnerDecisionOutcome,
 ) -> OwnerDecisionOutcome {
@@ -3184,6 +3166,7 @@ fn wire_decision_log_row(
 ) -> DecisionLogRow {
     let row = entry.row;
     let ask_id = row.ask.ask_id.clone();
+    let helper_reason = row.helper_answer().map(|(_, reason)| reason.to_owned());
     DecisionLogRow {
         ask_id,
         project_id: row.project_id,
@@ -3193,6 +3176,7 @@ fn wire_decision_log_row(
         against_recommendation: entry.against_recommendation,
         reason: row.reason,
         explained_at_ms: row.explained_at_ms,
+        helper_reason,
         changes: row
             .changes
             .into_iter()
@@ -3373,7 +3357,8 @@ fn wire_helper_flags(
     DecisionHelperFlags {
         screen: flags.screen,
         send_back: flags.send_back,
-        answer: flags.answer,
+        easy_choices: flags.easy_choices.name().to_owned(),
+        easy_after_seconds: u64::from(flags.easy_after_seconds),
         ask_why: flags.ask_why,
         rule_questions: flags.rule_questions,
         agent: flags.agent,
@@ -3392,46 +3377,44 @@ fn wire_helper_settings(helper: StoredHelperSettings) -> DecisionHelperSettingsS
 fn parse_helper_change(
     change: nessa_protocol::product::generated::DecisionHelperChange,
 ) -> Result<HelperSettingsChange, ConversationError> {
-    match change.kind.as_str() {
-        "set" if change.agent.is_none() && change.model.is_none() => {
-            let key = match change.key.as_deref() {
-                Some("screen") => HelperSettingsKey::Screen,
-                Some("sendBack") => HelperSettingsKey::SendBack,
-                Some("answer") => HelperSettingsKey::Answer,
-                Some("askWhy") => HelperSettingsKey::AskWhy,
-                Some("ruleQuestions") => HelperSettingsKey::RuleQuestions,
+    let nessa_protocol::product::generated::DecisionHelperChange {
+        kind,
+        key,
+        value,
+        easy_choices,
+        easy_after_seconds,
+        agent,
+        model,
+    } = change;
+    match (
+        kind.as_str(),
+        (key.as_deref(), value),
+        (easy_choices.as_deref(), easy_after_seconds),
+        (agent, model),
+    ) {
+        ("set", (Some(key), Some(value)), (None, None), (None, None)) => {
+            let key = match key {
+                "screen" => HelperSettingsKey::Screen,
+                "sendBack" => HelperSettingsKey::SendBack,
+                "askWhy" => HelperSettingsKey::AskWhy,
+                "ruleQuestions" => HelperSettingsKey::RuleQuestions,
                 _ => return Err(ConversationError::InvalidInput),
             };
-            let value = change.value.ok_or(ConversationError::InvalidInput)?;
             Ok(HelperSettingsChange::Set { key, value })
         }
-        "inherit"
-            if change.key.is_none()
-                && change.value.is_none()
-                && change.agent.is_none()
-                && change.model.is_none() =>
-        {
-            Ok(HelperSettingsChange::Inherit)
+        ("setEasyChoices", (None, None), (Some(level), Some(after_seconds)), (None, None)) => {
+            Ok(HelperSettingsChange::SetEasyChoices {
+                level: EasyChoices::named(level).ok_or(ConversationError::InvalidInput)?,
+                after_seconds: u32::try_from(after_seconds)
+                    .map_err(|_| ConversationError::InvalidInput)?,
+            })
         }
-        "own"
-            if change.key.is_none()
-                && change.value.is_none()
-                && change.agent.is_none()
-                && change.model.is_none() =>
-        {
-            Ok(HelperSettingsChange::Own)
-        }
-        "setModel" if change.key.is_none() && change.value.is_none() => {
-            let agent = change.agent.ok_or(ConversationError::InvalidInput)?;
-            let model = change.model.ok_or(ConversationError::InvalidInput)?;
+        ("inherit", (None, None), (None, None), (None, None)) => Ok(HelperSettingsChange::Inherit),
+        ("own", (None, None), (None, None), (None, None)) => Ok(HelperSettingsChange::Own),
+        ("setModel", (None, None), (None, None), (Some(agent), Some(model))) => {
             Ok(HelperSettingsChange::SetModel { agent, model })
         }
-        "clearModel"
-            if change.key.is_none()
-                && change.value.is_none()
-                && change.agent.is_none()
-                && change.model.is_none() =>
-        {
+        ("clearModel", (None, None), (None, None), (None, None)) => {
             Ok(HelperSettingsChange::ClearModel)
         }
         _ => Err(ConversationError::InvalidInput),
@@ -3704,6 +3687,25 @@ fn wire_helper_return(
     })
 }
 
+fn wire_helper_answered(
+    row: nessa_conversation::application::StoredDecisionLogRow,
+) -> Option<DecisionHelperAnswered> {
+    let (choice, reason) = row.helper_answer()?;
+    Some(DecisionHelperAnswered {
+        choice: choice.to_owned(),
+        reason: reason.to_owned(),
+        conversation_id: row.conversation_id.to_string(),
+        at_ms: row.settled_at_ms?,
+        ask_id: row.ask.ask_id,
+        question: row.ask.question,
+    })
+}
+
+enum QueueRow {
+    Answered(DecisionHelperAnswered),
+    Returned(DecisionHelperReturn),
+}
+
 fn fitted_helper_queue(
     request_id: &str,
     mut result: DecisionHelperQueueResult,
@@ -3718,30 +3720,35 @@ fn fitted_helper_queue(
     if size > limit {
         return Err("response_too_large");
     }
-    for item in returned {
-        let row_bytes = serde_json::to_string(&item)
-            .map_err(|_| "internal_error")?
-            .len()
-            .saturating_add(usize::from(!result.returned.is_empty()));
-        if size.saturating_add(row_bytes) <= limit {
-            size = size.saturating_add(row_bytes);
-            result.returned.push(item);
+    let mut returned = returned.into_iter().peekable();
+    let mut answered = answered.into_iter().peekable();
+    loop {
+        let answered_is_newer = match (returned.peek(), answered.peek()) {
+            (None, None) => break,
+            (back, Some(done)) => back.is_none_or(|back| done.at_ms >= back.at_ms),
+            (Some(_), None) => false,
+        };
+        let next = if answered_is_newer {
+            answered.next().map(QueueRow::Answered)
         } else {
+            returned.next().map(QueueRow::Returned)
+        };
+        let Some(next) = next else { break };
+        let bytes = match &next {
+            QueueRow::Answered(row) => serde_json::to_string(row),
+            QueueRow::Returned(row) => serde_json::to_string(row),
+        }
+        .map_err(|_| "internal_error")?
+        .len()
+        .saturating_add(1);
+        if size.saturating_add(bytes) > limit {
             result.truncated = true;
             break;
         }
-    }
-    for item in answered {
-        let row_bytes = serde_json::to_string(&item)
-            .map_err(|_| "internal_error")?
-            .len()
-            .saturating_add(usize::from(!result.answered.is_empty()));
-        if size.saturating_add(row_bytes) <= limit {
-            size = size.saturating_add(row_bytes);
-            result.answered.push(item);
-        } else {
-            result.truncated = true;
-            break;
+        size = size.saturating_add(bytes);
+        match next {
+            QueueRow::Answered(row) => result.answered.push(row),
+            QueueRow::Returned(row) => result.returned.push(row),
         }
     }
     let final_len = success(request_id, &result)
@@ -4578,7 +4585,8 @@ mod decision_frame_fit {
                 defaults: super::DecisionHelperFlags {
                     screen: true,
                     send_back: false,
-                    answer: false,
+                    easy_choices: "wait".into(),
+                    easy_after_seconds: 300,
                     ask_why: true,
                     rule_questions: true,
                     agent: None,
@@ -4632,6 +4640,42 @@ mod decision_frame_fit {
         )
         .expect("one row fits");
         assert!(already_cut.truncated);
+
+        let both = super::fitted_helper_queue(
+            "req-queue",
+            super::DecisionHelperQueueResult {
+                screening: 0,
+                returned: (0..64_usize)
+                    .map(|i| super::DecisionHelperReturn {
+                        conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                        ask_id: format!("{i:032x}"),
+                        question: "q".repeat(160),
+                        why: "w".repeat(1024),
+                        at_ms: 1_000 - i as u64,
+                    })
+                    .collect(),
+                answered: (0..64_usize)
+                    .map(|i| super::DecisionHelperAnswered {
+                        conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                        ask_id: format!("{:032x}", 100 + i),
+                        question: "q".repeat(160),
+                        choice: "c".repeat(80),
+                        reason: "r".repeat(1024),
+                        at_ms: 2_000 - i as u64,
+                    })
+                    .collect(),
+                truncated: false,
+            },
+        )
+        .expect("both lists must fit");
+        let wire = super::success("req-queue", &both)
+            .to_wire_text()
+            .expect("serialize");
+        assert!(wire.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(both.truncated);
+        assert!(!both.answered.is_empty());
+        assert!(both.returned.is_empty(), "the newest rows are kept");
+        assert_eq!(both.answered[0].at_ms, 2_000);
 
         let mut overview = wide_overview(None);
         overview.notes = (0..64_usize)

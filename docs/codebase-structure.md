@@ -383,7 +383,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
   composition only in the desktop app) and sends
   each card that is not an app on to the page that owns it
-  (`SettingsOpenTab`). An installed app's page (PLUGIN-019) is
+  (`SettingsOpenTab`). An installed app's page (PLUGIN-022) is
   `installed-apps/ui/app-settings.tsx`, over `installed-apps/model/app-changes.ts`. What the person
   could add (PLUGIN-018) is read by `useAppCatalogue` in
   `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
@@ -391,7 +391,13 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   asks for (APPTAB) go through its frame bridge: `installed-apps/model/app-tabs.ts`
   reads the ask and words a refusal, the gateway's `product/app_tabs.rs` answers
   it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
-  A card's page
+  An installed app's page turns what it asked for in Nessa on or off
+  (PLUGIN-019) through `installed-apps/ui/app-permissions.tsx`, over the states
+  in `installed-apps/model/app-permissions.ts`; the cards it shares with the
+  setup sheet are `installed-apps/ui/ask-cards.tsx`. An installed app
+  Nessa made takes the version Nessa ships from `useAppCatalogue` too
+  (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
+  Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in
@@ -492,7 +498,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
   when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
   live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. No screen uses it yet.
+  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  view shows of a live document
+  ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
+  follows it, and `ArtifactDocument` in the workspace draws it.
+  `adapters/in-memory/sample-docs.ts` fills the sample window.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns
@@ -3099,24 +3109,26 @@ current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) a
 People and agents edit one Markdown document at once through
 [`nessa-docs`](../crates/nessa-docs/src/lib.rs). Its rules are
 [live documents](../design/features/gateway/live-docs.md); its charts are
-[Edit a document together](state/services/gateway/live-doc.md) and
-[Versions and agent edits of a live document](state/services/gateway/live-doc-versions.md).
+[Edit a document together](state/services/gateway/live-doc.md),
+[Versions and agent edits of a live document](state/services/gateway/live-doc-versions.md) and
+[Save a whole document into a live one](state/services/gateway/live-doc-whole.md).
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an agent's edits land, when a version is due, whose change it may be, and the limits |
+| `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an edit's words are, when a version is due, whose change it may be, and the limits |
 | `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
 | `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, tending each document on its own, and which ones to look at again |
 | `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
 | `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
+| `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
 | `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |
 
 ```text
-product::docs ──▶ live_docs::DocDesk, agent tools
+product::docs ──▶ live_docs::DocDesk, ConversationService (edit_artifact, publish_file, artifact.revise)
        │ call
        ▼
 application::LiveDocs ──one for each open document──▶ application::session
@@ -3212,16 +3224,15 @@ answer `not_available_yet`.
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
 [`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
-[encrypted copies](../design/features/gateway/cloud-copies.md); its charts are
-[Keep a copy in Nessa Cloud](state/services/gateway/copy-follower.md) and
-[Turning copies on and off](state/services/gateway/copy-standing.md).
+[encrypted copies](../design/features/gateway/cloud-copies.md). The
+sending is the sync engine's publisher, `nessa_sync::publishing`.
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-copies-core` | With no I/O: a computer's standing, one artifact's next step, the files that fit in a copy, and the waits |
-| `crates/nessa-copies/src/application/follower.rs` | The one loop that makes copies right, one artifact at a time |
-| `crates/nessa-copies/src/application/control.rs` | Turning copies on and off, leaving an artifact out, and stopping at sign-out |
-| `crates/nessa-copies/src/application/door.rs` | Whose turn it is, and that signing out lets only the stop through |
+| `crates/nessa-copies-core` | With no I/O: the files that fit in a copy |
+| `crates/nessa-copies/src/application/engine` | The sync engine's ports: which artifacts are wanted, packing and sealing one, the cloud as a shelf, the store and the sign-in |
+| `crates/nessa-copies/src/application/copies.rs` | `Copies`: the engine's publisher, and what wakes it |
+| `crates/nessa-copies/src/application/control.rs` | What a person asks for: turning copies on and off and leaving an artifact out; and stopping at sign-out |
 | `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
 | `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |

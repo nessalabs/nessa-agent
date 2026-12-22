@@ -98,8 +98,8 @@ handoff failure, and a later pass in that mode does not explain an earlier failu
 | Executable fails | Await active workers; fail without starting doctests |
 | All selected executables pass in either server partition | Succeed; doctests belong to `remaining` |
 | All selected executables pass in `all` or `remaining` | Run all selected packages' doctests; propagate their status |
-| Any Windows job fails or unexpectedly skips | `Required checks passed` fails |
-| Documentation-only classification explicitly says false | All Windows jobs may skip |
+| Any Windows test job fails or unexpectedly skips | `Every check passed` fails on the nightly run; a merge waits only for `windows-compile` |
+| The run is not the nightly one (`windows=false`), or the change is documentation only | The Windows test jobs may skip |
 
 This duplicates compilation to shorten the Windows critical path. The native matrix remains the sole main-only
 cache writer; the two server jobs read that same `local-auth` key without racing a save.

@@ -2,8 +2,9 @@ pub const MAX_OWED: usize = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VersionBy {
-    People,
-    Agent,
+    Typing,
+    Edit,
+    Replacement,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -166,29 +167,31 @@ impl SavedLog {
         if !self.has_unversioned() {
             return Ok(None);
         }
-        self.room_for(1)?;
+        self.unchanged().map(Some)
+    }
+
+    pub fn unchanged(&mut self) -> Result<LogWrite, StepRefusal> {
+        self.ready()?;
+        let typing = self.has_unversioned().then(|| self.typing());
+        self.room_for(usize::from(typing.is_some()))?;
         self.save(LogWrite {
             adds: false,
             head: self.head,
             settles: false,
-            owes: [Some(self.people()), None],
+            owes: [typing, None],
         })
-        .map(Some)
     }
 
-    pub fn agent_edit(&mut self) -> Result<LogWrite, StepRefusal> {
+    pub fn edit(&mut self, by: VersionBy) -> Result<LogWrite, StepRefusal> {
         self.ready()?;
         let head = self.after()?;
-        let agent = OwedVersion {
-            seq: head,
-            by: VersionBy::Agent,
-        };
+        let edit = OwedVersion { seq: head, by };
         let owes = if self.has_unversioned() {
             self.room_for(2)?;
-            [Some(self.people()), Some(agent)]
+            [Some(self.typing()), Some(edit)]
         } else {
             self.room_for(1)?;
-            [Some(agent), None]
+            [Some(edit), None]
         };
         self.save(LogWrite {
             adds: true,
@@ -252,10 +255,10 @@ impl SavedLog {
         self.head.checked_add(1).ok_or(StepRefusal::LogFull)
     }
 
-    fn people(&self) -> OwedVersion {
+    fn typing(&self) -> OwedVersion {
         OwedVersion {
             seq: self.head,
-            by: VersionBy::People,
+            by: VersionBy::Typing,
         }
     }
 

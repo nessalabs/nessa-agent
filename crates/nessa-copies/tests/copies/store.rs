@@ -1,123 +1,184 @@
-use crate::world::{by, sqlite};
-use nessa_copies::application::CopiesStore;
+use crate::world::{by, id, sqlite};
+use nessa_copies::application::{asked_what, CopiesStore, CopyHost, KeptCopies};
 use nessa_copies::domain::{
-    AccountStanding, By, Cause, CopyNote, CopyRequest, FactsChange, Item, Place, Refused,
-    StandingChange, StoreProblem,
+    ByPerson, Item, LeaveOut, Place, Refused, Standing, StoreProblem, Trouble,
 };
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
-use nessa_copies_core::artifact::Trouble;
 use nessa_sql::{Epoch, PostgresTarget, SqlStore};
+use nessa_sync::publishing::application::{Ask, Asked, Cause, Changed, Facts, Record};
+use nessa_sync::publishing::infrastructure::{check_store, StoreSamples};
+use std::sync::Arc;
 
 const ME: &str = "me";
 
-fn note() -> CopyNote {
-    CopyNote {
-        by: By::Person(by()),
-        cause: Cause::Asked,
+fn asked(request: &str, what: Ask) -> Asked<ByPerson> {
+    Asked {
+        by: by(),
+        request: id(request),
+        account: id(ME),
+        what,
+    }
+}
+
+fn change<T>(before: u64, to: T, cause: Option<Cause>) -> Changed<T, ByPerson> {
+    Changed {
+        before,
+        to,
+        record: cause.map(|cause| Record {
+            cause,
+            by: Some(by()),
+            asked: None,
+        }),
         at_ms: 5,
     }
 }
 
-fn request(id: &str, what: &str) -> CopyRequest {
-    CopyRequest {
-        principal: "person".into(),
-        request: id.into(),
-        what: what.into(),
-    }
+async fn is_on(store: &SqlCopies) -> Standing {
+    let off = Standing::off(id(ME));
+    let to = off.turned_on("person".into(), id("r1"), 1).unwrap();
+    let mut first = change(0, to.started(3), Some(Cause::Asked));
+    first.record.as_mut().unwrap().asked = Some(asked("r1", Ask::TurnOn));
+    let version = store.change_standing(first, Facts::Keep).await.unwrap();
+    let on = store.standings().await.unwrap().remove(0);
+    assert_eq!(on.standing.version, version);
+    on.standing
 }
 
-fn change(to: AccountStanding, facts: FactsChange, request: Option<CopyRequest>) -> StandingChange {
-    StandingChange {
-        to,
-        facts,
-        note: note(),
-        request,
-    }
+async fn the_engine_finds_all_it_rests_on(store: SqlCopies) {
+    let samples = StoreSamples {
+        owner: "person".into(),
+        by: by(),
+        held: "key_a".into(),
+    };
+    check_store::<CopyHost>(&KeptCopies(Arc::new(store)), &samples).await;
 }
 
-async fn is_on(store: &SqlCopies) -> AccountStanding {
-    let mut to = AccountStanding::off(ME);
-    to.person = "person".into();
-    to.standing = to.standing.turned_on(1).unwrap().started(3);
-    let first = change(to, FactsChange::Keep, Some(request("r1", "on")));
-    store.change_standing(first).await.unwrap()
-}
-
-async fn standings_change_once(store: &SqlCopies) {
-    let on = is_on(store).await;
-    assert_eq!(on.revision, 1);
-    assert_eq!(store.standings().await.unwrap(), std::slice::from_ref(&on));
-    let old = AccountStanding::off(ME);
-    let stale = store.change_standing(change(old, FactsChange::Keep, None));
-    assert_eq!(stale.await, Err(StoreProblem::Moved));
-    assert_eq!(store.was_asked(&request("r1", "on")).await, Ok(true));
-    assert_eq!(store.was_asked(&request("r2", "on")).await, Ok(false));
-    let reused = store.was_asked(&request("r1", "off")).await;
+async fn a_request_is_remembered_with_its_change(store: &SqlCopies) {
+    is_on(store).await;
+    let on = asked_what(&asked("r1", Ask::TurnOn));
+    let off = asked_what(&asked("r1", Ask::TurnOff));
+    assert_eq!(store.was_asked(&by(), "r1", &on).await, Ok(true));
+    assert_eq!(store.was_asked(&by(), "r2", &on).await, Ok(false));
+    let reused = store.was_asked(&by(), "r1", &off).await;
     assert_eq!(reused, Err(StoreProblem::RequestReused));
-    let again = change(on.clone(), FactsChange::Keep, Some(request("r1", "on")));
-    assert_eq!(store.change_standing(again).await, Err(StoreProblem::Moved));
     assert_eq!(store.events(ME).await.unwrap().len(), 1);
 }
 
-async fn items_are_kept_in_order(store: &SqlCopies) {
+async fn the_last_copy_time_moves_with_what_a_copy_says(store: &SqlCopies) {
     let on = is_on(store).await;
-    for name in ["b", "a", "C", "d"] {
-        let mut item = Item::new(name);
-        item.key = Some(format!("key_{name}"));
-        item.fact = item.fact.before_saving().saved(4);
-        store.write_item(ME, 3, &item, Some(9), None).await.unwrap();
-    }
-    let names = |after, most| async move {
-        let items = store.items(ME, after, most).await.unwrap();
-        items
-            .iter()
-            .map(|one| one.artifact.clone())
-            .collect::<String>()
+    let last = || async { store.standings().await.unwrap()[0].last_copied_at_ms };
+    let write = |before, item: Item, at_ms| async move {
+        let mut write = change(before, item, None);
+        write.at_ms = at_ms;
+        store.write_item(&id(ME), 3, write).await.unwrap()
     };
-    assert_eq!(names(None, 9).await, "Cabd");
-    assert_eq!(names(Some("C"), 2).await, "ab");
-    let other_run = store.write_item(ME, 4, &Item::new("a"), None, None).await;
-    assert_eq!(other_run, Err(StoreProblem::Moved));
-    let mut failed = store.item(ME, "a").await.unwrap();
-    failed.fact = failed.fact.troubled(Trouble::Full { change: 5 });
-    let written = store.write_item(ME, 3, &failed, None, Some(note()));
-    written.await.unwrap();
-    assert_eq!(store.item(ME, "a").await.unwrap(), failed);
-    let standing = store.standings().await.unwrap().remove(0);
-    assert_eq!(standing.last_copied_at_ms, Some(9));
-    let standing = AccountStanding {
-        last_copied_at_ms: None,
-        ..standing
-    };
-    let rewritten = store.change_standing(change(standing, FactsChange::Keep, None));
-    rewritten.await.unwrap();
-    let standing = store.standings().await.unwrap().remove(0);
-    assert_eq!(standing.last_copied_at_ms, Some(9));
-    let mut off = standing;
-    off.standing = off.standing.turned_off().unwrap().stopped();
-    let stopped = store.change_standing(change(off, FactsChange::ForgetCopies, None));
-    stopped.await.unwrap();
-    let forgotten = store.item(ME, "a").await.unwrap();
-    assert_eq!(forgotten.key.as_deref(), Some("key_a"));
-    assert_eq!(forgotten.fact, Item::new("a").fact);
-    let late = store.write_item(ME, 3, &failed, None, None).await;
-    assert_eq!(late, Err(StoreProblem::Moved));
-    let _ = on;
+    let mut item = Item::unknown(id("a"));
+    item.fact = item.fact.before_sending();
+    let version = write(0, item.clone(), 7).await;
+    assert_eq!(last().await, None);
+    item.fact = item.fact.sent(4);
+    let version = write(version, item.clone(), 9).await;
+    assert_eq!(last().await, Some(9));
+    item.fact = item.fact.troubled(Trouble::Full { change: 5 });
+    write(version, item, 11).await;
+    assert_eq!(last().await, Some(9));
+    let off = on.clone().turned_off().unwrap();
+    let off = store.change_standing(change(on.version, off, None), Facts::Keep);
+    off.await.unwrap();
+    assert_eq!(last().await, Some(9));
 }
 
 async fn leaving_out_survives_other_writes(store: &SqlCopies) {
     is_on(store).await;
-    let leave = |id, left_out| store.leave_out(ME, "a", left_out, note(), request(id, "a"));
+    let leave = |request: &str, left_out| {
+        store.leave_out(LeaveOut {
+            account: id(ME),
+            artifact: id("a"),
+            left_out,
+            by: by(),
+            request: request.into(),
+            at_ms: 5,
+        })
+    };
+    let kept = || async { store.item(&id(ME), &id("a")).await.unwrap() };
+    let nothing = kept().await;
     leave("r5", true).await.unwrap();
     leave("r5", true).await.unwrap();
-    store
-        .write_item(ME, 3, &Item::new("a"), None, None)
-        .await
-        .unwrap();
-    assert!(store.item(ME, "a").await.unwrap().left_out);
+    let left_out = kept().await;
+    assert!(left_out.left_out);
+    let mut item = left_out.item;
+    item.fact = item.fact.before_sending();
+    let sending = change(item.version, item.clone(), None);
+    let version = store.write_item(&id(ME), 3, sending).await.unwrap();
+    assert!(kept().await.left_out);
+    let empty = Item::unknown(id("a"));
+    let removed = change(version, empty, Some(Cause::NotWanted));
+    store.write_item(&id(ME), 3, removed).await.unwrap();
+    assert!(kept().await.left_out);
     leave("r6", false).await.unwrap();
-    assert_eq!(store.item(ME, "a").await.unwrap(), Item::new("a"));
-    assert_eq!(store.events(ME).await.unwrap().len(), 3);
+    let after = kept().await;
+    assert_eq!(
+        (after.left_out, after.item.fact),
+        (false, nothing.item.fact)
+    );
+    let causes = store.events(ME).await.unwrap();
+    let causes: Vec<_> = causes.iter().map(|one| one.cause.as_str()).collect();
+    assert_eq!(causes, ["asked", "asked", "left_out", "asked"]);
+}
+
+async fn a_removal_keeps_the_reason_it_began_with(store: &SqlCopies) {
+    is_on(store).await;
+    let leave = |request: &str, left_out| {
+        store.leave_out(LeaveOut {
+            account: id(ME),
+            artifact: id("a"),
+            left_out,
+            by: by(),
+            request: request.into(),
+            at_ms: 5,
+        })
+    };
+    let write = |before, item: Item, cause| async move {
+        let change = change(before, item, cause);
+        store.write_item(&id(ME), 3, change).await.unwrap()
+    };
+    let mut item = Item::unknown(id("a"));
+    item.fact = item.fact.before_sending().sent(4);
+    let version = write(0, item.clone(), None).await;
+    leave("r5", true).await.unwrap();
+    item.fact = item.fact.before_removing();
+    let version = write(version, item.clone(), None).await;
+    leave("r6", false).await.unwrap();
+    let gone = Item::unknown(id("a"));
+    let version = write(version, gone.clone(), Some(Cause::NotWanted)).await;
+    item.fact = item.fact.before_removing();
+    let version = write(version, item, None).await;
+    write(version, gone, Some(Cause::NotWanted)).await;
+    let events = store.events(ME).await.unwrap();
+    let causes: Vec<_> = events[3..].iter().map(|one| one.cause.as_str()).collect();
+    assert_eq!(causes, ["left_out", "artifact_gone"]);
+}
+
+async fn leaving_out_does_not_stop_a_write_in_hand(store: &SqlCopies) {
+    is_on(store).await;
+    let mut item = Item::unknown(id("a"));
+    item.fact = item.fact.before_sending();
+    let sending = change(0, item.clone(), None);
+    let version = store.write_item(&id(ME), 3, sending).await.unwrap();
+    let wish = LeaveOut {
+        account: id(ME),
+        artifact: id("a"),
+        left_out: true,
+        by: by(),
+        request: "r5".into(),
+        at_ms: 5,
+    };
+    store.leave_out(wish).await.unwrap();
+    item.fact = item.fact.sent(4);
+    let sent = change(version, item, None);
+    store.write_item(&id(ME), 3, sent).await.unwrap();
+    let kept = store.item(&id(ME), &id("a")).await.unwrap();
+    assert_eq!((kept.left_out, kept.item.fact.says), (true, Some(4)));
 }
 
 async fn what_was_seen_only_goes_up_until_it_is_made_here(store: &SqlCopies) {
@@ -129,10 +190,10 @@ async fn what_was_seen_only_goes_up_until_it_is_made_here(store: &SqlCopies) {
     for (revision, answer) in [(2, true), (2, true), (1, false), (3, true), (2, false)] {
         assert_eq!(store.saw(&place, revision).await, Ok(answer));
     }
-    assert_eq!(store.seen(&place).await, Ok(Some(3)));
-    let seen = store.newest_seen(ME, "g").await.unwrap();
-    assert_eq!(seen, [("a".to_owned(), 3)].into());
-    assert_eq!(store.newest_seen(ME, "h").await.unwrap().len(), 0);
+    let seen = store.seen(&id(ME), &id("g"), &[id("a"), id("b")]).await;
+    assert_eq!(seen, Ok(vec![(id("a"), 3)]));
+    let elsewhere = store.seen(&id(ME), &id("h"), &[id("a")]).await;
+    assert_eq!(elsewhere, Ok(Vec::new()));
     assert_eq!(store.saw(&place, 1).await, Ok(false));
 }
 
@@ -142,7 +203,9 @@ async fn a_failed_stop_is_recorded(store: &SqlCopies) {
         account: Some(ME.into()),
         artifact: None,
         asked: None,
-        note: note(),
+        by: None,
+        cause: "cloud_unavailable",
+        at_ms: 5,
     };
     store.refused(refused).await.unwrap();
     let event = store.events(ME).await.unwrap().remove(1);
@@ -157,20 +220,29 @@ macro_rules! rules {
                 let (_dir, store) = super::sqlite();
                 super::$rule(&store).await;
             })*
+
+            #[tokio::test]
+            async fn the_engine_finds_all_it_rests_on() {
+                let (_dir, store) = super::sqlite();
+                super::the_engine_finds_all_it_rests_on(store).await;
+            }
         }
 
         #[tokio::test]
         async fn the_same_rules_hold_on_postgres() {
             let Some(database) = postgres() else { return };
             $($rule(&on_postgres(&database, stringify!($rule))).await;)*
+            the_engine_finds_all_it_rests_on(on_postgres(&database, "engine")).await;
         }
     };
 }
 
 rules!(
-    standings_change_once,
-    items_are_kept_in_order,
+    a_request_is_remembered_with_its_change,
+    the_last_copy_time_moves_with_what_a_copy_says,
     leaving_out_survives_other_writes,
+    leaving_out_does_not_stop_a_write_in_hand,
+    a_removal_keeps_the_reason_it_began_with,
     what_was_seen_only_goes_up_until_it_is_made_here,
     a_failed_stop_is_recorded
 );

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
-import type { AppCatalogueEntry } from "@nessa/client"
+import type { AppCatalogueEntry, AppPackage, AppReview } from "@nessa/client"
 import {
   GatewayReplacedError,
   addRefusalWords,
@@ -27,6 +27,7 @@ function offerOf(entry: AppCatalogueEntry): AppOffer {
     ...(entry.description === undefined ? {} : { description: entry.description }),
     inNessa: entry.requestedCapabilities,
     onComputer: entry.desktop,
+    ...(entry.replaces === undefined ? {} : { replaces: entry.replaces }),
   }
 }
 
@@ -35,10 +36,11 @@ type OfferNamed = Pick<AppOffer, "appId" | "digest" | "name">
 export interface AppCatalogue {
   readonly reading: CatalogueReading
   readonly add: ((offer: OfferNamed) => Promise<void>) | undefined
+  readonly update: ((offer: OfferNamed) => Promise<void>) | undefined
 }
 
 export function useAppCatalogue(): AppCatalogue {
-  const { gateway, installable, listing, setUp, refresh, requestId, changes } =
+  const { gateway, installable, listing, setUp, update, refresh, requestId, changes } =
     useContext(InstalledAppsContext)
   const [reader, dispatch] = useReducer(
     catalogueAfter<InstalledAppsGateway>,
@@ -65,10 +67,18 @@ export function useAppCatalogue(): AppCatalogue {
         }),
     )
   }, [gateway, listing])
-  const add = useCallback(
-    ({ appId, digest, name }: OfferNamed) =>
+  const take = useCallback(
+    (
+      { appId, digest, name }: OfferNamed,
+      change: "add" | "update",
+      place: (
+        from: InstalledAppsGateway,
+        pkg: AppPackage,
+        review: AppReview,
+      ) => Promise<boolean>,
+    ) =>
       changes.run(
-        { appId, digest, change: "add" },
+        { appId, digest, change },
         async (from) => {
           const { package: pkg, review } = await from
             .catalogueRead(appId, digest)
@@ -76,15 +86,22 @@ export function useAppCatalogue(): AppCatalogue {
               if (!(cause instanceof GatewayReplacedError)) refresh()
               throw cause
             })
-          if (!gateway || !(await setUp(gateway, pkg, review))) return
+          if (!gateway || !(await place(gateway, pkg, review))) return
           await signInAfterInstall(from, pkg, review, requestId)
         },
-        (cause) => addRefusalWords(cause, name),
+        (cause) =>
+          addRefusalWords(cause, name, change === "update" ? "updated" : "added"),
       ),
-    [changes, gateway, refresh, requestId, setUp],
+    [changes, gateway, refresh, requestId],
+  )
+  const add = useCallback((offer: OfferNamed) => take(offer, "add", setUp), [take, setUp])
+  const updateTo = useCallback(
+    (offer: OfferNamed) => take(offer, "update", update),
+    [take, update],
   )
   return {
     reading: catalogueShown(reader, gateway),
     add: gateway && installable ? add : undefined,
+    update: gateway && installable ? updateTo : undefined,
   }
 }

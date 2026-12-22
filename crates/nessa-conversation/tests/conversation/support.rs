@@ -851,7 +851,7 @@ impl ConversationRepository for MemoryRepository {
         owned.sort_by_key(ToString::to_string);
         Box::pin(async move { Ok(owned) })
     }
-    fn made_for(
+    fn of_app(
         &self,
         organization: &nessa_auth::domain::OrganizationId,
         app: &nessa_auth::domain::PrincipalId,
@@ -1450,9 +1450,6 @@ pub struct MemorySummaries {
     /// Each conversation's decisions, oldest first.
     pub decisions:
         Mutex<HashMap<ConversationId, Vec<nessa_protocol::conversation::view::OwnerDecision>>>,
-    /// Each owner's decision settings, keyed by organization and owner.
-    pub decision_settings:
-        Mutex<HashMap<(String, String), nessa_protocol::conversation::view::DecisionSettings>>,
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
@@ -1699,32 +1696,6 @@ impl ConversationSummaries for MemorySummaries {
             }
         }
         Box::pin(async move { Ok(out) })
-    }
-    fn decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, nessa_protocol::conversation::view::DecisionSettings> {
-        let kept = self
-            .decision_settings
-            .lock()
-            .unwrap()
-            .get(&(organization.as_str().to_owned(), owner.as_str().to_owned()))
-            .copied()
-            .unwrap_or_default();
-        Box::pin(async move { Ok(kept) })
-    }
-    fn save_decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-        settings: nessa_protocol::conversation::view::DecisionSettings,
-    ) -> ConversationFuture<'_, ()> {
-        self.decision_settings.lock().unwrap().insert(
-            (organization.as_str().to_owned(), owner.as_str().to_owned()),
-            settings,
-        );
-        Box::pin(async { Ok(()) })
     }
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         let id = id.clone();
@@ -1976,6 +1947,7 @@ pub struct ProviderFactory {
     /// Whether a steer is taken into the running turn; otherwise steering
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
+    pub steers_wait_for_a_turn: AtomicBool,
     pub steer_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     /// Set while the agent's answer is not known, as during a restoration.
     pub answer_unknown: AtomicBool,
@@ -2968,6 +2940,9 @@ impl ProviderSessionBackend for Backend {
                 entered.send(()).unwrap();
                 release.await.unwrap();
             }
+            if self.factory.steers_wait_for_a_turn.load(Ordering::SeqCst) {
+                return Ok(SteeringOutcome::PromptRequired);
+            }
             if self.factory.inject_steers.load(Ordering::SeqCst) {
                 return Ok(SteeringOutcome::Injected);
             }
@@ -3680,8 +3655,27 @@ pub fn bind_memory_artifacts(
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
     );
-    service.bind_artifacts(store.clone(), [0xaa; 16]);
+    bind_artifact_store(service, store.clone());
     store
+}
+
+pub fn bind_artifact_store(
+    service: &crate::application::ConversationService,
+    store: nessa_artifacts::application::ArtifactStore,
+) {
+    use nessa_docs::application::{DocPorts, LiveDocs};
+    use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
+    use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
+    use std::sync::Arc;
+    service.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
+        log: Arc::new(MemoryDocLog::default()),
+        versions: Arc::new(ArtifactVersions::new(store.clone())),
+        access: Arc::new(MemoryAccess::default()),
+        clock: Arc::new(WallClock),
+        document_bytes: crate::application::MAX_DOCUMENT_BYTES,
+    })));
+    service.bind_artifacts(store, [0xaa; 16]);
 }
 
 pub async fn publish_named(

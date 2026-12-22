@@ -11,7 +11,7 @@ import {
   type CloudRefusal,
 } from "../../../cloud/model/refusal"
 
-type Plain = Exclude<CloudRefusal["kind"], "limit_reached">
+type Plain = Exclude<CloudRefusal["kind"], "limit_reached" | "recovery_code_needed">
 
 const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLimit }>> =
   {

@@ -28,6 +28,7 @@ import type {
 } from "../model/artifacts"
 import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
+import type { LiveDocs } from "../../live-docs"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -77,12 +78,12 @@ import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
 import type {
-  ChangeAnswer,
   DecisionInsights,
   HelperChange,
   ForgetAnswer,
   HelperQueue,
   HelperSaved,
+  HelperScopeState,
   ShownAnyway,
   ProjectRulesList,
   ReasonAnswer,
@@ -142,6 +143,7 @@ export interface OutgoingMessage {
   readonly model: ModelRef
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly selection?: ModelSelection
   readonly queued?: true
@@ -463,13 +465,13 @@ export interface DecisionInsightsSource {
   readQueueAgain(): void
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
   changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
+  helper(projectId: string | null): Promise<HelperScopeState>
   setHelper(
     projectId: string | null,
     change: HelperChange,
     baseRev: number,
   ): Promise<HelperSaved>
   forgetNote(noteId: string): Promise<ForgetAnswer>
-  changeAnswer(sessionId: string, askId: string, words: string): Promise<ChangeAnswer>
   showAnyway(sessionId: string, askId: string): Promise<ShownAnyway>
   subscribe(listener: () => void): () => void
 }
@@ -754,6 +756,7 @@ export interface WorkspaceDependencies {
   readonly artifacts?: ArtifactSource
   readonly artifactChanges?: ArtifactChanges
   readonly artifactDrafts?: ArtifactDrafts
+  readonly liveDocs?: LiveDocs
   readonly pageSandbox?: SandboxOrigin
   /**
    * Asks already on their way, for this composed store. A second card joins

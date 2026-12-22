@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AssetIntegrityError, DesktopRequest, PackageError,
-    RequestedCapability, ServerRuntime, ViewOpens, ViewPlace, MAX_FILES, MAX_MANIFEST_BYTES,
-    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
+    parse_manifest, verify_package, AssetIntegrityError, CommandSubject, DesktopRequest,
+    PackageError, RequestedCapability, ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS,
+    MAX_FILES, MAX_MANIFEST_BYTES, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use serde_json::{json, Value};
@@ -539,5 +539,110 @@ fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
     assert_eq!(
         parse_manifest(encoded(&input)).unwrap().views().len(),
         MAX_VIEWS
+    );
+}
+
+#[test]
+fn spec_plugcmd_001_a_manifest_names_its_commands_and_what_they_are_for() {
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    assert!(parse_manifest(encoded(&input))
+        .unwrap()
+        .commands()
+        .is_empty());
+
+    input["commands"] = json!([{"id": "open", "title": "Open", "on": ["chat"], "view": "main"}]);
+    let whole = parse_manifest(encoded(&input)).unwrap();
+    assert_eq!(whole.commands()[0].view(), "main");
+
+    input["views"] = json!([
+        {"id": "home", "title": "Semester", "places": ["sidebar"]},
+        {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
+    ]);
+    input["commands"] = json!([
+        {"id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "aside"},
+        {"id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "aside"},
+    ]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    let named: Vec<_> = parsed
+        .commands()
+        .iter()
+        .map(|command| (command.id(), command.title(), command.on(), command.view()))
+        .collect();
+    let chat = &[CommandSubject::Chat][..];
+    assert_eq!(
+        named,
+        [
+            ("side-chat", "Start side chat", chat, "aside"),
+            ("quiz", "Quiz me", chat, "aside"),
+        ]
+    );
+}
+
+#[test]
+fn spec_plugcmd_001_commands_nessa_cannot_offer_are_refused() {
+    let command = |id: &str, title: &str, on: serde_json::Value, view: &str| json!({"id": id, "title": title, "on": on, "view": view});
+    let chat = || json!(["chat"]);
+    let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    input["views"] = json!([
+        {"id": "home", "title": "Semester", "places": ["sidebar"]},
+        {"id": "aside", "title": "Side chat", "places": ["pane"]},
+    ]);
+    for invalid in [
+        json!([]),
+        json!([command("a", "A", json!([]), "aside")]),
+        json!([command("a", "A", json!(["issue"]), "aside")]),
+        json!([command("a", "A", json!(["chat", "chat"]), "aside")]),
+        json!([command("a", "A", chat(), "home")]),
+        json!([command("a", "A", chat(), "gone")]),
+        json!([
+            command("a", "A", chat(), "aside"),
+            command("a", "B", chat(), "aside")
+        ]),
+        json!([command("", "A", chat(), "aside")]),
+        json!([command("A", "A", chat(), "aside")]),
+        json!([command(&"a".repeat(33), "A", chat(), "aside")]),
+        json!([command("a", "", chat(), "aside")]),
+        json!([command("a", "A ", chat(), "aside")]),
+        json!([command("a", "A\u{202e}B", chat(), "aside")]),
+        json!([command("a", &long_title, chat(), "aside")]),
+        json!((0..=MAX_COMMANDS)
+            .map(|at| command(&format!("c{at}"), "A", chat(), "aside"))
+            .collect::<Vec<_>>()),
+    ] {
+        input["commands"] = invalid.clone();
+        assert_eq!(
+            parse_manifest(encoded(&input)).unwrap_err(),
+            PackageError::InvalidCommands,
+            "{invalid}"
+        );
+    }
+    input["commands"] = json!((0..MAX_COMMANDS)
+        .map(|at| command(
+            &format!("c{at}"),
+            &"é".repeat(MAX_VIEW_TITLE_CHARS),
+            chat(),
+            "aside"
+        ))
+        .collect::<Vec<_>>());
+    assert_eq!(
+        parse_manifest(encoded(&input)).unwrap().commands().len(),
+        MAX_COMMANDS
+    );
+}
+
+#[test]
+fn spec_plugcmd_001_an_app_that_runs_a_program_has_no_commands() {
+    let mut input = manifest(vec![
+        declaration("index.html", b"abc"),
+        declaration("main.mjs", b"run"),
+    ]);
+    input["server"] = json!({"entry": "main.mjs", "runtime": "node"});
+    input["requestedCapabilities"] = json!(["list"]);
+    parse_manifest(encoded(&input)).unwrap();
+    input["commands"] = json!([{"id": "a", "title": "A", "on": ["chat"], "view": "main"}]);
+    assert_eq!(
+        parse_manifest(encoded(&input)).unwrap_err(),
+        PackageError::InvalidCommands
     );
 }

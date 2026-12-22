@@ -1,11 +1,11 @@
 use super::{Fault, Faults};
 use crate::application::CopiesStore;
 use crate::domain::{
-    AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, Place, Refused, StandingChange,
+    AccountStanding, ByPerson, CopyEvent, Id, Item, KeptItem, LeaveOut, Place, Refused, Standing,
     StoreProblem,
 };
 use async_trait::async_trait;
-use std::collections::HashMap;
+use nessa_sync::publishing::application::{Changed, Facts};
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -44,25 +44,31 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
 
     async fn change_standing(
         &self,
-        change: StandingChange,
-    ) -> Result<AccountStanding, StoreProblem> {
-        self.call(self.store.change_standing(change)).await
+        change: Changed<Standing, ByPerson>,
+        facts: Facts,
+    ) -> Result<u64, StoreProblem> {
+        self.call(self.store.change_standing(change, facts)).await
     }
 
-    async fn was_asked(&self, request: &CopyRequest) -> Result<bool, StoreProblem> {
-        self.call(self.store.was_asked(request)).await
+    async fn was_asked(
+        &self,
+        by: &ByPerson,
+        request: &str,
+        what: &str,
+    ) -> Result<bool, StoreProblem> {
+        self.call(self.store.was_asked(by, request, what)).await
     }
 
-    async fn item(&self, account: &str, artifact: &str) -> Result<Item, StoreProblem> {
+    async fn item(&self, account: &Id, artifact: &Id) -> Result<KeptItem, StoreProblem> {
         self.call(self.store.item(account, artifact)).await
     }
 
     async fn items(
         &self,
-        account: &str,
-        after: Option<&str>,
+        account: &Id,
+        after: Option<&Id>,
         most: usize,
-    ) -> Result<Vec<Item>, StoreProblem> {
+    ) -> Result<Vec<KeptItem>, StoreProblem> {
         let page = self.call(self.store.items(account, after, most)).await?;
         self.largest_page.fetch_max(page.len(), Ordering::Relaxed);
         Ok(page)
@@ -70,32 +76,15 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
 
     async fn write_item(
         &self,
-        account: &str,
+        account: &Id,
         run: u64,
-        item: &Item,
-        copied_at_ms: Option<u64>,
-        note: Option<CopyNote>,
-    ) -> Result<(), StoreProblem> {
-        self.call(
-            self.store
-                .write_item(account, run, item, copied_at_ms, note),
-        )
-        .await
+        change: Changed<Item, ByPerson>,
+    ) -> Result<u64, StoreProblem> {
+        self.call(self.store.write_item(account, run, change)).await
     }
 
-    async fn leave_out(
-        &self,
-        account: &str,
-        artifact: &str,
-        left_out: bool,
-        note: CopyNote,
-        request: CopyRequest,
-    ) -> Result<(), StoreProblem> {
-        self.call(
-            self.store
-                .leave_out(account, artifact, left_out, note, request),
-        )
-        .await
+    async fn leave_out(&self, wish: LeaveOut) -> Result<(), StoreProblem> {
+        self.call(self.store.leave_out(wish)).await
     }
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem> {
@@ -106,16 +95,14 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
         self.call(self.store.refused(refused)).await
     }
 
-    async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem> {
-        self.call(self.store.seen(place)).await
-    }
-
-    async fn newest_seen(
+    async fn seen(
         &self,
-        owner: &str,
-        gateway: &str,
-    ) -> Result<HashMap<String, u64>, StoreProblem> {
-        self.call(self.store.newest_seen(owner, gateway)).await
+        account: &Id,
+        gateway: &Id,
+        artifacts: &[Id],
+    ) -> Result<Vec<(Id, u64)>, StoreProblem> {
+        self.call(self.store.seen(account, gateway, artifacts))
+            .await
     }
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem> {

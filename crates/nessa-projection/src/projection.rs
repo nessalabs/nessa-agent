@@ -432,7 +432,7 @@ fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
 fn starts_turn(record: &InvocationRecord) -> bool {
     matches!(
         record.request.user_message.sender(),
-        MessageSender::Person | MessageSender::App(_)
+        MessageSender::Person | MessageSender::App(_) | MessageSender::Plugin(_)
     ) && record.resumed_from.is_none()
         && !record
             .scheduling
@@ -1354,6 +1354,7 @@ impl Projection {
                             .collect(),
                         app: records::message_app(&record.request.user_message),
                         agent: records::message_agent(&record.request.user_message),
+                        plugin: records::message_plugin(&record.request.user_message),
                         mode,
                     });
                 } else {
@@ -1568,6 +1569,7 @@ impl Projection {
             artifact: None,
             app: None,
             agent: None,
+            plugin: None,
             steering_target: None,
             status: ConversationMessageStatus::Running,
             error: None,
@@ -2363,6 +2365,7 @@ impl Projection {
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);
         self.view.messages[index].app = records::message_app(&record.request.user_message);
         self.view.messages[index].agent = records::message_agent(&record.request.user_message);
+        self.view.messages[index].plugin = records::message_plugin(&record.request.user_message);
         self.view.messages[index].parts.clear();
         self.view.messages[index].retained_text = 0;
         self.tool_parts.remove(id);
