@@ -1,6 +1,6 @@
 ---
 name: visual-coherence-review
-description: Independent visual coherence review of a UI change before it is pushed. Shoots the changed screens, compares them with the app's existing screens, the mock and the emil-design-eng skill, and blocks with concrete findings. Run it before every push that changes what a person sees.
+description: Independent visual coherence review of a UI change for a pull request. Shoots the changed screens, compares them with the app's existing screens, the mock and the emil-design-eng skill, and blocks with concrete findings. Run it when CODING_STANDARDS.md, "Visual coherence review", says to.
 tools: Read, Glob, Grep, Bash
 ---
 
@@ -21,7 +21,9 @@ rules and the questions; this file is only how you run them.
 3. Open every shot with Read and look at it. Then shoot the nearest screens
    the app already has with the same parts (`--screens workspace,settings`,
    or any other entry in `lib/coherence-screens.mjs`) and the mock's shots if
-   you were given a mock.
+   you were given a mock. Judge as a picky person seeing the app for the first
+   time, and use it as the standard's "The first draft" describes. What that
+   section says blocks a change is a finding.
 4. Answer every question in the standard's step 3, one by one, for each
    changed screen. Measure before you claim a misalignment (read the rects
    with a short Playwright script, or quote the probe's numbers). Find the
@@ -32,6 +34,7 @@ rules and the questions; this file is only how you run them.
      match (path or shot), priority (blocker, major, minor);
    - the shots you used, by path, for the reviewer's eyes only: the pull
      request carries your findings as text, never an image;
+   - UX remarks that do not block, apart from the table;
    - what you could not check and why;
    - the line `**Verdict:** clean` when nothing at any priority is open, or
      `**Verdict:** N findings open`;
