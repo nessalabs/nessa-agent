@@ -7,7 +7,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_protocol::nessa_cloud::{
     devices::{
         headers, request_message, DeviceKind, DeviceRecord, DeviceRecordBody, DirectoryErrorBody,
-        PutDeviceResponse, SELF_PATH,
+        ListDevicesResponse, ListedDevice, PutDeviceResponse, LIST_PATH, SELF_PATH,
     },
     encode_hex,
 };
@@ -19,6 +19,7 @@ use crate::nessa_cloud::domain::AdmissionToken;
 use crate::nessa_cloud::infrastructure::{parse_service_base, CloudGatewayIdentity};
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
+const MAX_LIST_BYTES: usize = 256 * 1024;
 
 pub struct SignedDevicesHttpClient {
     http: reqwest::Client,
@@ -48,11 +49,14 @@ impl SignedDevicesHttpClient {
     fn request(
         &self,
         method: reqwest::Method,
-        devices_url: &str,
+        url: Url,
         token: &AdmissionToken,
         body: Vec<u8>,
     ) -> Result<reqwest::RequestBuilder, DevicesError> {
-        let (url, path) = self_url(devices_url)?;
+        let path = match url.query() {
+            Some(query) => format!("{}?{query}", url.path()),
+            None => url.path().to_owned(),
+        };
         let timestamp = self.clock.unix_milliseconds() / 1000;
         let nonce = nonce()?;
         let message = request_message(method.as_str(), &path, timestamp, &nonce, &body);
@@ -72,6 +76,29 @@ impl SignedDevicesHttpClient {
                 .body(body);
         }
         Ok(request)
+    }
+
+    pub async fn gateways(
+        &self,
+        devices_url: &str,
+        token: &AdmissionToken,
+    ) -> Result<Vec<ListedDevice>, DevicesError> {
+        let mut url = service_url(devices_url, LIST_PATH)?;
+        url.set_query(Some("kind=gateway"));
+        let response = self
+            .request(reqwest::Method::GET, url, token, Vec::new())?
+            .send()
+            .await
+            .map_err(|_| DevicesError::Offline)?;
+        let status = response.status().as_u16();
+        let bytes = bounded(response, MAX_LIST_BYTES).await?;
+        if status != 200 {
+            return Err(refusal(status, &bytes));
+        }
+        match serde_json::from_slice::<ListDevicesResponse>(&bytes) {
+            Ok(listed) if listed.ok => Ok(listed.devices),
+            _ => Err(DevicesError::InvalidResponse),
+        }
     }
 }
 
@@ -95,12 +122,17 @@ impl DevicesControlClient for SignedDevicesHttpClient {
         ))
         .map_err(|_| DevicesError::InvalidResponse)?;
         let response = self
-            .request(reqwest::Method::PUT, devices_url, token, body)?
+            .request(
+                reqwest::Method::PUT,
+                service_url(devices_url, SELF_PATH)?,
+                token,
+                body,
+            )?
             .send()
             .await
             .map_err(|_| DevicesError::Offline)?;
         let status = response.status().as_u16();
-        let bytes = bounded(response).await?;
+        let bytes = bounded(response, MAX_RESPONSE_BYTES).await?;
         if status == 200 {
             let parsed: PutDeviceResponse =
                 serde_json::from_slice(&bytes).map_err(|_| DevicesError::InvalidResponse)?;
@@ -119,12 +151,17 @@ impl DevicesControlClient for SignedDevicesHttpClient {
         token: &AdmissionToken,
     ) -> Result<(), DevicesError> {
         let response = self
-            .request(reqwest::Method::DELETE, devices_url, token, Vec::new())?
+            .request(
+                reqwest::Method::DELETE,
+                service_url(devices_url, SELF_PATH)?,
+                token,
+                Vec::new(),
+            )?
             .send()
             .await
             .map_err(|_| DevicesError::Offline)?;
         let status = response.status().as_u16();
-        let bytes = bounded(response).await?;
+        let bytes = bounded(response, MAX_RESPONSE_BYTES).await?;
         if status == 204 || status == 200 {
             return Ok(());
         }
@@ -132,14 +169,11 @@ impl DevicesControlClient for SignedDevicesHttpClient {
     }
 }
 
-fn self_url(devices_url: &str) -> Result<(Url, String), DevicesError> {
-    let base =
-        parse_service_base(devices_url).map_err(|_| DevicesError::Refused("invalid_request"))?;
-    let url = base
-        .join(SELF_PATH.trim_start_matches('/'))
-        .map_err(|_| DevicesError::Refused("invalid_request"))?;
-    let path = url.path().to_owned();
-    Ok((url, path))
+fn service_url(devices_url: &str, path: &str) -> Result<Url, DevicesError> {
+    parse_service_base(devices_url)
+        .ok()
+        .and_then(|base| base.join(path.trim_start_matches('/')).ok())
+        .ok_or(DevicesError::Refused("invalid_request"))
 }
 
 fn refusal(status: u16, body: &[u8]) -> DevicesError {
@@ -174,10 +208,10 @@ fn code_slug(code: &str) -> &'static str {
     }
 }
 
-async fn bounded(mut response: reqwest::Response) -> Result<Vec<u8>, DevicesError> {
+async fn bounded(mut response: reqwest::Response, most: usize) -> Result<Vec<u8>, DevicesError> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| DevicesError::Offline)? {
-        if chunk.len() > MAX_RESPONSE_BYTES - bytes.len() {
+        if chunk.len() > most - bytes.len() {
             return Err(DevicesError::InvalidResponse);
         }
         bytes.extend_from_slice(&chunk);

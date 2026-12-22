@@ -891,11 +891,20 @@ export {
 } from "./generated/product.js"
 
 export { NessaBoatError } from "./presentation/boat-api.js"
+export type { AccountKeyApi } from "./presentation/account-key-api.js"
+export { NessaAccountKeyError } from "./presentation/account-key-api.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
 export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
 export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export {
+  AccountDeviceKind,
+  AccountKeyErrorCode,
+  AccountKeyState,
+  type AccountApproval,
+  type AccountDevice,
+  type AccountKeyChangeResult,
+  type AccountKeyStatus,
   NessaCloudDeadLetterReason,
   NessaCloudErrorCode,
   NessaCloudHookProvider,

@@ -234,6 +234,11 @@ impl Vault {
     pub fn is_unlocked(&self) -> bool {
         self.unlocked_generation().is_some()
     }
+    /// Whether this connection is the one the vault is open for.
+    pub fn is_open_for(&self, lease: &Lease) -> bool {
+        self.state()
+            .is_ok_and(|mut state| Self::held(&mut state, lease).is_ok())
+    }
     /// Identity of the currently live unlock, for fencing consumer work across locks.
     pub fn unlocked_generation(&self) -> Option<u64> {
         let mut state = self.state().ok()?;

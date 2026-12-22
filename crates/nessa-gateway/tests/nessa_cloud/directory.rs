@@ -413,3 +413,101 @@ async fn spec_ndev_052_the_devices_client_signs_each_request_with_the_gateway_ke
     assert_eq!(body.native_signature, Some(hex::encode(native_signature)));
     assert!(seen[2].2.is_empty());
 }
+
+#[tokio::test]
+async fn spec_keyrun_009_only_names_the_device_signed_are_shown() {
+    use crate::nessa_cloud::{
+        account_key::{
+            application::{DeviceNames, NamedDevice, NamedKind},
+            infrastructure::SignedDeviceNames,
+        },
+        directory::infrastructure::SignedDevicesHttpClient,
+        directory_support::{connection, Time},
+        infrastructure::CloudGatewayIdentity,
+    };
+    use axum::{extract::State, http::HeaderMap, http::Uri, routing::get, Json, Router};
+    use nessa_protocol::nessa_cloud::devices::{
+        request_message, DeviceKind, DeviceRecord, ListDevicesResponse, ListedDevice,
+    };
+    type Answered = (ListDevicesResponse, StdMutex<Vec<(Uri, HeaderMap)>>);
+
+    let identity = Arc::new(CloudGatewayIdentity::from_seed(&[0x24; 32]).unwrap());
+    let listed = |user: &str, platform: &str, shown: &str| {
+        let record = DeviceRecord {
+            kind: DeviceKind::Gateway,
+            user_id: user.into(),
+            account_key: *identity.public_key().as_bytes(),
+            native_key: Some([7; 32]),
+            seq: 1,
+            issued_at_ms: NOW_MS,
+            name: "Studio".into(),
+            platform: platform.into(),
+            relay: Some("relay.nessalabs.ai:443".into()),
+        };
+        ListedDevice {
+            kind: record.kind,
+            account_key: hex::encode(record.account_key),
+            native_key: Some(hex::encode([7; 32])),
+            seq: record.seq,
+            issued_at_ms: record.issued_at_ms,
+            name: shown.into(),
+            platform: record.platform.clone(),
+            relay: record.relay.clone(),
+            account_signature: hex::encode(identity.sign(&record.message().unwrap())),
+            native_signature: None,
+            attestation: "admission.token".into(),
+            updated_at: 1,
+        }
+    };
+    let devices = vec![
+        listed(USER, "linux", "Studio"),
+        listed(USER, "linux", "Renamed by the service"),
+        listed("user_other", "linux", "Studio"),
+        listed(USER, "plan9", "Studio"),
+    ];
+    let answered: Arc<Answered> = Arc::new((
+        ListDevicesResponse { ok: true, devices },
+        StdMutex::default(),
+    ));
+    let app = Router::new()
+        .route(
+            "/v1/devices",
+            get(
+                |State(to): State<Arc<Answered>>, uri: Uri, headers: HeaderMap| async move {
+                    to.1.lock().unwrap().push((uri, headers));
+                    Json(to.0.clone())
+                },
+            ),
+        )
+        .with_state(answered.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let clock = Time::at(NOW_MS);
+    let names = SignedDeviceNames {
+        client: Arc::new(SignedDevicesHttpClient::new(identity.clone(), clock).unwrap()),
+        devices_url: base,
+    };
+    let studio = NamedDevice {
+        device: identity.public_key().device_id(),
+        name: "Studio".into(),
+        kind: NamedKind::Server,
+    };
+    assert_eq!(names.list(&connection(USER)).await, Ok(vec![studio]));
+    let (uri, headers) = answered.1.lock().unwrap()[0].clone();
+    let header = |name: &str| headers.get(name).unwrap().to_str().unwrap().to_owned();
+    assert_eq!(uri.to_string(), "/v1/devices?kind=gateway");
+    let message = request_message(
+        "GET",
+        "/v1/devices?kind=gateway",
+        header("x-nessa-timestamp").parse().unwrap(),
+        &header("x-nessa-nonce"),
+        b"",
+    );
+    ring::signature::UnparsedPublicKey::new(
+        &ring::signature::ED25519,
+        identity.public_key().as_bytes(),
+    )
+    .verify(&message, &hex::decode(header("x-nessa-signature")).unwrap())
+    .unwrap();
+}

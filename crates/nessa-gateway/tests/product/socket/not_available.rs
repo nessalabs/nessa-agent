@@ -192,42 +192,6 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             "copies.read",
             json!({"computerId": "device_00000000000000000000000000000001", "artifactId": "00000000000000000000000000000001", "version": 1, "offset": 0}),
         ),
-        ("accountKey.status", json!({})),
-        ("accountKey.create", json!({"requestId": "request-1"})),
-        (
-            "accountKey.requestApproval",
-            json!({"requestId": "request-1"}),
-        ),
-        (
-            "accountKey.confirmRequest",
-            json!({"requestId": "request-1", "approvalId": "sample-1", "number": "123456"}),
-        ),
-        (
-            "accountKey.cancelRequest",
-            json!({"requestId": "request-1"}),
-        ),
-        ("accountKey.approvals", json!({})),
-        (
-            "accountKey.approve",
-            json!({"requestId": "request-1", "approvalId": "sample-1", "number": "123456"}),
-        ),
-        (
-            "accountKey.deny",
-            json!({"requestId": "request-1", "approvalId": "sample-1"}),
-        ),
-        (
-            "accountKey.recover",
-            json!({"requestId": "request-1", "recoveryCode": "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"}),
-        ),
-        ("accountKey.devices", json!({})),
-        (
-            "accountKey.removeDevice",
-            json!({"requestId": "request-1", "deviceId": "device_00000000000000000000000000000001"}),
-        ),
-        (
-            "accountKey.setServerAccess",
-            json!({"requestId": "request-1", "on": true, "confirmed": true}),
-        ),
         ("accountKey.unlocks", json!({})),
         ("nessaCloud.usage", json!({})),
     ]
