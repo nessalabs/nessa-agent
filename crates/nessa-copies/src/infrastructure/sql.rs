@@ -1,13 +1,11 @@
-use crate::application::CopiesStore;
+use crate::application::{asked_what, cause_text, CopiesStore};
 use crate::domain::{
-    AccountStanding, By, CopyEvent, CopyNote, CopyRequest, FactsChange, Item, Place, Refused,
-    StandingChange, StoreProblem,
+    AccountStanding, ByPerson, CopyEvent, Fact, Id, Item, KeptItem, LastStart, LeaveOut, Phase,
+    Place, Refused, Standing, StoreProblem, There, Trouble,
 };
 use async_trait::async_trait;
-use nessa_copies_core::artifact::{CopyFact, There, Trouble};
-use nessa_copies_core::standing::{LastStart, Phase, Standing};
 use nessa_sql::{params, Row, SqlError, SqlSchema, SqlStore, Tx};
-use std::collections::HashMap;
+use nessa_sync::publishing::application::{Cause, Changed, Facts, Record};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -19,15 +17,19 @@ pub const SCHEMA: SqlSchema = SqlSchema {
     sqlite: "PRAGMA user_version = 1;
 CREATE TABLE standings(
     account TEXT PRIMARY KEY,
-    person TEXT NOT NULL,
+    person TEXT,
     revision INTEGER NOT NULL,
     phase TEXT NOT NULL CHECK(phase IN ('off', 'starting', 'on', 'stopping')),
     asked_at INTEGER,
     run INTEGER,
-    start_request TEXT NOT NULL,
+    start_request TEXT,
     last_copied INTEGER,
-    item_writes INTEGER NOT NULL DEFAULT 0,
-    CHECK(asked_at IS NULL OR run IS NULL));
+    CHECK(asked_at IS NULL OR run IS NULL),
+    CHECK((asked_at IS NULL) = (start_request IS NULL)));
+CREATE TABLE versions(
+    account TEXT PRIMARY KEY,
+    newest INTEGER NOT NULL,
+    forgotten INTEGER NOT NULL);
 CREATE TABLE items(
     account TEXT NOT NULL,
     artifact TEXT NOT NULL,
@@ -68,15 +70,19 @@ CREATE TABLE events(
 CREATE INDEX events_by_account ON events(account, seq);",
     postgres: "CREATE TABLE standings(
     account text PRIMARY KEY,
-    person text NOT NULL,
+    person text,
     revision bigint NOT NULL,
     phase text NOT NULL CHECK(phase IN ('off', 'starting', 'on', 'stopping')),
     asked_at bigint,
     run bigint,
-    start_request text NOT NULL,
+    start_request text,
     last_copied bigint,
-    item_writes bigint NOT NULL DEFAULT 0,
-    CHECK(asked_at IS NULL OR run IS NULL));
+    CHECK(asked_at IS NULL OR run IS NULL),
+    CHECK((asked_at IS NULL) = (start_request IS NULL)));
+CREATE TABLE versions(
+    account text PRIMARY KEY,
+    newest bigint NOT NULL,
+    forgotten bigint NOT NULL);
 CREATE TABLE items(
     account text NOT NULL,
     artifact text COLLATE \"C\" NOT NULL,
@@ -162,23 +168,29 @@ fn read_phase(text: &str) -> Result<Phase, Failure> {
 const STANDING_COLUMNS: &str =
     "account, person, revision, phase, asked_at, run, start_request, last_copied";
 
+fn read_id(text: &str) -> Result<Id, Failure> {
+    Id::new(text).map_err(|_| corrupt("an unusable id"))
+}
+
 fn read_standing(row: &Row) -> Result<AccountStanding, Failure> {
-    let asked: Option<u64> = row.get(4)?;
+    let asked = (row.get::<Option<u64>>(4)?, row.get::<Option<String>>(6)?);
     let start = match (asked, row.get::<Option<u64>>(5)?) {
-        (None, None) => LastStart::None,
-        (Some(asked_at_ms), None) => LastStart::Unanswered { asked_at_ms },
-        (None, Some(run)) => LastStart::Answered { run },
-        (Some(_), Some(_)) => return Err(corrupt("a start both asked and answered")),
+        ((None, None), None) => LastStart::None,
+        ((Some(asked_at_ms), Some(request)), None) => LastStart::Unanswered {
+            request: read_id(&request)?,
+            asked_at_ms,
+        },
+        ((None, None), Some(run)) => LastStart::Answered { run },
+        _ => return Err(corrupt("a start that is neither asked nor answered")),
     };
     Ok(AccountStanding {
-        account: row.get(0)?,
-        person: row.get(1)?,
-        revision: row.get(2)?,
         standing: Standing {
+            account: read_id(&row.get::<String>(0)?)?,
+            version: row.get(2)?,
+            owner: row.get(1)?,
             phase: read_phase(&row.get::<String>(3)?)?,
             start,
         },
-        start_request: row.get(6)?,
         last_copied_at_ms: row.get(7)?,
     })
 }
@@ -186,7 +198,7 @@ fn read_standing(row: &Row) -> Result<AccountStanding, Failure> {
 const ITEM_COLUMNS: &str =
     "artifact, key_id, there, says, trouble, tried, again, left_out, version";
 
-fn read_item(row: &Row) -> Result<Item, Failure> {
+fn read_item(row: &Row) -> Result<KeptItem, Failure> {
     let there = match row.get::<String>(2)?.as_str() {
         "no" => There::No,
         "maybe" => There::Maybe,
@@ -203,21 +215,23 @@ fn read_item(row: &Row) -> Result<Item, Failure> {
         }),
         _ => return Err(corrupt("a trouble without its change")),
     };
-    Ok(Item {
-        artifact: row.get(0)?,
-        key: row.get(1)?,
-        fact: CopyFact {
-            there,
-            says: row.get(3)?,
-            trouble,
-            again: row.get(6)?,
+    Ok(KeptItem {
+        item: Item {
+            id: read_id(&row.get::<String>(0)?)?,
+            version: row.get(8)?,
+            held: row.get(1)?,
+            fact: Fact {
+                there,
+                says: row.get(3)?,
+                trouble,
+                again: row.get(6)?,
+            },
         },
         left_out: row.get(7)?,
-        version: row.get(8)?,
     })
 }
 
-fn fact_text(fact: &CopyFact) -> &'static str {
+fn fact_text(fact: &Fact) -> &'static str {
     match (fact.trouble, fact.there, fact.says) {
         (Some(Trouble::Failed { .. }), ..) => "failed",
         (Some(Trouble::Full { .. }), ..) => "full",
@@ -245,11 +259,13 @@ struct Became<'a> {
     became: &'a str,
 }
 
-fn record(tx: &mut dyn Tx, what: Became<'_>, note: &CopyNote) -> Result<(), Failure> {
-    let person = match &note.by {
-        By::Person(person) => Some(person),
-        By::Gateway => None,
-    };
+struct Because<'a> {
+    by: Option<&'a ByPerson>,
+    cause: &'a str,
+    at_ms: u64,
+}
+
+fn record(tx: &mut dyn Tx, what: Became<'_>, why: Because<'_>) -> Result<(), Failure> {
     tx.execute(
         "INSERT INTO events(seq, account, artifact, asked, was, became, cause,
              organization, principal, credential, at)
@@ -260,133 +276,185 @@ fn record(tx: &mut dyn Tx, what: Became<'_>, note: &CopyNote) -> Result<(), Fail
             what.asked,
             what.was,
             what.became,
-            note.cause.text(),
-            person.map(|person| person.organization.as_str()),
-            person.map(|person| person.principal.as_str()),
-            person.map(|person| person.credential.as_str()),
-            note.at_ms
+            why.cause,
+            why.by.map(|person| person.organization.as_str()),
+            why.by.map(|person| person.principal.as_str()),
+            why.by.map(|person| person.credential.as_str()),
+            why.at_ms
         ],
     )?;
     Ok(())
 }
 
-fn asked_before(tx: &mut dyn Tx, request: &CopyRequest) -> Result<bool, Failure> {
+fn asked_before(
+    tx: &mut dyn Tx,
+    principal: &str,
+    request: &str,
+    what: &str,
+) -> Result<bool, Failure> {
     let row = tx.query_opt(
         "SELECT what FROM receipts WHERE principal = ? AND request = ?",
-        params![request.principal, request.request],
+        params![principal, request],
     )?;
     match row {
         None => Ok(false),
-        Some(row) if row.get::<String>(0)? == request.what => Ok(true),
+        Some(row) if row.get::<String>(0)? == what => Ok(true),
         Some(_) => Err(Failure(StoreProblem::RequestReused)),
     }
 }
 
-fn remember(tx: &mut dyn Tx, request: &CopyRequest, at_ms: u64) -> Result<(), Failure> {
+fn remember(
+    tx: &mut dyn Tx,
+    principal: &str,
+    request: &str,
+    what: &str,
+    at_ms: u64,
+) -> Result<(), Failure> {
     tx.execute(
         "DELETE FROM receipts WHERE at < ?",
         params![at_ms.saturating_sub(RECEIPTS_LAST_MS)],
     )?;
     tx.execute(
         "INSERT INTO receipts(principal, request, what, at) VALUES (?, ?, ?, ?)",
-        params![request.principal, request.request, request.what, at_ms],
+        params![principal, request, what, at_ms],
     )?;
     Ok(())
 }
 
-fn change_standing(tx: &mut dyn Tx, change: &StandingChange) -> Result<AccountStanding, Failure> {
-    let to = &change.to;
-    if let Some(request) = &change.request {
-        if asked_before(tx, request)? {
+fn next_version(tx: &mut dyn Tx, account: &Id) -> Result<u64, Failure> {
+    let row = tx.query_opt(
+        "INSERT INTO versions(account, newest, forgotten) VALUES (?, 1, 0)
+         ON CONFLICT(account) DO UPDATE SET newest = versions.newest + 1 RETURNING newest",
+        params![account.as_str()],
+    )?;
+    let row = row.ok_or_else(|| corrupt("a version that was not counted"))?;
+    Ok(row.get(0)?)
+}
+
+fn change_standing(
+    tx: &mut dyn Tx,
+    change: &Changed<Standing, ByPerson>,
+    facts: Facts,
+) -> Result<u64, Failure> {
+    let (to, account) = (&change.to, change.to.account.as_str());
+    let asked = change.record.as_ref().and_then(|one| one.asked.as_ref());
+    if let Some(asked) = asked {
+        let (principal, request) = (&asked.by.principal, asked.request.as_str());
+        let what = asked_what(asked);
+        if asked_before(tx, principal, request, &what)? {
             return Err(MOVED);
         }
-        remember(tx, request, change.note.at_ms)?;
+        remember(tx, principal, request, &what, change.at_ms)?;
     }
     let before = tx.query_opt(
         &format!("SELECT {STANDING_COLUMNS} FROM standings WHERE account = ?"),
-        params![to.account],
+        params![account],
     )?;
     let before = before.as_ref().map(read_standing).transpose()?;
-    if before.as_ref().map_or(0, |before| before.revision) != to.revision {
+    let before = before.map(|before| before.standing);
+    if before.as_ref().map_or(0, |before| before.version) != change.before {
         return Err(MOVED);
     }
-    let (asked_at, run) = match to.standing.start {
-        LastStart::None => (None, None),
-        LastStart::Unanswered { asked_at_ms } => (Some(asked_at_ms), None),
-        LastStart::Answered { run } => (None, Some(run)),
+    let asked_at = match &to.start {
+        LastStart::Unanswered { asked_at_ms, .. } => Some(*asked_at_ms),
+        LastStart::None | LastStart::Answered { .. } => None,
     };
-    let after = AccountStanding {
-        revision: to.revision + 1,
-        ..to.clone()
-    };
-    let phase = phase_text(to.standing.phase);
+    let version = change.before + 1;
+    let phase = phase_text(to.phase);
     let written = tx.execute(
-        "INSERT INTO standings(account, person, revision, phase, asked_at, run,
-             start_request, last_copied) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO standings(account, person, revision, phase, asked_at, run, start_request)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(account) DO UPDATE SET person = excluded.person,
              revision = excluded.revision, phase = excluded.phase,
              asked_at = excluded.asked_at, run = excluded.run,
              start_request = excluded.start_request
          WHERE standings.revision = excluded.revision - 1",
         params![
-            after.account,
-            after.person,
-            after.revision,
+            account,
+            to.owner,
+            version,
             phase,
             asked_at,
-            run,
-            after.start_request,
-            after.last_copied_at_ms
+            to.run(),
+            to.start_request().map(Id::as_str)
         ],
     )?;
     if written == 0 {
         return Err(MOVED);
     }
-    match change.facts {
-        FactsChange::Keep => {}
-        FactsChange::ForgetWhatTheySay => {
-            tx.execute(
-                "UPDATE items SET says = NULL, trouble = NULL, tried = NULL, again = 0 WHERE account = ?",
-                params![to.account],
-            )?;
-        }
-        FactsChange::ForgetCopies => {
-            tx.execute(
-                "UPDATE items SET there = 'no', says = NULL, trouble = NULL, tried = NULL, again = 0
-                 WHERE account = ?",
-                params![to.account],
-            )?;
-        }
+    let forgets = match facts {
+        Facts::Keep => None,
+        Facts::ForgetWhatTheySay => Some("says = NULL"),
+        Facts::ForgetEntries => Some("there = 'no', says = NULL"),
+    };
+    if let Some(forgets) = forgets {
+        let item_version = next_version(tx, &to.account)?;
+        tx.execute(
+            &format!(
+                "UPDATE items SET {forgets}, trouble = NULL, tried = NULL, again = 0, version = ?
+                 WHERE account = ?"
+            ),
+            params![item_version, account],
+        )?;
     }
-    let was = before.map_or("off", |before| phase_text(before.standing.phase));
-    if was == phase && change.facts == FactsChange::Keep {
-        return Ok(after);
+    let was = before.map_or("off", |before| phase_text(before.phase));
+    let Some(because) = &change.record else {
+        return Ok(version);
+    };
+    if was == phase && facts == Facts::Keep {
+        return Ok(version);
     }
     let what = Became {
-        account: Some(&to.account),
+        account: Some(account),
         artifact: None,
         asked: None,
         was,
         became: phase,
     };
-    record(tx, what, &change.note)?;
-    Ok(after)
+    record(tx, what, as_because(because, change.at_ms))?;
+    Ok(version)
 }
 
-fn find_item(tx: &mut dyn Tx, account: &str, artifact: &str) -> Result<Item, Failure> {
+fn as_because(record: &Record<ByPerson>, at_ms: u64) -> Because<'_> {
+    Because {
+        by: record.by.as_ref(),
+        cause: cause_text(record.cause),
+        at_ms,
+    }
+}
+
+fn find_item(tx: &mut dyn Tx, account: &Id, artifact: &Id) -> Result<KeptItem, Failure> {
     let row = tx.query_opt(
         &format!("SELECT {ITEM_COLUMNS} FROM items WHERE account = ? AND artifact = ?"),
-        params![account, artifact],
+        params![account.as_str(), artifact.as_str()],
     )?;
-    row.as_ref()
-        .map_or_else(|| Ok(Item::new(artifact)), read_item)
+    if let Some(row) = row {
+        return read_item(&row);
+    }
+    let forgotten = tx.query_opt(
+        "SELECT forgotten FROM versions WHERE account = ?",
+        params![account.as_str()],
+    )?;
+    let version = forgotten.map(|row| row.get(0)).transpose()?;
+    Ok(KeptItem {
+        item: Item {
+            version: version.unwrap_or_default(),
+            ..Item::unknown(artifact.clone())
+        },
+        left_out: false,
+    })
 }
 
-fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> {
-    if item.says_nothing() {
+fn put_item(tx: &mut dyn Tx, account: &Id, kept: &KeptItem) -> Result<(), Failure> {
+    let item = &kept.item;
+    if item.is_empty() && !kept.left_out {
         tx.execute(
             "DELETE FROM items WHERE account = ? AND artifact = ?",
-            params![account, item.artifact],
+            params![account.as_str(), item.id.as_str()],
+        )?;
+        tx.execute(
+            "UPDATE versions SET forgotten = ? WHERE account = ?",
+            params![item.version, account.as_str()],
         )?;
         return Ok(());
     }
@@ -410,19 +478,97 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
              tried = excluded.tried, again = excluded.again, left_out = excluded.left_out,
              version = excluded.version",
         params![
-            account,
-            item.artifact,
-            item.key,
+            account.as_str(),
+            item.id.as_str(),
+            item.held,
             there,
             item.fact.says,
             trouble,
             tried,
             item.fact.again,
-            item.left_out,
+            kept.left_out,
             item.version
         ],
     )?;
     Ok(())
+}
+
+fn write_item(
+    tx: &mut dyn Tx,
+    account: &Id,
+    run: u64,
+    change: &Changed<Item, ByPerson>,
+) -> Result<u64, Failure> {
+    let version = next_version(tx, account)?;
+    let before = find_item(tx, account, &change.to.id)?;
+    if before.item.version != change.before {
+        return Err(MOVED);
+    }
+    let (says, said) = (change.to.fact.says, before.item.fact.says);
+    let copied_at = (says.is_some() && says != said).then_some(change.at_ms);
+    let held = tx.execute(
+        "UPDATE standings SET last_copied = COALESCE(?, last_copied)
+         WHERE account = ? AND phase = 'on' AND run = ?",
+        params![copied_at, account.as_str(), run],
+    )?;
+    if held == 0 {
+        return Err(MOVED);
+    }
+    let after = KeptItem {
+        item: Item {
+            version,
+            ..change.to.clone()
+        },
+        left_out: before.left_out,
+    };
+    put_item(tx, account, &after)?;
+    let Some(because) = &change.record else {
+        return Ok(version);
+    };
+    let what = Became {
+        account: Some(account.as_str()),
+        artifact: Some(after.item.id.as_str()),
+        asked: None,
+        was: fact_text(&before.item.fact),
+        became: fact_text(&after.item.fact),
+    };
+    let mut why = as_because(because, change.at_ms);
+    if because.cause == Cause::NotWanted && after.left_out {
+        why.cause = "left_out";
+    }
+    record(tx, what, why)?;
+    Ok(version)
+}
+
+fn leave_out(tx: &mut dyn Tx, wish: &LeaveOut) -> Result<(), Failure> {
+    let (principal, what) = (&wish.by.principal, wish.receipt());
+    if asked_before(tx, principal, &wish.request, &what)? {
+        return Ok(());
+    }
+    remember(tx, principal, &wish.request, &what, wish.at_ms)?;
+    let version = next_version(tx, &wish.account)?;
+    let mut kept = find_item(tx, &wish.account, &wish.artifact)?;
+    if kept.left_out == wish.left_out {
+        return Ok(());
+    }
+    let what = Became {
+        account: Some(wish.account.as_str()),
+        artifact: Some(wish.artifact.as_str()),
+        asked: None,
+        was: left_out_text(kept.left_out),
+        became: left_out_text(wish.left_out),
+    };
+    let why = Because {
+        by: Some(&wish.by),
+        cause: "asked",
+        at_ms: wish.at_ms,
+    };
+    record(tx, what, why)?;
+    kept.left_out = wish.left_out;
+    if kept.item.is_empty() {
+        kept.item.version = version;
+    }
+    put_item(tx, &wish.account, &kept)
 }
 
 impl SqlCopies {
@@ -468,32 +614,39 @@ impl CopiesStore for SqlCopies {
 
     async fn change_standing(
         &self,
-        change: StandingChange,
-    ) -> Result<AccountStanding, StoreProblem> {
-        self.run(move |store| store.write(|tx| change_standing(tx, &change)))
+        change: Changed<Standing, ByPerson>,
+        facts: Facts,
+    ) -> Result<u64, StoreProblem> {
+        self.run(move |store| store.write(|tx| change_standing(tx, &change, facts)))
             .await
     }
 
-    async fn was_asked(&self, request: &CopyRequest) -> Result<bool, StoreProblem> {
-        let request = request.clone();
-        self.run(move |store| store.read(|tx| asked_before(tx, &request)))
+    async fn was_asked(
+        &self,
+        by: &ByPerson,
+        request: &str,
+        what: &str,
+    ) -> Result<bool, StoreProblem> {
+        let (principal, request) = (by.principal.clone(), request.to_owned());
+        let what = what.to_owned();
+        self.run(move |store| store.read(|tx| asked_before(tx, &principal, &request, &what)))
             .await
     }
 
-    async fn item(&self, account: &str, artifact: &str) -> Result<Item, StoreProblem> {
-        let (account, artifact) = (account.to_owned(), artifact.to_owned());
+    async fn item(&self, account: &Id, artifact: &Id) -> Result<KeptItem, StoreProblem> {
+        let (account, artifact) = (account.clone(), artifact.clone());
         self.run(move |store| store.read(|tx| find_item(tx, &account, &artifact)))
             .await
     }
 
     async fn items(
         &self,
-        account: &str,
-        after: Option<&str>,
+        account: &Id,
+        after: Option<&Id>,
         most: usize,
-    ) -> Result<Vec<Item>, StoreProblem> {
-        let account = account.to_owned();
-        let after = after.unwrap_or_default().to_owned();
+    ) -> Result<Vec<KeptItem>, StoreProblem> {
+        let account = account.clone();
+        let after = after.map_or_else(String::new, |after| after.as_str().to_owned());
         self.run(move |store| {
             store.read(|tx| {
                 let rows = tx.query(
@@ -501,7 +654,7 @@ impl CopiesStore for SqlCopies {
                         "SELECT {ITEM_COLUMNS} FROM items WHERE account = ? AND artifact > ?
                          ORDER BY artifact LIMIT ?"
                     ),
-                    params![account, after, most as u64],
+                    params![account.as_str(), after, most as u64],
                 )?;
                 rows.iter().map(read_item).collect()
             })
@@ -511,83 +664,18 @@ impl CopiesStore for SqlCopies {
 
     async fn write_item(
         &self,
-        account: &str,
+        account: &Id,
         run: u64,
-        item: &Item,
-        copied_at_ms: Option<u64>,
-        note: Option<CopyNote>,
-    ) -> Result<Item, StoreProblem> {
-        let (account, item) = (account.to_owned(), item.clone());
-        self.run(move |store| {
-            store.write(|tx| {
-                let held = tx.query_opt(
-                    "UPDATE standings SET last_copied = COALESCE(?, last_copied),
-                         item_writes = item_writes + 1
-                     WHERE account = ? AND phase = 'on' AND run = ? RETURNING item_writes",
-                    params![copied_at_ms, account, run],
-                )?;
-                let Some(held) = held else {
-                    return Err(MOVED);
-                };
-                let before = find_item(tx, &account, &item.artifact)?;
-                if before.version != item.version {
-                    return Err(MOVED);
-                }
-                let mut item = Item {
-                    left_out: before.left_out,
-                    version: held.get(0)?,
-                    ..item
-                };
-                put_item(tx, &account, &item)?;
-                if item.says_nothing() {
-                    item.version = 0;
-                }
-                let Some(note) = note else { return Ok(item) };
-                let what = Became {
-                    account: Some(&account),
-                    artifact: Some(&item.artifact),
-                    asked: None,
-                    was: fact_text(&before.fact),
-                    became: fact_text(&item.fact),
-                };
-                record(tx, what, &note)?;
-                Ok(item)
-            })
-        })
-        .await
+        change: Changed<Item, ByPerson>,
+    ) -> Result<u64, StoreProblem> {
+        let account = account.clone();
+        self.run(move |store| store.write(|tx| write_item(tx, &account, run, &change)))
+            .await
     }
 
-    async fn leave_out(
-        &self,
-        account: &str,
-        artifact: &str,
-        left_out: bool,
-        note: CopyNote,
-        request: CopyRequest,
-    ) -> Result<(), StoreProblem> {
-        let (account, artifact) = (account.to_owned(), artifact.to_owned());
-        self.run(move |store| {
-            store.write(|tx| {
-                if asked_before(tx, &request)? {
-                    return Ok(());
-                }
-                remember(tx, &request, note.at_ms)?;
-                let before = find_item(tx, &account, &artifact)?;
-                if before.left_out == left_out {
-                    return Ok(());
-                }
-                let what = Became {
-                    account: Some(&account),
-                    artifact: Some(&artifact),
-                    asked: None,
-                    was: left_out_text(before.left_out),
-                    became: left_out_text(left_out),
-                };
-                record(tx, what, &note)?;
-                put_item(tx, &account, &Item { left_out, ..before })
-            })
-        })
-        .await
+    async fn leave_out(&self, wish: LeaveOut) -> Result<(), StoreProblem> {
+        self.run(move |store| store.write(|tx| leave_out(tx, &wish)))
+            .await
     }
 
     async fn refused(&self, refused: Refused) -> Result<(), StoreProblem> {
@@ -597,7 +685,12 @@ impl CopiesStore for SqlCopies {
                 let was = match (account, artifact) {
                     (None, _) => "unknown".to_owned(),
                     (Some(account), Some(artifact)) => {
-                        left_out_text(find_item(tx, account, artifact)?.left_out).to_owned()
+                        let row = tx.query_opt(
+                            "SELECT left_out FROM items WHERE account = ? AND artifact = ?",
+                            params![account, artifact],
+                        )?;
+                        let is_left_out = row.map_or(Ok(false), |row| row.get(0))?;
+                        left_out_text(is_left_out).to_owned()
                     }
                     (Some(account), None) => {
                         let row = tx.query_opt(
@@ -614,41 +707,39 @@ impl CopiesStore for SqlCopies {
                     was: &was,
                     became: &was,
                 };
-                record(tx, what, &refused.note)
+                let why = Because {
+                    by: refused.by.as_ref(),
+                    cause: refused.cause,
+                    at_ms: refused.at_ms,
+                };
+                record(tx, what, why)
             })
         })
         .await
     }
 
-    async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem> {
-        let place = place.clone();
-        self.run(move |store| {
-            store.read(|tx| {
-                let row = tx.query_opt(
-                    "SELECT revision FROM seen WHERE owner = ? AND gateway = ? AND artifact = ?",
-                    params![place.owner, place.gateway, place.artifact],
-                )?;
-                Ok(row.map(|row| row.get(0)).transpose()?)
-            })
-        })
-        .await
-    }
-
-    async fn newest_seen(
+    async fn seen(
         &self,
-        owner: &str,
-        gateway: &str,
-    ) -> Result<HashMap<String, u64>, StoreProblem> {
-        let (owner, gateway) = (owner.to_owned(), gateway.to_owned());
+        account: &Id,
+        gateway: &Id,
+        artifacts: &[Id],
+    ) -> Result<Vec<(Id, u64)>, StoreProblem> {
+        let (account, gateway) = (account.clone(), gateway.clone());
+        let artifacts = artifacts.to_vec();
         self.run(move |store| {
             store.read(|tx| {
-                let rows = tx.query(
-                    "SELECT artifact, revision FROM seen WHERE owner = ? AND gateway = ?",
-                    params![owner, gateway],
-                )?;
-                rows.iter()
-                    .map(|row| Ok((row.get(0)?, row.get(1)?)))
-                    .collect()
+                let mut found = Vec::with_capacity(artifacts.len());
+                for artifact in artifacts {
+                    let row = tx.query_opt(
+                        "SELECT revision FROM seen
+                         WHERE owner = ? AND gateway = ? AND artifact = ?",
+                        params![account.as_str(), gateway.as_str(), artifact.as_str()],
+                    )?;
+                    if let Some(row) = row {
+                        found.push((artifact, row.get(0)?));
+                    }
+                }
+                Ok(found)
             })
         })
         .await

@@ -1,6 +1,5 @@
-use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
+use crate::world::{by, id, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState, CopiesStore, CopyKeys, LockProblem};
-use nessa_copies::domain::Item;
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 use std::time::Duration;
@@ -257,7 +256,8 @@ async fn a_question_asked_before_another_account_signs_in_changes_nothing() {
     assert_eq!(on.await.unwrap(), Err(ChangeProblem::NotConnected));
     assert_eq!(out.await.unwrap(), Err(ChangeProblem::NotConnected));
     assert!(world.store.standings().await.unwrap().is_empty());
-    assert_eq!(world.store.item(ME, "a").await.unwrap(), Item::new("a"));
+    let kept = world.store.item(&id(ME), &id("a")).await.unwrap();
+    assert!(!kept.left_out && kept.item.is_empty());
 }
 
 #[tokio::test]

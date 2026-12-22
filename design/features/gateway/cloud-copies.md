@@ -12,6 +12,15 @@ The formats and the cloud's rules are the
 This page is the gateway's side: deciding what to copy, sending it, and reading
 the copies of a computer that is off.
 
+The sending itself is the sync engine's publisher, `nessa_sync::publishing`. It
+decides what happens next, in which order, and what is tried again. Its two
+charts and their checked models say what an entry and a run may do:
+[one published item](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/published-item.md) and
+[a publishing run](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/publishing-run.md). An
+entry there is a copy here, the shelf is Nessa Cloud and the source is the
+artifact store. The gateway brings the artifacts, the keys, the cloud's requests
+and the database.
+
 ## Observations and assumptions
 
 - The artifact store gives each artifact a `change` number that never goes back,
@@ -37,6 +46,7 @@ the copies of a computer that is off.
 | Fact | Owner |
 | --- | --- |
 | What an artifact says, whose it is and its change number | The artifact store |
+| The next step of a run or a copy, the waits, and that signing out lets only the stop through | The sync engine, `nessa_sync::publishing` |
 | Whether this computer keeps copies, which artifacts are left out, and what each copy is known to say | The copies store, `crates/nessa-copies` |
 | What the cloud holds, its run, attempts and revisions | Nessa pages |
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
@@ -45,6 +55,10 @@ the copies of a computer that is off.
 
 ## Decisions
 
+- **Send with the sync engine.** Saurav asked for one engine under all syncing.
+  What it decides is written and checked there, and not again here. The gateway
+  keeps what only it knows: which artifacts are wanted, what a copy is made of,
+  what a person is told, and the records.
 - **Follow state, not events.** The gateway compares change numbers and makes the
   copy right. Nothing has to be replayed after a stop.
 - **One thing at a time.** One artifact is sent or removed at once, together with
@@ -62,7 +76,7 @@ the copies of a computer that is off.
   noted as still to be deleted, and are deleted when the same account signs in
   here again. Any other device of the person can delete them sooner.
 - **Signing out shuts the door first.** From its first moment the only work left is
-  the stop: the follower rests, copies can't be turned on, and locking again is
+  the stop: the sending rests, copies can't be turned on, and locking again is
   put off. The door opens when the gateway says the sign-in changed, which it does
   after every sign-out, also one that failed.
 - **Signing in as someone else counts as leaving.** That path runs no sign-out, so
@@ -82,19 +96,14 @@ the copies of a computer that is off.
 ## Requirements
 
 - **COPY-001**: Once copies are off or the person signed out, and the cloud answered, none of this computer's copies is there and nothing sent before can bring one back.
-  Model rules: gateway-copy-standing#NothingAfterOff, gateway-copy-standing#SignedOutIsOwed
   Required scenarios: nothing-after-sign-out, a-late-save-after-stopping, turned-off-while-sending
 - **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten. A write to the store that was given up on changes nothing once another one was made: each says which version of the facts it read, and a version is never used twice.
-  Model rules: gateway-copy-follower#CopiedIsThere, gateway-copy-follower#NoneForgotten
   Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash, late-store-write
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
-  Model rules: gateway-copy-follower#CatchesUp
   Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
 - **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
-  Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
 - **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent, apart from a key change that had already begun, and copies can't be turned on; a request asked before or during the sign-out, or before another account signed in, changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
-  Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
   Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
   Required scenarios: only-own-artifacts, only-sealed-leaves
@@ -116,7 +125,7 @@ the copies of a computer that is off.
 - **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. Once it is made, the answer says so, even if the counts can't be read. A key that is being made or removed ends on record, also when the copies stop meanwhile. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
   Required scenarios: each-change-is-recorded, refused-change, no-record-no-change, failed-stop-recorded-once, failed-start, failed-removal, unwritten-sign-out, made-but-status-unread, key-change-ends-on-record
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
-  Required scenarios: the-same-request, reused-request
+  Required scenarios: the-same-request, reused-request, longest-request-id
 - **COPY-016**: Another computer of the person lists what this one copied and reads each version kept, also while this one is off. `copies.find` leaves out artifacts that aren't the person's.
   Required scenarios: another-computer-reads
 - **COPY-017**: A copy carries every comment with every reply, up to 8 MiB of comment text, in the shape `artifact.comments` answers with. If there is more, `next` says where it was cut. If the names or the chat's title can't be read now, the copy waits instead of leaving them out.
@@ -148,7 +157,7 @@ the copies of a computer that is off.
 | The person signs out | while a part is on its way | The work is dropped and the run is stopped. The part is refused, or deleted with the run |
 | Another device locks the copy again | while it is being sent | One of the two is refused `attempt_replaced` or `changed` and reads again |
 | The person signs out | while a start is on its way | The same start is sent again to learn its run, which is then stopped. The late one opens nothing |
-| The follower stops | while a copy is sent again under a new key | What the copy says is forgotten first, so the follower sends it itself once the key is settled |
+| The gateway stops | while a copy is sent again under a new key | What the copy says is forgotten first, so it is sent as usual once the key is settled |
 | The cloud says `copies_stopped` | the shelf is open with another run | Start again. The copies are still there and are compared |
 | The cloud says `copies_stopped` | the shelf is closed | Another device stopped them. Copies turn off here |
 
@@ -163,12 +172,11 @@ Reading a piece costs at most two parts, and the last one is kept.
 
 ## Plan
 
-- [x] `model` `CopyFollower.tla` and `CopyStanding.tla` with the controls in
-  `scripts/state-docs/probes/copy-follower.mjs`.
-- [x] `core` `crates/nessa-copies-core`: the standing, one artifact's next step,
-  the files chosen and the waits, with Kani proofs.
-- [x] `follower` `crates/nessa-copies`: ports, stand-ins, SQL store, the service
-  over HTTP, and reading.
+- [x] `core` `crates/nessa-copies-core`: the files chosen, with a Kani proof.
+- [x] `engine` `crates/nessa-copies/src/application/engine`: the artifacts, the
+  sealing, the cloud and the store as the sync engine's ports.
+- [x] `copies` `crates/nessa-copies`: what a person can ask, the counts, the SQL
+  store, the service over HTTP, stand-ins, and reading.
 - [x] `gateway` `nessa_cloud/copies`: the `copies.*` methods, sign-out, and the
   artifact store and account key behind their ports.
 
@@ -179,19 +187,22 @@ Reading a piece costs at most two parts, and the last one is kept.
 
 ## Verification
 
-- `scripts/state-docs/probes/copy-follower.mjs`: the models and what each rule catches.
-- `crates/nessa-copies-core/tests` and its proofs: COPY-007 and COPY-010's waits.
+- The sync engine's models, with a control for each rule: `NothingAfterOff`,
+  `SignedOutIsOwed`, `LeavingOnlyStops`, `StoppedElsewhereStays`,
+  `OnlyTheSignedIn`, `OwedStopsEnd`, `PublishedIsThere`, `NoneForgotten` and
+  `CatchesUp`. COPY-001 to COPY-005.
+- `crates/nessa-copies-core/tests` and its proof: COPY-007.
 - `crates/nessa-copies/tests/copies/broken.rs` breaks every call to the cloud, the
   keys, the artifacts and the store in turn: refused, answer lost, arriving late,
   nonsense, and stopping before or after it. It also signs out at every call.
   COPY-001, COPY-002, COPY-003 and COPY-005.
 - `following.rs`: COPY-003, COPY-004, COPY-006, COPY-008, COPY-009 and COPY-010.
-- `leaving.rs`: signing out while the follower, a stop or locking again hangs, and
+- `leaving.rs`: signing out while a copy, a stop or locking again hangs, and
   while copies are turned on. COPY-001 and COPY-005.
 - `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
 - `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013 and COPY-023.
-- `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
-  the same rules.
+- `http.rs` runs the story over HTTP. `store.rs` holds SQLite and Postgres to
+  the same rules, with the engine's own check of what it needs from a store.
 - `crates/nessa-gateway/tests/product/socket/copies.rs`: COPY-010, COPY-011, COPY-014 and
   COPY-016 to COPY-021, COPY-023 and COPY-024 with the real methods, account key and artifact store, and a cloud in memory.
   `tests/nessa_cloud/enrollment.rs`: the order of a sign-out.
@@ -207,7 +218,7 @@ Reading a piece costs at most two parts, and the last one is kept.
   10 seconds. Each try has its own 2.5 seconds now, which leaves time to record that it failed.
 - The first code review found one cause behind most of its findings: the model
   only lets a stop happen while signing out, and the code didn't hold that door
-  shut. `application/door.rs` does now, and `LeavingOnlyStops` states it. The other
+  shut. One place does now, today in the sync engine, and `LeavingOnlyStops` states it. The other
   causes were three places deciding whether to trust a copy, one artifact holding up
   all others, and an older copy after a restore counting as there.
 - The second review found that a change asked during a sign-out could still land after
@@ -216,7 +227,7 @@ Reading a piece costs at most two parts, and the last one is kept.
   leaving an artifact out goes through the door too, and each try covers the write.
 - The outside review found failures that were answered or tried again but not
   recorded. Each kind now has one place that records it: a person's request in
-  `control.rs`, a start or stop in `standing.rs` and an artifact in `follower.rs`.
+  `control.rs`, and a start, a stop or an artifact in what the engine gives the store.
   It also found that a pass held across a switch of accounts, and that a stop from
   another device went unseen while there was nothing to send.
 - The gateway's reviews found one cause behind most of their findings: a failure

@@ -4481,6 +4481,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-postgres",
  "nessa-sql",
+ "nessa-sync",
  "nessa-timer",
  "reqwest 0.13.4",
  "ring",
@@ -5426,9 +5427,10 @@ dependencies = [
 [[package]]
 name = "nessa-sync"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/sync-engine?rev=5ad46a93c650e5fc20f18e2f728b3f38ab6542a2#5ad46a93c650e5fc20f18e2f728b3f38ab6542a2"
+source = "git+https://github.com/nessalabs/sync-engine?rev=3a61fbfed6ea14538071c446ddd3ffe2d962bb98#3a61fbfed6ea14538071c446ddd3ffe2d962bb98"
 dependencies = [
  "sha2 0.10.9",
+ "tokio",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState, StatusProblem};
-use nessa_copies::domain::{By, CopyEvent, KeyProblem};
+use nessa_copies::domain::{CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 
@@ -29,11 +29,6 @@ async fn turning_off_stops_and_every_change_is_recorded() {
     let events = events.await.unwrap();
     assert_eq!(events[0].principal.as_deref(), Some(PERSON));
     assert_eq!(events[1].principal, None);
-    assert!(matches!(copies_by(), By::Person(_)));
-}
-
-fn copies_by() -> By {
-    By::Person(by())
 }
 
 #[tokio::test]
@@ -50,6 +45,22 @@ async fn the_same_request_gives_the_same_answer_and_a_reused_one_is_refused() {
     copies.set_artifact(by(), "r2", "a", true).await.unwrap();
     let status = copies.set_artifact(by(), "r1", "a", false).await.unwrap();
     assert_eq!(status.only_here, 0);
+}
+
+#[tokio::test]
+async fn a_request_id_as_long_as_the_contract_allows_is_remembered_whole() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = world.copies();
+    let long = |last: &str| format!("{}{last}", "x".repeat(255));
+    for _ in 0..2 {
+        copies.set(by(), &long("1"), true).await.unwrap();
+        let request = long("2");
+        let left_out = copies.set_artifact(by(), &request, "a", false).await;
+        left_out.unwrap();
+    }
+    let reused = copies.set(by(), &long("1"), false).await;
+    assert_eq!(reused, Err(ChangeProblem::RequestReused));
 }
 
 #[tokio::test]
