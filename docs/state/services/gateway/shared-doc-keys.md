@@ -2,12 +2,15 @@
 id: gateway-shared-doc-keys
 title: Give a private document's key to the people on its list
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: The page's people list says who may come in; the owner's gateway makes the list of people the key is locked for follow it, one step at a time.
 sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
 sources:
   - design/features/gateway/shared-docs.md
+  - crates/nessa-shared-docs-core/src/readers.rs
+  - crates/nessa-shared-docs/src/application/key_keeper.rs
+  - crates/nessa-shared-docs/src/application/follower.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedDocKeys.tla

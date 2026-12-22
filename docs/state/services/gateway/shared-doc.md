@@ -2,12 +2,16 @@
 id: gateway-shared-doc
 title: Carry edits between a document and people outside
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: The owner's gateway carries a document's changes to and from the document's live room in Nessa Cloud, and the gateway's document stays the truth.
 sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
 sources:
   - design/features/gateway/shared-docs.md
+  - crates/nessa-shared-docs-core/src/carry.rs
+  - crates/nessa-shared-docs/src/application/carrier.rs
+  - crates/nessa-shared-docs/src/application/send.rs
+  - crates/nessa-shared-docs/src/application/desk.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedDocCarry.tla
@@ -15,8 +19,7 @@ model:
 ---
 # Carry edits between a document and people outside
 
-The gateway holds the document ([Edit a document together](live-doc.md) once
-that page lands). A published document also has a **room** in Nessa Cloud:
+The gateway holds the document ([Edit a document together](live-doc.md)). A published document also has a **room** in Nessa Cloud:
 an ordered list of changes that people outside read and add to. The room can't
 read a change, so it can't check one either. One chart follows the **carrier**,
 the part of the owner's gateway that joins one page's room:

@@ -2,12 +2,15 @@
 id: gateway-shared-doc-switch
 title: Switch a shared document between public and private
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: Each mode has a room of its own; the owner's gateway reads the old room to its end, makes a new key when the page goes private, and fills the new room before anyone gets in.
 sourceRevision: "f85d1e78bf469cb0e2a157aabc8501a002bed563"
 sources:
   - design/features/gateway/shared-docs.md
+  - crates/nessa-shared-docs-core/src/switch.rs
+  - crates/nessa-shared-docs/src/application/desk.rs
+  - crates/nessa-shared-docs/src/application/shared_docs.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SharedDocSwitch.tla

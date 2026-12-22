@@ -94,9 +94,11 @@ the shared pages of a gateway.
 - [x] `shell` `nessa-shared-docs`: the ports and a stand-in for each, the
   carrier, the switch and the key hand-over.
 - [x] `docs` Carrying a change under another person in `nessa-docs`.
-- [ ] `adapters` The live service over HTTPS and WebSocket, and the gateway's
-  wiring.
-- [ ] `run` The local cloud from both sides.
+- [x] `adapters` The live service over HTTPS and WebSocket.
+- [ ] `wiring` Starting it in the gateway, over the kept pages, the account key
+  and the people list.
+- [x] `run` The local cloud from both sides. Start `pnpm local --fresh` in
+  `nessa-pages`, then `cargo test -p nessa-shared-docs --test shared -- --ignored`.
 
 ## Adversarial review
 
