@@ -14,7 +14,7 @@ import {
   type PersonClient,
 } from "../../src/index.ts"
 import { repoRoot } from "../../src/capabilities.ts"
-import { freePort } from "../../src/gateway-env.ts"
+import { freePort, gatewayExecutable } from "../../src/gateway-env.ts"
 import { realTimer } from "../../src/time.ts"
 import { defaultModelOf } from "../group-turns.ts"
 import {
@@ -86,10 +86,7 @@ export default story(
     assert.ok(world.gateway, "world has a gateway")
     writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
     await world.server.restart()
-    const gatewayBin =
-      process.env.NESSA_EVAL_BINARY ??
-      process.env.MCP_LIVE_NESSA ??
-      join(repoRoot, "target/debug/nessa")
+    const gatewayBin = gatewayExecutable(undefined, process.env, repoRoot)
     const localClient = await people.owner.app()
     const wallNow = () => world.clock.wallNow()
     const relayAddress = `127.0.0.1:${await freePort()}`
