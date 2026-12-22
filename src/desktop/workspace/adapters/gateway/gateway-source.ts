@@ -227,7 +227,7 @@ export interface GatewayClient {
     | "delete"
     | "unpublish"
   > &
-    Partial<Pick<ConversationApi, "message" | "startFresh">>
+    Partial<Pick<ConversationApi, "message" | "startFresh" | "whoami">>
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly team?: TeamApi
@@ -2253,6 +2253,22 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       answer(sessionId, approvalId, optionId, "allow", scope === "always"),
     deny: (sessionId, approvalId, _initiator, optionId) =>
       answer(sessionId, approvalId, optionId, "deny"),
+    chatFate: (sessionId) =>
+      within(async (live) => {
+        try {
+          await dispatch(live, (connected) => {
+            if (!connected.conversation.whoami)
+              throw new WorkspaceSourceError("not-supported")
+            return connected.conversation.whoami(sessionId)
+          })
+          return "kept"
+        } catch (error) {
+          const code = conversationCodeOf(error)
+          if (code === ConversationErrorCode.ConversationDeleted) return "deleted"
+          if (code === ConversationErrorCode.ConversationNotFound) return "missing"
+          throw error
+        }
+      }),
     loadEarlier: (sessionId, wanted) =>
       serially(sessionId, async () => {
         const latest = reads.get(sessionId)
@@ -2862,14 +2878,16 @@ function gone(error: unknown): boolean {
 
 /** Whether the gateway answered that a conversation was deleted, which it never reuses the id of. */
 function deletedConversation(error: unknown): boolean {
-  const code =
-    error instanceof NessaConversationMutationError ||
+  return conversationCodeOf(error) === ConversationErrorCode.ConversationDeleted
+}
+
+function conversationCodeOf(error: unknown): ConversationErrorCode | undefined {
+  return error instanceof NessaConversationMutationError ||
     error instanceof NessaConversationControlError
-      ? error.code
-      : error instanceof NessaRpcError
-        ? conversationErrorCode(error.code)
-        : undefined
-  return code === ConversationErrorCode.ConversationDeleted
+    ? error.code
+    : error instanceof NessaRpcError
+      ? conversationErrorCode(error.code)
+      : undefined
 }
 
 /**

@@ -56,7 +56,8 @@ folder lists that project's artifacts, newest first). A project page has an **Ar
 that project. Filters: **Type** (the artifact kinds that exist, each with its icon), **App**
 (shown only when an app saved something: Any app and each such app by its
 name), **From** (Anyone, Made for me, Shared with me) and a search over names. Opening a card
-opens the artifact in the chat's focus view. A Recents card shows how long
+opens the artifact in the chat's focus view, or in the Issues layout as a
+[tab beside the page](project-tabs.md#the-librarys-tabs). A Recents card shows how long
 ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
 person's open, "Updated 1h ago" otherwise. Before it, a grey word can say "Published" or "Only
 here". Folders, that word and the **Where** filter are in the

@@ -24,6 +24,9 @@ sources:
   - src/vault/ui/provider.tsx
   - src/vault/ui/change-control.tsx
   - src/vault/ui/change-dialog.tsx
+  - src/vault/model/recovery-code.ts
+  - src/vault/ui/dialog.tsx
+  - src/vault/ui/code-control.tsx
   - verification/eval/desktop/stories/vault-onboarding-quiet.ts
 diagramLinks: {}
 diagramDetails: []
@@ -61,6 +64,7 @@ stateDiagram-v2
     [*] --> Unconfigured: no encrypted vault
     Unconfigured --> Deriving: create with accepted passphrase
     Locked --> Deriving: unlock request
+    Locked --> Unlocked: recovery code opens it
     Deriving --> Unlocked: verified encrypted receipt and live owner
     Deriving --> Locked: wrong passphrase or owner closes
     Deriving --> Locked: owning connection locks and fences publication
@@ -115,6 +119,13 @@ without reading any OS entry, and the next opening with the password finishes th
 import. After a successful import, the only OS entry
 Nessa reads is this computer's own vault key. A status read asks for it without a
 prompt, to say whether a short password can be used here.
+
+In the window, setting up or changing to a short password shows a new recovery code
+and takes it typed back before the password is sent again. The unlock dialog also
+takes the code, then offers a new password. Settings › Security shows since when
+the code is set and makes a new one. A lost answer to a confirmation is never sent
+again. [Vault screens](../../../../design/features/desktop/vault-screens.md) holds
+the rules and the step's own diagram.
 
 Wrong passwords are counted for the whole vault, with waits that grow and, for a
 vault with a short password, survive a restart. [Counting wrong vault
