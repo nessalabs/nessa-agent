@@ -790,7 +790,7 @@ function HelperSection({
                       models={models}
                       value={selectedModel}
                       disabled={saving.busy}
-                      className="decisions-helper-model-picker"
+                      className="choice-menu-model"
                       onChange={(model) => {
                         const agent = agentForProvider(model.provider)
                         if (agent) {

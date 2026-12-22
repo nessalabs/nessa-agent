@@ -1425,7 +1425,7 @@ async fn spec_dhlp_011_the_helper_answers_an_easy_choice_only_when_the_person_ch
         row.helper_answer(),
         Some(("Keep order", "Project memory says to keep order."))
     );
-    assert_eq!(answered(&h).await, [ask_id.clone()]);
+    assert_eq!(answered(&h).await, std::slice::from_ref(&ask_id));
     eventually(
         "the coding agent hears the answer and who gave it",
         async || {
