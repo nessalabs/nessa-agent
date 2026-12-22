@@ -239,19 +239,24 @@ describe("what only a gateway can answer", () => {
     expect((await refusedBy(source.change("press-3", merge)))?.kind).toBe("changed_since")
   })
 
-  it("[CLOUDUI-013|test|merge-no-chat] nothing is taken in when the app's chat is gone", async () => {
-    const world = gatewayWorld("build-merge", { chat: "gone" })
-    const { source, pageId } = world
-    const clash = await source.clash(pageId)
-    const merge = {
-      kind: "merge",
-      pageId,
-      overClash: clash?.change ?? 0,
-      access: "public",
-    } as const
-    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("chat_put_away")
-    expect(methodsOf(world)).not.toContain("page.checkOut")
-  })
+  it.each(["put away", "deleted"] as const)(
+    "[CLOUDUI-013|test|merge-no-chat] nothing is taken in when the app's chat is %s",
+    async (chat) => {
+      const world = gatewayWorld("build-merge", { chat })
+      const { source, pageId } = world
+      const clash = await source.clash(pageId)
+      const merge = {
+        kind: "merge",
+        pageId,
+        overClash: clash?.change ?? 0,
+        access: "public",
+      } as const
+      expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe(
+        "chat_put_away",
+      )
+      expect(methodsOf(world)).not.toContain("page.checkOut")
+    },
+  )
 
   it("[CLOUDUI-013|test|merge-superseded] someone publishing again during a merge needs the live version once more", async () => {
     const world = gatewayWorld("build-merge", {
