@@ -59,7 +59,10 @@ function Settings({
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const settled = useCallback(() => setMerging(false), [])
-  const merge = useCallback(() => setMerging(true), [])
+  const merge = () => {
+    dropRefusal(sharing)
+    setMerging(true)
+  }
   const answered = useCallback(() => setAsked(null), [])
   const { read } = sharing
   const value = read.kind === "read" ? read.value : undefined

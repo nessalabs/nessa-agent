@@ -48,8 +48,7 @@ function Builders({
   const { read, change, isWaiting, press, note } = useEveryone(sharing)
   const isOwner = mayInvite(page)
   const held = sharing.change
-  const isDraftsNote =
-    note?.about === "elsewhere" && held.kind !== "none" && isBuilding(held.change)
+  const isDraftsNote = held.kind !== "none" && isBuilding(held.change)
   return (
     <div className="building-page">
       {read.kind === "failed" ? (

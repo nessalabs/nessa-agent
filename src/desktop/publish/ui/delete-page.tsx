@@ -8,7 +8,7 @@ import { SharingNote, isBusy, isMoving } from "./change-note"
 import { linkText } from "./link-address"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
-import { dropRefusal, useSharing, type Sharing } from "./use-sharing"
+import { useSharing, type Sharing } from "./use-sharing"
 import "./publish.css"
 
 export function PageGlyph({ kind }: { kind: PageKind }) {
@@ -36,7 +36,7 @@ export function DeletePage({
   onDeleted,
 }: DeleteProps & { sharing: Sharing }) {
   const onClose = () => {
-    dropRefusal(sharing)
+    sharing.dismiss()
     onLeave()
   }
   const { read } = sharing

@@ -1,6 +1,6 @@
 import { maySend } from "../../cloud"
 import { ReadFailed } from "./read-shown"
-import { refusalWords } from "./refusal-words"
+import { lostWords, refusalWords } from "./refusal-words"
 import type { Sharing } from "./use-sharing"
 
 export function isBusy({ change }: Pick<Sharing, "change">): boolean {
@@ -29,7 +29,11 @@ export function ChangeNote({
   if (change.kind !== "unsure") return null
   return (
     <div className="publish-problem" role="alert">
-      <span>{refusalWords({ kind: "unanswered" })}</span>
+      <span>
+        {change.change.kind === "delete"
+          ? lostWords(change.change)
+          : refusalWords({ kind: "unanswered" })}
+      </span>
       <button type="button" className="publish-text" onClick={onRetry}>
         Try again
       </button>

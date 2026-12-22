@@ -1,5 +1,6 @@
 import { maySend, type HeldChange } from "../../cloud/model/held"
 import type { CloudRefusal } from "../../cloud/model/refusal"
+import { buildingAwaits, peopleAwait } from "./building"
 import type { PageClash } from "./clash"
 import type { PageAccess, PublishedPage, PublishOffer, PublishStop } from "./page"
 import type { PublishStanding } from "./page"
@@ -139,4 +140,14 @@ export function afterGoingPrivate(
   if (change === "refused") return { kind: "stop" }
   if (change !== "none") return { kind: "wait" }
   return nextStepToPrivate(page, people, going.leftOut)
+}
+
+export function pageAwaits(
+  { standing, people, clash }: ShareRead,
+  change: PageChange,
+): boolean {
+  if (standing.kind !== "page") return true
+  return (
+    buildingAwaits({ page: standing.page, clash }, change) && peopleAwait(people, change)
+  )
 }

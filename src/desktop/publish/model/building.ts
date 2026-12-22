@@ -132,7 +132,7 @@ export function buildingAwaits(building: Building, change: PageChange): boolean 
       const step = draftStep(page)
       return page.draft?.releaseId === change.releaseId
         ? step.kind === "open" && isSamePress(step.publish, change)
-        : page.change === change.over
+        : page.change <= change.over
     }
     case "publish_draft":
       return isSamePress(nextDraft(page), change)

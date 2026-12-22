@@ -7,7 +7,7 @@ import { ago } from "../../../workspace/model/decisions"
 import { clashStep, isSamePress, type ClashStep } from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
 import { ShareFrame } from "../share-frame"
-import { dropRefusal, type Sharing } from "../use-sharing"
+import type { Sharing } from "../use-sharing"
 import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
 import "./builders.css"
@@ -32,16 +32,19 @@ export function PageClash({
   onClose: () => void
   onSettled: () => void
 }) {
+  const { dismiss } = sharing
   const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
   const onClose = () => {
-    dropRefusal(sharing)
+    dismiss()
     onLeave()
   }
   const step = read.kind === "read" ? clashStep(read.value) : undefined
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
-    if (isSettled) onSettled()
-  }, [isSettled, onSettled])
+    if (!isSettled) return
+    dismiss()
+    onSettled()
+  }, [isSettled, onSettled, dismiss])
   if (read.kind === "failed")
     return (
       <ShareFrame title={name} onClose={onClose}>
