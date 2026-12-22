@@ -35,7 +35,7 @@ export function useFolderSource(): FolderSource | undefined {
 
 export function useLibraryPlace(
   opening: LibraryOpening | undefined,
-  opened: () => void,
+  opened: (at: LibraryOpening) => void,
 ): PlaceControl {
   const control = useReducer(stepLibraryPlace, opening, (at) =>
     at === undefined
@@ -46,7 +46,7 @@ export function useLibraryPlace(
   useEffect(() => {
     if (opening === undefined) return
     dispatch({ type: "openAt", ...opening })
-    opened()
+    opened(opening)
   }, [opening, opened, dispatch])
   return control
 }
