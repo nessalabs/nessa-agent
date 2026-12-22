@@ -1661,6 +1661,8 @@ fn an_unknown_send_refusal_closes_the_session() {
 
 #[path = "session/held_files.rs"]
 mod held_files;
+#[path = "session/random_reads.rs"]
+mod random_reads;
 #[path = "session/subscribe.rs"]
 mod subscribe;
 

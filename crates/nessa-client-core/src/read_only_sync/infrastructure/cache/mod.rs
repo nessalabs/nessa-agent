@@ -77,7 +77,3 @@ mod allocations;
 #[cfg(all(test, feature = "cli"))]
 #[path = "../../../../tests/read_only_sync/infrastructure/saved_output.rs"]
 mod saved_output_tests;
-
-#[cfg(test)]
-#[path = "../../../../tests/read_only_sync/infrastructure/random_runs.rs"]
-mod random_runs;
