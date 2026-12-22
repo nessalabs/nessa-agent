@@ -17,6 +17,7 @@ import {
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
 import { browsingProjects, type LibraryTab } from "../model/library-place"
+import { useCopyFromLink } from "./copy-from-link"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
 import { LibraryResults } from "./library-gallery"
@@ -110,7 +111,12 @@ export function LibraryPage() {
   const actions = useRowActions(refresh, leave)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
-  const making = folderMaking(shelf, clear)
+  const copying = useCopyFromLink(shelf, () => {
+    clear()
+    go({ type: "tab", tab: "artifacts" })
+    refresh()
+  })
+  const making = { ...folderMaking(shelf, clear), ...copying.making }
   return (
     <LibraryArea making={making}>
       <div className="library-page" data-library-page>
@@ -148,7 +154,7 @@ export function LibraryPage() {
             value={typed}
             onValueChange={setTyped}
           />
-          <LibraryAdd making={making} />
+          <LibraryAdd making={making} button={copying.add} />
         </div>
         {project === null && folder === null ? (
           <Tabs
@@ -192,6 +198,7 @@ export function LibraryPage() {
             />
           </>
         )}
+        {copying.box}
       </div>
     </LibraryArea>
   )
