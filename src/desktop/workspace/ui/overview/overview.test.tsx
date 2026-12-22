@@ -494,6 +494,10 @@ describe("the agents overview", () => {
     expect(card("first")?.querySelector(".agents-request-why")?.textContent).toBe(line)
     expect(card("first")?.querySelector(".agents-request-command")).toBeNull()
     expect(card("first")?.getAttribute("aria-label")).toContain("anyone with the link")
+    const answers = card("first")?.querySelectorAll("[data-option]") ?? []
+    const words = [...answers].map((each) => each.textContent)
+    expect(words).toContain("Not now")
+    expect(words.some((each) => each?.startsWith("Publish"))).toBe(true)
   })
 
   it("E2-1 (#390): a row for an app's message shows an override in its server's name as U+FFFD", async () => {

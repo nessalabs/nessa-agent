@@ -19,7 +19,7 @@ export interface LiveProps {
   readonly source: PublishSource
   readonly sharing: Sharing
   readonly page: PublishedPage
-  readonly people: readonly PagePerson[]
+  readonly people: readonly PagePerson[] | null
   readonly clash: PageClash | null
   readonly onAccess: (access: PageAccess) => void
   readonly onMerge: () => void

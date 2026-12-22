@@ -1,3 +1,4 @@
+import { refusalOf } from "../../cloud/model/refusal"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { PublishedPage } from "../model/page"
 import type { ShareRead } from "../model/share"
@@ -23,7 +24,10 @@ async function withPeople(
   page: PublishedPage,
 ): Promise<ShareRead> {
   const [people, clash] = await Promise.all([
-    readEveryone(source, page.pageId),
+    readEveryone(source, page.pageId).catch((cause: unknown) => {
+      if (refusalOf(cause).kind === "not_available") return null
+      throw cause
+    }),
     page.kind === "app" ? readClash(source, page) : null,
   ])
   return { standing: { kind: "page", page }, people, clash }

@@ -1,12 +1,12 @@
 use super::connection::{Connection, LiveEvent, LiveEvents, Piece};
 use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
-    OwedRecord, Receipt, SavedChange, VersionRefusal,
+    OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
-use super::service::{AgentEdit, Outside, OutsidePresence};
+use super::service::{AgentEdit, Outside, OutsidePresence, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber,
-    WriterId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
+    SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
     adds_only_as, copy_is_due, fits, is_outside, splice_growth, state_fits, state_growth,
@@ -17,6 +17,7 @@ use nessa_docs_core::saved_log::{
     EndReason, LogWrite, OwedVersion, SavedLog, StepRefusal, VersionBy,
 };
 use nessa_docs_core::version_timer::VersionTimer;
+use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -56,6 +57,7 @@ pub(super) struct Session {
     text_bytes: usize,
     state_bytes: usize,
     without_room: bool,
+    access_asked: Instant,
     log_changes: u64,
     log_bytes: u64,
 }
@@ -106,10 +108,10 @@ fn presence_fits(data: Option<&[u8]>) -> bool {
 pub(super) async fn may(
     ports: &DocPorts,
     doc: &DocId,
-    person: &PersonId,
+    caller: &Caller,
     ask: AccessAsk,
 ) -> Result<bool, DocRefusal> {
-    let answer = ports.access.may(doc, person, ask).await;
+    let answer = ports.access.may(doc, caller, ask).await;
     answer.ok_or(DocRefusal::Unavailable)
 }
 
@@ -156,6 +158,7 @@ impl Session {
             text_bytes: 0,
             state_bytes: 0,
             without_room: false,
+            access_asked: clock::now(),
             log_changes: 0,
             log_bytes: 0,
         };
@@ -206,8 +209,29 @@ impl Session {
         if !self.log.is_settled() {
             return Ok(());
         }
-        let newest = self.ports.versions.newest(&self.doc).await?;
+        let newest = self.newest().await?;
         self.take_version(newest).await
+    }
+
+    async fn newest(&mut self) -> Result<NewestVersion, DocRefusal> {
+        let newest = self.ports.versions.newest(&self.doc).await;
+        self.unless_gone(newest)
+    }
+
+    async fn left(&mut self) -> Result<VersionsLeft, DocRefusal> {
+        let left = self.ports.versions.left(&self.doc).await;
+        self.unless_gone(left)
+    }
+
+    fn unless_gone<T>(&mut self, answer: Result<T, VersionRefusal>) -> Result<T, DocRefusal> {
+        if matches!(answer, Err(VersionRefusal::Gone)) {
+            self.end(EndReason::Removed);
+        }
+        Ok(answer?)
+    }
+
+    pub(super) fn owes(&self, seq: u64) -> bool {
+        self.owed.iter().any(|owed| owed.version.seq >= seq)
     }
 
     async fn take_version(&mut self, newest: NewestVersion) -> Result<(), DocRefusal> {
@@ -243,8 +267,8 @@ impl Session {
         self.connections.contains_key(&connection)
     }
 
-    pub(super) fn is_over(&self) -> bool {
-        self.log.ended().is_some()
+    pub(super) fn ended(&self) -> Option<EndReason> {
+        self.log.ended()
     }
 
     pub(super) fn text(&self) -> String {
@@ -253,10 +277,6 @@ impl Session {
 
     pub(super) fn number(&self) -> SessionNumber {
         self.number
-    }
-
-    pub(super) fn version(&self) -> u32 {
-        self.version
     }
 
     pub(super) fn end(&mut self, reason: EndReason) {
@@ -281,8 +301,8 @@ impl Session {
         Ok(ready?)
     }
 
-    async fn may(&self, person: &PersonId, ask: AccessAsk) -> Result<bool, DocRefusal> {
-        may(&self.ports, &self.doc, person, ask).await
+    async fn may(&self, caller: &Caller, ask: AccessAsk) -> Result<bool, DocRefusal> {
+        may(&self.ports, &self.doc, caller, ask).await
     }
 
     fn fail(&mut self, error: &DocLogError) -> DocRefusal {
@@ -301,15 +321,15 @@ impl Session {
 
     pub(super) async fn join(
         &mut self,
-        author: Author,
+        caller: Caller,
         have: Option<&[u8]>,
         is_seen: bool,
     ) -> Result<Joined, DocRefusal> {
         self.sweep();
-        if !self.may(&author.person, AccessAsk::Read).await? {
+        if !self.may(&caller, AccessAsk::Read).await? {
             return Err(DocRefusal::NotFound);
         }
-        let can_write = self.may(&author.person, AccessAsk::Write).await?;
+        let can_write = self.may(&caller, AccessAsk::Write).await?;
         if self.connections.len() >= MAX_CONNECTIONS {
             return Err(DocRefusal::Full);
         }
@@ -317,10 +337,11 @@ impl Session {
         let change = self.merged.lacking(have);
         let change = change.map_err(|refusal| self.refuse(refusal))?;
         let log = self.ports.log.clone();
-        let writer = log.new_writer(&self.doc, self.number, &author.person).await;
+        let person = caller.author.person.clone();
+        let writer = log.new_writer(&self.doc, self.number, &person).await;
         let writer = writer.map_err(|error| self.fail(&error))?;
-        self.holders.insert(writer, author.person.clone());
-        let (mut connection, events) = Connection::open(author, writer, can_write);
+        self.holders.insert(writer, person);
+        let (mut connection, events) = Connection::open(caller, writer, can_write);
         connection.is_seen = is_seen;
         if is_seen {
             self.tell(&connection.here(), None);
@@ -353,15 +374,15 @@ impl Session {
     async fn writer(&mut self, id: WriterId) -> Result<Author, DocRefusal> {
         self.ready()?;
         let connection = self.connections.get(&id).ok_or(DocRefusal::Ended)?;
-        let author = connection.author.clone();
+        let caller = connection.caller.clone();
         if !connection.can_write {
             return Err(DocRefusal::ReadOnly);
         }
-        if !self.may(&author.person, AccessAsk::Write).await? {
+        if !self.may(&caller, AccessAsk::Write).await? {
             self.ask_again(id).await;
             return Err(DocRefusal::ReadOnly);
         }
-        Ok(author)
+        Ok(caller.author)
     }
 
     pub(super) fn add_piece(
@@ -646,9 +667,13 @@ impl Session {
         let owed = owed.into_iter().flat_map(|owed| owed.written);
         let later = std::mem::take(&mut self.unversioned);
         self.unversioned = owed.chain(later).collect();
+        self.is_without_room();
+        Ok(())
+    }
+
+    fn is_without_room(&mut self) {
         self.timer = VersionTimer::since(Some(self.ports.clock.now_ms()));
         self.without_room = true;
-        Ok(())
     }
 
     fn start_timer(&mut self) {
@@ -656,21 +681,19 @@ impl Session {
         self.timer = VersionTimer::since(first);
     }
 
-    async fn room_for_versions(&self, texts: &[&str]) -> Result<(), DocRefusal> {
-        let left = self.ports.versions.left(&self.doc).await? as usize;
-        if left >= self.owed.len() + texts.len() {
+    async fn room_for_versions(&mut self, texts: &[&str]) -> Result<(), DocRefusal> {
+        let left = self.left().await?;
+        let owed = self.owed.iter().map(|owed| owed.version.text.clone());
+        let owed: Vec<Arc<str>> = owed.collect();
+        let owed = owed.iter().map(AsRef::as_ref);
+        let texts = owed.chain(texts.iter().copied()).map(kept_text);
+        if left.holds(texts.clone()) {
             return Ok(());
         }
-        let newest = self.ports.versions.newest(&self.doc).await?.text;
-        let owed = self.owed.iter().map(|owed| owed.version.text.as_ref());
+        let newest = self.newest().await?.text;
         let mut before = newest.as_str();
-        let mut needed = 0;
-        for text in owed.chain(texts.iter().copied()) {
-            let text = kept_text(text);
-            needed += usize::from(text != before);
-            before = text;
-        }
-        if left < needed {
+        let new = texts.filter(|text| std::mem::replace(&mut before, text) != *text);
+        if !left.holds(new) {
             return Err(DocRefusal::VersionCap);
         }
         Ok(())
@@ -682,7 +705,11 @@ impl Session {
             return Ok(());
         }
         let text: Arc<str> = self.merged.text().into();
-        self.room_for_versions(&[&text]).await?;
+        let room = self.room_for_versions(&[&text]).await;
+        if room == Err(DocRefusal::VersionCap) {
+            self.is_without_room();
+        }
+        room?;
         let Some(write) = self.log.version()? else {
             return Ok(());
         };
@@ -710,24 +737,26 @@ impl Session {
         Ok(self.version)
     }
 
-    pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<(), DocRefusal> {
+    pub(super) async fn edit(&mut self, edit: &AgentEdit) -> Result<u64, DocRefusal> {
         self.ready()?;
         let AgentEdit {
-            author,
+            caller,
             request,
             edits,
         } = edit;
-        if !self.may(&author.person, AccessAsk::Write).await? {
+        if !self.may(caller, AccessAsk::Write).await? {
             return Err(DocRefusal::ReadOnly);
         }
-        if self.receipt(author, request).await?.is_some() {
-            return Ok(());
+        let author = &caller.author;
+        if let Some(receipt) = self.receipt(author, request).await? {
+            return Ok(receipt.seq);
         }
         self.follow_newest().await?;
         let before = self.merged.text();
         let located = locate(&before, edits).map_err(DocRefusal::Edit)?;
         if located.text == before {
-            return self.version_typing().await;
+            self.version_typing().await?;
+            return Ok(self.log.head());
         }
         if !fits(0, located.text.len(), self.ports.document_bytes) {
             return Err(DocRefusal::TooLarge);
@@ -762,7 +791,7 @@ impl Session {
             }
         }
         self.show(write.head, delta, author, None);
-        Ok(())
+        Ok(write.head)
     }
 
     pub(super) async fn receipt(
@@ -927,7 +956,7 @@ impl Session {
         }
         let left = LiveEvent::Presence {
             writer: gone.writer,
-            by: gone.author.clone(),
+            by: gone.caller.author.clone(),
             here: false,
             data: None,
         };
@@ -954,12 +983,22 @@ impl Session {
             return;
         }
         self.sweep();
+        if clock::now() - self.access_asked >= LOOK_AGAIN {
+            self.access_asked = clock::now();
+            self.access_changed(None).await;
+            if self.ended().is_some() {
+                return;
+            }
+        }
         let due = self.timer.is_due(self.ports.clock.now_ms());
         let mut capped = self.without_room;
         if due || (!self.has_writers() && !self.without_room) {
             if let Err(refusal) = self.version_typing().await {
                 tracing::warn!(doc = %self.doc, ?refusal, "a version was not made");
                 capped = refusal == DocRefusal::VersionCap;
+            }
+            if self.ended().is_some() {
+                return;
             }
         }
         if let Err(refusal) = self.copy_when_due().await {
@@ -988,12 +1027,15 @@ impl Session {
         let Some(connection) = self.connections.get(&id) else {
             return;
         };
-        let person = connection.person().clone();
+        let caller = connection.caller.clone();
         let could_write = connection.can_write;
-        let reads = self.may(&person, AccessAsk::Read).await;
-        let writes = self.may(&person, AccessAsk::Write).await;
+        let reads = self.may(&caller, AccessAsk::Read).await;
+        let writes = self.may(&caller, AccessAsk::Write).await;
         match (reads, writes) {
-            (Ok(false), _) => self.disconnect(id, ConnectionEnd::AccessEnded),
+            (Ok(false), _) => {
+                let _gone_ends_the_session = self.left().await;
+                self.disconnect(id, ConnectionEnd::AccessEnded);
+            }
             (Ok(true), Ok(writes)) if writes == could_write => {}
             _ => self.disconnect(id, ConnectionEnd::Reload),
         }

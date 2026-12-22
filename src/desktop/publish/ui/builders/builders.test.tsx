@@ -282,6 +282,12 @@ describe("the Builders tab", () => {
     })
     await stuck.show(tab(await source.page(pageId)))
     expect(shown()).toContain("Builders couldn’t be read.")
+    const later = worldOf("build-builders", {
+      people: () => Promise.reject(new CloudRefused({ kind: "not_available" })),
+    })
+    await later.show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Inviting builders isn’t available yet.")
+    expect(shown()).not.toContain("Try again")
   })
 
   it("[BUILDUI-003|test|invite] invites someone to build and clears the field", async () => {
