@@ -471,6 +471,15 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   (`SessionAccessory`, drawn by the workspace's slot). Counts live in
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
+- What a person does with an artifact in the Library
+  ([contract](../design/features/desktop/library-actions.md)) is
+  `src/desktop/library/`, whose map is `index.ts`. `model/library-place.ts` owns
+  where the Library is, `model/library-folders.ts` what is drawn in which folder
+  and what a finished move did, and `model/library-where.ts` what a row says
+  about its place. `application/ports.ts` is the folder port, with its stand-in
+  in `adapters/in-memory/`. `LibraryProvider` gives a window its folder source,
+  chosen in `src/desktop/dependencies.ts`, and `openLibrary` opens the Library
+  from another part of the window.
 - What the desktop's Nessa Cloud screens read is two verticals
   ([contract](../design/features/desktop/cloud-contract.md)).
   `src/desktop/publish/` owns published pages and `src/desktop/cloud/` owns

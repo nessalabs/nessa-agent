@@ -1,0 +1,54 @@
+import type { CopyState } from "../../cloud/model/copies"
+import type { PublishedPage } from "../../publish/model/page"
+import type { FolderMoves, LibraryFolder } from "./library-folders"
+
+export type RowAction =
+  | { readonly kind: "open" }
+  | { readonly kind: "chat" }
+  | { readonly kind: "copyLink"; readonly url: string }
+  | { readonly kind: "pageSettings"; readonly page: PublishedPage }
+  | { readonly kind: "sync"; readonly on: boolean }
+  | { readonly kind: "setUpSyncing" }
+  | { readonly kind: "moveTo"; readonly folders: readonly LibraryFolder[] }
+  | { readonly kind: "moveOut"; readonly folder: LibraryFolder }
+
+export interface RowFacts {
+  readonly page: PublishedPage | undefined
+  readonly copy: CopyState | undefined
+  readonly moves: FolderMoves
+  readonly pageSettings: boolean
+}
+
+const syncActions: Readonly<Record<CopyState, RowAction | undefined>> = {
+  off: { kind: "setUpSyncing" },
+  only_here: { kind: "sync", on: true },
+  failed: { kind: "sync", on: true },
+  waiting: { kind: "sync", on: false },
+  copied: { kind: "sync", on: false },
+  not_copyable: undefined,
+}
+
+export function rowActions(facts: RowFacts): readonly (readonly RowAction[])[] {
+  return [
+    [{ kind: "open" } as const, { kind: "chat" } as const],
+    cloudActions(facts),
+    folderActions(facts.moves),
+  ].filter((group) => group.length > 0)
+}
+
+function cloudActions({ page, copy, pageSettings }: RowFacts): readonly RowAction[] {
+  if (page)
+    return [
+      { kind: "copyLink", url: page.url },
+      ...(pageSettings ? [{ kind: "pageSettings", page } as const] : []),
+    ]
+  const sync = copy === undefined ? undefined : syncActions[copy]
+  return sync ? [sync] : []
+}
+
+function folderActions({ to, outOf }: FolderMoves): readonly RowAction[] {
+  return [
+    ...(to.length > 0 ? [{ kind: "moveTo", folders: to } as const] : []),
+    ...(outOf ? [{ kind: "moveOut", folder: outOf } as const] : []),
+  ]
+}

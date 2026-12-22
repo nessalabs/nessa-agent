@@ -52,7 +52,7 @@ export default story(
     await waitForCards(page, ["notes.md", "plan.md"], abort, "nothing opened yet")
     assert.match(
       await page.locator('[data-library-card="plan.md"] .library-card-meta').innerText(),
-      /Published /,
+      /Updated /,
       "a row nobody opened says when it was published",
     )
 

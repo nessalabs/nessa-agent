@@ -34,6 +34,8 @@ import {
   type InMemorySource,
 } from "./workspace/sample"
 import type { CloudSources } from "./cloud"
+import type { FolderSource } from "./library"
+import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
@@ -72,6 +74,7 @@ export interface SampleParts {
   readonly terminals: TerminalSource
   readonly installedApps: InstalledAppsGateway
   readonly cloud?: CloudSources
+  readonly libraryFolders?: FolderSource
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -90,6 +93,9 @@ function sampleParts(
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
   const trips = scene ? sampleTrips(scene.tripVersions) : undefined
+  const folders = scene
+    ? sampleFolders({ now, after, weather: () => scene.weather })
+    : undefined
   const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   return {
     source,
@@ -121,6 +127,7 @@ function sampleParts(
       seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
       now,
       digestOf: sampleArtifactDigest,
+      ...(folders ? { folderOf: folders.folderOf } : {}),
     }),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
@@ -128,6 +135,7 @@ function sampleParts(
       pinned: ["student-workspace"],
     }),
     ...(scene ? { cloud: sampleCloud(scene, { now, after }) } : {}),
+    ...(folders ? { libraryFolders: folders } : {}),
   }
 }
 export { seedParkingMock } from "./issues/fixture/parking-mock"

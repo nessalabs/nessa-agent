@@ -573,3 +573,72 @@
 .library-tabs > .library-tab::after {
   height: 2px !important;
 }
+
+.library-page {
+  min-height: 100%;
+}
+
+.library-own-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.library-folders-failed,
+.library-unread {
+  margin: 0 0 22px;
+}
+
+.library-again {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.library-own-folders [aria-busy],
+.library-card[data-pending],
+.library-row[data-pending] {
+  opacity: 0.5;
+}
+
+.library-menu-label {
+  overflow: hidden;
+  max-width: 260px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-filter-menu[data-state="closed"]:not(:has([data-chosen])) {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .library-page .library-search {
+    width: 150px;
+  }
+
+  .library-filters {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-left: -8px;
+  }
+
+  .library-layout {
+    margin-left: auto;
+  }
+
+  .library-row-project {
+    display: none;
+  }
+
+  .library-row-when {
+    width: auto;
+    padding-left: 12px;
+  }
+}

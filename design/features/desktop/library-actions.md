@@ -1,0 +1,113 @@
+# Library actions: folders, menus and where artifacts are
+
+## User intent
+
+The Library lists every artifact, but a person could only open one, go to its
+chat or delete it, and only from a small ⋯ button. Saurav asked for folders,
+right-click menus, a way to see what is online, and a quiet look:
+
+- "no globe or cloud icons on the cards", a grey word instead.
+- One filter menu at a time.
+- Right-click for New artifact and New folder.
+
+The agreed look is the "Library" states of the
+[mock](https://claude.ai/artifact/EapuWRqJ8Jj4J6xq6pg6nw).
+
+## Sources
+
+- What a screen reads from Nessa Cloud: [cloud contract](cloud-contract.md)
+  (CLOUDUI rules). Folders follow the same port shape.
+- The listing: [artifact library](../gateway/artifact-library.md) (LIBRARY rules).
+- Models: `src/desktop/library/model/`. Ports: `src/desktop/library/application/`.
+
+## Observations and assumptions
+
+- A folder is on one computer. It is either in one project or in none, and it
+  holds artifacts, never folders.
+- An artifact is in at most one folder. A row says which.
+- A computer that cannot keep folders answers `not_available`. The window then
+  offers no folders. Until the gateway part (G6) is merged, every real gateway
+  is like that.
+- A row's place comes from two reads: the published pages, and the copy states.
+  Either can be missing or late.
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant W as Library
+    participant S as Folder source
+    participant L as Artifact listing
+    P->>W: drops Trip planner on Trips
+    W->>S: move, with a new id
+    Note over W: the card dims
+    S-->>W: done
+    Note over W: the window remembers the move
+    W->>L: lists again
+    Note over W: the old rows stay on screen, so without the memory the card would come back
+    L-->>W: rows that say the new folder
+    Note over W: the memory is dropped
+```
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Which folders exist, and what is in them | the folder source, on each computer |
+| Tab, open project, open folder, Where, which name is being typed | `model/library-place.ts` |
+| What a finished move did until the next listing | `MovedRows` in `model/library-folders.ts` |
+| Published, synced or only here | `cloud/model/copies.ts` over the two reads |
+| Whether a change may be sent, and its id | `cloud/model/held.ts` |
+| Turning syncing on or off, with its password | Settings › Accounts |
+| Which artifact is open | not here; the workspace |
+
+## Requirements
+
+- **LIBACT-001** [property]: The open folder is one the last read of folders holds, opened from a screen that draws it. A name is typed only where folders are drawn. New folder goes to that screen first.
+  Required scenarios: every-place, lost-folder-is-caught, naming-elsewhere-is-caught, new-folder-from-anywhere
+- **LIBACT-002**: An artifact is left out of a list only when its folder's tile is on the same screen. A project's page draws that project's folders, the Artifacts tab draws the others, and Recents draws none. Once a search or a filter narrows the list, it looks inside every folder.
+  Required scenarios: folders-of-a-place, narrowed-is-flat, hidden-only-by-its-tile
+- **LIBACT-003** [property]: A finished move is never shown undone, whatever order the change, the listings and other windows' moves arrive in.
+  Required scenarios: every-order-of-moves, no-memory-is-caught, early-listing-is-caught
+- **LIBACT-004**: An artifact can go to a folder on its own computer that is in no project or in the artifact's project, and out of its folder. Something shared by another person cannot be moved. Deleting a folder keeps its artifacts. Every one of these works by pointer and by keyboard, and focus stays in the list.
+  Required scenarios: where-it-may-go, deleted-folder-keeps-its-artifacts, gone-or-away, folders-by-pointer-and-keyboard
+- **LIBACT-005**: The line under a title says "Published" when the artifact is online, or "Only here" when syncing is on and this one is not synced. It says nothing when it is synced, when the Where filter already says so, when the state is not known, or when another person shared it. No icon says it.
+  Required scenarios: one-word, shared-rows
+- **LIBACT-006**: Where lists published, synced or only-here artifacts. A place that was not read is never shown as an empty list. Copy states are asked at most a hundred at a time, once for each row, and again after a change. One press on another filter closes the open menu and opens that one.
+  Required scenarios: unknown-is-not-nothing, syncing-known, only-new-rows, late-answer-after-a-change, every-page, where-filter-and-one-menu
+- **LIBACT-007**: Right-click on a card and its ⋯ button offer the same actions, and only those its state allows.
+  Required scenarios: menu-by-state, same-menu-by-right-click
+- **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen.
+  Required scenarios: open-filtered
+
+## Cost
+
+With r rows drawn, f folders and p published pages: a render is O(r + f), a
+card's menu is O(f), and reading pages is O(p) at open and when they change.
+Copy states cost O(new rows / 100) calls a page. Filtering by Where happens in
+the window, so a rare place can read the whole listing, a page at a time.
+
+## Alternatives
+
+- Asking the gateway for "artifacts in no folder". An artifact in a project's
+  folder would then vanish from the Artifacts tab, where that folder is not
+  drawn. The window hides only what a tile on screen holds.
+- Keeping type and person filters inside the open level. A person who looks for
+  images wants all of them, not the ones outside folders.
+- Showing a move before it is done. A refused move would jump back.
+- A count on each folder. It costs a read for each folder, and the thread that
+  owns the listing left it out.
+
+## Plan
+
+The gateway's folder methods (G6) and page settings (D3) come later. G6 adds an
+adapter that keeps `cloud/testing/part-contract.ts`, and maps a row's folder to
+`folderId`. D3 passes `pageSettings` in the row actions. D1 passes New artifact.
+
+## Verification
+
+`library-place.test.ts` and `library-folders.test.ts` search every order of
+events within their bounds with the real reducers, and four broken variants must
+each fail. The window stories are `library-folders-by-hand`,
+`library-where-filter` and `library-right-click` in
+`verification/eval/desktop/stories`. The first two run on sample data, because no
+gateway keeps folders yet; the third runs on a real gateway.
