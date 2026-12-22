@@ -249,6 +249,9 @@ impl Works {
         let looked = keeper.signed_in.look().await;
         let is_known = looked != Err(StoreProblem::Unavailable);
         let present = keeper.signed_in.generation().zip(looked.ok().flatten());
+        if is_known && (present.is_none() || self.present != present) {
+            keeper.keys.nobody_is_ready();
+        }
         if is_known && self.present != present {
             self.present = present;
             self.pace = Pace::default();

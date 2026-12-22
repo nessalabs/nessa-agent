@@ -21,7 +21,7 @@ pub struct CopiedComments {
 
 #[async_trait]
 pub trait ChatFacts: Send + Sync {
-    async fn title(&self, conversation: &ConversationId) -> Option<String>;
+    async fn title(&self, conversation: &ConversationId) -> Result<Option<String>, SourceProblem>;
 
     async fn comments_file(&self, comments: CopiedComments) -> Result<Vec<u8>, SourceProblem>;
 }
@@ -225,10 +225,6 @@ impl CopySource for StoredArtifacts {
         Ok(found.map(|one| one.change))
     }
 
-    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem> {
-        Ok(self.bound()?.of(person, artifact).await?.is_some())
-    }
-
     async fn artifact(
         &self,
         person: &str,
@@ -240,7 +236,7 @@ impl CopySource for StoredArtifacts {
         let versions = bound.store.versions(found.id).await.map_err(problem_of)?;
         let comments = bound.comments(&found).await?;
         let chat_title = match &found.made_in {
-            Some(conversation) => bound.chats.title(conversation).await,
+            Some(conversation) => bound.chats.title(conversation).await?,
             None => None,
         };
         Ok(SourceArtifact {

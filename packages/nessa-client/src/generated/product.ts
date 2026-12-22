@@ -11721,7 +11721,7 @@ export interface CopyRow {
   /** When it was copied, in milliseconds since the Unix epoch. */
   copiedAt: number
 }
-/** List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on. */
+/** List what one computer has copied, in a fixed order. It answers from Nessa Cloud, whether or not that computer is on. */
 export interface CopiesListParams {
   /** The computer. */
   computerId: CloudDeviceId
@@ -11732,10 +11732,12 @@ export interface CopiesListParams {
 export interface CopiesListResult {
   /** These copies. */
   copies: CopyRow[]
+  /** How many copies on this page could not be trusted or opened, and are left out of copies. */
+  unreadable: number
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
 }
-/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here. */
+/** off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: somebody else turned copies on here, so only theirs are copied. */
 export const ArtifactCopyState = {
   Off: "off",
   OnlyHere: "only_here",
@@ -11757,7 +11759,7 @@ export interface CopiesFindParams {
   /** The artifacts. */
   artifactIds: ArtifactId[]
 }
-/** The artifacts asked about, in the order asked. An id that is missing is one the caller may not see. */
+/** The artifacts asked about, in the order asked. An id that is missing is not one of the caller's own artifacts. */
 export interface CopiesFindResult {
   /** Their copies. */
   copies: ArtifactCopy[]

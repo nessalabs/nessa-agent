@@ -4539,21 +4539,27 @@ impl ConversationService {
     /// (`a_read_carries_the_title_the_list_shows`). A summary that cannot be
     /// read is logged and the view goes without a title.
     pub async fn title(&self, id: &ConversationId) -> Option<String> {
-        match self.inner.summaries.load(id).await {
-            Ok(summary) => summary
-                .as_ref()
-                .and_then(ConversationSummary::title)
-                .map(|title| title.as_str().to_owned()),
-            Err(error) => {
-                tracing::warn!(
-                    conversation_id = %id,
-                    %error,
-                    "conversation summary could not be read; the view has no title"
-                );
-                None
-            }
-        }
+        self.saved_title(id).await.unwrap_or_else(|error| {
+            tracing::warn!(
+                conversation_id = %id,
+                %error,
+                "conversation summary could not be read; the view has no title"
+            );
+            None
+        })
     }
+
+    pub async fn saved_title(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<String>, ConversationError> {
+        let summary = self.inner.summaries.load(id).await?;
+        Ok(summary
+            .as_ref()
+            .and_then(ConversationSummary::title)
+            .map(|title| title.as_str().to_owned()))
+    }
+
     pub fn check_message(&self, execution: &str, text: &str) -> Result<(), ConversationError> {
         Self::canonical_user_message(
             self.inner.limits.max_input_bytes,

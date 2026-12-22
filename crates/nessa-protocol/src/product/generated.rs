@@ -13094,6 +13094,7 @@ pub struct CopiesListParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesListResult {
     pub copies: Vec<CopyRow>,
+    pub unreadable: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }

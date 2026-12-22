@@ -254,3 +254,33 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
         assert_eq!((after.0 - before.0, after.1 - before.1), (calls, calls));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_read_under_way_shows_nothing_after_the_sign_in_or_the_vault_went() {
+    for (now, answer) in [
+        (Ok(None), ReadProblem::NotConnected),
+        (Err(KeyProblem::VaultLocked), ReadProblem::VaultLocked),
+        (
+            Ok(Some(signed_in("another", LAPTOP))),
+            ReadProblem::NotConnected,
+        ),
+    ] {
+        let desk = World::new();
+        desk.source.write(PERSON, "a", b"x".to_vec());
+        turn_on(&desk).await;
+        let laptop = laptop(&desk);
+        let reader = Arc::new(laptop.reader());
+        reader.read(DESK, "a", 1, 0).await.unwrap();
+        reader.forget();
+        let slow = Fault::Slow(std::time::Duration::from_secs(30));
+        desk.cloud.faults.break_next(1, slow);
+        let reading = tokio::spawn({
+            let reader = reader.clone();
+            async move { reader.read(DESK, "a", 1, 0).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        laptop.sign_ins.set(now);
+        reader.forget();
+        assert_eq!(reading.await.unwrap(), Err(answer));
+    }
+}

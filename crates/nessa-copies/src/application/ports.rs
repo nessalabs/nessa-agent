@@ -174,8 +174,6 @@ pub trait CopySource: Send + Sync {
 
     async fn change_of(&self, person: &str, artifact: &str) -> Result<Option<u64>, SourceProblem>;
 
-    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem>;
-
     async fn artifact(&self, person: &str, artifact: &str)
         -> Result<SourceArtifact, SourceProblem>;
 

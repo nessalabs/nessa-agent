@@ -1,5 +1,6 @@
 use super::*;
 
+use std::collections::BTreeMap;
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_artifacts::application::{
     ArtifactOwner, ArtifactWrite, CommentWrite, VersionAsk, VersionDraft, WriteTarget,
@@ -7,7 +8,10 @@ use nessa_artifacts::application::{
 use nessa_artifacts::domain::{
     CommentAnchor, CommentAuthorKind, CommentChange, CommentId, CommentText, WholeWriter,
 };
-use nessa_auth::domain::{AppNamespace, Owner};
+use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
+use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
+use nessa_auth::application::ports::PortFuture;
+use nessa_auth::domain::{AppNamespace, Owner, PersonName};
 use nessa_copies::application::CopySource;
 use nessa_copies::domain::SourceProblem;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -24,8 +28,8 @@ struct Chats;
 
 #[async_trait]
 impl ChatFacts for Chats {
-    async fn title(&self, conversation: &ConversationId) -> Option<String> {
-        (conversation.to_string() == CHAT).then(|| "Trip plans".into())
+    async fn title(&self, conversation: &ConversationId) -> Result<Option<String>, SourceProblem> {
+        Ok((conversation.to_string() == CHAT).then(|| "Trip plans".into()))
     }
 
     async fn comments_file(&self, comments: CopiedComments) -> Result<Vec<u8>, SourceProblem> {
@@ -359,7 +363,9 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
     first.opens_its_artifacts();
     let artifact = format!("{:032x}", 1);
     let device = first.device();
-    let many = |count: usize| json!({"artifactIds": vec![artifact.clone(); count]});
+    let many = |count: usize| {
+        json!({"artifactIds": (0..count).map(|n| format!("{n:032x}")).collect::<Vec<_>>()})
+    };
     let long = "x".repeat(257);
     for (method, params) in [
         ("copies.status", json!({"extra": 1})),
@@ -370,6 +376,8 @@ async fn spec_copy_020_params_outside_the_contract_are_refused() {
         ("copies.computers", json!({"cursor": ""})),
         ("copies.list", json!({"computerId": "device_1"})),
         ("copies.list", json!({"computerId": device, "cursor": "x".repeat(513)})),
+        ("copies.list", json!({"computerId": device, "cursor": "a b/"})),
+        ("copies.find", json!({"artifactIds": [artifact, artifact]})),
         ("copies.find", many(0)),
         ("copies.find", many(101)),
         ("copies.read", json!({"computerId": device, "artifactId": "x", "version": 1, "offset": 0})),
@@ -396,4 +404,139 @@ async fn spec_copy_021_a_key_made_later_starts_the_copies_that_wait_for_it() {
     };
     tokio::time::timeout(Duration::from_secs(20), there).await.unwrap();
     running.abort();
+}
+
+struct NamesFail;
+
+impl PersonAdmin for NamesFail {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+}
+
+struct ChatsWhoseNamesFail;
+
+#[async_trait]
+impl ChatFacts for ChatsWhoseNamesFail {
+    async fn title(&self, _: &ConversationId) -> Result<Option<String>, SourceProblem> {
+        Ok(None)
+    }
+
+    async fn comments_file(&self, comments: CopiedComments) -> Result<Vec<u8>, SourceProblem> {
+        let organization = OrganizationId::new("organization").unwrap();
+        written(Some(&NamesFail), &organization, comments).await
+    }
+}
+
+#[tokio::test]
+async fn spec_copy_017_names_that_were_not_read_are_not_copied_as_missing() {
+    let (first, _, _) = two_computers().await;
+    let organization = first.session.context().organization_id().clone();
+    let chats = Arc::new(ChatsWhoseNamesFail);
+    first.copied.bind(first.artifacts.clone(), organization, chats);
+    let plan = first.writes("plan.md", "one").await;
+    let (me, id) = (first.me(), plan.to_string());
+    assert!(first.copied.artifact(&me, &id).await.is_ok());
+    let thread = CommentChange::Thread {
+        id: comment_id(1),
+        version: 1,
+        anchor: None,
+        text: text("hello"),
+    };
+    first.comments(plan, NOW_MS, thread).await;
+    let read = first.copied.artifact(&me, &id).await;
+    assert!(matches!(read, Err(SourceProblem::Unavailable(_))));
+}
+
+#[tokio::test]
+async fn spec_copy_011_a_list_says_how_many_it_left_out() {
+    let (clouds, first, _, plan) = a_computer_with_copies().await;
+    first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    first.catches_up().await;
+    let mut changed = clouds.copies.copy_at(&first.device(), &plan.to_string()).unwrap();
+    changed.revision += 1;
+    clouds.copies.put_back(changed);
+    let asked = json!({"computerId": first.device()});
+    let page = first.asks("copies.list", asked).await;
+    assert_eq!(page["unreadable"], 1);
+    assert_eq!(page["copies"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_copy_010_a_pause_the_key_service_asked_for_is_kept() {
+    let (_, first, _, _) = a_computer_with_copies().await;
+    first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    first.service.fail_next([Fault::SlowDown]);
+    let turn = first.copies.copies.work().await;
+    let asked = Duration::from_secs(SLOWED_SECONDS.into());
+    assert!(matches!(turn, Turn::Wait(wait) if wait == asked), "{turn:?}");
+}
+
+#[tokio::test]
+async fn spec_copy_014_a_key_change_under_way_ends_on_record_when_copies_turn_off() {
+    let (_, first, _, _) = a_computer_with_copies().await;
+    first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    let pause = first.service.pause_at_make();
+    let copies = first.copies.copies.clone();
+    let working = tokio::spawn(async move { copies.work().await });
+    pause.reached.notified().await;
+    let off = json!({"requestId": "off", "on": false});
+    first.asks("copies.set", off).await;
+    working.await.unwrap();
+    pause.go_on.notify_one();
+    let ended = async {
+        loop {
+            let records = first.records();
+            let with = |what: &str| records.iter().filter(|one| (one["outcome"] == "requested") == (what == "requested")).count();
+            if with("requested") == with("ended") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), ended).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_copy_021_an_opened_vault_starts_the_copies_that_wait_for_it() {
+    let (clouds, first, _, _) = a_computer_with_copies().await;
+    let keys = first.keeper.keys().await.unwrap();
+    let copies = first.copies.clone().run(keys.ready(), keys.keys_replaced());
+    let running = [
+        tokio::spawn(AccountKeeper::run(Arc::downgrade(&first.keeper))),
+        tokio::spawn(copies),
+    ];
+    let ready = keys.ready();
+    let becomes = |key: Option<u32>| {
+        let mut ready = ready.clone();
+        async move {
+            let waits = ready.wait_for(|now| *now == key);
+            let heard = tokio::time::timeout(Duration::from_secs(20), waits).await;
+            assert!(heard.is_ok(), "{key:?} was not told");
+        }
+    };
+    becomes(Some(1)).await;
+    first.vault.lock(&first.window.lease()).unwrap();
+    becomes(None).await;
+    let more = first.writes("more.md", "more").await;
+    first.copies.copies.look_now();
+    first.vault.unlock(&first.window.lease(), passphrase()).unwrap();
+    let there = async {
+        while clouds.copies.copy_at(&first.device(), &more.to_string()).is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), there).await.unwrap();
+    running.iter().for_each(|one| one.abort());
 }

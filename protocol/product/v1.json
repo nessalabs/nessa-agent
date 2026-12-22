@@ -29687,7 +29687,7 @@
     "CopiesListParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List what one computer has copied, the most recently changed first. It answers from Nessa Cloud, whether or not that computer is on.",
+      "description": "List what one computer has copied, in a fixed order. It answers from Nessa Cloud, whether or not that computer is on.",
       "properties": {
         "computerId": { "$ref": "#/$defs/CloudDeviceId", "description": "The computer." },
         "cursor": {
@@ -29708,19 +29708,24 @@
           "items": { "$ref": "#/$defs/CopyRow" },
           "description": "These copies."
         },
+        "unreadable": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many copies on this page could not be trusted or opened, and are left out of copies."
+        },
         "next": {
           "$ref": "#/$defs/ListCursor",
           "description": "Present when later rows may remain: pass it as cursor for the next page.",
           "x-continues": "copies"
         }
       },
-      "required": ["copies"],
+      "required": ["copies", "unreadable"],
       "x-pageBytes": 49152
     },
     "ArtifactCopyState": {
       "type": "string",
       "enum": ["off", "only_here", "waiting", "copied", "failed", "not_copyable"],
-      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: it belongs to someone else, so it is never copied from here."
+      "description": "off: copies are off on this computer. only_here: the person keeps this artifact here. waiting: its newest version is still to send. copied: its newest version is in Nessa Cloud. failed: it can't be copied, such as one that is too large. not_copyable: somebody else turned copies on here, so only theirs are copied."
     },
     "ArtifactCopy": {
       "type": "object",
@@ -29754,7 +29759,7 @@
     "CopiesFindResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The artifacts asked about, in the order asked. An id that is missing is one the caller may not see.",
+      "description": "The artifacts asked about, in the order asked. An id that is missing is not one of the caller's own artifacts.",
       "properties": {
         "copies": {
           "type": "array",

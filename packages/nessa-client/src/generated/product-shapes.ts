@@ -2702,7 +2702,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   CopiesListParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"computerId":{"$ref":"CloudDeviceId"},"cursor":{"$ref":"ListCursor"}},"required":["computerId"]}',
   CopiesListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"copies":{"type":["array"],"maxItems":50,"items":{"$ref":"CopyRow"}},"next":{"$ref":"ListCursor"}},"required":["copies"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"copies":{"type":["array"],"maxItems":50,"items":{"$ref":"CopyRow"}},"unreadable":{"type":["integer"],"minimum":0},"next":{"$ref":"ListCursor"}},"required":["copies","unreadable"]}',
   CopiesReadParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"computerId":{"$ref":"CloudDeviceId"},"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"offset":{"type":["integer"],"minimum":0,"maximum":67108863}},"required":["computerId","artifactId","version","offset"]}',
   CopiesReadResult:

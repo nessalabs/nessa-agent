@@ -43,7 +43,10 @@ impl From<KeyProblem> for ReadProblem {
             KeyProblem::VaultLocked => Self::VaultLocked,
             KeyProblem::Missing => Self::AccountKeyMissing,
             KeyProblem::NotSignedIn => Self::NotConnected,
-            KeyProblem::Changing | KeyProblem::Unavailable => Self::CloudUnavailable,
+            KeyProblem::Changing | KeyProblem::Unavailable | KeyProblem::SlowDown { .. } => {
+                Self::CloudUnavailable
+            }
+            KeyProblem::StorageUnavailable => Self::StorageUnavailable,
             KeyProblem::NotFound => Self::CopyNotFound,
             KeyProblem::NotTrusted => Self::Unreadable,
         }
@@ -156,6 +159,12 @@ impl CopyReader {
         })
     }
 
+    async fn still(&self, reading: &Reading) -> Result<(), ReadProblem> {
+        let now = self.reading().await?.signed_in;
+        let is_same = now.account == reading.signed_in.account;
+        is_same.then_some(()).ok_or(ReadProblem::NotConnected)
+    }
+
     pub async fn computers(
         &self,
         after: Option<&str>,
@@ -200,6 +209,7 @@ impl CopyReader {
                 Err(problem) => return Err(problem),
             }
         }
+        self.still(&reading).await?;
         Ok(CopyRows {
             rows,
             unreadable,
@@ -297,13 +307,15 @@ impl CopyReader {
             gateway: computer.to_owned(),
             artifact: artifact.to_owned(),
         };
-        match self.read_once(&reading, &place, version, offset).await {
+        let piece = match self.read_once(&reading, &place, version, offset).await {
             Err(ReadProblem::CopyNotFound) => {
                 self.held().whole = None;
                 self.read_once(&reading, &place, version, offset).await
             }
             done => done,
-        }
+        }?;
+        self.still(&reading).await?;
+        Ok(piece)
     }
 
     async fn whole(&self, reading: &Reading, place: &Place) -> Result<Whole, ReadProblem> {

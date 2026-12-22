@@ -1,5 +1,5 @@
 use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
-use nessa_copies::application::{ChangeProblem, CopiesState};
+use nessa_copies::application::{ChangeProblem, CopiesState, StatusProblem};
 use nessa_copies::domain::{By, CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
@@ -331,4 +331,44 @@ async fn turning_on_again_while_stopping_stops_first() {
     assert_eq!(world.cloud.copies_held(), 0);
     settle(&copies).await;
     assert_eq!(world.says(DESK, "a"), Some(2));
+}
+
+#[tokio::test]
+async fn copies_turn_on_only_where_artifacts_can_be_read() {
+    let world = World::new();
+    let copies = world.copies();
+    world.source.faults.always(Fault::Refuse);
+    let refused = copies.set(by(), "r", true).await;
+    assert_eq!(refused, Err(ChangeProblem::StorageUnavailable));
+    world.source.faults.heal();
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+}
+
+#[tokio::test]
+async fn a_change_that_was_made_is_answered_when_the_status_cannot_be_read() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = world.copies();
+    world.source.faults.break_from(1, Fault::Refuse);
+    let status = copies.set(by(), "on", true).await.unwrap();
+    assert_eq!(status.state, CopiesState::Starting);
+    world.source.faults.always(Fault::Refuse);
+    let status = copies.set(by(), "off", false).await.unwrap();
+    assert_eq!(status.state, CopiesState::Stopping);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_cannot_be_read_is_not_called_a_locked_vault() {
+    let world = World::new();
+    let copies = turn_on(&world).await;
+    for (problem, answer) in [
+        (KeyProblem::VaultLocked, StatusProblem::VaultLocked),
+        (
+            KeyProblem::StorageUnavailable,
+            StatusProblem::StorageUnavailable,
+        ),
+    ] {
+        world.sign_ins.set(Err(problem));
+        assert_eq!(copies.status().await, Err(answer));
+    }
 }

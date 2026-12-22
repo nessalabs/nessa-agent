@@ -34,6 +34,13 @@ impl Halt {
         }
     }
 
+    fn slow_down(seconds: u32) -> Self {
+        Self::Wait {
+            on: Waiting::Cloud,
+            at_least: Duration::from_secs(seconds.into()).min(LONGEST_SLOW_DOWN),
+        }
+    }
+
     pub(super) fn may_be_one_artifact(self) -> bool {
         matches!(self, Self::Wait { on: Waiting::Cloud | Waiting::Storage, at_least } if at_least.is_zero())
     }
@@ -69,10 +76,7 @@ impl From<CloudProblem> for Halt {
             CloudProblem::Unavailable | CloudProblem::Malformed | CloudProblem::Paused => {
                 Self::wait(Waiting::Cloud)
             }
-            CloudProblem::SlowDown { seconds } => Self::Wait {
-                on: Waiting::Cloud,
-                at_least: Duration::from_secs(seconds.into()).min(LONGEST_SLOW_DOWN),
-            },
+            CloudProblem::SlowDown { seconds } => Self::slow_down(seconds),
             CloudProblem::SignInRequired => Self::wait(Waiting::SignIn),
             CloudProblem::CopiesStopped => Self::CopiesStopped,
             CloudProblem::AttemptReplaced
@@ -96,6 +100,8 @@ impl From<KeyProblem> for Halt {
             KeyProblem::Missing => Self::wait(Waiting::KeyMissing),
             KeyProblem::NotSignedIn => Self::wait(Waiting::SignIn),
             KeyProblem::Changing | KeyProblem::Unavailable => Self::wait(Waiting::Cloud),
+            KeyProblem::SlowDown { seconds } => Self::slow_down(seconds),
+            KeyProblem::StorageUnavailable => Self::wait(Waiting::Storage),
             KeyProblem::NotFound => Self::Artifact("key_not_found"),
             KeyProblem::NotTrusted => Self::Artifact("key_not_trusted"),
         }
@@ -162,13 +168,17 @@ mod tests {
     #[test]
     fn a_slow_down_is_kept_but_never_longer_than_an_hour() {
         for (seconds, waits) in [(30, 30), (3_600, 3_600), (u32::MAX, 3_600)] {
-            let halt = Halt::from(CloudProblem::SlowDown { seconds });
             let expected = Halt::Wait {
                 on: Waiting::Cloud,
                 at_least: Duration::from_secs(waits),
             };
-            assert_eq!(halt, expected);
-            assert!(!halt.may_be_one_artifact());
+            for halt in [
+                Halt::from(CloudProblem::SlowDown { seconds }),
+                Halt::from(KeyProblem::SlowDown { seconds }),
+            ] {
+                assert_eq!(halt, expected);
+                assert!(!halt.may_be_one_artifact());
+            }
         }
     }
 }

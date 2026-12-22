@@ -11,7 +11,7 @@ describe("copies API", () => {
     const answers: Record<string, object> = {
       "copies.status": off,
       "copies.computers": { computers: [] },
-      "copies.list": { copies: [] },
+      "copies.list": { copies: [], unreadable: 0 },
       "copies.find": { copies: [{ artifactId, state: "copied" }] },
       "copies.read": { data: "b25l" },
     }

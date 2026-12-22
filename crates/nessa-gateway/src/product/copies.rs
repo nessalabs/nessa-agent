@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine as _;
+use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
@@ -19,6 +21,7 @@ use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Serialize;
 
 use super::{
+    account_key::{a_token, MOST_CURSOR_BYTES},
     artifact_library::wire_kind,
     socket::{failure, success},
     state::ProductRouteState,
@@ -27,7 +30,6 @@ use crate::nessa_cloud::copies::application::CopyKeeper;
 
 const MAX_FOUND_COPIES: usize = 100;
 const MAX_PAGE_ROWS: usize = 50;
-const MAX_CURSOR_BYTES: usize = 512;
 
 type Answered = Result<OutgoingMessage, CopiesErrorCode>;
 
@@ -114,6 +116,7 @@ fn asked(params: ProductParams) -> Result<Asked, CopiesErrorCode> {
         .then_some(Asked::List(asked)),
         ProductParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
             .contains(&artifact_ids.len())
+            && artifact_ids.iter().collect::<HashSet<_>>().len() == artifact_ids.len()
             && artifact_ids.iter().all(|one| is_artifact(one)))
         .then_some(Asked::Find(artifact_ids)),
         ProductParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
@@ -134,16 +137,11 @@ fn is_artifact(id: &str) -> bool {
 }
 
 fn is_computer(id: &str) -> bool {
-    id.strip_prefix("device_").is_some_and(|hex| {
-        hex.len() == 32
-            && hex
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    })
+    has_hex(id, DEVICE_PREFIX, 32)
 }
 
 fn is_cursor(cursor: Option<&String>) -> bool {
-    cursor.is_none_or(|cursor| (1..=MAX_CURSOR_BYTES).contains(&cursor.len()))
+    cursor.is_none_or(|cursor| a_token(cursor.clone(), MOST_CURSOR_BYTES).is_some())
 }
 
 fn person(session: &AuthenticatedSession) -> ByPerson {
@@ -217,7 +215,12 @@ async fn list(keeper: &CopyKeeper, asked: CopiesListParams, id: &str) -> Answere
             copied_at: one.copied_at_ms,
         })
         .collect();
-    answers(id, found.next, |next| CopiesListResult { copies, next })
+    let unreadable = found.unreadable.into();
+    answers(id, found.next, |next| CopiesListResult {
+        copies,
+        unreadable,
+        next,
+    })
 }
 
 fn whole_page<Row>(rows: &[Row]) -> Result<(), CopiesErrorCode> {

@@ -18,8 +18,9 @@ pub struct CopiedChats {
 
 #[async_trait]
 impl ChatFacts for CopiedChats {
-    async fn title(&self, conversation: &ConversationId) -> Option<String> {
-        self.conversations.title(conversation).await
+    async fn title(&self, conversation: &ConversationId) -> Result<Option<String>, SourceProblem> {
+        let title = self.conversations.saved_title(conversation).await;
+        title.map_err(|error| SourceProblem::Unavailable(error.to_string()))
     }
 
     async fn comments_file(&self, comments: CopiedComments) -> Result<Vec<u8>, SourceProblem> {
@@ -43,7 +44,7 @@ pub(super) async fn written(
         Some(people) => people.names(organization, &authors).await,
         None => Ok(BTreeMap::new()),
     };
-    let names = names.unwrap_or_default();
+    let names = names.map_err(|_| SourceProblem::Unavailable("names were not read".into()))?;
     let file = ArtifactCommentsResult {
         artifact_id: artifact.to_string(),
         comments: threads
