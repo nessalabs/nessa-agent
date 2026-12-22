@@ -1294,6 +1294,77 @@ export const screens = [
       "src/desktop/settings/ui/nessa-cloud-row.",
     ],
   },
+  ...[
+    { name: "settings-who-can-unlock", cloud: "servers-allowed" },
+    {
+      name: "account-key-let-servers",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+        await page.getByRole("menuitemradio", { name: "Me and Nessa" }).click()
+        await page.locator("[data-let-servers-unlock]").waitFor()
+      },
+    },
+    { name: "settings-things-locked", cloud: "library-new-computer" },
+    {
+      name: "account-key-ask",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.locator('[data-account-key-opening="ask"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-code",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Use recovery code" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Open", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "account-key-compare",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Ask my devices" }).click()
+        await page.locator('[data-account-key-opening="compare"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-approve",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+    },
+    {
+      name: "account-key-approve-locked",
+      cloud: "library-approve&vault=locked",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Approve", exact: true }).click()
+        await page.getByLabel("Password", { exact: true }).waitFor()
+      },
+    },
+    {
+      name: "settings-computer-asks",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.keyboard.press("Escape")
+        await page.locator("[data-account-key-approve]").waitFor({ state: "detached" })
+      },
+    },
+  ].map(({ name, cloud, ready, open }) => ({
+    name,
+    page: `/settings-preview.html?view=accounts&directory=listed&cloud=${cloud}`,
+    ready: ready ?? '[data-setting="who-can-unlock"]',
+    size: { width: 1280, height: 900 },
+    ...(open ? { open } : {}),
+    sources: ["src/desktop/account-key/"],
+  })),
   {
     name: "settings-mcp-loading",
     page: "/settings-preview.html",
