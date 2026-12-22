@@ -6,7 +6,9 @@ import { Choice, ItemRow, RowAction } from "../../settings/ui/settings-controls"
 import { whoCanUnlock, type Unlocker, type WhoCanUnlock } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { ReviewedApproval } from "./approvals"
+import { NewCodeRow } from "./new-code-row"
 import { OpenHereDialog } from "./open-here-dialog"
+import { ReplacedDialog } from "./replaced-dialog"
 
 const name = "Who can unlock my things"
 const options = [
@@ -23,6 +25,8 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
   const [reviewing, setReviewing] = useState<KeyRequest>()
   const endReview = useCallback(() => setReviewing(undefined), [])
   const endJoining = useCallback(() => setJoining(false), [])
+  const [checking, setChecking] = useState(false)
+  const endChecking = useCallback(() => setChecking(false), [])
   const view = whoCanUnlock(heard, change)
   return (
     <>
@@ -32,6 +36,13 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
           label={name}
           detail={<span role="status">{view.text}</span>}
           control={<RowAction onClick={readAgain}>Try again</RowAction>}
+        />
+      ) : view.kind === "replaced" ? (
+        <ItemRow
+          data-setting="who-can-unlock"
+          label="Synced artifacts"
+          detail={<span role="status">{view.text}</span>}
+          control={<RowAction onClick={() => setChecking(true)}>Check…</RowAction>}
         />
       ) : view.kind === "closed" ? (
         <ItemRow
@@ -55,6 +66,8 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
           onAgain={view.again === "change" ? retry : readAgain}
         />
       ) : null}
+      {view.kind === "choice" && view.codeWaits ? <NewCodeRow account={account} /> : null}
+      {checking ? <ReplacedDialog account={account} onClose={endChecking} /> : null}
       {asking ? (
         <LetServersDialog
           onAllow={() => {

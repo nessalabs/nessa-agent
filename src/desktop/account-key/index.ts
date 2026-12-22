@@ -1,5 +1,6 @@
 export { AccountKeyStep } from "./ui/account-key-step"
 export type { AccountKeyStepEnd } from "./model/making"
 export { AccountKeyApprovals } from "./ui/approvals"
+export { OwnNewCodeRow } from "./ui/new-code-row"
 export { OpenHereDialog } from "./ui/open-here-dialog"
 export { WhoCanUnlockRow } from "./ui/who-can-unlock-row"

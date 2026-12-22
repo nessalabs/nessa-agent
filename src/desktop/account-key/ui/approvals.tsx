@@ -1,4 +1,11 @@
-import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useState,
+  type Dispatch,
+  type ReactNode,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
@@ -12,7 +19,14 @@ import {
   type AnswerView,
   type ApprovingEvent,
 } from "../model/approving"
-import { useAccountKey } from "./account-key"
+import {
+  askingReplacedReducer,
+  notAsking,
+  type AskingReplaced,
+  type AskingReplacedEvent,
+} from "../model/replaced"
+import { useAccountKey, type AccountKeyControls } from "./account-key"
+import { CheckReplaced, ReplacedSeen } from "./replaced-dialog"
 import { RestedButton } from "./rested-button"
 import { SharedNumber } from "./shared-number"
 import "./account-key.css"
@@ -25,26 +39,57 @@ export function AccountKeyApprovals({
   children: ReactNode
 }) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
+  const [replaced, tellReplaced] = useReducer(askingReplacedReducer, notAsking)
+  const askedElsewhere = useCallback(
+    (version: number) => tellReplaced({ type: "asked_elsewhere", version }),
+    [],
+  )
   return (
-    <>
+    <ReplacedSeen.Provider value={askedElsewhere}>
       {children}
       <div ref={setLayer} className="account-key-layer" />
       {layer ? (
         <PortalContainerProvider container={layer}>
           <CloudSourcesOf sources={sources ?? noSources}>
-            <WaitingApprovals />
+            <ReplacedSeen.Provider value={unheard}>
+              <WaitingApprovals replaced={replaced} tellReplaced={tellReplaced} />
+            </ReplacedSeen.Provider>
           </CloudSourcesOf>
         </PortalContainerProvider>
       ) : null}
-    </>
+    </ReplacedSeen.Provider>
   )
 }
 
 const noSources: CloudSources = {}
+const unheard = () => {}
 
-function WaitingApprovals() {
+function WaitingApprovals({
+  replaced,
+  tellReplaced,
+}: {
+  replaced: AskingReplaced
+  tellReplaced: Dispatch<AskingReplacedEvent>
+}) {
   const [approving, dispatch] = useReducer(approvingReducer, noneApproving)
-  return <Approval account="window" shown={approving.shown} dispatch={dispatch} />
+  const controls = useAccountKey("window")
+  const { value, refusal } = controls.heard
+  const signedOut = refusal?.kind === "signed_out"
+  useEffect(() => {
+    if (signedOut) tellReplaced({ type: "signed_out" })
+    else if (value?.kind === "replaced")
+      tellReplaced({ type: "replaced", version: value.version })
+    else if (value) tellReplaced({ type: "not_replaced" })
+  }, [value, signedOut, tellReplaced])
+  const closeReplaced = useCallback(() => tellReplaced({ type: "close" }), [tellReplaced])
+  return (
+    <>
+      <Approval controls={controls} shown={approving.shown} dispatch={dispatch} />
+      {replaced.showing ? (
+        <CheckReplaced controls={controls} onClose={closeReplaced} />
+      ) : null}
+    </>
+  )
 }
 
 export function ReviewedApproval({
@@ -60,13 +105,14 @@ export function ReviewedApproval({
     ...noneApproving,
     shown: request,
   })
+  const controls = useAccountKey(account)
   const done = shown === undefined
   useEffect(() => {
     if (done) onDone()
   }, [done, onDone])
   return (
     <Approval
-      account={account}
+      controls={controls}
       only={request.requestId}
       shown={shown}
       dispatch={dispatch}
@@ -75,18 +121,16 @@ export function ReviewedApproval({
 }
 
 function Approval({
-  account,
+  controls: { heard, change, opening, send, retry, readAgain, dismiss },
   only,
   shown,
   dispatch,
 }: {
-  account: string
+  controls: AccountKeyControls
   only?: string
   shown: KeyRequest | undefined
   dispatch: Dispatch<ApprovingEvent>
 }) {
-  const { heard, change, opening, send, retry, readAgain, dismiss } =
-    useAccountKey(account)
   const { value, refusal } = heard
   const signedOut = refusal?.kind === "signed_out"
   const answering = holdsRequest(change, refusal)
@@ -98,7 +142,10 @@ function Approval({
     )
     dispatch({ type: "requests", requests, answering })
   }, [value, signedOut, answering, only, dispatch])
-  const abandoned = !shown && (change.kind === "unsure" || change.kind === "refused")
+  const abandoned =
+    !shown &&
+    (change.kind === "unsure" || change.kind === "refused") &&
+    ["approve", "turn_away"].includes(change.change.kind)
   useEffect(() => {
     if (abandoned) dismiss()
   }, [abandoned, dismiss])

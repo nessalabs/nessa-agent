@@ -44,7 +44,8 @@ interface Scene {
   readonly full?: boolean
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
-  readonly key?: "none" | "locked" | "asking" | "asked" | "servers"
+  readonly key?:
+    "none" | "locked" | "asking" | "asked" | "servers" | "replaced" | "new_code"
   readonly keeping?: boolean
   readonly asleep?: boolean
   readonly unused?: boolean
@@ -104,6 +105,8 @@ const scenes = {
   "library-copy-waiting": { notesCopy: "waiting" },
   "library-asking": { key: "asking", asleep: true },
   "servers-allowed": { key: "servers" },
+  "key-replaced": { key: "replaced" },
+  "key-new-code": { key: "new_code" },
 } satisfies Record<string, Scene>
 
 export const sampleCloudScenes: readonly string[] = Object.keys(scenes)
@@ -628,6 +631,10 @@ function accountKey(scene: Scene, now: number): AccountKeyStanding {
         confirmed: false,
         until: now + askLasts,
       }
+    case "replaced":
+      return { kind: "replaced", version: 2 }
+    case "new_code":
+      return { kind: "open", servers: "only_me", requests: [], codeWaits: true }
     case "asked":
     case "servers":
     case undefined:

@@ -1353,6 +1353,49 @@ export const screens = [
       },
     },
     {
+      name: "account-key-replaced",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+    },
+    {
+      name: "account-key-take-back",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+      open: async (page) => {
+        await page.getByRole("button", { name: "No, take it back" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Take it back", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "settings-key-replaced",
+      cloud: "key-replaced",
+      ready: '[data-account-key-replaced="ask"]',
+      open: async (page) => {
+        await page.keyboard.press("Escape")
+        await page.locator("[data-account-key-replaced]").waitFor({ state: "detached" })
+      },
+    },
+    { name: "settings-new-code-waits", cloud: "key-new-code" },
+    {
+      name: "account-key-new-code",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Switch…" }).click()
+        await page.locator('[data-new-recovery-code="old_code"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-lost-code",
+      cloud: "key-new-code",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Switch…" }).click()
+        await page.getByRole("button", { name: "I lost it" }).click()
+        await page.locator('[data-new-recovery-code="lost"]').waitFor()
+      },
+    },
+    {
       name: "account-key-approve",
       cloud: "library-approve",
       ready: "[data-account-key-approve]",

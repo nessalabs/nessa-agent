@@ -4,6 +4,7 @@ import {
   useVaultTouchId,
 } from "../../../vault"
 import { useContext } from "react"
+import { OwnNewCodeRow } from "../../account-key"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, Group, ItemRow, Row, Toggle } from "./settings-controls"
 
@@ -16,6 +17,7 @@ export function SecurityTab() {
       <Row id="vault-recovery-code">
         <VaultRecoveryCodeControl />
       </Row>
+      <OwnNewCodeRow />
       <TouchIdRow />
     </Group>
   )

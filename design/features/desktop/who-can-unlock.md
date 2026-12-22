@@ -40,6 +40,51 @@ stateDiagram-v2
     Open --> [*]
 ```
 
+- **After a new recovery code:** a row says that Nessa Cloud still uses the old one,
+  in Accounts and under Settings › Security. "Switch…" takes the old code. Someone who
+  lost it can switch without it, after reading that their other devices will ask.
+- **When the key was replaced without the code:** "Did you replace your key?" comes up
+  by itself, once for each new key. "Yes, it was me" goes on with it. "No, take it
+  back" asks for the recovery code. Neither button is the suggested one. Closing it
+  decides nothing: the row says that nothing is synced here, and asks again.
+
+## A replaced key and a new code
+
+A thief with one of the person's devices can replace the key, but not with the
+recovery code. So a device that sees a step without the code
+[stops and asks](../../../docs/state/services/gateway/account-key-takeover.md).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Asks: the key was replaced
+    Asks --> Asks: replaced once more, so the earlier yes is dropped
+    Asks --> GoingOn: yes, it was me
+    Asks --> Code: no, take it back
+    Code --> Asks: back
+    Code --> Code: wrong code
+    Code --> Open: the code took it back
+    GoingOn --> Open: this computer is in the new key
+    GoingOn --> OpenHere: it is not
+    GoingOn --> GoingOn: lost answer, try again
+    Asks --> [*]: closed, nothing decided
+    OpenHere --> Open: approved, or the recovery code
+    Open --> [*]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> OldCode: a new code waits
+    OldCode --> OldCode: wrong code, or a lost answer sent again
+    OldCode --> InPlace: the old code fits
+    OldCode --> Lost: I lost it
+    Lost --> OldCode: back
+    Lost --> InPlace: switch without it
+    InPlace --> [*]
+```
+
+Taking the key back leaves only this computer in. The others are let in again with
+the number, because nobody can tell which of them a thief holds.
+
 ## Making the key
 
 A person has no account key until something needs one: syncing, or a private page.
@@ -54,6 +99,10 @@ stateDiagram-v2
     Unlocking --> Cancelled: the vault stays locked
     Looking --> Ready: the key is here
     Looking --> OpenHere: another computer has it
+    Looking --> Checking: somebody replaced it
+    Checking --> Ready: it was them, or the code took it back
+    Checking --> OpenHere: the new key is not here
+    Checking --> Cancelled: closed
     Looking --> Making: nobody has one
     Making --> Ready: made
     Making --> Code: no recovery code yet
@@ -89,6 +138,8 @@ If not, the step says to make the code on that computer.
 | Whether a key or a recovery code has to be made first | the gateway's answer to `accountKey.create` |
 | Whether the account's gateway is this window's own | `vaultHere`, set where the sources are wired |
 | Making the code | the vault's `VaultRecoveryCodeDialog` |
+| Whether the key was replaced, by which one, and whether a new code waits | the gateway's `accountKey.status` |
+| Whether the question about a replaced key comes up by itself | `askingReplacedReducer` in `src/desktop/account-key/model/replaced.ts` |
 | What the step does next | `src/desktop/account-key/model/making.ts` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
@@ -141,11 +192,15 @@ happened the first time.
 - **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
   Required scenarios: through-the-gateway
 - **ACCOUNTKEY-011** [property]: The step makes at most one key on its own, and ends as ready only when this computer holds the key. A lost answer is sent again under the same id. It always has a way on or a reason, and ends once.
-  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, locked-half-way, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused, slow-answer, reading-again, one-press, focus-returns
+  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, locked-half-way, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused, slow-answer, reading-again, one-press, focus-returns, replaced
 - **ACCOUNTKEY-012**: Someone without a recovery code keeps one first. Closing it makes no key, it is asked for once, and a failed read never takes it away. A code is made only when the account is on the computer whose vault this window opens.
   Required scenarios: no-code, code-cancelled, one-code, another-computer, failed-read
 - **ACCOUNTKEY-013**: Turning on "Sync my artifacts" goes through the step, and syncs nothing unless it ended as ready.
   Required scenarios: sync-turned-on, no-key-no-sync, vault-stays-locked, sync-in-the-window
+- **ACCOUNTKEY-014** [property]: A yes goes only to the replaced key that was on the screen when it was pressed, and never to a later one. The question ends only when the key is no longer replaced, comes up once by itself for each key, and never twice at a time. A computer the new key leaves out is led on to opening things here.
+  Required scenarios: every-order, is-caught, asks-once, it-was-me, put-off, take-it-back, replaced-again, left-out, replaced-in-the-window
+- **ACCOUNTKEY-015** [property]: Until a new recovery code is in place, the screen says that the old one still counts. Switching without the old code is sent only from the screen that says that the other devices will ask.
+  Required scenarios: every-order, is-caught, with-the-old-one, lost-the-old-one, after-a-new-code, through-the-gateway
 
 ## Alternatives
 
@@ -163,6 +218,8 @@ happened the first time.
 - [x] The row, the question, opening a new computer and approving one.
 - [x] A story in Chromium and coherence screens.
 - [x] The step that makes the key, and the sync switch in front of it.
+- [x] A replaced key, and a new recovery code with or without the old one.
+- [ ] The list of the person's computers, and removing one with the recovery code.
 - [ ] Private pages in the Share box go through the step.
 - [ ] Turning syncing on against a real gateway, with its copies adapter.
 
@@ -175,5 +232,11 @@ happened the first time.
 - `src/desktop/account-key/model/making.test.ts` goes through every order of reads,
   answers, losses and presses of the step, with broken steps that it has to catch.
 - `src/desktop/account-key/ui/account-key-step.test.tsx` presses through the step.
+- `src/desktop/account-key/model/replaced.test.ts` goes through every order of
+  answers, losses and presses for a replaced key and a new code, with broken screens
+  that it has to catch.
+- `verification/eval/desktop/stories/account-key-new-code.ts` switches codes against a
+  real gateway. It then puts back what the computer held before, so the gateway meets a
+  key that was replaced without the code, and answers yes and no.
 - `verification/eval/desktop/stories/account-key.ts` does it in Chromium, where the
   approval has to be drawn above Settings to be pressed.

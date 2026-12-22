@@ -18,7 +18,8 @@ import {
 } from "../../cloud/adapters/in-memory/in-memory-account-key"
 import { standInWorld, testNow } from "../../cloud/testing/stand-in-world"
 import { VaultProvider } from "../../../vault"
-import { PretendVault } from "../../../vault/testing/pretend-vault"
+import { PretendVault, pretendCode } from "../../../vault/testing/pretend-vault"
+import { SecurityTab } from "../../settings/ui/security-tab"
 import { AccountKeyApprovals, WhoCanUnlockRow } from ".."
 
 let host: HTMLElement
@@ -54,7 +55,7 @@ async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s
       return inner.change(id, change)
     },
   })
-  const sources = { accountKey }
+  const sources = { accountKey, vaultHere: () => true }
   const newId = () => `id-${++ids}`
   await act(async () =>
     root.render(
@@ -521,5 +522,163 @@ describe("approving another computer", () => {
     expect(dialog()?.textContent).toContain("You’re offline")
     await act(async () => inner.change("other", { kind: "turn_away", requestId: "air" }))
     expect(dialog()).toBeNull()
+  })
+})
+
+const replaced: AccountKeyStanding = { kind: "replaced", version: 2 }
+const closes = () =>
+  act(async () => document.querySelector<HTMLElement>('[aria-label="Close"]')?.click())
+const checkRow = () => document.querySelector('[data-setting="who-can-unlock"]')
+
+describe("a key somebody replaced", () => {
+  it("ACCOUNTKEY-014 it-was-me: asks by itself, and a yes goes on with the new key", async () => {
+    const { sent } = await shows(replaced)
+    expect(said()).toContain("Did you replace your key?")
+    await press("Yes, it was me")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "accept_replaced", version: 2 },
+    ])
+    expect(dialog()).toBeNull()
+    expect(checkRow()?.textContent).toContain("Nessa can’t read them")
+  })
+
+  it("ACCOUNTKEY-014 put-off: closing decides nothing, and the row asks again", async () => {
+    const { sent } = await shows(replaced)
+    await closes()
+    expect(dialog()).toBeNull()
+    expect(checkRow()?.textContent).toContain("replaced the key")
+    await press("Check…")
+    await rest()
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    await closes()
+    expect(dialog()).toBeNull()
+    expect(sent).toEqual([])
+  })
+
+  it("ACCOUNTKEY-014 take-it-back: the recovery code takes it back, and a wrong one can be corrected", async () => {
+    const { sent } = await shows(replaced)
+    await press("No, take it back")
+    await type("WRONG")
+    await press("Take it back")
+    expect(said()).toContain("That code doesn’t fit")
+    await type(sampleRecoveryCode)
+    await press("Take it back")
+    expect(sent.at(-1)?.change).toEqual({
+      kind: "use_recovery_code",
+      code: sampleRecoveryCode,
+    })
+    expect(dialog()).toBeNull()
+    expect(checkRow()?.textContent).toContain("Nessa can’t read them")
+  })
+
+  it("ACCOUNTKEY-014 replaced-again: a yes that was lost is never sent for a newer key", async () => {
+    let now: AccountKeyStanding = replaced
+    let tell = () => {}
+    const { sent } = await shows(replaced, (inner) => ({
+      standing: async () => now,
+      follow: (changed) => {
+        const stop = inner.follow(changed)
+        tell = changed
+        return stop
+      },
+      change: async (id, change) => {
+        await inner.change(id, change).catch(() => undefined)
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    }))
+    await press("Yes, it was me")
+    expect(button("Try again")).toBeDefined()
+    now = { kind: "replaced", version: 3 }
+    await act(async () => tell())
+    expect(said()).toContain("replaced once more")
+    expect(button("Try again")).toBeUndefined()
+    expect(button("Yes, it was me")?.disabled).toBe(true)
+    await rest()
+    await press("Yes, it was me")
+    expect(sent.map(({ id, change }) => [id, change])).toEqual([
+      ["id-1", { kind: "accept_replaced", version: 2 }],
+      ["id-2", { kind: "accept_replaced", version: 3 }],
+    ])
+  })
+
+  it("ACCOUNTKEY-014 left-out: a yes to a key without this computer leads on to opening things here", async () => {
+    let now: AccountKeyStanding = replaced
+    await shows(replaced, (inner) => ({
+      ...inner,
+      standing: async () => now,
+      change: async () => {
+        now = locked
+      },
+    }))
+    await press("Yes, it was me")
+    expect(said()).toContain("Open your things on this computer")
+    expect(button("Ask my devices")?.disabled).toBe(false)
+  })
+})
+
+describe("a new recovery code", () => {
+  const waits: AccountKeyStanding = { ...onlyMe, codeWaits: true }
+
+  it("ACCOUNTKEY-015 with-the-old-one: says that the old one still counts, and switches with it", async () => {
+    const { sent } = await shows(waits)
+    expect(said()).toContain("Nessa Cloud still uses your old one")
+    await press("Switch…")
+    await type("WRONG")
+    await press("Switch")
+    expect(said()).toContain("That’s not your old recovery code")
+    await type(sampleRecoveryCode)
+    await press("Switch")
+    expect(sent.at(-1)?.change).toEqual({
+      kind: "replace_code",
+      old: { typed: sampleRecoveryCode },
+    })
+    expect(dialog()).toBeNull()
+    expect(said()).not.toContain("Your new recovery code")
+  })
+
+  it("ACCOUNTKEY-015 lost-the-old-one: says what the other devices will do before anything is sent", async () => {
+    const { sent } = await shows(waits)
+    await press("Switch…")
+    await press("I lost it")
+    expect(said()).toContain("ask if this was you")
+    expect(sent).toEqual([])
+    await press("Switch without it")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "replace_code", old: "lost" },
+    ])
+    expect(dialog()).toBeNull()
+  })
+
+  it("ACCOUNTKEY-015 after-a-new-code: Security shows it as soon as the code is kept", async () => {
+    vault.codeSetAt = 1
+    const world = standInWorld()
+    const inner = inMemoryAccountKey(onlyMe, world.ports)
+    const accountKey: AccountKeySource = {
+      ...inner,
+      standing: async () => (vault.codeSetAt === 1 ? onlyMe : waits),
+    }
+    const inSecurity = (vaultHere: boolean) =>
+      act(async () =>
+        root.render(
+          <VaultProvider source={vault}>
+            <CloudProvider
+              sources={{ accountKey, vaultHere: () => vaultHere }}
+              newId={() => "id"}
+            >
+              <SecurityTab />
+            </CloudProvider>
+          </VaultProvider>,
+        ),
+      )
+    await inSecurity(true)
+    expect(said()).not.toContain("Your new recovery code")
+    await press("Make a new code")
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    await rest()
+    expect(said()).toContain("Nessa Cloud still uses your old one")
+    await inSecurity(false)
+    expect(said()).not.toContain("Your new recovery code")
   })
 })
