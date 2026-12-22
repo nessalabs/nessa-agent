@@ -38,7 +38,7 @@ Sources, each quoted where a rule below rests on it:
 - **SIDEBAR-002**: Places is a screen of its own: on Devices the titlebar offers no right panel, maximize or session list button and a right panel left open is not drawn; hiding and showing the sidebar, dragging its edge and narrowing the window keep Devices in front, and the right panel's key is declined there. (The session list key, Escape, declined keys and the dock on the way back for work are checked by `layouts.test.tsx` and `PlacesScreen.tla`.)
   Required scenarios: places-keeps-its-screen
 - **SIDEBAR-003**: The chat behind a page (Devices, the Library, Shared with you, a plugin) deleted from another client leaves the page in front; the window falls back to another chat or a new one under it, and work brought in front afterwards still turns back to the chats.
-  Required scenarios: chat-behind-deleted-elsewhere
+  Required scenarios: chat-behind-deleted-elsewhere, chat-behind-deleted-in-webkit
 
 ## Plan
 
@@ -48,7 +48,8 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` Story `verification/eval/desktop/stories/places-screen.ts` on the
   same world: SIDEBAR-002.
 - [x] `eval` Story
-  `verification/eval/desktop/stories/page-behind-chat-deleted.ts`: SIDEBAR-003.
+  `verification/eval/desktop/stories/page-behind-chat-deleted.ts` and its
+  `-webkit` twin: SIDEBAR-003.
 - [x] `test` Both layouts in `layouts.test.tsx`: SIDEBAR-003.
 
 ## Verification
@@ -56,4 +57,5 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/sidebar-view.ts`
 - `verification/eval/desktop/stories/places-screen.ts`
 - `verification/eval/desktop/stories/page-behind-chat-deleted.ts`
+- `verification/eval/desktop/stories/page-behind-chat-deleted-webkit.ts`
 - `src/desktop/workspace/ui/layouts/layouts.test.tsx`
