@@ -4,6 +4,7 @@ mod following;
 mod http;
 mod leaving;
 mod locking;
+mod random_days;
 mod reading;
 mod served;
 mod store;
