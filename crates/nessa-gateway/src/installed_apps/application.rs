@@ -2464,7 +2464,7 @@ impl InstalledApps {
             source: source.clone(),
             blocked,
         };
-        match next_step(held.as_ref(), &ask, before) {
+        match next_step(held.as_ref(), &ask) {
             RequestStep::Apply | RequestStep::Resume => {}
             RequestStep::Answer => return self.block_ended(&by).await,
             RequestStep::Replaced | RequestStep::Reused => return Err(AppsError::RequestConflict),

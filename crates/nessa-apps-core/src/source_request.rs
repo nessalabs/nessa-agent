@@ -5,9 +5,17 @@ pub struct SourceAsk<Source> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum RequestState {
+    Unfinished,
+    Finished,
+    Replaced,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeldRequest<Source> {
     pub ask: SourceAsk<Source>,
-    pub finished: bool,
+    pub state: RequestState,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,20 +36,21 @@ impl RequestStep {
 pub fn next_step<Source: PartialEq>(
     held: Option<&HeldRequest<Source>>,
     ask: &SourceAsk<Source>,
-    blocked_now: bool,
 ) -> RequestStep {
     match held {
         None => RequestStep::Apply,
         Some(held) if held.ask != *ask => RequestStep::Reused,
-        Some(held) if held.finished => RequestStep::Answer,
-        Some(held) if held.ask.blocked == blocked_now => RequestStep::Resume,
-        Some(_) => RequestStep::Replaced,
+        Some(held) => match held.state {
+            RequestState::Unfinished => RequestStep::Resume,
+            RequestState::Finished => RequestStep::Answer,
+            RequestState::Replaced => RequestStep::Replaced,
+        },
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{next_step, HeldRequest, RequestStep, SourceAsk};
+    use super::{next_step, HeldRequest, RequestState, RequestStep, SourceAsk};
 
     fn ask(source: &str, blocked: bool) -> SourceAsk<&str> {
         SourceAsk { source, blocked }
@@ -49,55 +58,22 @@ mod tests {
 
     #[test]
     fn spec_plugin_006_retried_block_answered() {
-        let held = |finished| HeldRequest {
-            ask: ask("example.com", true),
-            finished,
-        };
-        for (held, asked, blocked_now, step) in [
-            (None, ask("example.com", true), false, RequestStep::Apply),
-            (None, ask("example.com", true), true, RequestStep::Apply),
-            (
-                Some(held(true)),
-                ask("example.com", true),
-                false,
-                RequestStep::Answer,
-            ),
-            (
-                Some(held(true)),
-                ask("example.com", true),
-                true,
-                RequestStep::Answer,
-            ),
-            (
-                Some(held(false)),
-                ask("example.com", true),
-                true,
-                RequestStep::Resume,
-            ),
-            (
-                Some(held(false)),
-                ask("example.com", true),
-                false,
-                RequestStep::Replaced,
-            ),
-            (
-                Some(held(true)),
-                ask("example.org", true),
-                true,
-                RequestStep::Reused,
-            ),
-            (
-                Some(held(false)),
-                ask("example.com", false),
-                true,
-                RequestStep::Reused,
-            ),
+        let same = ask("example.com", true);
+        assert_eq!(next_step(None, &same), RequestStep::Apply);
+        for (state, step) in [
+            (RequestState::Unfinished, RequestStep::Resume),
+            (RequestState::Finished, RequestStep::Answer),
+            (RequestState::Replaced, RequestStep::Replaced),
         ] {
-            assert_eq!(
-                next_step(held.as_ref(), &asked, blocked_now),
-                step,
-                "{held:?} {asked:?} {blocked_now}"
-            );
+            let held = HeldRequest { ask: same, state };
+            assert_eq!(next_step(Some(&held), &same), step, "{state:?}");
+            for other in [ask("example.org", true), ask("example.com", false)] {
+                assert_eq!(
+                    next_step(Some(&held), &other),
+                    RequestStep::Reused,
+                    "{state:?} {other:?}"
+                );
+            }
         }
     }
 }

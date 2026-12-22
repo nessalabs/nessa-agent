@@ -1017,43 +1017,74 @@ fn spec_plugin_006_an_ending_is_kept_until_its_removal_is_recorded() {
 
 #[test]
 fn spec_plugin_006_a_source_request_is_kept_with_the_rule_it_set() {
-    use nessa_apps_core::source_request::{HeldRequest, SourceAsk};
+    use nessa_apps_core::source_request::{HeldRequest, RequestState, SourceAsk};
     let (_fixture, path) = private_database();
     let mut store = InstalledAppStore::open(&path).unwrap();
     let source = AppSource::new("example.com").unwrap();
     assert_eq!(store.source_request(&asked("b1")).unwrap(), None);
     assert!(!store.set_blocked(&source, true, &asked("b1")).unwrap());
-    let held = |blocked, finished| {
+    let held = |blocked, state| {
         Some(HeldRequest {
             ask: SourceAsk {
                 source: source.clone(),
                 blocked,
             },
-            finished,
+            state,
         })
     };
     assert_eq!(
         store.source_request(&asked("b1")).unwrap(),
-        held(true, false)
+        held(true, RequestState::Unfinished)
     );
     store.finish_source_request(&asked("b1")).unwrap();
     assert!(store.set_blocked(&source, false, &asked("b2")).unwrap());
     drop(store);
 
-    let store = InstalledAppStore::open(&path).unwrap();
+    let mut store = InstalledAppStore::open(&path).unwrap();
     assert_eq!(
         store.source_request(&asked("b1")).unwrap(),
-        held(true, true)
+        held(true, RequestState::Finished)
     );
     assert_eq!(
         store.source_request(&asked("b2")).unwrap(),
-        held(false, false)
+        held(false, RequestState::Unfinished)
     );
     let other = nessa_app_package::AppsRequester {
         principal_id: "another".into(),
         ..asked("b1")
     };
     assert_eq!(store.source_request(&other).unwrap(), None);
+
+    let elsewhere = AppSource::new("example.org").unwrap();
+    store.set_blocked(&elsewhere, false, &asked("e1")).unwrap();
+    store.set_blocked(&source, false, &asked("b3")).unwrap();
+    assert_eq!(
+        store.source_request(&asked("b2")).unwrap(),
+        held(false, RequestState::Unfinished),
+        "the same rule again replaces nothing"
+    );
+    store.set_blocked(&source, true, &asked("b4")).unwrap();
+    store.set_blocked(&source, false, &asked("b5")).unwrap();
+    for (request, state) in [
+        ("b2", RequestState::Replaced),
+        ("b3", RequestState::Replaced),
+        ("b5", RequestState::Unfinished),
+    ] {
+        assert_eq!(
+            store.source_request(&asked(request)).unwrap(),
+            held(false, state),
+            "{request}"
+        );
+    }
+    assert_eq!(
+        store.source_request(&asked("b1")).unwrap(),
+        held(true, RequestState::Finished)
+    );
+    assert_eq!(
+        store.source_request(&asked("e1")).unwrap().unwrap().state,
+        RequestState::Unfinished,
+        "another source's request is untouched"
+    );
 }
 
 #[test]

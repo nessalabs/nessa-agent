@@ -81,7 +81,8 @@ CREATE TABLE team_source_requests (
     request_id TEXT NOT NULL,
     source TEXT NOT NULL,
     blocked INTEGER NOT NULL CHECK (blocked IN (0, 1)),
-    finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1)),
+    state TEXT NOT NULL DEFAULT 'unfinished'
+        CHECK (state IN ('unfinished', 'finished', 'replaced')),
     PRIMARY KEY (organization_id, principal_id, request_id)
 ) STRICT;
 

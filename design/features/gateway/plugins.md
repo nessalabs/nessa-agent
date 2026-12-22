@@ -321,7 +321,10 @@ trust tag, and the app then shows under Installed.
     so one recorded twice after a crash is one record. An app whose
     credentials could not be revoked is not marked: nothing of it is gone.
   - `team_source_requests` (organization, admin, request id): what a stored
-    rule change asked and whether it finished, written with the rule.
+    rule change asked and whether it is unfinished, finished or replaced,
+    written with the rule. Storing the opposite rule for a source turns that
+    source's unfinished requests `replaced` in the same write, whoever asked
+    them, and they stay so when the first rule comes back.
   - `team_block_ended`: the apps a request ended, written with each
     removal. Requests are kept as long as the audit's records of them: a
     forgotten one could be applied again.
@@ -343,13 +346,13 @@ trust tag, and the app then shows under Installed.
   `nessa_apps_core::source_request::next_step` decides a request, under the
   change lock:
 
-  | Held under this id | The rule now | Step |
-  | --- | --- | --- |
-  | Nothing | Any | Apply: store the rule and the request, sweep, record |
-  | The same ask, finished | Any | Answer what it ended; nothing recorded or changed |
-  | The same ask, unfinished | As it asked | Resume: sweep, record |
-  | The same ask, unfinished | Changed since | Refuse `app_request_conflict` |
-  | Another ask | Any | Refuse `app_request_conflict` |
+  | Held under this id | Step |
+  | --- | --- |
+  | Nothing | Apply: store the rule and the request, sweep, record |
+  | The same ask, finished | Answer what it ended; nothing recorded or changed |
+  | The same ask, unfinished | Resume: sweep, record |
+  | The same ask, replaced by a later rule | Refuse `app_request_conflict` |
+  | Another ask | Refuse `app_request_conflict` |
 
   Whether an approval would vouch for a version is asked of Cedar too (would
   it be `installOnCheck` with only this approval?), so approving and
@@ -882,6 +885,8 @@ Checks that have landed:
   after an unblock and a reinstall answers what it ended, records nothing
   and leaves the app; an unfinished one the unblock replaced, and an id
   used for another domain, are refused),
+  `spec_plugin_006_a_block_replaced_and_asked_again_is_not_resumed_by_its_first_request`
+  (block, unblock, block: the first block stays refused),
   `spec_plugin_006_removal_outcome_kept` (every record after the removal
   refused: the next start records the removal once, with its cause and
   admin) and its row for an install, an uninstall asked again and a block

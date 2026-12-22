@@ -3129,6 +3129,32 @@ async fn spec_plugin_006_a_teardown_that_erased_nothing_leaves_the_app_whole() {
 }
 
 #[tokio::test]
+async fn spec_plugin_006_a_block_replaced_and_asked_again_is_not_resumed_by_its_first_request() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    let cut_short = |request: &'static str| {
+        *audit.refuse_once_at.lock().unwrap() = Some(events(&audit).len() + 2);
+        rule(&apps, request, true)
+    };
+    assert_eq!(cut_short("a").await, Err(AppsError::AuditUnavailable));
+    assert_eq!(rule(&apps, "b", false).await, Ok(vec![]));
+    assert_eq!(cut_short("c").await, Err(AppsError::AuditUnavailable));
+    let recorded = events(&audit).len();
+    assert_eq!(
+        rule(&apps, "a", true).await,
+        Err(AppsError::RequestConflict)
+    );
+    assert_eq!(events(&audit).len(), recorded, "nothing is recorded");
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    assert_eq!(rule(&apps, "c", true).await, Ok(vec!["notes".to_owned()]));
+    assert_eq!(
+        rule(&apps, "a", true).await,
+        Err(AppsError::RequestConflict)
+    );
+}
+
+#[tokio::test]
 async fn spec_plugin_006_retried_block_answered() {
     let (_folder, apps, audit) = apps_with_credentials();
     let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;

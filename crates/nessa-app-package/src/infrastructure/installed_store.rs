@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, path::Path};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
-use nessa_apps_core::source_request::{HeldRequest, SourceAsk};
+use nessa_apps_core::source_request::{HeldRequest, RequestState, SourceAsk};
 use nessa_apps_core::update::VersionTrust;
 use nessa_local_database::{
     rusqlite::{
@@ -114,7 +114,8 @@ CREATE TABLE team_source_requests (
     request_id TEXT NOT NULL,
     source TEXT NOT NULL,
     blocked INTEGER NOT NULL CHECK (blocked IN (0, 1)),
-    finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1)),
+    state TEXT NOT NULL DEFAULT 'unfinished'
+        CHECK (state IN ('unfinished', 'finished', 'replaced')),
     PRIMARY KEY (organization_id, principal_id, request_id)
 ) STRICT;
 
@@ -980,22 +981,27 @@ impl InstalledAppStore {
         &self,
         by: &AppsRequester,
     ) -> Result<Option<HeldRequest<AppSource>>, StoreError> {
-        let held: Option<(String, bool, bool)> = self
+        let held: Option<(String, bool, String)> = self
             .connection
             .query_row(
-                "SELECT source, blocked, finished FROM team_source_requests
+                "SELECT source, blocked, state FROM team_source_requests
                  WHERE organization_id = ?1 AND principal_id = ?2 AND request_id = ?3",
                 params![by.organization_id, by.principal_id, by.request_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        held.map(|(source, blocked, finished)| {
+        held.map(|(source, blocked, state)| {
             Ok(HeldRequest {
                 ask: SourceAsk {
                     source: AppSource::new(source).map_err(|_| StoreError::InvalidTeamRule)?,
                     blocked,
                 },
-                finished,
+                state: match state.as_str() {
+                    "unfinished" => RequestState::Unfinished,
+                    "finished" => RequestState::Finished,
+                    "replaced" => RequestState::Replaced,
+                    _ => return Err(StoreError::InvalidTeamRule),
+                },
             })
         })
         .transpose()
@@ -1003,7 +1009,7 @@ impl InstalledAppStore {
 
     pub fn finish_source_request(&mut self, by: &AppsRequester) -> Result<(), StoreError> {
         self.connection.execute(
-            "UPDATE team_source_requests SET finished = 1
+            "UPDATE team_source_requests SET state = 'finished'
              WHERE organization_id = ?1 AND principal_id = ?2 AND request_id = ?3",
             params![by.organization_id, by.principal_id, by.request_id],
         )?;
@@ -1057,6 +1063,11 @@ impl InstalledAppStore {
                 [source.as_str()],
             )?;
         }
+        transaction.execute(
+            "UPDATE team_source_requests SET state = 'replaced'
+             WHERE source = ?1 AND blocked <> ?2 AND state = 'unfinished'",
+            params![source.as_str(), blocked],
+        )?;
         transaction.execute(
             "INSERT INTO team_source_requests
                  (organization_id, principal_id, request_id, source, blocked)
