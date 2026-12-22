@@ -1,0 +1,119 @@
+use std::{io::Write, path::PathBuf, sync::Arc};
+
+use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
+use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_publish::application::{
+    AuditRecord, AuditUnavailable, CardAnswer, Outcome, PageAct, PagesAudit,
+};
+use serde_json::{json, Value};
+
+#[derive(Clone)]
+pub struct DurablePagesAudit {
+    directory: PathBuf,
+    clock: Arc<dyn Clock>,
+}
+
+impl DurablePagesAudit {
+    pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Self {
+        Self { directory, clock }
+    }
+
+    fn write(&self, record: &AuditRecord) -> std::io::Result<()> {
+        create_directory(&self.directory)?;
+        let id = format!("page-{}", uuid::Uuid::new_v4().simple());
+        let body = json!({
+            "recordId": id,
+            "observedAtMs": self.clock.unix_milliseconds(),
+            "operationId": record.operation,
+            "account": record.account,
+            "page": record.page,
+            "initiator": {
+                "kind": if record.caller.agent.is_some() { "agent" } else { "person" },
+                "organizationId": record.caller.organization,
+                "principalId": record.caller.principal,
+                "credentialId": record.caller.credential,
+                "agentId": record.caller.agent,
+            },
+            "act": act(&record.act),
+            "outcome": outcome(&record.outcome),
+        });
+        let mut file = PrivateTempFile::new_in(&self.directory)?;
+        serde_json::to_writer(file.as_file_mut(), &body)?;
+        file.as_file_mut().write_all(b"\n")?;
+        file.as_file().sync_all()?;
+        file.publish(&self.directory.join(format!("{id}.json")))?;
+        sync_directory(&self.directory)
+    }
+}
+
+fn act(act: &PageAct) -> Value {
+    match act {
+        PageAct::Publish {
+            artifact,
+            version,
+            access,
+            opened,
+        } => json!({
+            "name": "publish",
+            "artifact": artifact,
+            "version": version,
+            "access": access,
+            "opened": opened.as_ref().map(|opened| json!({
+                "publicName": opened.name,
+                "copies": opened.copies,
+                "searchable": opened.searchable,
+                "together": opened.together,
+                "anyone": opened.anyone,
+            })),
+        }),
+        PageAct::Restore { release } => json!({"name": "restore", "release": release}),
+        PageAct::SetAccess { access, name } => json!({
+            "name": "setAccess", "access": access, "publicName": name
+        }),
+        PageAct::SetOptions { copies, searchable } => json!({
+            "name": "setOptions", "copies": copies, "searchable": searchable
+        }),
+        PageAct::SetLive { together, anyone } => json!({
+            "name": "setLive", "together": together, "anyone": anyone
+        }),
+        PageAct::TakeDown => json!({"name": "takeDown"}),
+        PageAct::Delete => json!({"name": "delete"}),
+    }
+}
+
+fn outcome(outcome: &Outcome) -> Value {
+    match outcome {
+        Outcome::Requested => json!({"state": "requested"}),
+        Outcome::Done { change } => json!({"state": "done", "change": change}),
+        Outcome::Failed { cause } => json!({"state": "failed", "cause": cause}),
+        Outcome::Asked => json!({"state": "asked"}),
+        Outcome::Answered { how, answer } => json!({
+            "state": "answered",
+            "how": match how {
+                CardAnswer::Allowed => "allowed",
+                CardAnswer::Declined => "declined",
+                CardAnswer::Nobody => "nobody",
+                CardAnswer::TurnEnded => "turnEnded",
+                CardAnswer::MayNot => "mayNot",
+                CardAnswer::Unchecked => "unchecked",
+                CardAnswer::NotShown => "notShown",
+            },
+            "answerId": answer,
+        }),
+    }
+}
+
+#[async_trait]
+impl PagesAudit for DurablePagesAudit {
+    async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
+        let (audit, record) = (self.clone(), record.clone());
+        tokio::task::spawn_blocking(move || audit.write(&record))
+            .await
+            .map_err(|_| AuditUnavailable)?
+            .map_err(|error| {
+                tracing::error!(%error, "a record of a page change could not be written");
+                AuditUnavailable
+            })
+    }
+}

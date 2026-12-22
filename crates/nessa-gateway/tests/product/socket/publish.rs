@@ -1,0 +1,689 @@
+use super::*;
+use async_trait::async_trait;
+use crate::conversation::application::{
+    AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
+};
+use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
+use nessa_cloud_contract::KeyRef;
+use nessa_protocol::conversation::view::ConversationPublishAccess;
+use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
+use nessa_publish::{
+    application::*,
+    infrastructure::{
+        stand_in::{Fault, Operation, PagesStandIn},
+        SqliteLedger,
+    },
+};
+
+const APP: &str = "00000000000000000000000000000001";
+const DOC: &str = "00000000000000000000000000000002";
+const NO_PAGE: &str = "page_00000000000000000000000000000001";
+
+struct Signed(std::sync::Mutex<Result<Session, AccountProblem>>);
+
+#[async_trait]
+impl Accounts for Signed {
+    async fn session(&self) -> Result<Session, AccountProblem> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct Held;
+
+#[async_trait]
+impl ArtifactVersions for Held {
+    async fn version(
+        &self,
+        _caller: &Caller,
+        artifact: &str,
+        version: u32,
+    ) -> Result<ArtifactVersion, ArtifactProblem> {
+        let (title, media_type) = match artifact {
+            APP => ("Trip planner", "text/html"),
+            DOC => ("Secret plan", "text/markdown"),
+            _ => return Err(ArtifactProblem::NotFound),
+        };
+        Ok(ArtifactVersion {
+            title: title.into(),
+            media_type: media_type.into(),
+            bytes: format!("{artifact} {version}").into_bytes(),
+        })
+    }
+
+    async fn title(
+        &self,
+        caller: &Caller,
+        artifact: &str,
+    ) -> Result<Option<String>, ArtifactProblem> {
+        Ok(self
+            .version(caller, artifact, 1)
+            .await
+            .ok()
+            .map(|version| version.title))
+    }
+}
+
+struct OneKey;
+
+#[async_trait]
+impl PageKeys for OneKey {
+    async fn ready(&self, _caller: &Caller) -> Result<(), KeyProblem> {
+        Ok(())
+    }
+
+    async fn key_for_room(&self, _caller: &Caller, _room: &str) -> Result<KeySecret, KeyProblem> {
+        Ok(KeySecret {
+            key: KeyRef {
+                key: "key_00000000000000000000000000000001".into(),
+                version: 1,
+            },
+            secret: ArtifactSecret::read(&[7; 32]).unwrap(),
+        })
+    }
+}
+
+#[derive(Default)]
+struct Kept(std::sync::Mutex<Vec<AuditRecord>>);
+
+#[async_trait]
+impl PagesAudit for Kept {
+    async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
+        self.0.lock().unwrap().push(record.clone());
+        Ok(())
+    }
+}
+
+struct NoWait;
+
+#[async_trait]
+impl Pauses for NoWait {
+    async fn pause(&self, _time: Duration) {}
+}
+
+struct Fixed;
+
+impl Entropy for Fixed {
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
+        bytes.fill(5);
+        Ok(())
+    }
+}
+
+struct NoAnswer;
+
+impl AccessReader for NoAnswer {
+    fn read<'a>(&'a self, _credential: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        Box::pin(async { Err(AccessError::Unavailable) })
+    }
+}
+
+struct Publishing {
+    state: ProductRouteState,
+    session: AuthenticatedSession,
+    cloud: Arc<PagesStandIn>,
+    signed: Arc<Signed>,
+    authority: Arc<Authority>,
+    pages: Arc<Pages>,
+    audit: Arc<Kept>,
+    _folder: tempfile::TempDir,
+}
+
+impl Publishing {
+    async fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let private = folder.path().join("pages");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let cloud = Arc::new(PagesStandIn::new("user_1", Some("saurav")));
+        let signed = Arc::new(Signed(std::sync::Mutex::new(Ok(Session {
+            account: Account {
+                id: "user_1".into(),
+                username: Some("saurav".into()),
+                badge: true,
+            },
+            pages: cloud.clone(),
+        }))));
+        let audit = Arc::new(Kept::default());
+        let pages = Arc::new(Pages::new(World {
+            accounts: signed.clone(),
+            artifacts: Arc::new(Held),
+            keys: Arc::new(OneKey),
+            builders: Arc::new(NobodyElse),
+            shared: Arc::new(AppsStay),
+            ledger: Arc::new(SqliteLedger::open(&private.join("pages.sqlite3")).unwrap()),
+            audit: audit.clone(),
+            pauses: Arc::new(NoWait),
+            entropy: Arc::new(Fixed),
+        }));
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.snapshot.lock().unwrap() = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &["credential.manage"],
+        );
+        let state = state.with_pages(pages.clone());
+        let session = authenticate(&state).await;
+        Self {
+            state,
+            session,
+            cloud,
+            signed,
+            authority,
+            pages,
+            audit,
+            _folder: folder,
+        }
+    }
+
+    async fn answer(&self, method: &str, params: Value) -> Value {
+        let mut frame = request("asked", method);
+        frame.params = params;
+        let answer = dispatch(&self.state, &self.session, frame).await;
+        serde_json::from_str(&answer.to_wire_text().unwrap()).unwrap()
+    }
+
+    async fn told(&self, method: &str, params: Value) -> Value {
+        let answer = self.answer(method, params).await;
+        assert!(answer["ok"].as_bool().unwrap(), "{method}: {answer}");
+        answer["payload"].clone()
+    }
+
+    async fn refused(&self, method: &str, params: Value) -> String {
+        let answer = self.answer(method, params).await;
+        answer["error"]["code"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{method}: {answer}"))
+            .to_owned()
+    }
+
+    fn for_agents(&self) -> PagesForAgents {
+        self.for_agents_asking(self.state.access.clone())
+    }
+
+    fn for_agents_asking(&self, access: Arc<dyn AccessReader>) -> PagesForAgents {
+        PagesForAgents::new(
+            self.pages.clone(),
+            Approvers {
+                audience: self.state.audience.clone(),
+                gateway: self.state.gateway.clone(),
+                access,
+                policy: self.state.policy.clone(),
+                clock: self.state.clock.clone(),
+            },
+            "https://nessa.page".parse().unwrap(),
+        )
+    }
+
+    async fn published(&self) -> Value {
+        self.told("page.publish", first("request-1", APP)).await["page"].clone()
+    }
+}
+
+fn first(request: &str, artifact: &str) -> Value {
+    json!({
+        "requestId": request,
+        "artifactId": artifact,
+        "version": 1,
+        "first": {
+            "access": "public",
+            "name": "trip",
+            "options": {"copies": true, "searchable": true},
+            "together": false
+        }
+    })
+}
+
+fn on(page: &Value, request: &str) -> Value {
+    json!({
+        "requestId": request,
+        "pageId": page["summary"]["pageId"],
+        "expectedChange": page["summary"]["change"]
+    })
+}
+
+fn with(mut params: Value, more: Value) -> Value {
+    for (name, value) in more.as_object().unwrap() {
+        params[name] = value.clone();
+    }
+    params
+}
+
+#[tokio::test]
+async fn an_app_is_published_updated_restored_and_taken_down() {
+    let publishing = Publishing::new().await;
+    let one = publishing.published().await;
+    assert_eq!(one["summary"]["state"], "live");
+    assert_eq!(one["summary"]["title"], "Trip planner");
+    assert_eq!(one["summary"]["artifactVersion"], 1);
+    assert_eq!(one["badge"], true);
+    assert_eq!(one["options"], json!({"copies": true, "searchable": true}));
+
+    let update = with(
+        on(&one, "request-2"),
+        json!({"artifactId": APP, "version": 2, "note": "Adds hotels"}),
+    );
+    let two = publishing.told("page.publish", update).await["page"].clone();
+    assert_eq!(two["summary"]["artifactVersion"], 2);
+    let page = json!({"pageId": two["summary"]["pageId"]});
+    let releases = publishing.told("page.releases", page.clone()).await;
+    assert_eq!(releases["releases"].as_array().unwrap().len(), 2);
+
+    let back = with(
+        on(&two, "request-3"),
+        json!({"release": one["summary"]["release"]}),
+    );
+    let three = publishing.told("page.restore", back).await["page"].clone();
+    assert_eq!(three["summary"]["release"], one["summary"]["release"]);
+
+    let down = publishing
+        .told("page.takeDown", on(&three, "request-4"))
+        .await["page"]
+        .clone();
+    assert_eq!(down["summary"]["state"], "down");
+    assert_eq!(down["summary"].get("release"), None);
+
+    let listed = publishing.told("page.list", json!({})).await;
+    assert_eq!(listed["pages"][0]["pageId"], one["summary"]["pageId"]);
+    let found = publishing
+        .told("page.find", json!({"artifactId": APP}))
+        .await;
+    assert_eq!(found["page"]["summary"]["state"], "down");
+    let visits = publishing.told("page.visits", page.clone()).await;
+    assert_eq!(
+        visits["days"],
+        json!([{"day": "2025-12-06", "visits": 8}, {"day": "2025-12-05", "visits": 3}])
+    );
+
+    publishing
+        .told("page.delete", on(&down, "request-5"))
+        .await;
+    assert_eq!(publishing.refused("page.read", page).await, "page_not_found");
+    let gone = publishing
+        .told("page.find", json!({"artifactId": APP}))
+        .await;
+    assert_eq!(gone, json!({"artifactId": APP}));
+}
+
+#[tokio::test]
+async fn the_same_request_after_a_lost_answer_publishes_once() {
+    let publishing = Publishing::new().await;
+    for _ in 0..3 {
+        publishing.cloud.next(Operation::Switch, Fault::AnswerLost);
+    }
+    let asked = first("request-1", APP);
+    assert_eq!(
+        publishing.refused("page.publish", asked.clone()).await,
+        "publish_unconfirmed"
+    );
+    let page = publishing.told("page.publish", asked).await["page"].clone();
+    assert_eq!(page["summary"]["state"], "live");
+    assert_eq!(publishing.cloud.switches().len(), 1);
+}
+
+#[tokio::test]
+async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
+    let publishing = Publishing::new().await;
+    let one = publishing.published().await;
+    let update = with(on(&one, "request-2"), json!({"artifactId": APP, "version": 2}));
+    let two = publishing.told("page.publish", update).await["page"].clone();
+    let late = with(on(&one, "request-3"), json!({"artifactId": APP, "version": 3}));
+    let answer = publishing.answer("page.publish", late).await;
+    assert_eq!(answer["error"]["code"], "stale_change");
+    let details = &answer["error"]["details"];
+    assert_eq!(details["change"], two["summary"]["change"]);
+    assert_eq!(details["release"], two["summary"]["release"]);
+    let again = publishing.answer("page.publish", first("request-4", APP)).await;
+    assert_eq!(again["error"]["code"], "already_published");
+}
+
+#[tokio::test]
+async fn access_and_live_settings_are_changed_on_the_page() {
+    let publishing = Publishing::new().await;
+    let doc = publishing.told("page.publish", first("request-1", DOC)).await["page"].clone();
+    let private = publishing
+        .told(
+            "page.setAccess",
+            with(on(&doc, "request-2"), json!({"access": "private"})),
+        )
+        .await["page"]
+        .clone();
+    assert_eq!(private["summary"]["access"], "private");
+    assert_eq!(private["serverUnlock"], false);
+    assert_eq!(private["options"]["searchable"], false);
+
+    let mut app = first("request-3", APP);
+    app["first"]["name"] = json!("planner");
+    let app = publishing.told("page.publish", app).await["page"].clone();
+    let together = json!({
+        "requestId": "request-4",
+        "pageId": app["summary"]["pageId"],
+        "expectedLiveChange": app["live"]["change"],
+        "together": true,
+        "anyone": "edit"
+    });
+    let shared = publishing.told("page.setLive", together).await["page"].clone();
+    assert_eq!(shared["live"]["anyone"], "edit");
+    assert!(shared.get("accessFixed").is_none());
+    let id = shared["summary"]["pageId"].as_str().unwrap();
+    publishing.cloud.write_content(id);
+    let shared = publishing.told("page.read", json!({"pageId": id})).await["page"].clone();
+    assert_eq!(shared["accessFixed"], "shared_content");
+    let switch = with(on(&shared, "request-5"), json!({"access": "private"}));
+    assert_eq!(
+        publishing.refused("page.setAccess", switch).await,
+        "shared_content_stays"
+    );
+}
+
+#[tokio::test]
+async fn a_malformed_request_is_refused_before_anything_is_asked() {
+    let publishing = Publishing::new().await;
+    let page = json!({"summary": {"pageId": NO_PAGE, "change": 1}});
+    let publish = first("request-1", APP);
+    let mut named_private = publish.clone();
+    named_private["first"]["access"] = json!("private");
+    let mut unnamed = publish.clone();
+    unnamed["first"].as_object_mut().unwrap().remove("name");
+    let mut bad_name = publish.clone();
+    bad_name["first"]["name"] = json!("Trip--1");
+    let release = json!({"release": "release_1"});
+    for (method, params) in [
+        ("page.publish", with(publish.clone(), json!({"requestId": ""}))),
+        ("page.publish", with(publish.clone(), json!({"version": 0}))),
+        ("page.publish", with(publish.clone(), json!({"version": 201}))),
+        ("page.publish", with(publish.clone(), json!({"note": ""}))),
+        ("page.publish", with(publish.clone(), json!({"note": "a\u{0}"}))),
+        ("page.publish", with(publish.clone(), json!({"artifactId": "1"}))),
+        ("page.publish", with(publish.clone(), json!({"pageId": NO_PAGE}))),
+        ("page.publish", named_private),
+        ("page.publish", unnamed),
+        ("page.publish", bad_name),
+        ("page.read", json!({"pageId": "page_1"})),
+        ("page.list", json!({"cursor": "a b"})),
+        ("page.restore", with(on(&page, "request-1"), release)),
+        ("page.takeDown", with(on(&page, "request-1"), json!({"expectedChange": 0}))),
+        ("page.setAccess", with(on(&page, "request-1"), json!({"access": "public"}))),
+    ] {
+        assert_eq!(
+            publishing.refused(method, params.clone()).await,
+            "invalid_request",
+            "{method} {params}"
+        );
+    }
+    assert!(publishing.cloud.calls().is_empty());
+}
+
+#[tokio::test]
+async fn an_account_that_cannot_be_used_is_told_apart() {
+    let publishing = Publishing::new().await;
+    for (problem, code) in [
+        (AccountProblem::Locked, "vault_locked"),
+        (AccountProblem::NotConnected, "nessa_cloud_not_connected"),
+        (AccountProblem::Unavailable, "page_storage_unavailable"),
+    ] {
+        *publishing.signed.0.lock().unwrap() = Err(problem);
+        assert_eq!(publishing.refused("page.list", json!({})).await, code);
+    }
+    let without = Publishing {
+        state: {
+            let mut state = publishing.state.clone();
+            state.accounts.pages = None;
+            state
+        },
+        ..publishing
+    };
+    assert_eq!(
+        without.refused("page.list", json!({})).await,
+        "nessa_cloud_not_configured"
+    );
+}
+
+fn turn() -> ConversationCaller {
+    ConversationCaller {
+        organization_id: OrganizationId::new("organization").unwrap(),
+        principal_id: PrincipalId::new("principal").unwrap(),
+        surface_id: "credential".into(),
+        action_id: "agent-call".into(),
+        person: None,
+    }
+}
+
+fn wants(artifact: &str) -> AgentPublish {
+    AgentPublish {
+        artifact: ArtifactId::parse(artifact).unwrap(),
+        version: None,
+        note: None,
+        access: Some(PageAccessAsk::Public),
+        name: Some("trip".into()),
+        together: None,
+    }
+}
+
+fn answered_by(principal: &str, credential: &str) -> ReviewAnswerer {
+    ReviewAnswerer {
+        principal_id: PrincipalId::new(principal).unwrap(),
+        surface_id: credential.into(),
+        request_id: "answer".into(),
+        owner: true,
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_015_the_card_says_what_will_be_published_and_that_is_published() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    assert_eq!(ready.shown.title, "Trip planner");
+    assert_eq!(
+        ready.shown.url.as_deref(),
+        Some("https://trip-saurav.nessa.page/")
+    );
+    assert_eq!(publishing.cloud.created(), 0);
+    let person = answered_by("principal", "credential");
+    let done = agents
+        .publish(&turn(), "chat/turn", &ready, &person)
+        .await
+        .unwrap();
+    assert_eq!(done.version, 1);
+
+    let update = AgentPublish {
+        access: None,
+        name: None,
+        note: Some("Better map".into()),
+        ..wants(APP)
+    };
+    let again = agents.prepare(&turn(), update, 2).await.unwrap();
+    assert_eq!(again.shown.page_id.as_ref(), Some(&done.page));
+    assert_eq!(again.shown.access, ConversationPublishAccess::Public);
+    assert_eq!(again.shown.note.as_deref(), Some("Better map"));
+    assert!(!again.shown.taken_down);
+    assert_eq!(
+        agents.prepare(&turn(), wants(APP), 2).await,
+        Err("access_is_the_persons".into())
+    );
+    publishing.cloud.touch(&done.page);
+    let later = ConversationCaller {
+        action_id: "agent-call-2".into(),
+        ..turn()
+    };
+    assert_eq!(
+        agents.publish(&later, "chat/turn", &again, &person).await,
+        Err("stale_change".into())
+    );
+    let page = publishing.told("page.read", json!({"pageId": done.page})).await["page"].clone();
+    publishing
+        .told("page.takeDown", on(&page, "request-down"))
+        .await;
+    let back = AgentPublish {
+        access: None,
+        name: None,
+        ..wants(APP)
+    };
+    let back = agents.prepare(&turn(), back, 2).await.unwrap();
+    assert!(back.shown.taken_down);
+}
+
+#[tokio::test]
+async fn spec_pagepub_007_an_answer_that_could_not_be_checked_is_recorded() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents_asking(Arc::new(NoAnswer));
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    let person = answered_by("principal", "credential");
+    assert_eq!(
+        agents.publish(&turn(), "chat/turn", &ready, &person).await,
+        Err("page_storage_unavailable".into())
+    );
+    let kept = publishing.audit.0.lock().unwrap();
+    let [only] = kept.as_slice() else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(
+        only.outcome,
+        Outcome::Answered {
+            how: CardAnswer::Unchecked,
+            answer: Some("answer".into()),
+        }
+    );
+    assert_eq!(publishing.cloud.created(), 0);
+}
+
+#[tokio::test]
+async fn spec_pagepub_007_the_the_question_and_who_answered_it_are_recorded() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    let asking = turn();
+    agents.asked(&asking, "chat/turn", &ready).await.unwrap();
+    let person = answered_by("principal", "credential");
+    for why in [
+        NotPublished::Declined(person.clone()),
+        NotPublished::Nobody,
+        NotPublished::TurnEnded(None),
+        NotPublished::TurnEnded(Some(person.clone())),
+        NotPublished::NotShown,
+    ] {
+        agents
+            .not_published(&asking, "chat/turn", &ready, &why)
+            .await;
+    }
+    let someone = answered_by("someone", "credential");
+    for by in [&someone, &person] {
+        let _ = agents.publish(&asking, "chat/turn", &ready, by).await;
+    }
+    let kept = publishing.audit.0.lock().unwrap();
+    let told: Vec<_> = kept
+        .iter()
+        .map(|record| (record.caller.principal.as_str(), record.outcome.clone()))
+        .collect();
+    let answer = |how, answer: Option<&str>| Outcome::Answered {
+        how,
+        answer: answer.map(str::to_owned),
+    };
+    let [told @ .., (_, Outcome::Done { change: Some(_) })] = told.as_slice() else {
+        panic!("{told:?}");
+    };
+    assert_eq!(
+        told,
+        [
+            ("principal", Outcome::Asked),
+            ("principal", answer(CardAnswer::Declined, Some("answer"))),
+            ("principal", answer(CardAnswer::Nobody, None)),
+            ("principal", answer(CardAnswer::TurnEnded, None)),
+            ("principal", answer(CardAnswer::TurnEnded, Some("answer"))),
+            ("principal", answer(CardAnswer::NotShown, None)),
+            ("someone", answer(CardAnswer::MayNot, Some("answer"))),
+            ("principal", answer(CardAnswer::Allowed, Some("answer"))),
+            ("principal", Outcome::Requested),
+        ]
+    );
+    assert!(kept
+        .iter()
+        .all(|record| record.operation == "agent-call" && record.account == "user_1"));
+}
+
+#[tokio::test]
+async fn spec_pagepub_014_another_account_signed_in_meanwhile_publishes_nothing() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    if let Ok(session) = &mut *publishing.signed.0.lock().unwrap() {
+        session.account.id = "user_2".into();
+    }
+    let person = answered_by("principal", "credential");
+    assert_eq!(
+        agents.publish(&turn(), "chat/turn", &ready, &person).await,
+        Err("stale_change".into())
+    );
+    assert_eq!(publishing.cloud.created(), 0);
+    let kept = publishing.audit.0.lock().unwrap();
+    let last = kept.last().unwrap();
+    assert_eq!(last.account, "user_1");
+    assert_eq!(
+        last.outcome,
+        Outcome::Failed {
+            cause: "stale_change"
+        }
+    );
+}
+
+#[tokio::test]
+async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(APP), 1).await.unwrap();
+    let refused = Err("not_allowed".to_owned());
+    let asking = turn();
+    let person = answered_by("principal", "credential");
+    let someone = answered_by("someone", "credential");
+    let elsewhere = ConversationCaller {
+        organization_id: OrganizationId::new("another").unwrap(),
+        ..turn()
+    };
+    for (asking, by) in [(&asking, &someone), (&elsewhere, &person)] {
+        assert_eq!(
+            agents.publish(asking, "chat/turn", &ready, by).await,
+            refused
+        );
+    }
+    for (role, grants) in [
+        (MembershipRole::Member, &["credential.manage"][..]),
+        (MembershipRole::Admin, &["conversation.write"][..]),
+    ] {
+        *publishing.authority.snapshot.lock().unwrap() =
+            snapshot_with(role, MembershipStatus::Active, grants);
+        assert_eq!(
+            agents.publish(&asking, "chat/turn", &ready, &person).await,
+            refused
+        );
+    }
+    assert_eq!(publishing.cloud.created(), 0);
+}
+
+#[tokio::test]
+async fn spec_pagepub_015_a_first_publish_needs_an_access_and_a_username() {
+    let publishing = Publishing::new().await;
+    let agents = publishing.for_agents();
+    let without = AgentPublish {
+        access: None,
+        ..wants(APP)
+    };
+    assert_eq!(
+        agents.prepare(&turn(), without, 1).await,
+        Err("access_needed".into())
+    );
+    let named_private = AgentPublish {
+        access: Some(PageAccessAsk::Private),
+        ..wants(APP)
+    };
+    assert_eq!(
+        agents.prepare(&turn(), named_private, 1).await,
+        Err("invalid_request".into())
+    );
+    if let Ok(session) = publishing.signed.0.lock().unwrap().as_mut() {
+        session.account.username = None;
+    }
+    assert_eq!(
+        agents.prepare(&turn(), wants(APP), 1).await,
+        Err("username_needed".into())
+    );
+}

@@ -810,6 +810,8 @@ pub struct LivePage {
     pub moved_from: Option<RoomId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for_content: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_content: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1304,6 +1306,7 @@ pub struct ReplaceContentRequest {
     pub request_id: RequestId,
     pub revision: Revision,
     pub content: UploadedContent,
+    pub through: Order,
     pub key: Option<KeyRef>,
 }
 
@@ -2085,6 +2088,11 @@ pub const READ_PAGE_TO_COPY: Route = Route {
 pub const DOWNLOAD_FILE_TO_COPY: Route = Route {
     method: "GET",
     path: "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+};
+
+pub const FORGET_PAGES: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/accounts/{account}/forget",
 };
 
 pub const READ_PAGE: Route = Route {

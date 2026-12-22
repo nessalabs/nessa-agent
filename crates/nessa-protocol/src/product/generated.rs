@@ -2328,6 +2328,25 @@ pub struct ConversationPermissionDeadline {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationPublishAsk {
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub title: String,
+    pub kind: PageKind,
+    pub access: PageAccess,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub together: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<CloudPageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    pub taken_down: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPermission {
     pub review: String,
     pub execution_id: String,
@@ -2343,6 +2362,8 @@ pub struct ConversationPermission {
     pub deadline: Option<ConversationPermissionDeadline>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<ConversationBrowserAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publish: Option<ConversationPublishAsk>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12334,6 +12355,10 @@ pub enum PageErrorCode {
     DraftNotFound,
     #[serde(rename = "stale_change")]
     StaleChange,
+    #[serde(rename = "access_changed")]
+    AccessChanged,
+    #[serde(rename = "shared_content_stays")]
+    SharedContentStays,
     #[serde(rename = "address_taken")]
     AddressTaken,
     #[serde(rename = "not_publishable")]
@@ -12390,6 +12415,8 @@ impl PageErrorCode {
             Self::PersonNotFound => "person_not_found",
             Self::DraftNotFound => "draft_not_found",
             Self::StaleChange => "stale_change",
+            Self::AccessChanged => "access_changed",
+            Self::SharedContentStays => "shared_content_stays",
             Self::AddressTaken => "address_taken",
             Self::NotPublishable => "not_publishable",
             Self::CopiesOff => "copies_off",
@@ -12529,6 +12556,18 @@ impl PageAnyoneRole {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PageAccessFixed {
+    #[serde(rename = "shared_content")]
+    SharedContent,
+}
+impl PageAccessFixed {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SharedContent => "shared_content",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageLive {
@@ -12546,6 +12585,8 @@ pub struct Page {
     pub badge: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_unlock: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_fixed: Option<PageAccessFixed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<PageDraft>,
 }
@@ -13094,6 +13135,7 @@ pub struct CopiesListParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesListResult {
     pub copies: Vec<CopyRow>,
+    pub unreadable: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
 }

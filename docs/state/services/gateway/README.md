@@ -105,6 +105,8 @@ models link back to the source that owns those decisions.
 - [Versions and agent edits of a live document](live-doc-versions.md)
 - [When a live document runs out of versions](live-doc-cap.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
+- [Publish an artifact as a page](page-publish.md)
+- [Move a page between public and private](page-access.md)
 - [Let a new device into the account key](account-device-approval.md) (proposed)
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)

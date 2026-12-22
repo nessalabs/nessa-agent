@@ -1,0 +1,62 @@
+# Feature: Publishing an artifact as a page
+
+## User intent
+
+Saurav, 2026-12-22: people create, publish and use shared apps and docs from
+Nessa on nessa.page. "One app = one link = one shared state", and a private
+doc's name is never told to Nessa's servers. An agent asks the person before it
+publishes anything.
+
+The shapes are in `protocol/product/v1.json`
+([the app contract](nessa-cloud-app-contract.md)). Nessa pages owns the page,
+its releases and its change numbers. The gateway owns which page an artifact
+here has, and the one switch each request may send.
+
+## Rules
+
+Each check named `spec_pagepub_…` is in `crates/nessa-publish/tests/pages/`.
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| PAGEPUB-001 | A request puts its version live at most once: after a lost answer, a late arrival, a restart, or the same request sent again. A request belongs to the account and the change it was first sent for, and is saved before anything is sent. | Model `PublishedOnce`; Kani `proof_pagepub_001_*`; `spec_pagepub_001_*` lose the answer at every step |
+| PAGEPUB-002 | An artifact has one page. Two first publishes at once, or a second try after no answer, use the same one. | Model `OnePage`; Kani `proof_pagepub_002_*`; `spec_pagepub_002_*` |
+| PAGEPUB-003 | A publish replaces only what the person was looking at. If the page moved, nothing changes and they are told what is there now, and by whom. | Model `DecidedOnWhatWasSeen`; Kani `proof_pagepub_003_*`; `spec_pagepub_003_*` |
+| PAGEPUB-004 | "Published" and "refused" are said only when they are known. Otherwise the answer is `publish_unconfirmed`, and the same request finds out. A refusal that follows a lost answer says nothing about the lost call, and neither does a version that is no longer listed, nor a repeat that reaches nobody. | Model `TrueAnswers`; `spec_pagepub_004_*` |
+| PAGEPUB-005 | A private page's files leave this computer locked with the page's key, and its title is never sent. Model `OpenOnlyByChoice`: the gateway trusts its own record of private or public, never the service's word. Closing counts in that record from the moment it is asked for. Opening counts only once the page is seen public, under the chosen name, at the one revision the move makes. An old opening, or an old first publish, does not open the page after something newer chose its access. A name that was never sent is forgotten. | `spec_pagepub_005_*` |
+| PAGEPUB-006 | What can't be a page, or a request id already used for something else, is refused before anything is sent. So is a page this computer has no key for. | `spec_pagepub_006_*`; `a_malformed_request_is_refused_before_anything_is_asked` in `crates/nessa-gateway/tests/product/socket/publish.rs` |
+| PAGEPUB-007 | Every change is recorded before it is sent and after it ends: who asked, whether an agent did, what, and how it ended. Without the first record nothing is sent. An agent's question and how it ended are recorded too, also when no card could be shown or the answer could not be checked. | `spec_pagepub_007_*`, also in `crates/nessa-gateway/tests/product/socket/publish.rs` |
+| PAGEPUB-008 | Going back puts an earlier release live, once, and only one that was live before. | `spec_pagepub_008_*` |
+| PAGEPUB-009 | Taking down, options and deleting answer as they really ended after a lost answer, and change nothing when decided on an old page. | `spec_pagepub_009_*` |
+| PAGEPUB-010 | Switching between public and private publishes the version people had again, once. What would stop the publish is checked before the page moves, and once it moved, no answer says that nothing changed. When another computer switched it, nothing is sent (`access_changed`) until the person says here which it should be. | `spec_pagepub_010_*` |
+| PAGEPUB-011 | Live settings have their own change number. | `spec_pagepub_011_*` |
+| PAGEPUB-012 | Of two answers about a page, the one with the higher `seen` is the newer, also over a restart. A repeated request shows the page as it is now. | `spec_pagepub_012_*` |
+| PAGEPUB-013 | An app with shared content can't be switched between public and private, because its content isn't moved yet. `accessFixed` says so before anyone presses, and `page.setAccess` refuses with `shared_content_stays` and changes nothing. | `spec_pagepub_013_*`; `access_and_live_settings_are_changed_on_the_page` |
+| PAGEPUB-014 | An agent publishes only through `publish_page`, and only after a person allows a card that names the artifact, version, access, address and the agent's note, and says when the page is taken down now. What is published is what the card showed: with another account signed in meanwhile, or another address, nothing is (`stale_change`). No answer, "Deny", or a turn that ended publishes nothing, in every access mode. | `spec_pagepub_014_*` in `crates/nessa-conversation/tests/conversation/publish_page.rs`, `crates/nessa-publish/tests/pages/` and `crates/nessa-gateway/tests/product/socket/publish.rs`; evaluation story `publish-page-agent-asks-first` |
+| PAGEPUB-015 | The person who allows it must be allowed `page.publish` themselves, in the chat's organization, decided by Cedar when they answer. An agent can't change who may open a page that exists. | `spec_pagepub_015_*` in `crates/nessa-gateway/tests/product/socket/publish.rs` |
+
+## Assumptions
+
+- Nessa pages keeps the request ids of `createPage` and `startRelease`, and
+  makes a change that names a revision at most once, ever
+  ([releases](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/releases/releases.md)).
+- Whether an app has shared content is Nessa pages' to say (`hasContent`).
+  An app it says nothing about counts as having some.
+- Content written between the last look and the switch is not lost: Nessa pages
+  keeps the old room for its owner for 7 days.
+
+## Plan
+
+- Models: [`PagePublish`](../../../docs/state/services/gateway/page-publish.md)
+  and [`PageAccess`](../../../docs/state/services/gateway/page-access.md), with a
+  negative control for each rule.
+- `crates/nessa-publish-core`: the decisions, with no I/O. `nessa-publish`: the
+  steps, ports, the HTTP client, the ledger (SQLite) and a stand-in for Nessa
+  pages that can refuse, go quiet, lose an answer or deliver late. The same
+  tests run over the stand-in and the real client.
+- `crates/nessa-gateway/src/nessa_cloud/publish`: adapters to the signed-in
+  account, artifacts, the audit files and Cedar. `product/publish.rs`: the wire.
+- Work is O(bytes of the version) for a publish and O(rows of a page) for a
+  list. One artifact's changes take turns; others don't wait for them.
+- Left to others: the card's words and look in the window, from `publish` on the
+  approval (D3; until then the window shows the tool's name and what it asked), keys for private pages (G3), moving shared content (G7),
+  people, drafts and copies (G8).

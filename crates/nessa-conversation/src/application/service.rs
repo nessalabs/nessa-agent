@@ -1,6 +1,7 @@
 mod agent_tools;
 mod artifact_listing;
 mod artifacts;
+mod publish_page;
 pub use artifacts::{
     AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
     EditArtifactError, MAX_APP_ARTIFACT_BYTES,
@@ -65,8 +66,10 @@ pub use project_rules::{
 mod artifact_comments;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
+mod artifact_home;
 mod artifact_library;
 mod artifact_opened;
+pub use artifact_home::ArtifactHome;
 pub use artifact_library::{
     LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
     LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ,
@@ -1327,6 +1330,7 @@ struct Inner {
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     browser_reads: OnceLock<browser_reads::BrowserReadBinding>,
+    agent_pages: OnceLock<Arc<dyn super::AgentPages>>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
     artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
@@ -2049,6 +2053,7 @@ impl ConversationService {
                 changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 browser_reads: OnceLock::new(),
+                agent_pages: OnceLock::new(),
                 thread_reports: Default::default(),
                 artifact_listing: OnceLock::new(),
                 ownership: OnceLock::new(),

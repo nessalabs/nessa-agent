@@ -84,62 +84,17 @@ fn library_and_docs() -> Vec<(&'static str, Value)> {
 
 fn nessa_cloud() -> Vec<(&'static str, Value)> {
     vec![
-        ("page.list", json!({})),
-        (
-            "page.find",
-            json!({"artifactId": "00000000000000000000000000000001"}),
-        ),
-        (
-            "page.read",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.releases",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
         (
             "page.saves",
             json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.visits",
-            json!({"pageId": "page_00000000000000000000000000000001"}),
-        ),
-        (
-            "page.publish",
-            json!({"requestId": "request-1", "artifactId": "00000000000000000000000000000001", "version": 1, "first": {"access": "public", "options": {"copies": true, "searchable": true}, "together": true, "name": "notes"}}),
-        ),
-        (
-            "page.restore",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "release": "release_00000000000000000000000000000001"}),
         ),
         (
             "page.restoreSave",
             json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "saveId": "save_00000000000000000000000000000001", "expectedLiveChange": 1}),
         ),
         (
-            "page.setAccess",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "access": "public"}),
-        ),
-        (
-            "page.setOptions",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1, "options": {"copies": true, "searchable": true}}),
-        ),
-        (
-            "page.setLive",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedLiveChange": 1, "together": true}),
-        ),
-        (
             "page.setServerUnlock",
             json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "on": true, "confirmed": true}),
-        ),
-        (
-            "page.takeDown",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1}),
-        ),
-        (
-            "page.delete",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "expectedChange": 1}),
         ),
         (
             "page.invite",

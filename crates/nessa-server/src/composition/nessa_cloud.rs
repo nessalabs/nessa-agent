@@ -28,6 +28,8 @@ use nessa_gateway::nessa_cloud::{
     },
 };
 
+use url::Url;
+
 use super::local_auth::{conversation_root, SystemClock};
 
 pub(super) struct NessaCloudComposition {
@@ -35,6 +37,7 @@ pub(super) struct NessaCloudComposition {
     pub(super) directory: Option<Arc<NessaCloudDirectory>>,
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
+    pub(super) pages_url: Url,
 }
 
 pub(super) fn compose(
@@ -174,5 +177,6 @@ pub(super) fn compose(
         directory,
         webhooks,
         admitter,
+        pages_url: config.pages_url,
     })
 }

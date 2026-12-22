@@ -338,6 +338,7 @@ pub struct AccountRoutes {
     pub nessa_cloud: Option<Arc<crate::nessa_cloud::application::NessaCloudConnections>>,
     pub nessa_cloud_directory:
         Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
+    pub pages: Option<Arc<nessa_publish::application::Pages>>,
     pub nessa_cloud_hooks:
         Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
@@ -974,6 +975,11 @@ impl ProductRouteState {
         directory: Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>,
     ) -> Self {
         self.accounts.nessa_cloud_directory = Some(directory);
+        self
+    }
+
+    pub fn with_pages(mut self, pages: Arc<nessa_publish::application::Pages>) -> Self {
+        self.accounts.pages = Some(pages);
         self
     }
 

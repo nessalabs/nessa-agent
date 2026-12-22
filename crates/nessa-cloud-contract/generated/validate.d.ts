@@ -328,6 +328,7 @@ export declare const isOpenSocketPath: Validator<Contract.OpenSocketPath>
 export declare const isListPagesQuery: Validator<Contract.ListPagesQuery>
 export declare const isReadPageToCopyPath: Validator<Contract.ReadPageToCopyPath>
 export declare const isDownloadFileToCopyPath: Validator<Contract.DownloadFileToCopyPath>
+export declare const isForgetPagesPath: Validator<Contract.ForgetPagesPath>
 export declare const isReadPagePath: Validator<Contract.ReadPagePath>
 export declare const isDeletePagePath: Validator<Contract.DeletePagePath>
 export declare const isSetDraftPath: Validator<Contract.SetDraftPath>

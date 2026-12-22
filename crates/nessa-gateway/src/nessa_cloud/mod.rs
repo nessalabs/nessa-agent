@@ -10,6 +10,7 @@ pub mod application;
 pub mod directory;
 pub mod domain;
 pub mod infrastructure;
+pub mod publish;
 pub mod webhooks;
 
 #[cfg(test)]

@@ -83,6 +83,9 @@ impl ArtifactListingStore for Marks {
     ) -> ConversationFuture<'_, Option<Vec<ChatFacets>>> {
         Box::pin(async { Ok(Some(Vec::new())) })
     }
+    fn locate(&self, _: &str) -> ConversationFuture<'_, Option<Located>> {
+        Box::pin(async { Ok(None) })
+    }
     fn mark_opened(&self, _: OpenedMark) -> ConversationFuture<'_, Marked> {
         Box::pin(async { Ok(Marked::NotListed) })
     }
