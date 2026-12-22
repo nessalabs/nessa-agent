@@ -27,7 +27,13 @@ import type {
 import type { PageChange } from "../../model/page-change"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
 import { isChatAtWork, type AppChats } from "./merge-chat"
-import { gatewayOf, pageCall, type PageCall, type PublishClient } from "./page-calls"
+import {
+  asShown,
+  gatewayOf,
+  pageCall,
+  type PageCall,
+  type PublishClient,
+} from "./page-calls"
 import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
   addressFor,
@@ -203,13 +209,7 @@ export function gatewayPublish({
     bring: (requestId, asked) =>
       told(() =>
         on(broughtBy(asked), async ({ pages }) => {
-          const { artifactId, version } =
-            asked.kind === "copy"
-              ? await pages.copy({ requestId, url: asked.url, place: {} })
-              : await pages.checkOut({
-                  requestId,
-                  pageId: parseQualifiedId(asked.pageId).rawId,
-                })
+          const { artifactId, version } = await broughtFrom(pages, requestId, asked)
           return { artifact: { gatewayId: broughtBy(asked), artifactId }, version }
         }),
       ),
@@ -235,6 +235,13 @@ export function gatewayPublish({
       }
     },
   }
+}
+
+async function broughtFrom(pages: PagesApi, requestId: string, asked: BringFrom) {
+  if (asked.kind === "copy") return pages.copy({ requestId, url: asked.url, place: {} })
+  const { rawId: pageId } = parseQualifiedId(asked.pageId)
+  await asShown(pages, pageId, asked.access)
+  return pages.checkOut({ requestId, pageId })
 }
 
 function broughtBy(asked: BringFrom): string {

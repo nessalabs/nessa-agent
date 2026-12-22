@@ -118,7 +118,12 @@ describe("what only a gateway can answer", () => {
     })
     const { source, gateway, pageId } = world
     const clash = await source.clash(pageId)
-    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
     expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("unanswered")
     const asked = gateway.sent.filter(({ method }) => method === "chat.send")
     expect(asked).toHaveLength(1)
@@ -134,6 +139,7 @@ describe("what only a gateway can answer", () => {
       kind: "merge",
       pageId,
       overClash: clash?.change ?? 0,
+      access: "public",
     })
     const order = methodsOf(world).filter(
       (each) => each === "page.checkOut" || each === "chat.send",
@@ -153,7 +159,12 @@ describe("what only a gateway can answer", () => {
     const { source, gateway, pageId } = world
     const clash = await source.clash(pageId)
     expect(clash?.merge.kind).toBe("failed")
-    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
     await source.change("press-2", merge)
     expect(methodsOf(world)).not.toContain("page.checkOut")
     expect(gateway.said[0]?.text).toContain("Version 6 is what people see now")
@@ -167,7 +178,12 @@ describe("what only a gateway can answer", () => {
     const world = gatewayWorld("build-merge", { chat: "gone" })
     const { source, pageId } = world
     const clash = await source.clash(pageId)
-    const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
+    const merge = {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+      access: "public",
+    } as const
     expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("chat_put_away")
     expect(methodsOf(world)).not.toContain("page.checkOut")
   })
@@ -183,6 +199,7 @@ describe("what only a gateway can answer", () => {
       kind: "merge",
       pageId,
       overClash: clash?.change ?? 0,
+      access: "public",
     })
     expect(methodsOf(world)).toContain("page.checkOut")
     expect(gateway.said[0]?.text).toContain("version 4 has my change")

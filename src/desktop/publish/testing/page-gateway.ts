@@ -275,14 +275,23 @@ export function pageGateway(
     const requestId = String(params.requestId)
     const { artifact, version } =
       params.over === undefined
-        ? await source.bring(requestId, { kind: "live", pageId })
+        ? await source.bring(requestId, {
+            kind: "live",
+            pageId,
+            access: (await source.page(pageId)).access,
+          })
         : await merged(requestId, pageId)
     return broughtAnswer(params, artifact, version)
   }
   const merged = async (requestId: string, pageId: string) => {
     const clash = await source.clash(pageId)
     if (!clash) throw new Error("Nothing to merge")
-    await source.change(requestId, { kind: "merge", pageId, overClash: clash.change })
+    await source.change(requestId, {
+      kind: "merge",
+      pageId,
+      overClash: clash.change,
+      access: (await source.page(pageId)).access,
+    })
     const page = await source.page(pageId)
     if (!page.artifact) throw new Error("No artifact")
     return { artifact: page.artifact, version: newest(page) }

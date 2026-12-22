@@ -29,6 +29,8 @@ export function refusalText(refusal: CloudRefusal): string {
     case "address_taken":
     case "address_not_allowed":
     case "changed_since":
+    case "access_changed":
+    case "chat_put_away":
     case "not_publishable":
     case "unpublished_versions":
     case "copies_off":
