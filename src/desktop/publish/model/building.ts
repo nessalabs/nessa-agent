@@ -58,6 +58,29 @@ export function clashStep({ page, clash }: Building): ClashStep {
   }
 }
 
+export function stepAfter(watched: Building | null, building: Building): ClashStep {
+  const { page, clash } = building
+  const { ready } = page
+  const isMerged =
+    clash === null &&
+    watched?.clash?.merge.kind === "merging" &&
+    watched.page.pageId === page.pageId &&
+    page.state === "live" &&
+    ready !== undefined &&
+    ready.version > (watched.page.ready?.version ?? 0)
+  return clashStep(
+    isMerged
+      ? {
+          page,
+          clash: {
+            ...watched.clash,
+            merge: { kind: "merged", version: ready.version },
+          },
+        }
+      : building,
+  )
+}
+
 export type UpdateStep =
   | { readonly kind: "none" }
   | { readonly kind: "merge"; readonly clash: PageClash }

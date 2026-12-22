@@ -43,21 +43,23 @@ export async function buildTogether(
       "Maya to leave the list and the invited builder to stay",
     )
 
-    await openTrip("build-merge")
-    await share()
-    await press("Merge…")
-    await shows("Maya published first")
-    assert.equal(await page.getByRole("button", { name: /^Publish/ }).count(), 0)
-    await press("Merge with agent")
-    await shows("Both changes are in")
-    await press("Publish version 5")
-    await shows("Version 5 is live.")
-    await waitFor(
-      () => page.getByText("Both changes are in", { exact: true }).count(),
-      (count) => count === 0,
-      abort,
-      "the two-changes box to close",
-    )
+    for (const cloud of ["build-merge", "build-merge-quiet"]) {
+      await openTrip(cloud)
+      await share()
+      await press("Merge…")
+      await shows("Maya published first")
+      assert.equal(await page.getByRole("button", { name: /^Publish/ }).count(), 0)
+      await press("Merge with agent")
+      await shows("Both changes are in")
+      await press("Publish version 5")
+      await shows("Version 5 is live.")
+      await waitFor(
+        () => page.getByText("Both changes are in", { exact: true }).count(),
+        (count) => count === 0,
+        abort,
+        "the two-changes box to close",
+      )
+    }
 
     await openTrip("build-draft")
     const strip = page.getByRole("group", { name: "Draft" })
