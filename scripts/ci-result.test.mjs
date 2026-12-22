@@ -491,6 +491,31 @@ test("each planned skip names an output the changes job declares and a job guard
   }
 })
 
+test("every answer the plan writes is the output the jobs read", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const changes = jobBlocks(workflow).find((block) => block.id === "changes").text
+  const block = changes.match(/\n    outputs:\r?\n((?: {6}\S.*\r?\n)+)/)?.[1] ?? ""
+  const declared = Object.fromEntries(
+    [...block.matchAll(/^ {6}(\w+): (.+?)\r?$/gm)].map(([, name, value]) => [
+      name,
+      value,
+    ]),
+  )
+  const written = githubOutput(planChange([], null, { event: "push" }))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.slice(0, line.indexOf("=")))
+  assert.deepEqual(
+    declared,
+    Object.fromEntries(
+      written.map((name) => [name, `\${{ steps.decide.outputs.${name} }}`]),
+    ),
+  )
+})
+
 test("a merge queue entry passes with only the long suites and the platform legs skipped", () => {
   const merge = planChange([], null, { event: "merge_group" })
   const outputs = Object.fromEntries(

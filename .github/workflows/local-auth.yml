@@ -117,7 +117,7 @@ jobs:
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
       windows: ${{ steps.decide.outputs.windows }}
-      packaging: "false"
+      packaging: ${{ steps.decide.outputs.packaging }}
       stress: ${{ steps.decide.outputs.stress }}
       stress_shards: ${{ steps.decide.outputs.stress_shards }}
     steps:
