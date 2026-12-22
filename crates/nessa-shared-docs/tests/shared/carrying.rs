@@ -1,5 +1,5 @@
 use crate::outsider::{all_the_same, Outsider};
-use crate::world::{World, PAGE};
+use crate::world::{Dice, World, PAGE};
 use nessa_cloud_contract::{EndReason, Mode};
 use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
@@ -100,23 +100,6 @@ async fn spec_shareddoc_005_unsaved_content_comes_back() {
         assert_eq!(text, "one zoe more");
         let mut max = Outsider::invited(&world, "max", 2).await;
         assert_eq!(all_the_same(&world, &mut [&mut zoe, &mut max]).await, text);
-    }
-}
-
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, below: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        usize::try_from((self.0 >> 33) % below as u64).unwrap()
-    }
-
-    fn splice(&mut self, text: &str) -> (usize, usize) {
-        let at = self.roll(text.len() + 1);
-        (at, self.roll((text.len() - at).min(3) + 1))
     }
 }
 
