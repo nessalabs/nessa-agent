@@ -58,6 +58,42 @@ export function clashStep({ page, clash }: Building): ClashStep {
   }
 }
 
+export type UpdateStep =
+  | { readonly kind: "none" }
+  | { readonly kind: "merge"; readonly clash: PageClash }
+  | {
+      readonly kind: "ready"
+      readonly version: number
+      readonly what?: string
+      readonly publish: OverPageChange
+    }
+
+export function updateStep(building: Building): UpdateStep {
+  const { ready, pageId, change: over } = building.page
+  const step = clashStep(building)
+  switch (step.kind) {
+    case "behind":
+    case "merging":
+    case "failed":
+      return { kind: "merge", clash: step.clash }
+    case "merged": {
+      const { version, publish } = step
+      const what = ready?.version === version ? ready.what : undefined
+      return { kind: "ready", version, publish, ...(what === undefined ? {} : { what }) }
+    }
+    case "settled": {
+      if (!ready) return { kind: "none" }
+      const { version, what } = ready
+      return {
+        kind: "ready",
+        version,
+        publish: { kind: "update", pageId, version, over },
+        ...(what === undefined ? {} : { what }),
+      }
+    }
+  }
+}
+
 export function draftStep({ draft, pageId, change: over }: PublishedPage): DraftStep {
   if (!draft) return { kind: "none" }
   if (!draft.hasLive) return { kind: "old", draft }

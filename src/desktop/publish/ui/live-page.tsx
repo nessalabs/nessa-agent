@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
-import { clashStep } from "../model/building"
+import { updateStep } from "../model/building"
 import type { PageClash } from "../model/clash"
 import type { PageAccess, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
@@ -33,7 +33,7 @@ export function LiveApp({
   onSettings,
   ...live
 }: LiveProps & { onClose: () => void; onSettings?: () => void }) {
-  const { sharing, page } = live
+  const { sharing, page, clash } = live
   const [tab, setTab] = useState<Tab>("link")
   return (
     <ShareFrame title={page.name} onClose={onClose}>
@@ -65,9 +65,11 @@ export function LiveApp({
             <SharingNote sharing={sharing} />
             <div className="publish-foot">
               <span>
-                {page.liveVersion === undefined
-                  ? "Live."
-                  : `Version ${page.liveVersion} is live.`}
+                {page.liveVersion !== undefined
+                  ? `Version ${page.liveVersion} is live.`
+                  : clash
+                    ? `${clash.theirs.by}’s version is live.`
+                    : "Live."}
               </span>
               <AllSettings onSettings={onSettings} />
             </div>
@@ -173,9 +175,10 @@ function ReadyVersion({
   clash,
   onMerge,
 }: Pick<LiveProps, "sharing" | "page" | "clash" | "onMerge">) {
-  const { ready, pageId, change: over, liveVersion } = page
-  const step = clashStep({ page, clash })
-  if (step.kind !== "settled" && step.kind !== "merged")
+  const { liveVersion } = page
+  const step = updateStep({ page, clash })
+  if (step.kind === "none") return null
+  if (step.kind === "merge")
     return (
       <div className="publish-callout">
         <span>
@@ -190,13 +193,12 @@ function ReadyVersion({
         </Button>
       </div>
     )
-  if (!ready) return null
   const updating = openChange(sharing.change)?.kind === "update"
   return (
     <div className="publish-callout">
       <span>
-        <strong>Version {ready.version} is ready</strong>
-        {ready.what === undefined ? null : <small>{ready.what}</small>}
+        <strong>Version {step.version} is ready</strong>
+        {step.what === undefined ? null : <small>{step.what}</small>}
         <small>
           People still see{" "}
           {liveVersion === undefined ? "the one before" : `version ${liveVersion}`}.
@@ -206,9 +208,7 @@ function ReadyVersion({
         variant="tinted"
         size="28"
         disabled={isBusy(sharing)}
-        onClick={() =>
-          sharing.send({ kind: "update", pageId, version: ready.version, over })
-        }
+        onClick={() => sharing.send(step.publish)}
       >
         {updating ? "Updating…" : "Update"}
       </Button>

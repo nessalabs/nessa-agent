@@ -13,6 +13,7 @@ import type { PageChange } from "../model/page-change"
 
 export interface ShareWindow {
   readonly source: PublishSource
+  readonly replace: (part: Partial<PublishSource>) => void
   readonly sent: { readonly id: string; readonly change: PageChange }[]
   readonly setWeather: ReturnType<typeof standInWorld>["setWeather"]
   readonly passTime: () => Promise<void>
@@ -28,13 +29,13 @@ export function shareWindow(sceneName: string): ShareWindow {
   if (!sources?.publish) throw new Error(`${sceneName} has no publishing`)
   const { publish } = sources
   const sent: { id: string; change: PageChange }[] = []
-  const source: PublishSource = {
+  const source = {
     ...publish,
-    change: (id, change) => {
+    change: (id: string, change: PageChange) => {
       sent.push({ id, change })
       return publish.change(id, change)
     },
-  }
+  } satisfies PublishSource
   const host = document.createElement("div")
   document.body.append(host)
   const root: Root = createRoot(host)
@@ -43,6 +44,7 @@ export function shareWindow(sceneName: string): ShareWindow {
   const newId = () => `press-${(made += 1)}`
   return {
     source,
+    replace: (part) => void Object.assign(source, part),
     sent,
     setWeather: world.setWeather,
     passTime: () => act(async () => world.passTime()),

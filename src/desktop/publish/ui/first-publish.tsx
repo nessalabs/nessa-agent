@@ -62,7 +62,7 @@ export function FirstPublish({
       onClose={onClose}
       footer={
         <>
-          <FrameCancel onClick={onClose} />
+          <FrameCancel label={isMoving(sharing) ? "Close" : "Cancel"} onClick={onClose} />
           <Button
             variant="inverse"
             size="30"

@@ -284,7 +284,7 @@ describe("the Share box", () => {
       window_.source.change("elsewhere", { kind: "make_private", pageId, over }),
     )
     expect(said()).toContain("made private somewhere else")
-    await press("button", "Make private")
+    await press("button", "Remove them")
     expect(changes().slice(1)).toEqual([
       expect.objectContaining({ kind: "remove_person", personId: "tom" }),
     ])
@@ -364,12 +364,13 @@ describe("the Share box", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(named("button", "Share")))
   })
 
-  it("[PAGEUI-006|test|clash-first] merges from the box, then goes on from there", async () => {
+  it("[PAGEUI-006|test|clash-first] asks the agent to merge from the box, and says it is under way", async () => {
     await opened("build-merge")
     await press("button", "Merge…")
     expect(said()).toContain("published first")
     await press("button", "Merge with agent")
     expect(changes()).toEqual([expect.objectContaining({ kind: "merge" })])
+    expect(said()).toContain("Your agent is putting both changes together.")
   })
 
   it("[PAGEUI-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
@@ -380,5 +381,24 @@ describe("the Share box", () => {
     window_ = shareWindow("publish-live")
     await window_.show(<ArtifactDraft artifact={trip} />)
     expect(maybe("button", "Publish draft")).toBeUndefined()
+  })
+
+  it("[PAGEUI-006|test|merged-over-stale-ready] publishes the merged version", async () => {
+    await opened("build-merged")
+    await press("button", "Update")
+    const standing = changes().at(-1)
+    expect(standing).toMatchObject({ kind: "update", version: 5 })
+  })
+
+  it("[PAGEUI-003|test|question-ends-with-page] drops the question when the page is taken down meanwhile", async () => {
+    await opened("app-unused")
+    await pick("Who can open it", "Only people you add")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    await press("button", "Publish again")
+    expect(said()).toContain("Version 3 is live.")
+    expect(said()).not.toContain("private?")
   })
 })

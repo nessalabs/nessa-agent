@@ -3,8 +3,9 @@ import { useNow } from "../../../clock"
 import { useHeld } from "../../cloud"
 import { openSettings } from "../../settings"
 import { ago } from "../../workspace/model/decisions"
+import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
-import { clashStep } from "../model/building"
+import { updateStep } from "../model/building"
 import type { PageClash } from "../model/clash"
 import { openChange } from "../model/share"
 import type { PageSummary, PublishedPage, PublishStop } from "../model/page"
@@ -12,7 +13,7 @@ import { SharingNote, isBusy } from "./change-note"
 import { refusalWords } from "./refusal-words"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
-import { everyRow, type Sharing } from "./use-sharing"
+import type { Sharing } from "./use-sharing"
 
 const support = "mailto:support@nessalabs.com"
 
@@ -122,7 +123,7 @@ function AtTheLimit({
     read: () =>
       everyRow(async (after) => {
         const { pages, next } = await source.pages(after)
-        return { rows: pages, ...(next === undefined ? {} : { next }) }
+        return { rows: pages, next }
       }),
     follow: (changed) => source.follow(changed),
   })
@@ -143,9 +144,7 @@ function AtTheLimit({
         </>
       }
     >
-      <p className="publish-lead">
-        Delete one to make room for {name}. Your own copy stays in your Library.
-      </p>
+      <p className="publish-lead">Delete one to make room for {name}.</p>
       <ReadShown read={read}>
         {(pages) => (
           <ul className="publish-rows">
@@ -192,8 +191,8 @@ export function NotPublished({
   onClose: () => void
 }) {
   const { pageId, change: over, releaseId, liveVersion, name } = page
-  const step = clashStep({ page, clash }).kind
-  const ready = step === "settled" || step === "merged" ? page.ready : undefined
+  const step = updateStep({ page, clash })
+  const ready = step.kind === "ready" ? step : undefined
   const busy = isBusy(sharing)
   const sent = openChange(sharing.change)?.kind
   return (
@@ -222,9 +221,7 @@ export function NotPublished({
               variant="inverse"
               size="30"
               disabled={busy}
-              onClick={() =>
-                sharing.send({ kind: "update", pageId, version: ready.version, over })
-              }
+              onClick={() => sharing.send(ready.publish)}
             >
               {sent === "update" ? "Publishing…" : `Publish version ${ready.version}`}
             </Button>
@@ -234,8 +231,9 @@ export function NotPublished({
     >
       <p className="publish-lead">
         {page.state === "unpublished"
-          ? "Its page has no version online yet. Your own copy is still here."
-          : "Its page was taken down. Your own copy is still here, and you can publish it again at the same address."}
+          ? "Its page has no version online yet."
+          : "Its page was taken down. You can publish it again at the same address."}
+        {page.artifact ? " Your own copy is still here." : ""}
       </p>
       <SharingNote sharing={sharing} />
     </ShareFrame>
@@ -256,7 +254,8 @@ export function PageStopped({
       footer={<FrameCancel label="Close" onClick={onClose} />}
     >
       <p className="publish-lead">
-        Nessa stopped this page, so nobody can open it. Your own copy is still here.
+        Nessa stopped this page, so nobody can open it.
+        {page.artifact ? " Your own copy is still here." : ""}
       </p>
       <a className="publish-text" href={support}>
         Contact support

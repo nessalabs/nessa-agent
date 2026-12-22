@@ -4,6 +4,7 @@ import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../clock"
 import { useHeld } from "../../cloud"
 import { dayAndTime } from "../../model/day-label"
+import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
 import type { AnyoneRole, ContentCopy, PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
@@ -13,7 +14,7 @@ import { SharingNote, isBusy } from "./change-note"
 import { PersonRow, roleNames } from "./person-row"
 import { Pick } from "./pick"
 import { ReadShown } from "./read-shown"
-import { dropRefusal, everyRow, type Sharing } from "./use-sharing"
+import { dropRefusal, type Sharing } from "./use-sharing"
 import "./publish.css"
 
 interface PeopleProps {
@@ -172,7 +173,7 @@ function EarlierCopies({
       const { together } = await source.page(pageId)
       const copies = await everyRow(async (after) => {
         const { copies: rows, next } = await source.contentCopies(pageId, after)
-        return { rows, ...(next === undefined ? {} : { next }) }
+        return { rows, next }
       })
       return { copies, over: together.change }
     },

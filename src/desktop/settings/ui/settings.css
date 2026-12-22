@@ -557,7 +557,7 @@
   display: contents;
 }
 
-.settings-environment {
+.settings-environment.choice-menu[data-align="end"] {
   max-width: 240px;
   margin-right: -11px;
 }
@@ -1940,7 +1940,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   flex-direction: column;
 }
 
-/* A row's choice in a menu (`ChoiceMenu`): the choice, then a chevron. */
 .settings-installed-app-actions {
   display: inline-flex;
   align-items: center;

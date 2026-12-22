@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import type { PublishSource } from "../application/ports"
 import type { PageAccess } from "../model/page"
@@ -45,6 +45,12 @@ export function ShareBox({
     setDeleting(null)
     reread()
   }, [reread])
+  const isLive = read.kind !== "read" || shareScreen(read.value).kind === "live"
+  useEffect(() => {
+    if (isLive) return
+    setAsked(null)
+    setMerging(false)
+  }, [isLive])
   if (deleting !== null)
     return (
       <DeletePage
@@ -90,7 +96,6 @@ export function ShareBox({
       )
     case "stopped":
       return <PageStopped page={screen.page} onClose={close} />
-    case "clash":
     case "live": {
       const { page } = screen
       if (asked === "public")

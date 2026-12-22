@@ -18,7 +18,7 @@ published, where, and for whom, before anything leaves the computer.
   through `useHeld` and `PublishSource`.
 - Which screen shows, and what the next step is:
   `src/desktop/publish/model/share.ts`.
-- Whether two versions need merging: `clashStep` in
+- Whether two versions need merging, and which version is offered: `updateStep` in
   `src/desktop/publish/model/building.ts`.
 - The screens: `src/desktop/publish/ui`.
 - Building together, drafts and merging:
@@ -55,7 +55,7 @@ stateDiagram-v2
 | Whether an artifact is published, by whom it can be opened, its people | `PublishSource` |
 | Whether a press is done, lost or refused | `cloud/model/held.ts` |
 | Which screen a standing shows, and the next step to private | `publish/model/share.ts` |
-| Who may change a page | the gateway, through Cedar; a screen shows its refusal |
+| Who may change a page | the gateway, through Cedar; these screens show the same controls to a builder and say its refusal |
 | Whether an agent may publish | the approval in the conversation, answered in its card |
 | Words for a refusal | `publish/ui/refusal-words.ts` |
 | Which page's settings the Library shows | the sidebar's view, in its `LibraryOpening` |
@@ -67,19 +67,19 @@ stateDiagram-v2
 - **PAGEUI-002**: A first publish says where the page will be and who can open it before the press. An app starts open to anyone with the link, and a doc starts with only the people added.
   Required scenarios: first-access, first-app, first-doc, address-faults, address-taken
 - **PAGEUI-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept. When the page went private somewhere else, a left-out person who is still on it is removed too, and nobody is removed when the page cannot go private. An app with shared content cannot switch between public and private yet, and the control says so before anyone is removed.
-  Required scenarios: private-elsewhere, private-elsewhere-is-caught, removing-for-nothing-is-caught, shared-content-stays, every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
+  Required scenarios: question-ends-with-page, private-elsewhere, private-elsewhere-is-caught, removing-for-nothing-is-caught, shared-content-stays, every-order-to-private, private-first-is-caught, going-on-after-a-refusal-is-caught, going-on-after-put-aside-is-caught, make-private
 - **PAGEUI-004**: Going public asks for the address and says that anyone with the link can open it. Nothing changes until the person agrees.
   Required scenarios: make-public, asked-first
-- **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The whole page has one press at a time, whatever tab it was made on. When the page cannot be read again, the screen says so.
+- **PAGEUI-005**: While a change is open the control shows what was pressed and takes no other press. A refused change goes back to what is true and says why. A lost answer says it may have happened and offers to try the same press again. The rules, people and versions of a page share one press, whatever tab it was made on. The building pieces hold their own, and each change names the state it was made over. When the page cannot be read again, the screen says so.
   Required scenarios: one-press-per-page, refusal-stays-put, failed-reread, pressed-value, pressed-parts, shows-what-was-pressed, refused-goes-back, lost-offers-again
-- **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first. An open draft shows above the app.
-  Required scenarios: down-with-newer, clash-first, draft-above-app, ready-version, updated
-- **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost.
-  Required scenarios: delete-asks, delete-done, delete-other-artifact
-- **PAGEUI-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. A page that is gone says so.
-  Required scenarios: settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place
-- **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. Publish allows that one request, and Not now and Change… publish nothing.
-  Required scenarios: ask-card, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
+- **PAGEUI-006**: A newer version is never live by itself. The box says that people still see the old one until the person presses Update. Over someone else's version, merging comes first, and only the merged version is offered after it. An open draft shows above the app.
+  Required scenarios: merged-over-stale-ready, down-with-newer, clash-first, draft-above-app, ready-version, updated
+- **PAGEUI-007**: Deleting a page asks first in a dialog that names the page, says who is on it now and what is lost. It promises a copy only when there is one on this computer.
+  Required scenarios: only-copy, delete-asks, delete-done, delete-other-artifact
+- **PAGEUI-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. Its lists are whole, and a list that repeats itself is refused. A page that is gone says so.
+  Required scenarios: whole-lists, settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place
+- **PAGEUI-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. The Agents list says who can open it first. Publish allows that one request, and Not now and Change… publish nothing.
+  Required scenarios: ask-in-agents, ask-card, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
 
 ## Alternatives
 

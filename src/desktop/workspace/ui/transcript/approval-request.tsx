@@ -15,6 +15,7 @@
  * sideways instead, its cut edge faded, by the trackpad or — the block then
  * taking the keyboard, in both engines — the arrow keys.
  */
+import { linkText } from "../../../publish"
 import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
 import { useLayoutEffect, useRef } from "react"
 import { DesktopIcon } from "../../../ui/icons"
@@ -80,10 +81,11 @@ export function approvalHead(
  * (`said.tsx`, E2-1 on #390).
  */
 export function approvalRequest(
-  approval: Pick<Approval, "origin" | "ask" | "command">,
+  approval: Pick<Approval, "origin" | "ask" | "command" | "publish">,
   agent: string,
 ): Said {
   const asker = approvalAsker(approval.origin, agent)
+  if (approval.publish) return [...asker, " asks: ", ...publishAskLine(approval.publish)]
   if (approval.ask === "message") return approvalHead(approval, agent)
   return approval.origin.kind === "app"
     ? [...asker, " wants to run ", named(approval.command)]
@@ -100,6 +102,13 @@ export const answerTips: Readonly<
 > = {
   tool: { deny: "Don’t run it", once: "Run it once" },
   message: { deny: "Don’t send it", once: "Send it once" },
+}
+
+export function publishAskLine(ask: PublishAsk): Said {
+  const { act } = publishAskWords(ask)
+  const who = ask.access === "public" ? "anyone with the link" : "people you add"
+  const at = ask.url === undefined ? [] : [" at ", named(linkText(ask.url))]
+  return [`${act} for ${who}: `, named(ask.title), ...at]
 }
 
 export function publishAskTitle(ask: PublishAsk): Said {

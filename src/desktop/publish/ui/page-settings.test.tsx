@@ -148,4 +148,22 @@ describe("a page's settings", () => {
     await opened("page-doc", "page-lisbon-notes")
     expect(tabs()).not.toContain("Builders")
   })
+
+  it("[PAGEUI-007|test|only-copy] promises no copy when none is on this computer", async () => {
+    await opened("page-delete")
+    await press("button", "Delete…")
+    expect(said()).toContain("Your own copy stays in your Library.")
+    await window_.close()
+    await opened("page-delete")
+    const { page } = window_.source
+    window_.replace({
+      page: async (pageId) => {
+        const { artifact: _, ...rest } = await page(pageId)
+        return rest
+      },
+    })
+    await press("button", "Delete…")
+    expect(said()).toContain("There is no copy of it on this computer.")
+    expect(said()).not.toContain("Your own copy stays")
+  })
 })

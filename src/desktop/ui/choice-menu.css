@@ -5,6 +5,13 @@
   font-size: var(--desktop-text-body);
 }
 
+.choice-menu .choice-menu-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .choice-menu > svg {
   flex: none;
   color: var(--desktop-muted, currentColor);

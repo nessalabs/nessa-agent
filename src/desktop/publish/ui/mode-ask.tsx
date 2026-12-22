@@ -54,7 +54,7 @@ export function GoPublic({ sharing, page, onDone }: Omit<ModeAskProps, "people">
       onClose={aside}
       footer={
         <>
-          <FrameCancel onClick={aside} />
+          <FrameCancel label={isMoving(sharing) ? "Close" : "Cancel"} onClick={aside} />
           <Button
             variant="inverse"
             size="30"
@@ -114,14 +114,18 @@ export function GoPrivate({ sharing, page, people, onDone }: ModeAskProps) {
       onClose={aside}
       footer={
         <>
-          <FrameCancel onClick={aside} />
+          <FrameCancel label={isMoving(sharing) ? "Close" : "Cancel"} onClick={aside} />
           <Button
             variant="inverse"
             size="30"
             disabled={busy || next.kind !== "send"}
             onClick={start}
           >
-            {going !== null && isMoving(sharing) ? "Making it private…" : "Make private"}
+            {page.access === "private"
+              ? "Remove them"
+              : going !== null && isMoving(sharing)
+                ? "Making it private…"
+                : "Make private"}
           </Button>
         </>
       }

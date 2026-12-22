@@ -74,7 +74,12 @@ export function DeletePage({
       </ReadShown>
       <p className="publish-lead">
         The link stops working for everyone, and what people added on the page is deleted.
-        This can’t be undone. Your own copy stays in your Library.
+        This can’t be undone.{" "}
+        {!page
+          ? ""
+          : page.artifact
+            ? "Your own copy stays in your Library."
+            : "There is no copy of it on this computer."}
       </p>
       <SharingNote sharing={sharing} staleShown />
     </ShareFrame>

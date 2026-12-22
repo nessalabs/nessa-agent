@@ -25,7 +25,11 @@ import { tileHeight } from "../../../ui/app-face/app-face"
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import { offersChoice, optionOf, shownWhole } from "../../model/transcript"
-import { approvalReason, approvalRequest } from "../transcript/approval-request"
+import {
+  approvalReason,
+  publishAskLine,
+  approvalRequest,
+} from "../transcript/approval-request"
 import { Saying, shownCommand, spoken } from "../transcript/said"
 import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
@@ -219,7 +223,13 @@ export const RequestRow = memo(function RequestRow({
                 </span>
               ) : approval ? (
                 // An app's tool name alone says little; its line says who asks for what.
-                <Saying said={approvalReason(approval)} />
+                <Saying
+                  said={
+                    approval.publish
+                      ? publishAskLine(approval.publish)
+                      : approvalReason(approval)
+                  }
+                />
               ) : (
                 summary.preview
               )}

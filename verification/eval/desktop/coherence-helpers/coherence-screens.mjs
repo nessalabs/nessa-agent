@@ -267,6 +267,24 @@ const sharingScreens = [
     allSettings,
     '[role="tab"]:has-text("Versions")',
   ],
+  [
+    "builders",
+    "build-builders",
+    ".building-row",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Builders")',
+  ],
+  [
+    "merge",
+    "build-merge",
+    ".building-row",
+    openTrip,
+    pressShare,
+    'button:has-text("Merge…")',
+  ],
+  ["agents", "publish-agent", ".publish-ask-facts", 'button:has-text("Agents")'],
   ["question", "publish-agent", ".publish-ask", 'text="Publish the trip planner"'],
 ]
 

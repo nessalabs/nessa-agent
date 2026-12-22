@@ -7,6 +7,7 @@ import { refusalOf, useCloudSources, useHeld } from "../../cloud"
 import { DesktopIcon } from "../../ui/icons"
 import { ago } from "../../workspace/model/decisions"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
+import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
 import type { PageAccess, PageRelease } from "../model/page"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
@@ -21,7 +22,7 @@ import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
 import { Pick as Choose } from "./pick"
 import { ReadShown } from "./read-shown"
-import { dropRefusal, everyRow, useSharing } from "./use-sharing"
+import { dropRefusal, useSharing } from "./use-sharing"
 import "../../library/ui/library.css"
 import "./publish.css"
 import "./share-action.css"
@@ -209,7 +210,11 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
           />
         )}
         {page.access === "private" ? (
-          <SettingRow name="Who can unlock it" wide>
+          <SettingRow
+            name="Who can unlock it"
+            note="Agents in Nessa’s cloud can read it only if its servers can."
+            wide
+          >
             <Choose
               value={serversCanRead ? "servers" : "mine"}
               names={unlockNames}
@@ -259,7 +264,7 @@ function Versions({
       const { change: over, state } = await source.page(pageId)
       const releases = await everyRow(async (after) => {
         const { releases: rows, next } = await source.releases(pageId, after)
-        return { rows, ...(next === undefined ? {} : { next }) }
+        return { rows, next }
       })
       return { releases, over, isLive: state === "live" }
     },

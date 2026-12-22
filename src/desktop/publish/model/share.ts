@@ -15,12 +15,11 @@ export interface ShareRead {
 export type ShareScreen =
   | { readonly kind: "stop"; readonly offer: PublishOffer; readonly stop: PublishStop }
   | { readonly kind: "first"; readonly offer: PublishOffer }
-  | { readonly kind: "clash"; readonly page: PublishedPage }
   | { readonly kind: "down"; readonly page: PublishedPage }
   | { readonly kind: "stopped"; readonly page: PublishedPage }
   | { readonly kind: "live"; readonly page: PublishedPage }
 
-export function shareScreen({ standing, clash }: ShareRead): ShareScreen {
+export function shareScreen({ standing }: Pick<ShareRead, "standing">): ShareScreen {
   if (standing.kind === "no_page") {
     const { offer, stopped } = standing
     return stopped ? { kind: "stop", offer, stop: stopped } : { kind: "first", offer }
@@ -28,7 +27,7 @@ export function shareScreen({ standing, clash }: ShareRead): ShareScreen {
   const { page } = standing
   if (page.state === "stopped") return { kind: "stopped", page }
   if (page.state !== "live") return { kind: "down", page }
-  return clash ? { kind: "clash", page } : { kind: "live", page }
+  return { kind: "live", page }
 }
 
 export type ShareLabel = "publish" | "update" | "share"

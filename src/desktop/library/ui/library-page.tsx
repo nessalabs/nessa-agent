@@ -17,7 +17,11 @@ import {
 import type { PageLink } from "../../publish/model/page"
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
-import { browsingProjects, type LibraryTab } from "../model/library-place"
+import {
+  browsingProjects,
+  type LibraryPlace,
+  type LibraryTab,
+} from "../model/library-place"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
 import { LibraryResults } from "./library-gallery"
@@ -62,10 +66,14 @@ export function useTypedQuery(
 export function useRowActions(
   refresh: () => void,
   leave: () => void,
-  tab?: LibraryTab,
+  place?: Pick<LibraryPlace, "tab" | "where">,
 ): RowActions {
   const dispatch = useWorkspaceDispatch()
   const show = useSidebarView()?.dispatch
+  const from = useMemo(
+    () => (place ? { tab: place.tab, where: place.where } : {}),
+    [place],
+  )
   return useMemo(
     () => ({
       open: (row: LibraryRow) => {
@@ -82,12 +90,12 @@ export function useRowActions(
             pageSettings: ({ pageId }: PageLink) =>
               show({
                 type: "showLibrary",
-                at: { page: pageId, ...(tab === undefined ? {} : { tab }) },
+                at: { page: pageId, ...from },
               }),
           }
         : {}),
     }),
-    [dispatch, refresh, leave, show, tab],
+    [dispatch, refresh, leave, show, from],
   )
 }
 
@@ -122,7 +130,7 @@ export function LibraryPage() {
     () => sidebar?.dispatch({ type: "workspaceMoved" }),
     [sidebar],
   )
-  const actions = useRowActions(refresh, leave, tab)
+  const actions = useRowActions(refresh, leave, place)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
   const making = folderMaking(shelf, clear)

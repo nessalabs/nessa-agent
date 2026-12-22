@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { HeldChange } from "../../cloud/model/held"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
+import { updateStep } from "./building"
+import type { PageClash } from "./clash"
 import type { PublishedPage, PublishStanding, PublishStop } from "./page"
 import type { PageChange } from "./page-change"
 import type { PagePerson } from "./people"
@@ -55,19 +57,35 @@ const offer = {
     anyone: "view",
   },
 } as const
-const of = (standing: PublishStanding, clash = false) =>
-  shareScreen({
-    standing,
-    people: [],
-    clash: clash
-      ? {
-          change: 1,
-          theirs: { personId: "maya", by: "Maya", at: 1 },
-          yours: { personId: "you", at: 2 },
-          merge: { kind: "not_started" },
-        }
-      : null,
-  }).kind
+const of = (standing: PublishStanding) => shareScreen({ standing }).kind
+
+describe("which version the Share box offers", () => {
+  const ready = { version: 4, what: "Costs", at: 1 }
+  const clash = (merge: PageClash["merge"]): PageClash => ({
+    change: 1,
+    theirs: { personId: "maya", by: "Maya", at: 1 },
+    yours: { personId: "you", at: 2 },
+    merge,
+  })
+
+  it("[PAGEUI-006|test|merged-over-stale-ready] never offers the version from before the merge", () => {
+    const seen = { ...page, change: 6, ready }
+    expect(updateStep({ page: seen, clash: null })).toMatchObject({
+      version: 4,
+      what: "Costs",
+      publish: { kind: "update", version: 4, over: 6 },
+    })
+    const merged = updateStep({
+      page: seen,
+      clash: clash({ kind: "merged", version: 5 }),
+    })
+    expect(merged).toMatchObject({ version: 5, publish: { version: 5, over: 6 } })
+    expect(merged).not.toHaveProperty("what")
+    for (const kind of ["not_started", "merging", "failed"] as const)
+      expect(updateStep({ page: seen, clash: clash({ kind }) }).kind).toBe("merge")
+    expect(updateStep({ page, clash: null }).kind).toBe("none")
+  })
+})
 
 describe("which screen the Share box shows", () => {
   it("[PAGEUI-001|test|every-standing] shows one screen for every standing", () => {
@@ -81,8 +99,7 @@ describe("which screen the Share box shows", () => {
       expect(of({ kind: "no_page", offer, stopped })).toBe("stop")
     expect(of({ kind: "no_page", offer })).toBe("first")
     expect(of({ kind: "page", page })).toBe("live")
-    expect(of({ kind: "page", page }, true)).toBe("clash")
-    expect(of({ kind: "page", page: { ...page, state: "down" } }, true)).toBe("down")
+    expect(of({ kind: "page", page: { ...page, state: "down" } })).toBe("down")
     expect(of({ kind: "page", page: { ...page, state: "unpublished" } })).toBe("down")
     expect(of({ kind: "page", page: { ...page, state: "stopped" } })).toBe("stopped")
   })
