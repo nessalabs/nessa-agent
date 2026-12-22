@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { bounds } from "../../src/generated/product.js"
 
 const html = readFileSync(
   resolve(dirname(fileURLToPath(import.meta.url)), "index.html"),
@@ -227,13 +228,14 @@ describe("the side chat page", () => {
     }
     expect(await titleOf("Fix the retry")).toBe("Side chat: Fix the retry")
     expect(await titleOf("Side chat: Fix the retry")).toBe("Side chat: Fix the retry")
-    const exact = "a".repeat(37)
+    const room = bounds.maxConversationRenameCharacters - "Side chat: ".length
+    const exact = "😀".repeat(room)
     expect(await titleOf(exact)).toBe(`Side chat: ${exact}`)
-    expect(await titleOf("é😀".repeat(20))).toBe(`Side chat: ${"é😀".repeat(18)}…`)
-    expect(await titleOf(`${"a".repeat(35)} bbbb`)).toBe(`Side chat: ${"a".repeat(35)}…`)
-    expect(await titleOf(`${"a".repeat(34)}. Can you`)).toBe(
-      `Side chat: ${"a".repeat(34)}…`,
-    )
+    expect(await titleOf(`${exact}é`)).toBe(`Side chat: ${"😀".repeat(room - 1)}…`)
+    const word = "a".repeat(room - 2)
+    expect(await titleOf(`${word} bbbb`)).toBe(`Side chat: ${word}…`)
+    const sentence = "a".repeat(room - 3)
+    expect(await titleOf(`${sentence}. Can you`)).toBe(`Side chat: ${sentence}…`)
   })
 
   it("[SIDECHAT-001|test|named-after-its-chat] still starts one when the title cannot be read", async () => {
