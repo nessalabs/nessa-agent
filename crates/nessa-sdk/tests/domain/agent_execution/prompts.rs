@@ -218,3 +218,15 @@ fn carried_turns_retain_agent_origin_and_account_for_its_identity() {
     );
     assert_eq!(CarriedHistory::newest(0, history.turns().to_vec()), history);
 }
+
+#[test]
+fn spec_appchats_005_a_carried_turn_names_its_plugin_and_counts_that_name() {
+    let plugin = nessa_types::app_identity::ExtensionAppId::new("notes").unwrap();
+    let turn = CarriedTurn::new(Some("Sum up"), Some("Done"), None).unwrap();
+    assert_eq!(turn.payload_bytes(), "Sum upDone".len());
+    assert_eq!(turn.clone().by_plugin(None), turn);
+    let by_plugin = turn.by_plugin(Some(plugin.clone()));
+    assert_eq!(by_plugin.plugin(), Some(&plugin));
+    assert_eq!(by_plugin.agent_source(), None);
+    assert_eq!(by_plugin.payload_bytes(), "Sum upDonenotes".len());
+}

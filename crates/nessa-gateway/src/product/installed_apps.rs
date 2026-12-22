@@ -50,12 +50,13 @@ use nessa_protocol::product::generated::{
     AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult,
     AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode, AppsInstallParams,
     AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
-    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
-    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
-    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
+    AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult, AppsReadParams,
+    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
+    AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
+    AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
+    AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
+    AppsUpdateParams, AppsUpdateResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -465,6 +466,25 @@ pub(super) async fn dispatch(
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
+        "apps.permissions" => {
+            let Some(app) = decode::<AppsPermissionsParams>(&frame)
+                .and_then(|params| ExtensionAppId::new(params.app_id).ok())
+            else {
+                return failure(&id, "invalid_request");
+            };
+            let wire =
+                |held: Vec<GrantedCapability>| held.into_iter().map(wire_capability).collect();
+            match apps.permissions(app).await {
+                Ok(held) => success(
+                    &id,
+                    &AppsPermissionsResult {
+                        requested: wire(held.requested),
+                        turned_off: wire(held.turned_off),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
         "apps.setPermission" => {
             let Some((params, app)) = decode::<AppsSetPermissionParams>(&frame).and_then(|p| {
                 if p.request_id.is_empty() || p.request_id.len() > 256 {
@@ -487,16 +507,11 @@ pub(super) async fn dispatch(
                 )
                 .await
             {
-                Ok(setup) => success(
+                Ok(held) => success(
                     &id,
                     &AppsSetPermissionResult {
                         request_id: params.request_id,
-                        turned_off: setup
-                            .turned_off
-                            .iter()
-                            .filter_map(|name| GrantedCapability::named(name))
-                            .map(wire_capability)
-                            .collect(),
+                        turned_off: held.turned_off.into_iter().map(wire_capability).collect(),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -516,6 +531,7 @@ pub(super) async fn dispatch(
                     conversations,
                     params.request_id.clone(),
                     app,
+                    params.digest.as_deref(),
                 )
                 .await
             {
@@ -1016,6 +1032,7 @@ pub(super) fn code(error: AppsError) -> AppsErrorCode {
         AppsError::TeamRulesFull => AppsErrorCode::AppTeamRulesFull,
         AppsError::SourceMissing => AppsErrorCode::AppSourceMissing,
         AppsError::RequestConflict => AppsErrorCode::AppRequestConflict,
+        AppsError::PermissionNotRequested => AppsErrorCode::AppPermissionNotRequested,
     }
 }
 

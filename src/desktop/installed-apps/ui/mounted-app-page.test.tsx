@@ -34,7 +34,6 @@ const hostMocks = vi.hoisted(() => ({
     requested: ["localCode"],
     granted: ["localCode"],
   })),
-  installedAppHasCredential: vi.fn(async () => false),
   handInstalledAppCredential: vi.fn(async () => undefined),
 }))
 
@@ -632,8 +631,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       dynamicPkg.package,
       dynamicPkg.review.digest,
     )
-    expect(hostMocks.installedAppHasCredential).toHaveBeenCalledWith("dynamic-app")
-    expect(issueCredential).toHaveBeenCalledWith("dynamic-app", "req-1")
+    expect(issueCredential).toHaveBeenCalledWith(
+      "dynamic-app",
+      "req-1",
+      dynamicPkg.review.digest,
+    )
     expect(hostMocks.handInstalledAppCredential).toHaveBeenCalledWith(
       "dynamic-app",
       "cred-secret",
