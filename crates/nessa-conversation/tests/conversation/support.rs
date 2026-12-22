@@ -1976,6 +1976,7 @@ pub struct ProviderFactory {
     /// Whether a steer is taken into the running turn; otherwise steering
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
+    pub steers_wait_for_a_turn: AtomicBool,
     pub steer_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     /// Set while the agent's answer is not known, as during a restoration.
     pub answer_unknown: AtomicBool,
@@ -2987,6 +2988,9 @@ impl ProviderSessionBackend for Backend {
             if let Some((entered, release)) = gate {
                 entered.send(()).unwrap();
                 release.await.unwrap();
+            }
+            if self.factory.steers_wait_for_a_turn.load(Ordering::SeqCst) {
+                return Ok(SteeringOutcome::PromptRequired);
             }
             if self.factory.inject_steers.load(Ordering::SeqCst) {
                 return Ok(SteeringOutcome::Injected);

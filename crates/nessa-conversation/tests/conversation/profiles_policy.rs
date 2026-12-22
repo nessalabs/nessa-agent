@@ -230,6 +230,7 @@ fn chat_resource(owner: &Owner, deleted: bool) -> AccessResource<'_> {
         agent: None,
         made_for: None,
         full_access: false,
+        decision_helper: false,
     }
 }
 

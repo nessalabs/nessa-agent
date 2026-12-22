@@ -32,10 +32,11 @@ pub enum AppCapability {
     ReadOthers,
     AllChats,
     Github,
+    Records,
 }
 
 impl AppCapability {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::List,
         Self::Read,
         Self::Create,
@@ -49,6 +50,7 @@ impl AppCapability {
         Self::ReadOthers,
         Self::AllChats,
         Self::Github,
+        Self::Records,
     ];
 
     pub fn named(name: &str) -> Option<Self> {
@@ -71,6 +73,7 @@ impl AppCapability {
             Self::ReadOthers => "readOthers",
             Self::AllChats => "allChats",
             Self::Github => "github",
+            Self::Records => "records",
         }
     }
 }

@@ -174,6 +174,9 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod app_records;
+pub(crate) use app_records::is_record_tool;
+pub use app_records::{AppHoldings, LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL};
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{

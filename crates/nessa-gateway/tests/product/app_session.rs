@@ -28,6 +28,10 @@ fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
             assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
+        if method.starts_with("record.") {
+            assert!(action_for_method(method).is_some(), "{method}");
+            continue;
+        }
         assert!(method.starts_with("conversation."), "{method}");
         // Each is a real Product method the conversation handler answers.
         assert_eq!(
@@ -225,6 +229,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
         "channel_not_found",
         "capabilities_refused",
         "app_limit_reached",
+        "revoked",
     ] {
         let response = failure("1", code);
         for method in [

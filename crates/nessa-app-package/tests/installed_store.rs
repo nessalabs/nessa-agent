@@ -428,7 +428,7 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 #[test]
 fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
     use nessa_local_database::OpenError;
-    for version in [1, 7] {
+    for version in [1, 8] {
         let (_fixture, path) = private_database();
         let _private =
             nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
@@ -445,7 +445,7 @@ fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
         };
         assert!(
             match version {
-                7 => matches!(refused, OpenError::Damaged(_)),
+                8 => matches!(refused, OpenError::Damaged(_)),
                 _ => matches!(refused, OpenError::Upgrade { from: 5, .. }),
             },
             "{refused:?}"
@@ -525,7 +525,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
 }
 
 #[test]
@@ -937,7 +937,7 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 7);
+    assert_eq!(version, 8);
 }
 
 fn asked(request_id: &str) -> nessa_app_package::AppsRequester {

@@ -93,6 +93,7 @@ impl OwnerPhoneReader {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
         )
     }

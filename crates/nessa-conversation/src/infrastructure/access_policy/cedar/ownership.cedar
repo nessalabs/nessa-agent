@@ -146,6 +146,22 @@ when {
     !principal.app.capabilities.contains("allChats")
 };
 
+@id("app.no_decision_helper_chat")
+forbid (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"conversation.locate",
+        NessaConversation::Action::"conversation.act",
+        NessaConversation::Action::"conversation.read"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    resource has decisionHelper &&
+    resource.decisionHelper
+};
+
 @id("app.person_chats_read")
 permit (
     principal is NessaConversation::Person,
@@ -730,4 +746,19 @@ when {
     principal in resource.owner &&
     principal.organization == resource.organization &&
     !resource.deleted
+};
+
+@id("agent.app_records")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.records",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("records")
 };

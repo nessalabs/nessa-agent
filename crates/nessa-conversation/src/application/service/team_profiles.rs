@@ -101,6 +101,7 @@ impl ConversationService {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape {
@@ -284,6 +285,7 @@ impl ConversationService {
                 agent: None,
                 made_for: record.made_for(),
                 full_access: record.approval_mode() == ConversationApprovalMode::Full,
+                decision_helper: record.is_decision_helper(),
             },
             held: None,
             request: RequestShape {

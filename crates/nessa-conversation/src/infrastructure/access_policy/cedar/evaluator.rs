@@ -629,12 +629,17 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             asked_of,
             made_for,
             full_access,
+            decision_helper,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
                 ("appNamespace", string(app_namespace.as_str())),
                 ("deleted", RestrictedExpression::new_bool(deleted)),
                 ("fullAccess", RestrictedExpression::new_bool(full_access)),
+                (
+                    "decisionHelper",
+                    RestrictedExpression::new_bool(decision_helper),
+                ),
             ]);
             if let Some(created_by) = created_by {
                 attributes.push(("createdBy", string(created_by)));
@@ -950,6 +955,12 @@ fn context(
                 ("actor", string(rule_change.actor.as_str())),
                 ("operation", string(rule_change.operation.as_str())),
             ])?,
+        ));
+    }
+    if let Some(holds) = ask.request.app_holds {
+        pairs.push((
+            "appHolds".to_owned(),
+            RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
         ));
     }
     if let Some(owner) = ask.request.chat_owner {

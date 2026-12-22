@@ -1483,6 +1483,7 @@ struct Inner {
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
     directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
+    app_holdings: OnceLock<Arc<dyn super::AppHoldings>>,
     named_file_nudges: OnceLock<Arc<dyn super::NamedFileNudgeAudit>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -2113,6 +2114,7 @@ impl ConversationService {
                 directory: Arc::new(OnceLock::new()),
                 directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
+                app_holdings: OnceLock::new(),
                 named_file_nudges: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
@@ -6282,6 +6284,7 @@ impl ConversationService {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
         )
     }

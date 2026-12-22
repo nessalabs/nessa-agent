@@ -126,6 +126,13 @@
             "type": "RequestShape",
             "required": true
           },
+          "appHolds": {
+            "type": "Set",
+            "element": {
+              "type": "String"
+            },
+            "required": false
+          },
           "target": {
             "type": "ShareTarget",
             "required": false
@@ -466,6 +473,10 @@
               "required": false
             },
             "fullAccess": {
+              "type": "Boolean",
+              "required": false
+            },
+            "decisionHelper": {
               "type": "Boolean",
               "required": false
             },
@@ -1113,6 +1124,15 @@
         }
       },
       "plan.write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.records": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

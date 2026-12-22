@@ -38,7 +38,11 @@ Sources:
   person, and the plugin is not them. A turn of the person's that a plugin
   steers keeps the tools any turn has, and loses those only a turn the person
   alone asked for has: starting a thread, changing a setting, asking for more
-  access.
+  access. That stays so when the turn is cut off and resumed, or continued
+  after a usage limit. A steer that never reached the turn takes nothing from
+  it.
+- The chat Nessa's decision helper works in is never a plugin's to reach,
+  known by its id or not.
 - What a plugin sent before its permission was turned off is not taken back:
   a turn it started in the person's chat runs on, and the person can stop it.
 - A message to a chat runs with that chat's access, full access included
@@ -101,6 +105,10 @@ Sources:
     `an_apps_message_never_settles_a_question_asked_of_the_person`,
     `a_question_asked_in_an_apps_turn_is_the_persons_to_answer`,
     `a_turn_an_app_steers_no_longer_acts_as_its_owner_alone`,
+    `a_steer_that_never_reached_the_turn_takes_nothing_from_it`,
+    `a_steered_turn_resumed_after_a_restart_stays_steered`,
+    `a_steered_turn_continued_after_a_usage_limit_stays_steered`,
+    `the_decision_helpers_chat_is_not_there_for_an_app` (002),
     `chats_an_app_starts_for_its_person_count_toward_its_limit`,
     `work_in_a_persons_own_chat_is_not_counted_as_the_apps`.
   - 002: `a_chat_kept_for_a_peer_is_not_there_for_an_app`: a plugin's session

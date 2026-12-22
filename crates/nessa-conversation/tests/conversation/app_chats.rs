@@ -546,6 +546,7 @@ fn spec_appchats_002_a_chat_kept_for_a_peer_is_not_there_for_an_app() {
         agent: None,
         made_for: None,
         full_access: false,
+        decision_helper: false,
     };
     for (action, resource) in [(AccessAction::List, catalogue), (AccessAction::Read, chat)] {
         assert!(allowed(&kept, action, resource));
@@ -641,13 +642,6 @@ async fn spec_appchats_003_a_question_asked_in_an_apps_turn_is_the_persons_to_an
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_off() {
-    use nessa_sdk::application::agent_execution::{
-        agents::AgentError,
-        providers::{
-            CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
-            ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
-        },
-    };
     let backoff = crate::application::FailureBackoff {
         first: std::time::Duration::ZERO,
         most: std::time::Duration::ZERO,
@@ -664,19 +658,7 @@ async fn spec_appchats_004_a_stop_ends_what_an_app_started_after_all_chats_is_of
         .started(APP, None, ConversationApprovalMode::Auto)
         .await
         .unwrap();
-    let factory = &chats.fixture.source.factory;
-    *factory.execution_reply.lock().unwrap() =
-        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
-            Some(Err(AgentError::Deadline)),
-            None,
-            ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
-                forced: false,
-            })),
-        )));
-    *factory.execution_observation_failure.lock().unwrap() = Some(ObservationFailure::new(
-        AgentError::Deadline,
-        ObservationFailureCause::ExecutionFailed,
-    ));
+    chats.cuts_off_the_next_turn();
     chats.sends(&id, "work").await.unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while !owes_a_retry(&chats, &id).await {
@@ -708,57 +690,303 @@ async fn owes_a_retry(chats: &Chats, id: &ConversationId) -> bool {
         .any(|mark| &mark.conversation_id == id && mark.failures > 0)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn spec_appchats_003_a_turn_an_app_steers_no_longer_acts_as_its_owner_alone() {
-    let chats = Chats::with(AppCapability::AllChats);
-    let service = &chats.fixture.service;
-    service.bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
-    let factory = &chats.fixture.source.factory;
-    factory
-        .inject_steers
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    factory
-        .native_steering
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    let (finish, gate) = tokio::sync::oneshot::channel();
-    *factory.execution_gate.lock().unwrap() = Some(gate);
-    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while factory.executions.lock().unwrap().is_empty() {
-            tokio::task::yield_now().await;
+const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+async fn reached(mut done: impl FnMut() -> bool) {
+    tokio::time::timeout(WAIT, async {
+        while !done() {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
     })
     .await
-    .expect("the person's turn runs");
-    let starts_a_thread = |attempt: &'static str| {
-        let id = id.clone();
-        async move {
-            let (_stop, stopped) = tokio::sync::watch::channel(false);
-            service
-                .admit_agent_tool(
-                    id,
-                    attempt.into(),
-                    "create_thread".into(),
-                    Some(new_id()),
-                    crate::application::AgentToolRequest {
-                        logical: attempt.into(),
-                        command: attempt.into(),
-                    },
-                    stopped,
-                )
-                .await
+    .expect("reached in time");
+}
+
+impl Chats {
+    fn with_steering() -> Self {
+        let chats = Self::with(AppCapability::AllChats);
+        let factory = &chats.fixture.source.factory;
+        for on in [&factory.inject_steers, &factory.native_steering] {
+            on.store(true, std::sync::atomic::Ordering::SeqCst);
         }
-    };
-    starts_a_thread("before").await.unwrap();
+        chats
+            .fixture
+            .service
+            .bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
+        chats
+    }
+
+    fn cuts_off_the_next_turn(&self) {
+        use nessa_sdk::application::agent_execution::{
+            agents::AgentError,
+            providers::{
+                CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
+                ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
+            },
+        };
+        let factory = &self.fixture.source.factory;
+        *factory.execution_reply.lock().unwrap() =
+            Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+                Some(Err(AgentError::Deadline)),
+                None,
+                ProviderSessionState::CleanupReported(CleanupReport::confirmed(CloseOutcome {
+                    forced: false,
+                })),
+            )));
+        *factory.execution_observation_failure.lock().unwrap() = Some(ObservationFailure::new(
+            AgentError::Deadline,
+            ObservationFailureCause::ExecutionFailed,
+        ));
+    }
+
+    fn holds_the_next_turn(&self) -> tokio::sync::oneshot::Sender<()> {
+        let (finish, gate) = tokio::sync::oneshot::channel();
+        *self.fixture.source.factory.execution_gate.lock().unwrap() = Some(gate);
+        finish
+    }
+
+    async fn ran(&self, turns: usize) {
+        let executions = &self.fixture.source.factory.executions;
+        reached(|| executions.lock().unwrap().len() == turns).await;
+    }
+
+    async fn starts_a_thread(
+        &self,
+        id: &ConversationId,
+        attempt: &str,
+    ) -> Result<(), ConversationError> {
+        let (_stop, stopped) = tokio::sync::watch::channel(false);
+        self.fixture
+            .service
+            .admit_agent_tool(
+                id.clone(),
+                attempt.into(),
+                "create_thread".into(),
+                Some(new_id()),
+                crate::application::AgentToolRequest {
+                    logical: attempt.into(),
+                    command: attempt.into(),
+                },
+                stopped,
+            )
+            .await
+            .map(|_| ())
+    }
+}
+
+#[tokio::test]
+async fn spec_appchats_003_a_turn_an_app_steers_no_longer_acts_as_its_owner_alone() {
+    let chats = Chats::with_steering();
+    let finish = chats.holds_the_next_turn();
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    chats.ran(1).await;
+    chats.starts_a_thread(&id, "before").await.unwrap();
     chats
         .says_as(APP, &id, "steer", SubmissionMode::Steer)
         .await
         .unwrap();
     assert!(matches!(
-        starts_a_thread("after").await,
+        chats.starts_a_thread(&id, "after").await,
         Err(ConversationError::NotFound)
     ));
     finish.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn spec_appchats_003_a_steer_that_never_reached_the_turn_takes_nothing_from_it() {
+    let chats = Chats::with_steering();
+    chats
+        .fixture
+        .source
+        .factory
+        .steers_wait_for_a_turn
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let finish = chats.holds_the_next_turn();
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    chats.ran(1).await;
+    chats
+        .says_as(APP, &id, "steer", SubmissionMode::Steer)
+        .await
+        .unwrap();
+    chats.starts_a_thread(&id, "after").await.unwrap();
+    finish.send(()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_appchats_003_a_steered_turn_resumed_after_a_restart_stays_steered() {
+    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
+    use nessa_sdk::application::agent_execution::{
+        agents::AttachmentPhase,
+        providers::{CleanupReport, CloseOutcome, ExecutionReport, ProviderExecutionReply},
+    };
+    use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+    let backoff = crate::application::FailureBackoff {
+        first: std::time::Duration::ZERO,
+        most: std::time::Duration::ZERO,
+        attempts: 8,
+    };
+    let chats = Chats::with_steering();
+    let marks = |chats: &Chats| {
+        let service = &chats.fixture.service;
+        service.bind_unfinished_turns(chats.fixture.metadata.clone(), backoff);
+    };
+    marks(&chats);
+    let factory = &chats.fixture.source.factory;
+    *factory.execution_updates.lock().unwrap() =
+        vec![ExecutionUpdate::Finished(ExecutionOutcome::Cancelled)];
+    *factory.execution_reply.lock().unwrap() = Some(ProviderExecutionReply::Finished(
+        ExecutionReport::cancelled_locally(CleanupReport::confirmed(CloseOutcome {
+            forced: false,
+        })),
+    ));
+    let cut_off = chats.holds_the_next_turn();
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    chats.ran(1).await;
+    chats
+        .says_as(APP, &id, "steer", SubmissionMode::Steer)
+        .await
+        .unwrap();
+    let live = chats.fixture.service.live(&id).await.unwrap();
+    let (chats, ()) = tokio::join!(chats.restarted(), async {
+        reached(|| live.agent.attachment_status().phase() != AttachmentPhase::Attached).await;
+        cut_off.send(()).unwrap();
+    });
+    marks(&chats);
+    let service = &chats.fixture.service;
+    service.bind_agent_tool_audit(Arc::new(AcceptingToolAudit));
+    let finish = chats.holds_the_next_turn();
+    assert_eq!(service.resume_unfinished().await.unwrap(), 1);
+    chats.ran(2).await;
+    assert!(matches!(
+        chats.starts_a_thread(&id, "after").await,
+        Err(ConversationError::NotFound)
+    ));
+    finish.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn spec_appchats_003_a_steered_turn_continued_after_a_usage_limit_stays_steered() {
+    use crate::application::{
+        HistoryGeneration, ScheduleActor, ScheduleDraft, ScheduledMessageStore,
+    };
+    use crate::domain::ContinuationCause;
+    let chats = Chats::with_steering();
+    let finish = chats.holds_the_next_turn();
+    let id = chats.persons_said(ConversationApprovalMode::Auto).await;
+    chats.ran(1).await;
+    chats
+        .says_as(APP, &id, "steer", SubmissionMode::Steer)
+        .await
+        .unwrap();
+    finish.send(()).unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("scheduled");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("scheduled-chat-messages.sqlite3");
+    let store = crate::infrastructure::LocalScheduledMessages::open(&path).unwrap();
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "INSERT INTO preference (id, enabled, revision, settled) VALUES (1, 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+    store
+        .accept(
+            ScheduleDraft {
+                conversation: id.to_string(),
+                causal_execution: "mine".into(),
+                execution_id: "next".into(),
+                due_at_ms: 10,
+                cause: ContinuationCause::ProviderLimit,
+                actor: ScheduleActor::system(),
+                agent: "claude".into(),
+                model: "opus".into(),
+                prompt: "continue".into(),
+                organization_id: "org".into(),
+                principal_id: "person".into(),
+                surface_id: "desktop".into(),
+                action_id: "action".into(),
+                initiation: "owner".into(),
+                grant_id: None,
+                policy_revision: None,
+                tools_checked: false,
+                preference_revision: 1,
+                history: HistoryGeneration {
+                    incarnation: "history".into(),
+                    position: 1,
+                    generation: 0,
+                },
+            },
+            1,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    chats
+        .fixture
+        .service
+        .bind_scheduled_messages(Arc::new(store));
+    for (turn, turns, stays_steered) in [("next", 2, true), ("unrelated", 3, false)] {
+        let finish = chats.holds_the_next_turn();
+        chats.says("person", &id, turn).await.unwrap();
+        chats.ran(turns).await;
+        let started = chats.starts_a_thread(&id, turn).await;
+        assert_eq!(
+            matches!(started, Err(ConversationError::NotFound)),
+            stays_steered,
+            "{turn}"
+        );
+        assert_eq!(started.is_ok(), !stays_steered, "{turn}");
+        finish.send(()).unwrap();
+    }
+}
+
+#[test]
+fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
+    use crate::application::{
+        AccessAction, AccessAsk, AccessDecision, AccessResource, AccessSubject,
+        ConversationAccessPolicyEvaluator,
+    };
+    let policy = policy(&Arc::new(Credentials(Mutex::new(Credential::Live(
+        AppCapabilities::new(AppCapability::AllChats, &[]),
+    )))));
+    let app = caller(APP, "ask");
+    let person = caller("person", "ask").owner();
+    let namespace = nessa_auth::domain::AppNamespace::DEFAULT;
+    for action in [AccessAction::Locate, AccessAction::Act, AccessAction::Read] {
+        for decision_helper in [false, true] {
+            let decision = policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization: &app.organization_id,
+                    principal: &app.principal_id,
+                    app_namespace: &namespace,
+                },
+                action,
+                resource: AccessResource::Conversation {
+                    id: None,
+                    owner: &person,
+                    app_namespace: &namespace,
+                    deleted: false,
+                    created_by: None,
+                    asked_of: None,
+                    agent: None,
+                    made_for: None,
+                    full_access: false,
+                    decision_helper,
+                },
+                held: None,
+                request: Default::default(),
+                target: None,
+            });
+            assert_eq!(
+                matches!(decision, AccessDecision::Allow { .. }),
+                !decision_helper,
+                "{action:?}"
+            );
+        }
+    }
 }
 
 #[tokio::test]

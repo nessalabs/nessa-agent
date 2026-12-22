@@ -240,7 +240,9 @@ trust tag, and the app then shows under Installed.
   `product/app_session.rs`), each admitted by Cedar `appCredential.call`
   (`app_call.*`) on the app's capabilities and what the request asks for
   (`ownProject` when it names the app's own project). There is no separate
-  plugin method and no MCP server; nothing shows in an agent's tool list.
+  plugin method and no MCP server. The one thing agents get is the built-in
+  `nessa-records` tools, refused outside the chats of an app that holds
+  `records` ([plugin records](plugin-records.md)).
   Calls that use the person's GitHub sign-in are made by the host; the token
   never reaches the app.
 - Made by Nessa is a compiled list (PLUGIN-018). `nessa_apps_core::shipped`
@@ -249,7 +251,8 @@ trust tag, and the app then shows under Installed.
   only reader of them (`shipped_package`, which verifies them and refuses
   bytes that are not the listed digest). The first entry is Student workspace, the package in
   `packages/nessa-client/examples/student-workspace` (one 642 KB page,
-  inside the 2 MiB, 8-file profile). Its manifest names no `source`, so no
+  inside the 2 MiB, 8-file profile). The second is Experiments, built in
+  nessa-extensions and copied to `crates/nessa-app-package/shipped/experiments`. Its manifest names no `source`, so no
   domain block reaches it. Cedar is still the one trust decision: the
   `NessaAppVersion::Version` entity gains `shipped`, true when the version's
   app id and digest are a listed pair, and a `madeByNessa` action that

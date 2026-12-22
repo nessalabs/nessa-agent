@@ -2027,6 +2027,17 @@ HTML entrypoint, and matching byte counts and SHA-256 digests. The owned record
 uses the validated extension app identity from `nessa-types` and preserves the
 verified bytes. See the [package contract](../crates/nessa-app-package/README.md).
 
+An app's records ([plugin records](../design/features/gateway/plugin-records.md))
+follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits
+and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
+`infrastructure/record_json.rs` checks that a value is JSON, and
+`infrastructure/record_store.rs` keeps them in the installed-app database.
+`nessa-gateway/src/installed_apps/records.rs` is the use case,
+`product/app_records.rs` the page's methods, and
+`nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
+an agent in the app's chats uses. Packages built in other repositories and shipped
+with Nessa are in `nessa-app-package/shipped/`.
+
 `crates/nessa-attachments/` (crate `nessa-attachments`) owns the files a
 conversation uploads so its messages can refer to them. The HTTP upload route
 (`http.rs`) and the adapters that meet the conversation context

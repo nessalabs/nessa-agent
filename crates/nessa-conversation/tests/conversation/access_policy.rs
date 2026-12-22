@@ -15,6 +15,7 @@ use crate::domain::Creation;
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -324,6 +325,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
+            | AccessAction::AppRecords
             | AccessAction::ProjectRulesRead
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
@@ -970,6 +972,101 @@ fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
         AccessAction::OwnerTransfer,
     ] {
         assert!(!allowed(&ask(action, &live, &org, &app)), "{action:?}");
+    }
+}
+
+#[test]
+fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they_are_on() {
+    let policy = policy();
+    let (org, elsewhere, owner, app, guest) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("owner"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let on_now = [AppCapability::Read, AppCapability::Records];
+    let ask_as = |is_helper,
+                  chat: &Conversation,
+                  organization: &OrganizationId,
+                  principal: &PrincipalId,
+                  owner_initiated,
+                  app_holds| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "source",
+                is_helper,
+            },
+            action: AccessAction::AppRecords,
+            resource: AccessResource::of(chat),
+            held: None,
+            request: RequestShape {
+                app_holds,
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    let ask = |chat: &Conversation,
+               organization: &OrganizationId,
+               principal: &PrincipalId,
+               owner_initiated,
+               app_holds| {
+        ask_as(
+            false,
+            chat,
+            organization,
+            principal,
+            owner_initiated,
+            app_holds,
+        )
+    };
+    assert!(!allowed(&ask_as(
+        true,
+        &made(false),
+        &org,
+        &owner,
+        true,
+        Some(&on_now)
+    )));
+    for (principal, owner_initiated) in [(&app, true), (&owner, true), (&owner, false)] {
+        assert_eq!(
+            allowed_by(&ask(
+                &made(false),
+                &org,
+                principal,
+                owner_initiated,
+                Some(&on_now)
+            )),
+            Some(&["agent.app_records".to_owned()][..])
+        );
+    }
+    for (chat, organization, principal, app_holds) in [
+        (made(false), &org, &guest, Some(&on_now[..])),
+        (made(false), &elsewhere, &owner, Some(&on_now[..])),
+        (made(true), &org, &owner, Some(&on_now[..])),
+        (made(false), &org, &owner, Some(&on_now[..1])),
+        (made(false), &org, &owner, Some(&[][..])),
+        (made(false), &org, &owner, None),
+        (
+            conversation("org", "owner", false),
+            &org,
+            &owner,
+            Some(&on_now[..]),
+        ),
+    ] {
+        assert!(!allowed(&ask(
+            &chat,
+            organization,
+            principal,
+            true,
+            app_holds
+        )));
     }
 }
 
@@ -2606,6 +2703,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2617,6 +2715,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
         ];
         let mine = owner.organization() == &home
@@ -2727,6 +2826,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2794,6 +2894,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -2824,6 +2925,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 agent: None,
                 made_for: None,
                 full_access: false,
+                decision_helper: false,
             },
             held: None,
             request: RequestShape::default(),
@@ -3006,6 +3108,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             agent: None,
             made_for: None,
             full_access: false,
+            decision_helper: false,
         },
         held: None,
         request: RequestShape::default(),
@@ -3427,7 +3530,11 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
             "{action:?}"
         );
     }
-    for action in [AccessAction::AgentTools, AccessAction::RequestAccess] {
+    for action in [
+        AccessAction::AgentTools,
+        AccessAction::RequestAccess,
+        AccessAction::AppRecords,
+    ] {
         assert!(
             !calls(&shared(ShareRole::Use, true), action, false),
             "{action:?}"

@@ -292,6 +292,7 @@ impl ConversationService {
                         agent: None,
                         made_for: record.made_for(),
                         full_access: record.approval_mode() == ConversationApprovalMode::Full,
+                        decision_helper: record.is_decision_helper(),
                     },
                 )?;
                 self.admit_channel(
