@@ -3743,6 +3743,81 @@ fn dispatch_authorized<'a>(
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
             Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
         }
+        ProductMethod::ArtifactCreate
+        | ProductMethod::ArtifactRename
+        | ProductMethod::ArtifactMove
+        | ProductMethod::ArtifactDelete
+        | ProductMethod::ArtifactChats
+        | ProductMethod::ArtifactLink
+        | ProductMethod::ArtifactUnlink
+        | ProductMethod::ArtifactSubscribe
+        | ProductMethod::ArtifactUnsubscribe => {
+            Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
+        }
+        ProductMethod::FolderList
+        | ProductMethod::FolderCreate
+        | ProductMethod::FolderRename
+        | ProductMethod::FolderMove
+        | ProductMethod::FolderDelete => {
+            Box::pin(async move { super::folders::dispatch(state, session, frame).await })
+        }
+        ProductMethod::DocJoin
+        | ProductMethod::DocPart
+        | ProductMethod::DocChange
+        | ProductMethod::DocPresence
+        | ProductMethod::DocDone
+        | ProductMethod::DocLeave => {
+            Box::pin(async move { super::docs::dispatch(state, session, frame).await })
+        }
+        ProductMethod::PageList
+        | ProductMethod::PageFind
+        | ProductMethod::PageRead
+        | ProductMethod::PageReleases
+        | ProductMethod::PageVisits
+        | ProductMethod::PageCheckAddress
+        | ProductMethod::PagePublish
+        | ProductMethod::PageRestore
+        | ProductMethod::PageSetAddress
+        | ProductMethod::PageSetAccess
+        | ProductMethod::PageSetOptions
+        | ProductMethod::PageTakeDown
+        | ProductMethod::PageDelete => Box::pin(async move { super::publish::dispatch(frame) }),
+        ProductMethod::PageSaves
+        | ProductMethod::PageRestoreSave
+        | ProductMethod::PagePublishDraft
+        | ProductMethod::PageCloseDraft
+        | ProductMethod::PageCopy
+        | ProductMethod::PageCheckOut => {
+            Box::pin(async move { super::page_builds::dispatch(frame) })
+        }
+        ProductMethod::PageInvite
+        | ProductMethod::PageSetRole
+        | ProductMethod::PageRemovePerson
+        | ProductMethod::PagePeople => Box::pin(async move { super::page_people::dispatch(frame) }),
+        ProductMethod::CopiesStatus
+        | ProductMethod::CopiesSet
+        | ProductMethod::CopiesSetArtifact
+        | ProductMethod::CopiesComputers
+        | ProductMethod::CopiesList
+        | ProductMethod::CopiesFind
+        | ProductMethod::CopiesRead => Box::pin(async move { super::copies::dispatch(frame) }),
+        ProductMethod::AccountKeyStatus
+        | ProductMethod::AccountKeyCreate
+        | ProductMethod::AccountKeyRequestApproval
+        | ProductMethod::AccountKeyCancelRequest
+        | ProductMethod::AccountKeyApprovals
+        | ProductMethod::AccountKeyApprove
+        | ProductMethod::AccountKeyDeny
+        | ProductMethod::AccountKeyRecover
+        | ProductMethod::AccountKeyDevices
+        | ProductMethod::AccountKeyRemoveDevice
+        | ProductMethod::AccountKeySetServerAccess
+        | ProductMethod::AccountKeyUnlocks => {
+            Box::pin(async move { super::account_key::dispatch(frame) })
+        }
+        ProductMethod::NessaCloudUsage => {
+            Box::pin(async move { super::cloud_usage::dispatch(frame) })
+        }
         ProductMethod::PairingSetLinking => {
             Box::pin(async move { super::pairing::set_linking(state, session, frame).await })
         }
@@ -4829,6 +4904,9 @@ mod tests {
     }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
+    }
+    mod not_available_tests {
+        include!("../../tests/product/socket/not_available.rs");
     }
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");

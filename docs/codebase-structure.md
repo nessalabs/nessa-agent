@@ -2869,6 +2869,14 @@ routes without exposing stored tokens or keys;
 `src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
 and `Settings › Connections › Webhooks`.
 
+The app contract for Library items, live docs, pages, copies, the account key
+and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
+has one handler file per area in `product/`: `artifacts.rs`, `folders.rs`,
+`docs.rs`, `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
+`account_key.rs` and `cloud_usage.rs`. Until an area is built its file answers
+through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
+row per method.
+
 The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
 through nessa-cloud's phone page, the account key and account in one keychain
 item (`CloudKeychain` port), the signed device directory client (PUT/DELETE

@@ -35,45 +35,162 @@
     "readOnly": false,
     "destructive": true
   },
-  "share.grant": { "readOnly": false, "destructive": false },
-  "share.revoke": { "readOnly": false, "destructive": true },
-  "share.list": { "readOnly": true, "destructive": false },
-  "share.received": { "readOnly": true, "destructive": false },
-  "share.candidates": { "readOnly": true, "destructive": false },
-  "share.chats": { "readOnly": true, "destructive": false },
-  "org.link": { "readOnly": false, "destructive": false },
-  "org.gatewayProof": { "readOnly": false, "destructive": false },
-  "org.unlink": { "readOnly": false, "destructive": true },
-  "enterprise.status": { "readOnly": true, "destructive": false },
-  "org.linkStatus": { "readOnly": true, "destructive": false },
-  "enterprise.leave": { "readOnly": false, "destructive": true },
-  "enterprise.inspectInvite": { "readOnly": true, "destructive": false },
-  "enterprise.join": { "readOnly": false, "destructive": false },
-  "enterprise.repin": { "readOnly": false, "destructive": false },
-  "enterprise.invites": { "readOnly": true, "destructive": false },
-  "enterprise.prepareAdmin": { "readOnly": true, "destructive": false },
-  "enterprise.invite": { "readOnly": false, "destructive": false },
-  "enterprise.withdrawInvite": { "readOnly": false, "destructive": true },
-  "enterprise.removeOrg": { "readOnly": false, "destructive": true },
-  "enterprise.setPolicy": { "readOnly": false, "destructive": false },
-  "enterprise.setIdentity": { "readOnly": false, "destructive": false },
-  "enterprise.admins.set": { "readOnly": false, "destructive": false },
-  "enterprise.person.rename": { "readOnly": false, "destructive": false },
-  "enterprise.person.suspend": { "readOnly": false, "destructive": true },
-  "enterprise.person.remove": { "readOnly": false, "destructive": true },
-  "enterprise.person.restore": { "readOnly": false, "destructive": false },
-  "enterprise.people": { "readOnly": true, "destructive": false },
-  "org.policy.get": { "readOnly": true, "destructive": false },
-  "directory.search": { "readOnly": true, "destructive": false },
-  "directory.teams": { "readOnly": true, "destructive": false },
-  "org.policy.set": { "readOnly": false, "destructive": false },
-  "apps.approveVersion": { "readOnly": false, "destructive": false },
-  "apps.blockSource": { "readOnly": false, "destructive": true },
-  "guest.refresh": { "readOnly": false, "destructive": false },
-  "guest.key": { "readOnly": false, "destructive": false },
-  "guest.dial": { "readOnly": false, "destructive": false },
-  "guest.hangUp": { "readOnly": false, "destructive": false },
-  "visitor.statement": { "readOnly": false, "destructive": false },
+  "share.grant": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "share.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "share.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "share.received": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "share.candidates": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "share.chats": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.link": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "org.gatewayProof": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "org.unlink": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.status": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.linkStatus": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.leave": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.inspectInvite": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.join": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.repin": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.invites": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.prepareAdmin": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "enterprise.invite": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.withdrawInvite": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.removeOrg": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.setPolicy": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.setIdentity": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.admins.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.person.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.person.suspend": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.person.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "enterprise.person.restore": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "enterprise.people": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.policy.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "directory.search": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "directory.teams": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "org.policy.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "apps.approveVersion": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "apps.blockSource": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "guest.refresh": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guest.key": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guest.dial": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "guest.hangUp": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "visitor.statement": {
+    "readOnly": false,
+    "destructive": false
+  },
   "org.keys": {
     "readOnly": true,
     "destructive": false
@@ -318,16 +435,46 @@
     "readOnly": false,
     "destructive": true
   },
-  "artifact.get": { "readOnly": true, "destructive": false },
-  "artifact.versions": { "readOnly": true, "destructive": false },
-  "artifact.library": { "readOnly": true, "destructive": false },
-  "artifact.opened": { "readOnly": false, "destructive": false },
-  "artifact.revise": { "readOnly": false, "destructive": false },
-  "artifact.comments": { "readOnly": true, "destructive": false },
-  "artifact.replies": { "readOnly": true, "destructive": false },
-  "artifact.comment": { "readOnly": false, "destructive": false },
-  "artifact.reply": { "readOnly": false, "destructive": false },
-  "artifact.resolve": { "readOnly": false, "destructive": false },
+  "artifact.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.versions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.library": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.opened": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.revise": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.comments": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.replies": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.comment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.reply": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.resolve": {
+    "readOnly": false,
+    "destructive": false
+  },
   "attachment.begin": {
     "readOnly": false,
     "destructive": false
@@ -1004,35 +1151,228 @@
     "readOnly": true,
     "destructive": false
   },
-  "budget.list": { "readOnly": true, "destructive": false },
-  "budget.set": { "readOnly": false, "destructive": false },
-  "budget.remove": { "readOnly": false, "destructive": true },
-  "modelUsage.list": { "readOnly": true, "destructive": false },
-  "usage.summary": { "readOnly": true, "destructive": false },
-  "modelAccount.get": { "readOnly": true, "destructive": false },
-  "modelAccount.setKey": { "readOnly": false, "destructive": false },
-  "modelAccount.clearKey": { "readOnly": false, "destructive": true },
-  "profile.list": { "readOnly": true, "destructive": false },
-  "profile.save": { "readOnly": false, "destructive": false },
-  "profile.remove": { "readOnly": false, "destructive": true },
-  "profile.attachConnector": { "readOnly": false, "destructive": false },
-  "profile.detachConnector": { "readOnly": false, "destructive": false },
-  "connector.list": { "readOnly": true, "destructive": false },
-  "connector.create": { "readOnly": false, "destructive": false },
-  "connector.remove": { "readOnly": false, "destructive": true },
-  "connector.authorize": { "readOnly": false, "destructive": false },
-  "connector.revoke": { "readOnly": false, "destructive": true },
-  "conversation.setProfile": { "readOnly": false, "destructive": false },
-  "githubApp.read": { "readOnly": true, "destructive": false },
-  "githubApp.register": { "readOnly": false, "destructive": false },
-  "nessaCloud.status": { "readOnly": true, "destructive": false },
-  "nessaCloud.signIn": { "readOnly": false, "destructive": false },
-  "nessaCloud.cancelSignIn": { "readOnly": false, "destructive": false },
-  "nessaCloud.disconnect": { "readOnly": false, "destructive": true },
-  "nessaCloudHooks.list": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.create": { "readOnly": false, "destructive": false },
-  "nessaCloudHooks.revoke": { "readOnly": false, "destructive": true },
-  "nessaCloudHooks.quota": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.deadLetters": { "readOnly": true, "destructive": false },
-  "nessaCloudHooks.dismissDeadLetter": { "readOnly": false, "destructive": false }
+  "budget.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "budget.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "budget.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "modelUsage.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "usage.summary": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelAccount.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "modelAccount.setKey": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "modelAccount.clearKey": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "profile.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "profile.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "profile.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "profile.attachConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "profile.detachConnector": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connector.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "connector.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connector.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "connector.authorize": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "connector.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "conversation.setProfile": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "githubApp.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "githubApp.register": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "nessaCloud.status": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "nessaCloud.signIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "nessaCloud.cancelSignIn": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "nessaCloud.disconnect": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "nessaCloudHooks.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "nessaCloudHooks.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "nessaCloudHooks.revoke": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "nessaCloudHooks.quota": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "nessaCloudHooks.deadLetters": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "nessaCloudHooks.dismissDeadLetter": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "artifact.chats": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "artifact.link": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "artifact.unlink": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folder.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "folder.create": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folder.rename": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folder.move": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "folder.delete": {
+    "readOnly": false,
+    "destructive": true
+  },
+  "page.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.find": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.releases": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.saves": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.visits": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "page.checkAddress": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.status": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.computers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.find": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "copies.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "nessaCloud.usage": {
+    "readOnly": true,
+    "destructive": false
+  }
 }
