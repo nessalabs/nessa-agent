@@ -30,7 +30,7 @@ export default story(
     const window = await ownerWindow(people, { host: "desktop" })
     const page = window.page
     await openProject(page, name)
-    await installFakeBrowser(page)
+    await installFakeBrowser(page, { loadMs: 500 })
 
     await openProjectTab(page, "Browser")
     const browserTab = await waitForFront(

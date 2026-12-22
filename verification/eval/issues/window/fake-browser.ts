@@ -1,7 +1,10 @@
 import type { Page } from "playwright"
 
-export async function installFakeBrowser(page: Page): Promise<void> {
-  await page.evaluate(() => {
+export async function installFakeBrowser(
+  page: Page,
+  { loadMs = 0 }: { loadMs?: number } = {},
+): Promise<void> {
+  await page.evaluate((loadMs) => {
     const pages = new Map<string, { url: string; audible: boolean }>()
     const shots: string[] = []
     const calls: Array<{ key: string; kind: string; full?: boolean; shown?: boolean }> =
@@ -60,7 +63,9 @@ export async function installFakeBrowser(page: Page): Promise<void> {
         case "show":
         case "navigate":
           each.url = action.url ?? each.url
-          return Promise.resolve(answer(each))
+          return loadMs === 0
+            ? Promise.resolve(answer(each))
+            : new Promise((done) => setTimeout(() => done(answer(each)), loadMs))
         case "snapshot":
           shots.push(each.url)
           return Promise.resolve(answer(each, picture(each.url)))
@@ -73,5 +78,5 @@ export async function installFakeBrowser(page: Page): Promise<void> {
           return Promise.resolve(answer(each))
       }
     }
-  })
+  }, loadMs)
 }

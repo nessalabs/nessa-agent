@@ -43,6 +43,8 @@ mod browser_tools;
 mod change_tools;
 #[cfg(unix)]
 pub mod conversation_tools;
+#[cfg(unix)]
+mod decision_helper_tools;
 pub mod domain;
 pub mod infrastructure;
 pub mod owner_ask;
