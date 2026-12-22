@@ -298,7 +298,11 @@ trust tag, and the app then shows under Installed.
   leaves one decision and no window, for one manifest read and one policy
   check a request: admission asks only `install`, whose denial is the block,
   and a session opening asks it once before Cedar is asked which methods to
-  offer. A session or call it refuses is journalled `denied` like any other
+  offer. An issue call that finds the issue's real project asks Cedar's
+  `appCredential.call` again for that project, not the block; an answer it
+  can't give is `issues_unavailable`, not a refusal. A project refused there is
+  journalled `denied` with the call's method, and so is any call answered
+  `forbidden`. A session or call it refuses is journalled `denied` like any other
   denied call, naming the method asked, or `session.authenticate` or
   `session.recheck`; a refused sign-in is journalled `refused` as the app's,
   with `app_blocked` or `app_not_installed`. The sweep still revokes, stops and removes: it is
@@ -312,7 +316,7 @@ trust tag, and the app then shows under Installed.
     and the blocked source when a block caused it. `removed` turns true in
     the write that deletes the installed row. It is the pending record of
     `team_approvals_dropped` for removals, and `settle_unrecorded` at
-    composition settles both, trying every one and then answering the first
+    composition settles them all, trying every one and then answering the first
     error, so one that cannot be recorded holds up no other. The outcome's operation id is the teardown's,
     so one recorded twice after a crash is one record. An app whose
     credentials could not be revoked is not marked: nothing of it is gone.
@@ -325,9 +329,14 @@ trust tag, and the app then shows under Installed.
   longer vouches for, through `team_approvals_dropped` like version 5's. An
   installed app with no source loses the team's trust in the same step: its
   row turns from team to local, so its next version asks (PLUGIN-005), even
-  one that names a source and is approved. That change has no record of its
-  own; the next update's record carries the installed trust it was decided
-  under.
+  one that names a source and is approved. That step also writes the change
+  to `installed_trust_lowered` (app id, install id, package version, the trust
+  before, the store version), kept until the gateway records it like a dropped
+  approval: `app_trust` phase `trust_lowered`, before `team`, after `local`,
+  cause `store_upgraded`, initiator the system. Its operation id is the store
+  version, the app and the install, so one recorded again is the same record.
+  Installing, updating or uninstalling the app settles it first, so the record
+  is neither lost with the app nor written after the change.
   `nessa_apps_core::source_request::next_step` decides a request, under the
   change lock:
 
@@ -853,7 +862,11 @@ Checks that have landed:
   `spec_plugin_006_a_half_removed_apps_sign_in_is_refused_for_that_reason`,
   `spec_plugin_006_an_app_blocked_between_its_sign_in_and_its_session_is_journaled`
   and `spec_plugin_006_admission_asks_cedar_one_decision_a_request` (one
-  `install` at sign-in, one as the session opens, one a call).
+  `install` at sign-in, one as the session opens, one a call, `issue.list` and
+  `issue.read` among them),
+  `spec_plugin_006_an_issue_call_policy_cannot_answer_is_not_a_refusal`,
+  `spec_plugin_006_another_projects_issue_refused_to_an_app_is_journaled` and
+  `spec_plugin_006_an_issue_call_of_an_app_with_no_project_is_journaled`.
   `half-removed-stays-refused` is issued no credential there either
   (`spec_plugin_006_half_removed_stays_refused`). `approval-needs-source`:
   the policy table's row, and `app_source_missing` there. In `tests/installed_apps/mod.rs`:
@@ -908,9 +921,17 @@ Checks that have landed:
   `crates/nessa-app-package/tests/installed_store.rs` (an update keeps the
   install id, project, step, place and trust, moves the generation, and
   refuses another install's id; opening a version 5 store turns a team
-  install with no source local, leaving a sourced, a Nessa and a local one),
-  and `spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update`
-  in `tests/installed_apps/mod.rs` (its approved, sourced next version asks); `setup-sheet.test.ts` (every
+  install with no source local, leaving a sourced, a Nessa and a local one, and
+  keeps each to record through a removal and a later start),
+  and in `tests/installed_apps/mod.rs`
+  `spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update`
+  (its approved, sourced next version asks),
+  `spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once` (an audit
+  that refuses keeps it for the next start; recorded again it is one durable
+  record, the system's) and
+  `spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes` (an
+  install, update or uninstall records it first, and is refused when it can't
+  be recorded); `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
   no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:

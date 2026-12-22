@@ -8,7 +8,7 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "0632736b4bcddb42702560364f38d50b61f052cb"
+sourceRevision: "d9a2982c620193d7ae527a735758b1772c49d1c5"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
@@ -123,7 +123,9 @@ stateDiagram-v2
   approved or withdrawn again. A package whose manifest names no source is a
   local app: it can't be approved, and `app_version.team_approved` never
   vouches for one. One an older store kept as the team's becomes local when
-  that store is opened, so its next version asks.
+  that store is opened, so its next version asks. That change is recorded as
+  the system's at the gateway's start, or before the app is installed, updated
+  or uninstalled.
 - **Team block.** An organization admin blocks a source domain, which beats
   an approval. A blocked version is neither installed, updated to, set up
   further nor given a credential, and an app's session asks the same policy

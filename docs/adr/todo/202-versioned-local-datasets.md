@@ -149,7 +149,8 @@ owner still has to act on or record: the installed apps' 4 to 5 step drops
 Its 5 to 6 step drops approvals of packages with no source the same way
 (`spec_plugin_006_a_version_5_stores_approvals_without_a_source_are_dropped`),
 with the store version that dropped each, so a version dropped twice is owed two
-records, and turns an installed app with no source from the team's trust to local
+records, and turns an installed app with no source from the team's trust to local,
+kept in `installed_trust_lowered` until that is recorded
 (`spec_plugin_005_a_version_5_stores_team_installs_without_a_source_become_local`).
 
 | Row | Found | Result | Test |
