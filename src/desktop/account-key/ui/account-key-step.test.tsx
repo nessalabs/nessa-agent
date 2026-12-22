@@ -162,7 +162,7 @@ describe("making the account key before something is kept private", () => {
       false,
     )
     expect(vault.calls).toEqual([])
-    expect(said()).toContain("Make a recovery code on that computer first")
+    expect(said()).toContain("on the computer this account is on")
     await press("Close")
     expect(ends).toEqual([{ kind: "failed", refusal: { kind: "recovery_code_missing" } }])
   })
@@ -225,6 +225,30 @@ describe("making the account key before something is kept private", () => {
     await type(pretendCode)
     await press("Confirm")
     await answer()
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 reading-again: shows that it tries again until each answer", async () => {
+    const reads: ((fails: boolean) => void)[] = []
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      standing: async () => {
+        const fails = await new Promise<boolean>((done) => reads.push(done))
+        if (fails) throw new CloudRefused({ kind: "offline" })
+        return source.standing()
+      },
+    }))
+    const answers = async (fails: boolean) => {
+      await act(async () => reads.splice(0).forEach((done) => done(fails)))
+      await settle()
+    }
+    await answers(true)
+    for (const fails of [true, false]) {
+      await press("Try again")
+      expect(said()).toContain("Trying again…")
+      await answers(fails)
+    }
+    await answers(false)
     expect(ends).toEqual([{ kind: "ready" }])
   })
 

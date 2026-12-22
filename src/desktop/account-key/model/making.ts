@@ -71,6 +71,6 @@ function settles({ kind }: CloudRefusal): boolean {
 
 export function makingText(refusal: CloudRefusal): string {
   return refusal.kind === "recovery_code_missing"
-    ? "Make a recovery code on that computer first, in Settings › Security."
+    ? "First make a recovery code on the computer this account is on, in Settings › Security."
     : refusalText(refusal)
 }

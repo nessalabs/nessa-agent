@@ -1381,7 +1381,7 @@ export const screens = [
     ready: ready ?? '[data-setting="who-can-unlock"]',
     size: { width: 1280, height: 900 },
     ...(open ? { open } : {}),
-    sources: ["src/desktop/account-key/"],
+    sources: ["src/desktop/account-key/", "src/desktop/cloud/ui/cloud-sources.tsx"],
   })),
   {
     name: "settings-mcp-loading",

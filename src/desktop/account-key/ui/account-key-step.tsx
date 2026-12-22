@@ -10,6 +10,7 @@ import {
   newMaking,
   type AccountKeyStepEnd,
 } from "../model/making"
+import type { HeardStanding } from "../model/who-can-unlock"
 import { useAccountKey, type AccountKeyControls } from "./account-key"
 import { OpenHere } from "./open-here-dialog"
 
@@ -67,6 +68,7 @@ function Making({ account, onEnd }: StepProps) {
   const { vaultHere } = useCloudSources()
   const [session, setSession] = useState(newMaking)
   const [told, setTold] = useState<CloudRefusal>()
+  const [askedOver, setAskedOver] = useState<HeardStanding>()
   const opensHere = useRef(false)
   const controls = useAccountKey(account, {
     onStillLocked: () => {
@@ -113,13 +115,18 @@ function Making({ account, onEnd }: StepProps) {
     )
   if (ready || told === undefined) return null
   const again = view.kind === "problem" ? view.again : undefined
-  const actions = { read: readAgain, retry, send: () => create.current() }
+  const rereading = again === "read" && askedOver === heard
+  const read = () => {
+    setAskedOver(heard)
+    readAgain()
+  }
+  const actions = { read, retry, send: () => create.current() }
   return (
     <Problem
       refusal={told}
       onEnd={onEnd}
-      busy={refusal === undefined}
-      onAgain={again ? actions[again] : undefined}
+      busy={refusal === undefined || rereading}
+      onAgain={again && !rereading ? actions[again] : undefined}
     />
   )
 }
