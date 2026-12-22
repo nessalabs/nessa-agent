@@ -78,6 +78,11 @@ the stories that cover the change; run them all once on the final tree. The
   window that is not built, or a browser that is not installed. The command can
   look clean with nothing run. Fix what is missing, or report the check as not
   run and why.
+- **A passing total does not cover a rule that was filtered out.** `--engine`
+  and `--tier` drop a requested rule without a line, and the rest can still
+  pass. A receipt does not record its engine, so give each engine its own run
+  and `--out`. Then find a passed receipt in that run's `results.json` for each
+  rule the change needs there, and name any that is missing.
 - **`over budget … before this check started` is not a result either.** The
   story never ran. Run it alone.
 - A failure that main has too is reported as inherited, with main's run. It
