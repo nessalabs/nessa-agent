@@ -14,6 +14,7 @@ import {
   InstalledAppsProvider,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
+import { unownedAppChanges } from "../../installed-apps/ui/use-app-changes-owner"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NativeHooksGateway } from "../adapters/native-hooks-gateway"
@@ -33,6 +34,12 @@ const hostWindow = vi.hoisted(() => ({
   acceptAppSetup: vi.fn(async (..._args: unknown[]) => undefined),
   removeInstalledApp: vi.fn(async (_appId: string) => undefined),
   stopInstalledApp: vi.fn(async (_appId: string) => undefined),
+  placeInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
+  openInstalledApp: vi.fn(async (..._args: unknown[]) => undefined),
+  installedAppGrants: vi.fn(async (_appId: string) => ({
+    requested: [] as string[],
+    granted: [] as string[],
+  })),
 }))
 vi.mock("../../../host", async (original) => ({
   ...(await original<typeof import("../../../host")>()),
@@ -47,6 +54,7 @@ beforeEach(() => {
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
+  for (const mocked of Object.values(hostWindow)) mocked.mockClear()
 })
 
 afterEach(async () => {
@@ -129,6 +137,7 @@ function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
     setUp: async () => false,
     update: async () => false,
     showSheetIn: () => {},
+    changes: unownedAppChanges,
   }
 }
 
@@ -650,9 +659,11 @@ function offering(
 function Catalogued({
   gateway,
   installable = true,
+  elsewhere = false,
 }: {
   gateway: InstalledAppsGateway | undefined
   installable?: boolean
+  elsewhere?: boolean
 }) {
   return (
     <InstalledAppsProvider
@@ -660,10 +671,16 @@ function Catalogued({
       installable={installable}
       requestId={() => "r"}
     >
-      <PluginsTab />
+      {elsewhere ? null : <PluginsTab />}
       <Probe />
     </InstalledAppsProvider>
   )
+}
+
+async function visitElsewhere(gateway: InstalledAppsGateway) {
+  await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
+  await drawCatalogue(gateway)
+  await settle()
 }
 
 async function drawCatalogue(
@@ -1146,4 +1163,148 @@ it("[PLUGIN-019|test|app-page-settles-it] reads the apps again on Try again afte
   await settle()
   expect(installedCards()).toEqual(["app:student-workspace"])
   expect(host.querySelector("[data-plugins-again]")).toBeNull()
+})
+
+const studentPage = '[data-plugin-page="app:student-workspace"]'
+const openApp = () =>
+  host.querySelector<HTMLButtonElement>("[data-plugin-page] [data-installed-app-open]")
+const studentRead = {
+  read: async () => packageOf(studentEntry),
+} satisfies Partial<InstalledAppsGateway>
+
+it("[PLUGIN-019|test|one-change-at-a-time] still holds a change, and says why it failed, after the person left Plugins and came back", async () => {
+  const uninstalling = failing<void>()
+  const gateway = installedStudent({
+    ...studentRead,
+    uninstall: vi.fn(uninstalling.promise),
+  })
+  await drawCatalogue(gateway)
+  await settle()
+  await uninstallStudent()
+  await visitElsewhere(gateway)
+  await open("app:student-workspace")
+  expect(openApp()?.disabled).toBe(true)
+  await act(async () => openApp()?.click())
+  expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
+  await act(async () => root.render(<Catalogued gateway={gateway} elsewhere />))
+  await act(async () =>
+    uninstalling.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+  )
+  await drawCatalogue(gateway)
+  await settle()
+  expect(refusals()).toEqual(["Apps aren’t available on this gateway right now."])
+  await open("app:student-workspace")
+  expect(openApp()?.disabled).toBe(false)
+})
+
+it("[PLUGIN-019|test|refusal-names-its-app] keeps a refusal that ended while another plugin's page was open until it is seen", async () => {
+  const stopping = failing<number>()
+  const gateway = installedStudent({ stop: vi.fn(stopping.promise) })
+  vi.mocked(gateway.installed).mockResolvedValue([
+    { ...student, views: [wholeAppView], conversations: 1, running: 1 } as InstalledApp,
+  ])
+  await drawCatalogue(gateway)
+  await settle()
+  await open("app:student-workspace")
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-installed-app-stop]")?.click(),
+  )
+  await act(async () => back())
+  await open(labId)
+  await act(async () =>
+    stopping.refuse(new NessaRpcError("apps_audit_unavailable", "", undefined)),
+  )
+  await settle()
+  expect(refusals()).toEqual([])
+  await act(async () => back())
+  expect(
+    host.querySelector('[data-plugin="app:student-workspace"] [data-plugins-refused]'),
+  ).not.toBeNull()
+  await open(labId)
+  await act(async () => back())
+  expect(refusals()).toEqual([])
+})
+
+it("[PLUGIN-019|test|replaced-gateway-changes-nothing] opens and removes nothing here when a replaced gateway answers late", async () => {
+  const reading = held<CheckedAppPackage>()
+  const opened = installedStudent({ read: reading.promise })
+  await drawCatalogue(opened)
+  await settle()
+  await open("app:student-workspace")
+  await act(async () => openApp()?.click())
+  const uninstalling = held<void>()
+  const second = installedStudent({ uninstall: vi.fn(uninstalling.promise) })
+  await drawCatalogue(second)
+  await act(async () => reading.answer(packageOf(studentEntry)))
+  await settle()
+  expect(hostWindow.placeInstalledApp).not.toHaveBeenCalled()
+  expect(hostWindow.openInstalledApp).not.toHaveBeenCalled()
+  await uninstallStudent()
+  expect(second.uninstall).toHaveBeenCalledTimes(1)
+  await drawCatalogue(installedStudent())
+  await act(async () => uninstalling.answer(undefined))
+  await settle()
+  expect(hostWindow.removeInstalledApp).not.toHaveBeenCalled()
+  expect(refusals()).toEqual([])
+})
+
+it("[PLUGIN-019|test|replaced-gateway-changes-nothing] draws no app of a replaced gateway, and closes the question asked about one", async () => {
+  await drawCatalogue(installedStudent())
+  await settle()
+  await open("app:student-workspace")
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("[data-installed-app-uninstall]")?.click(),
+  )
+  await settle()
+  expect(document.querySelector("[data-uninstall-app]")).not.toBeNull()
+  const second = installedStudent()
+  vi.mocked(second.installed).mockRejectedValue(new Error("closed"))
+  await drawCatalogue(second)
+  await settle()
+  expect(document.querySelector("[data-uninstall-app]")).toBeNull()
+  expect(installedCards()).toEqual([])
+  expect(host.textContent).toContain("Couldn’t read Apps.")
+})
+
+const servedEntry: AppCatalogueEntry = {
+  ...studentEntry,
+  requestedCapabilities: ["list"],
+}
+
+function offeringServer(issue: () => Promise<never>) {
+  hostWindow.installedAppGrants.mockResolvedValue({
+    requested: ["localCode"],
+    granted: ["localCode"],
+  })
+  const served = packageOf(servedEntry)
+  const pkg: CheckedAppPackage = {
+    ...served,
+    review: { ...served.review, server: { entry: "main.mjs", runtime: "node" } },
+  }
+  return offering([servedEntry], {
+    catalogueRead: vi.fn(async () => pkg),
+    issueCredential: vi.fn(issue),
+    ...studentRead,
+  })
+}
+
+it("[PLUGIN-019|test|one-change-at-a-time] counts an add as the change that runs until the app holds its credential, and says it when that failed", async () => {
+  const issuing = failing<never>()
+  await drawCatalogue(offeringServer(issuing.promise))
+  await pressAdd(studentId)
+  await answer("accept")
+  await settle()
+  expect(host.querySelector(studentPage)).not.toBeNull()
+  expect(openApp()?.disabled).toBe(true)
+  await act(async () => issuing.refuse(new Error("closed")))
+  await settle()
+  expect(refusals()).toEqual([
+    "Student workspace is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.",
+  ])
+  expect(openApp()?.disabled).toBe(false)
+  hostWindow.installedAppGrants.mockResolvedValue({ requested: [], granted: [] })
+  await act(async () => openApp()?.click())
+  await settle()
+  expect(hostWindow.openInstalledApp).toHaveBeenCalledTimes(1)
+  expect(refusals()).toEqual([])
 })

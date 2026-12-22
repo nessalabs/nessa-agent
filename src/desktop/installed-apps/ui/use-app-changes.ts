@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { InstalledApp } from "@nessa/client"
 import {
   onInstalledAppsChanged,
@@ -16,22 +8,13 @@ import {
   stopInstalledApp,
   type DesktopGrant,
 } from "../../../host"
-import {
-  refusalWords,
-  type InstalledAppsGateway,
-} from "../adapters/installed-apps-gateway"
+import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import {
   appSignsIn,
   handAppCredential,
   openStandaloneApp,
 } from "../adapters/open-standalone-app"
-import {
-  appChangesAfter,
-  noAppChanges,
-  type AppChange,
-  type AppChanges,
-  type AppChangesEvent,
-} from "../model/app-changes"
+import type { AppChanges } from "../model/app-changes"
 import { InstalledAppsContext } from "./installed-apps-context"
 
 export interface AppChangesHeld {
@@ -92,18 +75,9 @@ function useRunningApps(): readonly string[] {
 }
 
 export function useAppChanges(): AppChangesHeld {
-  const { gateway, requestId, listing, refresh, markChanged, setMounted } =
+  const { requestId, listing, refresh, setMounted, changes } =
     useContext(InstalledAppsContext)
-  const [state, setState] = useState(noAppChanges)
-  const held = useRef(state)
   const windows = useRunningApps()
-
-  const send = useCallback((event: AppChangesEvent) => {
-    held.current = appChangesAfter(held.current, event)
-    setState(held.current)
-  }, [])
-
-  useLayoutEffect(() => () => send({ type: "replaced" }), [gateway, send])
 
   const listedAtFirst = useRef(listing.kind !== "reading")
   useEffect(() => {
@@ -111,44 +85,32 @@ export function useAppChanges(): AppChangesHeld {
   }, [refresh])
 
   return useMemo(() => {
-    const run = async (
-      appId: string,
-      change: AppChange,
-      work: (gateway: InstalledAppsGateway) => Promise<unknown>,
-    ) => {
-      if (!gateway || held.current.running !== undefined) return
-      send({ type: "ask", appId, change })
-      const seq = held.current.asked
-      markChanged()
-      const failed = await failureOf(work(gateway))
-      send({
-        type: "ended",
-        seq,
-        ...(failed === undefined ? {} : { words: refusalWords(failed) }),
-      })
-    }
+    const { state, run, dismiss } = changes
     return {
       state,
+      dismiss,
       isRunning: (app) => windows.includes(app.appId) || !!app.running,
-      dismiss: () => send({ type: "dismiss" }),
       open: (appId) =>
-        void run(appId, "open", (from) => openStandaloneApp(from, appId, requestId)),
+        void run({ appId, change: "open" }, (from) =>
+          openStandaloneApp(from, appId, requestId),
+        ),
       stop: (appId) =>
-        void run(appId, "stop", async (from) => {
+        void run({ appId, change: "stop" }, async (from) => {
           await stopInstalledApp(appId)
           await from.stop(appId, requestId()).finally(refresh)
         }),
-      pin: (appId, sidebar) => void run(appId, "pin", () => setMounted(appId, sidebar)),
+      pin: (appId, sidebar) =>
+        void run({ appId, change: "pin" }, () => setMounted(appId, sidebar)),
       turnGrant: (appId, request, on) =>
-        void run(appId, "grant", (from) =>
+        void run({ appId, change: "grant" }, (from) =>
           changeGrant(from, requestId, appId, request, on),
         ),
       uninstall: (appId) =>
-        void run(appId, "uninstall", async (from) => {
+        void run({ appId, change: "uninstall" }, async (from) => {
           await stopInstalledApp(appId)
           await from.uninstall(appId, requestId()).finally(refresh)
           await removeInstalledApp(appId)
         }),
     }
-  }, [gateway, markChanged, refresh, requestId, send, setMounted, state, windows])
+  }, [changes, refresh, requestId, setMounted, windows])
 }

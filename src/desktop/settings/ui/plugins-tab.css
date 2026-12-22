@@ -64,6 +64,7 @@
   color: var(--desktop-muted);
 }
 
+.settings-plugin-line[data-problem],
 .settings-plugins-note[data-plugins-refused] {
   color: var(--destructive);
 }

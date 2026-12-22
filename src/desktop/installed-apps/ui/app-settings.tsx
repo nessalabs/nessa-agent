@@ -5,7 +5,7 @@ import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { installedAppGrants, type DesktopGrant } from "../../../host"
 import { Group, ItemRow, RowAction, Toggle } from "../../settings/ui/settings-controls"
 import { chatsLine, runningChange } from "../model/app-changes"
-import { namedAsk, setupIsLive } from "../model/setup-sheet"
+import { namedAsk, setupIsLive, unfinishedSetup } from "../model/setup-sheet"
 import type { AppChangesHeld } from "./use-app-changes"
 
 export function AppRunButton({
@@ -24,6 +24,7 @@ export function AppRunButton({
       size="sm"
       variant={running ? "tinted" : undefined}
       aria-busy={busy || undefined}
+      disabled={changes.state.running !== undefined && !busy}
       onClick={() => (running ? changes.stop(app.appId) : changes.open(app.appId))}
       data-installed-app-open={running ? undefined : app.appId}
       data-installed-app-stop={running ? app.appId : undefined}
@@ -41,7 +42,7 @@ export function AppRunButton({
 
 export function AppStanding({ app }: { app: InstalledApp }) {
   const live = setupIsLive(app.setup)
-  const said = live ? chatsLine(app) : "Setup didn’t finish"
+  const said = live ? chatsLine(app) : unfinishedSetup
   if (said === undefined) return null
   return (
     <span
@@ -83,7 +84,6 @@ export function AppSettings({
             label="Show in the sidebar"
             control={
               <Toggle
-                label="Show in the sidebar"
                 checked={app.mountedSidebar === true}
                 disabled={heldBy("pin")}
                 onChange={(on) => changes.pin(appId, on)}
@@ -186,7 +186,6 @@ function AppGrants({
               detail={caution}
               control={
                 <Toggle
-                  label={label}
                   checked={grants.granted.includes(request)}
                   disabled={disabled}
                   onChange={(on) => turn(request, on)}

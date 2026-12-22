@@ -1575,6 +1575,18 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-app-unfinished",
+    page: "/settings-preview.html?view=plugins&apps=unfinished",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: openStudentApp,
+    sources: [
+      "src/desktop/installed-apps/ui/app-settings.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
     name: "settings-plugins-uninstall",
     page: "/settings-preview.html?view=plugins",
     ready: '[data-plugin="app:student-workspace"]',

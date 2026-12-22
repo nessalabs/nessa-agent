@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
+import { noAppChanges } from "../../installed-apps/model/app-changes"
 import { checkReachable, type Invariant } from "../../model/check-reachable"
 import {
   catalogueAfter,
   catalogueShown,
   unaskedCatalogue,
-  type AddAttempt,
   type AppOffer,
   type CatalogueReader,
   type CatalogueReading,
@@ -12,7 +12,7 @@ import {
 import { groupsOf, sentences, type ListedServer, type ListStanding } from "./mcp-servers"
 import {
   addedPlugin,
-  attemptShown,
+  changeShown,
   cardLine,
   isWhole,
   offerSections,
@@ -633,27 +633,37 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       ...offering,
       app: read([{ ...student, appId: offer.appId }]),
     })
-    const attempt = (kind: "refused" | "notPlaced"): AddAttempt => ({
-      kind,
-      appId: offer.appId,
-      digest: offer.digest,
-      words: "Said",
+    const add = { change: "add", appId: offer.appId, digest: offer.digest } as const
+    const running = { ...noAppChanges, running: { seq: 1, ...add } }
+    const refused = (installed: boolean) => ({
+      ...noAppChanges,
+      refused: {
+        appId: offer.appId,
+        change: add.change,
+        digest: offer.digest,
+        words: "Said",
+        installed,
+      },
     })
-    expect(attemptShown(listing, undefined)).toBeUndefined()
+    const onOffer = { card: card.id, adding: false, words: "Said" }
+    const onApp = { ...onOffer, card: `app:${offer.appId}` }
+    expect(changeShown(listing, noAppChanges)).toBeUndefined()
+    expect(changeShown(listing, running)).toEqual({ card: card.id, adding: true })
+    expect(changeShown(listing, refused(false))).toEqual(onOffer)
+    expect(changeShown(installed, refused(false))).toBeUndefined()
+    expect(changeShown(installed, refused(true))).toEqual(onApp)
     expect(
-      attemptShown(listing, { kind: "adding", appId: offer.appId, digest: offer.digest }),
-    ).toEqual({ card: card.id, adding: true })
-    expect(attemptShown(listing, attempt("refused"))).toEqual({
-      card: card.id,
-      adding: false,
-      words: "Said",
-    })
-    expect(attemptShown(installed, attempt("refused"))).toBeUndefined()
-    expect(attemptShown(installed, attempt("notPlaced"))).toEqual({
-      card: `app:${offer.appId}`,
-      adding: false,
-      words: "Said",
-    })
+      changeShown(installed, {
+        ...noAppChanges,
+        refused: { appId: offer.appId, change: "open", words: "Said", installed: false },
+      }),
+    ).toEqual(onApp)
+    expect(
+      changeShown(installed, {
+        ...noAppChanges,
+        running: { seq: 1, appId: offer.appId, change: "stop" },
+      }),
+    ).toBeUndefined()
   })
 
   it("[PLUGIN-018|unit|catalogue-unread-said] says the catalogue's own sentence, apart from what is installed", () => {

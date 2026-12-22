@@ -521,7 +521,13 @@ const permissionRulesFixture: PermissionRulesGateway = {
 
 const pluginsPreview = view === "plugins"
 const pluginsAppsFixture = pluginsPreview
-  ? sampleInstalledApps(params.get("apps") === "none" ? { installed: [] } : {})
+  ? sampleInstalledApps(
+      params.get("apps") === "none"
+        ? { installed: [] }
+        : params.get("apps") === "unfinished"
+          ? { unfinished: ["student-workspace"] }
+          : {},
+    )
   : undefined
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {

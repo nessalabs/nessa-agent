@@ -149,7 +149,7 @@ function nothingWasDone(
     case "conversation-capacity":
       return "The gateway has too many conversations open, so nothing was done. Close one and try again shortly."
     case "app-limit-reached":
-      return "This app already has as many conversations as it may keep or run, so nothing was done. Stop or delete some of them in Settings › Plugins, then try again."
+      return "This app already has as many conversations as it may keep or run, so nothing was done. Stop the app in Settings › Plugins or delete some of its conversations, then try again."
     case "selection-changed":
       return "The model changed in another window. Nothing was changed here."
     case "model-unavailable":

@@ -1,10 +1,15 @@
 import type {
-  AddAttempt,
   AppOffer,
   CatalogueReading,
   OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
-import { namedAsk, trustWords, type Trust } from "../../installed-apps/model/setup-sheet"
+import type { AppChanges } from "../../installed-apps/model/app-changes"
+import {
+  namedAsk,
+  trustWords,
+  unfinishedSetup,
+  type Trust,
+} from "../../installed-apps/model/setup-sheet"
 import {
   authorizationLabel,
   commandLine,
@@ -174,7 +179,7 @@ function appCard(app: InstalledAppFacts): PluginCard {
     kind: "app",
     settledBy: { kind: "app", appId: app.appId },
     name: app.name,
-    state: app.live ? "Ready" : "Setup didn’t finish",
+    state: app.live ? "Ready" : unfinishedSetup,
     attention: !app.live,
     author: `${appAuthor(app.trust, app.source)} · Version ${app.version}`,
     parts: [],
@@ -424,22 +429,26 @@ export function addedPlugin(
   return listing.cards.find((each) => each.id === cardId("app", appId))
 }
 
-export interface AttemptShown {
+export interface ChangeShown {
   readonly card: string
   readonly adding: boolean
   readonly words?: string
 }
 
-export function attemptShown(
+export function changeShown(
   listing: PluginsListing,
-  attempt: AddAttempt | undefined,
-): AttemptShown | undefined {
-  if (attempt === undefined) return undefined
-  const card = offerId(attempt)
-  if (attempt.kind === "adding") return { card, adding: true }
-  const added = addedPlugin(listing, card)
-  if (added !== undefined && attempt.kind === "refused") return undefined
-  return { card: added?.id ?? card, adding: false, words: attempt.words }
+  { running, refused }: AppChanges,
+): ChangeShown | undefined {
+  if (running !== undefined)
+    return running.digest === undefined
+      ? undefined
+      : { card: offerId({ ...running, digest: running.digest }), adding: true }
+  if (refused === undefined) return undefined
+  const { appId, digest, words } = refused
+  const app = { card: cardId("app", appId), adding: false, words }
+  if (digest === undefined || refused.installed) return app
+  const card = offerId({ appId, digest })
+  return addedPlugin(listing, card) ? undefined : { ...app, card }
 }
 
 export function shownPlugin(

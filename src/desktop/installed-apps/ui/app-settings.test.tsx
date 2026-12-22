@@ -220,9 +220,6 @@ function Apps() {
           ))
         : null}
       {refused ? <p data-refused={refused.appId}>{refused.words}</p> : null}
-      {catalogue.attempt && "words" in catalogue.attempt ? (
-        <p data-add-refused="">{catalogue.attempt.words}</p>
-      ) : null}
     </>
   )
 }

@@ -25,7 +25,8 @@ interface World {
 }
 
 const apps = ["notes", "maps"]
-const changes: readonly AppChange[] = ["open", "grant", "uninstall"]
+const changes: readonly AppChange[] = ["add", "open", "uninstall"]
+const no = (words: string) => ({ words, installed: false })
 const MOST_ASKS = 3
 
 type After = typeof appChangesAfter
@@ -42,8 +43,8 @@ const invariants: readonly Invariant<World, AppChangesEvent>[] = [
       if (last?.type !== "ended") return state.refused === before.refused
       if (state === before) return true
       return (
-        last.words !== undefined &&
-        state.refused.words === last.words &&
+        last.refused !== undefined &&
+        state.refused.words === last.refused.words &&
         state.refused.appId === work.find((each) => each.seq === last.seq)?.appId
       )
     },
@@ -76,7 +77,7 @@ function check(after: After) {
         .filter((each) => !each.over)
         .flatMap(({ seq }) => [
           { type: "ended" as const, seq },
-          { type: "ended" as const, seq, words: `no ${seq}` },
+          { type: "ended" as const, seq, refused: no(`no ${seq}`) },
         ]),
       { type: "dismiss" },
       { type: "replaced" },
@@ -147,8 +148,8 @@ describe("Changes to an installed app (PLUGIN-019)", () => {
       "an answer from a replaced gateway is said",
       "LateAnswerChangesNothing",
       (state, event) =>
-        event.type === "ended" && state.running === undefined && event.words
-          ? { ...state, refused: { appId: "notes", words: event.words } }
+        event.type === "ended" && state.running === undefined && event.refused
+          ? { ...state, refused: { appId: "notes", change: "open", ...event.refused } }
           : appChangesAfter(state, event),
     ],
     [
@@ -156,7 +157,7 @@ describe("Changes to an installed app (PLUGIN-019)", () => {
       "EveryEndIsCounted",
       (state, event) => {
         const next = appChangesAfter(state, event)
-        return event.type === "ended" && event.words !== undefined
+        return event.type === "ended" && event.refused !== undefined
           ? { ...next, ended: state.ended }
           : next
       },
@@ -174,14 +175,15 @@ describe("Changes to an installed app (PLUGIN-019)", () => {
       type: "ask",
       appId: "notes",
       change: "stop",
+      digest: "d",
     })
     expect(runningChange(asked, "notes")).toBe("stop")
     expect(runningChange(asked, "maps")).toBeUndefined()
-    const refused = appChangesAfter(asked, { type: "ended", seq: 1, words: "No." })
+    const refused = appChangesAfter(asked, { type: "ended", seq: 1, refused: no("No.") })
     expect(refused).toEqual({
       asked: 1,
       ended: 1,
-      refused: { appId: "notes", words: "No." },
+      refused: { appId: "notes", change: "stop", digest: "d", ...no("No.") },
     })
     expect(appChangesAfter(refused, { type: "dismiss" })).toEqual({ asked: 1, ended: 1 })
     expect(

@@ -33,7 +33,7 @@ import { MarkTile } from "../../ui/mark-tile"
 import { nativeHooksAgents } from "../adapters/native-hooks-gateway"
 import {
   addedPlugin,
-  attemptShown,
+  changeShown,
   cardLine,
   isWhole,
   listWords,
@@ -43,7 +43,7 @@ import {
   pluginsViewAfter,
   searchPlugins,
   shownPlugin,
-  type AttemptShown,
+  type ChangeShown,
   type CookieHelperFacts,
   type HooksFacts,
   type InstalledAppFacts,
@@ -157,26 +157,26 @@ export function PluginsTab() {
   const listing = pluginsListing(sources)
   const [query, setQuery] = useState("")
   const [view, dispatch] = useReducer(pluginsViewAfter, {})
-  const { add, attempt, dismiss } = catalogue
+  const { add } = catalogue
   const { listing: installed, refresh } = useContext(InstalledAppsContext)
   const changes = useAppChanges()
-  const { refused } = changes.state
-  const attempted = attemptShown(listing, attempt)
-  const settled = attempt !== undefined && attempted === undefined
+  const { running, refused } = changes.state
+  const { dismiss } = changes
+  const said = changeShown(listing, changes.state)
+  const settled = refused !== undefined && said === undefined
   useEffect(() => {
     if (settled) dismiss()
   }, [settled, dismiss])
-  const go = (event: PluginsViewEvent) => {
-    dismiss()
-    changes.dismiss()
-    dispatch(event)
-  }
   const openTab = useContext(SettingsOpenTab)
   const chosen = useContext(SettingsPageChosen)
   const seenChosen = useRef(chosen)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const shown = shownPlugin(listing, view.opened)
+  const go = (event: PluginsViewEvent) => {
+    if (shown === undefined || shown.id === said?.card) dismiss()
+    dispatch(event)
+  }
   const gone = view.opened !== undefined && shown === undefined
   const added = addedPlugin(listing, view.opened ?? view.adding)?.id
   useEffect(() => {
@@ -210,16 +210,12 @@ export function PluginsTab() {
     add &&
     ((card: PluginCard, control: HTMLButtonElement) => {
       const { offer } = card
-      if (attempted?.adding || offer === undefined) return
+      if (running !== undefined || offer === undefined) return
       control.focus()
       dispatch({ kind: "add", id: card.id })
       void add({ ...offer, name: card.name })
     })
-  const attemptOn = (id: string) => (attempted?.card === id ? attempted : undefined)
-  const refusedOn = ({ settledBy }: PluginCard) =>
-    settledBy?.kind === "app" && settledBy.appId === refused?.appId
-      ? refused.words
-      : undefined
+  const saidOn = (id: string) => (said?.card === id ? said : undefined)
   if (shown)
     return (
       <PluginPage
@@ -233,8 +229,7 @@ export function PluginsTab() {
             : undefined
         }
         changes={changes}
-        attempt={attemptOn(shown.id)}
-        refused={refusedOn(shown)}
+        said={saidOn(shown.id)}
         onAdd={onAdd}
         heading={heading}
         onBack={() => go({ kind: "back" })}
@@ -243,11 +238,16 @@ export function PluginsTab() {
     )
   const cards = searchPlugins(listing.cards, query)
   const sections = offerSections(searchPlugins(listing.offers, query))
-  const attemptedCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
-    (card) => card.id === attempted?.card,
+  const saidByCard = [...cards, ...sections.flatMap((section) => section.cards)].some(
+    (card) => card.id === said?.card,
   )
   return (
-    <div ref={list} className="settings-plugins" data-plugins="">
+    <div
+      ref={list}
+      className="settings-plugins"
+      data-plugins=""
+      data-installed-app-changing={running?.change}
+    >
       <div className="settings-plugins-bar">
         <SearchField
           className="settings-plugins-search"
@@ -269,8 +269,7 @@ export function PluginsTab() {
             <PluginCardView
               key={card.id}
               card={card}
-              attempt={attemptOn(card.id)}
-              refused={refusedOn(card)}
+              said={saidOn(card.id)}
               onOpen={() => go({ kind: "open", id: card.id })}
             />
           ))}
@@ -316,7 +315,7 @@ export function PluginsTab() {
               <PluginCardView
                 key={card.id}
                 card={card}
-                attempt={attemptOn(card.id)}
+                said={saidOn(card.id)}
                 offered={onAdd !== undefined}
                 onOpen={() => go({ kind: "open", id: card.id })}
               />
@@ -324,10 +323,7 @@ export function PluginsTab() {
           </div>
         </section>
       ))}
-      {attemptedCard ? null : <Refusal words={attempted?.words} />}
-      {cards.some((card) => refusedOn(card) !== undefined) ? null : (
-        <Refusal words={refused?.words} />
-      )}
+      {saidByCard ? null : <Refusal words={said?.words} />}
       {sections.length > 0 && !onAdd ? (
         <p className="settings-plugins-note">{addedElsewhere}</p>
       ) : null}
@@ -366,14 +362,12 @@ type AddPlugin = (card: PluginCard, control: HTMLButtonElement) => void
 
 function PluginCardView({
   card,
-  attempt,
-  refused,
+  said,
   offered = false,
   onOpen,
 }: {
   card: PluginCard
-  attempt: AttemptShown | undefined
-  refused?: string
+  said: ChangeShown | undefined
   offered?: boolean
   onOpen: () => void
 }) {
@@ -382,12 +376,12 @@ function PluginCardView({
       <PluginTile
         icon={<DesktopIcon name={iconOf(card.kind, card)} />}
         name={card.name}
-        description={attempt?.adding ? "Adding…" : cardLine(card)}
+        description={said?.adding ? "Adding…" : cardLine(card)}
         problem={card.attention}
         installed={!offered}
         onClick={onOpen}
       />
-      <Refusal words={attempt?.words ?? refused} />
+      <Refusal words={said?.words} />
     </div>
   )
 }
@@ -396,8 +390,7 @@ function PluginPage({
   card,
   app,
   changes,
-  attempt,
-  refused,
+  said,
   heading,
   onAdd,
   onBack,
@@ -406,8 +399,7 @@ function PluginPage({
   card: PluginCard
   app: InstalledApp | undefined
   changes: AppChangesHeld
-  attempt: AttemptShown | undefined
-  refused: string | undefined
+  said: ChangeShown | undefined
   heading: RefObject<HTMLHeadingElement | null>
   onAdd: AddPlugin | undefined
   onBack: () => void
@@ -445,15 +437,16 @@ function PluginPage({
         ) : card.offer !== undefined && onAdd ? (
           <Button
             size="sm"
-            aria-busy={attempt?.adding || undefined}
+            aria-busy={said?.adding || undefined}
+            disabled={changes.state.running !== undefined && !said?.adding}
             onClick={(event) => onAdd(card, event.currentTarget)}
             data-plugin-add=""
           >
-            {attempt?.adding ? "Adding…" : "Add"}
+            {said?.adding ? "Adding…" : "Add"}
           </Button>
         ) : null}
       </div>
-      <Refusal words={attempt?.words ?? refused} />
+      <Refusal words={said?.words} />
       {app ? <AppSettings app={app} name={card.name} changes={changes} /> : null}
       {card.offer?.description === undefined ? null : (
         <p className="settings-plugin-about">{card.offer.description}</p>

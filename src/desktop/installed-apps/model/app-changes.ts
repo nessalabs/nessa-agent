@@ -1,23 +1,34 @@
-export type AppChange = "open" | "stop" | "pin" | "grant" | "uninstall"
+export type AppChange = "add" | "open" | "stop" | "pin" | "grant" | "uninstall"
+
+export interface AppChangeAsked {
+  readonly appId: string
+  readonly change: AppChange
+  readonly digest?: string
+}
+
+export interface AppRefusal {
+  readonly words: string
+  readonly installed: boolean
+}
 
 export interface AppChanges {
   readonly asked: number
   readonly ended: number
-  readonly running?: {
-    readonly seq: number
-    readonly appId: string
-    readonly change: AppChange
-  }
-  readonly refused?: { readonly appId: string; readonly words: string }
+  readonly running?: AppChangeAsked & { readonly seq: number }
+  readonly refused?: AppChangeAsked & AppRefusal
 }
 
 export type AppChangesEvent =
-  | { readonly type: "ask"; readonly appId: string; readonly change: AppChange }
-  | { readonly type: "ended"; readonly seq: number; readonly words?: string }
+  | ({ readonly type: "ask" } & AppChangeAsked)
+  | { readonly type: "ended"; readonly seq: number; readonly refused?: AppRefusal }
   | { readonly type: "dismiss" }
   | { readonly type: "replaced" }
 
 export const noAppChanges: AppChanges = { asked: 0, ended: 0 }
+
+function askedOf({ appId, change, digest }: AppChangeAsked): AppChangeAsked {
+  return { appId, change, ...(digest === undefined ? {} : { digest }) }
+}
 
 export function appChangesAfter(state: AppChanges, event: AppChangesEvent): AppChanges {
   const { asked, ended, running, refused } = state
@@ -28,7 +39,7 @@ export function appChangesAfter(state: AppChanges, event: AppChangesEvent): AppC
       return {
         asked: seq,
         ended,
-        running: { seq, appId: event.appId, change: event.change },
+        running: { seq, ...askedOf(event) },
       }
     }
     case "ended":
@@ -36,9 +47,9 @@ export function appChangesAfter(state: AppChanges, event: AppChangesEvent): AppC
       return {
         asked,
         ended: ended + 1,
-        ...(event.words === undefined
+        ...(event.refused === undefined
           ? {}
-          : { refused: { appId: running.appId, words: event.words } }),
+          : { refused: { ...askedOf(running), ...event.refused } }),
       }
     case "dismiss":
       if (refused === undefined) return state
