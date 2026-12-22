@@ -5,8 +5,8 @@
 One gateway serves a namespace at a time. Starting a second one on the same
 namespace, by hand or from a service, is refused and leaves the running one
 answering where it said it would. When the gateway starts on chat stores an
-older build wrote, it starts the chats again rather than carrying them
-forward; on stores a newer build wrote, it refuses and touches nothing, so the
+older build wrote, it carries the chats forward; only stores older than every
+step it has are started again. On stores a newer build wrote, it refuses and touches nothing, so the
 newer build can still read them. Every chat is kept under its owner, a person
 or a group, in an organization.
 
@@ -20,14 +20,14 @@ Sources, each quoted where a rule below rests on it:
   unlinked only while holding the namespace flock (R45), so a live gateway's
   socket is never removed."
 - [Conversation store reset](../../../docs/state/services/storage/conversation-store-reset.md):
-  "If any file is older and none is newer, the whole folder is renamed aside
-  in one step and removed, and the gateway starts with an empty folder.
-  Session records go with it"; "If any file is newer, nothing is moved:
-  opening refuses with the version it found, and a newer build can still
-  read it"; "The reset is the first thing gateway start does with the
-  folder, before any service opens a file in it"; "a chat store written
-  before conversations were keyed by their owner (a person or a group) is not
-  carried forward."
+  "Opening it runs every step from there in one transaction, so a crash or a
+  failed step leaves the version and rows it had"; "If any file is older than
+  its first step and none is newer, the whole folder is renamed aside in one
+  step and removed, and the gateway starts with an empty folder. Session
+  records go with it"; "If any file is newer, nothing is moved: opening
+  refuses with the version it found, and a newer build can still read it";
+  "The reset is the first thing gateway start does with the folder, before any
+  service opens a file in it".
 
 ## Observations and assumptions
 
@@ -37,6 +37,10 @@ Sources, each quoted where a rule below rests on it:
   `crates/nessa-conversation/src/infrastructure/schema.sql`.
 - A refused start is read from `nessa server` run once with the world's own
   environment: its exit status and what it printed.
+- The kept chats are the gateway's own: the story chats, stops the gateway,
+  writes the same rows into a file made by version 24's own definition
+  (`crates/nessa-conversation/tests/fixtures/metadata_v24.sql`), and starts it
+  again.
 - What a reset starts again is the conversations folder: every file in it
   goes, the metadata and channels stores among them. The story makes a
   channel before the reset, leaves an extra file in the folder, and then
@@ -70,8 +74,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **GWSTART-001**: A gateway started on a namespace another gateway holds exits `namespace_in_use` (status 29), and the running gateway keeps its `listen.json` and keeps answering on the socket it names.
   Required scenarios: second-gateway-refused, running-gateway-kept
-- **GWSTART-002**: A gateway starting on chat stores from an older build starts with an empty chat folder at this build's version, its session records gone, and the chats made after it are kept; on stores from a newer build it refuses to start and the file keeps its version and rows.
-  Required scenarios: older-store-reset, newer-store-refused
+- **GWSTART-002**: A gateway starting on chat stores from an older build that it has steps forward from keeps every chat, its history and its channel at this build's version; on stores older than every step it starts with an empty chat folder at this build's version, its session records gone, and the chats made after it are kept; on stores from a newer build it refuses to start and the file keeps its version and rows.
+  Required scenarios: older-store-kept, older-store-reset, newer-store-refused
 - **GWSTART-003**: Every chat and every channel a person makes is kept under their organization and owned by them as a person.
   Required scenarios: chats-keyed-by-owner
 
@@ -85,6 +89,7 @@ Sources, each quoted where a rule below rests on it:
 
 - `verification/eval/desktop/stories/namespace-second-gateway-refused.ts`
 - `verification/eval/desktop/stories/namespace-running-gateway-kept.ts`
+- `verification/eval/desktop/stories/store-older-kept.ts`
 - `verification/eval/desktop/stories/store-older-reset.ts`
 - `verification/eval/desktop/stories/store-newer-refused.ts`
 - `verification/eval/desktop/stories/store-owners-are-people.ts`

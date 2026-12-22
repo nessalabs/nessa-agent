@@ -20,9 +20,10 @@ Sources:
 ## Observations and assumptions
 
 - `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
-  `PRAGMA user_version = 23`) is the single store for `project_rules`,
+  `PRAGMA user_version = 26`) is the single store for `project_rules`,
   `project_rule_history`, `project_rule_proposals`, `project_rule_questions`,
-  and `helper_settings`. Alpha stores are reset, not migrated.
+  and `helper_settings`. A file from version 24 on is carried
+  forward; an older one is reset.
 - `crates/nessa-conversation-core/src/project_rules.rs` owns the pure CAS
   transition, basis staleness, and rule-question eligibility rules (checked by
   Kani) and is called directly by `nessa-conversation`.

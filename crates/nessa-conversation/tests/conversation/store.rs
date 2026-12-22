@@ -5706,6 +5706,8 @@ mod model_changes;
 
 #[path = "grant_database.rs"]
 mod grant_database_tests;
+#[path = "store/metadata_upgrade.rs"]
+mod metadata_upgrade;
 
 async fn head_of(store: &LocalConversationStore, owner: &nessa_auth::domain::Owner) -> u64 {
     use crate::application::ConversationCatalogue;

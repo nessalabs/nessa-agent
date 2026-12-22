@@ -2,9 +2,10 @@
 -- line), which the server includes (`store.rs`).
 -- See docs/adr/done/196-conversation-metadata-database.md.
 --
--- Any change to what this file creates raises the version. A file at an
--- older version is not upgraded: the gateway starts its conversations again
--- (docs/state/services/storage/conversation-store-reset.md).
+-- Any change to what this file creates raises the version and adds the step
+-- that carries the version before it forward (`store/metadata_from_*.sql`).
+-- Only a file older than the first step makes the gateway start its
+-- conversations again (docs/state/services/storage/conversation-store-reset.md).
 --
 -- Columns hold stored text and numbers, and a flag is 0 or 1, the file's
 -- spelling of a boolean. What a valid value is — an identity, a title's

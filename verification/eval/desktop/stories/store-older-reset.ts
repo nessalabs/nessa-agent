@@ -6,6 +6,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { metadataFile } from "../namespace.ts"
 import {
   CURRENT_METADATA,
+  FIRST_CARRIED_METADATA,
   channelRows,
   channelsFile,
   conversationRows,
@@ -32,7 +33,7 @@ export default story(
     const before = randomUUID()
     await makeChannel(await people.owner.client(), before)
     await world.faults.kill("gateway", "SIGTERM")
-    const path = writeAtVersion(directory, "older", CURRENT_METADATA - 1)
+    const path = writeAtVersion(directory, "older", FIRST_CARRIED_METADATA - 1)
     assert.ok(existsSync(sessionRecords(directory)), "the gateway kept session records")
     markRecords(sessionRecords(directory))
     const stray = leftInFolder(directory, "older-store.sqlite3")

@@ -125,15 +125,11 @@ can lack a newline, because reading stops at each one.
 
 ## Migrations
 
-Conversation metadata has the first steps. Version 7 added
-`unfinished_turns`, and a later change added `model_requests` without
-raising the version, so a version 7 file may hold that table or not.
-Version 8 is today's shape, and an owner's version 6 or 7 file is brought
-to it rather than reset (2026-10-20, owner's call through the project's
-coordinator). Each step only adds what its version added, with the
-statements the current definition uses, so an upgraded file and a new one
-are the same shape. The 7 to 8 step creates `model_requests` only if it is
-absent, and the store then checks the table it finds.
+Conversation metadata has steps from version 24 on, and a file older than
+24 is started again
+([conversation stores from an older version](../../state/services/storage/conversation-store-reset.md)).
+Its first steps, from version 6 to 8, are gone: later versions were reset
+instead, during alpha.
 
 `nessa-local-database` runs them. A `Schema` names its `Upgrade`s; a file
 at a version some step starts from is checked like a current one, then every
@@ -155,17 +151,19 @@ kept in `installed_trust_lowered` until that is recorded
 
 | Row | Found | Result | Test |
 | --- | --- | --- | --- |
-| M1 | A version a step starts from | `quick_check`, then every step from there, then committed at the current version. Rows kept. | `an_older_file_is_upgraded_in_one_transaction_and_keeps_its_rows`, `a_version_6_file_is_upgraded_and_keeps_its_conversations` |
-| M2 | Version 7, with or without `model_requests` | Brought to 8; the same shape as a new file either way | `a_version_7_file_from_before_model_requests_gains_that_table`, `a_version_7_file_that_already_has_model_requests_is_raised_as_it_is` |
-| M3 | A step the file refuses (its table already there) | `OpenError::Upgrade` naming that step; no step is committed, and the file keeps its version and rows (the original journal mode is preserved when a step fails). `datasetRefused`, not retried | `a_failed_step_rolls_back_every_step_before_it`, `a_step_that_fails_leaves_the_file_at_its_version_and_says_which` |
+| M1 | A version a step starts from | `quick_check`, then every step from there, then committed at the current version. Rows kept. | `an_older_file_is_upgraded_in_one_transaction_and_keeps_its_rows`, `an_older_file_keeps_its_chats` |
+| M2 | A definition changed with no new version or step | The test fails: an upgraded file and a new one must have the same shape | `an_upgraded_file_has_the_shape_a_new_one_is_given`, `a_channels_file_changes_shape_only_with_its_version_and_a_step` |
+| M3 | A step the file refuses (its table already there) | `OpenError::Upgrade` naming that step; no step is committed, and the file keeps its version and rows (the original journal mode is preserved when a step fails). `datasetRefused`, not retried | `a_failed_step_rolls_back_every_step_before_it` |
 | M4 | A step that meets a lock, a full disk, or an I/O failure | Rolled back, the same `OpenError::Upgrade`; retried as `agent` | follows from M3's rollback; classified in `RunError::opening` |
 | M5 | The process dies mid-step | SQLite's rollback journal undoes the transaction; the next open finds the older version (M1) | follows from M1 being one transaction |
 | M6 | Two openers of an older file | The second waits on the write lock, then reads the version again and finds it current | the version is read again under the lock that runs the steps |
 | M7 | A version no step starts from | Refused as G3 | `a_version_no_step_starts_from_is_still_refused`, `a_version_5_database_is_refused_without_erasing_its_grants` |
 
-The eval story GWSTART-002 (`verification/eval/desktop/stories/store-older-reset.ts`)
-turns a stopped gateway's file back into an older build's, starts it on that
-file, and checks the conversations folder is started again.
+The eval stories for GWSTART-002 (`store-older-kept.ts` and
+`store-older-reset.ts` in `verification/eval/desktop/stories/`) turn a stopped
+gateway's file back into an older build's and start it on that file. One checks
+that the chats are kept, and the other that a file older than every step starts
+the conversations folder again.
 
 ## Decisions taken for the owner
 

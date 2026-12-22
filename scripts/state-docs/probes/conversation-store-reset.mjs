@@ -41,4 +41,24 @@ export const probes = [
         `Reset ==\n  /\\ phase = "Start" /\\ ~Newer`,
       ),
   },
+  {
+    document: page,
+    name: "Reset a store that has a step forward",
+    expectedRules: ["SteppedKept"],
+    mutate: (spec) =>
+      spec.replace(
+        `Older == meta = "old" \\/ chan = "old"`,
+        `Older == meta \\in {"old", "step"} \\/ chan \\in {"old", "step"}`,
+      ),
+  },
+  {
+    document: page,
+    name: "Carry the metadata forward but not its session records",
+    expectedRules: ["NoOrphanSessions", "SteppedKept"],
+    mutate: (spec) =>
+      spec.replace(
+        `sessions' = IF sessions = "step" THEN "cur" ELSE sessions`,
+        `sessions' = sessions`,
+      ),
+  },
 ]

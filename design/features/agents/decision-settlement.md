@@ -30,7 +30,8 @@ Sources:
   when the send failed. It now sends through the person's path.
 - An ask is shown when it is kept until a decision helper screens asks
   (phase 5), so `shownAtMs` equals `askedAtMs` here.
-- Alpha: stored decision rows are reset, not migrated.
+- Stored decision rows are carried forward from version 24; older stores are
+  reset.
 
 ## Out of scope, decided
 

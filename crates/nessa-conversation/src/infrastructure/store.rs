@@ -56,7 +56,7 @@ use nessa_auth::domain::{
 use nessa_local_database::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
-use nessa_local_database::{rusqlite, OpenError, Schema};
+use nessa_local_database::{rusqlite, OpenError, Schema, Upgrade};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
@@ -149,10 +149,13 @@ impl GrantWritePause {
 /// The tables and their version, defined once.
 const DEFINITION: &str = include_str!("schema.sql");
 
-/// The metadata schema. An older file is not upgraded: the conversations
-/// folder starts again (`store_reset`).
+const UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(24, include_str!("store/metadata_from_24.sql")),
+    Upgrade::new(25, include_str!("store/metadata_from_25.sql")),
+];
+
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)
+    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
 }
 
 /// One owner's conversations that a list shows, newest summary first, at most

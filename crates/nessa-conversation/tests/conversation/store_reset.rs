@@ -1,8 +1,8 @@
-//! The conversations folder starts again only for an older store, never for
-//! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
 use crate::infrastructure::LocalConversationStore;
 use nessa_local_database::rusqlite::Connection;
+
+const FIRST_CARRIED: i64 = 24;
 
 fn version(schema: Result<Schema, OpenError>) -> i64 {
     i64::from(schema.unwrap().version())
@@ -37,7 +37,7 @@ fn channels() -> i64 {
 #[test]
 fn an_older_metadata_file_starts_the_whole_folder_again() {
     let (_directory, root) = folder();
-    write_at(&root.join(METADATA_FILE), metadata() - 1);
+    write_at(&root.join(METADATA_FILE), FIRST_CARRIED - 1);
     write_at(&root.join(CHANNELS_FILE), channels());
     assert!(reset_older_stores(&root).unwrap());
     assert!(
@@ -89,10 +89,22 @@ fn a_folder_left_aside_by_a_stopped_start_is_removed() {
 }
 
 #[test]
-fn version_25_resets_to_version_26() {
+fn a_store_with_a_step_forward_keeps_the_folder() {
+    for from in [24, 25] {
+        let (_directory, root) = folder();
+        write_at(&root.join(METADATA_FILE), from);
+        write_at(&root.join(CHANNELS_FILE), channels());
+        assert!(!reset_older_stores(&root).unwrap(), "version {from}");
+        assert!(root.join(METADATA_FILE).is_file());
+        assert!(root.join("sessions").join("records.sqlite3").is_file());
+    }
+}
+
+#[test]
+fn a_store_older_than_every_step_resets_to_the_current_version() {
     let (_directory, root) = folder();
     let path = root.join(METADATA_FILE);
-    write_at(&path, 25);
+    write_at(&path, FIRST_CARRIED - 1);
     assert!(reset_older_stores(&root).unwrap());
     nessa_local_storage::create_directory(&root).unwrap();
     drop(LocalConversationStore::open(&path).unwrap());
@@ -100,5 +112,5 @@ fn version_25_resets_to_version_26() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 26);
+    assert_eq!(version, metadata());
 }

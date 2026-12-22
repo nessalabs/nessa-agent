@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import type { NessaClient } from "@nessa/client"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -15,6 +15,62 @@ export const CURRENT_METADATA = Number(
     ),
   )?.[1],
 )
+
+export const FIRST_CARRIED_METADATA = Math.min(
+  ...readdirSync(
+    new URL(
+      "../../../crates/nessa-conversation/src/infrastructure/store/",
+      import.meta.url,
+    ),
+  ).flatMap((name) => {
+    const from = /^metadata_from_(\d+)\.sql$/.exec(name)?.[1]
+    return from === undefined ? [] : [Number(from)]
+  }),
+)
+
+export function rewriteAsFirstCarried(directory: string): string {
+  const path = metadataFile(directory)
+  const older = `${path}.older`
+  writeFileSync(older, "", { mode: 0o600 })
+  const database = new DatabaseSync(older)
+  try {
+    database.exec("PRAGMA foreign_keys = OFF")
+    database.exec(
+      readFileSync(
+        new URL(
+          `../../../crates/nessa-conversation/tests/fixtures/metadata_v${FIRST_CARRIED_METADATA}.sql`,
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    )
+    database.prepare("ATTACH DATABASE ? AS newer").run(path)
+    const columns = (schema: string, table: string) =>
+      database
+        .prepare("SELECT name FROM pragma_table_info(?, ?)")
+        .all(table, schema)
+        .map((row) => String(row.name))
+    const tables = database
+      .prepare(
+        "SELECT name FROM main.sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+      )
+      .all()
+      .map((row) => String(row.name))
+    for (const table of tables) {
+      const newer = columns("newer", table)
+      const shared = columns("main", table).filter((name) => newer.includes(name))
+      if (shared.length === 0) continue
+      database.exec(
+        `INSERT OR REPLACE INTO main.${table} (${shared.join(", ")})
+         SELECT ${shared.join(", ")} FROM newer.${table}`,
+      )
+    }
+  } finally {
+    database.close()
+  }
+  renameSync(older, path)
+  return path
+}
 
 export function schemaVersion(path: string): number {
   const database = new DatabaseSync(path, { readOnly: true })

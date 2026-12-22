@@ -182,7 +182,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 | backup inventory decision | `backup/inventory-decisions.jsonl`, line `inventory-decision-N` `nessa-backup/src/infrastructure/decision_audit.rs:1-20,49,73` | file | `N` | whole-file replace + sync | file |
 | backup snapshot content | `event_streams` / `event_records` `nessa-backup/src/infrastructure/snapshot.rs:564-577` | snapshot file | stream positions | at capture | `nessa-server` backup verify bin |
 | accepted restore | `backup/accepted-restore.txt` (local_auth.rs:1612-1614) | file | none | — | file |
-| store reset | conversations folder moved aside when a store is older (`store_reset.rs:1-26`) | filesystem | none | startup | (docs/state/services/storage/conversation-store-reset.md) |
+| store reset | conversations folder moved aside when a store is older than every step forward (`store_reset.rs`) | filesystem | none | startup | (docs/state/services/storage/conversation-store-reset.md) |
 | vault | `vault.status` | (unverified) | — | — | `vault.status` |
 
 ## Devices / pairing

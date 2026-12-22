@@ -23,7 +23,8 @@ Sources:
 - `metadata.sqlite3` (`crates/nessa-conversation/src/infrastructure/schema.sql`,
   `PRAGMA user_version = 26`) stores `conversations.role`, `channel_helpers`,
   `helper_notes`, extended `helper_settings`, and screening/learn columns on
-  `owner_decisions`. Alpha stores are reset, not migrated.
+  `owner_decisions`. A version 24 or 25 file is
+  carried forward; an older one is reset.
 - `crates/nessa-conversation-core/src/decision_helper.rs` is the single
   zero-dependency production authority for screening state transitions, 20s
   deadline calculation, late-verdict dropping, `shownAtMs`-gated auto-pick due

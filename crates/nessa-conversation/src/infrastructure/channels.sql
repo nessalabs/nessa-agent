@@ -1,6 +1,7 @@
 -- Channels (`ChannelStore`), and which conversation is in which. A channel
 -- is owned by a person or a group in one organization. A file at an older
--- version is not upgraded: the gateway starts its conversations again.
+-- version needs a step that carries it forward: with none, the gateway starts
+-- its conversations again.
 -- A conversation with no row in `channel_conversations` is in the default
 -- channel, which is never stored; its coordinator is kept, by owner, in
 -- `default_coordinators`. A channel's id is made from its owner, the
