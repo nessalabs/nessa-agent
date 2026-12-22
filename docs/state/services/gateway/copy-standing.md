@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Copies of this computer start with a run the cloud names, and stop with
   that run, so nothing is there after turning them off or signing out.
-sourceRevision: "c8e41429e6751838df26acb7f555a75486f971e4"
+sourceRevision: "7dbcb566b82a572cab4be77127d1dab70c6aa09a"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/standing.rs
@@ -62,7 +62,8 @@ that nobody will close.
 
 Signing out does the same and then finishes. From its first moment only the stop
 is left to do: the gateway sends nothing else, and copies can't be turned on until
-it is over, also when signing out fails after all. If the cloud can't be reached, the
+it is over, also when signing out fails after all. A change to an artifact's key that
+had begun ends first, so its record says how it ended. If the cloud can't be reached, the
 standing stays `Stopping`. It is done when the same account signs in here again,
 before anything else. Another account has its own standing and can't touch it.
 
