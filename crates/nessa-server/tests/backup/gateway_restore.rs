@@ -1555,19 +1555,22 @@ fn catalogue_files(directory: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Issues and the channels they name their projects by are whole SQLite
-/// images in a cut, and an accepted restore serves both.
+/// Issues, the channels they name their projects by and artifacts are whole
+/// SQLite images in a cut, and an accepted restore serves them all.
 #[tokio::test]
-async fn a_restored_gateway_keeps_its_issues_and_channels() {
+async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_artifacts() {
     let namespace = tempfile::tempdir().unwrap();
     let root = namespace.path();
     let conversations = root.join("conversations");
     nessa_local_storage::create_directory(&conversations).unwrap();
-    for (name, row) in [
-        ("issues.sqlite3", "issue-kept"),
-        ("channels.sqlite3", "channel-kept"),
-    ] {
-        let path = conversations.join(name);
+    nessa_local_storage::create_directory(&root.join("auth")).unwrap();
+    let stores = [
+        ("conversations", "issues.sqlite3", "issue-kept"),
+        ("conversations", "channels.sqlite3", "channel-kept"),
+        ("auth", "artifacts.sqlite3", "artifact-kept"),
+    ];
+    for (directory, name, row) in stores {
+        let path = root.join(directory).join(name);
         if name == "issues.sqlite3" {
             drop(nessa_issues::infrastructure::LocalIssueStore::open(&path).unwrap());
         } else {
@@ -1639,14 +1642,10 @@ async fn a_restored_gateway_keeps_its_issues_and_channels() {
     assert_eq!(code, 0, "{text}");
     startup_authority(&gateway).unwrap().unwrap();
 
-    for (name, row) in [
-        ("issues.sqlite3", "issue-kept"),
-        ("channels.sqlite3", "channel-kept"),
-    ] {
-        let served = nessa_local_database::rusqlite::Connection::open(
-            gateway.join("conversations").join(name),
-        )
-        .unwrap();
+    for (directory, name, row) in stores {
+        let served =
+            nessa_local_database::rusqlite::Connection::open(gateway.join(directory).join(name))
+                .unwrap();
         let kept: String = served
             .query_row("SELECT id FROM kept", [], |row| row.get(0))
             .unwrap_or_else(|error| panic!("{name} was not restored: {error}"));

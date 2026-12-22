@@ -59,10 +59,12 @@ pub(crate) fn install_serving_stores_audited(
     if canonical.is_file() && !serving.exists() {
         publish_copy(&canonical, &serving, || Ok(None))?;
     }
-    for (store, name, adopt) in WHOLE_DATABASES {
+    for (store, directory, name, adopt) in WHOLE_DATABASES {
         let image = live.join("records").join(store.as_str()).join(name);
         if image.is_file() {
-            publish_prepared(&image, &conversations.join(name), adopt)?;
+            let directory = namespace.join(directory);
+            nessa_local_storage::create_directory(&directory).map_err(|error| error.to_string())?;
+            publish_prepared(&image, &directory.join(name), adopt)?;
         }
     }
     for id in servable {
@@ -258,15 +260,31 @@ fn publish_prepared(
 }
 
 /// The stores the cut copies as one SQLite file, by their manifest name, and
-/// the file each is installed as in `conversations`.
+/// the directory and file each is installed as.
 type Adopt = fn(&Path) -> Result<(), String>;
 
-const WHOLE_DATABASES: [(StoreKind, &str, Adopt); 2] = [
-    (StoreKind::Channels, "channels.sqlite3", |_| Ok(())),
-    (StoreKind::Issues, "issues.sqlite3", |path| {
-        nessa_issues::infrastructure::LocalIssueStore::renew_incarnation(path)
-            .map_err(|error| error.to_string())
-    }),
+const WHOLE_DATABASES: [(StoreKind, &str, &str, Adopt); 3] = [
+    (
+        StoreKind::Channels,
+        "conversations",
+        "channels.sqlite3",
+        |_| Ok(()),
+    ),
+    (
+        StoreKind::Artifacts,
+        "auth",
+        "artifacts.sqlite3",
+        |_| Ok(()),
+    ),
+    (
+        StoreKind::Issues,
+        "conversations",
+        "issues.sqlite3",
+        |path| {
+            nessa_issues::infrastructure::LocalIssueStore::renew_incarnation(path)
+                .map_err(|error| error.to_string())
+        },
+    ),
 ];
 
 const INSTALL_HEADER: &str = "nessa-restore-install/1";
