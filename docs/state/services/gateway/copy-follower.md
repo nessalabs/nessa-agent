@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: One artifact's encrypted copy follows the artifact, survives a stop at
   any step, and is gone when it should be.
-sourceRevision: "c558d4b41a1ecd29097450c0814e2f11c2e9e1eb"
+sourceRevision: "6c8717b5b8908326a3b693744520470fcde2e927"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/artifact.rs
@@ -19,9 +19,9 @@ model:
   spec: tla/services/gateway/CopyFollower.tla
   config: tla/services/gateway/CopyFollower.cfg
 modelCheck:
-  sourceRevision: "c558d4b41a1ecd29097450c0814e2f11c2e9e1eb"
+  sourceRevision: "6c8717b5b8908326a3b693744520470fcde2e927"
   checker: tlc-1.7.4
-  date: 2026-12-22T11:07:14.182Z
+  date: 2026-12-22T11:22:54.494Z
   config: tla/services/gateway/CopyFollower.cfg
   modelDigest: 87122e3459b116c23308e8aa6783172d3a33e16a380cb3ac55177d11cac09130
   states: 1643
