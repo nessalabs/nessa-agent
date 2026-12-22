@@ -4421,6 +4421,7 @@ dependencies = [
  "nessa-policy-table",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-publish-core",
  "nessa-sdk",
  "nessa-sql",
  "nessa-sync",
@@ -4708,8 +4709,11 @@ dependencies = [
  "nessa-policy-table",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-publish",
+ "nessa-publish-core",
  "nessa-sandbox",
  "nessa-sdk",
+ "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
@@ -5102,6 +5106,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-publish"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "hex",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-publish",
+ "nessa-publish-core",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-publish-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-routing-core"
 version = "0.1.0"
 
@@ -5272,6 +5306,7 @@ dependencies = [
  "nessa-postgres",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-publish",
  "nessa-sandbox",
  "nessa-sdk",
  "nessa-secrets",
@@ -5301,6 +5336,39 @@ dependencies = [
  "workspace_sdk",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-shared-docs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "getrandom 0.3.4",
+ "nessa-account-key",
+ "nessa-account-key-core",
+ "nessa-cloud-contract",
+ "nessa-cloud-sealing",
+ "nessa-docs",
+ "nessa-docs-core",
+ "nessa-shared-docs",
+ "nessa-shared-docs-core",
+ "nessa-timer",
+ "reqwest 0.13.4",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "url",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-shared-docs-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-sql"

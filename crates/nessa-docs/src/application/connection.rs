@@ -1,5 +1,6 @@
 use crate::domain::{Author, Caller, ConnectionEnd, DocRefusal, PersonId, WriterId};
 use nessa_docs_core::admission::{change_fits, MAX_WAITING_EVENTS};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 
@@ -62,6 +63,8 @@ pub(super) struct Connection {
     pub(super) writer: WriterId,
     pub(super) can_write: bool,
     pub(super) presence: Option<Vec<u8>>,
+    pub(super) is_seen: bool,
+    pub(super) outside: HashMap<WriterId, Author>,
     pub(super) pieces: Pieces,
     events: mpsc::Sender<LiveEvent>,
     ended: watch::Sender<Option<ConnectionEnd>>,
@@ -77,6 +80,8 @@ impl Connection {
                 writer,
                 can_write,
                 presence: None,
+                is_seen: true,
+                outside: HashMap::new(),
                 pieces: Pieces::default(),
                 events: sender,
                 ended,

@@ -1205,6 +1205,13 @@ The [module map and operations runbook](../packages/github-webhooks/README.md),
 `nessa-cloud-sealing` owns the bytes of Nessa Cloud's locks, sealed parts and signatures;
 it stores and sends nothing, and `nessa-cloud-contract` owns the shapes it works on.
 
+## Publishing pages
+
+`nessa-publish-core` decides and `nessa-publish` carries out publishing an artifact to
+Nessa pages, which owns the page. The gateway owns which page an artifact has and the one
+switch each request may send. The rules are in
+[`page-publishing.md`](../design/features/gateway/page-publishing.md).
+
 ## Local vault
 
 `nessa-vault` owns encrypted named entries and the connection-scoped unlock lifetime.

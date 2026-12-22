@@ -1,5 +1,6 @@
+use nessa_account_key_core::Following;
 use nessa_cloud_contract::{
-    ContentsDigest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
+    AccountPublicKey, ContentsDigest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
 };
 use nessa_cloud_sealing::{
     can_be_locked_for, check_code, copy_statement, from_text, from_text_32, lock_artifact_key,
@@ -11,9 +12,9 @@ use super::{
     keys::{Here, MOST_TRIES},
     line::{Line, Recorded},
     lists::{Before, List},
-    AccountKeys, Action, Initiator, KeySecret, Order, Person, Trust,
+    AccountKeys, Action, Initiator, KeySecret, KnownPerson, Order, Person, Trust,
 };
-use crate::domain::{earlier_secret, halves_of, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{AccountKeyProblem, KeyServiceProblem, KnownKey};
 
 #[derive(Clone, Copy)]
 enum Word<'a> {
@@ -158,7 +159,7 @@ impl AccountKeys {
         if !list.is_in_use(here) {
             return Err(AccountKeyProblem::KeyChanging);
         }
-        Ok(Some(list.into_key()))
+        list.into_key().map(Some)
     }
 
     pub async fn open_artifact_key(
@@ -177,7 +178,7 @@ impl AccountKeys {
         if list.record().r#use != made_for {
             return Err(AccountKeyProblem::NotTrusted);
         }
-        Ok(list.into_key())
+        list.into_key()
     }
 
     async fn own_to_open(
@@ -238,7 +239,7 @@ impl AccountKeys {
     pub async fn check_code(&self, person: &str) -> Result<String, AccountKeyProblem> {
         let here = self.here().await?;
         let halves = if person == here.line.session.account {
-            KeyPairs::of(&here.now.secret)?.halves()
+            KeyPairs::of(&here.now.own.secret)?.halves()
         } else {
             self.person_key(&here, person).await?.halves
         };
@@ -254,7 +255,7 @@ impl AccountKeys {
         let statement = copy.statement(&here.line.session.account, account_key_version)?;
         Ok(CopySignature {
             account_key_version,
-            signature: to_text(&KeyPairs::of(&here.now.secret)?.sign(&statement)),
+            signature: to_text(&KeyPairs::of(&here.now.own.secret)?.sign(&statement)),
         })
     }
 
@@ -273,8 +274,7 @@ impl AccountKeys {
             if version < here.oldest_that_counts {
                 return Err(AccountKeyProblem::KeyChanging);
             }
-            let secret = earlier_secret(&here.now.record, &here.now.secret, version)?;
-            KeyPairs::of(&secret)?.halves().signing
+            here.now.keys_of(version)?.halves().signing
         } else {
             let person = self.person_key(&here, owner).await?;
             if version < person.version {
@@ -320,49 +320,56 @@ impl AccountKeys {
             if newest.account != person {
                 return Err(AccountKeyProblem::NotTrusted);
             }
-            let key = Person {
-                version: newest.version,
-                halves: halves_of(&newest)?,
-            };
+            let offered = KnownKey::read(&newest)?;
+            let key = offered.person();
             let changed = || AccountKeyProblem::PersonChanged {
                 code: check_code(person, &key.halves),
             };
             if !can_be_locked_for(&*self.world.entropy, &key.halves.sealing)? {
                 return Err(changed());
             }
-            let from = match (word, &known) {
-                (Word::Compared(code), _) if code == check_code(person, &key.halves) => None,
-                (Word::Compared(_), _) => return Err(changed()),
-                (Word::OfTheList(named) | Word::ToShareWith(named), Some(known)) => {
-                    let is_one = self.is_one_person(&here.line, person, named, known).await?;
-                    let goes_first = matches!(word, Word::ToShareWith(_));
-                    if !is_one && !(goes_first && known.version >= named.version) {
-                        return Err(changed());
-                    }
-                    let newer = if named.version > known.version {
-                        named
-                    } else {
-                        known
+            let line = &here.line;
+            let (from, says_yes) = match word {
+                Word::Compared(code) if code == check_code(person, &key.halves) => {
+                    (known.clone(), true)
+                }
+                Word::Compared(_) => return Err(changed()),
+                Word::OfTheService => (known.clone(), known.is_none()),
+                Word::OfTheList(named) | Word::ToShareWith(named) => {
+                    let from = match &known {
+                        Some(known) => self.newer_of(line, &newest, named, known).await?,
+                        None => {
+                            let named = self.key_with(line, &newest, named).await?;
+                            named.map(|(_, key)| KnownPerson::met(key))
+                        }
                     };
-                    Some(newer.clone())
+                    let goes_first = matches!(word, Word::ToShareWith(_));
+                    let kept = known
+                        .clone()
+                        .filter(|known| goes_first && known.newest.version >= named.version);
+                    (Some(from.or(kept).ok_or_else(changed)?), false)
                 }
-                (Word::OfTheService, Some(known)) => Some(known.clone()),
-                (Word::OfTheList(named) | Word::ToShareWith(named), None) => Some(named.clone()),
-                (Word::OfTheService, None) => None,
             };
-            if let Some(from) = from {
-                if key.version < from.version {
-                    return Err(KeyServiceProblem::Unavailable.into());
+            let now = match from {
+                Some(from) if offered == from.newest => from,
+                Some(from) => {
+                    if key.version < from.newest.version && !says_yes {
+                        return Err(KeyServiceProblem::Unavailable.into());
+                    }
+                    let (trusted, approved) = (&from.newest, from.last_approved());
+                    let walk = self.walks_in_time(line, trusted, approved, &newest).await?;
+                    match walk.following {
+                        Following::ByItself { is_approved } => {
+                            from.goes_on_to(offered, is_approved)
+                        }
+                        Following::AfterAYes if says_yes => from.goes_on_to(offered, false),
+                        Following::Never if says_yes => KnownPerson::met(offered),
+                        Following::AfterAYes | Following::Never => return Err(changed()),
+                    }
                 }
-                let is_next = key.version > from.version
-                    && self
-                        .leads_to(&here.line, (from.version, from.halves), &newest)
-                        .await?;
-                if key != from && !is_next {
-                    return Err(changed());
-                }
-            }
-            if known.as_ref() == Some(&key) {
+                None => KnownPerson::met(offered),
+            };
+            if known.as_ref() == Some(&now) {
                 let still = people.person(here.line.generation, account, person);
                 if here.line.store(still).await? == known {
                     return Ok(key);
@@ -376,7 +383,7 @@ impl AccountKeys {
             let trust = self
                 .audited(&here.line, Initiator::Upkeep, action, async |_| {
                     let generation = here.line.generation;
-                    let trust = people.trust(generation, account, person, known.as_ref(), &key);
+                    let trust = people.trust(generation, account, person, known.as_ref(), &now);
                     match here.line.store(trust).await? {
                         Trust::Full => Err(AccountKeyProblem::TooManyPeople),
                         trust => Ok(trust),
@@ -393,32 +400,39 @@ impl AccountKeys {
         Err(AccountKeyProblem::StorageUnavailable)
     }
 
-    async fn is_one_person(
+    async fn newer_of(
         &self,
         line: &Line,
-        account: &str,
-        one: &Person,
-        other: &Person,
-    ) -> Result<bool, AccountKeyProblem> {
-        if one == other {
-            return Ok(true);
+        newest: &AccountPublicKey,
+        named: &Person,
+        known: &KnownPerson,
+    ) -> Result<Option<KnownPerson>, AccountKeyProblem> {
+        let mine = known.newest.person();
+        if mine == *named || known.last_approved().person() == *named {
+            return Ok(Some(known.clone()));
         }
-        let (from, to) = if one.version < other.version {
-            (one, other)
-        } else {
-            (other, one)
+        if mine.version == named.version {
+            return Ok(None);
+        }
+        let Some((named_key, named)) = self.key_with(line, newest, named).await? else {
+            return Ok(None);
         };
-        if from.version == to.version {
-            return Ok(false);
+        if named.version > mine.version {
+            let approved = known.last_approved();
+            let walk = self
+                .walks_in_time(line, &known.newest, approved, &named_key)
+                .await?;
+            return Ok(match walk.following {
+                Following::ByItself { is_approved } => Some(known.goes_on_to(named, is_approved)),
+                Following::AfterAYes | Following::Never => None,
+            });
         }
-        let key = line
-            .account_public_key(account, Some(to.version))
-            .await?
-            .ok_or(KeyServiceProblem::Unavailable)?;
-        if key.account != account || key.version != to.version || halves_of(&key)? != to.halves {
-            return Ok(false);
-        }
-        self.leads_to(line, (from.version, from.halves), &key).await
+        let Some((known_key, _)) = self.key_with(line, newest, &mine).await? else {
+            return Ok(None);
+        };
+        let walk = self.walks_in_time(line, &named, &named, &known_key).await?;
+        let is_one = matches!(walk.following, Following::ByItself { .. });
+        Ok(is_one.then(|| known.clone()))
     }
 
     pub(super) async fn person_on_the_list(
@@ -524,7 +538,7 @@ impl AccountKeys {
                 };
                 let record = list.record();
                 holders.push(self.holder(
-                    list.secret(),
+                    list.secret()?,
                     &record.key,
                     &record.owner,
                     person,

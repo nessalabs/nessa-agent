@@ -3829,7 +3829,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageSetAccess
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown
-        | ProductMethod::PageDelete => Box::pin(async move { super::publish::dispatch(frame) }),
+        | ProductMethod::PageDelete => {
+            Box::pin(async move { super::publish::dispatch(state, session, frame).await })
+        }
         ProductMethod::PageSaves
         | ProductMethod::PageRestoreSave
         | ProductMethod::PagePublishDraft
@@ -3863,6 +3865,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AccountKeyRecover
         | ProductMethod::AccountKeyDevices
         | ProductMethod::AccountKeyRemoveDevice
+        | ProductMethod::AccountKeyReplaceCode
+        | ProductMethod::AccountKeyAcceptReplaced
         | ProductMethod::AccountKeySetServerAccess
         | ProductMethod::AccountKeyUnlocks => {
             Box::pin(async move { super::account_key::dispatch(state, session, frame).await })
@@ -4956,6 +4960,9 @@ mod tests {
     }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
+    }
+    mod publish_tests {
+        include!("../../tests/product/socket/publish.rs");
     }
     mod account_key_tests {
         include!("../../tests/product/socket/account_key.rs");

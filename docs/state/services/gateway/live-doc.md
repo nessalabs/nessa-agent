@@ -21,7 +21,7 @@ model:
   spec: tla/services/gateway/LiveDoc.tla
   config: tla/services/gateway/LiveDoc.cfg
 modelCheck:
-  sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+  sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
   checker: tlc-1.7.4
   date: 2026-12-22T08:22:15.801Z
   config: tla/services/gateway/LiveDoc.cfg
@@ -75,7 +75,7 @@ stateDiagram-v2
 | Saved | Everyone connected is sent the change, and then its sender is answered. |
 | Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
-| Someone joins or leaves | The others are told who, and the person joining is told of each person there. Where someone's cursor is is passed on and never saved. |
+| Someone joins or leaves | The others are told who, and the person joining is told of each person there. The connection that carries edits to and from people outside is not a person and is not shown; each person outside is shown while their cursor is. Where someone's cursor is is passed on and never saved. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. The gateway asks again for everyone when a team's members change, and each minute for whatever else changed. |
 | The session is lost (`reload`) and nobody comes back | The gateway opens the document again within a minute, and each minute until what is owed has a version or there is no room for one. |
 | Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. A session nobody told finds it within a minute: when it asks access again, or once more after everyone has left. |

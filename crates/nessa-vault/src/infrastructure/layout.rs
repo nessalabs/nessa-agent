@@ -55,7 +55,8 @@ impl Header {
                 let mut bytes = PasswordLock::bound(password.device.as_ref(), &password.salt);
                 bytes.extend_from_slice(&password.nonce);
                 bytes.extend_from_slice(&password.wrapped);
-                bytes.extend_from_slice(&locks.recovery.public_key.0);
+                bytes.extend_from_slice(&locks.recovery.public_key.sealing);
+                bytes.extend_from_slice(&locks.recovery.public_key.approver);
                 bytes.extend_from_slice(&locks.sealed);
                 bytes.push(u8::from(locks.recovery.account_needs_locking));
                 bytes.extend_from_slice(&locks.recovery.set_at_unix_ms.to_be_bytes());
@@ -64,7 +65,7 @@ impl Header {
         }
     }
     pub(super) fn recovery_bound(public_key: &RecoveryPublicKey) -> Vec<u8> {
-        [TWO_LOCKS, &public_key.0].concat()
+        [TWO_LOCKS, &public_key.sealing, &public_key.approver].concat()
     }
 }
 
@@ -113,7 +114,10 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Parsed<'_>, Failure> {
             nonce: reader.take()?,
             wrapped: reader.take()?,
         };
-        let public_key = RecoveryPublicKey(reader.take()?);
+        let public_key = RecoveryPublicKey {
+            sealing: reader.take()?,
+            approver: reader.take()?,
+        };
         let sealed = reader.take()?;
         Header::TwoLocks(Box::new(Locks {
             password,

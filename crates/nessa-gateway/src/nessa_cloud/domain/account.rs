@@ -196,6 +196,7 @@ pub struct AccountAccess {
     pub account: String,
     pub username: Option<String>,
     pub device: String,
+    pub tier: CloudTier,
     pub token: AccountToken,
 }
 
@@ -239,6 +240,7 @@ impl VerifiedCloudConnection {
             account: self.account.user_id.clone(),
             username: self.account.username.clone(),
             device: self.gateway_key.device_id(),
+            tier: self.account.tier,
             token: self.account_token.clone()?,
         })
     }

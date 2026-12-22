@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::routing::any;
 use axum::Router;
 use nessa_account_key::application::{Initiator, KeyDirectory, Session, Status, Upkept};
-use nessa_account_key::domain::{Kept, KeyServiceProblem};
+use nessa_account_key::domain::{Kept, KeyServiceProblem, OwnKey};
 use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory, SLOWED_SECONDS};
 use nessa_cloud_contract::{
     AccountKeyHalves, AnswerApprovalRequest, Approval, ApprovalAnswer, ApprovalShown,
@@ -13,7 +13,7 @@ use nessa_cloud_contract::{
     LockForServersRequest, MakeArtifactKeyRequest, RemoveArtifactKeyRequest, SaveAccountKeyRequest,
     ShowApprovalRequest,
 };
-use nessa_cloud_sealing::{approval_promise, to_text, ApprovalNonce, Asking};
+use nessa_cloud_sealing::{approval_promise, to_text, AccountSecret, ApprovalNonce, Asking};
 use support::served::{over_http, serve, served, signed_in_as, TOKEN};
 use support::{account, device, order, order_by, Cloud, OsEntropy};
 
@@ -344,7 +344,7 @@ async fn a_whole_life_runs_over_the_network() {
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(there.status().await.unwrap().status, Status::Ready);
     there
-        .remove_device(order(&there), &laptop.name)
+        .remove_device(order(&there), &laptop.name, Some("code 1"))
         .await
         .unwrap();
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
@@ -359,9 +359,13 @@ async fn a_whole_life_runs_over_the_network() {
 #[test]
 fn no_secret_is_printed() {
     let mut next = Kept::new(&OsEntropy).unwrap();
-    next.first = Some(nessa_cloud_sealing::AccountSecret::from_bytes(
-        zeroize::Zeroizing::new([171; 32]),
-    ));
+    let secret = AccountSecret::from_bytes(zeroize::Zeroizing::new([171; 32]));
+    next.first = Some(OwnKey {
+        version: 1,
+        secret,
+        code: support::halves(1),
+        earlier: Vec::new(),
+    });
     assert!(!format!("{next:?}").contains("171"));
 }
 

@@ -4,7 +4,7 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{AppNamespace, OrganizationId, PersonName, PrincipalId};
 use nessa_docs::application::{
-    AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, Piece,
+    AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, OutsidePresence, Piece,
 };
 use nessa_docs::domain::{
     Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, RequestId, WriterId,
@@ -190,6 +190,33 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
     assert_eq!(ben.desk.done(&ben.live_id).await, Ok(4));
     let newest = world.versions.texts(&DocId::new(DOC)).pop();
     assert_eq!(newest, Some(ana.copy.text()));
+}
+
+#[tokio::test]
+async fn spec_shareddoc_005_who_is_shown_from_outside() {
+    let world = world("text");
+    let mut ben = world.window("ben").await;
+    let doc = DocId::new(DOC);
+    let ana = Author {
+        kind: AuthorKind::Person,
+        person: PersonId::new("ana"),
+        surface: "nessa_cloud".into(),
+    };
+    let carrier = world.docs.join_unseen(&doc, ana, None).await.unwrap();
+    for (person, kind) in [("nessa-account:zoe", "invited"), ("nessa-guest:1", "guest")] {
+        let shown = OutsidePresence {
+            person: PersonId::new(person),
+            writer: WriterId::new(1 << 31),
+            data: Some(vec![1]),
+        };
+        let docs = &world.docs;
+        docs.show_outside(&carrier.live, shown).await.unwrap();
+        let (name, payload) = ben.told().await;
+        assert_eq!(name, "doc.presence");
+        assert_eq!(payload["by"]["kind"], kind);
+        assert_eq!(payload["by"]["person"], person);
+        assert_eq!(payload["here"], Value::Bool(true));
+    }
 }
 
 #[tokio::test]

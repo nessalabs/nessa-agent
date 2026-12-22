@@ -7,7 +7,37 @@ use nessa_vault::domain::{Failure, RecoveryCode, RecoveryPublicKey};
 use nessa_vault::infrastructure::RecoveryKey;
 
 use super::sqlite::vault_problem;
-use crate::application::{RecoveryCodes, StoreProblem, VaultCode};
+use crate::application::{RecoveryCodes, StoreProblem, TypedCode, VaultCode};
+use crate::domain::CodeHalves;
+
+fn public_key(halves: &CodeHalves) -> RecoveryPublicKey {
+    RecoveryPublicKey {
+        sealing: halves.sealing,
+        approver: halves.approver,
+    }
+}
+
+struct Typed {
+    key: RecoveryKey,
+    sealing: SealingSecret,
+}
+
+impl TypedCode for Typed {
+    fn halves(&self) -> CodeHalves {
+        CodeHalves {
+            sealing: self.key.public_key.sealing,
+            approver: self.key.public_key.approver,
+        }
+    }
+
+    fn sealing(&self) -> &SealingSecret {
+        &self.sealing
+    }
+
+    fn approve(&self, statement: &[u8]) -> Option<[u8; 64]> {
+        self.key.approve(statement).ok()
+    }
+}
 
 #[derive(Clone)]
 pub struct VaultCodes {
@@ -53,15 +83,18 @@ impl VaultCodes {
         let lock = self.vault.recovery().map_err(vault_problem)?;
         self.still(generation)?;
         Ok(lock.map(|lock| VaultCode {
-            half: lock.public_key.0,
+            halves: CodeHalves {
+                sealing: lock.public_key.sealing,
+                approver: lock.public_key.approver,
+            },
             needs_locking: lock.account_needs_locking,
         }))
     }
 
-    fn takes(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem> {
+    fn takes(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem> {
         if self
             .code(generation)?
-            .is_some_and(|code| code.half == *half)
+            .is_some_and(|code| code.halves == *halves)
         {
             return Ok(true);
         }
@@ -70,7 +103,7 @@ impl VaultCodes {
         };
         match self
             .vault
-            .use_persons_code(&lease, generation, RecoveryPublicKey(*half))
+            .use_persons_code(&lease, generation, public_key(halves))
         {
             Ok(()) => Ok(true),
             Err(Failure::SessionOwned | Failure::SessionClosed) => Ok(false),
@@ -95,23 +128,25 @@ impl RecoveryCodes for VaultCodes {
         self.run(move |codes| codes.code(generation)).await
     }
 
-    async fn locked(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem> {
-        let half = RecoveryPublicKey(*half);
+    async fn locked(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem> {
+        let key = public_key(halves);
         self.run(move |codes| {
             codes.still(generation)?;
-            codes.vault.account_locked(&half).map_err(vault_problem)
+            codes.vault.account_locked(&key).map_err(vault_problem)
         })
         .await
     }
 
-    async fn take(&self, generation: u64, half: &[u8; 32]) -> Result<bool, StoreProblem> {
-        let half = *half;
-        self.run(move |codes| codes.takes(generation, &half)).await
+    async fn take(&self, generation: u64, halves: &CodeHalves) -> Result<bool, StoreProblem> {
+        let halves = *halves;
+        self.run(move |codes| codes.takes(generation, &halves))
+            .await
     }
 
-    fn read(&self, typed: &str) -> Option<SealingSecret> {
+    fn read(&self, typed: &str) -> Option<Box<dyn TypedCode>> {
         let code = RecoveryCode::read(typed).ok()?;
         let key = RecoveryKey::of(&code).ok()?;
-        SealingSecret::read(key.private_key()).ok()
+        let sealing = SealingSecret::read(key.private_key()).ok()?;
+        Some(Box::new(Typed { key, sealing }))
     }
 }

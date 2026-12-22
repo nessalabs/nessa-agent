@@ -48,6 +48,7 @@ nessa-catalog = { path = "../nessa-catalog" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-attachments = { path = "../nessa-attachments" }
+nessa-publish = { path = "../nessa-publish" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-webhooks = { path = "../nessa-webhooks" }

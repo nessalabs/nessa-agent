@@ -3,13 +3,14 @@ use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
     OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
-use super::service::{AgentEdit, LOOK_AGAIN};
+use super::service::{AgentEdit, Outside, OutsidePresence, LOOK_AGAIN};
 use crate::domain::{
-    Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
+    SessionNumber, WriterId,
 };
 use nessa_docs_core::admission::{
-    adds_only_as, copy_is_due, fits, splice_growth, state_fits, state_growth, MAX_CONNECTIONS,
-    MAX_PRESENCE_BYTES,
+    adds_only_as, copy_is_due, fits, is_outside, splice_growth, state_fits, state_growth,
+    MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES,
 };
 use nessa_docs_core::edits::{locate, replacement, Splice};
 use nessa_docs_core::saved_log::{
@@ -19,6 +20,8 @@ use nessa_docs_core::version_timer::VersionTimer;
 use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+
+const OUTSIDE_SURFACE: &str = "nessa_page";
 
 #[derive(Clone)]
 struct Written {
@@ -96,6 +99,10 @@ impl From<VersionRefusal> for DocRefusal {
             VersionRefusal::MovedOn | VersionRefusal::Unavailable => Self::Unavailable,
         }
     }
+}
+
+fn presence_fits(data: Option<&[u8]>) -> bool {
+    data.is_none_or(|data| data.len() <= MAX_PRESENCE_BYTES)
 }
 
 pub(super) async fn may(
@@ -316,6 +323,7 @@ impl Session {
         &mut self,
         caller: Caller,
         have: Option<&[u8]>,
+        is_seen: bool,
     ) -> Result<Joined, DocRefusal> {
         self.sweep();
         if !self.may(&caller, AccessAsk::Read).await? {
@@ -333,9 +341,12 @@ impl Session {
         let writer = log.new_writer(&self.doc, self.number, &person).await;
         let writer = writer.map_err(|error| self.fail(&error))?;
         self.holders.insert(writer, person);
-        let (connection, events) = Connection::open(caller, writer, can_write);
-        self.tell(&connection.here(), None);
-        for other in self.connections.values() {
+        let (mut connection, events) = Connection::open(caller, writer, can_write);
+        connection.is_seen = is_seen;
+        if is_seen {
+            self.tell(&connection.here(), None);
+        }
+        for other in self.connections.values().filter(|other| other.is_seen) {
             connection.send(other.here());
         }
         self.connections.insert(writer, connection);
@@ -397,12 +408,30 @@ impl Session {
         for writer in &inspected.writers {
             self.may_add_as(&author.person, *writer).await?;
         }
+        self.admit(id, change, inspected.added_bytes).await?;
+        self.take(id, author, change).await
+    }
+
+    async fn admit(
+        &mut self,
+        id: WriterId,
+        change: &[u8],
+        added_bytes: usize,
+    ) -> Result<(), DocRefusal> {
         self.follow_newest().await?;
         if !self.has(id) {
             return Err(DocRefusal::Ended);
         }
         let growth = state_growth(change.len());
-        self.make_room(inspected.added_bytes, growth, |trial| trial.merge(change))?;
+        self.make_room(added_bytes, growth, |trial| trial.merge(change))
+    }
+
+    async fn take(
+        &mut self,
+        id: WriterId,
+        author: Author,
+        change: &[u8],
+    ) -> Result<Option<u64>, DocRefusal> {
         let delta = self.merged.merge(change);
         let Some(delta) = delta.map_err(|refusal| self.refuse(refusal))? else {
             return Ok(None);
@@ -415,16 +444,78 @@ impl Session {
         Ok(Some(write.head))
     }
 
-    async fn may_add_as(&mut self, person: &PersonId, writer: WriterId) -> Result<(), DocRefusal> {
+    pub(super) async fn carry(
+        &mut self,
+        id: WriterId,
+        outside: &Outside,
+        change: &[u8],
+    ) -> Result<Option<u64>, DocRefusal> {
+        self.writer(id).await?;
+        let inspected = self.merged.inspect(change);
+        let inspected = inspected.map_err(|refusal| self.refuse(refusal))?;
+        let mut unknown = Vec::new();
+        for writer in inspected.writers {
+            if !is_outside(writer.get()) {
+                return Err(DocRefusal::InvalidChange);
+            }
+            match (outside, self.holder(writer).await?) {
+                (Outside::Several(_), _) => {}
+                (Outside::Person(_), None) => unknown.push(writer),
+                (Outside::Person(person), Some(holder)) if *person == holder => {}
+                (Outside::Person(_), Some(_)) => return Err(DocRefusal::InvalidChange),
+            }
+        }
+        self.admit(id, change, inspected.added_bytes).await?;
+        if let Outside::Person(person) = outside {
+            self.hold_outside(person, &unknown).await?;
+        }
+        let author = Author {
+            kind: AuthorKind::Outside,
+            person: outside.person().clone(),
+            surface: OUTSIDE_SURFACE.into(),
+        };
+        self.take(id, author, change).await
+    }
+
+    async fn hold_outside(
+        &mut self,
+        person: &PersonId,
+        writers: &[WriterId],
+    ) -> Result<(), DocRefusal> {
+        if writers.len() > MAX_NEW_OUTSIDE_WRITERS {
+            return Err(DocRefusal::InvalidChange);
+        }
+        for writer in writers {
+            let log = self.ports.log.clone();
+            let held = log.hold_outside_writer(&self.doc, self.number, *writer, person);
+            let holder = held.await.map_err(|error| self.fail(&error))?;
+            let is_theirs = holder == *person;
+            self.holders.insert(*writer, holder);
+            if !is_theirs {
+                return Err(DocRefusal::InvalidChange);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn lacking(&mut self, have: &[u8]) -> Result<Vec<u8>, DocRefusal> {
+        let lacking = self.merged.lacking(Some(have));
+        lacking.map_err(|refusal| self.refuse(refusal))
+    }
+
+    async fn holder(&mut self, writer: WriterId) -> Result<Option<PersonId>, DocRefusal> {
         if !self.holders.contains_key(&writer) {
             let holder = self.ports.log.holder(&self.doc, writer).await;
             if let Some(holder) = holder.map_err(|_| DocRefusal::Unavailable)? {
                 self.holders.insert(writer, holder);
             }
         }
-        if !adds_only_as(person, &[writer], |writer| {
-            self.holders.get(&writer).cloned()
-        }) {
+        Ok(self.holders.get(&writer).cloned())
+    }
+
+    async fn may_add_as(&mut self, person: &PersonId, writer: WriterId) -> Result<(), DocRefusal> {
+        let holder = self.holder(writer).await?;
+        if !adds_only_as(person, &[writer], |_| holder.clone()) {
             return Err(DocRefusal::InvalidChange);
         }
         Ok(())
@@ -785,43 +876,98 @@ impl Session {
         kept
     }
 
+    pub(super) fn show_outside(
+        &mut self,
+        id: WriterId,
+        shown: OutsidePresence,
+    ) -> Result<(), DocRefusal> {
+        let OutsidePresence {
+            person,
+            writer,
+            data,
+        } = shown;
+        if !presence_fits(data.as_deref()) {
+            return Err(DocRefusal::TooLarge);
+        }
+        let connection = self.connections.get_mut(&id).ok_or(DocRefusal::Ended)?;
+        if !is_outside(writer.get()) {
+            return Err(DocRefusal::InvalidChange);
+        }
+        let by = Author {
+            kind: AuthorKind::Outside,
+            person,
+            surface: OUTSIDE_SURFACE.into(),
+        };
+        if data.is_none() {
+            connection.outside.remove(&writer);
+        } else if connection.outside.len() < MAX_OUTSIDE_SHOWN
+            || connection.outside.contains_key(&writer)
+        {
+            connection.outside.insert(writer, by.clone());
+        } else {
+            return Err(DocRefusal::TooLarge);
+        }
+        let here = data.is_some();
+        let event = LiveEvent::Presence {
+            writer,
+            by,
+            here,
+            data,
+        };
+        self.show_presence(id, &event);
+        Ok(())
+    }
+
+    fn show_presence(&self, from: WriterId, event: &LiveEvent) {
+        for (other, connection) in &self.connections {
+            if *other != from {
+                connection.show(event.clone());
+            }
+        }
+    }
+
     pub(super) fn presence(
         &mut self,
         id: WriterId,
         data: Option<Vec<u8>>,
     ) -> Result<(), DocRefusal> {
-        if data
-            .as_ref()
-            .is_some_and(|data| data.len() > MAX_PRESENCE_BYTES)
-        {
+        if !presence_fits(data.as_deref()) {
             return Err(DocRefusal::TooLarge);
         }
         let connection = self.connections.get_mut(&id).ok_or(DocRefusal::Ended)?;
         connection.presence = data;
         let event = connection.here();
-        for (other, connection) in &self.connections {
-            if *other != id {
-                connection.show(event.clone());
-            }
-        }
+        self.show_presence(id, &event);
         Ok(())
     }
 
     pub(super) fn disconnect(&mut self, id: WriterId, reason: ConnectionEnd) {
-        let Some(gone) = self.connections.remove(&id) else {
+        let Some(mut gone) = self.connections.remove(&id) else {
             return;
         };
+        for (writer, by) in std::mem::take(&mut gone.outside) {
+            let left = LiveEvent::Presence {
+                writer,
+                by,
+                here: false,
+                data: None,
+            };
+            self.show_presence(id, &left);
+        }
         let left = LiveEvent::Presence {
             writer: gone.writer,
             by: gone.caller.author.clone(),
             here: false,
             data: None,
         };
+        let was_seen = gone.is_seen;
         if gone.can_write && !self.has_writers() {
             self.without_room = false;
         }
         gone.end(reason);
-        self.tell(&left, None);
+        if was_seen {
+            self.tell(&left, None);
+        }
     }
 
     fn sweep(&mut self) {

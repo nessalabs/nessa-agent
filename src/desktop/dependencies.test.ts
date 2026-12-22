@@ -7,6 +7,7 @@
  * real servers' apps are registered as the views name them.
  */
 import type {
+  AccountKeyApi,
   AgentsApi,
   AttachmentApi,
   AuthApi,
@@ -580,6 +581,53 @@ describe("the window's workspace", () => {
     })
     expect(remoteFetch).toHaveBeenCalledTimes(1)
     expect(localFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("ACCOUNTKEY-005 workspace-switched: approvals stay with the window's own gateway", async () => {
+    const local = fakeGateway()
+    const remote = fakeGateway()
+    const keyOf = (serverAccess: boolean) => ({
+      accountKey: {
+        status: vi.fn(async () => ({ state: "ready", serverAccess })),
+        approvals: async () => ({ approvals: [] }),
+        approve: vi.fn(async () => ({})),
+      } as unknown as AccountKeyApi,
+    })
+    const here = keyOf(false)
+    const there = keyOf(true)
+    const { gatewayRegistry, activeWorkspace, cloud, ownCloud } =
+      createDesktopDependencies({
+        gateway: async () => ({
+          ...local.client,
+          ...settingsParts,
+          ...here,
+          mcpApps: {} as McpAppsApi,
+        }),
+        gatewayStore: { read: () => [], write: () => {} },
+        connectRemote: async () => ({
+          ...remote.client,
+          ...settingsParts,
+          ...there,
+          productSession: { gatewayId: "cloud-1" },
+        }),
+      })
+    if (!gatewayRegistry || !activeWorkspace) throw new Error("missing workspaces")
+    await gatewayRegistry.add({
+      label: "Cloud Box",
+      url: "wss://cloud.example",
+      credential: `nessa-hosted:${JSON.stringify({ token: "sample", expiresAt: 9_999_999_999_999 })}`,
+    })
+    activeWorkspace.switchWorkspace("cloud-1")
+    expect(await cloud?.accountKey?.standing()).toMatchObject({ servers: "servers" })
+    expect(await ownCloud?.accountKey?.standing()).toMatchObject({ servers: "only_me" })
+    await ownCloud?.accountKey?.change("id", {
+      kind: "approve",
+      requestId: "a",
+      number: "1",
+    })
+    expect(here.accountKey.approve).toHaveBeenCalledTimes(1)
+    expect(there.accountKey.approve).not.toHaveBeenCalled()
+    gatewayRegistry.dispose()
   })
 
   it("is the gateway's when composition can connect to one, which it does on first need", async () => {

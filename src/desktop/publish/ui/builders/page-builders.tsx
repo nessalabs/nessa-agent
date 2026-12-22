@@ -267,7 +267,7 @@ function needsMerge(building: Building): boolean {
 }
 
 function GetApp({
-  page: { pageId, artifact },
+  page: { pageId, artifact, access },
   isMissing,
   getting: { change, press, note },
 }: {
@@ -289,7 +289,7 @@ function GetApp({
           variant="inverse"
           size="28"
           disabled={isBusy(change)}
-          onClick={() => press({ kind: "live", pageId })}
+          onClick={() => press({ kind: "live", pageId, access })}
         >
           {change.kind === "unsure"
             ? "Try again"
