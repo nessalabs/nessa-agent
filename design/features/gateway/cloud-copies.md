@@ -23,8 +23,8 @@ the copies of a computer that is off.
   would count as a new one.
 - The gateway keeps its device id across sign-ins, because it comes from its own
   key. The cloud lets only that device start its copies.
-- A removal ends the attempt in hand, and a copy's sealed details carry the
-  artifact's `change`. Both are asked of the contract's owner on 2026-12-22.
+- A removal ends the attempt in hand and counts as a revision, and a copy's sealed
+  details carry the artifact's `change` (COPIES-011 in nessa-pages).
 - A request can be done though its answer is lost, and can arrive after the
   gateway gave up on it.
 - The sign-in token is gone after signing out, and the stop has at most 10
@@ -81,9 +81,9 @@ the copies of a computer that is off.
 - **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere
-- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop three times within 10 seconds, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. A start whose answer was lost is sent again with its own request id before the stop.
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 3 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. A start whose answer was lost is sent again with its own request id before the stop.
   Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
-  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account
+  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
   Required scenarios: only-own-artifacts, only-sealed-leaves
 - **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `not_copyable`.
@@ -101,8 +101,8 @@ the copies of a computer that is off.
   Required scenarios: replaced-while-reading, removed-while-reading
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
-- **COPY-014**: Turning copies on or off, leaving an artifact out, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. Stopping at sign-out is the exception: it happens, and its record is written later.
-  Required scenarios: each-change-is-recorded, no-record-no-change, sign-out-without-record
+- **COPY-014**: Turning copies on or off, leaving an artifact out, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as owed as soon as the store works again.
+  Required scenarios: each-change-is-recorded, no-record-no-change
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
   Required scenarios: the-same-request, reused-request
 
@@ -132,13 +132,30 @@ Reading a piece costs at most one part.
 
 - [x] `model` `CopyFollower.tla` and `CopyStanding.tla` with the controls in
   `scripts/state-docs/probes/copy-follower.mjs`.
-- [ ] `core` `crates/nessa-copies-core`: the standing, one artifact's next step,
+- [x] `core` `crates/nessa-copies-core`: the standing, one artifact's next step,
   the files chosen and the waits, with Kani proofs.
-- [ ] `follower` `crates/nessa-copies`: ports, stand-ins, SQL store, the service
+- [x] `follower` `crates/nessa-copies`: ports, stand-ins, SQL store, the service
   over HTTP, and reading.
 - [ ] `gateway` `nessa_cloud/copies`: the `copies.*` methods, sign-out, and the
   artifact store and account key behind their ports.
 
 ## Verification
 
-- `scripts/state-docs/probes/copy-follower.mjs`
+- `scripts/state-docs/probes/copy-follower.mjs`: the models and what each rule catches.
+- `crates/nessa-copies-core/tests` and its proofs: COPY-007 and COPY-010's waits.
+- `crates/nessa-copies/tests/copies/broken.rs` breaks every call to the cloud, the
+  keys, the artifacts and the store in turn: refused, answer lost, arriving late,
+  nonsense, and stopping before or after it. It also signs out at every call.
+  COPY-001, COPY-002, COPY-003 and COPY-005.
+- `following.rs`: COPY-003, COPY-004, COPY-006, COPY-008, COPY-009 and COPY-010.
+- `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
+- `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013.
+- `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
+  the same rules.
+
+## Adversarial review
+
+- The plan's review found that a removal and another device's late save could leave
+  a stray copy, and that switching accounts runs no sign-out. Both are in the models now.
+- Breaking every call showed that one hanging request used up a sign-out's whole
+  10 seconds. Each try has its own 3 seconds now.

@@ -2,19 +2,26 @@
 id: gateway-copy-follower
 title: Keep a copy in Nessa Cloud
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: One artifact's encrypted copy follows the artifact, survives a stop at
   any step, and is gone when it should be.
+sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
 sources:
   - design/features/gateway/cloud-copies.md
+  - crates/nessa-copies-core/src/artifact.rs
+  - crates/nessa-copies/src/application/follower.rs
+  - crates/nessa-copies/src/application/sending.rs
+  - crates/nessa-copies/src/application/removing.rs
+  - crates/nessa-copies/src/application/lock_again.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CopyFollower.tla
   config: tla/services/gateway/CopyFollower.cfg
 modelCheck:
+  sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
   checker: tlc-1.7.4
-  date: 2026-12-22T09:57:43.620Z
+  date: 2026-12-22T10:28:30.361Z
   config: tla/services/gateway/CopyFollower.cfg
   modelDigest: 87122e3459b116c23308e8aa6783172d3a33e16a380cb3ac55177d11cac09130
   states: 1643

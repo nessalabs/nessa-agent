@@ -2,19 +2,24 @@
 id: gateway-copy-standing
 title: Turning copies on and off
 kind: statechart
-status: proposed
+status: mixed
 parent: gateway
 summary: Copies of this computer start with a run the cloud names, and stop with
   that run, so nothing is there after turning them off or signing out.
+sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
 sources:
   - design/features/gateway/cloud-copies.md
+  - crates/nessa-copies-core/src/standing.rs
+  - crates/nessa-copies/src/application/standing.rs
+  - crates/nessa-copies/src/application/control.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CopyStanding.tla
   config: tla/services/gateway/CopyStanding.cfg
 modelCheck:
+  sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
   checker: tlc-1.7.4
-  date: 2026-12-22T09:57:44.945Z
+  date: 2026-12-22T10:28:31.552Z
   config: tla/services/gateway/CopyStanding.cfg
   modelDigest: fac79ec088c144a2effd5403ce0f1e7f96bb5aaac7e5bd2decc1d355db877a59
   states: 807
