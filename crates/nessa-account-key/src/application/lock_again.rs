@@ -6,7 +6,7 @@ use nessa_account_key_core::{
 use nessa_cloud_contract::{
     AccountKey, ArtifactKey, KeyHolder, KeyRef, OwnedKey, RemoveArtifactKeyRequest, ServerAccess,
 };
-use nessa_cloud_sealing::AccountSecret;
+use nessa_cloud_sealing::{AccountKeys as KeyPairs, AccountSecret};
 
 use super::{
     artifact_keys::has_servers, AccountKeys, Action, Initiator, KeySecret, Person, Session,
@@ -270,7 +270,8 @@ impl AccountKeys {
             return Ok(record);
         }
         let mut holders = record.holders.clone();
-        holders.push(self.server_holder(&secret, &record.key).await?);
+        let signing = KeyPairs::of(account.1)?.halves().signing;
+        holders.push(self.server_holder(&secret, &record.key, &signing).await?);
         self.save_holders(account, &record, holders).await
     }
 

@@ -11,7 +11,7 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_promise, artifact_key_statement, from_text, from_text_32,
-    signed_by, ApprovalNonce, Asking,
+    signed_by, to_text, ApprovalNonce, Asking,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -819,8 +819,20 @@ impl KeyDirectory for StandInDirectory {
     }
 
     async fn lock_for_servers(&self, request: &LockForServersRequest) -> Answer<ServerLock> {
-        let locked = request.secret.clone();
-        self.answers(|_, _| {
+        let secret = from_text_32(&request.secret).map_err(refused)?;
+        let signing = from_text_32(&request.signing).map_err(refused)?;
+        let locked = to_text(&[secret, signing].concat());
+        self.answers(|stored, _| {
+            let newest = stored
+                .accounts
+                .get(&self.account)
+                .and_then(|history| history.last())
+                .ok_or(KeyServiceProblem::NotFound)?;
+            if newest.public_key.signing != request.signing {
+                return Err(KeyServiceProblem::AccountKeyReplaced {
+                    newest: newest.public_key.version,
+                });
+            }
             Ok(ServerLock {
                 master_key: "stand-in".to_owned(),
                 locked,

@@ -601,6 +601,7 @@
           "kind": "visitor",
           "account": "user_2abc",
           "origin": "https://trip-planner-saurav.nessa.page",
+          "signedInAtMs": 1797933540000,
           "issuedAtMs": 1797933540000,
           "expiresAtMs": 1797937140000
         }
@@ -621,9 +622,31 @@
       {
         "type": "PageOrigin",
         "value": "http://localhost:8787"
+      },
+      {
+        "type": "EmailAddress",
+        "value": "ann@example.com"
+      },
+      {
+        "type": "OpenPageRequest",
+        "value": {
+          "origin": "https://k7w2m9x4.nessa.page",
+          "valueDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "sealing": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
       }
     ],
     "invalid": [
+      {
+        "type": "EmailAddress",
+        "why": "upper case is a second spelling",
+        "value": "Ann@example.com"
+      },
+      {
+        "type": "EmailAddress",
+        "why": "no address",
+        "value": "ann"
+      },
       {
         "type": "TokenClaims",
         "why": "not a kind",
@@ -637,10 +660,22 @@
       },
       {
         "type": "TokenClaims",
+        "why": "a visitor who never signed in",
+        "value": {
+          "kind": "visitor",
+          "account": "user_2abc",
+          "origin": "https://trip-planner-saurav.nessa.page",
+          "issuedAtMs": 1797933540000,
+          "expiresAtMs": 1797937140000
+        }
+      },
+      {
+        "type": "TokenClaims",
         "why": "a visitor with no page",
         "value": {
           "kind": "visitor",
           "account": "user_2abc",
+          "signedInAtMs": 1797933540000,
           "issuedAtMs": 1797933540000,
           "expiresAtMs": 1797937140000
         }
@@ -701,7 +736,7 @@
       },
       {
         "name": "a browser on the page it signed in for",
-        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.in1gFJK3-CsaB2w6ucnYk8N-TIbe86zmLnoAeQOIAfZz4Z2eyriHytuNS37_CvgiNKTDhVqXNpCwslVK8MwhCQ",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
         "expected": {
           "kind": "visitor",
           "origin": "https://trip-planner-saurav.nessa.page"
@@ -720,7 +755,7 @@
       },
       {
         "name": "a visitor's token used as a person's",
-        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.in1gFJK3-CsaB2w6ucnYk8N-TIbe86zmLnoAeQOIAfZz4Z2eyriHytuNS37_CvgiNKTDhVqXNpCwslVK8MwhCQ",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.hf40TrWsVG_-hAQilKvc7nug8pi10DMD3f5K9bOzVQ42_eaQcU7fviJ21HOWidvPGRUjUiszAgCmhRa3AGMoAQ",
         "expected": {
           "kind": "account"
         },
@@ -748,7 +783,7 @@
       },
       {
         "name": "a visitor's token at another page",
-        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL290aGVyLm5lc3NhLnBhZ2UiLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzNzE0MDAwMH0.79HtCyDgkbempt4Q_RSw2y0kxQXeb-5MhTHSD1AlnBxUGe8hxlESt85zHQTqKsV1Y3cyZR82udAAdonPeZhsAA",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL290aGVyLm5lc3NhLnBhZ2UiLCJzaWduZWRJbkF0TXMiOjE3OTc5MzM1NDAwMDAsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.A7m_T0TOLDH5T61nD3P3duMsNCAS7C_goFWMe2dZXmaW4PkXb10PoUFl7N4LNhpPaOK4ja_wOUH-lFoj6_krDg",
         "expected": {
           "kind": "visitor",
           "origin": "https://trip-planner-saurav.nessa.page"
@@ -874,8 +909,38 @@
         "accepted": false
       },
       {
+        "name": "a visitor's token in the last hour of its sign-in",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzMzMjM0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.kP57rf4lNgqqUMvtGE1XVQwvCO5OVG-0ImHI3SpM0mTN83S8DLz0AyaXqpr2-D-P16CfAGl4lm3vz9E3VRwSAg",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": true
+      },
+      {
+        "name": "a visitor's token that outlives its sign-in",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzMzMjMzOTk5OSwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.Ncr5mkHk0CpiUJM8hbo0GpWCt3AyOrFtXOcPx7s-qYgA6EOsrKsLcKLJT-I5hgS0PzP8wAmkHTj9l3nx6fTzCQ",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
+        "name": "a visitor's token from before the sign-in",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMSwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDB9.O9CyP5mL-W5atliNyJOoYpQPpafK0D_gedbzBrgm4wBchSjP2kPnnddRWd3dSO1wLR-26WYt29ASim4yPvqIDQ",
+        "expected": {
+          "kind": "visitor",
+          "origin": "https://trip-planner-saurav.nessa.page"
+        },
+        "nowMs": 1797933600000,
+        "accepted": false
+      },
+      {
         "name": "a visitor's token that lives longer than an hour",
-        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAxfQ.nWwP9t1-94qlDU-jiXzxWNtMePQG4Jp0bwGNY7RV-rk3V_QmkH1oyVof8qCYcxBqq0CSMbRrCGFWQZzsjp3vDQ",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZSIsInNpZ25lZEluQXRNcyI6MTc5NzkzMzU0MDAwMCwiaXNzdWVkQXRNcyI6MTc5NzkzMzU0MDAwMCwiZXhwaXJlc0F0TXMiOjE3OTc5MzcxNDAwMDF9.vYAiJOksqOV7hOZOn4dp9Kn7TZ8jJJpGQfREpUwFOVooEFuifuUaC5Tez7loxXVP1ToyhVwbqEIirGKewEq7Aw",
         "expected": {
           "kind": "visitor",
           "origin": "https://trip-planner-saurav.nessa.page"
@@ -930,7 +995,7 @@
       },
       {
         "name": "a page that is not an origin",
-        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZS8iLCJpc3N1ZWRBdE1zIjoxNzk3OTMzNTQwMDAwLCJleHBpcmVzQXRNcyI6MTc5NzkzNzE0MDAwMH0.vt0ZqG52hrXG942-biAyGF_knt3spPm1PcXy0bmZ7xbg5X_XPrZXW_vs6QPiW1aFR9JAKnCwajpkfkUL4LxZDA",
+        "token": "eyJraW5kIjoidmlzaXRvciIsImFjY291bnQiOiJ1c2VyXzJhYmMiLCJvcmlnaW4iOiJodHRwczovL3RyaXAtcGxhbm5lci1zYXVyYXYubmVzc2EucGFnZS8iLCJzaWduZWRJbkF0TXMiOjE3OTc5MzM1NDAwMDAsImlzc3VlZEF0TXMiOjE3OTc5MzM1NDAwMDAsImV4cGlyZXNBdE1zIjoxNzk3OTM3MTQwMDAwfQ.-2Hr5jR5tGXQWrF9cPxCHTuZZ-aqKRqfSfJ9i1oy6NByFePe_UbG4MXmpbaEtj6XHFsYPpXKRA6wtwolCgAsBQ",
         "expected": {
           "kind": "visitor",
           "origin": "https://trip-planner-saurav.nessa.page/"
@@ -1214,6 +1279,7 @@
             "key": "key_11111111111111111111111111111111",
             "version": 1
           },
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
           "secret": "TlqlRGA50zvdBTwiDfWn_xEyaQg8SsyZ7u69UG0yZMM",
           "owner": "user_ana"
         }
@@ -3726,8 +3792,912 @@
       }
     ]
   },
+  "live": {
+    "valid": [
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "join",
+          "held": null,
+          "release": "release_ffffffffffffffffffffffffffffffff",
+          "guestName": "Kim"
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "join",
+          "held": {
+            "room": "room_33333333333333333333333333333333",
+            "generation": 1,
+            "order": 0
+          },
+          "agent": {
+            "name": "Planner",
+            "role": "comment"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "locked",
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            },
+            "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          },
+          "asHost": 3
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "signal",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "save",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "asHost": 3,
+          "through": 40,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": null
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "value": {
+          "kind": "save",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "asHost": 3,
+          "through": 40,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 1
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "joined",
+          "you": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "page": {
+            "page": "page_11111111111111111111111111111111",
+            "room": "room_22222222222222222222222222222222",
+            "revision": 4,
+            "mode": "public",
+            "together": true,
+            "anyone": "edit",
+            "key": null,
+            "generation": 1,
+            "role": null,
+            "liveRole": "edit"
+          },
+          "role": "edit",
+          "saved": {
+            "through": 40,
+            "content": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "bytes": 48213
+            },
+            "key": null,
+            "requestId": "request_cccccccccccccccccccccccccccccccc"
+          },
+          "startOver": false,
+          "after": 40,
+          "head": 42,
+          "people": [
+            {
+              "connection": "connection_dddddddddddddddddddddddddddddddd",
+              "who": {
+                "kind": "account",
+                "account": "user_2abc"
+              },
+              "name": "Sam",
+              "agent": null,
+              "role": "owner"
+            },
+            {
+              "connection": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "who": {
+                "kind": "guest",
+                "guest": "guest_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "name": "Kim",
+              "agent": null,
+              "role": "edit"
+            }
+          ],
+          "host": {
+            "connection": "connection_dddddddddddddddddddddddddddddddd",
+            "term": 3
+          },
+          "limits": {
+            "changeBytes": 262144,
+            "signalBytes": 4096,
+            "signalsPerSecond": 30
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "joined",
+          "you": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "page": {
+            "page": "page_11111111111111111111111111111111",
+            "room": "room_22222222222222222222222222222222",
+            "revision": 4,
+            "mode": "private",
+            "together": true,
+            "anyone": null,
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            },
+            "generation": 1,
+            "role": "view",
+            "liveRole": "view",
+            "keysNeeded": [
+              {
+                "key": "key_77777777777777777777777777777777",
+                "version": 1
+              }
+            ],
+            "waitsForContent": false
+          },
+          "role": "view",
+          "saved": {
+            "through": 40,
+            "content": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "bytes": 48213
+            },
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            },
+            "requestId": "request_cccccccccccccccccccccccccccccccc"
+          },
+          "startOver": true,
+          "after": 40,
+          "head": 42,
+          "people": [
+            {
+              "connection": "connection_dddddddddddddddddddddddddddddddd",
+              "who": {
+                "kind": "account",
+                "account": "user_2abc"
+              },
+              "name": "Sam",
+              "agent": null,
+              "role": "owner"
+            },
+            {
+              "connection": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "who": {
+                "kind": "guest",
+                "guest": "guest_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              "name": "Kim",
+              "agent": null,
+              "role": "edit"
+            }
+          ],
+          "host": null,
+          "limits": {
+            "changeBytes": 262144,
+            "signalBytes": 4096,
+            "signalsPerSecond": 30
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "joined",
+          "you": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "page": {
+            "page": "page_11111111111111111111111111111111",
+            "room": "room_22222222222222222222222222222222",
+            "revision": 4,
+            "mode": "public",
+            "together": true,
+            "anyone": "edit",
+            "key": null,
+            "generation": 1,
+            "role": null,
+            "liveRole": "edit"
+          },
+          "role": "edit",
+          "saved": null,
+          "startOver": false,
+          "after": 0,
+          "head": 0,
+          "people": [],
+          "host": {
+            "connection": "connection_dddddddddddddddddddddddddddddddd",
+            "term": 3
+          },
+          "limits": {
+            "changeBytes": 262144,
+            "signalBytes": 4096,
+            "signalsPerSecond": 30
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "change",
+          "order": 43,
+          "atMs": 1797926400000,
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "by": {
+            "kind": "account",
+            "account": "user_2abc"
+          },
+          "agent": null,
+          "part": "content",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "placed",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "order": 43,
+          "atMs": 1797926400000
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "saved",
+          "saved": {
+            "through": 40,
+            "content": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "bytes": 48213
+            },
+            "key": null,
+            "requestId": "request_cccccccccccccccccccccccccccccccc"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "saved",
+          "requestId": "request_cccccccccccccccccccccccccccccccc",
+          "saved": {
+            "through": 40,
+            "content": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "bytes": 48213
+            },
+            "key": null,
+            "requestId": "request_cccccccccccccccccccccccccccccccc"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "signal",
+          "from": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "person_here",
+          "person": {
+            "connection": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "who": {
+              "kind": "guest",
+              "guest": "guest_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "name": "Kim",
+            "agent": null,
+            "role": "edit"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "person_gone",
+          "connection": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "host",
+          "host": {
+            "connection": "connection_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "term": 4
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "host",
+          "host": null
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "room_key",
+          "key": {
+            "key": "key_77777777777777777777777777777777",
+            "version": 2
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "save_wanted"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "removed"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "stopped"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "updated"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "moved"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "paused"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "signed_out"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "replaced"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "behind"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "ended",
+          "reason": "restarting"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": null,
+          "error": {
+            "code": "sign_in_required",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": null,
+          "error": {
+            "code": "not_found",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": null,
+          "error": {
+            "code": "limit_reached",
+            "message": "Shown in logs only",
+            "limit": "people_at_once",
+            "allowed": 10,
+            "used": 10,
+            "asked": 1
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": null,
+          "error": {
+            "code": "too_many_open",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": null,
+          "error": {
+            "code": "paused",
+            "message": "Shown in logs only",
+            "feature": "live",
+            "forEveryone": true
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "forbidden",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "request_reused",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "too_large",
+            "message": "Shown in logs only",
+            "allowedBytes": 262144
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "slow_down",
+            "message": "Shown in logs only",
+            "retryAfterSeconds": 2
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "invalid_request",
+            "message": "Shown in logs only",
+            "field": "/through"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "temporarily_unavailable",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "already_saved",
+            "message": "Shown in logs only",
+            "through": 41
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "key_replaced",
+            "message": "Shown in logs only",
+            "newest": 2
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "host_changed",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "content_missing",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "value": {
+          "kind": "save_wanted",
+          "addedLater": true
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "LiveMessageRequest",
+        "why": "a client cannot send an unknown field",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          },
+          "order": 43
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "an unknown field deeper down",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "data": "QUJD",
+            "key": {
+              "key": "key_77777777777777777777777777777777",
+              "version": 1
+            }
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "no request id, so a retry would be a second change",
+        "value": {
+          "kind": "change",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "not a part",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "file",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "locked content that does not name its key",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "locked",
+            "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "locked bytes sent as open",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "the first host term is 1",
+        "value": {
+          "kind": "change",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "part": "action",
+          "content": {
+            "kind": "open",
+            "data": "QUJD"
+          },
+          "asHost": 0
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "held is left out instead of null",
+        "value": {
+          "kind": "join"
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "an agent cannot be the owner",
+        "value": {
+          "kind": "join",
+          "held": null,
+          "agent": {
+            "name": "Planner",
+            "role": "owner"
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "held does not say which room",
+        "value": {
+          "kind": "join",
+          "held": {
+            "generation": 1,
+            "order": 3
+          }
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "a save that does not say it comes from the host",
+        "value": {
+          "kind": "save",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "through": 40,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          },
+          "key": null
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "a client cannot send what the room sends",
+        "value": {
+          "kind": "ended",
+          "reason": "removed"
+        }
+      },
+      {
+        "type": "LiveMessageRequest",
+        "why": "a save that does not say if it is locked",
+        "value": {
+          "kind": "save",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "asHost": 3,
+          "through": 40,
+          "content": {
+            "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "bytes": 48213
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "why": "a saved copy without the request it is bound to",
+        "value": {
+          "kind": "saved",
+          "saved": {
+            "through": 40,
+            "content": {
+              "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "bytes": 48213
+            },
+            "key": null
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "why": "not a reason",
+        "value": {
+          "kind": "ended",
+          "reason": "kicked"
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "why": "a refusal without its key",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "key_replaced",
+            "message": "Shown in logs only"
+          }
+        }
+      },
+      {
+        "type": "LiveMessage",
+        "why": "a code no message has",
+        "value": {
+          "kind": "refused",
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "error": {
+            "code": "changed",
+            "message": "Shown in logs only",
+            "current": 2
+          }
+        }
+      },
+      {
+        "type": "LiveSettingsRequest",
+        "why": "visitors never build",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "together": true,
+          "anyone": "build"
+        }
+      },
+      {
+        "type": "InviteRequest",
+        "why": "a second owner",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend@example.com",
+          "role": "owner"
+        }
+      },
+      {
+        "type": "InviteRequest",
+        "why": "not an email address",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "email": "friend",
+          "role": "view"
+        }
+      },
+      {
+        "type": "LiveSettingsRequest",
+        "why": "the mode belongs to releases",
+        "value": {
+          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 1,
+          "together": true,
+          "anyone": null,
+          "mode": "public"
+        }
+      }
+    ]
+  },
   "releases": {
     "valid": [
+      {
+        "type": "PrivateIndex",
+        "value": {
+          "files": [
+            {
+              "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "bytes": 300,
+              "path": "index.html",
+              "mediaType": "text/html"
+            }
+          ]
+        }
+      },
       {
         "type": "PublicFile",
         "value": {
@@ -4053,6 +5023,159 @@
           "path": "a\nb",
           "mediaType": "text/html"
         }
+      }
+    ],
+    "bindings": {
+      "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "js/app.js",
+      "indexFields": [
+        "page_index",
+        "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "fileFields": [
+        "page_file",
+        "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "js/app.js"
+      ]
+    }
+  },
+  "unlock": {
+    "valid": [
+      {
+        "type": "AllowTaskRequest",
+        "value": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000,
+          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
+        }
+      },
+      {
+        "type": "TaskAccess",
+        "value": {
+          "task": "task_00000000000000000000000000000001",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000
+        }
+      },
+      {
+        "type": "OpenedCopy",
+        "value": {
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "details": {
+            "conversationId": "00000000-0000-4000-8000-000000000001",
+            "chatTitle": "Launch",
+            "files": [
+              {
+                "kind": "content",
+                "version": 1,
+                "name": "plan.md",
+                "mimeType": "text/markdown",
+                "bytes": 16,
+                "parts": 1,
+                "recordedAtMs": 1797900000000
+              }
+            ]
+          },
+          "parts": [
+            {
+              "digest": "sha256:bfd69cf444ffe23f53556f6dd9a24d41cebce1a702da30889a6e8c6bfbbd491e",
+              "bytes": 44
+            }
+          ]
+        }
+      },
+      {
+        "type": "Unlock",
+        "value": {
+          "unlock": "unlock_00000000000000000000000000000001",
+          "atMs": 1797900000001,
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "thing": "details",
+          "task": "task_00000000000000000000000000000001",
+          "outcome": "started"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "type": "AllowTaskRequest",
+        "why": "no copy named",
+        "value": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [],
+          "expiresAtMs": 1797903600000,
+          "signature": "DMkT8KJuQimqSeFPuFmIOwy_t7HpbhiIe6n0qh_BKGI_uuK4b_rZQrgc1K8gJLCH_TTOzWfoXJOG59FNeOJVDA"
+        }
+      },
+      {
+        "type": "AllowTaskRequest",
+        "why": "the secret itself",
+        "value": {
+          "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "copies": [
+            {
+              "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "artifact": "00000000000000000000000000000001"
+            }
+          ],
+          "expiresAtMs": 1797903600000,
+          "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"
+        }
+      },
+      {
+        "type": "OpenForTaskRequest",
+        "why": "a short secret",
+        "value": {
+          "task": "task_00000000000000000000000000000001",
+          "secret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHw"
+        }
+      },
+      {
+        "type": "Unlock",
+        "why": "an outcome nobody knows",
+        "value": {
+          "unlock": "unlock_00000000000000000000000000000001",
+          "atMs": 1797900000001,
+          "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "artifact": "00000000000000000000000000000001",
+          "revision": 1,
+          "thing": "details",
+          "task": "task_00000000000000000000000000000001",
+          "outcome": "fine"
+        }
+      }
+    ],
+    "tasks": [
+      {
+        "account": "user_ana",
+        "task": "task_00000000000000000000000000000001",
+        "proof": "sha256:ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+        "copies": [
+          {
+            "gateway": "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "artifact": "00000000000000000000000000000001"
+          }
+        ],
+        "expiresAtMs": 1797903600000,
+        "statement": "AAAAAAAAABRuZXNzYS11bmxvY2stdGFzay92MQAAAAAAAAAIdXNlcl9hbmEAAAAAAAAAJXRhc2tfMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEAAAAAAAAAR3NoYTI1NjphZTIxNmMyZWY1MjQ3YTM3ODJjMTM1ZWZhMjc5YTNlNGNkYzYxMDk0MjcwZjVkMmJlNThjNjIwNGI3YTYxMmM5AAAAAAAAAA0xNzk3OTAzNjAwMDAwAAAAAAAAAFcAAAAAAAAAJ2RldmljZV9hYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQAAAAAAAAAgMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE",
+        "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+        "signature": "4b_RIg5fJFEDmUkxVgGqR6L2zsQQLdffD6AU3f0cqwXFushCMnHz65rluoRTJASfG9G7kVDFsl4EWS3CcEyHDA"
       }
     ]
   }

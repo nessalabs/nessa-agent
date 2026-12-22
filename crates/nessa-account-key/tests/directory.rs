@@ -216,9 +216,11 @@ async fn artifact_keys_are_listed_in_pages_and_change_by_revision() {
         };
         to.remove_artifact_key(&key, &remove).await.unwrap();
         assert_eq!(to.artifact_key(&key.key, None).await, Ok(None));
+        let to_account = to.account_key().await.unwrap().unwrap();
         let lock = LockForServersRequest {
             key: made[1].clone(),
             secret: to_text(&[1; 32]),
+            signing: to_account.public_key.signing,
         };
         assert!(to.lock_for_servers(&lock).await.is_ok());
     }

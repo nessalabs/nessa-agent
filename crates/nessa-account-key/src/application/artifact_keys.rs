@@ -140,6 +140,7 @@ impl AccountKeys {
         &self,
         secret: &ArtifactSecret,
         key: &KeyRef,
+        signing: &[u8; 32],
     ) -> Result<LockedKey, AccountKeyProblem> {
         let lock = self
             .world
@@ -147,6 +148,7 @@ impl AccountKeys {
             .lock_for_servers(&LockForServersRequest {
                 key: key.clone(),
                 secret: to_text(secret.expose()),
+                signing: to_text(signing),
             })
             .await?;
         Ok(LockedKey {
@@ -178,7 +180,10 @@ impl AccountKeys {
             holders.push(self.holder(&secret, &key, owner, account, person)?);
         }
         if servers {
-            holders.push(self.server_holder(&secret, &key).await?);
+            holders.push(
+                self.server_holder(&secret, &key, &me.halves.signing)
+                    .await?,
+            );
         }
         let request = MakeArtifactKeyRequest {
             request_id: new_id(&*self.world.entropy, "request_")?,
