@@ -1,13 +1,13 @@
 use crate::domain::{
-    AccountStanding, CloudProblem, CopyEvent, CopyNote, CopyRequest, Item, KeyProblem, Place,
-    Refused, SignedIn, SourceProblem, StandingChange, StoreProblem,
+    AccountStanding, ByPerson, CloudProblem, CopyEvent, Id, Item, KeptItem, KeyProblem, LeaveOut,
+    Place, Refused, SignedIn, SourceProblem, Standing, StoreProblem,
 };
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     Copy, CopyPage, CopyShelf, CopyShelfPage, KeyRef, SaveCopyRequest, StartedCopy,
 };
 use nessa_cloud_sealing::{ArtifactSecret, Entropy};
-use std::collections::HashMap;
+use nessa_sync::publishing::application::{Changed, Facts};
 use std::sync::Arc;
 
 #[async_trait]
@@ -194,49 +194,45 @@ pub trait CopiesStore: Send + Sync {
 
     async fn change_standing(
         &self,
-        change: StandingChange,
-    ) -> Result<AccountStanding, StoreProblem>;
+        change: Changed<Standing, ByPerson>,
+        facts: Facts,
+    ) -> Result<u64, StoreProblem>;
 
-    async fn was_asked(&self, request: &CopyRequest) -> Result<bool, StoreProblem>;
+    async fn was_asked(
+        &self,
+        by: &ByPerson,
+        request: &str,
+        what: &str,
+    ) -> Result<bool, StoreProblem>;
 
-    async fn item(&self, account: &str, artifact: &str) -> Result<Item, StoreProblem>;
+    async fn item(&self, account: &Id, artifact: &Id) -> Result<KeptItem, StoreProblem>;
 
     async fn items(
         &self,
-        account: &str,
-        after: Option<&str>,
+        account: &Id,
+        after: Option<&Id>,
         most: usize,
-    ) -> Result<Vec<Item>, StoreProblem>;
+    ) -> Result<Vec<KeptItem>, StoreProblem>;
 
     async fn write_item(
         &self,
-        account: &str,
+        account: &Id,
         run: u64,
-        item: &Item,
-        copied_at_ms: Option<u64>,
-        note: Option<CopyNote>,
-    ) -> Result<Item, StoreProblem>;
+        change: Changed<Item, ByPerson>,
+    ) -> Result<u64, StoreProblem>;
 
-    async fn leave_out(
-        &self,
-        account: &str,
-        artifact: &str,
-        left_out: bool,
-        note: CopyNote,
-        request: CopyRequest,
-    ) -> Result<(), StoreProblem>;
+    async fn leave_out(&self, wish: LeaveOut) -> Result<(), StoreProblem>;
 
     async fn refused(&self, refused: Refused) -> Result<(), StoreProblem>;
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem>;
 
-    async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem>;
-
-    async fn newest_seen(
+    async fn seen(
         &self,
-        owner: &str,
-        gateway: &str,
-    ) -> Result<HashMap<String, u64>, StoreProblem>;
+        account: &Id,
+        gateway: &Id,
+        artifacts: &[Id],
+    ) -> Result<Vec<(Id, u64)>, StoreProblem>;
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem>;
 }

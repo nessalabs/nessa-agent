@@ -1,9 +1,9 @@
 use super::both_sides::Sides;
-use super::follower::Copies;
-use super::halt::{artifacts_failed, storage_failed};
-use crate::domain::{AccountStanding, KeyProblem, SourceProblem, StoreProblem};
-use nessa_copies_core::artifact::{CopyFact, There, Trouble};
-use nessa_copies_core::standing::Phase;
+use super::copies::Copies;
+use super::engine::{artifacts_failed, storage_failed};
+use crate::domain::{
+    AccountStanding, Fact, Id, KeyProblem, Phase, SourceProblem, StoreProblem, There, Trouble,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopiesState {
@@ -87,7 +87,7 @@ impl From<SourceProblem> for StatusProblem {
     }
 }
 
-fn state_of(fact: &CopyFact, change: u64) -> ArtifactCopyState {
+fn state_of(fact: &Fact, change: u64) -> ArtifactCopyState {
     if fact.says == Some(change) {
         return ArtifactCopyState::Copied;
     }
@@ -106,13 +106,13 @@ impl Copies {
         let standings = self.ports.store.standings().await?;
         Ok(standings
             .into_iter()
-            .find(|one| one.account == signed_in.account))
+            .find(|one| one.account().as_str() == signed_in.account))
     }
 
     pub(super) fn uncounted(&self, phase: Phase) -> CopiesStatus {
         let state = match phase {
             Phase::Off => CopiesState::Off,
-            Phase::Starting if self.waiting().is_some() => CopiesState::Waiting,
+            Phase::Starting if self.publisher.waiting().is_some() => CopiesState::Waiting,
             Phase::Starting => CopiesState::Starting,
             Phase::Stopping => CopiesState::Stopping,
             Phase::On => CopiesState::UpToDate,
@@ -139,19 +139,21 @@ impl Copies {
         let mut after: Option<String> = None;
         loop {
             let page = self
-                .both_sides::<StatusProblem>(&standing, after.as_deref(), None)
+                .both_sides::<StatusProblem>(&standing, after.as_deref())
                 .await?;
-            for Sides { change, item } in page.sides.into_values() {
+            for Sides { change, kept } in page.sides.into_values() {
+                let is_left_out = kept.as_ref().is_some_and(|kept| kept.left_out);
+                let fact = kept.map(|kept| kept.item.fact).unwrap_or_default();
+                let may_be_there = fact.there != There::No;
                 let Some(change) = change else {
-                    leaving |= item.is_some_and(|item| item.fact.there != There::No);
+                    leaving |= may_be_there;
                     continue;
                 };
-                if item.as_ref().is_some_and(|item| item.left_out) {
-                    leaving |= item.is_some_and(|item| item.fact.there != There::No);
+                if is_left_out {
+                    leaving |= may_be_there;
                     status.only_here += 1;
                     continue;
                 }
-                let fact = item.map(|item| item.fact).unwrap_or_default();
                 let tried = Some(Trouble::Full { change });
                 full |= fact.trouble == tried && fact.says != Some(change);
                 match state_of(&fact, change) {
@@ -170,7 +172,7 @@ impl Copies {
             after = page.next;
         }
         if status.state == CopiesState::UpToDate {
-            status.state = if self.waiting().is_some() {
+            status.state = if self.publisher.waiting().is_some() {
                 CopiesState::Waiting
             } else if full {
                 CopiesState::Full
@@ -214,11 +216,13 @@ impl Copies {
         artifact: &str,
         change: u64,
     ) -> Result<ArtifactCopyState, StatusProblem> {
-        let item = self.ports.store.item(&standing.account, artifact).await?;
-        Ok(if item.left_out {
+        let artifact = Id::new(artifact).map_err(|_| StatusProblem::StorageUnavailable)?;
+        let store = &self.ports.store;
+        let kept = store.item(standing.account(), &artifact).await?;
+        Ok(if kept.left_out {
             ArtifactCopyState::OnlyHere
         } else {
-            state_of(&item.fact, change)
+            state_of(&kept.item.fact, change)
         })
     }
 }
