@@ -27,6 +27,17 @@ pub struct Welcome {
     pub head: u64,
 }
 
+impl Welcome {
+    pub fn adds_up(&self, held: u64) -> bool {
+        let starts_at = match self.saved {
+            Some(through) => through,
+            None if held == 0 && self.generation > 1 => self.after,
+            None => held,
+        };
+        self.generation > 0 && self.after == starts_at && self.after <= self.head
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Joined {
     pub start_over: bool,
@@ -99,8 +110,7 @@ impl Carry {
         } = welcome;
         let is_new = welcome.start_over || self.generation != generation;
         let held = if is_new { 0 } else { self.held };
-        let starts_at = saved.unwrap_or(held);
-        if self.phase != Phase::Away || generation == 0 || after != starts_at || after > head {
+        if self.phase != Phase::Away || !welcome.adds_up(held) {
             return Err(Contradiction);
         }
         if is_new {
@@ -109,7 +119,10 @@ impl Carry {
         }
         self.phase = match saved {
             Some(through) => Phase::Loading { through, head },
-            None => Phase::Reading { head },
+            None => {
+                self.held = after;
+                Phase::Reading { head }
+            }
         };
         Ok(Joined {
             start_over: is_new,

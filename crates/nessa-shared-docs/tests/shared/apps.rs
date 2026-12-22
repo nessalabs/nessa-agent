@@ -428,6 +428,20 @@ async fn spec_shareddoc_014_a_saved_copy_in_the_wrong_lock() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_shareddoc_014_an_app_nobody_saved_was_put_back() {
+    let mut world = World::new(Mode::Public, "not used");
+    settle(&world).await.unwrap();
+    let mut tab = Tab::of(&world, "zoe").await;
+    tab.sends(&examples()[1].changes()).await;
+    let wanted = content(&world).await.moved(true).await.unwrap();
+    assert_eq!(world.live.saved_through(&world.room), None);
+    world.live.put_back_unsaved(&world.room);
+    world.switch(Mode::Private);
+    assert_eq!(settle(&world).await, Ok(()));
+    has(&world, &wanted).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_shareddoc_014_the_service_leaves_out_a_change() {
     for how in [LeavesOut::AndSaysSo, LeavesOut::Silently] {
         let mut world = used(Mode::Public).await;
