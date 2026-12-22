@@ -1,4 +1,4 @@
-use super::halt::storage_failed;
+use super::engine::storage_failed;
 use super::opening::{OpenProblem, Opened};
 use super::paging::{Pages, MOST_SHELF_PAGES};
 use super::sealing::{open_part, FilesOf};
