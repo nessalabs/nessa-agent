@@ -31,7 +31,7 @@ function asOf(standing: AccountKeyStanding, now: number): AccountKeyStanding {
 function nextFromOtherDevice(standing: AccountKeyStanding): AccountKeyStanding {
   if (standing.kind !== "waiting") return standing
   if (standing.number === undefined) return { ...standing, number: sampleNumber }
-  return standing.confirmed ? opened : standing
+  return opened
 }
 
 function step(
