@@ -38,7 +38,8 @@ Sources:
 - What an app's page in a pane opens goes in a pane beside it. When there is no
   room for one, or the project shows one of its chats at a time, it comes to the
   front of the app's place instead, and the project keeps its panes for when the
-  person returns.
+  person returns. Panes that belong to no tab have nowhere to be kept, so there
+  it opens behind.
 - What is already in a pane is brought forward there, not opened again.
 - A chat has one tab in the window. Opening it for an app moves that tab to
   the app's place, unless the person is reading it: then it stays where it is.

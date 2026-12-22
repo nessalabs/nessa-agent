@@ -17,7 +17,7 @@ import {
 } from "../../../workspace/testing"
 import { panesOf, type PaneLayout } from "../../../split-panes/model/pane-layout"
 import { isGeneral } from "../../model/general-tabs"
-import { openTabFrom, projectLanding } from "./link-landing"
+import { openPageBeside, openTabFrom, projectLanding } from "./link-landing"
 import { leadTab } from "../../model/project-tabs"
 import { listedApps, placesEnded } from "../../model/app-places"
 import { appSpaceOf } from "../../model/space"
@@ -27,7 +27,13 @@ import {
   openAppTabOnceListed,
   type AppTabAsked,
 } from "./app-tabs-commands"
-import { placesActions, selectHeldApps, tabsOf, type PlacesState } from "./places-slice"
+import {
+  placesActions,
+  selectHeldApps,
+  shownTab,
+  tabsOf,
+  type PlacesState,
+} from "./places-slice"
 import {
   chooseInNewTab,
   selectTab,
@@ -246,6 +252,28 @@ describe("[APPTAB-004|unit|beside-the-pane] an app's page in a pane", () => {
     expect(tabsOf(places(), app)).toMatchObject({ front: leadTab, tabs: [{ url }] })
   })
 
+  it("leaves panes that belong to no tab as they are", async () => {
+    const { store, places } = await window()
+    store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
+    expect(places().shown).toEqual({ kind: "panes" })
+    const { panes } = store.getState().workspace
+    store.dispatch(openAppTab(ask({ inView: "pane" })))
+    expect(store.getState().workspace.panes).toBe(panes)
+    expect(tabsOf(places(), app)).toMatchObject({ front: leadTab, tabs: [{ url }] })
+  })
+
+  it("does not take a private page for the one it asked for", async () => {
+    const { store, places } = await window()
+    store.dispatch(showProject("gateway"))
+    store.dispatch(openPageBeside({ url, private: true, sessionId: null }))
+    store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
+    store.dispatch(openAppTab(ask({ inView: "pane" })))
+    const pages = Object.values(places().projects).flatMap(({ tabs }) =>
+      tabs.filter((tab) => tab.kind === "browser" && tab.url === url),
+    )
+    expect(pages).toHaveLength(2)
+  })
+
   it("comes to the front of the app's place where its project shows one chat at a time", async () => {
     const { store, places } = await window()
     store.dispatch(showProject("desktop"))
@@ -293,6 +321,23 @@ describe("[APPTAB-004|unit|main-chat-stays] a project's main chat an app asks fo
     expect(places().shown).toEqual({ kind: "project", project: "desktop" })
     expect(tabsOf(places(), "desktop").front).toBe(leadTab)
     expect(tabsOf(places(), app).tabs).toEqual([])
+  })
+
+  it("keeps the panes it was asked from for when the person returns", async () => {
+    const { store, places } = await window("c")
+    const items = () =>
+      panesOf(store.getState().workspace.panes as PaneLayout).map(({ item }) => item)
+    store.dispatch(showProject("desktop"))
+    store.dispatch(openChat({ sessionId: "b" }))
+    const project = shownTab(places())?.tab?.id ?? ""
+    store.dispatch(openAppView({ app: { appId: "notes", view: "home" }, beside: true }))
+    expect(items()).toEqual(["s:b", "a:notes:home"])
+    store.dispatch(openAppTab(ask({ tab: chat, inView: "pane" })))
+    expect(places().shown).toEqual({ kind: "project", project: "desktop" })
+    expect(tabsOf(places(), "desktop").front).toBe(leadTab)
+    expect(items()).toEqual(["s:c"])
+    store.dispatch(selectTab("desktop", project))
+    expect(items()).toEqual(["s:b", "a:notes:home"])
   })
 
   it("changes nothing when the app's page is not in view", async () => {

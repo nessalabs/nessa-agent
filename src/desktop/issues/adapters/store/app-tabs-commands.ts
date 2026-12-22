@@ -3,7 +3,6 @@ import {
   canOpenBeside,
   focusPane,
   openBeside,
-  openSession,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import type { WorkspaceState } from "../../../workspace/application/workspace-state"
@@ -13,6 +12,7 @@ import { focusedPane, panesOf } from "../../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../../workspace/model/pane-item"
 import { openPageBeside } from "./link-landing"
 import { placesActions, shownTab } from "./places-slice"
+import { showLead } from "./project-tabs-commands"
 import { leadOf, splitStays } from "./project-tabs-root"
 
 export interface AppTabAsked {
@@ -57,7 +57,9 @@ function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
   const urls = new Map(
     Object.values(issues.places.projects).flatMap(({ tabs }) =>
       tabs.flatMap((each) =>
-        each.kind === "browser" ? [[each.id, each.url] as const] : [],
+        each.kind === "browser" && each.private !== true
+          ? [[each.id, each.url] as const]
+          : [],
       ),
     ),
   )
@@ -69,10 +71,12 @@ function paneWith({ workspace, issues }: Root, tab: AppTabAsked["tab"]) {
   })
 }
 
-function isLead({ workspace }: Root, tab: AppTabAsked["tab"]): boolean {
-  if (tab.kind === "page") return false
+function leadProject({ workspace }: Root, tab: AppTabAsked["tab"]): string | null {
+  if (tab.kind === "page") return null
   const project = workspace.sessions[tab.conversationId]?.channelId
   return project !== undefined && leadOf(workspace, project) === tab.conversationId
+    ? project
+    : null
 }
 
 function besideThePage(tab: AppTabAsked["tab"]): WorkspaceCommand<boolean> {
@@ -96,22 +100,28 @@ export function openAppTab(asked: AppTabAsked): WorkspaceCommand<boolean> {
     const { appId, tab } = asked
     if (!isListed(root.workspace, tab)) return false
     const front = pageInFront(root, asked)
-    const lead = isLead(root, tab)
+    const lead = leadProject(root, tab)
     const pane = paneWith(root, tab)
-    if (!front && (lead || (pane && tab.kind === "chat"))) return true
+    if (!front && (lead !== null || (pane && tab.kind === "chat"))) return true
     if (front && pane) {
       dispatch(focusPane({ pane: pane.key }))
       return true
     }
     if (front && asked.inView === "pane" && dispatch(besideThePage(tab))) return true
-    if (lead && tab.kind === "chat") {
-      dispatch(openSession({ sessionId: tab.conversationId }))
+    const keepsPanes = root.issues.places.shown.kind === "panes"
+    if (lead !== null) {
+      if (!keepsPanes) dispatch(showLead(lead))
       return true
     }
     const arriving: ArrivingTab =
       tab.kind === "page" ? tab : { kind: "chat", sessionId: tab.conversationId }
     dispatch(
-      placesActions.appTabOpened({ appId, tab: arriving, front, draftId: newId() }),
+      placesActions.appTabOpened({
+        appId,
+        tab: arriving,
+        front: front && !keepsPanes,
+        draftId: newId(),
+      }),
     )
     return true
   }
