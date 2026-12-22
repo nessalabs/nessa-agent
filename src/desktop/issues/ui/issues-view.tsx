@@ -58,6 +58,7 @@ import { ProjectsPage } from "./projects-page"
 import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
+import { AppHomes } from "./app-homes"
 import { ProjectPage } from "./project-page"
 import { offers, type Viewer } from "../../workspace/model/viewer"
 import type { OpenIssue } from "./open-issue"
@@ -95,11 +96,16 @@ function useCopy(project: string): IssuesCopy {
 
 export function IssuesContent({ panes }: { panes: ReactNode }) {
   const shown = useIssuesSelector(selectIssuesShown)
-  if (shown.kind === "project")
-    return <ProjectPage key={shown.project} project={shown.project} panes={panes} />
   return (
-    <div className="issues-inset nessa-inset-panel">
-      <InsetContent shown={shown} panes={panes} />
+    <div className="issues-content">
+      {shown.kind === "project" ? (
+        <ProjectPage key={shown.project} project={shown.project} panes={panes} />
+      ) : (
+        <div className="issues-inset nessa-inset-panel">
+          <InsetContent shown={shown} panes={panes} />
+        </div>
+      )}
+      <AppHomes />
     </div>
   )
 }

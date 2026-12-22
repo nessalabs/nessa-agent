@@ -3667,6 +3667,7 @@ fn dispatch_authorized<'a>(
             })
         }
         ProductMethod::ArtifactSave
+        | ProductMethod::TabOpen
         | ProductMethod::RecordList
         | ProductMethod::RecordRead
         | ProductMethod::RecordWrite
@@ -3863,7 +3864,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AccountKeyRemoveDevice
         | ProductMethod::AccountKeySetServerAccess
         | ProductMethod::AccountKeyUnlocks => {
-            Box::pin(async move { super::account_key::dispatch(frame) })
+            Box::pin(async move { super::account_key::dispatch(state, session, frame).await })
         }
         ProductMethod::NessaCloudUsage => {
             Box::pin(async move { super::cloud_usage::dispatch(state, frame).await })
@@ -4954,6 +4955,9 @@ mod tests {
     }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
+    }
+    mod account_key_tests {
+        include!("../../tests/product/socket/account_key.rs");
     }
     mod live_docs_tests {
         include!("../../tests/product/socket/live_docs.rs");

@@ -91,7 +91,7 @@ describe("[SPACE-004|property] what an app may open", () => {
       expect(mayOpen(appSpaceOf("notes"), "history", apps)).toBe(
         allowed.includes("browser"),
       )
-      expect(mayOpen(appSpaceOf("notes"), "new", apps)).toBe(allowed.length > 0)
+      expect(mayOpen(appSpaceOf("notes"), "new", apps)).toBe(false)
     }
   })
 

@@ -6,6 +6,7 @@
 //! ```
 //! Arrows represent construction or inward calls. Domain types hold no I/O,
 //! clock, or transport dependencies.
+pub mod account_key;
 pub mod application;
 pub mod directory;
 pub mod domain;
