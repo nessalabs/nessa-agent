@@ -29,13 +29,13 @@ sources:
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
-sourceRevision: "fe675b738dd16ede4299a343afdfe3f217466544"
+sourceRevision: "66808f25e51c7975f5943bd32522af2989bff4b3"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "fe675b738dd16ede4299a343afdfe3f217466544"
+  sourceRevision: "66808f25e51c7975f5943bd32522af2989bff4b3"
   checker: tlc-1.7.4
   date: 2026-12-22T10:20:58.044Z
   config: tla/services/gateway/DecisionSettlement.cfg
@@ -135,7 +135,8 @@ stateDiagram-v2
 - **Change afterwards.** Change on a decided ask sends a chat message that names
   that ask (`followUpOf`). It is added to the changes on that decision and never
   settles anything, so a newer ask in the same chat keeps waiting. Removing the
-  message from the queue before the agent reads it drops that change.
+  message from the queue, or stopping it, before the agent reads it drops that
+  change, and a retried send does not bring it back.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper
