@@ -17,8 +17,8 @@ export function AppPermissions({
   name: string
   heading: (count?: number) => ReactNode
 }) {
-  const { reader, read, change } = useAppPermissions({ appId, digest })
-  const { reading, waiting, changing, failed } = reader
+  const { reader, read, change, signInAgain } = useAppPermissions({ appId, digest })
+  const { reading, waiting, changing, failed, signIn } = reader
   const shown = useRef<HTMLDivElement>(null)
   const asked = useRef(false)
   useLayoutEffect(() => {
@@ -26,6 +26,17 @@ export function AppPermissions({
     asked.current = false
     shown.current?.focus()
   }, [reading.kind])
+  const signing = useRef(false)
+  useLayoutEffect(() => {
+    if (signIn !== undefined || !signing.current) return
+    signing.current = false
+    shown.current?.focus()
+  }, [signIn])
+  const trySignIn = () => {
+    if (signIn?.kind !== "failed") return
+    signing.current = true
+    void signInAgain()
+  }
   const tryAgain = () => {
     if (waiting) return
     asked.current = true
@@ -94,6 +105,22 @@ export function AppPermissions({
       <p className="app-permissions-note">
         {`Changing a permission signs ${name} out and stops the chats it is running.`}
       </p>
+      {signIn === undefined || signIn.kind === "replacing" ? null : (
+        <div role="alert">
+          <SettingsGroup>
+            <ItemRow
+              label={`${name} couldn’t sign in again`}
+              detail={
+                signIn.kind === "retrying"
+                  ? "Signing in…"
+                  : "Its program on this computer may be signed out or stopped"
+              }
+              control={<RowAction onClick={trySignIn}>Try again</RowAction>}
+              data-app-sign-in={signIn.kind}
+            />
+          </SettingsGroup>
+        </div>
+      )}
       <CriticalAsks lines={critical}>{row}</CriticalAsks>
       {normal.length > 0 ? (
         <SettingsGroup title="It can">{normal.map(row)}</SettingsGroup>

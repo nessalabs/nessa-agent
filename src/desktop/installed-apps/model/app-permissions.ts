@@ -9,6 +9,12 @@ export type AppPermissions =
       readonly off: readonly GatewayAsk[]
     }
 
+export interface ProgramSignIn {
+  readonly hand: number
+  readonly kind: "replacing" | "failed" | "retrying"
+  readonly wasRunning: boolean
+}
+
 export interface PermissionsReader<Source> {
   readonly source: Source | undefined
   readonly ask: number
@@ -16,6 +22,7 @@ export interface PermissionsReader<Source> {
   readonly waiting?: boolean
   readonly changing?: { readonly ask: number; readonly name: GatewayAsk }
   readonly failed?: { readonly name: GatewayAsk; readonly words: string }
+  readonly signIn?: ProgramSignIn
 }
 
 export type PermissionsEvent<Source> =
@@ -37,6 +44,13 @@ export type PermissionsEvent<Source> =
       readonly off: readonly GatewayAsk[]
     }
   | { readonly type: "refused"; readonly ask: number; readonly words: string }
+  | { readonly type: "hand"; readonly source: Source; readonly hand: number }
+  | {
+      readonly type: "handed"
+      readonly hand: number
+      readonly signedIn: boolean
+      readonly wasRunning: boolean
+    }
 
 export const unaskedPermissions: PermissionsReader<never> = {
   source: undefined,
@@ -82,6 +96,7 @@ export function permissionsAfter<Source>(
         ask: event.ask,
         reading: reader.reading,
         changing: { ask: event.ask, name: event.name },
+        signIn: reader.signIn,
       }
     case "changed": {
       if (reader.changing?.ask !== event.ask || reader.reading.kind !== "read")
@@ -90,6 +105,7 @@ export function permissionsAfter<Source>(
         source: reader.source,
         ask: reader.ask,
         reading: { ...reader.reading, off: event.off },
+        signIn: reader.signIn,
       }
     }
     case "refused": {
@@ -99,7 +115,29 @@ export function permissionsAfter<Source>(
         ask: reader.ask,
         reading: reader.reading,
         failed: { name: reader.changing.name, words: event.words },
+        signIn: reader.signIn,
       }
     }
+    case "hand":
+      if (reader.source !== event.source) return reader
+      return {
+        ...reader,
+        signIn: {
+          hand: event.hand,
+          kind:
+            reader.signIn === undefined || reader.signIn.kind === "replacing"
+              ? "replacing"
+              : "retrying",
+          wasRunning: reader.signIn?.wasRunning ?? false,
+        },
+      }
+    case "handed":
+      if (reader.signIn?.hand !== event.hand) return reader
+      return {
+        ...reader,
+        signIn: event.signedIn
+          ? undefined
+          : { hand: event.hand, kind: "failed", wasRunning: event.wasRunning },
+      }
   }
 }

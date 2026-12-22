@@ -5,12 +5,16 @@ const host = vi.hoisted(() => ({
   running: [] as string[],
   did: [] as string[],
   granted: ["localCode"],
+  breaks: false,
 }))
 vi.mock("../../../host", () => ({
   runningInstalledApps: async () => host.running,
   installedAppGrants: async () => ({ requested: ["localCode"], granted: host.granted }),
   stopInstalledApp: async () => void host.did.push("stop"),
-  openInstalledApp: async () => void host.did.push("open"),
+  openInstalledApp: async () => {
+    if (host.breaks) throw new Error("no host")
+    host.did.push("open")
+  },
   handInstalledAppCredential: async (_appId: string, credential: string) => {
     host.kept.push(credential)
   },
@@ -56,10 +60,19 @@ it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its 
       async () => ({ credential: "again" }) as AppsIssueCredentialResult,
     ),
   }
-  await replaceAppCredential(gateway, "notes", () => "r")
+  await replaceAppCredential(gateway, "notes", () => "r", false)
   expect(host.kept).toEqual(["again"])
   expect(host.did).toEqual(["stop", "open"])
+  host.breaks = true
+  const broken = await replaceAppCredential(gateway, "notes", () => "r", false)
+  expect(broken).toEqual({ signedIn: false, wasRunning: true })
+  host.running = []
+  host.breaks = false
+  host.did.length = 0
+  const mended = await replaceAppCredential(gateway, "notes", () => "r", true)
+  expect(mended).toEqual({ signedIn: true, wasRunning: true })
+  expect(host.did).toEqual(["stop", "open"])
   host.granted = []
-  await replaceAppCredential(gateway, "notes", () => "r")
-  expect(gateway.issueCredential).toHaveBeenCalledTimes(1)
+  await replaceAppCredential(gateway, "notes", () => "r", false)
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
 })

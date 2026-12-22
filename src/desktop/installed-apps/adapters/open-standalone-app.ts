@@ -26,9 +26,10 @@ export function handAppCredential(
   pkg: HostAppPackage,
   digest: string,
   requestId: () => string,
+  reopen = false,
 ): Promise<void> {
   const mine = (handing.get(appId) ?? Promise.resolve()).then(() =>
-    issueAndHand(gateway, appId, pkg, digest, requestId),
+    issueAndHand(gateway, appId, pkg, digest, requestId, reopen),
   )
   const settled = mine
     .catch(() => undefined)
@@ -45,6 +46,7 @@ async function issueAndHand(
   pkg: HostAppPackage,
   digest: string,
   requestId: () => string,
+  reopen: boolean,
 ): Promise<void> {
   const issued = await gateway
     .issueCredential(appId, requestId())
@@ -55,21 +57,34 @@ async function issueAndHand(
     })
   if (issued === undefined) return
   await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
-  if ((await runningInstalledApps()).includes(appId)) {
+  if (reopen || (await runningInstalledApps()).includes(appId)) {
     await stopInstalledApp(appId)
     await openInstalledApp(appId, pkg, digest)
   }
+}
+
+export interface SignInReplaced {
+  readonly signedIn: boolean
+  readonly wasRunning: boolean
 }
 
 export async function replaceAppCredential(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
   requestId: () => string,
-): Promise<void> {
-  if (!(await appMayRun(appId))) return
-  const { package: pkg, review } = await gateway.read(appId)
-  if (!appSignsIn(review)) return
-  await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+  reopen: boolean,
+): Promise<SignInReplaced> {
+  let wasRunning = reopen
+  try {
+    if (!(await appMayRun(appId))) return { signedIn: true, wasRunning }
+    wasRunning ||= (await runningInstalledApps()).includes(appId)
+    const { package: pkg, review } = await gateway.read(appId)
+    if (appSignsIn(review))
+      await handAppCredential(gateway, appId, pkg, review.digest, requestId, wasRunning)
+    return { signedIn: true, wasRunning }
+  } catch {
+    return { signedIn: false, wasRunning }
+  }
 }
 
 export async function openStandaloneApp(

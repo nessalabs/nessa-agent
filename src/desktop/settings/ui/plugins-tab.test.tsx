@@ -1123,15 +1123,16 @@ it("[PLUGIN-019|test|failed-change-keeps-the-answer] still says so when it canno
   expect(permission("send")?.querySelector('[role="alert"]')).not.toBeNull()
 })
 
-it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program", async () => {
-  hostWindow.installedAppGrants.mockResolvedValueOnce({
+it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keeps for a plugin's own program, and says when it could not", async () => {
+  hostWindow.installedAppGrants.mockResolvedValue({
     requested: ["localCode"],
     granted: ["localCode"],
   })
+  let off: "send"[] = []
   const gateway = {
     ...permitting(
-      async () => ({ requested: ["list", "send"], turnedOff: [] }),
-      async () => ["send"],
+      async () => ({ requested: ["list", "send"], turnedOff: [...off] }),
+      async () => (off = ["send"]),
     ),
     read: async () =>
       ({
@@ -1147,12 +1148,25 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
     ),
   } as Partial<InstalledAppsGateway> as InstalledAppsGateway
   await openStudent(gateway)
+  hostWindow.handInstalledAppCredential
+    .mockClear()
+    .mockRejectedValueOnce(new Error("disk"))
   await press("send")
+  expect(isOn("send")).toBe("false")
+  const failed = host.querySelector('[role="alert"] [data-app-sign-in="failed"]')
+  expect(failed?.textContent).toContain("may be signed out or stopped")
+  hostWindow.handInstalledAppCredential.mockClear()
+  const again = failed?.querySelector("button")
+  again?.focus()
+  await act(async () => again?.click())
+  expect(host.querySelector("[data-app-sign-in]")).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector("[data-app-permissions]"))
   expect(hostWindow.handInstalledAppCredential).toHaveBeenCalledExactlyOnceWith(
     "student-workspace",
     "newer",
     1,
   )
+  hostWindow.installedAppGrants.mockResolvedValue({ requested: [], granted: [] })
 })
 
 it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {

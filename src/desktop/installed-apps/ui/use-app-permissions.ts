@@ -63,6 +63,22 @@ export function useAppPermissions({
     readNow.current = read
   }, [read])
   useEffect(read, [read])
+  const hands = useRef(0)
+  const signInAgain = useCallback(async () => {
+    if (!gateway) return
+    const hand = ++hands.current
+    if (!step({ type: "hand", source, hand })) return
+    const reopen = latest.current.signIn?.wasRunning ?? false
+    step({
+      type: "handed",
+      hand,
+      ...(await replaceAppCredential(gateway, appId, requestId, reopen)),
+    })
+  }, [gateway, source, appId, requestId, step])
+  const signInNow = useRef(signInAgain)
+  useLayoutEffect(() => {
+    signInNow.current = signInAgain
+  }, [signInAgain])
   const change = useCallback(
     async (name: GatewayAsk, on: boolean) => {
       if (!gateway) return
@@ -74,9 +90,9 @@ export function useAppPermissions({
           step({ type: "refused", ask, words: permissionRefusalWords(cause) }),
       )
       readNow.current()
-      await replaceAppCredential(gateway, appId, requestId).catch(() => undefined)
+      await signInNow.current()
     },
     [gateway, source, appId, requestId, step],
   )
-  return { reader, read, change }
+  return { reader, read, change, signInAgain }
 }
