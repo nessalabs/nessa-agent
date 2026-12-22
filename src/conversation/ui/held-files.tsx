@@ -162,7 +162,6 @@ export function useSaveHeldFile(
   return { saving, save: held && conversationId ? save : undefined }
 }
 
-/** Hand bytes the window made itself to the host's own way of saving. */
 export function useSaveBytes(): HeldFileSaver | undefined {
   return React.useContext(HeldFilesContext)?.save
 }
