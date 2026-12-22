@@ -172,6 +172,19 @@ describe("the sample window's cloud", () => {
     expect(refusals.map((each) => each.kind)).toEqual([kind, kind, kind, kind])
   })
 
+  it("[CLOUDUI-008|test|usage-follows] usage is told when what it counts changes", async () => {
+    const { copies, usage } = sourcesOf("limits-usage")
+    let heard = 0
+    const stop = usage.follow(() => (heard += 1))
+    expect((await usage.usage()).copiedBytes.used).toBeGreaterThan(0)
+    await copies.change("press-1", { kind: "keep_all", on: false })
+    expect(heard).toBe(1)
+    expect((await usage.usage()).copiedBytes.used).toBe(0)
+    stop()
+    await copies.change("press-2", { kind: "keep_all", on: true })
+    expect(heard).toBe(1)
+  })
+
   it("[CLOUDUI-006|test|unknown-scene] refuses a name it does not have", () => {
     for (const name of ["nothing", "toString", "__proto__"])
       expect(() => sampleWorkspaceFor(`?cloud=${name}`)).toThrow(/No sample is named/)

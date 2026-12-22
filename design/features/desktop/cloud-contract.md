@@ -79,7 +79,7 @@ stateDiagram-v2
 - **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
   Required scenarios: going-private, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`.
-  Required scenarios: page-limit, meter
+  Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
   Required scenarios: copy-states, every-page, locked-copies, one-place
 - **CLOUDUI-010**: Publishing, updating, drafts, going back, taking down and deleting act on the page the person saw. The page, its shared part and each person have their own change number, and a change over an older one is refused.
