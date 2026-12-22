@@ -211,7 +211,8 @@ async function statesAt(
     return found.map(({ artifactId, state }) => [keyOf(artifactId), state] as const)
   } catch (cause) {
     const { kind } = refusalFrom(cause)
-    if (kind !== "signed_out" && kind !== "not_available" && !isSomebodyElses(cause)) throw cause
+    if (kind !== "signed_out" && kind !== "not_available" && !isSomebodyElses(cause))
+      throw cause
     return artifactIds.map((artifactId) => [keyOf(artifactId), "off"] as const)
   }
 }
