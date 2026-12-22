@@ -1,10 +1,10 @@
 use crate::world::{agent, asks, person, sqlite_log};
 use nessa_docs::application::{
-    markdown_merge, DocLog, DocLogError, Fact, HostedLog, LogEntry, LoggedDoc, Markdown,
-    MarkdownHost, Merge, MergeProblem, Merged, OwedRecord, Receipt, SavedChange,
+    DocLog, DocLogError, DocMerge, Fact, HostedLog, LogEntry, LoggedDoc, MarkdownHost,
+    MergeProblem, OwedRecord, Receipt, SavedChange,
 };
 use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId, RequestId, ThreadId, WriterId};
-use nessa_docs::infrastructure::{SqlDocLog, SCHEMA};
+use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
@@ -270,8 +270,8 @@ fn splice(at: usize, delete: usize, insert: &str) -> [Splice; 1] {
 
 #[test]
 fn spec_livedoc_012_merge_contract() {
-    let mut a = markdown_merge().open(WriterId::new(1)).unwrap();
-    let mut b = markdown_merge().open(WriterId::new(2)).unwrap();
+    let mut a = YrsMerge.open(WriterId::new(1)).unwrap();
+    let mut b = YrsMerge.open(WriterId::new(2)).unwrap();
     let first = a.splice(&splice(0, 0, "a😀c")).unwrap().unwrap();
     let seen = b.inspect(&first).unwrap();
     assert_eq!(
@@ -291,10 +291,10 @@ fn spec_livedoc_012_merge_contract() {
     a.merge(&from_b).unwrap();
     a.merge(&more).unwrap();
     b.merge(&from_a).unwrap();
-    assert_eq!(a.markdown(), "aéf😀");
-    assert_eq!(b.markdown(), a.markdown());
+    assert_eq!(a.text(), "aéf😀");
+    assert_eq!(b.text(), a.text());
 
-    let mut late = markdown_merge().open(WriterId::new(3)).unwrap();
+    let mut late = YrsMerge.open(WriterId::new(3)).unwrap();
     late.merge(&first).unwrap();
     let missing = a.lacking(Some(&late.state())).unwrap();
     assert!(!late
@@ -303,13 +303,13 @@ fn spec_livedoc_012_merge_contract() {
         .writers
         .contains(&WriterId::new(1)));
     late.merge(&missing).unwrap();
-    assert_eq!(late.markdown(), a.markdown());
+    assert_eq!(late.text(), a.text());
     assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
     let many = [0x80, 0x80, 0x80, 0x80, 0x01];
     assert_eq!(a.lacking(Some(&many)), Err(MergeProblem::Malformed));
     assert_eq!(a.lacking(Some(b"\xff")), Err(MergeProblem::Malformed));
     assert_eq!(a.merge(b"\xff"), Err(MergeProblem::Malformed));
-    assert_eq!(a.markdown(), "aéf😀");
+    assert_eq!(a.text(), "aéf😀");
 }
 
 fn unhex(text: &str) -> Vec<u8> {
@@ -324,8 +324,8 @@ fn spec_livedoc_012_edits_from_real_yjs() {
         .lines()
         .enumerate()
     {
-        let mut one_by_one = markdown_merge().open(WriterId::new(1)).unwrap();
-        let mut at_once = markdown_merge().open(WriterId::new(2)).unwrap();
+        let mut one_by_one = YrsMerge.open(WriterId::new(1)).unwrap();
+        let mut at_once = YrsMerge.open(WriterId::new(2)).unwrap();
         let mut text = String::new();
         for part in line.split(' ') {
             if let Some(expected) = part.strip_prefix('=') {
@@ -336,24 +336,24 @@ fn spec_livedoc_012_edits_from_real_yjs() {
                 one_by_one.merge(&unhex(part)).unwrap();
             }
         }
-        assert_eq!(one_by_one.markdown(), text, "run {run}");
-        assert_eq!(at_once.markdown(), text, "run {run}");
-        let mut copy = markdown_merge().open(WriterId::new(3)).unwrap();
+        assert_eq!(one_by_one.text(), text, "run {run}");
+        assert_eq!(at_once.text(), text, "run {run}");
+        let mut copy = YrsMerge.open(WriterId::new(3)).unwrap();
         copy.merge(&one_by_one.lacking(None).unwrap()).unwrap();
-        assert_eq!(copy.markdown(), text, "run {run}");
+        assert_eq!(copy.text(), text, "run {run}");
     }
 }
 
 #[test]
 fn spec_livedoc_012_deleted_words_are_not_in_a_saved_copy() {
-    let mut doc = markdown_merge().open(WriterId::new(1)).unwrap();
+    let mut doc = YrsMerge.open(WriterId::new(1)).unwrap();
     let typed = doc.splice(&splice(0, 0, "keep secret keep")).unwrap();
     doc.splice(&splice(4, 7, "")).unwrap();
     let holds = |bytes: &[u8]| bytes.windows(6).any(|part| part == b"secret");
     assert!(holds(&typed.unwrap()));
     let copy = doc.lacking(None).unwrap();
     assert!(!holds(&copy));
-    let mut server = markdown_merge().open(WriterId::new(2)).unwrap();
+    let mut server = YrsMerge.open(WriterId::new(2)).unwrap();
     server.merge(&copy).unwrap();
-    assert_eq!(server.markdown(), "keep keep");
+    assert_eq!(server.text(), "keep keep");
 }

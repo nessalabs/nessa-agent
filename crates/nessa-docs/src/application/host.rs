@@ -1,3 +1,4 @@
+use super::merge::HostedMerge;
 use super::ports::{
     AccessAsk, ClaimedLog, DocAccess, DocLog, DocLogError, DocPorts, DocVersions, LogEntry,
     OwedRecord, SavedChange, VersionRefusal,
@@ -9,7 +10,6 @@ use nessa_sync::shared_log::application::{
     StoreProblem,
 };
 use nessa_sync::shared_log::domain::{Id, SessionNumber, WriterId};
-use nessa_sync::shared_log::infrastructure::YrsMerge;
 use std::sync::Arc;
 
 pub struct MarkdownHost;
@@ -22,7 +22,7 @@ impl Host for MarkdownHost {
     type State = Versions;
     type Store = HostedLog;
     type Access = HostedAccess;
-    type Merge = YrsMerge;
+    type Merge = HostedMerge;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -65,7 +65,7 @@ pub(super) fn engine_ports(ports: &DocPorts) -> Ports<MarkdownHost> {
             access: ports.access.clone(),
             versions: ports.versions.clone(),
         }),
-        merge: Arc::new(super::markdown_merge()),
+        merge: Arc::new(HostedMerge(ports.merge.clone())),
     }
 }
 

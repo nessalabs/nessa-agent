@@ -3664,10 +3664,11 @@ pub fn bind_artifact_store(
     store: nessa_artifacts::application::ArtifactStore,
 ) {
     use nessa_docs::application::{DocPorts, LiveDocs};
-    use nessa_docs::infrastructure::{ArtifactVersions, WallClock};
+    use nessa_docs::infrastructure::{ArtifactVersions, WallClock, YrsMerge};
     use nessa_docs::stand_ins::{MemoryAccess, MemoryDocLog};
     use std::sync::Arc;
     service.bind_live_docs(Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(MemoryAccess::default()),

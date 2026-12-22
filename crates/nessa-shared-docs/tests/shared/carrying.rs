@@ -1,7 +1,7 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
 use nessa_cloud_contract::{EndReason, Mode};
-use nessa_docs::application::{markdown_merge, LiveEvent, Markdown, Merge, Merged};
+use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::Carried;
@@ -18,14 +18,14 @@ async fn spec_shareddoc_005_both_sides_type() {
         let mut ana = world.window().await;
         let mut zoe = Outsider::invited(&world, "zoe", 1).await;
         let mut max = Outsider::invited(&world, "max", 2).await;
-        assert_eq!(zoe.copy.markdown(), "one");
+        assert_eq!(zoe.copy.text(), "one");
         zoe.adds(" zoe").await;
         ana.adds(&world, " ana").await;
         max.adds(" max").await;
         let text = all_the_same(&world, &mut [&mut zoe, &mut max]).await;
         assert_eq!(text.len(), "one zoe ana max".len());
         ana.hears().await;
-        assert_eq!(ana.copy.markdown(), text);
+        assert_eq!(ana.copy.text(), text);
         zoe.splice(0, 3, "").await;
         ana.adds(&world, "!").await;
         let text = all_the_same(&world, &mut [&mut zoe, &mut max]).await;
@@ -134,15 +134,15 @@ async fn spec_shareddoc_005_random_edits() {
             match dice.roll(10) {
                 0..3 => {
                     ana.hears().await;
-                    let (at, delete) = dice.splice(&ana.copy.markdown());
+                    let (at, delete) = dice.splice(&ana.copy.text());
                     ana.splice(&world.docs, at, delete, letters).await;
                 }
                 3..5 => {
-                    let (at, delete) = dice.splice(&zoe.copy.markdown());
+                    let (at, delete) = dice.splice(&zoe.copy.text());
                     zoe.splice(at, delete, letters).await;
                 }
                 5..7 => {
-                    let (at, delete) = dice.splice(&max.copy.markdown());
+                    let (at, delete) = dice.splice(&max.copy.text());
                     max.splice(at, delete, letters).await;
                     max.stays().await;
                 }
@@ -161,7 +161,7 @@ async fn spec_shareddoc_005_random_edits() {
         let text = all_the_same(&world, &mut [&mut zoe, &mut max]).await;
         let mut late = Outsider::invited(&world, "late", 3).await;
         late.hears().await;
-        assert_eq!(late.copy.markdown(), text, "seed {seed}");
+        assert_eq!(late.copy.text(), text, "seed {seed}");
     }
 }
 
@@ -188,7 +188,7 @@ async fn spec_shareddoc_006_another_persons_number() {
     zoe.adds(" zoe").await;
     all_the_same(&world, &mut [&mut zoe]).await;
     let mut max = Outsider::invited(&world, "max", 2).await;
-    let mut as_zoe = markdown_merge().open(WriterId::new((1 << 31) + 1)).unwrap();
+    let mut as_zoe = world.merge().open(WriterId::new((1 << 31) + 1)).unwrap();
     as_zoe.merge(&max.copy.lacking(None).unwrap()).unwrap();
     let forged = Splice {
         at: 0,
@@ -337,7 +337,7 @@ async fn spec_shareddoc_007_saved_copy_with_other_text() {
     let mut world = World::shared(Mode::Private, "one").await;
     let mut max = Outsider::invited(&world, "max", 2).await;
     all_the_same(&world, &mut [&mut max]).await;
-    let mut forged = markdown_merge().open(WriterId::new((1 << 31) + 2)).unwrap();
+    let mut forged = world.merge().open(WriterId::new((1 << 31) + 2)).unwrap();
     forged.merge(&max.copy.lacking(None).unwrap()).unwrap();
     max.adds("AAA").await;
     all_the_same(&world, &mut [&mut max]).await;

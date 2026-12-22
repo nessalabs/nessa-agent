@@ -1,8 +1,7 @@
 use crate::world::{all_agree, World};
-use nessa_docs::application::{
-    markdown_merge, AccessAsk, LiveEvent, Markdown, Merge, Merged, Outside, OutsidePresence,
-};
+use nessa_docs::application::{AccessAsk, DocMerge, LiveEvent, Outside, OutsidePresence};
 use nessa_docs::domain::{Author, AuthorKind, ConnectionEnd, DocRefusal, PersonId, WriterId};
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::Fault;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
@@ -15,11 +14,11 @@ fn mia() -> Outside {
 
 async fn typed(world: &World, writer: u32, text: &str) -> Vec<u8> {
     let carrier = world.carrier().await;
-    let mut copy = markdown_merge().open(WriterId::new(writer)).unwrap();
+    let mut copy = YrsMerge.open(WriterId::new(writer)).unwrap();
     copy.merge(&carrier.joined.change).unwrap();
     world.live.leave(carrier.live()).await;
     let splice = Splice {
-        at: copy.markdown().len(),
+        at: copy.text().len(),
         delete: 0,
         insert: text.into(),
     };
@@ -99,12 +98,12 @@ async fn spec_shareddoc_006_a_packed_copy_ties_no_number_to_anyone() {
     let several = Outside::Several(PersonId::new("page"));
     let live = &world.live;
     live.carry(carrier.live(), &several, &first).await.unwrap();
-    let have = markdown_merge().open(WriterId::new(7)).unwrap().state();
+    let have = YrsMerge.open(WriterId::new(7)).unwrap().state();
     let all = live.lacking(carrier.live(), &have).await.unwrap();
-    let mut copy = markdown_merge().open(WriterId::new(FIRST_OUTSIDE)).unwrap();
+    let mut copy = YrsMerge.open(WriterId::new(FIRST_OUTSIDE)).unwrap();
     copy.merge(&all).unwrap();
     let more = Splice {
-        at: copy.markdown().len(),
+        at: copy.text().len(),
         delete: 0,
         insert: " two".into(),
     };

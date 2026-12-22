@@ -1,12 +1,12 @@
 use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_docs::application::{
-    markdown_merge, AccessAsk, DocLog, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId, Markdown,
-    Merge, Merged, NewText, Piece, Save, YrsDoc,
+    AccessAsk, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId, MergedDoc,
+    NewText, Piece, Save,
 };
 use nessa_docs::domain::{
     Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, RequestId,
 };
-use nessa_docs::infrastructure::{SqlDocLog, SCHEMA};
+use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::{
     Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions,
 };
@@ -103,6 +103,7 @@ impl World {
         access.allow(&doc, &PersonId::new("rae"), Some(AccessAsk::Read));
         let clock = ManualClock::default();
         let ports = DocPorts {
+            merge: Arc::new(YrsMerge),
             log,
             versions: Arc::new(versions.clone()),
             access: Arc::new(access.clone()),
@@ -143,7 +144,7 @@ impl World {
     }
 
     fn window(&self, name: &str, joined: JoinedDoc) -> Window {
-        let mut copy = markdown_merge().open(joined.live.writer).unwrap();
+        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Window {
             name: name.into(),
@@ -211,7 +212,7 @@ pub fn edit(request: &str, edits: &[(&str, &str)]) -> Save {
 
 pub struct Window {
     pub name: String,
-    pub copy: YrsDoc,
+    pub copy: Box<dyn MergedDoc>,
     pub joined: JoinedDoc,
 }
 
@@ -221,7 +222,7 @@ impl Window {
     }
 
     pub fn text(&self) -> String {
-        self.copy.markdown()
+        self.copy.text()
     }
 
     pub fn writes(&mut self, after: &str, text: &str) -> Vec<u8> {

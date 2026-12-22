@@ -470,6 +470,7 @@ async fn spec_livedoc_015_a_group_change_asks_again() {
     versions.publish(&doc, "plan");
     access.allow(&doc, &person, Some(AccessAsk::Write));
     let docs = Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(nessa_docs::infrastructure::YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(versions),
         access: Arc::new(access.clone()),

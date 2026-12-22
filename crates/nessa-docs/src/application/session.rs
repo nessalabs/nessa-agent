@@ -1,5 +1,5 @@
 use super::host::{engine_ports, hex, id, Fact, MarkdownHost, Typed, Versions};
-use super::markdown::{edits, Markdown};
+use super::merge::weighed;
 use super::ports::{
     DocLogError, DocPorts, NewVersion, NewestVersion, Receipt, VersionRefusal, VersionsLeft,
 };
@@ -132,7 +132,7 @@ impl Session {
         let mut texts = HashMap::new();
         let see = |at: At<'_, MarkdownHost>| {
             if at.state.owed.iter().any(|one| one.owed.seq == at.place) {
-                texts.insert(at.place, at.doc.markdown());
+                texts.insert(at.place, at.doc.text());
             }
         };
         let limits = limits(ports.document_bytes);
@@ -276,7 +276,7 @@ impl Session {
         let (seen, _) = self.log.read()?;
         let written = Written {
             seen,
-            edits: edits(splices),
+            edits: weighed(&*self.ports.merge, splices),
             author,
             fact,
         };
@@ -293,7 +293,7 @@ impl Session {
     }
 
     pub(super) fn text(&mut self) -> Result<String, DocRefusal> {
-        Ok(self.log.read()?.1.markdown())
+        Ok(self.log.read()?.1.text())
     }
 
     pub(super) fn number(&self) -> SessionNumber {

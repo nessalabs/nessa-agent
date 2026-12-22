@@ -1,8 +1,7 @@
 use crate::world::{calls, person, Window, World};
-use nessa_docs::application::{
-    markdown_merge, LiveEvent, Markdown, Merge, MergeProblem, Merged, Piece,
-};
+use nessa_docs::application::{DocMerge, LiveEvent, MergeProblem, Piece};
 use nessa_docs::domain::{ConnectionEnd, DocRefusal, WriterId};
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::admission::{
     MAX_CONNECTIONS, MAX_PRESENCE_BYTES, MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
 };
@@ -30,7 +29,7 @@ async fn spec_livedoc_010_malformed() {
 
 #[test]
 fn prop_no_bytes_break_the_yrs_merge() {
-    let mut window = markdown_merge().open(WriterId::new(7)).unwrap();
+    let mut window = YrsMerge.open(WriterId::new(7)).unwrap();
     let splice = |at, insert: &str| nessa_docs_core::edits::Splice {
         at,
         delete: 0,
@@ -43,22 +42,22 @@ fn prop_no_bytes_break_the_yrs_merge() {
             for byte in 0..=u8::MAX {
                 let mut bent = change.clone();
                 bent[at] = byte;
-                let mut server = markdown_merge().open(WriterId::new(1)).unwrap();
+                let mut server = YrsMerge.open(WriterId::new(1)).unwrap();
                 if std::ptr::eq(change, &second) {
                     server.merge(&first).unwrap();
                 }
-                let before = server.markdown();
+                let before = server.text();
                 match server.merge(&bent) {
                     Ok(_) => {
                         server.lacking(None).unwrap();
                     }
                     Err(refusal) => {
                         assert_ne!(refusal, MergeProblem::Broken, "{at} {byte}");
-                        assert_eq!(server.markdown(), before);
+                        assert_eq!(server.text(), before);
                     }
                 }
             }
-            let mut server = markdown_merge().open(WriterId::new(1)).unwrap();
+            let mut server = YrsMerge.open(WriterId::new(1)).unwrap();
             assert!(server.merge(&change[..at]).is_err());
         }
     }

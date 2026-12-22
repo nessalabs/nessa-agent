@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use nessa_cloud_contract::{
     ChangePart, LiveContent, LiveHost, LiveMessage, LiveMessageRequest, LivePage, Mode, PageRole,
 };
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_shared_docs::application::{
     digest_of, open, seal, AppChange, AppMoving, Bytes, Carried, Cover, Follower, KeyKeeper,
     KeyProblem, LiveService, MovingProblem, PageKeys, RoomLine, SettleProblem, SharedApp,
@@ -350,6 +351,7 @@ fn signed_in_as(world: &World, live: StandInLive, moving: Arc<dyn AppMoving>) ->
         live: Arc::new(live),
         keys: Arc::new(world.keys.clone()),
         docs: world.docs.clone(),
+        merge: Arc::new(YrsMerge),
         names: crate::world::names(),
         moving,
         entropy: world.entropy.clone(),

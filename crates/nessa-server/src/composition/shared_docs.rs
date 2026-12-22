@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_account_key::application::KeyReaders;
 use nessa_artifacts::application::ArtifactStore;
-use nessa_docs::application::LiveDocs;
+use nessa_docs::{application::LiveDocs, infrastructure::YrsMerge};
 use nessa_gateway::nessa_cloud::shared_docs::{
     LedgerPages, PagesContent, SharedDocParts, SharedDocuments,
 };
@@ -42,6 +42,7 @@ pub(super) fn start(inputs: Inputs, ledger: Arc<dyn Ledger>) -> Option<Arc<Pages
         account_keys: account.keys,
         signed_in: account.signed_in,
         docs,
+        merge: Arc::new(YrsMerge),
         pages: Arc::new(pages.clone()),
         names,
         entropy: account.entropy,

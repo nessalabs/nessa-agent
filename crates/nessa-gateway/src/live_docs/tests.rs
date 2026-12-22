@@ -4,12 +4,12 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{AppNamespace, OrganizationId, PersonName, PrincipalId};
 use nessa_docs::application::{
-    markdown_merge, AccessAsk, DocPorts, LiveDocs, Markdown, Merge, Merged, NewText,
-    OutsidePresence, Piece, Save, YrsDoc,
+    AccessAsk, DocMerge, DocPorts, LiveDocs, MergedDoc, NewText, OutsidePresence, Piece, Save,
 };
 use nessa_docs::domain::{
     Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, Request, RequestId, WriterId,
 };
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::{Splice, TextEdit};
 use serde_json::Value;
@@ -37,6 +37,7 @@ fn world(text: &str) -> World {
         );
     }
     let ports = DocPorts {
+        merge: Arc::new(YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(versions.clone()),
         access: Arc::new(access.clone()),
@@ -71,7 +72,7 @@ impl World {
     async fn window(&self, name: &str) -> Window {
         let (desk, signals) = self.connect(name);
         let joined = desk.join(DOC, None).await.unwrap();
-        let mut copy = markdown_merge().open(WriterId::new(joined.writer)).unwrap();
+        let mut copy = YrsMerge.open(WriterId::new(joined.writer)).unwrap();
         let parts = (0..joined.parts).flat_map(|part| {
             let read = desk.part(&joined.live_id, part).unwrap();
             read.unwrap()
@@ -91,7 +92,7 @@ struct Window {
     desk: DocDesk,
     signals: DocSignals,
     live_id: String,
-    copy: YrsDoc,
+    copy: Box<dyn MergedDoc>,
     pending: Vec<u8>,
 }
 
@@ -181,14 +182,14 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
     for window in [&mut ana, &mut ben] {
         let seen = window.changed().await;
         assert_eq!(seen["by"]["kind"], "agent");
-        assert_eq!(window.copy.markdown(), format!("{}!", &pasted[1..]));
+        assert_eq!(window.copy.text(), format!("{}!", &pasted[1..]));
     }
     ben.types(0, "x").await;
     ana.changed().await;
-    assert_eq!(ana.copy.markdown(), ben.copy.markdown());
+    assert_eq!(ana.copy.text(), ben.copy.text());
     assert_eq!(ben.desk.done(&ben.live_id).await, Ok(4));
     let newest = world.versions.texts(&DocId::new(DOC)).pop();
-    assert_eq!(newest, Some(ana.copy.markdown()));
+    assert_eq!(newest, Some(ana.copy.text()));
 }
 
 #[tokio::test]

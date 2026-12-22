@@ -6,10 +6,9 @@ use nessa_account_key::application::{
 };
 use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
 use nessa_cloud_contract::{EndReason, KeyRef, MemberPage, Mode, Page, PageRole};
-use nessa_docs::application::{
-    markdown_merge, AccessAsk, DocPorts, LiveDocs, Markdown, Merge, Merged,
-};
+use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_shared_docs::application::{
     digest_of, Carried, KeyKeeper, KeyProblem, LiveService, PageKeys, SharedDoc, SharedDocs,
@@ -231,6 +230,7 @@ impl Owner {
         let access = MemoryAccess::default();
         access.allow(&doc, &PersonId::new("ana"), Some(AccessAsk::Write));
         let docs = Arc::new(LiveDocs::new(DocPorts {
+            merge: Arc::new(YrsMerge),
             log: Arc::new(MemoryDocLog::default()),
             versions: Arc::new(versions),
             access: Arc::new(access),
@@ -261,7 +261,7 @@ impl Owner {
 
     async fn window(&self) -> Window {
         let joined = self.docs.join(&self.shared.doc, ana(), None).await.unwrap();
-        let mut copy = markdown_merge().open(joined.live.writer).unwrap();
+        let mut copy = YrsMerge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
         Window { copy, joined }
     }
@@ -271,7 +271,7 @@ impl Owner {
             bob.stays().await;
             let text = self.docs.text(&self.shared.doc).await.unwrap();
             let has_all = words.iter().all(|word| text.contains(word));
-            (has_all && bob.copy.markdown() == text).then_some(text)
+            (has_all && bob.copy.text() == text).then_some(text)
         })
         .await
     }
@@ -342,7 +342,7 @@ async fn spec_shareddoc_012_removed_while_typing() {
     let mut window = owner.window().await;
     soon(async || {
         outside.stays().await;
-        (outside.copy.markdown() == "a plan").then_some(())
+        (outside.copy.text() == "a plan").then_some(())
     })
     .await;
     outside.adds(" from bob").await;

@@ -1,6 +1,7 @@
 use crate::world::{calls, person, whole, World};
-use nessa_docs::application::{markdown_merge, AccessAsk, LiveEvent, Merge, Merged};
+use nessa_docs::application::{AccessAsk, DocMerge, LiveEvent};
 use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal, PersonId};
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::Fault;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -72,7 +73,7 @@ async fn spec_livedoc_007_another_writers_number() {
     let world = World::new("text");
     let ana = world.join("ana").await;
     let mut ben = world.join("ben").await;
-    ben.copy = markdown_merge().open(ana.live().writer).unwrap();
+    ben.copy = YrsMerge.open(ana.live().writer).unwrap();
     ben.copy.merge(&ben.joined.change).unwrap();
     let change = ben.writes("text", " as ana");
     assert_eq!(

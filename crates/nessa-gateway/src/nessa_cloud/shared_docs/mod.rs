@@ -15,7 +15,7 @@ use std::sync::Arc;
 use nessa_account_key::application::{AccountKeys, SignedIn};
 use nessa_account_key::infrastructure::http::ServiceAccesses;
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::LiveDocs;
+use nessa_docs::application::{DocMerge, LiveDocs};
 use nessa_shared_docs::application::{
     Follower, KeyKeeper, LocalNames, PageKeys, ServiceProblem, SharedDocPorts, SharedDocs,
     SharedPages,
@@ -31,6 +31,7 @@ pub struct SharedDocParts {
     pub account_keys: Arc<AccountKeys>,
     pub signed_in: Arc<SignedIn>,
     pub docs: Arc<LiveDocs>,
+    pub merge: Arc<dyn DocMerge>,
     pub pages: Arc<dyn SharedPages>,
     pub names: Arc<dyn LocalNames>,
     pub entropy: Arc<dyn Entropy>,
@@ -63,6 +64,7 @@ impl SharedDocuments {
             live: live.clone(),
             keys: keys.clone(),
             docs: parts.docs,
+            merge: parts.merge,
             names: parts.names,
             moving: Arc::new(ProcessAppMoving::new(
                 parts.program,

@@ -2,12 +2,37 @@ use crate::domain::{
     Author, Caller, DocId, NoRoom, PersonId, Request, RequestId, SessionNumber, ThreadId, WriterId,
 };
 use async_trait::async_trait;
+use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
-use nessa_sync::shared_log::application::{Event, Events};
+use nessa_sync::shared_log::application::{Event, Events, Inspected, MergeProblem};
+use nessa_sync::shared_log::domain::Growth;
+use std::any::Any;
 use std::sync::Arc;
 
 pub type LiveEvent = Event<Author>;
 pub type LiveEvents = Events<Author>;
+
+pub trait DocMerge: Send + Sync {
+    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeProblem>;
+
+    fn adds(&self, splice: &Splice) -> Growth;
+}
+
+pub trait MergedDoc: Any + Send + Sync {
+    fn text(&self) -> String;
+
+    fn state(&self) -> Vec<u8>;
+
+    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeProblem>;
+
+    fn missing_in(&self, other: &dyn MergedDoc) -> Result<Option<Vec<u8>>, MergeProblem>;
+
+    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeProblem>;
+
+    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeProblem>;
+
+    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeProblem>;
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DocLogError {
@@ -207,6 +232,7 @@ pub trait DocClock: Send + Sync {
 
 #[derive(Clone)]
 pub struct DocPorts {
+    pub merge: Arc<dyn DocMerge>,
     pub log: Arc<dyn DocLog>,
     pub versions: Arc<dyn DocVersions>,
     pub access: Arc<dyn DocAccess>,

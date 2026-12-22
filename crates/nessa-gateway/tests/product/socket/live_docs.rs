@@ -1,8 +1,9 @@
 use super::*;
 use crate::live_docs::DocHub;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_docs::application::{AccessAsk, markdown_merge, Merge, Merged, Markdown, DocPorts, LiveDocs};
+use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId, WriterId};
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
 
@@ -52,6 +53,7 @@ async fn spec_livedoc_014_over_the_socket() {
     let person = PersonId::new(session.context().principal_id().as_str());
     access.allow(&doc, &person, Some(AccessAsk::Write));
     let docs = Arc::new(LiveDocs::new(DocPorts {
+        merge: Arc::new(YrsMerge),
         log: Arc::new(MemoryDocLog::default()),
         versions: Arc::new(versions),
         access: Arc::new(access),
@@ -75,12 +77,12 @@ async fn spec_livedoc_014_over_the_socket() {
         let joined = &joined["payload"];
         assert_eq!((&joined["canWrite"], &joined["parts"]), (&json!(true), &json!(1)));
         let writer = u32::try_from(joined["writerId"].as_u64().unwrap()).unwrap();
-        let mut copy = markdown_merge().open(WriterId::new(writer)).unwrap();
+        let mut copy = YrsMerge.open(WriterId::new(writer)).unwrap();
         let live = joined["liveId"].clone();
         let part = answer(peer, "doc.part", json!({"liveId": live, "part": 0})).await;
         let part = part["payload"]["data"].as_str().unwrap();
         copy.merge(&STANDARD.decode(part).unwrap()).unwrap();
-        assert_eq!(copy.markdown(), "plan");
+        assert_eq!(copy.text(), "plan");
         windows.push((live, copy));
     }
     let here = event(&mut one, "doc.presence").await;
@@ -100,7 +102,7 @@ async fn spec_livedoc_014_over_the_socket() {
     assert_eq!(changed["by"]["person"], person.as_str());
     let data = STANDARD.decode(changed["data"].as_str().unwrap()).unwrap();
     windows[1].1.merge(&data).unwrap();
-    assert_eq!(windows[1].1.markdown(), "plan B");
+    assert_eq!(windows[1].1.text(), "plan B");
 
     let done = answer(&mut two, "doc.done", json!({"liveId": windows[1].0})).await;
     assert_eq!(done["payload"]["version"], 2);
