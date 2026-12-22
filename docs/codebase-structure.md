@@ -493,6 +493,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `publish/testing/`. No gateway adapter exists yet, so
   `DesktopDependencies.cloud` is absent outside the sample window, which opens
   each state with `?cloud=<state>`.
+  The screens for building an app together
+  ([rules](../design/features/desktop/building-together.md)) are in
+  `publish/ui/builders/`: the Builders tab, the draft strip, the two-changes box
+  and the copy box. What they may publish, and over which change number, is
+  decided in `publish/model/building.ts`. Their Lightbox states and
+  `building-preview.html` draw from `publish/ui/builders/fixture/`.
 - The desktop model picker stages a selection for the next message.
   `workspace/model/model-choice.ts` defines the target, request identity and
   usable selection check shared by the subscription and Retry.
@@ -2036,6 +2042,19 @@ portable manifest contract. The JSON reader is in `infrastructure/manifest.rs`.
 HTML entrypoint, and matching byte counts and SHA-256 digests. The owned record
 uses the validated extension app identity from `nessa-types` and preserves the
 verified bytes. See the [package contract](../crates/nessa-app-package/README.md).
+
+`crates/nessa-artifacts/` (crate `nessa-artifacts`) owns artifacts: their
+versions, their bytes, the chats that link to them, the answer each request was
+given and the record of every change. `application/store.rs` is `ArtifactStore`,
+the order of steps between two ports it owns: `ArtifactRecords`, one database
+transaction per change, and `ArtifactBytes`, one file per version under a name
+used once. `infrastructure/sql/` is the records on SQLite and Postgres through
+`nessa-sql`, `infrastructure/files.rs` the bytes in a private directory. Behind
+the `test-support` feature, `infrastructure/memory.rs` stands in for both and
+`infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
+absent or unsure of its outcome. `crates/nessa-artifacts-core/` decides what a
+write, a link and a chat's deletion do, with no I/O and Kani proofs. The rules
+are in the [artifact store feature](../design/features/gateway/artifact-store.md).
 
 `crates/nessa-attachments/` (crate `nessa-attachments`) owns the files a
 conversation uploads so its messages can refer to them. The HTTP upload route

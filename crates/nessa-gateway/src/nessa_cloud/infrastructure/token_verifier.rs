@@ -1,5 +1,8 @@
 use base64::Engine as _;
-use nessa_protocol::nessa_cloud::tokens::{verify_admission_token, TokenProblem};
+use nessa_cloud_contract::TokenClaims;
+use nessa_protocol::nessa_cloud::tokens::{
+    verify_admission_token, verify_token, TokenProblem, ACCOUNT_CONTEXT,
+};
 use nessa_protocol::relay::RelayAddress;
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -7,7 +10,7 @@ use zeroize::Zeroizing;
 use super::config::{parse_service_base, NessaCloudConfig};
 use crate::nessa_cloud::application::{BundleProblem, CloudTokenVerifier};
 use crate::nessa_cloud::domain::{
-    AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, IssuerPublicKey,
+    AccountToken, AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, IssuerPublicKey,
     VerifiedCloudConnection,
 };
 
@@ -41,6 +44,56 @@ struct CallbackBundleWire {
     #[serde(default)]
     relay_url: Option<String>,
     hooks_admission_token: String,
+    #[serde(default)]
+    account_token: Option<String>,
+}
+
+const MOST_CLOCK_DIFFERENCE_MS: u64 = 60_000;
+const LONGEST_ACCOUNT_TOKEN_MS: u64 = 30 * 24 * 3_600_000;
+
+fn token_problem(problem: TokenProblem) -> BundleProblem {
+    match problem {
+        TokenProblem::Encoding => BundleProblem::Encoding,
+        TokenProblem::Signature => BundleProblem::Signature,
+        TokenProblem::MalformedJson => BundleProblem::MalformedJson,
+    }
+}
+
+impl Ed25519CloudTokenVerifier {
+    fn account_token(
+        &self,
+        raw: String,
+        user_id: &str,
+        gateway: GatewayPublicKey,
+        now_ms: u64,
+    ) -> Result<AccountToken, BundleProblem> {
+        let token = AccountToken::new(raw).map_err(|_| BundleProblem::Encoding)?;
+        let claims: TokenClaims =
+            verify_token(token.as_str(), ACCOUNT_CONTEXT, self.issuer_key.as_bytes())
+                .map_err(token_problem)?;
+        let TokenClaims::Account {
+            account,
+            device,
+            issued_at_ms,
+            expires_at_ms,
+        } = claims
+        else {
+            return Err(BundleProblem::ClaimMismatch);
+        };
+        if account != user_id || device.as_deref() != Some(gateway.device_id().as_str()) {
+            return Err(BundleProblem::ClaimMismatch);
+        }
+        let lives = expires_at_ms
+            .checked_sub(issued_at_ms)
+            .is_some_and(|life| (1..=LONGEST_ACCOUNT_TOKEN_MS).contains(&life));
+        if !lives || issued_at_ms > now_ms.saturating_add(MOST_CLOCK_DIFFERENCE_MS) {
+            return Err(BundleProblem::ClaimMismatch);
+        }
+        if expires_at_ms <= now_ms {
+            return Err(BundleProblem::Expired);
+        }
+        Ok(token)
+    }
 }
 
 impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
@@ -76,13 +129,8 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
 
         let token = AdmissionToken::new(outer.hooks_admission_token)
             .map_err(|_| BundleProblem::Encoding)?;
-        let claims = verify_admission_token(token.as_str(), self.issuer_key.as_bytes()).map_err(
-            |problem| match problem {
-                TokenProblem::Encoding => BundleProblem::Encoding,
-                TokenProblem::Signature => BundleProblem::Signature,
-                TokenProblem::MalformedJson => BundleProblem::MalformedJson,
-            },
-        )?;
+        let claims = verify_admission_token(token.as_str(), self.issuer_key.as_bytes())
+            .map_err(token_problem)?;
 
         let claimed_gateway = GatewayPublicKey::parse_hex(&claims.gateway_key)
             .map_err(|_| BundleProblem::GatewayMismatch)?;
@@ -101,6 +149,18 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
             return Err(BundleProblem::ClaimMismatch);
         }
 
+        let account_token = outer
+            .account_token
+            .map(|raw| {
+                self.account_token(
+                    raw,
+                    &claims.user_id,
+                    expected_gateway,
+                    now_seconds.saturating_mul(1000),
+                )
+            })
+            .transpose()?;
+
         let tier = CloudTier::parse(&claims.tier).map_err(|_| BundleProblem::Domain)?;
         let account = CloudAccount::new(
             claims.user_id,
@@ -117,6 +177,7 @@ impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
             normalized_hooks_origin.to_owned(),
             token,
         )
+        .map(|connection| connection.with_account_token(account_token))
         .map_err(|_| BundleProblem::Domain)
     }
 }
