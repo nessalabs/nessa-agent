@@ -3,7 +3,8 @@ import { story } from "../../src/index.ts"
 import { asApp } from "../client.ts"
 import { secondProject } from "../projects.ts"
 import { agentWorld } from "../world.ts"
-import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
+import { installFakeBrowser } from "../window/fake-browser.ts"
+import { WITH_HOST_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import {
   PROJECT_PAGE,
   PROJECT_TAB,
@@ -17,7 +18,7 @@ export default story(
   {
     rule: "PROJ-004",
     scenario: "address-key-selects-the-browser-address",
-    needs: WITH_WINDOW,
+    needs: WITH_HOST_WINDOW,
     world: agentWorld(),
   },
   async ({ people, abort }) => {
@@ -26,9 +27,10 @@ export default story(
       const listed = await client.channels.list()
       return listed.channels.find((each) => each.channelId === projectId)?.name ?? ""
     })
-    const window = await ownerWindow(people)
+    const window = await ownerWindow(people, { host: "desktop" })
     const page = window.page
     await openProject(page, name)
+    await installFakeBrowser(page)
 
     await openProjectTab(page, "Browser")
     const browserTab = await waitForFront(
@@ -39,11 +41,7 @@ export default story(
     const address = page.locator(
       `${PROJECT_PAGE} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
     )
-    await page
-      .locator(
-        `${PROJECT_PAGE} .project-tab-body .workspace-browser:not([hidden]) button[aria-label="Web address"]`,
-      )
-      .click({ timeout: 10_000 })
+    await address.waitFor({ timeout: 10_000 })
     await address.fill("example.test")
     await address.press("Enter")
     await page.locator(`${PROJECT_TAB}[data-tab="${browserTab}"]`).focus()

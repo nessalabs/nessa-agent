@@ -2520,6 +2520,417 @@
       "decoder": true
     },
     {
+      "name": "a view of a suspended person the provider has never listed",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "suspended",
+                "providerRole": null,
+                "changedAt": 2,
+                "awaitsListing": true
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a view of an active person who awaits a listing is refused (the schema cannot say)",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "providerRole": null,
+                "changedAt": 2,
+                "awaitsListing": true
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a view that spells out awaiting no listing is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "suspended",
+                "providerRole": null,
+                "changedAt": 2,
+                "awaitsListing": false
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
       "name": "a signed view carrying two TLS roots",
       "def": "Response",
       "value": {
