@@ -50,6 +50,16 @@ pub enum Status {
     Replaced { version: u32 },
 }
 
+impl Status {
+    #[must_use]
+    pub fn is_in(self) -> bool {
+        match self {
+            Self::Ready | Self::Changing => true,
+            Self::NoneYet | Self::Missing | Self::Waiting | Self::Replaced { .. } => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusView {
     pub status: Status,
@@ -435,6 +445,15 @@ impl AccountKeys {
         Ok(())
     }
 
+    pub(super) async fn can_record(&self) -> Result<(), AccountKeyProblem> {
+        self.writes_every_end().await?;
+        self.world
+            .audit
+            .can_record()
+            .await
+            .map_err(|_| AccountKeyProblem::AuditUnavailable)
+    }
+
     pub(super) async fn audited<Value>(
         &self,
         line: &Line,
@@ -732,9 +751,9 @@ impl AccountKeys {
         open: &mut Open,
         record: &AccountKey,
     ) -> Result<Option<Trusted>, AccountKeyProblem> {
-        let Some(first) = open.kept.first.clone() else {
+        if open.kept.firsts.is_empty() {
             return Ok(None);
-        };
+        }
         let stored = if record.public_key.version == 1 {
             record.public_key.clone()
         } else {
@@ -743,10 +762,13 @@ impl AccountKeys {
                 .await?
                 .ok_or(KeyServiceProblem::Malformed)?
         };
-        if KnownKey::read(&stored)? == first.known()? {
-            return Trusted::alone(&first).map(Some);
+        let stored = KnownKey::read(&stored)?;
+        for first in &open.kept.firsts {
+            if stored == first.known()? {
+                return Trusted::alone(first).map(Some);
+            }
         }
-        open.kept.first = None;
+        open.kept.firsts.clear();
         self.save(open).await?;
         Ok(None)
     }
@@ -892,16 +914,20 @@ impl AccountKeys {
         open: &mut Open,
         code: CodeHalves,
     ) -> Result<OwnKey, AccountKeyProblem> {
-        if let Some(first) = &open.kept.first {
+        if let Some(first) = open.kept.first_with(&code) {
             return Ok(first.clone());
         }
+        let secret = match open.kept.firsts.last() {
+            Some(before) => before.secret.clone(),
+            None => AccountSecret::random(&*self.world.entropy)?,
+        };
         let first = OwnKey {
             version: 1,
-            secret: AccountSecret::random(&*self.world.entropy)?,
+            secret,
             code,
             earlier: Vec::new(),
         };
-        open.kept.first = Some(first.clone());
+        open.kept.starts_with(first.clone());
         self.save(open).await?;
         Ok(first)
     }

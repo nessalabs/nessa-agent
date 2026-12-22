@@ -463,14 +463,9 @@ impl Pages {
                 if page.mode == wanted {
                     return self.keep_access(session, set, record, page, fresh).await;
                 }
-                let live = self.read(|| session.pages.live_page(&ask.page)).await?;
-                if self.world.shared.stays(&page, &live) {
-                    return Err(PageProblem::SharedContentStays);
-                }
-                let version = self.live_version(caller, session, &page, &record).await?;
-                if version.is_some() {
-                    self.can_lock(caller, wanted).await?;
-                }
+                let version = self
+                    .can_move(caller, session, &page, &record, wanted)
+                    .await?;
                 self.claim(&ask.request, RequestRecord { version, ..fresh })
                     .await?
             }
@@ -478,6 +473,18 @@ impl Pages {
         let revision = match started.moved {
             Some(revision) => revision,
             None => {
+                if started.again {
+                    let unconfirmed = |_| PageProblem::Unconfirmed;
+                    let page = self
+                        .read_page(session, &ask.page)
+                        .await
+                        .map_err(unconfirmed)?;
+                    if page.revision == ask.change {
+                        self.can_move(caller, session, &page, &record, mode_of(&set.access))
+                            .await
+                            .map_err(unconfirmed)?;
+                    }
+                }
                 let moving = Moving {
                     access: set.access.clone(),
                     revision: ask.change,
@@ -604,6 +611,25 @@ impl Pages {
         let ended = self.publish_in_turn(caller, session, &publish).await;
         self.page_ended(&acting, ended).await?;
         Ok(())
+    }
+
+    async fn can_move(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: &Page,
+        record: &PageRecord,
+        wanted: Mode,
+    ) -> Result<Option<u32>, PageProblem> {
+        let live = self.read(|| session.pages.live_page(&page.page)).await?;
+        if self.world.shared.stays(page, &live) {
+            return Err(PageProblem::SharedContentStays);
+        }
+        let version = self.live_version(caller, session, page, record).await?;
+        if version.is_some() {
+            self.can_lock(caller, session, wanted).await?;
+        }
+        Ok(version)
     }
 
     async fn live_version(

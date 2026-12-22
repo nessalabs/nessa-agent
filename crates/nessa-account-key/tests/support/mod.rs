@@ -45,6 +45,7 @@ pub fn caller() -> Caller {
         organization_id: "org".to_owned(),
         principal_id: "saurav".to_owned(),
         credential_id: "desktop".to_owned(),
+        agent: None,
     }
 }
 
@@ -478,6 +479,13 @@ pub struct Audit {
 
 #[async_trait]
 impl AccountKeyAudit for Audit {
+    async fn can_record(&self) -> Result<(), AuditUnavailable> {
+        if self.full.load(Ordering::SeqCst) {
+            return Err(AuditUnavailable);
+        }
+        Ok(())
+    }
+
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
         if self.full.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);

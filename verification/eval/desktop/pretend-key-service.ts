@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 
 const KEYS = "/_api/v1/keys/account"
+const ARTIFACT_KEYS = "/_api/v1/keys/artifacts"
 
 interface PublicKey {
   readonly version: number
@@ -18,10 +19,37 @@ interface StoredAccountKey {
   readonly publicKey: PublicKey
 }
 
+interface SentArtifactKey {
+  readonly requestId: string
+  readonly key: { readonly key: string; readonly version: number }
+  readonly use: "copy" | "page"
+  readonly previousRevision?: number
+  readonly holders: readonly {
+    readonly holder: { readonly kind: string; readonly accountKeyVersion?: number }
+    readonly locked: string
+  }[]
+  readonly signature: string
+}
+
+type StoredArtifactKey = Omit<SentArtifactKey, "requestId" | "previousRevision"> & {
+  readonly owner: string
+  readonly revision: number
+}
+
 export class PretendKeyService {
   readonly bodies: string[] = []
   private readonly history = new Map<number, StoredAccountKey>()
+  private readonly artifacts = new Map<string, StoredArtifactKey>()
+  private readonly account: string
   private token = ""
+
+  constructor(account: string) {
+    this.account = account
+  }
+
+  get artifactKeys(): readonly StoredArtifactKey[] {
+    return [...this.artifacts.values()]
+  }
 
   accepts(token: string): void {
     this.token = token
@@ -33,17 +61,20 @@ export class PretendKeyService {
     if (this.token === "" || req.headers.authorization !== `Bearer ${this.token}`) {
       this.refuses(res, 401, { code: "sign_in_required" })
     } else if (pathname === KEYS && req.method === "POST") {
-      const chunks: Buffer[] = []
-      req.on("data", (chunk: Buffer) => chunks.push(chunk))
-      req.on("end", () => this.saves(Buffer.concat(chunks).toString("utf8"), res))
+      this.reads(req, (body) => this.saves(body, res))
     } else if (pathname === KEYS && this.stored !== undefined) {
       this.says(res, 200, this.stored)
     } else if (pathname === `${KEYS}/approved` && this.approved !== undefined) {
       this.says(res, 200, this.approved)
     } else if (pathname === "/_api/v1/keys/approvals") {
       this.says(res, 200, { items: [] })
-    } else if (pathname === "/_api/v1/keys/artifacts") {
-      this.says(res, 200, { items: [] })
+    } else if (pathname === ARTIFACT_KEYS && req.method === "POST") {
+      this.reads(req, (body) => this.makes(body, res))
+    } else if (pathname === ARTIFACT_KEYS) {
+      this.says(res, 200, { items: this.artifactKeys.map(listed) })
+    } else if (this.artifacts.has(pathname.slice(ARTIFACT_KEYS.length + 1))) {
+      const key = this.artifacts.get(pathname.slice(ARTIFACT_KEYS.length + 1))
+      this.says(res, 200, key ?? {})
     } else {
       this.refuses(res, 404, { code: "not_found" })
     }
@@ -62,6 +93,26 @@ export class PretendKeyService {
       return follows.approved !== undefined && before !== undefined && isApproved(before)
     }
     return [...this.history.values()].filter(isApproved).at(-1)
+  }
+
+  private reads(req: IncomingMessage, then: (body: string) => void): void {
+    const chunks: Buffer[] = []
+    req.on("data", (chunk: Buffer) => chunks.push(chunk))
+    req.on("end", () => then(Buffer.concat(chunks).toString("utf8")))
+  }
+
+  private makes(body: string, res: ServerResponse): void {
+    this.bodies.push(body)
+    const { requestId, previousRevision, ...sent } = JSON.parse(body) as SentArtifactKey
+    const name = sent.key.key
+    if (requestId === "" || previousRevision !== undefined || this.artifacts.has(name)) {
+      const current = this.artifacts.get(name)?.revision ?? 0
+      this.refuses(res, 409, { code: "changed", current })
+      return
+    }
+    const made = { ...sent, owner: this.account, revision: 1 }
+    this.artifacts.set(name, made)
+    this.says(res, 200, made)
   }
 
   private saves(body: string, res: ServerResponse): void {
@@ -84,5 +135,16 @@ export class PretendKeyService {
 
   private refuses(res: ServerResponse, status: number, error: object): void {
     this.says(res, status, { error: { ...error, message: "Refused." } })
+  }
+}
+
+function listed({ key, use, revision, holders }: StoredArtifactKey): object {
+  const versions = holders.map(({ holder }) => holder.accountKeyVersion)
+  return {
+    key,
+    use,
+    revision,
+    serverAccess: holders.some(({ holder }) => holder.kind === "server") ? "on" : "off",
+    accountKeyVersion: versions.find((version) => version !== undefined),
   }
 }

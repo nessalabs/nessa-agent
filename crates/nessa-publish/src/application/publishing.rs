@@ -236,7 +236,7 @@ impl Pages {
                 let Want::First(first) = &publish.want else {
                     return Err(PageProblem::InvalidRequest);
                 };
-                let ready = self.first_ready(caller, publish, first).await?;
+                let ready = self.first_ready(caller, session, publish, first).await?;
                 Self::shown_can_be_made(session, publish, first)?;
                 publish.still_wanted()?;
                 let record = self.claim(asked, fresh).await?;
@@ -270,7 +270,7 @@ impl Pages {
             }
             Begin::Look(page) => {
                 let ready = match &publish.want {
-                    Want::First(first) => self.first_ready(caller, publish, first).await?,
+                    Want::First(first) => self.first_ready(caller, session, publish, first).await?,
                     Want::Again { .. } => self.ready(caller, publish).await?,
                 };
                 publish.still_wanted()?;
@@ -311,6 +311,7 @@ impl Pages {
     async fn first_ready(
         &self,
         caller: &Caller,
+        session: &Session,
         publish: &Publish,
         first: &PublishFirst,
     ) -> Result<Ready, PageProblem> {
@@ -318,7 +319,8 @@ impl Pages {
         if !first_is_allowed(ready.kind, first) {
             return Err(PageProblem::InvalidRequest);
         }
-        self.can_lock(caller, mode_of(&first.access)).await?;
+        self.can_lock(caller, session, mode_of(&first.access))
+            .await?;
         Ok(ready)
     }
 
@@ -337,10 +339,15 @@ impl Pages {
         }
     }
 
-    pub(super) async fn can_lock(&self, caller: &Caller, mode: Mode) -> Result<(), PageProblem> {
+    pub(super) async fn can_lock(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        mode: Mode,
+    ) -> Result<(), PageProblem> {
         match mode {
             Mode::Public => Ok(()),
-            Mode::Private => Ok(self.world.keys.ready(caller).await?),
+            Mode::Private => Ok(self.world.keys.ready(caller, &session.account.id).await?),
         }
     }
 
@@ -458,6 +465,7 @@ impl Pages {
     pub(super) async fn locked(
         &self,
         caller: &Caller,
+        session: &Session,
         page: &str,
         record: &PageRecord,
         room: &str,
@@ -466,7 +474,11 @@ impl Pages {
         match record.mode {
             Mode::Public => Ok(public_version(files.to_vec())),
             Mode::Private => {
-                let held = self.world.keys.key_for_room(caller, room).await?;
+                let held = self
+                    .world
+                    .keys
+                    .key_for_room(caller, &session.account.id, room)
+                    .await?;
                 private_version(
                     self.world.entropy.as_ref(),
                     page,
@@ -489,7 +501,7 @@ impl Pages {
     ) -> Result<String, PageProblem> {
         let page = &mine.page.page;
         let version = self
-            .locked(caller, page, &mine.record, &mine.page.room, files)
+            .locked(caller, session, page, &mine.record, &mine.page.room, files)
             .await?;
         let body =
             serde_json::to_vec(&version.content).map_err(|_| PageProblem::StorageUnavailable)?;

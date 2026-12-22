@@ -242,7 +242,7 @@ fn everything_kept() -> Kept {
             server_access: true,
             devices: vec!["device_1".into(), "device_2".into()],
         }),
-        first: Some(own_key(1)),
+        firsts: vec![own_key(1), own_key(5)],
         making: vec![own_key(4), own_key(3)],
         newest: Some(accepted),
         sent_yes: vec![SentYes {
@@ -280,16 +280,17 @@ fn everything_kept() -> Kept {
     }
 }
 
-fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 6] {
+fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 7] {
     [
         Some(*kept.sealing.expose()),
         Some(*kept.signing.expose()),
         kept.held.as_ref().map(|held| *held.key.secret.expose()),
-        kept.first.as_ref().map(|first| *first.secret.expose()),
+        kept.firsts.first().map(|first| *first.secret.expose()),
         kept.held
             .as_ref()
             .and_then(|held| held.approved.as_ref())
             .map(|key| *key.secret.expose()),
+        kept.firsts.last().map(|last| *last.secret.expose()),
         kept.joining.as_ref().map(|one| *one.nonce.expose()),
     ]
 }

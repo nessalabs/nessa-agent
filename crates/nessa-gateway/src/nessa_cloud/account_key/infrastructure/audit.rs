@@ -19,6 +19,13 @@ impl DurableAccountKeyAudit {
         Self { directory, clock }
     }
 
+    fn tries(&self) -> std::io::Result<()> {
+        create_directory(&self.directory)?;
+        let mut file = PrivateTempFile::new_in(&self.directory)?;
+        file.as_file_mut().write_all(b"{}\n")?;
+        file.as_file().sync_all()
+    }
+
     fn write(&self, record: &AuditRecord) -> std::io::Result<()> {
         create_directory(&self.directory)?;
         let (outcome, cause) = match record.outcome {
@@ -63,6 +70,14 @@ impl AccountKeyAudit for DurableAccountKeyAudit {
             .map_err(|_| AuditUnavailable)?
             .map_err(|_| AuditUnavailable)
     }
+
+    async fn can_record(&self) -> Result<(), AuditUnavailable> {
+        let writer = self.clone();
+        tokio::task::spawn_blocking(move || writer.tries())
+            .await
+            .map_err(|_| AuditUnavailable)?
+            .map_err(|_| AuditUnavailable)
+    }
 }
 
 fn initiator_json(initiator: &Initiator) -> Value {
@@ -72,6 +87,7 @@ fn initiator_json(initiator: &Initiator) -> Value {
             "organizationId": caller.organization_id,
             "principalId": caller.principal_id,
             "credentialId": caller.credential_id,
+            "agentId": caller.agent,
         }),
         Initiator::Upkeep => json!({ "kind": "upkeep" }),
     }

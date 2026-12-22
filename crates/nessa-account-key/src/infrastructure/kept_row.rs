@@ -145,7 +145,7 @@ struct KeptRow {
     signing: SecretText,
     compared: Vec<ComparedRow>,
     held: Option<HeldRow>,
-    first: Option<OwnKeyRow>,
+    firsts: Vec<OwnKeyRow>,
     making: Vec<OwnKeyRow>,
     newest: Option<AcceptedRow>,
     sent_yes: Vec<SentYesRow>,
@@ -344,7 +344,7 @@ pub(super) fn to_row(kept: &Kept) -> Result<Zeroizing<Vec<u8>>, Damaged> {
             server_access: held.server_access,
             devices: held.devices.clone(),
         }),
-        first: kept.first.as_ref().map(own_key_row),
+        firsts: kept.firsts.iter().map(own_key_row).collect(),
         making: kept.making.iter().map(own_key_row).collect(),
         newest: kept.newest.as_ref().map(accepted_row),
         sent_yes: kept
@@ -393,7 +393,11 @@ pub(super) fn from_row(bytes: &[u8]) -> Result<Kept, Damaged> {
             }),
             None => None,
         },
-        first: row.first.map(own_key).transpose()?,
+        firsts: row
+            .firsts
+            .into_iter()
+            .map(own_key)
+            .collect::<Result<_, _>>()?,
         making: row
             .making
             .into_iter()
