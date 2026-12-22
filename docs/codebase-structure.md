@@ -2972,7 +2972,14 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
   left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
   supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
-  that can fail on demand (feature `stand-in`). Its README says how to use it.
+  that can fail on demand (feature `stand-in`). `application/signed_in.rs` holds who is
+  signed in and `keeper.rs` runs the background work and the app's changes;
+  `infrastructure/sqlite.rs` keeps the device's encrypted database and `vault_codes.rs`
+  its recovery code. Its README says how to use it.
+- `crates/nessa-gateway/src/nessa_cloud/account_key`: device names, and the adapters from
+  the gateway's sign-in, history and clock. `product/account_key.rs` answers the app,
+  `nessa-server/src/composition/account_key.rs` composes it. Rules:
+  [account-key-connection.md](../design/features/gateway/account-key-connection.md).
 
 ## Reusable local vault
 

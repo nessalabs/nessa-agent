@@ -149,6 +149,7 @@ mod trusted_apps;
 mod usage;
 pub use usage::UsageRoutes;
 mod account_key;
+pub use account_key::AccountKeyRoutes;
 mod artifacts;
 mod cloud_usage;
 mod copies;

@@ -996,6 +996,30 @@
     "note": "Lists a personal Mac in its Nessa Cloud account's device directory so the owner's phone can find it; it runs only beside native linking, which is disabled hosted (B21)."
   },
   {
+    "id": "A46",
+    "item": "`Pauses.asked` for the account key (how long to wait, by account)",
+    "sites": ["crates/nessa-account-key/src/application/line.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "How long the key service asked to be left alone, at most an hour. Works beside the upkeep in B24."
+  },
+  {
+    "id": "B24",
+    "item": "Upkeep of the person's account key (3 s to 5 min, and after a sign-in, an unlock or a change)",
+    "sites": ["crates/nessa-server/src/composition/account_key.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Works for the one person signed in to Nessa Cloud on their own gateway, only while that gateway's vault is open (A22)."
+  },
+  {
     "id": "C1",
     "item": "Client-side caches and outbox of a surface",
     "sites": [
