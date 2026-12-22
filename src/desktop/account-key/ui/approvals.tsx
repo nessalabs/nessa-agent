@@ -88,6 +88,10 @@ function Approval({
     )
     dispatch({ type: "requests", requests, answering })
   }, [value, signedOut, answering, only, dispatch])
+  const abandoned = !shown && (change.kind === "unsure" || change.kind === "refused")
+  useEffect(() => {
+    if (abandoned) dismiss()
+  }, [abandoned, dismiss])
   if (!shown) return null
   const { requestId, number } = shown
   return (

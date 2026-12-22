@@ -451,6 +451,28 @@ describe("approving another computer", () => {
     expect(dialog()).toBeNull()
   })
 
+  it("ACCOUNTKEY-005 signed-in-again: a lost answer from before the sign-out hides no later request", async () => {
+    let signedOut = false
+    const { inner } = await shows({ ...onlyMe, requests: [air] }, (source) => ({
+      ...source,
+      standing: async () => {
+        if (signedOut) throw new CloudRefused({ kind: "signed_out" })
+        return source.standing()
+      },
+      change: async () => {
+        signedOut = true
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    }))
+    await press("Approve")
+    expect(dialog()).toBeNull()
+    signedOut = false
+    await act(async () =>
+      inner.change("other", { kind: "let_servers_unlock", understood: true }),
+    )
+    expect(dialog()?.textContent).toContain("MacBook Air")
+  })
+
   it("ACCOUNTKEY-005 ended-after-refusal: closes a refused approval whose request ended", async () => {
     const { inner } = await shows({ ...onlyMe, requests: [air] }, (source) => ({
       ...source,
