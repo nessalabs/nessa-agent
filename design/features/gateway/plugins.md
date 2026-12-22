@@ -587,7 +587,7 @@ Cores, bounds and reused parts, before code.
   choice for each app, and an owner that applies it with no window open.
 - What an app may do in Nessa (PLUGIN-020): `InstalledApps::permissions`
   (`installed_apps/application.rs`) reads the package's asks and
-  `turned_off` in one store read, O(p) in the p <= 12 permissions. It is its
+  `turned_off` in one store read, O(p) in the p permissions a manifest may ask for. It is its
   own method and not a field of `apps.installed`, whose listing is held to
   one 64 KiB frame. The page's `AppMay` draws both kinds of ask in one group
   and re-reads on `ended`, the count of finished changes in `app-changes.ts`.

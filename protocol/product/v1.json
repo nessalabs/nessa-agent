@@ -11626,14 +11626,14 @@
         "requested": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "Every permission the installed version asks for."
         },
         "turnedOff": {
           "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 13,
           "items": { "$ref": "#/$defs/AppCapability" },
           "description": "The requested permissions that are turned off."
         }

@@ -1940,7 +1940,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AppsPermissionsParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"}},"required":["appId"]}',
   AppsPermissionsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"requested":{"type":["array"],"maxItems":12,"items":{"$ref":"AppCapability"}},"turnedOff":{"type":["array"],"maxItems":12,"items":{"$ref":"AppCapability"}}},"required":["appId","requested","turnedOff"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"requested":{"type":["array"],"maxItems":13,"items":{"$ref":"AppCapability"}},"turnedOff":{"type":["array"],"maxItems":13,"items":{"$ref":"AppCapability"}}},"required":["appId","requested","turnedOff"]}',
   AppsReadParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"}},"required":["appId"]}',
   AppsReviewParams:
