@@ -135,7 +135,7 @@ export default story(
       const admin = await signInHostedSession(gatewayUrl, ADMIN, wallNow, "eval-roster")
       sessions.push(admin)
       const adminId = admin.client.productSession!.principalId!
-      assert.ok(adminId.startsWith("ext_principal_"))
+      assert.ok(adminId.startsWith("pe_"))
       const membership = await admin.client.people.membership()
       assert.equal(membership.source, "roster")
       assert.deepEqual(await waitingInvites(admin.client), [])
@@ -170,7 +170,7 @@ export default story(
       const memberId = member.client.productSession!.principalId!
       assert.equal((await member.signIn.tokens())?.refreshToken, undefined)
       assert.notEqual(memberId, adminId)
-      assert.ok(memberId.startsWith("ext_principal_"))
+      assert.ok(memberId.startsWith("pe_"))
       assert.equal(await nameOf(admin.client, memberId), invitedName)
       assert.deepEqual(await waitingInvites(admin.client), [])
       await expectRefused(SECOND_SUBJECT, "second subject with already-used invite")

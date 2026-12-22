@@ -841,7 +841,7 @@ fn wire_app(
         running: activity.map(|activity| activity.running),
         mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
             .then_some(true),
-        setup: setup.map(wire_setup),
+        setup: setup.map(|setup| wire_setup(setup, setup_runs)),
     }
 }
 
@@ -920,9 +920,13 @@ pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
 }
 
-fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {
+fn wire_setup(setup: nessa_app_package::AppSetup, setup_runs: bool) -> AppSetupView {
+    let step = match admits_use(Some(&setup), setup_runs) {
+        true => nessa_apps_core::setup::SetupStep::Live,
+        false => setup.step,
+    };
     AppSetupView {
-        step: crate::installed_apps::application::step_name(setup.step).to_owned(),
+        step: crate::installed_apps::application::step_name(step).to_owned(),
         project_id: setup.project_id,
         trust: wire_trust(setup.trust),
     }

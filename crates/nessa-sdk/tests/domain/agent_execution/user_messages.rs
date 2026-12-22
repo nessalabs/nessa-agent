@@ -713,3 +713,79 @@ fn a_message_carries_no_notes_until_given_at_most_eight() {
         })
     );
 }
+
+#[test]
+fn a_project_rule_is_trimmed_confirmed_and_bounded() {
+    let rule = ProjectRuleContext::new("  rule-1 ", 3, " Use tabs. ").unwrap();
+    assert_eq!(rule.id(), "rule-1");
+    assert_eq!(rule.rev(), 3);
+    assert_eq!(rule.text(), "Use tabs.");
+    assert_eq!(
+        ProjectRuleContext::new("r", 1, "x".repeat(ProjectRuleContext::MAX_TEXT_BYTES))
+            .unwrap()
+            .text()
+            .len(),
+        ProjectRuleContext::MAX_TEXT_BYTES
+    );
+
+    let cases = [
+        (
+            ProjectRuleContext::new(" ", 1, "text"),
+            ExecutionError::EmptyValue("project rule id"),
+        ),
+        (
+            ProjectRuleContext::new("r".repeat(ProjectRuleContext::MAX_ID_BYTES + 1), 1, "text"),
+            ExecutionError::ValueTooLong {
+                field: "project rule id",
+                max_bytes: ProjectRuleContext::MAX_ID_BYTES,
+            },
+        ),
+        (
+            ProjectRuleContext::new("r\u{7}1", 1, "text"),
+            ExecutionError::InvalidProjectRule("project rule id"),
+        ),
+        (
+            ProjectRuleContext::new("r", 0, "text"),
+            ExecutionError::InvalidProjectRule("project rule revision"),
+        ),
+        (
+            ProjectRuleContext::new("r", 1, "\n\t"),
+            ExecutionError::EmptyValue("project rule text"),
+        ),
+        (
+            ProjectRuleContext::new("r", 1, "x".repeat(ProjectRuleContext::MAX_TEXT_BYTES + 1)),
+            ExecutionError::ValueTooLong {
+                field: "project rule text",
+                max_bytes: ProjectRuleContext::MAX_TEXT_BYTES,
+            },
+        ),
+        (
+            ProjectRuleContext::new("r", 1, "one\ntwo"),
+            ExecutionError::InvalidProjectRule("project rule text"),
+        ),
+    ];
+    for (result, expected) in cases {
+        assert_eq!(result, Err(expected));
+    }
+}
+
+#[test]
+fn a_message_carries_project_rules_in_order_up_to_its_bound() {
+    let message = UserMessage::text_only(PromptText::new("hello").unwrap());
+    assert!(message.project_rules().is_empty());
+    let rule = |n: usize| ProjectRuleContext::new(format!("rule-{n}"), 1, "Use tabs.").unwrap();
+    let most: Vec<_> = (0..UserMessage::MAX_PROJECT_RULES).map(rule).collect();
+    let carrying = message.clone().with_project_rules(most.clone()).unwrap();
+    assert_eq!(carrying.project_rules(), most.as_slice());
+    assert_ne!(carrying, message);
+
+    let mut over = most;
+    over.push(rule(UserMessage::MAX_PROJECT_RULES));
+    assert_eq!(
+        message.with_project_rules(over),
+        Err(ExecutionError::TooManyValues {
+            field: "user message project rules",
+            max: UserMessage::MAX_PROJECT_RULES,
+        })
+    );
+}
