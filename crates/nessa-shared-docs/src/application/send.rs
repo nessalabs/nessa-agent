@@ -1,4 +1,4 @@
-use super::carrier::{Carrier, Desk, Stay};
+use super::carrier::{Carrier, Desk, Saving, Stay};
 use super::locked::{seal, Cover};
 use super::page_side::Kept;
 use super::room::{empty, Ours};
@@ -105,7 +105,7 @@ impl Carrier {
         stay.tell(message).await
     }
 
-    pub(super) async fn save(&mut self, stay: &mut Stay) -> Kept<()> {
+    pub(super) fn save(&mut self, stay: &mut Stay) -> Kept<()> {
         let room = self.room()?;
         let Some(through) = room.carry.may_save() else {
             return Ok(());
@@ -115,19 +115,32 @@ impl Carrier {
             return Ok(());
         };
         let as_host = host.term;
+        if stay
+            .saving
+            .as_ref()
+            .is_some_and(|saving| saving.as_host == as_host)
+        {
+            return Ok(());
+        }
         let request_id = self.side.request()?;
         let content = self
             .side
-            .upload(&stay.room, stay.key.as_ref(), &request_id, &state)
-            .await?;
-        stay.tell(LiveMessageRequest::Save {
-            request_id,
+            .upload(&stay.room, stay.key.as_ref(), &request_id, &state)?;
+        let key = stay.key.as_ref().map(|key| key.key.clone());
+        let save = async move {
+            Ok(LiveMessageRequest::Save {
+                request_id,
+                as_host,
+                through,
+                content: content.await?,
+                key,
+            })
+        };
+        stay.saving = Some(Saving {
             as_host,
-            through,
-            content,
-            key: stay.key.as_ref().map(|key| key.key.clone()),
-        })
-        .await
+            save: Box::pin(save),
+        });
+        Ok(())
     }
 
     fn waits_to_replace(&mut self, stay: &mut Stay) -> bool {

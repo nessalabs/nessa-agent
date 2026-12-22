@@ -96,6 +96,8 @@ Sources:
   Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, locked-content-is-bound-as-the-contract-says, service-slow, service-absent-refusing-or-malformed, nobody-is-there
 - **SHAREDDOC-012**: Removing someone closes their page before the owner is answered, on the local cloud.
   Required scenarios: removed-while-typing
+- **SHAREDDOC-018**: On a slow line sharing is slow, never stuck. Everything sent or read may take a minute and as long as its size needs at 32 KiB a second. Typing goes both ways while a saved copy is on its way, and the connection keeps saying it is there while changes that came in wait to be read.
+  Required scenarios: typing-goes-on-during-a-slow-copy, a-large-change-leaves-on-a-slow-line, keeps-pinging-while-nobody-listens, larger-gets-longer
 
 ## Cost
 
