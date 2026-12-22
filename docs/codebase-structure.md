@@ -2893,6 +2893,11 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   I/O: letting a device in, which record to believe, the next upkeep step. Each
   `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
   [account-key.md](../design/features/gateway/account-key.md).
+- `crates/nessa-account-key`: runs those decisions. `application/keys.rs` keeps the key,
+  `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
+  left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
+  supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
+  that can fail on demand (feature `stand-in`). Its README says how to use it.
 
 ## Reusable local vault
 

@@ -1,0 +1,343 @@
+mod support;
+
+use nessa_account_key::application::{Outcome, Status};
+use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
+use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
+use nessa_cloud_contract::{AccountKeyHalves, ApprovalAnswer, ApprovalShown};
+use nessa_cloud_sealing::{to_text, AccountKeys as KeyPairs, AccountSecret};
+use support::{account, caller, lets_in, numbers, Cloud, OsEntropy};
+
+const TEN_MINUTES_MS: u64 = 10 * 60 * 1000;
+
+#[tokio::test]
+async fn spec_acctkey_011_both_devices_show_the_same_number_and_the_new_one_gets_in() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Missing
+    );
+    let (approval, here, there) = numbers(&laptop, &desktop).await;
+    assert_eq!(here, there);
+    assert_eq!(here.len(), 6);
+    assert!(here.bytes().all(|digit| digit.is_ascii_digit()));
+    laptop
+        .keys()
+        .let_in(caller(), &approval, &here)
+        .await
+        .unwrap();
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Waiting
+    );
+    assert_eq!(desktop.secret(), None);
+    desktop
+        .keys()
+        .confirm_number(caller(), &approval, &there)
+        .await
+        .unwrap();
+    assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
+    assert_eq!(laptop.secret(), desktop.secret());
+    assert_eq!(desktop.keys().devices().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn spec_acctkey_011_a_wrong_number_lets_nobody_in() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let (approval, here, _) = numbers(&laptop, &desktop).await;
+    let wrong = if here == "000000" { "000001" } else { "000000" };
+    assert_eq!(
+        laptop.keys().let_in(caller(), &approval, wrong).await,
+        Err(AccountKeyProblem::ApprovalNumberWrong)
+    );
+    assert_eq!(
+        desktop
+            .keys()
+            .confirm_number(caller(), &approval, wrong)
+            .await,
+        Err(AccountKeyProblem::ApprovalNumberWrong)
+    );
+    assert_eq!(cloud.service.history(&account(1)).len(), 1);
+    assert!(matches!(
+        laptop.audit.outcomes().last(),
+        Some(Outcome::Failed {
+            cause: "approval_number_wrong"
+        })
+    ));
+}
+
+#[tokio::test]
+async fn spec_acctkey_011_an_approval_ends_after_ten_minutes() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let (approval, here, there) = numbers(&laptop, &desktop).await;
+    cloud.clock.pass_ms(TEN_MINUTES_MS);
+    assert_eq!(
+        laptop.keys().let_in(caller(), &approval, &here).await,
+        Err(AccountKeyProblem::ApprovalNotFound)
+    );
+    assert_eq!(
+        desktop
+            .keys()
+            .confirm_number(caller(), &approval, &there)
+            .await,
+        Err(AccountKeyProblem::ApprovalNotFound)
+    );
+    assert!(laptop.keys().approvals().await.unwrap().is_empty());
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Missing
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_011_either_side_can_stop() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let (approval, ..) = numbers(&laptop, &desktop).await;
+    laptop.keys().turn_away(caller(), &approval).await.unwrap();
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Missing
+    );
+    numbers(&laptop, &desktop).await;
+    desktop.keys().stop_asking(caller()).await.unwrap();
+    assert!(laptop.keys().approvals().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_acctkey_011_restarts_and_lost_answers_do_not_break_an_approval() {
+    let cloud = Cloud::new();
+    let mut laptop = cloud.first_device(1, 1, 1).await;
+    let mut desktop = cloud.device(1, 2, None);
+    desktop
+        .directory
+        .fail_next([Fault::AnswerLost, Fault::AnswerLost]);
+    assert!(desktop.keys().ask_to_be_let_in(caller()).await.is_err());
+    let asked = loop {
+        desktop.restart();
+        if let Ok(asked) = desktop.keys().ask_to_be_let_in(caller()).await {
+            break asked;
+        }
+    };
+    laptop.directory.fail_next([
+        Fault::SlowDown,
+        Fault::Offline,
+        Fault::AnswerLost,
+        Fault::AnswerLost,
+        Fault::AnswerLost,
+    ]);
+    let mut listed = laptop.keys().approvals().await;
+    while listed.is_err() {
+        laptop.restart();
+        listed = laptop.keys().approvals().await;
+    }
+    desktop.restart();
+    let mut number = None;
+    desktop
+        .directory
+        .fail_next([Fault::AnswerLost, Fault::AnswerLost, Fault::AnswerLost]);
+    while number.is_none() {
+        desktop.restart();
+        if let Ok(now) = desktop.keys().status().await {
+            number = now.joining.unwrap().number;
+        }
+    }
+    let number = number.unwrap();
+    laptop.restart();
+    let listed = laptop.keys().approvals().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].approval, asked.approval);
+    assert_eq!(listed[0].number.as_ref(), Some(&number));
+    desktop
+        .keys()
+        .confirm_number(caller(), &asked.approval, &number)
+        .await
+        .unwrap();
+    laptop
+        .directory
+        .fail_next([Fault::AnswerLost, Fault::Offline]);
+    while laptop
+        .keys()
+        .let_in(caller(), &asked.approval, &number)
+        .await
+        .is_err()
+    {
+        laptop.restart();
+    }
+    desktop.restart();
+    assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
+}
+
+#[tokio::test]
+async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let asked = desktop.keys().ask_to_be_let_in(caller()).await.unwrap();
+    laptop.keys().approvals().await.unwrap();
+    let theirs = KeyPairs::of(&AccountSecret::random(&OsEntropy).unwrap())
+        .unwrap()
+        .halves();
+    desktop.directory.tell(Lie::Answer(ApprovalAnswer {
+        by: laptop.name.clone(),
+        nonce: to_text(&[7; 32]),
+        account_key: AccountKeyHalves {
+            version: 1,
+            sealing: to_text(&theirs.sealing),
+            signing: to_text(&theirs.signing),
+        },
+    }));
+    let joining = desktop.keys().status().await.unwrap().joining.unwrap();
+    desktop.directory.tell(Lie::None);
+    let listed = laptop.keys().approvals().await.unwrap();
+    let there = listed[0].number.clone().unwrap();
+    assert_ne!(joining.number.as_ref(), Some(&there));
+    assert_eq!(
+        laptop
+            .keys()
+            .let_in(caller(), &asked.approval, &joining.number.unwrap())
+            .await,
+        Err(AccountKeyProblem::ApprovalNumberWrong)
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let asked = desktop.keys().ask_to_be_let_in(caller()).await.unwrap();
+    laptop.keys().approvals().await.unwrap();
+    desktop.keys().status().await.unwrap();
+    laptop.directory.tell(Lie::Shown(ApprovalShown {
+        sealing: to_text(&support::half(9)),
+        nonce: to_text(&[9; 32]),
+    }));
+    let listed = laptop.keys().approvals().await.unwrap();
+    assert!(listed.iter().all(|one| one.number.is_none()));
+    assert_eq!(
+        laptop
+            .keys()
+            .let_in(caller(), &asked.approval, "000000")
+            .await,
+        Err(AccountKeyProblem::ApprovalNumberWrong)
+    );
+    laptop.directory.tell(Lie::None);
+    let listed = laptop.keys().approvals().await.unwrap();
+    let joining = desktop.keys().status().await.unwrap().joining.unwrap();
+    assert!(joining.number.is_some());
+    assert_eq!(listed[0].number, joining.number);
+}
+
+#[tokio::test]
+async fn spec_acctkey_012_a_strangers_account_is_refused_after_the_numbers_matched() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let elsewhere = Cloud::new();
+    let stranger = elsewhere.first_device(1, 3, 1).await;
+    let desktop = cloud.device(1, 2, None);
+    let (approval, here, there) = numbers(&laptop, &desktop).await;
+    laptop
+        .keys()
+        .let_in(caller(), &approval, &here)
+        .await
+        .unwrap();
+    let theirs = elsewhere.service.history(&stranger.account).pop().unwrap();
+    desktop.directory.tell(Lie::AccountKey(Box::new(theirs)));
+    assert_eq!(
+        desktop
+            .keys()
+            .confirm_number(caller(), &approval, &there)
+            .await,
+        Err(AccountKeyProblem::NotTrusted)
+    );
+    assert_eq!(desktop.secret(), None);
+    desktop.directory.tell(Lie::None);
+    assert_eq!(desktop.keys().status().await.unwrap().status, Status::Ready);
+    assert_eq!(desktop.secret(), laptop.secret());
+}
+
+#[tokio::test]
+async fn spec_acctkey_011_a_device_let_in_twice_or_again_keeps_working() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let desktop = cloud.next_device(&laptop, 2).await;
+    laptop
+        .keys()
+        .remove_device(caller(), &desktop.name)
+        .await
+        .unwrap();
+    assert_eq!(
+        desktop.keys().status().await.unwrap().status,
+        Status::Missing
+    );
+    assert_eq!(desktop.secret(), None);
+    lets_in(&laptop, &desktop).await;
+    assert_eq!(desktop.secret(), laptop.secret());
+    assert_eq!(
+        desktop.keys().ask_to_be_let_in(caller()).await,
+        Err(AccountKeyProblem::AlreadyExists)
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_018_nothing_happens_while_locked_signed_out_or_unaudited() {
+    let cloud = Cloud::new();
+    let laptop = cloud.device(1, 1, Some(1));
+    laptop.vault.lock(true);
+    assert_eq!(
+        laptop.keys().create(caller()).await,
+        Err(AccountKeyProblem::VaultLocked)
+    );
+    laptop.vault.lock(false);
+    laptop
+        .audit
+        .full
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        laptop.keys().create(caller()).await,
+        Err(AccountKeyProblem::AuditUnavailable)
+    );
+    laptop
+        .audit
+        .full
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(cloud.service.history(&account(1)).is_empty());
+    laptop.directory.fail_next([Fault::SignedOut]);
+    assert_eq!(
+        laptop.keys().status().await,
+        Err(AccountKeyProblem::Service(
+            KeyServiceProblem::SignInRequired
+        ))
+    );
+    laptop.sign_out();
+    assert_eq!(
+        laptop.keys().status().await,
+        Err(AccountKeyProblem::NotConnected)
+    );
+}
+
+#[tokio::test]
+async fn spec_acctkey_018_signing_out_while_waiting_keeps_nothing_for_the_next_person() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let before = laptop.vault.kept(&laptop.account).keys_left;
+    let held = laptop.directory.hold_answers().await;
+    let ((), changed) = tokio::join!(
+        async {
+            laptop.directory.somebody_waits().await;
+            laptop.sign_out();
+            drop(held);
+        },
+        laptop.keys().set_server_access(caller(), true)
+    );
+    assert_eq!(changed, Err(AccountKeyProblem::NotConnected));
+    assert_eq!(laptop.vault.kept(&laptop.account).keys_left, before);
+    assert_eq!(cloud.service.history(&laptop.account).len(), 1);
+}
