@@ -8,11 +8,13 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "40b8ffbba93dac1bce2a9480e0640758c65e6bcf"
+sourceRevision: "d9a2982c620193d7ae527a735758b1772c49d1c5"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
   - crates/nessa-apps-core/src/update.rs
+  - crates/nessa-apps-core/src/setup.rs
+  - crates/nessa-apps-core/src/source_request.rs
   - crates/nessa-conversation/src/application/service/principals.rs
 diagramLinks: {}
 model:
@@ -116,23 +118,43 @@ stateDiagram-v2
   approval is refused when the catalogue of them would not fit one frame,
   with room kept for the versions a later Nessa may ship. Approvals from a
   store that kept no bytes are dropped when it is opened; each drop is
-  recorded once, at the start of the gateway or before the same version is
-  approved or withdrawn again.
+  its own record, even when a later upgrade drops the same version again,
+  at the start of the gateway or before the same version is
+  approved or withdrawn again. A package whose manifest names no source is a
+  local app: it can't be approved, and `app_version.team_approved` never
+  vouches for one. One an older store kept as the team's becomes local when
+  that store is opened, so its next version asks. That change is recorded as
+  the system's at the gateway's start, or before the app is installed, updated
+  or uninstalled.
 - **Team block.** An organization admin blocks a source domain, which beats
   an approval. A blocked version is neither installed, updated to, set up
-  further nor given a credential. Blocking a source ends each installed app
+  further nor given a credential, and an app's session asks the same policy
+  when it signs in, on each request and at its recheck. So the block takes
+  effect when it is stored, even if the gateway stops before the teardown. Blocking a source ends each installed app
   under it, set up or not, the same way as uninstall, and each
   teardown record names the blocked source as its cause. Each app's
   credentials are revoked under a key derived from the block's request id
   and the app, so a retry of the block answers from the same receipt. A
   failed teardown does not stop the others; the failed block's record names
-  the apps it ended and the apps that failed, and a retry finishes them.
+  the apps it ended and the apps that failed, and a retry finishes them. A
+  finished request asked again is answered from what was kept with the
+  block and changes nothing; an unfinished one is refused once another
+  change has replaced its rule (`nessa_apps_core::source_request`).
+- **Half removed.** A teardown is marked in `app_endings` once the
+  credentials are revoked and before anything is erased. Until the row goes,
+  the app is refused setup, updates, credentials and sessions
+  (`nessa_apps_core::setup::admitted`), block or no block; uninstalling it
+  again finishes. The write that removes the row turns the mark into the
+  outcome still owed to the audit, recorded at once, or at the next start
+  when that failed.
 
 ## Bounded rule model
 
 One app, one call slot, two digests, the generation bounded at 1, the trust
 chosen at the start, the gate abstracted to one holder and the end to one
-step. It checks that nothing runs before setup is live, that only approved
+step, so the time between storing a block and its teardown, a half-removed
+app and a repeated block request are not in it: the Kani proofs and tests
+under PLUGIN-006 hold those. It checks that nothing runs before setup is live, that only approved
 bytes run, that an admitted call holds the generation in force, that a
 retried setup makes one project, that a live app has it, that a local
 app's or a wider update was approved by the person, that uninstall and block leave

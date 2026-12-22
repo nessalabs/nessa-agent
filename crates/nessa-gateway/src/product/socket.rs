@@ -1,4 +1,5 @@
 use super::admission::{Admitted, Authorized, Request};
+use super::app_session::SignInRefused;
 use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
@@ -533,8 +534,12 @@ where
         Err(refused) if !refused.error.is_momentary() => {
             match super::app_session::authenticate(state, &evidence).await {
                 Some(Ok(app)) => Entered::App(Box::new(app)),
-                Some(Err(app_error)) if app_error.is_momentary() => {
+                Some(Err(SignInRefused::Credential(error))) if error.is_momentary() => {
                     return Err((frame.id, "temporarily_unavailable"));
+                }
+                Some(Err(SignInRefused::App(app, code))) => {
+                    super::session_journal::refused_app(state, &app, code);
+                    return Err((frame.id, "unauthorized"));
                 }
                 _ => {
                     super::session_journal::refused_sign_in(state, &refused);
@@ -2674,7 +2679,7 @@ fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse 
     WireResponse::ordinary(failure(request_id, code.as_str()))
 }
 
-fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
+pub(super) fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
     matches!(
         response,
         OutgoingMessage::Response(ResponseFrame {

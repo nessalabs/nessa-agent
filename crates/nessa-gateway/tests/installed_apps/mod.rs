@@ -1609,10 +1609,17 @@ async fn spec_plugin_006_team_approves_version() {
 async fn spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded() {
     let (_folder, apps, audit) = apps_with(crate::product::listing_fits, |_| true);
     for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
-        let (package, _) = version_of(&apps, &format!("1.0.{index}"), &[], &[], None).await;
+        let (package, _) = version_of(
+            &apps,
+            &format!("1.0.{index}"),
+            &[],
+            &[],
+            Some("apps.example.com"),
+        )
+        .await;
         approve(&apps, format!("a{index}"), &package).await.unwrap();
     }
-    let (past, past_digest) = version_of(&apps, "2.0.0", &[], &[], None).await;
+    let (past, past_digest) = version_of(&apps, "2.0.0", &[], &[], Some("apps.example.com")).await;
     assert_eq!(
         approve(&apps, "past".into(), &past).await,
         Err(AppsError::TeamRulesFull)
@@ -1788,7 +1795,7 @@ async fn spec_plugin_006_block_ends_live_app() {
     assert_eq!(listed, ["calendar"]);
     let records: Vec<AppsRecord> = audit.records.lock().unwrap()[from..].to_vec();
     let blocked = AppsCause::SourceBlocked {
-        source: "example.com".into(),
+        source: source("example.com"),
     };
     let teardown: Vec<AppsEvent> = records
         .iter()
@@ -2016,7 +2023,8 @@ async fn spec_plugin_006_block_sweeps_past_a_failed_teardown() {
     assert_eq!(
         apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
             .await,
-        Ok(vec!["calendar".to_owned()])
+        Ok(vec!["calendar".to_owned(), "notes".to_owned()]),
+        "a retry answers every app the request ended"
     );
     let keys = credentials.keys_for("calendar");
     assert_eq!(keys.len(), 2);
@@ -2031,7 +2039,7 @@ async fn spec_plugin_006_block_sweeps_past_a_failed_teardown() {
             source: "example.com".into(),
             before: true,
             blocked: true,
-            ended: vec!["calendar".into()],
+            ended: vec!["calendar".into(), "notes".into()],
         })
     );
 }
@@ -2300,8 +2308,22 @@ async fn spec_plugin_005_local_update_asks_again() {
     use nessa_apps_core::update::VersionTrust;
     use nessa_auth::application::app_credential::AppCapability;
     let (_folder, apps, audit) = apps_with_credentials();
-    let (first, first_digest) = version_of(&apps, "1.0.0", &["list", "send"], &[], None).await;
-    let (next, next_digest) = version_of(&apps, "1.1.0", &["list", "send"], &[], None).await;
+    let (first, first_digest) = version_of(
+        &apps,
+        "1.0.0",
+        &["list", "send"],
+        &[],
+        Some("apps.example.com"),
+    )
+    .await;
+    let (next, next_digest) = version_of(
+        &apps,
+        "1.1.0",
+        &["list", "send"],
+        &[],
+        Some("apps.example.com"),
+    )
+    .await;
     live_notes(&apps, &first, &first_digest, vec![AppCapability::Send]).await;
     let before = apps.read_setup(&id("notes")).await.unwrap();
     let chats = Chats::default();
@@ -2454,12 +2476,40 @@ async fn spec_plugin_005_wider_update_asks_again() {
     use super::application::{UpdateApprover, UpdateOutcome};
     use nessa_auth::application::app_credential::AppCapability;
     let (_folder, apps, audit) = apps_with_credentials();
-    let (first, first_digest) = version_of(&apps, "1.0.0", &["list", "send"], &[], None).await;
-    let (same, same_digest) = version_of(&apps, "1.1.0", &["send", "list"], &[], None).await;
-    let (narrower, narrower_digest) = version_of(&apps, "1.2.0", &["send"], &[], None).await;
-    let (github, github_digest) = version_of(&apps, "1.3.0", &["send", "github"], &[], None).await;
-    let (notifying, notifying_digest) =
-        version_of(&apps, "1.4.0", &["send"], &["notifications"], None).await;
+    let (first, first_digest) = version_of(
+        &apps,
+        "1.0.0",
+        &["list", "send"],
+        &[],
+        Some("apps.example.com"),
+    )
+    .await;
+    let (same, same_digest) = version_of(
+        &apps,
+        "1.1.0",
+        &["send", "list"],
+        &[],
+        Some("apps.example.com"),
+    )
+    .await;
+    let (narrower, narrower_digest) =
+        version_of(&apps, "1.2.0", &["send"], &[], Some("apps.example.com")).await;
+    let (github, github_digest) = version_of(
+        &apps,
+        "1.3.0",
+        &["send", "github"],
+        &[],
+        Some("apps.example.com"),
+    )
+    .await;
+    let (notifying, notifying_digest) = version_of(
+        &apps,
+        "1.4.0",
+        &["send"],
+        &["notifications"],
+        Some("apps.example.com"),
+    )
+    .await;
     for (package, digest) in [
         (&first, &first_digest),
         (&same, &same_digest),
@@ -2788,7 +2838,7 @@ async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship()
     let (_folder, tight, _) = apps_with(crate::product::listing_fits, |entries| {
         entries.len() <= MAX_SHIPPED_VERSIONS
     });
-    let (package, _) = version_of(&tight, "1.0.0", &[], &[], None).await;
+    let (package, _) = version_of(&tight, "1.0.0", &[], &[], Some("apps.example.com")).await;
     assert_eq!(
         approve(&tight, "a1".into(), &package).await,
         Err(AppsError::TeamRulesFull)
@@ -2835,14 +2885,11 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
             crate::product::catalogue_fits,
         )
     };
-    assert_eq!(
-        open().record_dropped_approvals(),
-        Err(AppsError::AuditUnavailable)
-    );
+    assert_eq!(open().settle_unrecorded(), Err(AppsError::AuditUnavailable));
     *audit.refuse_from.lock().unwrap() = None;
     let apps = open();
-    assert_eq!(apps.record_dropped_approvals(), Ok(1));
-    assert_eq!(apps.record_dropped_approvals(), Ok(0));
+    assert_eq!(apps.settle_unrecorded(), Ok(1));
+    assert_eq!(apps.settle_unrecorded(), Ok(0));
     let records = audit.records.lock().unwrap().clone();
     assert_eq!(records.len(), 1);
     assert_eq!(
@@ -2870,7 +2917,7 @@ async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
 #[tokio::test]
 async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first() {
     let (_starting, starter, _) = apps();
-    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
+    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], Some("apps.example.com")).await;
     let folder = tempfile::tempdir().unwrap();
     let path = older_store(folder.path(), &digest);
     let audit = Arc::new(Kept::default());
@@ -2889,7 +2936,7 @@ async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_firs
     *audit.refuse_from.lock().unwrap() = None;
     assert_eq!(approve(&apps, "a1".into(), &package).await, Ok(true));
     assert_eq!(
-        apps.record_dropped_approvals(),
+        apps.settle_unrecorded(),
         Ok(0),
         "nothing says dropped after the version is approved again"
     );
@@ -2932,7 +2979,7 @@ async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
             crate::product::listing_fits,
             crate::product::catalogue_fits,
         );
-        assert_eq!(apps.record_dropped_approvals(), Ok(1));
+        assert_eq!(apps.settle_unrecorded(), Ok(1));
     }
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
 }
@@ -2971,5 +3018,761 @@ fn spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems() {
     assert_eq!(
         kept["details"],
         serde_json::json!({ "digest": "a".repeat(64), "before": true, "after": false })
+    );
+}
+
+fn reopened(folder: &tempfile::TempDir, audit: &Arc<Kept>) -> InstalledApps {
+    InstalledApps::new(
+        Box::new(
+            SqliteAppStore::open(&folder.path().join("private").join("apps.sqlite3")).unwrap(),
+        ),
+        audit.clone(),
+        versions(),
+        crate::product::listing_fits,
+        crate::product::catalogue_fits,
+    )
+    .with_credentials(Arc::new(Principals))
+}
+
+async fn rule(
+    apps: &InstalledApps,
+    request_id: &str,
+    blocked: bool,
+) -> Result<Vec<String>, AppsError> {
+    apps.block_source(
+        owner(),
+        None,
+        request_id.into(),
+        source("example.com"),
+        blocked,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn spec_plugin_006_half_removed_stays_refused() {
+    let (folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    let (next, next_digest) = from_source(&apps, "notes", "1.1.0", "apps.example.com").await;
+    live_notes(&apps, &package, &digest, vec![]).await;
+    let chats = Chats::default();
+    *audit.refuse_once_at.lock().unwrap() = Some(events(&audit).len() + 4);
+    assert_eq!(
+        apps.block_source(
+            owner(),
+            Some(&chats),
+            "b1".into(),
+            source("example.com"),
+            true
+        )
+        .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert_eq!(chats.removed.lock().unwrap().len(), 1, "the project went");
+    assert_eq!(apps.installed().await.unwrap().len(), 1, "the row did not");
+    assert_eq!(apps.admits(&id("notes")).await, Err(AppsError::Blocked));
+    assert_eq!(rule(&apps, "b2", false).await, Ok(vec![]));
+
+    let apps = reopened(&folder, &audit);
+    assert_eq!(
+        apps.admits(&id("notes")).await,
+        Err(AppsError::NotInstalled)
+    );
+    assert_eq!(
+        apps.set_up(&owner(), &Rooms::default(), &id("notes")).await,
+        Err(AppsError::NotInstalled)
+    );
+    assert_eq!(
+        apps.update(
+            owner(),
+            None,
+            "u1".into(),
+            &next,
+            Some(approved_by_person(&next_digest))
+        )
+        .await,
+        Err(AppsError::NotInstalled)
+    );
+    assert_eq!(
+        apps.install(
+            owner(),
+            "i2".into(),
+            &package,
+            &digest,
+            SetupChoice::default()
+        )
+        .await,
+        Err(AppsError::AlreadyInstalled),
+        "installing again does not bring a half-removed app back"
+    );
+    apps.uninstall(owner(), Some(&chats), "u2".into(), id("notes"))
+        .await
+        .unwrap();
+    install_from(&apps, &package, &digest).await;
+    assert_eq!(apps.admits(&id("notes")).await, Ok(()));
+}
+
+#[tokio::test]
+async fn spec_plugin_006_a_teardown_that_erased_nothing_leaves_the_app_whole() {
+    let (_folder, apps, _audit) = apps();
+    let credentials = Receipts::holding(&["notes"]);
+    let apps = apps.with_credentials(credentials.clone());
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    *credentials.lose_answer_for.lock().unwrap() = Some("notes".into());
+    assert_eq!(
+        rule(&apps, "b1", true).await,
+        Err(AppsError::CredentialsUnavailable)
+    );
+    assert_eq!(rule(&apps, "b2", false).await, Ok(vec![]));
+    assert_eq!(apps.admits(&id("notes")).await, Ok(()));
+}
+
+#[tokio::test]
+async fn spec_plugin_006_a_block_replaced_and_asked_again_is_not_resumed_by_its_first_request() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    let cut_short = |request: &'static str| {
+        *audit.refuse_once_at.lock().unwrap() = Some(events(&audit).len() + 2);
+        rule(&apps, request, true)
+    };
+    assert_eq!(cut_short("a").await, Err(AppsError::AuditUnavailable));
+    assert_eq!(rule(&apps, "b", false).await, Ok(vec![]));
+    assert_eq!(cut_short("c").await, Err(AppsError::AuditUnavailable));
+    let recorded = events(&audit).len();
+    assert_eq!(
+        rule(&apps, "a", true).await,
+        Err(AppsError::RequestConflict)
+    );
+    assert_eq!(events(&audit).len(), recorded, "nothing is recorded");
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    assert_eq!(rule(&apps, "c", true).await, Ok(vec!["notes".to_owned()]));
+    assert_eq!(
+        rule(&apps, "a", true).await,
+        Err(AppsError::RequestConflict)
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_retried_block_answered() {
+    let (_folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    assert_eq!(rule(&apps, "b1", true).await, Ok(vec!["notes".to_owned()]));
+    assert_eq!(rule(&apps, "b2", false).await, Ok(vec![]));
+    install_from(&apps, &package, &digest).await;
+    let recorded = events(&audit).len();
+    assert_eq!(
+        rule(&apps, "b1", true).await,
+        Ok(vec!["notes".to_owned()]),
+        "a finished request is answered as it was"
+    );
+    assert_eq!(
+        apps.block_source(owner(), None, "b1".into(), source("example.org"), true)
+            .await,
+        Err(AppsError::RequestConflict)
+    );
+    assert_eq!(
+        rule(&apps, "b2", true).await,
+        Err(AppsError::RequestConflict)
+    );
+    assert_eq!(events(&audit).len(), recorded, "nothing is recorded");
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    assert_eq!(apps.admits(&id("notes")).await, Ok(()));
+
+    *audit.refuse_once_at.lock().unwrap() = Some(recorded + 2);
+    assert_eq!(
+        rule(&apps, "b3", true).await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert_eq!(rule(&apps, "b4", false).await, Ok(vec![]));
+    apps.uninstall(owner(), None, "u1".into(), id("notes"))
+        .await
+        .unwrap();
+    install_from(&apps, &package, &digest).await;
+    let recorded = events(&audit).len();
+    assert_eq!(
+        rule(&apps, "b3", true).await,
+        Err(AppsError::RequestConflict),
+        "an unfinished block another rule replaced is never applied"
+    );
+    assert_eq!(events(&audit).len(), recorded);
+    assert_eq!(apps.admits(&id("notes")).await, Ok(()));
+    let another = AppsCaller {
+        principal_id: "another".into(),
+        ..owner()
+    };
+    assert_eq!(
+        apps.block_source(another, None, "b1".into(), source("example.org"), true)
+            .await,
+        Ok(vec![]),
+        "a request id is one admin's"
+    );
+}
+
+async fn removed_unrecorded(blocked: bool) -> (tempfile::TempDir, Arc<Kept>, InlinePackage) {
+    let (folder, apps, audit) = apps_with_credentials();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    install_from(&apps, &package, &digest).await;
+    let kept = events(&audit).len();
+    let refused = if blocked {
+        *audit.refuse_from.lock().unwrap() = Some(kept + 3);
+        rule(&apps, "b1", true).await.err()
+    } else {
+        *audit.refuse_from.lock().unwrap() = Some(kept + 2);
+        apps.uninstall(owner(), None, "u1".into(), id("notes"))
+            .await
+            .err()
+    };
+    assert_eq!(refused, Some(AppsError::AuditUnavailable));
+    assert!(apps.installed().await.unwrap().is_empty(), "the row went");
+    assert!(matches!(
+        events(&audit).last(),
+        Some(AppsEvent::UninstallRequested { .. })
+    ));
+    *audit.refuse_from.lock().unwrap() = None;
+    (folder, audit, package)
+}
+
+fn removals(audit: &Kept) -> Vec<(String, AppsCaller, AppsCause)> {
+    audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|record| record.event == AppsEvent::Uninstalled)
+        .map(|record| {
+            assert_eq!(record.app_id, "notes");
+            (
+                record.request_id.clone(),
+                record.caller.clone(),
+                record.cause.clone(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_plugin_006_removal_outcome_kept() {
+    let by_the_block = (
+        "b1".to_owned(),
+        owner(),
+        AppsCause::SourceBlocked {
+            source: source("example.com"),
+        },
+    );
+    let (folder, audit, _) = removed_unrecorded(true).await;
+    let apps = reopened(&folder, &audit);
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(apps.settle_unrecorded(), Err(AppsError::AuditUnavailable));
+    *audit.refuse_from.lock().unwrap() = None;
+    assert_eq!(apps.settle_unrecorded(), Ok(1));
+    assert_eq!(apps.settle_unrecorded(), Ok(0));
+    assert_eq!(removals(&audit), std::slice::from_ref(&by_the_block));
+    let operations: Vec<String> = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|record| {
+            matches!(
+                record.event,
+                AppsEvent::UninstallRequested { .. } | AppsEvent::Uninstalled
+            )
+        })
+        .map(|record| record.operation_id.clone())
+        .collect();
+    assert_eq!(
+        operations[0], operations[1],
+        "the outcome is the operation's"
+    );
+
+    let (folder, audit, _) = removed_unrecorded(true).await;
+    let apps = reopened(&folder, &audit);
+    assert_eq!(
+        rule(&apps, "b1", true).await,
+        Ok(vec!["notes".to_owned()]),
+        "the block asked again records the removal and names the app"
+    );
+    assert_eq!(removals(&audit), [by_the_block]);
+
+    let by_the_person = [("u1".to_owned(), owner(), AppsCause::CallerRequested)];
+    let (folder, audit, _) = removed_unrecorded(false).await;
+    let apps = reopened(&folder, &audit);
+    assert_eq!(
+        apps.uninstall(owner(), None, "u1".into(), id("notes"))
+            .await,
+        Ok("notes".to_owned()),
+        "the uninstall asked again is answered once its record is kept"
+    );
+    assert_eq!(removals(&audit), by_the_person);
+    assert_eq!(
+        apps.uninstall(owner(), None, "u2".into(), id("notes"))
+            .await,
+        Err(AppsError::NotInstalled)
+    );
+
+    let (folder, audit, package) = removed_unrecorded(false).await;
+    let apps = reopened(&folder, &audit);
+    let digest = apps.review(&package).await.unwrap().digest;
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        apps.install(
+            owner(),
+            "i2".into(),
+            &package,
+            &digest,
+            SetupChoice::default()
+        )
+        .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(apps.installed().await.unwrap().is_empty());
+    *audit.refuse_from.lock().unwrap() = None;
+    install_from(&apps, &package, &digest).await;
+    assert_eq!(removals(&audit), by_the_person);
+    let after: Vec<AppsEvent> = events(&audit);
+    let gone = after
+        .iter()
+        .position(|event| *event == AppsEvent::Uninstalled);
+    let back = after
+        .iter()
+        .rposition(|event| matches!(event, AppsEvent::InstallRequested { .. }));
+    assert!(
+        gone < back,
+        "the removal is recorded before the new install"
+    );
+}
+
+struct Later;
+
+impl nessa_auth::application::ports::Clock for Later {
+    fn unix_milliseconds(&self) -> u64 {
+        86_400_000
+    }
+}
+
+#[test]
+fn spec_plugin_006_a_removal_recorded_twice_is_one_record() {
+    use super::infrastructure::DurableAppsAudit;
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    let removal = AppsRecord {
+        operation_id: "op".into(),
+        request_id: "b1".into(),
+        app_id: "notes".into(),
+        caller: owner(),
+        cause: AppsCause::SourceBlocked {
+            source: source("example.com"),
+        },
+        event: AppsEvent::Uninstalled,
+    };
+    let first = DurableAppsAudit::new(directory.clone(), Arc::new(Noon));
+    let again = DurableAppsAudit::new(directory.clone(), Arc::new(Later));
+    first.record(&removal).unwrap();
+    again.record(&removal).unwrap();
+    assert!(again
+        .record(&AppsRecord {
+            request_id: "b2".into(),
+            ..removal
+        })
+        .is_err());
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+    let kept: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(directory.join("app-op-uninstalled.json")).unwrap())
+            .unwrap();
+    assert_eq!(kept["cause"], "source_blocked");
+    assert_eq!(kept["blockedSource"], "example.com");
+    assert_eq!(kept["initiator"]["principalId"], "owner");
+}
+
+#[tokio::test]
+async fn spec_plugin_006_approval_needs_source() {
+    use nessa_apps_core::update::VersionTrust;
+    let (_folder, apps, audit) = apps();
+    let local = apps
+        .starter("notes".into(), "1.0.0".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        approve(&apps, "a1".into(), &local.package).await,
+        Err(AppsError::SourceMissing)
+    );
+    assert!(events(&audit).is_empty(), "nothing is recorded or kept");
+    assert_eq!(
+        apps.review(&local.package).await.unwrap().trust,
+        VersionTrust::Local
+    );
+    let vouched = sourced(&local.package, "apps.example.com");
+    assert_eq!(
+        rule(&apps, "b1", true).await,
+        Ok(vec![]),
+        "a block does not decide whether a version can be approved"
+    );
+    assert_eq!(approve(&apps, "a2".into(), &vouched).await, Ok(true));
+    assert_eq!(
+        apps.review(&vouched).await.unwrap().trust,
+        VersionTrust::Blocked
+    );
+    assert_eq!(rule(&apps, "b2", false).await, Ok(vec![]));
+    assert_eq!(
+        apps.review(&vouched).await.unwrap().trust,
+        VersionTrust::ApprovedByTeam
+    );
+    assert!(apps
+        .catalogue()
+        .await
+        .unwrap()
+        .iter()
+        .any(|entry| entry.app_id == "notes" && entry.trust == VersionTrust::ApprovedByTeam));
+}
+
+fn version_5_store(folder: &std::path::Path) -> std::path::PathBuf {
+    let root = folder.join("private");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join("apps.sqlite3");
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(include_str!(
+            "../../../nessa-app-package/tests/fixtures/installed_store_v5.sql"
+        ))
+        .unwrap();
+    path
+}
+
+fn stored_manifest(package: &InlinePackage) -> Vec<u8> {
+    nessa_app_package::admit_inline_package(package)
+        .unwrap()
+        .manifest()
+        .json()
+        .to_vec()
+}
+
+fn older_team_install(folder: &std::path::Path, package: &InlinePackage) {
+    let path = version_5_store(folder);
+    let verified = nessa_app_package::admit_inline_package(package).unwrap();
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO installed_apps (app_id, manifest) VALUES ('notes', ?1)",
+            [verified.manifest().json()],
+        )
+        .unwrap();
+    for (name, bytes) in verified.assets() {
+        connection
+            .execute(
+                "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES ('notes', ?1, ?2)",
+                nessa_local_database::rusqlite::params![name, bytes],
+            )
+            .unwrap();
+    }
+    connection
+        .execute(
+            "INSERT INTO installed_app_setup (app_id, install_id, step, generation, trust)
+             VALUES ('notes', 'install-notes', 3, 0, 'team')",
+            [],
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update() {
+    use super::application::UpdateOutcome;
+    use nessa_apps_core::update::VersionTrust;
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], Some("apps.example.com")).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    assert_eq!(approve(&apps, "a1".into(), &next).await, Ok(true));
+    let answered = apps
+        .update(owner(), Some(&Chats::default()), "u1".into(), &next, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Asked { review, .. } = answered else {
+        panic!("the update installed without asking: {answered:?}");
+    };
+    assert_eq!(review.trust, VersionTrust::ApprovedByTeam);
+    assert_eq!(apps.installed().await.unwrap()[0].package_version, "1.0.0");
+}
+
+fn lowered() -> AppsEvent {
+    AppsEvent::TrustLowered {
+        install_id: "install-notes".into(),
+        package_version: Some("1.0.0".into()),
+        before: "team",
+        after: "local",
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_older_stores_lowered_trust_is_recorded_once() {
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        reopened(&folder, &audit).settle_unrecorded(),
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    let apps = reopened(&folder, &audit);
+    assert_eq!(apps.settle_unrecorded(), Ok(1));
+    assert_eq!(apps.settle_unrecorded(), Ok(0));
+    let records = audit.records.lock().unwrap().clone();
+    let [record] = records.as_slice() else {
+        panic!("one record was expected: {records:?}");
+    };
+    assert_eq!(
+        (record.app_id.as_str(), &record.cause, &record.event),
+        ("notes", &AppsCause::StoreUpgraded, &lowered())
+    );
+
+    let directory = folder.path().join("audit");
+    for start in ["first", "again"] {
+        let held = folder.path().join(start);
+        nessa_local_storage::create_directory(&held).unwrap();
+        older_team_install(&held, &first);
+        let apps = InstalledApps::new(
+            Box::new(SqliteAppStore::open(&held.join("private").join("apps.sqlite3")).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        );
+        assert_eq!(apps.settle_unrecorded(), Ok(1));
+    }
+    let kept: Vec<serde_json::Value> = std::fs::read_dir(&directory)
+        .unwrap()
+        .map(|file| serde_json::from_slice(&std::fs::read(file.unwrap().path()).unwrap()).unwrap())
+        .collect();
+    let [kept] = kept.as_slice() else {
+        panic!("one durable record was expected: {kept:?}");
+    };
+    assert_eq!(kept["kind"], "app_trust");
+    assert_eq!(kept["phase"], "trust_lowered");
+    assert_eq!(
+        kept["operationId"],
+        "store-upgrade-6-trust-notes-install-notes"
+    );
+    assert_eq!(kept["cause"], "store_upgraded");
+    assert_eq!(kept["initiator"], serde_json::json!({ "kind": "system" }));
+    assert_eq!(
+        kept["details"],
+        serde_json::json!({
+            "installId": "install-notes",
+            "packageVersion": "1.0.0",
+            "before": "team",
+            "after": "local",
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_005_lowered_trust_is_recorded_before_the_app_changes() {
+    let (_starting, starter, _) = apps();
+    let (first, first_digest) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let (next, _) = version_of(&starter, "1.1.0", &["list"], &[], None).await;
+    for change in ["install", "update", "uninstall"] {
+        let folder = tempfile::tempdir().unwrap();
+        older_team_install(folder.path(), &first);
+        let audit = Arc::new(Kept::default());
+        let apps = reopened(&folder, &audit);
+        let asked = || async {
+            let chats = Chats::default();
+            match change {
+                "install" => apps
+                    .install(
+                        owner(),
+                        "c1".into(),
+                        &first,
+                        &first_digest,
+                        SetupChoice::default(),
+                    )
+                    .await
+                    .map(drop),
+                "update" => apps
+                    .update(owner(), Some(&chats), "c1".into(), &next, None)
+                    .await
+                    .map(drop),
+                _ => apps
+                    .uninstall(owner(), Some(&chats), "c1".into(), id("notes"))
+                    .await
+                    .map(drop),
+            }
+        };
+        *audit.refuse_from.lock().unwrap() = Some(0);
+        assert_eq!(asked().await, Err(AppsError::AuditUnavailable), "{change}");
+        assert_eq!(
+            apps.installed().await.unwrap()[0].package_version,
+            "1.0.0",
+            "{change}"
+        );
+        *audit.refuse_from.lock().unwrap() = None;
+        assert_eq!(asked().await, Ok(()), "{change}");
+        assert_eq!(apps.settle_unrecorded(), Ok(0), "{change}");
+        let events = events(&audit);
+        assert_eq!(events[0], lowered(), "{change}: {events:?}");
+        assert!(events.len() > 1, "{change}");
+        assert_eq!(
+            events.iter().filter(|event| **event == lowered()).count(),
+            1,
+            "{change}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_uninstall_that_cannot_record_lowered_trust_still_stops_the_app() {
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"))
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    assert!(chats.is_fenced("app:owner:notes"));
+    assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_plugin_005_an_app_is_not_removed_while_its_lowered_trust_is_owed() {
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["list"], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    let audit = Arc::new(Kept::default());
+    let apps = reopened(&folder, &audit);
+    let chats = Chats::default();
+    chats.hold("app:owner:notes", "n1", true);
+    *audit.refuse_once_at.lock().unwrap() = Some(0);
+    let uninstall = || apps.uninstall(owner(), Some(&chats), "u1".into(), id("notes"));
+    assert_eq!(uninstall().await, Err(AppsError::AuditUnavailable));
+    assert!(chats.of("app:owner:notes").is_empty());
+    assert_eq!(apps.installed().await.unwrap().len(), 1);
+    assert!(!events(&audit).contains(&lowered()));
+
+    assert_eq!(uninstall().await, Ok("notes".into()));
+    let events = events(&audit);
+    let settled = events.iter().position(|event| *event == lowered());
+    let asked = events
+        .iter()
+        .position(|event| matches!(event, AppsEvent::UninstallRequested { .. }));
+    assert!(settled.is_some() && settled < asked, "{events:?}");
+    assert_eq!(
+        events.iter().filter(|event| **event == lowered()).count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_018_two_drops_of_one_version_are_two_records() {
+    let (_starting, starter, _) = apps();
+    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    let recorded = || {
+        std::fs::read_dir(&directory).map_or(0, |records| {
+            records
+                .map(|record| {
+                    let text = std::fs::read(record.unwrap().path()).unwrap();
+                    let record: serde_json::Value = serde_json::from_slice(&text).unwrap();
+                    assert_eq!(record["details"]["digest"], digest);
+                })
+                .count()
+        })
+    };
+    let settle = |path: &std::path::Path| {
+        InstalledApps::new(
+            Box::new(SqliteAppStore::open(path).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        )
+        .settle_unrecorded()
+    };
+    let approved_again = |folder: &std::path::Path| {
+        nessa_local_storage::create_directory(folder).unwrap();
+        let path = version_5_store(folder);
+        nessa_local_database::rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO team_approved_packages (app_id, digest, manifest)
+                 VALUES ('notes', ?1, ?2)",
+                nessa_local_database::rusqlite::params![digest, stored_manifest(&package)],
+            )
+            .unwrap();
+        path
+    };
+    let first = folder.path().join("first");
+    nessa_local_storage::create_directory(&first).unwrap();
+    assert_eq!(settle(&older_store(&first, &digest)), Ok(1));
+    assert_eq!(recorded(), 1);
+    assert_eq!(
+        settle(&approved_again(&folder.path().join("second"))),
+        Ok(1)
+    );
+    assert_eq!(recorded(), 2, "the version dropped again is a new record");
+    assert_eq!(settle(&approved_again(&folder.path().join("third"))), Ok(1));
+    assert_eq!(
+        recorded(),
+        2,
+        "the same drop recorded again is the same record"
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other() {
+    let (folder, audit, _) = removed_unrecorded(false).await;
+    let database = folder.path().join("private").join("apps.sqlite3");
+    let connection = nessa_local_database::rusqlite::Connection::open(&database).unwrap();
+    for app in ["calendar", "tasks"] {
+        connection
+            .execute(
+                "INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+                 VALUES (?1, ?2, 6)",
+                [app, &"a".repeat(64)],
+            )
+            .unwrap();
+    }
+    drop(connection);
+    let apps = reopened(&folder, &audit);
+    let before = events(&audit).len();
+    *audit.refuse_once_at.lock().unwrap() = Some(before);
+    assert_eq!(apps.settle_unrecorded(), Err(AppsError::AuditUnavailable));
+    let settled: Vec<String> = audit.records.lock().unwrap()[before..]
+        .iter()
+        .map(|record| record.app_id.clone())
+        .collect();
+    assert_eq!(settled, ["tasks", "notes"]);
+    assert_eq!(
+        apps.settle_unrecorded(),
+        Ok(1),
+        "only the refused one is owed"
+    );
+    assert_eq!(
+        audit.records.lock().unwrap().last().unwrap().app_id,
+        "calendar"
     );
 }

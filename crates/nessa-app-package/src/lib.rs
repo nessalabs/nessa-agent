@@ -52,6 +52,6 @@ pub use infrastructure::shipped::{shipped_package, shipped_version, ShippedRefus
 
 #[cfg(feature = "disposable-store")]
 pub use infrastructure::installed_store::{
-    AppSetup, InstalledApp, InstalledAppStore, StoreError, MAX_APPROVED_VERSIONS,
-    MAX_BLOCKED_SOURCES,
+    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
+    LoweredTrust, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };

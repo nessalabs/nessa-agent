@@ -702,6 +702,27 @@ describe("the app setup sheet", () => {
     expect(answered).toBe(false)
   })
 
+  it("[PLUGIN-005|test|local-update-asks-again] answers an update that asks after the window went", async () => {
+    let answer: ((checked: unknown) => void) | undefined
+    const update = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+    const gateway = {
+      installed: async () => [],
+      update,
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+    await drawn(gateway)
+    let answered: boolean | undefined
+    await act(async () => {
+      void context
+        ?.update(gateway, pageApp.package)
+        .then((updated) => (answered = updated))
+    })
+    expect(update).toHaveBeenCalledOnce()
+    await act(async () => root.unmount())
+    answer?.({ kind: "asked", review: pageApp.review, turnedOff: [] })
+    await vi.waitFor(() => expect(answered).toBe(false))
+    expect(update).toHaveBeenCalledOnce()
+  })
+
   it("[PLUGIN-004|test|sheet-every-step] gives focus back to what opened it after it moved to Settings and back", async () => {
     const gateway = {
       installed: async () => [],

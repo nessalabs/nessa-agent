@@ -55,10 +55,28 @@ export async function installPackage(
   change: (manifest: Record<string, unknown>) => Record<string, unknown>,
   runtime?: "node",
 ): Promise<{ readonly requestedCapabilities: readonly string[] }> {
+  const { package: pkg, review } = await changedStarter(
+    owner,
+    appId,
+    "1.0.0",
+    change,
+    runtime,
+  )
+  await owner.apps.install(pkg, review.digest, randomUUID())
+  return review
+}
+
+export async function changedStarter(
+  owner: PersonClient,
+  appId: string,
+  version: string,
+  change: (manifest: Record<string, unknown>) => Record<string, unknown>,
+  runtime?: "node",
+) {
   const made =
     runtime === undefined
-      ? await owner.apps.starter(appId, "1.0.0")
-      : await owner.apps.starter(appId, "1.0.0", runtime)
+      ? await owner.apps.starter(appId, version)
+      : await owner.apps.starter(appId, version, runtime)
   const manifest = change(
     JSON.parse(Buffer.from(made.package.manifest, "base64").toString()),
   )
@@ -66,9 +84,7 @@ export async function installPackage(
     ...made.package,
     manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
   }
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID())
-  return review
+  return { package: pkg, review: await owner.apps.review(pkg) }
 }
 
 export async function connectApp(

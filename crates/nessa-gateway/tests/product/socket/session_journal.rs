@@ -2,7 +2,7 @@ use super::*;
 use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal, SessionRecord};
 
 #[derive(Default)]
-struct Journal {
+pub(super) struct Journal {
     records: std::sync::Mutex<Vec<SessionRecord>>,
     broken: bool,
 }
@@ -29,7 +29,7 @@ impl Journal {
             .collect()
     }
 
-    async fn settled(&self, count: usize) -> Vec<SessionRecord> {
+    pub(super) async fn settled(&self, count: usize) -> Vec<SessionRecord> {
         timeout(Duration::from_secs(1), async {
             loop {
                 let records = self.records.lock().unwrap().clone();
