@@ -81,6 +81,7 @@ export declare const isDeletePageRequest: Validator<Contract.DeletePageRequest>
 export declare const isDeleteSaveRequest: Validator<Contract.DeleteSaveRequest>
 export declare const isDeviceHolder: Validator<Contract.DeviceHolder>
 export declare const isDeviceId: Validator<Contract.DeviceId>
+export declare const isDeviceIntroduction: Validator<Contract.DeviceIntroduction>
 export declare const isDigest: Validator<Contract.Digest>
 export declare const isDraft: Validator<Contract.Draft>
 export declare const isDraftChanged: Validator<Contract.DraftChanged>
@@ -328,6 +329,7 @@ export declare const isOpenSocketPath: Validator<Contract.OpenSocketPath>
 export declare const isListPagesQuery: Validator<Contract.ListPagesQuery>
 export declare const isReadPageToCopyPath: Validator<Contract.ReadPageToCopyPath>
 export declare const isDownloadFileToCopyPath: Validator<Contract.DownloadFileToCopyPath>
+export declare const isForgetPagesPath: Validator<Contract.ForgetPagesPath>
 export declare const isReadPagePath: Validator<Contract.ReadPagePath>
 export declare const isDeletePagePath: Validator<Contract.DeletePagePath>
 export declare const isSetDraftPath: Validator<Contract.SetDraftPath>

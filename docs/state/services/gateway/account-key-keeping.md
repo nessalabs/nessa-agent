@@ -131,3 +131,4 @@ was shut out can get back in.
 
 - [Let a new device into the account key](account-device-approval.md)
 - [Turn server access on and off](account-key-choices.md)
+- [Which of your devices the others trust](account-device-trust.md)

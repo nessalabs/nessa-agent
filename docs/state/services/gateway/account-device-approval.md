@@ -55,6 +55,10 @@ sequenceDiagram
   N->>N: opens it and checks it is the account it was answered for
 ```
 
+Each device also has a signing key of its own. The promise and the digits cover
+both, so each side knows the other's afterwards. What that is for is in
+[Which of your devices the others trust](account-device-trust.md).
+
 ## The new device
 
 ```mermaid

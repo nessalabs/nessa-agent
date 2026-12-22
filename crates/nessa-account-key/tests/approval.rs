@@ -4,7 +4,9 @@ use nessa_account_key::application::{Outcome, Status, Upkept};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
 use nessa_cloud_contract::{AccountKeyHalves, Approval, ApprovalAnswer, ApprovalShown};
-use nessa_cloud_sealing::{to_text, AccountKeys as KeyPairs, AccountSecret};
+use nessa_cloud_sealing::{
+    public_half, signing_half, to_text, AccountKeys as KeyPairs, AccountSecret,
+};
 use support::{account, by_person, lets_in, numbers, order, Cloud, OsEntropy};
 
 const TEN_MINUTES_MS: u64 = 10 * 60 * 1000;
@@ -244,6 +246,7 @@ async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
         .halves();
     desktop.directory.tell(Lie::Answer(ApprovalAnswer {
         by: laptop.name.clone(),
+        signing: to_text(&support::half(8)),
         nonce: to_text(&[7; 32]),
         account_key: AccountKeyHalves {
             version: 1,
@@ -274,6 +277,62 @@ async fn spec_acctkey_012_a_swapped_key_changes_the_number() {
 }
 
 #[tokio::test]
+async fn spec_acctkey_012_a_swapped_signing_key_changes_the_number_or_shows_none() {
+    let other = to_text(&support::half(8));
+    for (swaps_answer, swaps_shown) in [(false, false), (true, false), (false, true)] {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let desktop = cloud.device(1, 2, None);
+        desktop
+            .keys()
+            .ask_to_be_let_in(order(desktop.keys()))
+            .await
+            .unwrap();
+        laptop
+            .keys()
+            .approvals(&order(laptop.keys()))
+            .await
+            .unwrap();
+        let sent = laptop.vault.kept(&laptop.account).letting_in[0]
+            .answer
+            .clone();
+        let mut answer = ApprovalAnswer {
+            by: sent.by,
+            signing: to_text(&sent.signing),
+            nonce: to_text(&sent.nonce),
+            account_key: AccountKeyHalves {
+                version: sent.version,
+                sealing: to_text(&sent.halves.sealing),
+                signing: to_text(&sent.halves.signing),
+            },
+        };
+        if swaps_answer {
+            answer.signing.clone_from(&other);
+        }
+        desktop.directory.tell(Lie::Answer(answer));
+        let here = desktop.keys().status().await.unwrap().joining.unwrap();
+        let joining = desktop.vault.kept(&desktop.account);
+        let mut shown = ApprovalShown {
+            sealing: to_text(&public_half(&joining.sealing).unwrap()),
+            signing: to_text(&signing_half(&joining.signing)),
+            nonce: to_text(joining.joining.unwrap().nonce.expose()),
+        };
+        if swaps_shown {
+            shown.signing.clone_from(&other);
+        }
+        laptop.directory.tell(Lie::Shown(shown));
+        let listed = laptop
+            .keys()
+            .approvals(&order(laptop.keys()))
+            .await
+            .unwrap();
+        let there = listed.into_iter().find_map(|one| one.number);
+        assert_eq!(there.is_none(), swaps_shown);
+        assert_eq!(here.number == there, !swaps_answer && !swaps_shown);
+    }
+}
+
+#[tokio::test]
 async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
@@ -291,6 +350,7 @@ async fn spec_acctkey_012_a_key_that_breaks_its_promise_is_never_shown_a_number(
     desktop.keys().status().await.unwrap();
     laptop.directory.tell(Lie::Shown(ApprovalShown {
         sealing: to_text(&support::half(9)),
+        signing: to_text(&support::half(8)),
         nonce: to_text(&[9; 32]),
     }));
     let listed = laptop

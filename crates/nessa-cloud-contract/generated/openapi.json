@@ -7110,7 +7110,7 @@
     "/_api/v1/live/rooms/{room}/content/{digest}": {
       "put": {
         "operationId": "uploadContent",
-        "description": "For people whose liveRole is edit or more, and always for the owner in the page's current room. limit_reached looks at the size the room would have after the swap, not at both copies together. Uploading the same bytes again is harmless, so there is no request id. Content no one names within an hour is removed.",
+        "description": "For people whose liveRole is edit or more, and always for the owner in the page's current room. limit_reached looks at the size the room would have after the swap, not at both copies together. Uploading the same bytes again is harmless, so there is no request id. Content no one names within an hour is removed, and so are the oldest when people upload many. On temporarily_unavailable, try again.",
         "parameters": [
           {
             "name": "room",
@@ -9130,6 +9130,122 @@
                   "properties": {
                     "error": {
                       "$ref": "#/components/schemas/ReleaseGone"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SlowDown"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/TemporarilyUnavailable"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/_api/v1/pages/accounts/{account}/forget": {
+      "post": {
+        "operationId": "forgetPages",
+        "description": "For nessa-cloud, with its service token, once an account is deleted. From the first call on, nothing the account published is served and nobody signs in as it here. That covers apps, docs, older sites and shared notes, with their drafts and live content. Copies that other people made stay. A 503 means some records are still going: they go on by themselves, and a later call answers 204. After a 204 the stored files follow within minutes. Safe to repeat.",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "There is no content to send for this request, but the headers may be useful."
+          },
+          "400": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/InvalidRequest"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/SignInRequired"
+                    }
+                  },
+                  "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "$ref": "#/components/schemas/Forbidden"
                     }
                   },
                   "description": "Every refusal has this body. A refusal means nothing changed, except temporarily_unavailable."
@@ -13744,12 +13860,17 @@
         "type": "object",
         "required": [
           "by",
+          "signing",
           "nonce",
           "accountKey"
         ],
         "properties": {
           "by": {
             "$ref": "#/components/schemas/DeviceId"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Bytes32",
+            "description": "The answering device's own public half, not the account's."
           },
           "nonce": {
             "$ref": "#/components/schemas/Bytes32"
@@ -13932,10 +14053,14 @@
         "type": "object",
         "required": [
           "sealing",
+          "signing",
           "nonce"
         ],
         "properties": {
           "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "signing": {
             "$ref": "#/components/schemas/Bytes32"
           },
           "nonce": {
@@ -14868,7 +14993,9 @@
         "required": [
           "kind",
           "device",
-          "sealing"
+          "sealing",
+          "signing",
+          "introductions"
         ],
         "properties": {
           "kind": {
@@ -14882,14 +15009,40 @@
           },
           "sealing": {
             "$ref": "#/components/schemas/Bytes32"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "introductions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceIntroduction"
+            },
+            "maxItems": 100
           }
         },
-        "description": "One of the person's devices, their own server included."
+        "description": "One of the person's devices, their own server included. signing is the public half of the device's own Ed25519 key, which no other device holds."
       },
       "DeviceId": {
         "type": "string",
         "pattern": "^device_[0-9a-f]{32}$",
         "description": "One of a person's devices or servers. Minted by the device."
+      },
+      "DeviceIntroduction": {
+        "type": "object",
+        "required": [
+          "by",
+          "signature"
+        ],
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/Signature"
+          }
+        },
+        "description": "One of the person's devices saying that another one is theirs. by is the public half it signs with. Readers check signature, the service doesn't."
       },
       "Digest": {
         "type": "string",
@@ -15359,7 +15512,8 @@
             "$ref": "#/components/schemas/ConnectionId"
           },
           "page": {
-            "$ref": "#/components/schemas/LivePage"
+            "$ref": "#/components/schemas/LivePage",
+            "description": "room, key, generation and liveRole are those of the room that was joined, which is movedFrom when the owner reads the old one."
           },
           "role": {
             "$ref": "#/components/schemas/PageRole",
@@ -15807,7 +15961,7 @@
             "format": "int32"
           }
         },
-        "description": "What the room accepts from this connection. A bigger change is refused with too_large, and more signals than this are dropped."
+        "description": "What the room accepts from this connection. Both sizes are bytes after base64url is decoded, sealed bytes included. A bigger change is refused with too_large, and more signals than this are dropped."
       },
       "LiveMessage": {
         "type": "object",
@@ -15987,6 +16141,10 @@
           "waitsForContent": {
             "type": "boolean",
             "description": "Only for the owner: true after a mode change until replaceContent, and never when there was nothing to move. Until then nobody else can join. It also ends when movedFrom does."
+          },
+          "hasContent": {
+            "type": "boolean",
+            "description": "Only for the owner: true when anything was ever kept in this room, or its content still waits in movedFrom."
           }
         },
         "description": "The live side of a page, as the caller may see it. contract/releases owns mode and room. revision counts changes to together, anyone, key and generation."
@@ -17709,6 +17867,7 @@
           "requestId",
           "revision",
           "content",
+          "through",
           "key"
         ],
         "properties": {
@@ -17720,6 +17879,10 @@
           },
           "content": {
             "$ref": "#/components/schemas/UploadedContent"
+          },
+          "through": {
+            "$ref": "#/components/schemas/Order",
+            "description": "The last change of the room the caller has applied. 0 in a new room. When the room has a later one, the answer is changed and nothing is replaced: read on, then send it again."
           },
           "key": {
             "anyOf": [

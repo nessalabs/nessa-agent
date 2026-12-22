@@ -105,6 +105,7 @@ models link back to the source that owns those decisions.
 - [When a live document runs out of versions](live-doc-cap.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
 - [Let a new device into the account key](account-device-approval.md) (proposed)
+- [Which of your devices the others trust](account-device-trust.md) (proposed)
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)
