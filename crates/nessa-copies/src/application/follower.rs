@@ -1,6 +1,7 @@
 use super::both_sides::PAGE;
 use super::door::Door;
 use super::halt::{Halt, Waiting};
+use super::lock_again::Listed;
 use super::paging::{Pages, MOST_COPY_PAGES};
 use super::sealing::new_id;
 use super::CopyPorts;
@@ -39,6 +40,7 @@ pub(super) struct Memory {
     start_after: Option<String>,
     pub(super) step_failed: Option<(String, u64)>,
     pub(super) signed_out: Vec<(String, CopyNote)>,
+    pub(super) listed: Option<Listed>,
 }
 
 #[derive(Default)]
@@ -121,7 +123,12 @@ impl Copies {
         self.changed.notify_one();
     }
 
+    pub fn look_now(&self) {
+        self.wake();
+    }
+
     pub fn sign_in_changed(&self) {
+        self.memory().listed = None;
         self.door.open();
         self.wake();
     }

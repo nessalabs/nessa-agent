@@ -3853,7 +3853,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CopiesComputers
         | ProductMethod::CopiesList
         | ProductMethod::CopiesFind
-        | ProductMethod::CopiesRead => Box::pin(async move { super::copies::dispatch(frame) }),
+        | ProductMethod::CopiesRead => {
+            Box::pin(async move { super::copies::dispatch(state, session, frame).await })
+        }
         ProductMethod::AccountKeyStatus
         | ProductMethod::AccountKeyCreate
         | ProductMethod::AccountKeyRequestApproval
@@ -4964,8 +4966,15 @@ mod tests {
     mod publish_tests {
         include!("../../tests/product/socket/publish.rs");
     }
-    mod account_key_tests {
-        include!("../../tests/product/socket/account_key.rs");
+    mod cloud_computer {
+        include!("../../tests/product/socket/cloud_computer.rs");
+
+        mod account_key_tests {
+            include!("../../tests/product/socket/account_key.rs");
+        }
+        mod copies_tests {
+            include!("../../tests/product/socket/copies.rs");
+        }
     }
     mod live_docs_tests {
         include!("../../tests/product/socket/live_docs.rs");

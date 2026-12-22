@@ -26,6 +26,14 @@ impl AccountStanding {
     pub fn is_off(&self) -> bool {
         self.standing.phase == Phase::Off
     }
+
+    pub fn copies(&self) -> bool {
+        matches!(self.standing.phase, Phase::Starting | Phase::On)
+    }
+
+    pub fn copies_for_another(&self, person: &str) -> bool {
+        self.copies() && self.person != person
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

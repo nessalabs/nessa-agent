@@ -95,6 +95,7 @@ export { credentialBounds } from "./credential-api.js"
 
 export type { VaultApi } from "./vault-api.js"
 export type { AccountKeyApi } from "./account-key-api.js"
+export type { CopiesApi } from "./copies-api.js"
 export type { PagesApi } from "./pages-api.js"
 export type { NessaCloudApi } from "./nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "./nessa-cloud-hooks-api.js"

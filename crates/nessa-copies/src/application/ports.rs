@@ -137,6 +137,8 @@ pub trait CopyKeys: Send + Sync {
         copy: Unsigned<'_>,
         signature: &Signature,
     ) -> Result<bool, KeyProblem>;
+
+    async fn all_ended(&self);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,8 +175,6 @@ pub trait CopySource: Send + Sync {
     ) -> Result<Vec<OwnedArtifact>, SourceProblem>;
 
     async fn change_of(&self, person: &str, artifact: &str) -> Result<Option<u64>, SourceProblem>;
-
-    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem>;
 
     async fn artifact(&self, person: &str, artifact: &str)
         -> Result<SourceArtifact, SourceProblem>;

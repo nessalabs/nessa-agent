@@ -1,7 +1,7 @@
 use nessa_copies::application::{
     ArtifactCopyState, Copies, CopiesStore, CopyPorts, CopyReader, Turn,
 };
-use nessa_copies::domain::{ByPerson, CopyEvent, SignedIn};
+use nessa_copies::domain::{ByPerson, CopyEvent, SignedIn, Span};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{
     Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
@@ -23,6 +23,7 @@ pub fn signed_in(account: &str, gateway: &str) -> SignedIn {
         gateway: gateway.into(),
         base: "https://pages.invalid".parse().unwrap(),
         token: String::from("token").into(),
+        span: Span::default(),
     }
 }
 
