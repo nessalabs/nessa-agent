@@ -28,6 +28,7 @@ toml_edit = { version = "=0.25.13", default-features = false, features = ["parse
 tempfile = "3"
 httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
+nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-https-archives = { path = "../nessa-https-archives" }
@@ -41,6 +42,7 @@ nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-copies = { path = "../nessa-copies" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
 nessa-issues = { path = "../nessa-issues" }
@@ -60,6 +62,8 @@ nessa-sdk = { path = "../nessa-sdk" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-docs = { path = "../nessa-docs" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

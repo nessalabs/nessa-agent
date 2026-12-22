@@ -16,6 +16,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{ArtifactEdits, ToolRules, MAX_DIRECTORY_PATH_BYTES};
 use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
+use crate::live_docs::{DOC_EVENT_SLOTS, MAX_JOINED, MAX_UNREAD_BYTES};
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
@@ -25,6 +26,12 @@ use nessa_app_package::MAX_PAGE_RECORDS;
 use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES, MAX_SHELF_BYTES};
 use nessa_attachments::application::{AttachmentLimits, HeldReads};
 use nessa_attachments::domain::Attachment;
+use nessa_docs_core::admission::{
+    CHANGE_PER_DOCUMENT, COPY_AFTER_BYTES, COPY_AFTER_CHANGES, MAX_CONNECTIONS, MAX_PRESENCE_BYTES,
+    MAX_WAITING_EVENTS, STATE_PER_DOCUMENT,
+};
+use nessa_docs_core::edits::MAX_EDITS;
+use nessa_docs_core::version_timer::VERSION_AFTER_MS;
 use nessa_peer_gateways::application::DISCOVERY_WINDOW;
 use nessa_peer_gateways::infrastructure::{
     AUDIT_QUEUE, POLL_BACKOFF_CAP, POLL_INTERVAL, PREEMPT, READS_AT_ONCE, READ_BUDGET,
@@ -178,7 +185,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "socket.ordinary_lane",
             tier: "derived",
-            owner: "ordinary slots plus app calls per socket",
+            owner: "ordinary slots plus app calls per socket plus live_doc.event_slots",
             meaning: "a response that does not fit the ordinary lane closes the socket",
         },
         Limit {
@@ -596,6 +603,78 @@ fn catalogue() -> &'static [Limit] {
             owner: "MAX_PAGE_BYTES in crates/nessa-gateway/src/providers/slots.rs",
             meaning: "a provider's slot page larger than this is not shown, and the issue shows plain",
         },
+        Limit {
+            id: "live_doc.joined",
+            tier: "fixed",
+            owner: "MAX_JOINED in crates/nessa-gateway/src/live_docs/desk.rs",
+            meaning: "a `doc.join` past this many documents open on one connection is refused live_full; `doc.leave` makes room",
+        },
+        Limit {
+            id: "live_doc.unread_bytes",
+            tier: "fixed",
+            owner: "MAX_UNREAD_BYTES in crates/nessa-gateway/src/live_docs/desk.rs",
+            meaning: "a `doc.join` that would leave more than this many bytes of documents unread on one connection is refused live_full; reading a document's parts makes room",
+        },
+        Limit {
+            id: "live_doc.event_slots",
+            tier: "fixed",
+            owner: "DOC_EVENT_SLOTS in crates/nessa-gateway/src/live_docs/desk.rs",
+            meaning: "this many of a connection's document events wait to be sent at once; the others wait their turn and take no room from its other requests",
+        },
+        Limit {
+            id: "live_doc.connections",
+            tier: "fixed",
+            owner: "MAX_CONNECTIONS in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a `doc.join` past this many connections in one document is refused live_full",
+        },
+        Limit {
+            id: "live_doc.waiting_events",
+            tier: "fixed",
+            owner: "MAX_WAITING_EVENTS in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a connection with this many of a document's events unsent is ended with `doc.ended` behind, and joins again",
+        },
+        Limit {
+            id: "live_doc.presence_bytes",
+            tier: "fixed",
+            owner: "MAX_PRESENCE_BYTES in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a cursor or selection longer than this is refused too_large",
+        },
+        Limit {
+            id: "live_doc.change_per_document",
+            tier: "fixed",
+            owner: "CHANGE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs",
+            meaning: "one change may weigh this many times the largest document; past it `doc.change` is refused too_large",
+        },
+        Limit {
+            id: "live_doc.state_per_document",
+            tier: "fixed",
+            owner: "STATE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a document with its editing history may weigh this many times the largest document; past it a change is refused too_large",
+        },
+        Limit {
+            id: "live_doc.edits",
+            tier: "fixed",
+            owner: "MAX_EDITS in crates/nessa-docs-core/src/edits.rs",
+            meaning: "an agent's edit of a live document with more replacements than this is refused",
+        },
+        Limit {
+            id: "live_doc.copy_after_changes",
+            tier: "fixed",
+            owner: "COPY_AFTER_CHANGES in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a document's log with this many changes is replaced by one copy",
+        },
+        Limit {
+            id: "live_doc.copy_after_bytes",
+            tier: "fixed",
+            owner: "COPY_AFTER_BYTES in crates/nessa-docs-core/src/admission.rs",
+            meaning: "a document's log of this many bytes is replaced by one copy",
+        },
+        Limit {
+            id: "live_doc.version_after",
+            tier: "fixed",
+            owner: "VERSION_AFTER_MS in crates/nessa-docs-core/src/version_timer.rs",
+            meaning: "typing waits at most this long, in milliseconds, for a version of its own",
+        },
     ]
 }
 
@@ -819,6 +898,18 @@ pub fn effective_json(
     );
     put("issue_slots.connection_pages", count(MAX_CONNECTION_PAGES));
     put("issue_slots.page_bytes", count(MAX_PAGE_BYTES));
+    put("live_doc.joined", count(MAX_JOINED));
+    put("live_doc.unread_bytes", count(MAX_UNREAD_BYTES));
+    put("live_doc.event_slots", count(DOC_EVENT_SLOTS));
+    put("live_doc.connections", count(MAX_CONNECTIONS));
+    put("live_doc.waiting_events", count(MAX_WAITING_EVENTS));
+    put("live_doc.presence_bytes", count(MAX_PRESENCE_BYTES));
+    put("live_doc.change_per_document", count(CHANGE_PER_DOCUMENT));
+    put("live_doc.state_per_document", count(STATE_PER_DOCUMENT));
+    put("live_doc.edits", count(MAX_EDITS));
+    put("live_doc.copy_after_changes", COPY_AFTER_CHANGES);
+    put("live_doc.copy_after_bytes", COPY_AFTER_BYTES);
+    put("live_doc.version_after", VERSION_AFTER_MS);
     serde_json::Value::Object(values.into_iter().collect())
 }
 

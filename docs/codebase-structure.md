@@ -2962,6 +2962,15 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
   approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
   README maps each file to the library it uses.
+- `crates/nessa-account-key-core`: what a device decides about the account key, with no
+  I/O: letting a device in, which record to believe, the next upkeep step. Each
+  `*_proofs.rs` holds the Kani proofs of the file beside it. Rules:
+  [account-key.md](../design/features/gateway/account-key.md).
+- `crates/nessa-account-key`: runs those decisions. `application/keys.rs` keeps the key,
+  `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
+  left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
+  supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
+  that can fail on demand (feature `stand-in`). Its README says how to use it.
 
 ## Reusable local vault
 
@@ -3053,11 +3062,13 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
 | `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, and recovery at start |
 | `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
-| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log and the wall clock |
+| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
+| `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent |
+| `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |
 
 ```text
-doc.* handlers, agent tools
+product::docs ──▶ live_docs::DocDesk, agent tools
        │ call
        ▼
 application::LiveDocs ──one for each open document──▶ application::session
@@ -3066,7 +3077,7 @@ application::LiveDocs ──one for each open document──▶ application::ses
 application::ports                                    nessa-docs-core
   DocMerge     ◀── infrastructure::YrsMerge, stand_ins::PlainMerge
   DocLog       ◀── infrastructure::SqlDocLog, stand_ins::MemoryDocLog
-  DocVersions  ◀── stand_ins::MemoryVersions
+  DocVersions  ◀── infrastructure::ArtifactVersions, stand_ins::MemoryVersions
   DocAccess    ◀── stand_ins::MemoryAccess
   DocClock     ◀── infrastructure::WallClock, stand_ins::ManualClock
 ```
@@ -3081,7 +3092,34 @@ with, then `+` and the whole document.
 
 Versions stay with the artifact store and access with its policy; this crate
 only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
-for the artifact store and the `doc.*` methods.
+for the gateway to open the artifact store, and until then `doc.*` answers
+`not_available_yet`.
+
+## Cloud copies
+
+A computer's encrypted copies in Nessa Cloud are made, removed and read by
+[`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
+[encrypted copies](../design/features/gateway/cloud-copies.md); its charts are
+[Keep a copy in Nessa Cloud](state/services/gateway/copy-follower.md) and
+[Turning copies on and off](state/services/gateway/copy-standing.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-copies-core` | With no I/O: a computer's standing, one artifact's next step, the files that fit in a copy, and the waits |
+| `crates/nessa-copies/src/application/follower.rs` | The one loop that makes copies right, one artifact at a time |
+| `crates/nessa-copies/src/application/control.rs` | Turning copies on and off, leaving an artifact out, and stopping at sign-out |
+| `crates/nessa-copies/src/application/door.rs` | Whose turn it is, and that signing out lets only the stop through |
+| `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
+| `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
+| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
+| `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |
+| `crates/nessa-copies/src/application/sealing` | What a part and the details are sealed as |
+| `crates/nessa-copies/src/infrastructure` | The cloud over HTTP, the SQL store and the wall clock |
+| `crates/nessa-copies/src/stand_ins` | A cloud that keeps the contract's shelf, keys and artifacts in memory, with faults a test can order |
+
+What an artifact says stays with the artifact store and its keys with the account
+key; this crate only asks for them. Nothing constructs `Copies` in a gateway
+yet: that waits for both and for the `copies.*` methods.
 
 ## Issues
 
