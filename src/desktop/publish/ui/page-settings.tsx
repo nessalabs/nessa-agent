@@ -50,6 +50,7 @@ function Settings({
   const sharing = useSharing(source, { pageId })
   const [tab, setTab] = useState<Tab>("general")
   const [asked, setAsked] = useState<PageAccess | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const answered = useCallback(() => setAsked(null), [])
   const { read } = sharing
   const value = read.kind === "read" ? read.value : undefined
@@ -101,7 +102,9 @@ function Settings({
             </TabsList>
           </Tabs>
           <div className="publish-page-body">
-            {shownTab === "general" ? <General {...live} onDeleted={onBack} /> : null}
+            {shownTab === "general" ? (
+              <General {...live} onDelete={() => setDeleting(true)} />
+            ) : null}
             {shownTab === "people" ? (
               live.page.kind === "app" ? (
                 <AppPeople {...live} />
@@ -133,6 +136,14 @@ function Settings({
           <ReadShown read={read}>{() => null}</ReadShown>
         </div>
       )}
+      {deleting ? (
+        <DeletePage
+          source={source}
+          pageId={pageId}
+          onClose={() => setDeleting(false)}
+          onDeleted={onBack}
+        />
+      ) : null}
     </div>
   )
 }
@@ -142,9 +153,8 @@ const unlockNames = {
   servers: "Nessa’s servers too",
 } as const
 
-function General({ onDeleted, ...live }: LiveProps & { onDeleted: () => void }) {
-  const { source, sharing, page } = live
-  const [deleting, setDeleting] = useState(false)
+function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
+  const { sharing, page } = live
   const busy = isBusy(sharing)
   const { serversCanRead } = pageAsPressed(page, openChange(sharing.change))
   return (
@@ -199,23 +209,10 @@ function General({ onDeleted, ...live }: LiveProps & { onDeleted: () => void }) 
       />
       <div className="publish-row publish-delete-row">
         <span className="publish-row-name">Delete this page</span>
-        <Button
-          variant="danger"
-          size="28"
-          className="publish-delete"
-          onClick={() => setDeleting(true)}
-        >
+        <Button variant="danger" size="28" className="publish-delete" onClick={onDelete}>
           Delete…
         </Button>
       </div>
-      {deleting ? (
-        <DeletePage
-          source={source}
-          pageId={page.pageId}
-          onClose={() => setDeleting(false)}
-          onDeleted={onDeleted}
-        />
-      ) : null}
     </>
   )
 }

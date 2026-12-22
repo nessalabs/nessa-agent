@@ -194,7 +194,7 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
   return reason === "" || reason === lead
 }
 
-function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
+export function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const now = useNow(1000)
   const left = Math.max(0, Math.ceil((deadline.dueAtMs - now) / 1000))
   const whole = Math.max(1, Math.ceil(deadline.waitMs / 1000))

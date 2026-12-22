@@ -6,7 +6,6 @@ import { hasNativeHost } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import "./publish.css"
 
-const openPage = openInBrowser(hasNativeHost())
 const shownFor = 1_600
 type Copied = "no" | "yes" | "failed"
 const said: Readonly<Record<Copied, string>> = {
@@ -34,7 +33,7 @@ export function LinkAddress({ url }: { url: string }) {
 export function LinkRow({
   url,
   mayOpen = true,
-  onOpen = openPage,
+  onOpen = openInBrowser(hasNativeHost()),
 }: {
   url: string
   mayOpen?: boolean

@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  initialSidebarView,
+  type SidebarViewState,
+} from "../../workspace/model/sidebar-view"
+import { SidebarViewProvider } from "../../workspace/ui/chrome/sidebar-view"
+import { shareWindow, type ShareWindow } from "../testing/share-window"
+import { isOff, maybe, nameOf, pick, press, said } from "../testing/share-window"
+import { LibraryPlace } from "./library-place"
+
+const tripPage = "page-trip-planner"
+
+let window_: ShareWindow
+let went: ReturnType<typeof vi.fn>
+afterEach(() => window_.close())
+
+async function opened(scene: string, page: string | undefined = tripPage) {
+  window_ = shareWindow(scene)
+  went = vi.fn()
+  const state: SidebarViewState = { ...initialSidebarView, page }
+  await window_.show(
+    <SidebarViewProvider value={{ state, dispatch: went }}>
+      <LibraryPlace>The whole Library</LibraryPlace>
+    </SidebarViewProvider>,
+  )
+}
+
+const changes = () => window_.sent.map(({ change }) => change)
+const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].map(nameOf)
+
+describe("a page's settings", () => {
+  it("[SHARE-008|test|settings-tabs] shows its rules, people, opens and versions, and leads back", async () => {
+    await opened("page-general")
+    expect(tabs()).toEqual(["General", "People", "Visits", "Versions"])
+    expect(said()).toContain("trip-planner-sam.nessa.page")
+    expect(said()).not.toContain("The whole Library")
+    await press("tab", "People")
+    expect(said()).toContain("Maya")
+    await press("button", "Library")
+    expect(went).toHaveBeenCalledWith({ type: "showLibrary" })
+  })
+
+  it("[SHARE-008|test|settings-tabs] has no opens for a private page, which the cloud does not count", async () => {
+    await opened("page-doc", "page-lisbon-notes")
+    expect(tabs()).toEqual(["General", "People", "Versions"])
+    await pick("Who can unlock it", "Nessa’s servers too")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "let_servers_read", on: true, understood: true }),
+    ])
+  })
+
+  it("[SHARE-008|test|visits-chart] adds up the opens of the days shown", async () => {
+    await opened("page-visits")
+    await press("tab", "Visits")
+    expect(said()).toContain("430 opens")
+    await pick("Shown days", "Last 7 days")
+    expect(said()).toContain("238 opens")
+  })
+
+  it("[SHARE-008|test|go-back-version] brings an earlier version back", async () => {
+    await opened("publish-versions")
+    await press("tab", "Versions")
+    expect(said()).toContain("Votes on every idea")
+    await press("button", "Go back to this")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "make_live", releaseId: "trip-planner-2" }),
+    ])
+    expect((await window_.source.page(tripPage)).liveVersion).toBe(2)
+  })
+
+  it("[SHARE-008|test|earlier-copies] goes back to what people had added before", async () => {
+    await opened("people-history")
+    await press("tab", "People")
+    await press("button", "Earlier copies")
+    expect(said()).toContain("Kept before Maya went back")
+    await press("button", "Go back to this")
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "go_back_to_content", copyId: "copy-3" }),
+    ])
+  })
+
+  it("[SHARE-008|test|settings-gone] says when the page is gone", async () => {
+    await opened("page-general", "page-nobody-has")
+    expect(said()).toContain("This page was deleted.")
+    expect(tabs()).toEqual([])
+  })
+
+  it("[SHARE-007|test|delete-asks] names the page, who is there and what is lost before it deletes", async () => {
+    await opened("page-delete")
+    await press("button", "Delete…")
+    expect(said()).toContain("Delete Trip planner?")
+    expect(said()).toContain("2 here now")
+    expect(said()).toContain("what people added on the page is deleted")
+    await press("button", "Cancel")
+    expect(changes()).toEqual([])
+    expect(maybe("dialog", "Delete Trip planner?")).toBeUndefined()
+  })
+
+  it("[SHARE-007|test|delete-done] goes back to the Library once the page is gone", async () => {
+    await opened("page-delete")
+    await press("button", "Delete…")
+    window_.setWeather({ kind: "slow" })
+    await press("button", "Delete")
+    expect(isOff("button", "Deleting…")).toBe(true)
+    expect(went).not.toHaveBeenCalled()
+    window_.setWeather({ kind: "fine" })
+    await window_.passTime()
+    await window_.passTime()
+    expect(changes()).toEqual([expect.objectContaining({ kind: "delete" })])
+    expect(went).toHaveBeenCalledWith({ type: "showLibrary" })
+  })
+})

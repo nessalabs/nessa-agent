@@ -7,8 +7,9 @@ import { selectAnswer } from "../../adapters/store/selectors"
 import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { publishAskWords, type PublishAsk } from "../../model/publish-ask"
-import type { Approval, ApprovalOption } from "../../model/transcript"
+import { shownWhole, type Approval, type ApprovalOption } from "../../model/transcript"
 import { failureCopy } from "../failure-copy"
+import { DeadlineRing } from "./approval-card"
 
 export function PublishAskCard({
   sessionId,
@@ -25,7 +26,7 @@ export function PublishAskCard({
   )
   const answer = useRememberedValue(sessionId, answerLive)
   if (answeredElsewhere(answer, approval.id)) return null
-  const waiting = answering(answer, approval.id)
+  const off = answering(answer, approval.id) || !shownWhole(approval)
   const { title, who, publish } = publishAskWords(ask)
   const once = approval.options.find((each) => each.choice === "once")
   const refuse = approval.options.find((each) => each.choice === "deny")
@@ -40,7 +41,10 @@ export function PublishAskCard({
       data-review={approval.id}
       data-publish-ask={ask.artifactId}
     >
-      <strong>{title}</strong>
+      <strong className="publish-ask-title">
+        {title}
+        {approval.deadline ? <DeadlineRing deadline={approval.deadline} /> : null}
+      </strong>
       {ask.url === undefined ? null : <LinkAddress url={ask.url} />}
       <span>{who}</span>
       {answer?.failure ? <span role="status">{failureCopy(answer.failure)}</span> : null}
@@ -50,7 +54,7 @@ export function PublishAskCard({
             <Button
               variant="ghost"
               size="30"
-              disabled={waiting}
+              disabled={off}
               onClick={() => {
                 openShareBox({
                   artifact: {
@@ -64,12 +68,7 @@ export function PublishAskCard({
             >
               Change…
             </Button>
-            <Button
-              variant="tinted"
-              size="30"
-              disabled={waiting}
-              onClick={() => no(refuse)}
-            >
+            <Button variant="tinted" size="30" disabled={off} onClick={() => no(refuse)}>
               Not now
             </Button>
           </>
@@ -78,7 +77,7 @@ export function PublishAskCard({
           <Button
             variant="inverse"
             size="30"
-            disabled={waiting}
+            disabled={off}
             onClick={() =>
               void dispatch(approve({ ...said, scope: "once", optionId: once.id }))
             }

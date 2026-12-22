@@ -1,20 +1,12 @@
 import type { ReactNode } from "react"
 import { refusalOf } from "../../cloud"
-import type { CloudRefusal } from "../../cloud/model/refusal"
+import { mayHaveHappened, type CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
 import { refusalWords } from "./refusal-words"
 import "./publish.css"
 
-const unanswered: readonly CloudRefusal["kind"][] = [
-  "unanswered",
-  "malformed",
-  "unavailable",
-]
-
 function failedWords(refusal: CloudRefusal): string {
-  return unanswered.includes(refusal.kind)
-    ? "Nessa Cloud didn’t answer."
-    : refusalWords(refusal)
+  return mayHaveHappened(refusal) ? "Nessa Cloud didn’t answer." : refusalWords(refusal)
 }
 
 export function ReadFailed({ error, retry }: { error: unknown; retry: () => void }) {
