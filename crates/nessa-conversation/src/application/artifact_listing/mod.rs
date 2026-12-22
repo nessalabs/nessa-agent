@@ -166,6 +166,13 @@ pub trait ArtifactListingStore: Send + Sync {
         bound: KindsBound,
     ) -> ConversationFuture<'_, Option<Vec<ChatFacets>>>;
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked>;
+    fn locate(&self, artifact: &str) -> ConversationFuture<'_, Option<Located>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Located {
+    pub conversation: String,
+    pub name: String,
 }
 
 pub struct ArtifactListingIndex {

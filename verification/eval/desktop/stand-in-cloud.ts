@@ -119,6 +119,10 @@ export async function startStandInCloud({
     accountToken: () => accountToken,
     writeConfig: (directory: string) =>
       writeCloudConfig(directory, url, spki.subarray(spki.length - 32).toString("hex")),
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
   }
 }
