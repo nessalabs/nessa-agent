@@ -262,6 +262,7 @@ impl PageBuilders {
 
     async fn account_now(
         &self,
+        asked: &Asked,
         page: &str,
         person: &str,
         before: Option<PersonBefore>,
@@ -273,12 +274,25 @@ impl PageBuilders {
             .everyone(page)
             .await
             .ok_or(BuildersProblem::Pages(PagesProblem::Unavailable))?;
-        Ok(
-            match everyone.into_iter().find(|member| member.member == person) {
-                None => Holder::NotOnTheList,
-                Some(member) => member.account.map_or(Holder::NoAccountYet, Holder::Account),
-            },
-        )
+        let Some(member) = everyone.into_iter().find(|member| member.member == person) else {
+            return Ok(Holder::NotOnTheList);
+        };
+        let Some(account) = member.account else {
+            return Ok(Holder::NoAccountYet);
+        };
+        let known = PersonBefore {
+            role: member.role,
+            account: Some(account.clone()),
+        };
+        self.forget(asked).await?;
+        self.begin(asked, &Some(known)).await?;
+        Ok(Holder::Account(account))
+    }
+
+    async fn is_off_the_list(&self, page: &str, person: &str) -> bool {
+        self.everyone(page)
+            .await
+            .is_some_and(|everyone| everyone.iter().all(|member| member.member != person))
     }
 
     pub async fn remove_person(
@@ -309,11 +323,15 @@ impl PageBuilders {
                 revision: change,
             };
             let turn = self.parts.keys.turn(page).await;
-            let holder = self.account_now(page, person, before.person).await?;
+            let holder = self
+                .account_now(&asked_here, page, person, before.person)
+                .await?;
             match self.parts.pages.remove(page, person, &asked).await {
                 Ok(()) => {}
                 Err(PagesProblem::NotFound)
-                    if before.again && matches!(holder, Holder::Account(_)) => {}
+                    if before.again
+                        && matches!(holder, Holder::Account(_))
+                        && self.is_off_the_list(page, person).await => {}
                 Err(problem) => return Err(of_person(problem)),
             }
             let left = match &holder {

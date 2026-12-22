@@ -91,8 +91,10 @@ impl PageBuilders {
         asked: &Asked,
     ) -> Result<(), BuildersProblem> {
         match self.parts.shelf.filed(caller, &asked.key).await? {
-            Some(_) => Err(BuildersProblem::RequestReused),
-            None => Ok(()),
+            Some(_) if self.parts.requests.find(&asked.key).await?.is_none() => {
+                Err(BuildersProblem::RequestReused)
+            }
+            _ => Ok(()),
         }
     }
 

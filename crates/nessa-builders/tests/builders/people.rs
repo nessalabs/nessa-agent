@@ -536,6 +536,66 @@ async fn spec_pagebuild_015_someone_who_joined_meanwhile_loses_the_key() {
 }
 
 #[tokio::test]
+async fn spec_pagebuild_015_an_account_found_late_is_remembered() {
+    for via in BOTH {
+        for answer_lost in [true, false] {
+            let both = two_builders(via).await;
+            let builders = &both.dana.builders;
+            let ravi = builders
+                .invite(
+                    &caller(),
+                    "ravi",
+                    &both.page,
+                    "ravi@example.com",
+                    InviteRole::View,
+                )
+                .await
+                .unwrap()
+                .member;
+            let remove = || async {
+                builders
+                    .remove_person(&caller(), "one", &both.page, &ravi.member, ravi.revision)
+                    .await
+            };
+            both.dana.pages.fail_next("remove", [Fault::Offline]);
+            remove().await.unwrap_err();
+            both.service.accept(&both.page, &ravi.member, "user_ravi");
+            if answer_lost {
+                both.dana.pages.fail_next("remove", [Fault::AnswerLost]);
+            } else {
+                both.dana.keys.refuse("vault_locked");
+            }
+            assert_eq!(remove().await.is_err(), answer_lost);
+            both.dana.keys.allow();
+            remove().await.unwrap();
+            assert_eq!(both.dana.keys.taken_back().len(), 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_not_found_alone_is_no_removal() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        let remove = || async {
+            both.dana
+                .builders
+                .remove_person(&caller(), "one", &both.page, &ravi, 1)
+                .await
+        };
+        both.dana
+            .pages
+            .fail_next("remove", [Fault::Offline, Fault::Forgotten]);
+        remove().await.unwrap_err();
+        assert_eq!(remove().await, Err(BuildersProblem::PersonNotFound));
+        assert!(both.dana.keys.taken_back().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn spec_pagebuild_015_a_removal_whose_key_holder_is_not_known_says_so() {
     for via in BOTH {
         let both = two_builders(via).await;
