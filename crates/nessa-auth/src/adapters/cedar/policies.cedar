@@ -132,6 +132,90 @@ when {
     principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
+@id("page.read")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"page.read",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("page.publish")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"page.publish",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("page.share")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"page.share",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("copies.read")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"copies.read",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("copies.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"copies.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("accountKey.read")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"accountKey.read",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
+@id("accountKey.manage")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"accountKey.manage",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.role == "admin" &&
+    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+};
+
 @id("app_credential.owner_only")
 forbid (
     principal is Nessa::Actor,

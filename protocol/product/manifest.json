@@ -2227,6 +2227,390 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "NessaCloudDeadLettersResult"
+    },
+    "artifact.create": {
+      "params": "ArtifactCreateParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifact.rename": {
+      "params": "ArtifactRenameParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifact.move": {
+      "params": "ArtifactMoveParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "ArtifactPlacement"
+    },
+    "artifact.delete": {
+      "params": "ArtifactDeleteParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifact.chats": {
+      "params": "ArtifactChatsParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactChatsResult"
+    },
+    "artifact.link": {
+      "params": "ArtifactLinkParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifact.unlink": {
+      "params": "ArtifactLinkParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "artifact.subscribe": {
+      "params": "ArtifactSubscribeParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "ArtifactSubscribeResult"
+    },
+    "artifact.unsubscribe": {
+      "params": "ArtifactUnsubscribeParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "folder.list": {
+      "params": "FolderListParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "FolderListResult"
+    },
+    "folder.create": {
+      "params": "FolderCreateParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folder.rename": {
+      "params": "FolderRenameParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folder.move": {
+      "params": "FolderMoveParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "FolderChangeResult"
+    },
+    "folder.delete": {
+      "params": "FolderDeleteParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "LibraryChangeResult"
+    },
+    "doc.join": {
+      "params": "DocJoinParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "DocJoinResult"
+    },
+    "doc.part": {
+      "params": "DocPartParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "DocPartResult"
+    },
+    "doc.change": {
+      "params": "DocChangeParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DocChangeResult"
+    },
+    "doc.presence": {
+      "params": "DocPresenceParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "doc.done": {
+      "params": "DocDoneParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DocDoneResult"
+    },
+    "doc.leave": {
+      "params": "DocLeaveParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
+    "page.list": {
+      "params": "PageListParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageListResult"
+    },
+    "page.find": {
+      "params": "PageFindParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageFindResult"
+    },
+    "page.read": {
+      "params": "PageReadParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageResult"
+    },
+    "page.releases": {
+      "params": "PageReleasesParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageReleasesResult"
+    },
+    "page.saves": {
+      "params": "PageSavesParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageSavesResult"
+    },
+    "page.visits": {
+      "params": "PageVisitsParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PageVisitsResult"
+    },
+    "page.publish": {
+      "params": "PagePublishParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.restore": {
+      "params": "PageRestoreParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.restoreSave": {
+      "params": "PageRestoreSaveParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageRestoreSaveResult"
+    },
+    "page.setAccess": {
+      "params": "PageSetAccessParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.setOptions": {
+      "params": "PageSetOptionsParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.setLive": {
+      "params": "PageSetLiveParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.setServerUnlock": {
+      "params": "PageSetServerUnlockParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.takeDown": {
+      "params": "PageTakeDownParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.delete": {
+      "params": "PageDeleteParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageDeleteResult"
+    },
+    "page.invite": {
+      "params": "PageInviteParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PagePersonResult"
+    },
+    "page.setRole": {
+      "params": "PageSetRoleParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PagePersonResult"
+    },
+    "page.removePerson": {
+      "params": "PageRemovePersonParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageRemovePersonResult"
+    },
+    "page.publishDraft": {
+      "params": "PagePublishDraftParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.closeDraft": {
+      "params": "PageCloseDraftParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.people": {
+      "params": "PagePeopleParams",
+      "grant": "page.read",
+      "lane": "requests",
+      "result": "PagePeopleResult"
+    },
+    "page.copy": {
+      "params": "PageCopyParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageArtifactResult"
+    },
+    "page.checkOut": {
+      "params": "PageCheckOutParams",
+      "grant": "page.publish",
+      "lane": "requests",
+      "result": "PageArtifactResult"
+    },
+    "copies.status": {
+      "params": null,
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesStatus"
+    },
+    "copies.set": {
+      "params": "CopiesSetParams",
+      "grant": "copies.manage",
+      "lane": "requests",
+      "result": "CopiesChangeResult"
+    },
+    "copies.setArtifact": {
+      "params": "CopiesSetArtifactParams",
+      "grant": "copies.manage",
+      "lane": "requests",
+      "result": "CopiesChangeResult"
+    },
+    "copies.computers": {
+      "params": "CopiesComputersParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesComputersResult"
+    },
+    "copies.list": {
+      "params": "CopiesListParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesListResult"
+    },
+    "copies.find": {
+      "params": "CopiesFindParams",
+      "grant": "copies.read",
+      "lane": "requests",
+      "result": "CopiesFindResult"
+    },
+    "copies.read": {
+      "params": "CopiesReadParams",
+      "grant": "copies.read",
+      "lane": "artifactReads",
+      "result": "CopiesReadResult"
+    },
+    "accountKey.status": {
+      "params": null,
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyStatus"
+    },
+    "accountKey.create": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.requestApproval": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.confirmRequest": {
+      "params": "AccountKeyConfirmParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.cancelRequest": {
+      "params": "AccountKeyRequestParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.approvals": {
+      "params": "AccountKeyApprovalsParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyApprovalsResult"
+    },
+    "accountKey.approve": {
+      "params": "AccountKeyApproveParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.deny": {
+      "params": "AccountKeyDenyParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.recover": {
+      "params": "AccountKeyRecoverParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.devices": {
+      "params": "AccountKeyDevicesParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyDevicesResult"
+    },
+    "accountKey.removeDevice": {
+      "params": "AccountKeyRemoveDeviceParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.setServerAccess": {
+      "params": "AccountKeySetServerAccessParams",
+      "grant": "accountKey.manage",
+      "lane": "requests",
+      "result": "AccountKeyChangeResult"
+    },
+    "accountKey.unlocks": {
+      "params": "AccountKeyUnlocksParams",
+      "grant": "accountKey.read",
+      "lane": "requests",
+      "result": "AccountKeyUnlocksResult"
+    },
+    "nessaCloud.usage": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "CloudUsage"
     }
   },
   "events": {
@@ -2250,7 +2634,10 @@
     "artifact.changed": "ArtifactChanged",
     "terminal.output": "TerminalOutput",
     "terminal.listed": "TerminalListed",
-    "rule.changed": "RuleChanged"
+    "rule.changed": "RuleChanged",
+    "doc.changed": "DocChanged",
+    "doc.presence": "DocPresence",
+    "doc.ended": "DocEnded"
   },
   "handshakeMethod": "session.authenticate"
 }
