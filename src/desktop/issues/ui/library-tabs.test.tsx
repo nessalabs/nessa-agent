@@ -14,6 +14,7 @@ import {
   sendMessage,
 } from "../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
+import { openAppView } from "../../workspace/adapters/store/app-commands"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
 import {
   fakeSource,
@@ -247,6 +248,11 @@ describe("the Library as a place with tabs", () => {
     expect(host.querySelector(".artifact-tab-chat")?.textContent).toContain(
       "Its first chat was deleted.",
     )
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.setComposerText({ sessionId: started, text: "Shorten" }),
+      )
+    })
     await press("Hide chat")
     await press("Show chat")
     expect(front().chat.sessionId).toBe(started)
@@ -311,6 +317,51 @@ describe("the Library as a place with tabs", () => {
     })
     expect(store.getState().workspace.panes).toBe(before.workspace.panes)
     expect(tabs().tabs.map((tab) => tab.id)).toEqual([artifact, pageId])
+  })
+
+  it.each([
+    ["shown", ["Show chat"]],
+    ["hidden again", ["Show chat", "Hide chat"]],
+    ["never shown", []],
+  ])("[LIBTAB-012|test] opens an app with the chat %s", async (_, presses) => {
+    const { store } = await openPlan()
+    for (const label of presses) await press(label)
+    await act(async () => {
+      store.dispatch(openAppView({ app: { appId: "x", view: "v" }, beside: false }))
+    })
+    expect(JSON.stringify(store.getState().workspace.panes)).toContain("a:x")
+  })
+
+  it("[LIBTAB-003|test] leaves a hidden chat's news unread", async () => {
+    const { store, source } = await openPlan()
+    await press("Show chat")
+    await press("Hide chat")
+    expect(store.getState().workspace.panes).toBeNull()
+    const session = store.getState().workspace.sessions["a"]
+    if (!session) throw new Error("no chat")
+    source.calls.length = 0
+    await act(async () => {
+      source.emit({
+        kind: "session",
+        session: { ...session, unread: true, revision: session.revision + 1 },
+      })
+      await settle()
+    })
+    expect(source.calls.filter(([method]) => method === "markRead")).toEqual([])
+    expect(store.getState().workspace.sessions["a"]?.unread).toBe(true)
+  })
+
+  it("[LIBTAB-007|test] keeps the keyboard's place when the chat beside is deleted", async () => {
+    const { source } = await openPlan()
+    await press("Show chat")
+    named("Close chat").focus()
+    await act(async () => {
+      source.eraseChat("a")
+      await settle()
+    })
+    await eventually(() =>
+      expect(document.activeElement?.getAttribute("role")).toBe("tab"),
+    )
   })
 
   it("[LIBTAB-007|test] keeps the keyboard's place", async () => {

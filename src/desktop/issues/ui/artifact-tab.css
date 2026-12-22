@@ -107,15 +107,6 @@
   color: var(--foreground);
 }
 
-.library-home {
-  height: 100%;
-  overflow: auto;
-}
-
-.library-home[hidden] {
-  display: none;
-}
-
 @media (max-width: 760px) {
   .artifact-tab:has(> .artifact-tab-chat) > .artifact-tab-page {
     display: none;

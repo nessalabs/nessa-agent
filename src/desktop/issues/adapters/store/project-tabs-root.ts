@@ -537,7 +537,12 @@ function coordinatorAlone(state: Root, action: Action): Action {
 const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)
 
 function besideATab(state: Root, action: Action): Action {
-  if (!workspaceActions.openApp.match(action) || shownTab(state.issues.places) === null)
+  const shown = shownTab(state.issues.places)
+  if (
+    !workspaceActions.openApp.match(action) ||
+    shown === null ||
+    shown.tab?.kind === "artifact"
+  )
     return action
   return workspaceActions.openedAppBeside(action.payload)
 }
@@ -611,6 +616,27 @@ function keepingPages(reducer: RootReducer): RootReducer {
   }
 }
 
+const showsArtifactChat = ({ issues: { places } }: Root): boolean => {
+  const tab = shownTab(places)?.tab
+  return tab?.kind === "artifact" && tab.chat.shown
+}
+
+function withoutHiddenChat(before: Root, after: Root): Root {
+  const key = tabKeyOf(after.issues.places)
+  if (
+    key === null ||
+    key !== tabKeyOf(before.issues.places) ||
+    !showsArtifactChat(before) ||
+    showsArtifactChat(after)
+  )
+    return after
+  const { [key]: _, ...tabLayouts } = after.workspace.tabLayouts
+  return {
+    ...after,
+    workspace: withPanes({ ...after.workspace, tabLayouts }, null),
+  }
+}
+
 function splitsBesideArtifact(before: Root, after: Root): boolean {
   const key = tabKeyOf(before.issues.places)
   return (
@@ -654,7 +680,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
             forgot,
             frontsUnheld(forgot.issues.places, heldPages(homesOf(state))),
           )
-    const next = swapPanes(state, gone)
+    const next = withoutHiddenChat(state, swapPanes(state, gone))
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)

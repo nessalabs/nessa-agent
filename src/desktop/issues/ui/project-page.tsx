@@ -208,6 +208,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  const chatShown = front?.kind === "artifact" && front.chat.shown
   useEffect(() => {
     if (!library) return
     const frame = requestAnimationFrame(() => {
@@ -218,7 +219,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-  }, [library, shownId])
+  }, [library, shownId, chatShown])
   return (
     <div
       ref={page}
