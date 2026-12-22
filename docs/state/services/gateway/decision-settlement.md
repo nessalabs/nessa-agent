@@ -29,13 +29,13 @@ sources:
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
-sourceRevision: "91df9b0d4bf793d905f7935704db060c9dfa9e22"
+sourceRevision: "70831383453c5c2f25594bd2e0dbb9f3bb992f4e"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "91df9b0d4bf793d905f7935704db060c9dfa9e22"
+  sourceRevision: "70831383453c5c2f25594bd2e0dbb9f3bb992f4e"
   checker: tlc-1.7.4
   date: 2026-12-22T10:20:58.044Z
   config: tla/services/gateway/DecisionSettlement.cfg
