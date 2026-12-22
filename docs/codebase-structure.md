@@ -3219,8 +3219,15 @@ A computer's encrypted copies in Nessa Cloud are made, removed and read by
 | `crates/nessa-copies/src/stand_ins` | A cloud that keeps the contract's shelf, keys and artifacts in memory, with faults a test can order |
 
 What an artifact says stays with the artifact store and its keys with the account
-key; this crate only asks for them. Nothing constructs `Copies` in a gateway
-yet: that waits for both and for the `copies.*` methods.
+key; this crate only asks for them. In the gateway:
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-gateway/src/nessa_cloud/copies/application/keeper.rs` | When the copies look again, and that signing out ends them |
+| `crates/nessa-gateway/src/nessa_cloud/copies/infrastructure` | The copies' ports, answered by the sign-in, the account key and the artifact store; `locks.rs` lets the account key lock copies again |
+| `crates/nessa-gateway/src/product/copies.rs` | The `copies.*` methods, and who may use them |
+| `crates/nessa-gateway/src/product/copied_chats.rs` | A copy's comments, in the shape `artifact.comments` has |
+| `crates/nessa-server/src/composition/cloud_copies.rs` | Puts these together, over the leader's `cloud-copies.sqlite3` |
 
 ## Issues
 

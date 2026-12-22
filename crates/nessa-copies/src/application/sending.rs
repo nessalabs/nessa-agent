@@ -1,15 +1,20 @@
 use super::follower::Copies;
 use super::halt::Halt;
-use super::sealing::{contents_digest, new_id, seal_details, seal_part, SealedDetails};
+use super::sealing::{contents_digest, new_id, seal_details, seal_part, FilesOf};
 use super::{CopyKey, NewPart, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{AccountStanding, CloudProblem, Item, KeyProblem, Place, SignedIn};
-use nessa_cloud_contract::{Copy, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
+use nessa_cloud_contract::{Copy, CopyDetails, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
 use nessa_copies_core::artifact::Trouble;
 use nessa_copies_core::files::{
     first_that_fits, parts_of, Room, MOST_DETAILS_BYTES, MOST_PARTS, PART_BYTES,
 };
 
 const COMMENTS_TYPE: &str = "application/json";
+
+pub(super) struct Planned {
+    now: SourceArtifact,
+    groups: Vec<Group>,
+}
 
 struct Group {
     version: SourceVersion,
@@ -96,8 +101,8 @@ fn plan(now: &SourceArtifact) -> Option<Vec<Group>> {
     Some(groups.split_off(first))
 }
 
-fn details_of(now: &SourceArtifact, files: Vec<CopyFile>) -> SealedDetails {
-    SealedDetails {
+fn details_of(now: &SourceArtifact, files: Vec<CopyFile>) -> CopyDetails {
+    CopyDetails {
         change: now.change,
         conversation_id: now.conversation.clone(),
         chat_title: now
@@ -119,21 +124,9 @@ impl Copies {
         trust_cloud: bool,
     ) -> Result<(), Halt> {
         let account = &signed_in.account;
-        let now = self
-            .ports
-            .source
-            .artifact(&standing.person, &item.artifact)
-            .await?;
-        let Some(groups) = plan(&now) else {
-            let trouble = Trouble::Failed { change: now.change };
-            return self
-                .troubled(
-                    account,
-                    run,
-                    &item.artifact,
-                    (trouble, "too_large_or_empty"),
-                )
-                .await;
+        let artifact = &item.artifact;
+        let Some(planned) = self.planned(standing, run, artifact).await? else {
+            return Ok(());
         };
         let key_id = match &item.key {
             Some(key) => key.clone(),
@@ -156,6 +149,37 @@ impl Copies {
             }
             answer => answer?,
         };
+        self.send_with(signed_in, run, &sending, planned, (key, trust_cloud))
+            .await
+    }
+
+    pub(super) async fn planned(
+        &self,
+        standing: &AccountStanding,
+        run: u64,
+        artifact: &str,
+    ) -> Result<Option<Planned>, Halt> {
+        let source = &self.ports.source;
+        let now = source.artifact(&standing.person, artifact).await?;
+        if let Some(groups) = plan(&now) {
+            return Ok(Some(Planned { now, groups }));
+        }
+        let trouble = Trouble::Failed { change: now.change };
+        let trouble = (trouble, "too_large_or_empty");
+        self.troubled(&standing.account, run, artifact, trouble)
+            .await?;
+        Ok(None)
+    }
+
+    pub(super) async fn send_with(
+        &self,
+        signed_in: &SignedIn,
+        run: u64,
+        item: &Item,
+        Planned { now, groups }: Planned,
+        (key, trust_cloud): (CopyKey, bool),
+    ) -> Result<(), Halt> {
+        let account = &signed_in.account;
         let place = Self::place(signed_in, &item.artifact);
         let seen = self.ports.store.seen(&place).await?;
         let started = self
@@ -180,8 +204,8 @@ impl Copies {
             self.save(&attempt, &now, &groups, earlier.as_ref()).await?;
         }
         let saved = Item {
-            fact: sending.fact.saved(now.change),
-            ..sending
+            fact: item.fact.saved(now.change),
+            ..item.clone()
         };
         let at = Some(self.now_ms());
         self.ports
@@ -196,7 +220,7 @@ impl Copies {
         signed_in: &SignedIn,
         place: &Place,
         key: &CopyKey,
-    ) -> Result<Option<(Copy, SealedDetails)>, Halt> {
+    ) -> Result<Option<(Copy, CopyDetails)>, Halt> {
         let Some(copy) = self.ports.service.copy(signed_in, place).await? else {
             return Ok(None);
         };
@@ -212,7 +236,7 @@ impl Copies {
         attempt: &Attempt<'_>,
         now: &SourceArtifact,
         groups: &[Group],
-        earlier: Option<&(Copy, SealedDetails)>,
+        earlier: Option<&(Copy, CopyDetails)>,
     ) -> Result<(), Halt> {
         let mut newest_first: Vec<Vec<Sent>> = Vec::new();
         for group in groups.iter().rev() {
@@ -235,7 +259,7 @@ impl Copies {
         attempt: &Attempt<'_>,
         now: &SourceArtifact,
         group: &Group,
-        earlier: Option<&(Copy, SealedDetails)>,
+        earlier: Option<&(Copy, CopyDetails)>,
     ) -> Result<Vec<Sent>, Halt> {
         let mut sent = Vec::new();
         for file in &group.files {
@@ -360,7 +384,7 @@ impl Copies {
         place: &Place,
         (run, attempt, revision): (u64, u64, Option<u64>),
         key: &CopyKey,
-        details: &SealedDetails,
+        details: &CopyDetails,
         parts: Vec<CopyPart>,
     ) -> Result<SaveCopyRequest, Halt> {
         let next = revision.unwrap_or_default() + 1;
@@ -420,10 +444,7 @@ impl Copies {
     }
 }
 
-fn already_there(
-    earlier: Option<&(Copy, SealedDetails)>,
-    file: &CopyFile,
-) -> Option<Vec<CopyPart>> {
+fn already_there(earlier: Option<&(Copy, CopyDetails)>, file: &CopyFile) -> Option<Vec<CopyPart>> {
     let (copy, details) = earlier?;
     let (index, held) = details.content(file.version)?;
     if held.bytes != file.bytes {

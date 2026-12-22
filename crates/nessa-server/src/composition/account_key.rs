@@ -1,7 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{
-    application::{AccountKeeper, AccountKeys, SignedIn, World},
+    application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
     infrastructure::{
         http::{HttpKeyServices, SignedInAccess},
         os::OsEntropy,
@@ -15,8 +15,7 @@ use nessa_gateway::nessa_cloud::{
     account_key::{
         application::{KnownDevices, ThisDevice},
         infrastructure::{
-            CloudSignIns, DurableAccountKeyAudit, KeyClock, NoCopies, ReadersNotKnown,
-            SignedDeviceNames,
+            CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersNotKnown, SignedDeviceNames,
         },
     },
     application::{CloudConnectionWatcher, NessaCloudConnections},
@@ -35,9 +34,16 @@ pub(super) struct Inputs<'a> {
     pub(super) devices: Arc<SignedDevicesHttpClient>,
     pub(super) config: &'a NessaCloudConfig,
     pub(super) clock: Arc<dyn Clock>,
+    pub(super) copies: Arc<dyn LockedCopies>,
 }
 
-pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<AccountKeyRoutes>> {
+pub(super) struct Composed {
+    pub(super) routes: Arc<AccountKeyRoutes>,
+    pub(super) keys: Arc<AccountKeys>,
+    pub(super) signed_in: Arc<SignedIn>,
+}
+
+pub(super) fn compose(inputs: Inputs<'_>) -> Option<Composed> {
     let Inputs {
         namespace,
         vault,
@@ -45,6 +51,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<AccountKeyRoutes>> {
         devices,
         config,
         clock,
+        copies,
     } = inputs;
     let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
         access: Arc::new(NessaCloudVaultAccess(vault.clone())),
@@ -83,13 +90,13 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<AccountKeyRoutes>> {
         keys_seen: store,
         codes: Arc::new(codes.clone()),
         services,
-        copies: Arc::new(NoCopies),
+        copies,
         readers: Arc::new(ReadersNotKnown),
         audit: Arc::new(DurableAccountKeyAudit::new(audit, clock.clone())),
         clock: Arc::new(KeyClock(clock.clone())),
         entropy,
     }));
-    let keeper = Arc::new(AccountKeeper::new(keys, signed_in));
+    let keeper = Arc::new(AccountKeeper::new(keys.clone(), signed_in.clone()));
     tokio::spawn(AccountKeeper::run(Arc::downgrade(&keeper)));
     let names = SignedDeviceNames {
         client: devices,
@@ -99,9 +106,14 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<Arc<AccountKeyRoutes>> {
         machine: Arc::new(HostMachineName),
         platform: NessaCloudDirectory::platform(),
     };
-    Some(Arc::new(AccountKeyRoutes {
+    let routes = Arc::new(AccountKeyRoutes {
         keeper,
         codes,
         devices: Arc::new(KnownDevices::new(this, Arc::new(names), connections, clock)),
-    }))
+    });
+    Some(Composed {
+        routes,
+        keys,
+        signed_in,
+    })
 }

@@ -10,7 +10,6 @@ struct Kept {
     person: String,
     artifact: SourceArtifact,
     contents: BTreeMap<u32, Vec<u8>>,
-    shared_with: Vec<String>,
     is_unreadable: bool,
 }
 
@@ -37,7 +36,6 @@ impl MemorySource {
                 comments: None,
             },
             contents: BTreeMap::new(),
-            shared_with: Vec::new(),
             is_unreadable: false,
         });
         let number = one.artifact.oldest_first.len() as u32 + 1;
@@ -64,12 +62,6 @@ impl MemorySource {
         if let Some(one) = self.lock().get_mut(artifact) {
             one.artifact.change += 1;
             one.person = person.to_owned();
-        }
-    }
-
-    pub fn share(&self, artifact: &str, person: &str) {
-        if let Some(one) = self.lock().get_mut(artifact) {
-            one.shared_with.push(person.to_owned());
         }
     }
 
@@ -122,14 +114,6 @@ impl CopySource for MemorySource {
             .get(artifact)
             .filter(|one| one.person == person)
             .map(|one| one.artifact.change))
-    }
-
-    async fn sees(&self, person: &str, artifact: &str) -> Result<bool, SourceProblem> {
-        self.check().await?;
-        let is_theirs = |one: &Kept| {
-            one.person == person || one.shared_with.iter().any(|other| other == person)
-        };
-        Ok(self.lock().get(artifact).is_some_and(is_theirs))
     }
 
     async fn artifact(

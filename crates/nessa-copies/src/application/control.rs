@@ -1,7 +1,7 @@
 use super::door::Pass;
 use super::follower::Copies;
-use super::halt::{Halt, Waiting};
-use super::{CopiesStatus, StatusProblem};
+use super::halt::{artifacts_failed, storage_failed, Halt, Waiting};
+use super::CopiesStatus;
 use crate::domain::{
     By, ByPerson, Cause, CopyNote, CopyRequest, FactsChange, KeyProblem, Refused, SignedIn,
     SourceProblem, StoreProblem,
@@ -23,6 +23,7 @@ pub enum ChangeProblem {
     AccountKeyMissing,
     CloudUnavailable,
     ArtifactNotFound,
+    NotCopyable,
     RequestReused,
     StorageUnavailable,
 }
@@ -31,7 +32,9 @@ impl From<StoreProblem> for ChangeProblem {
     fn from(problem: StoreProblem) -> Self {
         match problem {
             StoreProblem::RequestReused => Self::RequestReused,
-            StoreProblem::Moved | StoreProblem::Unavailable(_) | StoreProblem::Corrupt(_) => {
+            StoreProblem::Moved => Self::StorageUnavailable,
+            StoreProblem::Unavailable(detail) | StoreProblem::Corrupt(detail) => {
+                storage_failed(&detail);
                 Self::StorageUnavailable
             }
         }
@@ -42,7 +45,10 @@ impl From<SourceProblem> for ChangeProblem {
     fn from(problem: SourceProblem) -> Self {
         match problem {
             SourceProblem::Gone => Self::ArtifactNotFound,
-            SourceProblem::Unavailable(_) => Self::StorageUnavailable,
+            SourceProblem::Unavailable(detail) => {
+                artifacts_failed(&detail);
+                Self::StorageUnavailable
+            }
         }
     }
 }
@@ -53,8 +59,10 @@ impl From<KeyProblem> for ChangeProblem {
             KeyProblem::VaultLocked => Self::VaultLocked,
             KeyProblem::NotSignedIn => Self::NotConnected,
             KeyProblem::Missing => Self::AccountKeyMissing,
+            KeyProblem::StorageUnavailable => Self::StorageUnavailable,
             KeyProblem::Changing
             | KeyProblem::Unavailable
+            | KeyProblem::SlowDown { .. }
             | KeyProblem::NotFound
             | KeyProblem::NotTrusted => Self::CloudUnavailable,
         }
@@ -82,15 +90,6 @@ impl From<Halt> for ChangeProblem {
     }
 }
 
-impl From<StatusProblem> for ChangeProblem {
-    fn from(problem: StatusProblem) -> Self {
-        match problem {
-            StatusProblem::VaultLocked => Self::VaultLocked,
-            StatusProblem::StorageUnavailable => Self::StorageUnavailable,
-        }
-    }
-}
-
 impl ChangeProblem {
     fn cause(self) -> &'static str {
         match self {
@@ -99,6 +98,7 @@ impl ChangeProblem {
             Self::AccountKeyMissing => "account_key_missing",
             Self::CloudUnavailable => "cloud_unavailable",
             Self::ArtifactNotFound => "artifact_not_found",
+            Self::NotCopyable => "not_copyable",
             Self::RequestReused => "request_conflict",
             Self::StorageUnavailable => "storage_unavailable",
         }
@@ -166,10 +166,14 @@ impl Copies {
         &self,
         asked: &Asked<'_>,
         account: Option<String>,
-        answer: Result<(), ChangeProblem>,
+        answer: Result<Phase, ChangeProblem>,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let Err(problem) = answer else {
-            return Ok(self.status().await?);
+        let problem = match answer {
+            Ok(phase) => {
+                let counted = self.status().await;
+                return Ok(counted.unwrap_or_else(|_| self.uncounted(phase)));
+            }
+            Err(problem) => problem,
         };
         let refused = Refused {
             account,
@@ -195,7 +199,7 @@ impl Copies {
         asked: &Asked<'_>,
         on: bool,
         account: &mut Option<String>,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         let pass = self.door.pass()?;
         let _nudge = Nudge {
             copies: self,
@@ -210,10 +214,12 @@ impl Copies {
             what: format!("{} {}", signed_in.account, asked.what),
         };
         if self.ports.store.was_asked(&request).await? {
-            return Ok(());
+            return Ok(self.standing_of(&signed_in.account).await?.standing.phase);
         }
         if on {
             self.ports.keys.ready().await?;
+            let person = &asked.by.principal;
+            self.ports.source.owned(person, None, 1).await?;
             self.finish_stopping(&signed_in).await?;
         }
         self.decide(pass, &signed_in, asked.by.clone(), request, on)
@@ -226,7 +232,7 @@ impl Copies {
         artifact: &str,
         copy: bool,
         account: &mut Option<String>,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         let pass = self.door.pass()?;
         let signed_in = self.signed_in().await?;
         *account = Some(signed_in.account.clone());
@@ -235,14 +241,19 @@ impl Copies {
             request: asked.request.to_owned(),
             what: format!("{} {artifact} {}", signed_in.account, asked.what),
         };
+        let standing = self.standing_of(&signed_in.account).await?;
+        let phase = standing.standing.phase;
         if self.ports.store.was_asked(&request).await? {
-            return Ok(());
+            return Ok(phase);
         }
         self.ports
             .source
             .change_of(&asked.by.principal, artifact)
             .await?
             .ok_or(ChangeProblem::ArtifactNotFound)?;
+        if standing.copies_for_another(&asked.by.principal) {
+            return Err(ChangeProblem::NotCopyable);
+        }
         let _deciding = self.door.decide(pass).await?;
         let note = self.note(By::Person(asked.by.clone()), Cause::Asked);
         self.ports
@@ -250,7 +261,7 @@ impl Copies {
             .leave_out(&signed_in.account, artifact, !copy, note, request)
             .await?;
         self.artifacts_changed();
-        Ok(())
+        Ok(phase)
     }
 
     pub async fn departing(&self, signed_in: &SignedIn, by: ByPerson) {
@@ -259,7 +270,10 @@ impl Copies {
         self.memory()
             .signed_out
             .push((signed_in.account.clone(), note));
-        let left = nessa_timer::clock::timeout(LEAVING_LASTS, self.leave(signed_in)).await;
+        let (left, _) = tokio::join!(
+            nessa_timer::clock::timeout(LEAVING_LASTS, self.leave(signed_in)),
+            nessa_timer::clock::timeout(LEAVING_LASTS, self.ports.keys.all_ended()),
+        );
         match left {
             Ok(Ok(())) => {}
             Ok(Err(halt)) => tracing::warn!(?halt, "cloud copies: the stop stays owed"),
@@ -357,7 +371,7 @@ impl Copies {
         by: ByPerson,
         request: CopyRequest,
         on: bool,
-    ) -> Result<(), ChangeProblem> {
+    ) -> Result<Phase, ChangeProblem> {
         for _ in 0..MOST_RACES {
             let _deciding = self.door.decide(pass).await?;
             let mut standing = self.standing_of(&signed_in.account).await?;
@@ -381,10 +395,10 @@ impl Copies {
                 )
                 .await
             {
-                Ok(_) => return Ok(()),
+                Ok(_) => return Ok(to.phase),
                 Err(Halt::Moved) => {
                     if self.ports.store.was_asked(&request).await? {
-                        return Ok(());
+                        return Ok(to.phase);
                     }
                 }
                 Err(halt) => return Err(halt.into()),

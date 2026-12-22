@@ -23,14 +23,14 @@ use crate::nessa_cloud::{
     application::{
         AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent,
         CloudAuditRecord, CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery,
-        CloudCaller, CloudConnectionStore, CloudConnectionWatcher, CloudEndCause, CloudError,
-        CloudSignInView, CloudStatusView, CloudTokenVerifier, NessaCloudConnections,
+        CloudCaller, CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause,
+        CloudError, CloudSignInView, CloudStatusView, CloudTokenVerifier, NessaCloudConnections,
         PendingCloudCallback, StoreError,
     },
     domain::{
-        CloudAccount, CloudProblem, CloudTier, ConnectEnd, GatewayPublicKey, IssuerPublicKey,
-        SignInProvider, VerifiedCloudConnection, MAX_EMAIL_BYTES, MAX_EXPIRES_AT_SECONDS,
-        MAX_USERNAME_BYTES, MAX_USER_ID_BYTES, MIN_EXPIRES_AT_SECONDS,
+        AdmissionToken, CloudAccount, CloudProblem, CloudTier, ConnectEnd, GatewayPublicKey,
+        IssuerPublicKey, SignInProvider, VerifiedCloudConnection, MAX_EMAIL_BYTES,
+        MAX_EXPIRES_AT_SECONDS, MAX_USERNAME_BYTES, MAX_USER_ID_BYTES, MIN_EXPIRES_AT_SECONDS,
     },
     infrastructure::{
         parse_callback_query, parse_get_target, CloudGatewayIdentity, ConfiguredCloudEndpoint,
@@ -1334,4 +1334,110 @@ fn spec_ncloud_001_duplicate_keys_http_targets_relay_bounds_and_schema_agreement
         props["expiresAt"]["maximum"].as_u64(),
         Some(MAX_EXPIRES_AT_SECONDS)
     );
+}
+
+struct Leaves {
+    told: Arc<StdMutex<Vec<&'static str>>>,
+    meets: Arc<tokio::sync::Barrier>,
+    access: Option<Arc<FakeAccess>>,
+}
+
+#[async_trait]
+impl CloudDeparture for Leaves {
+    async fn departing(&self, _: u64, _: &VerifiedCloudConnection, _: &CloudCaller) {
+        self.meets.wait().await;
+        self.told.lock().unwrap().push("left");
+        if let Some(access) = &self.access {
+            access.lock();
+        }
+    }
+}
+
+struct Watches(Arc<StdMutex<Vec<&'static str>>>);
+
+impl CloudConnectionWatcher for Watches {
+    fn connection_changed(&self) {
+        self.0.lock().unwrap().push("changed");
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SignOutEnds {
+    Well,
+    WithoutDeleting,
+    WithTheVaultLocked,
+    Cancelled,
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_002_every_end_of_a_sign_out_is_told_after_all_that_leave() {
+    for end in [
+        SignOutEnds::Well,
+        SignOutEnds::WithoutDeleting,
+        SignOutEnds::WithTheVaultLocked,
+        SignOutEnds::Cancelled,
+    ] {
+        let (_, issuer_pk) = issuer_pair();
+        let config = test_config(issuer_pk);
+        let key = GatewayPublicKey::from_bytes([1; 32]);
+        let account =
+            CloudAccount::new("user_a".into(), None, None, CloudTier::Free, 1_800_000_000).unwrap();
+        let connection = VerifiedCloudConnection::new(
+            account,
+            key,
+            "https://eu1.hooks.nessalabs.ai".into(),
+            AdmissionToken::new("admission.token".into()).unwrap(),
+        )
+        .unwrap();
+        let store = Arc::new(MemoryStore::new());
+        store.save(1, &connection).await.unwrap();
+        store
+            .fail_deletes
+            .store(end == SignOutEnds::WithoutDeleting, Ordering::SeqCst);
+        let access = Arc::new(FakeAccess::unlocked(1));
+        let connections = NessaCloudConnections::new(
+            access.clone(),
+            store,
+            Arc::new(ConfiguredCloudEndpoint::new(config.clone(), key)),
+            Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
+            Arc::new(ChannelCallbacks::new()),
+            Arc::new(RecordingAudit::new()),
+            Arc::new(FixedClock::new(1_750_000_000_000)),
+        );
+        let told = Arc::new(StdMutex::new(Vec::new()));
+        let waited_for = if end == SignOutEnds::Cancelled { 3 } else { 2 };
+        let meets = Arc::new(tokio::sync::Barrier::new(waited_for));
+        let leaving = |access| -> Arc<dyn CloudDeparture> {
+            Arc::new(Leaves {
+                told: told.clone(),
+                meets: meets.clone(),
+                access,
+            })
+        };
+        let locks = (end == SignOutEnds::WithTheVaultLocked).then(|| access.clone());
+        let both = [leaving(None), leaving(locks)];
+        for one in &both {
+            connections.add_departure(Arc::downgrade(one));
+        }
+        let watcher: Arc<dyn CloudConnectionWatcher> = Arc::new(Watches(told.clone()));
+        connections.add_watcher(Arc::downgrade(&watcher));
+
+        let signing_out = connections.disconnect(sample_caller("owner"));
+        let signed_out = tokio::time::timeout(Duration::from_secs(60), signing_out).await;
+        let error = signed_out.ok().map(Result::err);
+        let (expected, order): (_, &[&str]) = match end {
+            SignOutEnds::Well => (Some(None), &["left", "left", "changed"]),
+            SignOutEnds::WithoutDeleting => (
+                Some(Some(CloudError::StorageUnavailable)),
+                &["left", "left", "changed"],
+            ),
+            SignOutEnds::WithTheVaultLocked => (
+                Some(Some(CloudError::VaultLocked)),
+                &["left", "left", "changed"],
+            ),
+            SignOutEnds::Cancelled => (None, &["changed"]),
+        };
+        assert_eq!(error, expected, "{end:?}");
+        assert_eq!(*told.lock().unwrap(), order, "{end:?}");
+    }
 }
