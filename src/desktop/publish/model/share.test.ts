@@ -70,7 +70,7 @@ const of = (standing: PublishStanding, clash = false) =>
   }).kind
 
 describe("which screen the Share box shows", () => {
-  it("[SHARE-001|test|every-standing] shows one screen for every standing", () => {
+  it("[PAGEUI-001|test|every-standing] shows one screen for every standing", () => {
     const stops: readonly PublishStop[] = [
       { kind: "signed_out" },
       { kind: "username_needed" },
@@ -87,7 +87,7 @@ describe("which screen the Share box shows", () => {
     expect(of({ kind: "page", page: { ...page, state: "stopped" } })).toBe("stopped")
   })
 
-  it("[SHARE-001|test|toolbar-label] names the toolbar button after what it would do", () => {
+  it("[PAGEUI-001|test|toolbar-label] names the toolbar button after what it would do", () => {
     const ready = { version: 4, at: 1 }
     expect(shareLabel({ kind: "no_page", offer })).toBe("publish")
     expect(shareLabel({ kind: "page", page })).toBe("share")
@@ -97,7 +97,7 @@ describe("which screen the Share box shows", () => {
     )
   })
 
-  it("[SHARE-002|test|first-access] starts an app public and a doc private", () => {
+  it("[PAGEUI-002|test|first-access] starts an app public and a doc private", () => {
     expect(firstAccess(offer)).toBe("public")
     expect(firstAccess({ ...offer, kind: "doc" })).toBe("private")
   })
@@ -110,7 +110,7 @@ describe("what a control shows while a change is open", () => {
   const pressed = (change: HeldChange<PageChange>) =>
     pageAsPressed(page, openChange(change)).options.copies
 
-  it("[SHARE-005|test|pressed-value] shows what was pressed until it is settled or refused", () => {
+  it("[PAGEUI-005|test|pressed-value] shows what was pressed until it is settled or refused", () => {
     const held = { id: "c1", change: setOptions }
     expect(pressed({ kind: "sending", ...held, again: false })).toBe(true)
     expect(pressed({ kind: "unsure", ...held, refusal })).toBe(true)
@@ -119,7 +119,7 @@ describe("what a control shows while a change is open", () => {
     expect(pressed({ kind: "none" })).toBe(false)
   })
 
-  it("[SHARE-005|test|pressed-parts] shows a pressed role, shared use and who can unlock", () => {
+  it("[PAGEUI-005|test|pressed-parts] shows a pressed role, shared use and who can unlock", () => {
     const people = [person("maya"), person("tom")]
     const role = {
       kind: "set_role",
@@ -410,7 +410,7 @@ const check = (rule: Rule, putAsideStops = true) =>
   })
 
 describe("making a page private", () => {
-  it("[SHARE-003|test|every-order-to-private] keeps out the people left out in every order", () => {
+  it("[PAGEUI-003|test|every-order-to-private] keeps out the people left out in every order", () => {
     const result = check(afterGoingPrivate)
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
@@ -428,7 +428,7 @@ describe("making a page private", () => {
     expect(reached.violation?.path).toContain("press")
   })
 
-  it("[SHARE-003|test|private-first-is-caught] fails when the page goes private first", () => {
+  it("[PAGEUI-003|test|private-first-is-caught] fails when the page goes private first", () => {
     const privateFirst: Rule = (_, seen, people, open) => {
       if (open === "refused") return { kind: "stop" }
       if (open !== "none") return { kind: "wait" }
@@ -445,7 +445,7 @@ describe("making a page private", () => {
     expect(check(privateFirst).violation?.invariant).toBe(nobodyLetIn.name)
   })
 
-  it("[SHARE-003|test|going-on-after-a-refusal-is-caught] fails when a refused removal is skipped", () => {
+  it("[PAGEUI-003|test|going-on-after-a-refusal-is-caught] fails when a refused removal is skipped", () => {
     const goesOn: Rule = (going, seen, people, open) =>
       open === "refused"
         ? {
@@ -456,7 +456,7 @@ describe("making a page private", () => {
     expect(check(goesOn).violation?.invariant).toBe(nobodyLetIn.name)
   })
 
-  it("[SHARE-003|test|private-elsewhere-is-caught] fails when a page made private elsewhere counts as done", () => {
+  it("[PAGEUI-003|test|private-elsewhere-is-caught] fails when a page made private elsewhere counts as done", () => {
     const privateIsDone: Rule = (going, seen, people, open) =>
       open === "none" && seen.access === "private"
         ? { kind: "done" }
@@ -464,7 +464,7 @@ describe("making a page private", () => {
     expect(check(privateIsDone).violation?.invariant).toBe(doneIsDone.name)
   })
 
-  it("[SHARE-003|test|removing-for-nothing-is-caught] fails when people are removed though the page stays public", () => {
+  it("[PAGEUI-003|test|removing-for-nothing-is-caught] fails when people are removed though the page stays public", () => {
     const unaware: Rule = (going, seen, people, open) =>
       afterGoingPrivate(
         going,
@@ -475,7 +475,7 @@ describe("making a page private", () => {
     expect(check(unaware).violation?.invariant).toBe(nobodyRemovedForNothing.name)
   })
 
-  it("[SHARE-003|test|going-on-after-put-aside-is-caught] fails when putting it aside does not stop it", () => {
+  it("[PAGEUI-003|test|going-on-after-put-aside-is-caught] fails when putting it aside does not stop it", () => {
     expect(check(afterGoingPrivate, false).violation?.invariant).toBe(
       onlyWhilePressed.name,
     )

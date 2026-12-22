@@ -97,7 +97,7 @@ const press = (name: string) =>
   })
 
 describe("an agent's question before it publishes", () => {
-  it("[SHARE-009|test|ask-card] says what, where and for whom, and sends nothing by itself", async () => {
+  it("[PAGEUI-009|test|ask-card] says what, where and for whom, and sends nothing by itself", async () => {
     const answers = await shown(asked(first))
     expect(host.textContent).toContain("Publish Trip planner?")
     expect(host.textContent).toContain("trip-planner-sam.nessa.page")
@@ -105,13 +105,13 @@ describe("an agent's question before it publishes", () => {
     expect(answers()).toEqual([])
   })
 
-  it("[SHARE-009|test|ask-card] takes no answer before the question is read whole", async () => {
+  it("[PAGEUI-009|test|ask-card] takes no answer before the question is read whole", async () => {
     await shown(asked(first, { loading: "reading" }))
     expect(button("Publish").disabled).toBe(true)
     expect(button("Not now").disabled).toBe(true)
   })
 
-  it("[SHARE-009|test|ask-update] names the version an update would bring out, and keeps its reach", async () => {
+  it("[PAGEUI-009|test|ask-update] names the version an update would bring out, and keeps its reach", async () => {
     await shown(
       asked({ ...first, kind: "doc", access: "private", pageId: "page-1", version: 4 }),
     )
@@ -120,7 +120,7 @@ describe("an agent's question before it publishes", () => {
     expect(button("Update").disabled).toBe(false)
   })
 
-  it("[SHARE-009|test|ask-answers] allows this one request on Publish", async () => {
+  it("[PAGEUI-009|test|ask-answers] allows this one request on Publish", async () => {
     const answers = await shown(asked(first))
     await press("Publish")
     expect(answers()).toEqual([
@@ -128,14 +128,14 @@ describe("an agent's question before it publishes", () => {
     ])
   })
 
-  it("[SHARE-009|test|ask-answers] refuses it on Not now", async () => {
+  it("[PAGEUI-009|test|ask-answers] refuses it on Not now", async () => {
     const answers = await shown(asked(first))
     await press("Not now")
     expect(answers()).toEqual([["deny", sessionId, "review-1", "person", "deny"]])
     expect(cloud.sent).toEqual([])
   })
 
-  it("[SHARE-009|test|ask-change] refuses the request and opens the Share box on Change", async () => {
+  it("[PAGEUI-009|test|ask-change] refuses the request and opens the Share box on Change", async () => {
     const answers = await shown(asked(first))
     await press("Change…")
     expect(answers()).toEqual([["deny", sessionId, "review-1", "person", "deny"]])
@@ -144,14 +144,14 @@ describe("an agent's question before it publishes", () => {
     expect(cloud.sent).toEqual([])
   })
 
-  it("[SHARE-009|test|ask-card] says when the question could not be read, and reads it again", async () => {
+  it("[PAGEUI-009|test|ask-card] says when the question could not be read, and reads it again", async () => {
     await shown(asked(first, { loading: "failed" }))
     expect(host.textContent).toContain("Couldn’t load this review")
     expect(host.textContent).not.toContain("Anyone with the link")
     expect(button("Try again").disabled).toBe(false)
   })
 
-  it("[SHARE-009|test|ask-change] opens no box while the request is still standing", async () => {
+  it("[PAGEUI-009|test|ask-change] opens no box while the request is still standing", async () => {
     await shown(asked(first), true)
     await press("Change…")
     expect(document.querySelector('[aria-label="Address"]')).toBeNull()

@@ -3,7 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
 export default story(
   {
-    rule: "SHARE-009",
+    rule: "PAGEUI-009",
     scenario: "agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },

@@ -47,12 +47,12 @@ describe("the Share box", () => {
     ["publish-sign-in", "Sign in to publish"],
     ["limits-paused", "Publishing is paused"],
     ["limits-reached", "You’ve published 10 of 10"],
-  ])("[SHARE-001|test|standing-screens] %s shows its screen", async (scene, words) => {
+  ])("[PAGEUI-001|test|standing-screens] %s shows its screen", async (scene, words) => {
     await opened(scene)
     expect(said()).toContain(words)
   })
 
-  it("[SHARE-001|test|not-read-yet] never calls an unread or failed answer not published", async () => {
+  it("[PAGEUI-001|test|not-read-yet] never calls an unread or failed answer not published", async () => {
     window_ = shareWindow("publish-new")
     window_.setWeather({ kind: "slow" })
     await window_.show(
@@ -81,7 +81,7 @@ describe("the Share box", () => {
     expect(maybe("button", "Publish")).toBeDefined()
   })
 
-  it("[SHARE-002|test|first-app] publishes an app to anyone at the address it showed", async () => {
+  it("[PAGEUI-002|test|first-app] publishes an app to anyone at the address it showed", async () => {
     await opened("publish-new")
     expect(named("textbox", "Address").getAttribute("value")).toBe("trip-planner")
     expect(said()).toContain("Anyone with the link")
@@ -99,7 +99,7 @@ describe("the Share box", () => {
     expect(said()).toContain("trip-planner-sam.nessa.page")
   })
 
-  it("[SHARE-002|test|first-doc] offers an address only when anyone may open it", async () => {
+  it("[PAGEUI-002|test|first-doc] offers an address only when anyone may open it", async () => {
     await opened("publish-new")
     await pick("Who can open it", "Only people you add")
     expect(maybe("textbox", "Address")).toBeUndefined()
@@ -110,7 +110,7 @@ describe("the Share box", () => {
     expect(said()).toContain("nessa.page/p/")
   })
 
-  it("[SHARE-002|test|address-faults] says what is wrong with an address and holds Publish", async () => {
+  it("[PAGEUI-002|test|address-faults] says what is wrong with an address and holds Publish", async () => {
     await opened("publish-new")
     for (const [typed, fault] of [
       ["", "Needs a name"],
@@ -125,7 +125,7 @@ describe("the Share box", () => {
     expect(isOff("button", "Publish")).toBe(false)
   })
 
-  it("[SHARE-002|test|address-taken] says an address is taken until another is typed", async () => {
+  it("[PAGEUI-002|test|address-taken] says an address is taken until another is typed", async () => {
     await opened("publish-new")
     await type("Address", "lisbon-notes")
     await press("button", "Publish")
@@ -137,7 +137,7 @@ describe("the Share box", () => {
     expect(said()).toContain("lisbon-trip-sam.nessa.page")
   })
 
-  it("[SHARE-004|test|asked-first] changes nothing until going public or private is agreed", async () => {
+  it("[PAGEUI-004|test|asked-first] changes nothing until going public or private is agreed", async () => {
     await opened("doc-share", notes, "Lisbon notes")
     await pick("Who can read it", "Anyone with the link")
     expect(said()).toContain("Make Lisbon notes public?")
@@ -146,7 +146,7 @@ describe("the Share box", () => {
     expect(said()).toContain("End-to-end encrypted.")
   })
 
-  it("[SHARE-004|test|make-public] goes public at the address shown and then shows its link", async () => {
+  it("[PAGEUI-004|test|make-public] goes public at the address shown and then shows its link", async () => {
     await opened("doc-share", notes, "Lisbon notes")
     await pick("Who can read it", "Anyone with the link")
     expect(said()).toContain("Anyone with the link will be able to read it")
@@ -158,7 +158,7 @@ describe("the Share box", () => {
     expect(said()).toContain("People sign in to edit.")
   })
 
-  it("[SHARE-003|test|make-private] removes who is left out, then goes private", async () => {
+  it("[PAGEUI-003|test|make-private] removes who is left out, then goes private", async () => {
     await opened("doc-live", notes, "Lisbon notes")
     await pick("Who can read it", "Only people you add")
     await press("checkbox", "Tom")
@@ -174,7 +174,7 @@ describe("the Share box", () => {
     expect(said()).not.toContain("Tom")
   })
 
-  it("[SHARE-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
+  it("[PAGEUI-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
     const why = "Changing this isn’t available yet for apps with shared content."
     await opened("publish-live")
     expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
@@ -188,7 +188,7 @@ describe("the Share box", () => {
     expect(said()).toContain("nessa.page/p/")
   })
 
-  it("[SHARE-005|test|shows-what-was-pressed] shows the press and takes no other while it is open", async () => {
+  it("[PAGEUI-005|test|shows-what-was-pressed] shows the press and takes no other while it is open", async () => {
     const copies = "Let others make their own copy"
     await opened("publish-live")
     window_.setWeather({ kind: "slow" })
@@ -203,7 +203,7 @@ describe("the Share box", () => {
     expect(changes()).toHaveLength(1)
   })
 
-  it("[SHARE-005|test|refused-goes-back] goes back to what is true and says why", async () => {
+  it("[PAGEUI-005|test|refused-goes-back] goes back to what is true and says why", async () => {
     const together = "Use it together, live"
     await opened("build-member")
     expect(named("switch", together).getAttribute("aria-checked")).toBe("true")
@@ -212,7 +212,7 @@ describe("the Share box", () => {
     expect(said()).toContain("You can’t do this here.")
   })
 
-  it("[SHARE-005|test|lost-offers-again] offers the same press again when an answer is lost", async () => {
+  it("[PAGEUI-005|test|lost-offers-again] offers the same press again when an answer is lost", async () => {
     const copies = "Let others make their own copy"
     await opened("publish-live")
     window_.setWeather({ kind: "lost" })
@@ -226,14 +226,14 @@ describe("the Share box", () => {
     expect(window_.sent).toHaveLength(2)
   })
 
-  it("[SHARE-006|test|ready-version] keeps people on the old version until Update", async () => {
+  it("[PAGEUI-006|test|ready-version] keeps people on the old version until Update", async () => {
     await opened("publish-update")
     expect(said()).toContain("Version 4 is ready")
     expect(said()).toContain("People still see version 3.")
     expect(changes()).toEqual([])
   })
 
-  it("[SHARE-006|test|updated] makes the newer version live on Update", async () => {
+  it("[PAGEUI-006|test|updated] makes the newer version live on Update", async () => {
     await opened("publish-update")
     await press("button", "Update")
     expect(changes()).toEqual([expect.objectContaining({ kind: "update", version: 4 })])
@@ -241,7 +241,7 @@ describe("the Share box", () => {
     expect(said()).not.toContain("is ready")
   })
 
-  it("[SHARE-007|test|delete-other-artifact] makes room by deleting another page, then offers to publish", async () => {
+  it("[PAGEUI-007|test|delete-other-artifact] makes room by deleting another page, then offers to publish", async () => {
     await opened("limits-reached")
     await press("button", "Delete Bill split…")
     expect(said()).toContain("Delete Bill split?")
@@ -253,7 +253,7 @@ describe("the Share box", () => {
     expect(said()).toContain("Publish Trip planner")
   })
 
-  it("[SHARE-008|test|settings-place] leads from an open artifact to its page's settings", async () => {
+  it("[PAGEUI-008|test|settings-place] leads from an open artifact to its page's settings", async () => {
     window_ = shareWindow("publish-live")
     const went: (SidebarViewEvent | "left")[] = []
     const dispatch = vi.fn((event: SidebarViewEvent) => void went.push(event))
@@ -275,7 +275,7 @@ describe("the Share box", () => {
     expect(document.querySelector("[role=dialog]")).toBeNull()
   })
 
-  it("[SHARE-003|test|private-elsewhere] says who still has access when the page went private elsewhere", async () => {
+  it("[PAGEUI-003|test|private-elsewhere] says who still has access when the page went private elsewhere", async () => {
     await opened("doc-live", notes, "Lisbon notes")
     await pick("Who can read it", "Only people you add")
     await press("checkbox", "Tom")
@@ -292,7 +292,7 @@ describe("the Share box", () => {
     expect(said()).toContain("End-to-end encrypted.")
   })
 
-  it("[SHARE-001|test|down-brings-back] a page taken down comes back at the version people saw", async () => {
+  it("[PAGEUI-001|test|down-brings-back] a page taken down comes back at the version people saw", async () => {
     await opened("publish-live")
     const { pageId, change: over, releaseId } = await window_.source.page(tripPage)
     await act(async () =>
@@ -304,7 +304,7 @@ describe("the Share box", () => {
     expect(said()).toContain("Version 3 is live.")
   })
 
-  it("[SHARE-006|test|down-with-newer] a newer version is its own choice on a page taken down", async () => {
+  it("[PAGEUI-006|test|down-with-newer] a newer version is its own choice on a page taken down", async () => {
     await opened("publish-update")
     const { pageId, change: over } = await window_.source.page(tripPage)
     await act(async () =>
@@ -315,13 +315,13 @@ describe("the Share box", () => {
     expect(changes().at(-1)).toMatchObject({ kind: "update", version: 4 })
   })
 
-  it("[SHARE-006|test|clash-first] offers no Update over someone else's version", async () => {
+  it("[PAGEUI-006|test|clash-first] offers no Update over someone else's version", async () => {
     await opened("build-merge")
     expect(said()).toContain("Two versions need merging")
     expect(maybe("button", "Update")).toBeUndefined()
   })
 
-  it("[SHARE-005|test|failed-reread] says when what is shown could not be read again", async () => {
+  it("[PAGEUI-005|test|failed-reread] says when what is shown could not be read again", async () => {
     const copies = "Let others make their own copy"
     await opened("publish-live")
     const { pageId, change: over } = await window_.source.page(tripPage)
@@ -339,7 +339,7 @@ describe("the Share box", () => {
     expect(said()).not.toContain("Nessa Cloud didn’t answer.")
   })
 
-  it("[SHARE-005|test|refused-goes-back] keeps the email of an invite that was refused", async () => {
+  it("[PAGEUI-005|test|refused-goes-back] keeps the email of an invite that was refused", async () => {
     await opened("build-member")
     await press("tab", "People")
     await type("Add someone by email", "ana@example.com")
@@ -351,7 +351,7 @@ describe("the Share box", () => {
     )
   })
 
-  it("[SHARE-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
+  it("[PAGEUI-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
     window_ = shareWindow("app-unused")
     await window_.show(
       <ShareAction artifact={trip} name="Trip planner" onLeave={() => {}} />,
@@ -364,7 +364,7 @@ describe("the Share box", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(named("button", "Share")))
   })
 
-  it("[SHARE-006|test|clash-first] merges from the box, then goes on from there", async () => {
+  it("[PAGEUI-006|test|clash-first] merges from the box, then goes on from there", async () => {
     await opened("build-merge")
     await press("button", "Merge…")
     expect(said()).toContain("published first")
@@ -372,7 +372,7 @@ describe("the Share box", () => {
     expect(changes()).toEqual([expect.objectContaining({ kind: "merge" })])
   })
 
-  it("[SHARE-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
+  it("[PAGEUI-006|test|draft-above-app] shows an app's open draft, and nothing without one", async () => {
     window_ = shareWindow("build-draft")
     await window_.show(<ArtifactDraft artifact={trip} />)
     await vi.waitFor(() => expect(named("button", "Publish draft")).toBeDefined())

@@ -613,10 +613,10 @@ export function ArtifactDocument({
         version: version?.version,
         actions,
         body: (
-          <>
+          <div className="artifact-pane">
             {kind === "page" && !gone ? <ArtifactDraft artifact={shared} /> : null}
             {body}
-          </>
+          </div>
         ),
         leading,
         note,

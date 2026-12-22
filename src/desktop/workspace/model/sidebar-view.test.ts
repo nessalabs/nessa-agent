@@ -149,7 +149,7 @@ describe("the sidebar's view, every state by every event", () => {
         expect(nextSidebarView(left, { type: "showLibrary" }).library).toBeUndefined()
       })
 
-      it("[SHARE-008|test|settings-place] a page's settings open in the Library and lead back to it", () => {
+      it("[PAGEUI-008|test|settings-place] a page's settings open in the Library and lead back to it", () => {
         const next = nextSidebarView(state, { type: "showLibrary", at: tripPage })
         expect(next).toEqual({
           view: "library",

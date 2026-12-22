@@ -220,6 +220,56 @@ async function issuesLayout(page) {
   await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
 }
 
+const sharingSources = [
+  "src/desktop/publish/",
+  "src/desktop/ui/choice-menu.",
+  "src/desktop/workspace/model/publish-ask.ts",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+]
+const openTrip = '[data-artifact-chip]:has-text("Trip planner")'
+const openNotes = '[data-artifact-chip]:has-text("Lisbon notes")'
+const pressShare = '[data-artifact-action="publish"]'
+const allSettings = 'button:has-text("All settings")'
+const shareBox = ".publish-dialog"
+const sharingScreens = [
+  ["first", "publish-new", shareBox, openTrip, pressShare],
+  ["live", "publish-live", shareBox, openTrip, pressShare],
+  [
+    "people",
+    "people-list",
+    shareBox,
+    openTrip,
+    pressShare,
+    '[role="tab"]:has-text("People")',
+  ],
+  ["update", "publish-update", shareBox, openTrip, pressShare],
+  ["down", "publish-down", shareBox, openTrip, pressShare],
+  ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
+  ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["doc", "doc-share", shareBox, openNotes, pressShare],
+  ["draft", "build-draft", ".building-strip", openTrip],
+  ["settings", "page-general", ".publish-page", openTrip, pressShare, allSettings],
+  [
+    "visits",
+    "page-visits",
+    ".publish-stats",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Visits")',
+  ],
+  [
+    "versions",
+    "publish-versions",
+    ".publish-page",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Versions")',
+  ],
+  ["question", "publish-agent", ".publish-ask", 'text="Publish the trip planner"'],
+]
+
 export const screens = [
   {
     name: "app-pane",
@@ -1905,6 +1955,18 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...sharingScreens.map(([name, cloud, ready, ...steps]) => ({
+    name: `sharing-${name}`,
+    page: `/desktop.html?cloud=${cloud}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      for (const step of steps) await page.locator(step).first().click()
+      await page.locator(ready).first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: sharingSources,
+  })),
   ...[
     ["builders", "?cloud=build-builders&view=builders", ".building-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],

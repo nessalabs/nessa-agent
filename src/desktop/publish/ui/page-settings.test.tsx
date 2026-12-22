@@ -34,7 +34,7 @@ const changes = () => window_.sent.map(({ change }) => change)
 const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].map(nameOf)
 
 describe("a page's settings", () => {
-  it("[SHARE-008|test|settings-tabs] shows its rules, people, opens and versions, and leads back", async () => {
+  it("[PAGEUI-008|test|settings-tabs] shows its rules, people, opens and versions, and leads back", async () => {
     await opened("page-general")
     expect(tabs()).toEqual(["General", "People", "Visits", "Versions", "Builders"])
     expect(said()).toContain("trip-planner-sam.nessa.page")
@@ -48,7 +48,7 @@ describe("a page's settings", () => {
     })
   })
 
-  it("[SHARE-008|test|settings-tabs] has no opens for a private page, which the cloud does not count", async () => {
+  it("[PAGEUI-008|test|settings-tabs] has no opens for a private page, which the cloud does not count", async () => {
     await opened("page-doc", "page-lisbon-notes")
     expect(tabs()).toEqual(["General", "People", "Versions"])
     await pick("Who can unlock it", "Nessa’s servers too")
@@ -57,7 +57,7 @@ describe("a page's settings", () => {
     ])
   })
 
-  it("[SHARE-008|test|visits-chart] adds up the opens of the days shown", async () => {
+  it("[PAGEUI-008|test|visits-chart] adds up the opens of the days shown", async () => {
     await opened("page-visits")
     await press("tab", "Visits")
     expect(said()).toContain("430 opens")
@@ -65,7 +65,7 @@ describe("a page's settings", () => {
     expect(said()).toContain("238 opens")
   })
 
-  it("[SHARE-008|test|go-back-version] brings an earlier version back", async () => {
+  it("[PAGEUI-008|test|go-back-version] brings an earlier version back", async () => {
     await opened("publish-versions")
     await press("tab", "Versions")
     expect(said()).toContain("Votes on every idea")
@@ -76,7 +76,7 @@ describe("a page's settings", () => {
     expect((await window_.source.page(tripPage)).liveVersion).toBe(2)
   })
 
-  it("[SHARE-008|test|earlier-copies] goes back to what people had added before", async () => {
+  it("[PAGEUI-008|test|earlier-copies] goes back to what people had added before", async () => {
     await opened("people-history")
     await press("tab", "People")
     await press("button", "Earlier copies")
@@ -87,13 +87,13 @@ describe("a page's settings", () => {
     ])
   })
 
-  it("[SHARE-008|test|settings-gone] says when the page is gone", async () => {
+  it("[PAGEUI-008|test|settings-gone] says when the page is gone", async () => {
     await opened("page-general", "page-nobody-has")
     expect(said()).toContain("This page was deleted.")
     expect(tabs()).toEqual([])
   })
 
-  it("[SHARE-007|test|delete-asks] names the page, who is there and what is lost before it deletes", async () => {
+  it("[PAGEUI-007|test|delete-asks] names the page, who is there and what is lost before it deletes", async () => {
     await opened("page-delete")
     await press("button", "Delete…")
     expect(said()).toContain("Delete Trip planner?")
@@ -104,7 +104,7 @@ describe("a page's settings", () => {
     expect(maybe("dialog", "Delete Trip planner?")).toBeUndefined()
   })
 
-  it("[SHARE-007|test|delete-done] goes back to the Library once the page is gone", async () => {
+  it("[PAGEUI-007|test|delete-done] goes back to the Library once the page is gone", async () => {
     await opened("page-delete")
     await press("button", "Delete…")
     window_.setWeather({ kind: "slow" })
@@ -121,7 +121,7 @@ describe("a page's settings", () => {
     })
   })
 
-  it("[SHARE-005|test|refusal-stays-put] a refusal is not carried to another tab", async () => {
+  it("[PAGEUI-005|test|refusal-stays-put] a refusal is not carried to another tab", async () => {
     await opened("build-member")
     await press("switch", "Use it together, live")
     expect(said()).toContain("You can’t do this here.")
@@ -129,7 +129,7 @@ describe("a page's settings", () => {
     expect(said()).not.toContain("You can’t do this here.")
   })
 
-  it("[SHARE-005|test|one-press-per-page] an open change on one tab holds the others", async () => {
+  it("[PAGEUI-005|test|one-press-per-page] an open change on one tab holds the others", async () => {
     await opened("publish-versions")
     window_.setWeather({ kind: "lost" })
     await press("switch", "Let others make their own copy")
@@ -140,7 +140,7 @@ describe("a page's settings", () => {
     expect(isOff("button", "Go back to this")).toBe(false)
   })
 
-  it("[SHARE-008|test|settings-tabs] shows who builds an app, and has no builders for a doc", async () => {
+  it("[PAGEUI-008|test|settings-tabs] shows who builds an app, and has no builders for a doc", async () => {
     await opened("build-builders")
     await press("tab", "Builders")
     expect(maybe("textbox", "Invite a builder by email")).toBeDefined()
