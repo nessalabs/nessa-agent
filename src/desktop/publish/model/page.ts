@@ -67,6 +67,7 @@ export interface PublishedPage extends PageSummary {
   readonly together: PageTogether
   readonly ready?: ReadyVersion
   readonly draft?: PageDraft
+  readonly hasLive?: boolean
   readonly badge: boolean
   readonly serversCanRead: boolean
   readonly address: AddressOffer

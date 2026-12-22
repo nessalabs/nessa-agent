@@ -201,8 +201,7 @@ export function mayBuild({ yourRole }: PublishedPage): boolean {
 }
 
 export function isMissingHere({ page, clash }: Building): boolean {
-  const { artifact, liveVersion, releaseId } = page
-  return (
-    !artifact || (clash === null && releaseId !== undefined && liveVersion === undefined)
-  )
+  const { artifact, liveVersion, releaseId, hasLive } = page
+  if (!artifact) return true
+  return clash === null && releaseId !== undefined && liveVersion === undefined && !hasLive
 }

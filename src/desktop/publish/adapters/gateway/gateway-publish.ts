@@ -1,0 +1,370 @@
+import {
+  PageErrorCode,
+  type ArtifactsApi,
+  type NessaCloudApi,
+  type NessaCloudUsage,
+  type Page,
+  type PagesApi,
+} from "@nessa/client"
+import {
+  artifactRefKey,
+  type ArtifactRef,
+} from "../../../cloud/model/artifact-ref"
+import { CloudRefused, mayHaveHappened } from "../../../cloud/model/refusal"
+import {
+  LOCAL_GATEWAY_ID,
+  parseQualifiedId,
+  qualifyEntityId,
+} from "../../../workspace/model/gateway-id"
+import { everyRow } from "../../application/every-row"
+import type { PublishSource } from "../../application/ports"
+import type { BringFrom } from "../../model/bring"
+import type {
+  PageLink,
+  PublishedPage,
+  PublishStanding,
+  PublishStop,
+} from "../../model/page"
+import type { PageChange } from "../../model/page-change"
+import { artifactHere, type ArtifactHere } from "./artifact-here"
+import { gatewayOf, pageCall, type PageCall } from "./page-calls"
+import {
+  dayLimit,
+  firstPublishLimit,
+  isRefusedAs,
+  refusalFrom,
+} from "./page-refusals"
+import {
+  addressFor,
+  clashOf,
+  firstRules,
+  lastLiveOf,
+  pageKindOf,
+  pageOf,
+  releaseOf,
+  summaryOf,
+  visitDays,
+} from "./page-views"
+
+export interface PublishClient {
+  readonly pages: PagesApi
+  readonly artifacts: Pick<ArtifactsApi, "library">
+  readonly nessaCloud: Pick<NessaCloudApi, "status" | "usage">
+}
+
+export interface GatewayPublishPorts {
+  readonly clientOf: (gatewayId: string) => Promise<PublishClient>
+  readonly now: () => number
+  readonly changes: readonly PublishSource["follow"][]
+}
+
+const mostPresses = 64
+
+const from = (cursor: string | undefined) => (cursor === undefined ? {} : { cursor })
+
+export function gatewayPublish({
+  clientOf,
+  now,
+  changes,
+}: GatewayPublishPorts): PublishSource {
+  const presses = new Map<string, { readonly asked: string; readonly call: PageCall }>()
+  const listeners = new Set<() => void>()
+  const tell = () => {
+    for (const listener of [...listeners]) listener()
+  }
+  const on = async <T>(
+    gatewayId: string,
+    ask: (client: PublishClient) => Promise<T>,
+  ): Promise<T> => {
+    let client: PublishClient
+    try {
+      client = await clientOf(gatewayId)
+    } catch {
+      throw new CloudRefused({ kind: "offline" })
+    }
+    try {
+      return await ask(client)
+    } catch (cause) {
+      throw new CloudRefused(refusalFrom(cause))
+    }
+  }
+  const onPage = <T>(
+    pageId: string,
+    ask: (client: PublishClient, rawId: string) => Promise<T>,
+  ): Promise<T> => {
+    const { gatewayId, rawId } = parseQualifiedId(pageId)
+    return on(gatewayId, (client) => ask(client, rawId))
+  }
+  const callFor = async (
+    client: PublishClient,
+    requestId: string,
+    change: PageChange,
+  ): Promise<PageCall> => {
+    const asked = JSON.stringify(change)
+    const held = presses.get(requestId)
+    if (held?.asked === asked) return held.call
+    if (held) throw new CloudRefused({ kind: "not_allowed" })
+    const call = await pageCall(client.pages, change)
+    const [oldest] = presses.keys()
+    if (presses.size >= mostPresses && oldest !== undefined) presses.delete(oldest)
+    presses.set(requestId, { asked, call })
+    return call
+  }
+  const told = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      const done = await run()
+      tell()
+      return done
+    } catch (cause) {
+      if (mayHaveHappened(refusalFrom(cause))) tell()
+      throw cause
+    }
+  }
+  return {
+    standing: (artifact) =>
+      on(artifact.gatewayId, (client) => standingOf(client, artifact)),
+    publishedAmong: async (artifacts) => {
+      const gateways = [...new Set(artifacts.map((each) => each.gatewayId))]
+      const wanted = new Set(artifacts.map(artifactRefKey))
+      const links = await Promise.all(
+        gateways.map((gatewayId) =>
+          on(gatewayId, ({ pages }) => liveLinks(pages, gatewayId, wanted)),
+        ),
+      )
+      return new Map(links.flat())
+    },
+    pages: (after) =>
+      on(LOCAL_GATEWAY_ID, async ({ pages }) => {
+        const listed = await pages.list(from(after))
+        return {
+          pages: listed.pages.map((each) => summaryOf(LOCAL_GATEWAY_ID, each)),
+          ...(listed.next === undefined ? {} : { next: listed.next }),
+        }
+      }),
+    page: (pageId) =>
+      onPage(pageId, async (client, rawId) => {
+        const { page } = await client.pages.read({ pageId: rawId })
+        return wholePage(client, parseQualifiedId(pageId).gatewayId, page)
+      }),
+    releases: (pageId, after) =>
+      onPage(pageId, async ({ pages }, rawId) => {
+        const { releases, next } = await pages.releases({ pageId: rawId, ...from(after) })
+        return {
+          releases: releases.map(releaseOf),
+          ...(next === undefined ? {} : { next }),
+        }
+      }),
+    people: (pageId, after) =>
+      onPage(pageId, ({ pages }, rawId) =>
+        pages.people({ pageId: rawId, ...from(after) }),
+      ),
+    clash: (pageId) =>
+      onPage(pageId, async ({ pages, artifacts }, rawId) => {
+        const standing = await standingHere(pages, rawId)
+        if (!standing || standing.artifactId === undefined) return null
+        const { artifactId, live } = standing
+        const [here, lastLive] = await Promise.all([
+          artifactHere(artifacts, artifactId),
+          live && live.at === undefined ? lastLiveRelease(pages, rawId) : undefined,
+        ])
+        return clashOf(standing, here, lastLive)
+      }),
+    visits: (pageId, span) =>
+      onPage(pageId, async ({ pages }, rawId) => {
+        const days = await everyRow(async (after) => {
+          const answer = await pages.visits({ pageId: rawId, ...from(after) })
+          return { rows: answer.days, next: answer.next }
+        })
+        return visitDays(days, span, now())
+      }),
+    contentCopies: (pageId, after) =>
+      onPage(pageId, async ({ pages }, rawId) => {
+        const { saves, next } = await pages.saves({ pageId: rawId, ...from(after) })
+        return {
+          copies: saves.map(({ saveId, ...save }) => ({ copyId: saveId, ...save })),
+          ...(next === undefined ? {} : { next }),
+        }
+      }),
+    bring: (requestId, asked) =>
+      told(() =>
+        on(broughtBy(asked), async ({ pages }) => {
+          const { artifactId, version } =
+            asked.kind === "copy"
+              ? await pages.copy({ requestId, url: asked.url, place: {} })
+              : await pages.checkOut({
+                  requestId,
+                  pageId: parseQualifiedId(asked.pageId).rawId,
+                })
+          return { artifact: { gatewayId: broughtBy(asked), artifactId }, version }
+        }),
+      ),
+    change: (requestId, change) =>
+      told(() =>
+        on(gatewayOf(change), async (client) => {
+          const call = await callFor(client, requestId, change)
+          try {
+            await call(requestId)
+          } catch (cause) {
+            throw await sharper(client, change, cause)
+          }
+        }),
+      ),
+    follow: (changed) => {
+      const own = () => changed()
+      listeners.add(own)
+      const stops = changes.map((follow) => follow(changed))
+      return () => {
+        listeners.delete(own)
+        for (const stop of stops) stop()
+      }
+    },
+  }
+}
+
+function broughtBy(asked: BringFrom): string {
+  return asked.kind === "copy"
+    ? LOCAL_GATEWAY_ID
+    : parseQualifiedId(asked.pageId).gatewayId
+}
+
+async function sharper(
+  { nessaCloud }: PublishClient,
+  change: PageChange,
+  cause: unknown,
+): Promise<unknown> {
+  const isAddress = change.kind === "publish" || change.kind === "make_public"
+  if (isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest))
+    return new CloudRefused({ kind: "address_not_allowed" })
+  if (!isRefusedAs(cause, PageErrorCode.PageLimitReached)) return cause
+  const usage = await nessaCloud.usage().catch(() => undefined)
+  const limit =
+    usage && (change.kind === "publish" ? firstPublishLimit(usage) : dayLimit(usage))
+  return limit ? new CloudRefused(limit) : cause
+}
+
+async function standingOf(
+  client: PublishClient,
+  artifact: ArtifactRef,
+): Promise<PublishStanding> {
+  const { gatewayId, artifactId } = artifact
+  const here = await artifactHere(client.artifacts, artifactId)
+  if (here && pageKindOf(here) === undefined)
+    throw new CloudRefused({ kind: "not_publishable" })
+  const found = await foundPage(client.pages, artifactId)
+  if (found.page)
+    return { kind: "page", page: await wholePage(client, gatewayId, found.page, here) }
+  return offerOf(client, artifact, here, found.stop)
+}
+
+async function foundPage(
+  pages: PagesApi,
+  artifactId: string,
+): Promise<{ readonly page?: Page; readonly stop?: PublishStop }> {
+  try {
+    const { page } = await pages.find({ artifactId })
+    return page ? { page } : {}
+  } catch (cause) {
+    if (isRefusedAs(cause, PageErrorCode.NessaCloudNotConnected))
+      return { stop: { kind: "signed_out" } }
+    if (isRefusedAs(cause, PageErrorCode.UsernameNeeded))
+      return { stop: { kind: "username_needed" } }
+    throw cause
+  }
+}
+
+async function offerOf(
+  { nessaCloud }: PublishClient,
+  artifact: ArtifactRef,
+  here: ArtifactHere | undefined,
+  known: PublishStop | undefined,
+): Promise<PublishStanding> {
+  const kind = here && pageKindOf(here)
+  if (!here || !kind) throw new CloudRefused({ kind: "gone" })
+  const [username, usage] = await Promise.all([
+    usernameOf(nessaCloud),
+    known ? undefined : nessaCloud.usage().catch(() => undefined),
+  ])
+  const stopped = known ?? stopFor(username, usage)
+  return {
+    kind: "no_page",
+    offer: {
+      artifact,
+      name: here.name,
+      kind,
+      version: here.version,
+      address: addressFor(here.name, username),
+      rules: firstRules(kind),
+    },
+    ...(stopped ? { stopped } : {}),
+  }
+}
+
+function stopFor(
+  username: string | undefined,
+  usage: NessaCloudUsage | undefined,
+): PublishStop | undefined {
+  if (username === undefined) return { kind: "username_needed" }
+  if (!usage) return undefined
+  return usage.publishing === "paused" ? { kind: "paused" } : firstPublishLimit(usage)
+}
+
+async function usernameOf({
+  status,
+}: PublishClient["nessaCloud"]): Promise<string | undefined> {
+  return (await status()).account?.username
+}
+
+async function lastLiveRelease(pages: PagesApi, pageId: string) {
+  return lastLiveOf(
+    await everyRow(async (after) => {
+      const { releases, next } = await pages.releases({ pageId, ...from(after) })
+      return { rows: releases, next }
+    }),
+  )
+}
+
+async function standingHere(pages: PagesApi, pageId: string) {
+  try {
+    return await pages.standing({ pageId })
+  } catch (cause) {
+    if (isRefusedAs(cause, PageErrorCode.NotAvailableYet)) return undefined
+    throw cause
+  }
+}
+
+async function wholePage(
+  { pages, artifacts, nessaCloud }: PublishClient,
+  gatewayId: string,
+  page: Page,
+  known?: ArtifactHere,
+): Promise<PublishedPage> {
+  const { pageId, artifactId, state, artifactVersion } = page.summary
+  const [here, lastLive, username] = await Promise.all([
+    known ??
+      (artifactId === undefined ? undefined : artifactHere(artifacts, artifactId)),
+    state === "live" ? undefined : lastLiveRelease(pages, pageId),
+    usernameOf(nessaCloud).catch(() => undefined),
+  ])
+  const isFromHere = (artifactVersion ?? lastLive?.artifactVersion) !== undefined
+  const standing =
+    artifactId === undefined || isFromHere ? undefined : await standingHere(pages, pageId)
+  return pageOf(gatewayId, page, { here, standing, lastLive, username })
+}
+
+async function liveLinks(
+  pages: PagesApi,
+  gatewayId: string,
+  wanted: ReadonlySet<string>,
+): Promise<readonly (readonly [string, PageLink])[]> {
+  const every = await everyRow(async (after) => {
+    const listed = await pages.list(from(after))
+    return { rows: listed.pages, next: listed.next }
+  })
+  return every.flatMap(({ artifactId, state, pageId, url }) => {
+    if (artifactId === undefined || state !== "live") return []
+    const key = artifactRefKey({ gatewayId, artifactId })
+    return wanted.has(key)
+      ? [[key, { pageId: qualifyEntityId(gatewayId, pageId), url }] as const]
+      : []
+  })
+}
