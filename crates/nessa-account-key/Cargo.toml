@@ -1,0 +1,34 @@
+[package]
+name = "nessa-account-key"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.87"
+publish = false
+description = "The person's account key on this device: making it, letting devices in, recovery, and passing on the keys of artifacts"
+
+[features]
+# An in-memory key service that follows the contract and can fail on demand.
+stand-in = []
+
+[dependencies]
+nessa-account-key-core = { path = "../nessa-account-key-core" }
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+async-trait = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
+ring = "=0.17.14"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+url = "2"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+nessa-account-key = { path = ".", features = ["stand-in"] }
+axum = "0.8"
+getrandom = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync"] }
+
+[lints]
+workspace = true
