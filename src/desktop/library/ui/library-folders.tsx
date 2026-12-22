@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent, type ReactElement } from "react"
+import { useMemo, useState, type DragEvent, type ReactElement, type Ref } from "react"
 import { FolderTile } from "@nessa-ui/react/folder-tile"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
@@ -22,6 +22,7 @@ import type { LibraryShelf } from "./use-library-shelf"
 
 export interface LibraryMaking {
   readonly artifact?: () => void
+  readonly copy?: () => void
   readonly folder?: () => void
   readonly busy?: boolean
 }
@@ -37,7 +38,8 @@ export function folderMaking(shelf: LibraryShelf, clear: () => void): LibraryMak
   }
 }
 
-const makesNothing = (making: LibraryMaking) => !making.artifact && !making.folder
+const makesNothing = (making: LibraryMaking) =>
+  !making.artifact && !making.copy && !making.folder
 
 function MakingItems({
   making,
@@ -52,6 +54,12 @@ function MakingItems({
         <MenuItem onSelect={choose(making.artifact)}>
           <DesktopIcon name="file" size={16} aria-hidden="true" />
           New artifact
+        </MenuItem>
+      ) : null}
+      {making.copy ? (
+        <MenuItem onSelect={choose(making.copy)}>
+          <DesktopIcon name="copy" size={16} aria-hidden="true" />
+          Copy from a link…
         </MenuItem>
       ) : null}
       {making.folder ? (
@@ -99,13 +107,19 @@ export function LibraryArea({
   )
 }
 
-export function LibraryAdd({ making }: { making: LibraryMaking }) {
+export function LibraryAdd({
+  making,
+  button,
+}: {
+  making: LibraryMaking
+  button?: Ref<HTMLButtonElement>
+}) {
   const after = useAfterMenuCloses()
   if (makesNothing(making)) return null
   return (
     <DropdownMenu onOpenChange={after.onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <IconButton icon="add" label="New" data-library-add="" />
+        <IconButton ref={button} icon="add" label="New" data-library-add="" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={after.onCloseAutoFocus}>
         <MakingItems making={making} choose={after.choose} />
