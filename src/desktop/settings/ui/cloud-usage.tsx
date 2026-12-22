@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { UsageMeter } from "@nessa-ui/react/usage-meter"
 import {
   refusalOf,
@@ -8,6 +15,7 @@ import {
   type CopiesChange,
   type CopiesStanding,
 } from "../../cloud"
+import { openLibrary, type LibraryOpening } from "../../library"
 import { ReadFailure, type Shown } from "../../teams"
 import { useVaultUnlock } from "../../../vault"
 import {
@@ -20,6 +28,7 @@ import {
 } from "../model/account-cloud"
 import { usageFigures, usageLabels, type UsageFigureId } from "../model/cloud-usage"
 import { ItemRow, RowAction, Toggle } from "./settings-controls"
+import { LeaveSettings } from "./settings-wiring"
 import "./cloud-usage.css"
 
 export interface AccountCloud extends AccountCloudView {
@@ -29,17 +38,18 @@ export interface AccountCloud extends AccountCloudView {
 }
 
 export function useAccountCloud(
-  accountId: string | undefined,
+  signedIn: { readonly accountId: string; readonly until: number } | undefined,
   onAccountRefused: () => void,
 ): AccountCloud {
   const { usage, copies } = useCloudSources()
   const ensure = useVaultUnlock()
   const [opening, setOpening] = useState(false)
   const [asked, setAsked] = useState<readonly unknown[]>([])
-  const key = accountId ?? ""
+  const accountId = signedIn?.accountId
+  const key = signedIn ? `${signedIn.accountId} ${signedIn.until}` : ""
   const connected = accountId !== undefined
   const { read } = useHeld<CloudUsage | null>(key, {
-    read: async () => (connected && usage ? usage.usage() : null),
+    read: async () => (connected && usage ? usage.usage(accountId) : null),
     ...(usage ? { follow: (changed) => usage.follow(changed) } : {}),
   })
   const outdated = useRef<() => boolean>(() => false)
@@ -121,33 +131,59 @@ const waiting: readonly UsageFigureId[] = ["published", "live", "synced"]
 const blank = () => "\u00a0"
 
 export function CloudUsageMeters({
-  view: { usage, reading, line },
+  view: { usage, reading, line, signIn },
   readAgain,
+  signInAgain,
 }: {
   view: UsageView
   readAgain: () => void
+  signInAgain: () => void
 }) {
+  const leave = useContext(LeaveSettings)
+  const { publish, copies } = useCloudSources()
+  const show = (where: LibraryOpening["where"]) => () => {
+    leave()
+    openLibrary({ where })
+  }
+  const opens: Readonly<Partial<Record<UsageFigureId, () => void>>> = {
+    ...(publish ? { published: show("published") } : {}),
+    ...(copies ? { synced: show("synced") } : {}),
+  }
   return (
-    <KeepsFocus className="cloud-usage-place" shows={line ? "again" : "figures"}>
+    <KeepsFocus
+      className="cloud-usage-place"
+      shows={line ? "again" : "figures"}
+      control={line !== undefined}
+    >
       {usage || reading ? (
         <div
           className="cloud-usage"
           data-cloud-usage={usage ? "read" : "reading"}
           aria-busy={usage ? undefined : true}
         >
-          {usage ? usageFigures(usage).map(drawFigure) : waiting.map(drawPlace)}
+          {usage
+            ? usageFigures(usage).map((each) => drawFigure(each, opens[each.id]))
+            : waiting.map(drawPlace)}
         </div>
       ) : null}
       {line ? (
         <div className="cloud-usage-unread">
-          <ReadFailure flush text={line} retry={readAgain} />
+          <ReadFailure
+            flush
+            text={line}
+            retry={signIn ? signInAgain : readAgain}
+            action={signIn ? "Sign in…" : "Try again"}
+          />
         </div>
       ) : null}
     </KeepsFocus>
   )
 }
 
-function drawFigure(figure: ReturnType<typeof usageFigures>[number]) {
+function drawFigure(
+  figure: ReturnType<typeof usageFigures>[number],
+  onOpen: (() => void) | undefined,
+) {
   const { id, label, used, limit, usedText, limitText, unit, full } = figure
   return (
     <UsageMeter
@@ -160,6 +196,7 @@ function drawFigure(figure: ReturnType<typeof usageFigures>[number]) {
       formatLimit={() => `of ${limitText}`}
       {...(unit ? { unit } : {})}
       {...(full ? { tone: "bad" as const } : {})}
+      {...(onOpen ? { onOpen } : {})}
     />
   )
 }
@@ -198,6 +235,7 @@ export function CloudSyncRow({
         <KeepsFocus
           className="cloud-sync-control"
           shows={again ?? (on === undefined ? "nothing" : "switch")}
+          control
         >
           {again ? (
             <RowAction onClick={again === "change" ? changeAgain : readAgain}>
@@ -214,10 +252,12 @@ export function CloudSyncRow({
 
 function KeepsFocus({
   shows,
+  control,
   className,
   children,
 }: {
   shows: string
+  control: boolean
   className: string
   children: ReactNode
 }) {
@@ -227,9 +267,9 @@ function KeepsFocus({
     const at = document.activeElement
     if (!held.current || (at !== null && at !== document.body && at !== place.current))
       return
-    const next = place.current?.querySelector("button") ?? place.current
+    const next = (control && place.current?.querySelector("button")) || place.current
     next?.focus()
-  }, [shows])
+  }, [shows, control])
   return (
     <div
       ref={place}

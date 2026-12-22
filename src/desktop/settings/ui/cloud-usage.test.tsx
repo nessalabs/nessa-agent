@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react"
+import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { NessaCloudStatus } from "@nessa/client"
@@ -13,8 +14,16 @@ import {
   type CopiesStanding,
 } from "../../cloud"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import {
+  EnvironmentScope,
+  EnvironmentsProvider,
+  type SettingsEnvironments,
+} from "./environment-context"
 import { NessaCloudRow } from "./nessa-cloud-row"
-import { NessaCloudProvider } from "./settings-wiring"
+import { testStore } from "../../workspace/testing"
+import type { PublishSource } from "../../publish/application/ports"
+import { LeaveSettings, NessaCloudProvider } from "./settings-wiring"
+import { libraryToOpen, openLibraryEventName } from "../../library/open-library"
 
 const vault = vi.hoisted(() => ({
   opens: true,
@@ -164,11 +173,79 @@ describe("plan and usage in Accounts", () => {
     expect(row("nessa-cloud")).toContain("7 of 10")
   })
 
-  it("[CLOUDPLAN-001|test|no-usage-source] names the sign-in's plan with no usage source", async () => {
+  it("[CLOUDPLAN-008|test|counted-artifacts] opens the artifacts a figure counts, and leaves Settings first", async () => {
+    const part = cloud()
+    const publish = {} as PublishSource
+    const seen: unknown[] = []
+    const opened = (event: Event) => seen.push(libraryToOpen(event))
+    window.addEventListener(openLibraryEventName, opened)
+    await act(async () =>
+      root.render(
+        <LeaveSettings.Provider value={() => seen.push("left")}>
+          <NessaCloudProvider gateway={gatewayOf(connected("sam"))}>
+            <CloudProvider sources={{ ...part.sources, publish }} newId={newId}>
+              <NessaCloudRow />
+            </CloudProvider>
+          </NessaCloudProvider>
+        </LeaveSettings.Provider>,
+      ),
+    )
+    const figure = (id: string) =>
+      host.querySelector<HTMLButtonElement>(`[data-usage-figure="${id}"] button`)
+    expect(figure("published")).toBeNull()
+    await part.reads[0]?.answer(usage)
+    await press(figure("published"))
+    await press(figure("synced"))
+    expect(seen).toEqual(["left", { where: "published" }, "left", { where: "synced" }])
+    expect(figure("live")).toBeNull()
+    window.removeEventListener(openLibraryEventName, opened)
+  })
+
+  it("[CLOUDPLAN-008|test|nothing-to-filter-by] opens nothing where the Library can't tell which artifacts count", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), { usage: part.sources.usage })
+    await part.reads[0]?.answer(usage)
+    expect(row("nessa-cloud")).toContain("7 of 10")
+    expect(host.querySelectorAll("[data-usage-figure] button")).toHaveLength(0)
+  })
+
+  it("[CLOUDPLAN-001|test|no-usage-source] names no plan with no usage source", async () => {
     await render(gatewayOf(connected("sam")), undefined)
-    expect(row("nessa-cloud")).toContain("Connected as sam · Max")
+    expect(row("nessa-cloud")).toContain("Connected as sam")
+    expect(row("nessa-cloud")).not.toContain("Max")
     expect(meters()).toBeUndefined()
     expect(sync()).toBeNull()
+  })
+
+  it("[CLOUDPLAN-003|test|another-environment] asks the environment whose account is shown, not the window's own", async () => {
+    const own = cloud()
+    const box = cloud()
+    const gateways = { nessaCloud: gatewayOf(connected("maya")), cloud: box.sources }
+    const source = { gatewaysOf: () => gateways } as unknown as SettingsEnvironments
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <NessaCloudProvider gateway={gatewayOf(connected("sam"))}>
+            <CloudProvider sources={own.sources} newId={newId}>
+              <EnvironmentsProvider
+                source={source}
+                decisions={undefined}
+                host={undefined as never}
+                newId={newId}
+              >
+                <EnvironmentScope id="box">
+                  <NessaCloudRow />
+                </EnvironmentScope>
+              </EnvironmentsProvider>
+            </CloudProvider>
+          </NessaCloudProvider>
+        </Provider>,
+      ),
+    )
+    expect(row("nessa-cloud")).toContain("Connected as maya")
+    expect(own.reads).toHaveLength(0)
+    await box.reads[0]?.answer(usage)
+    expect(row("nessa-cloud")).toContain("Connected as maya · Free plan")
   })
 
   it("[CLOUDPLAN-003|test|disconnected] shows nothing of the account once it disconnects", async () => {
@@ -212,6 +289,52 @@ describe("plan and usage in Accounts", () => {
     await part.reads[1]?.answer(usage)
     expect(row("nessa-cloud")).toContain("7 of 10")
     expect(button("Try again")).toHaveLength(0)
+  })
+
+  it("[CLOUDPLAN-004|test|session-ended] offers Sign in, whose dialog stays until the sign-in ends, and reads again after it", async () => {
+    const part = cloud()
+    const before = connected("sam")
+    let status = before
+    const waiting: NessaCloudStatus = {
+      ...before,
+      signIn: { state: "waiting", url: "https://nessa.example/sign-in" },
+    }
+    const gateway = {
+      ...gatewayOf(before),
+      read: async () => status,
+      signIn: async () => (status = waiting),
+      cancelSignIn: async () => (status = before),
+      open: vi.fn(),
+    }
+    await render(gateway, part.sources)
+    await part.reads[0]?.refuse({ kind: "signed_out" })
+    expect(row("nessa-cloud")).toContain("Your Nessa Cloud session expired.")
+    expect(button("Try again")).toHaveLength(0)
+    const dialog = () => document.querySelector('[data-nessa-cloud="dialog"]')
+    await press(button("Sign in…")[0])
+    expect(dialog()).not.toBeNull()
+    await part.tell()
+    await part.reads[1]?.refuse({ kind: "signed_out" })
+    expect(dialog()).not.toBeNull()
+    await press(
+      document.querySelector<HTMLElement>('[data-nessa-cloud-provider="google"]'),
+    )
+    expect(gateway.open).toHaveBeenCalledWith("https://nessa.example/sign-in")
+    expect(document.querySelector('[data-nessa-cloud="waiting"]')).not.toBeNull()
+    await press(button("Choose another method")[0])
+    expect(dialog()).not.toBeNull()
+    await press(
+      document.querySelector<HTMLElement>('[data-nessa-cloud-provider="google"]'),
+    )
+    status = {
+      state: "connected",
+      account: { userId: "sam", username: "sam", tier: "max", expiresAt: 1_900_000_001 },
+    }
+    await act(async () => window.dispatchEvent(new Event("focus")))
+    expect(dialog()).toBeNull()
+    expect(meters()).toBe("reading")
+    await part.reads.at(-1)?.answer(usage)
+    expect(row("nessa-cloud")).toContain("Connected as sam · Free plan")
   })
 
   it("[CLOUDPLAN-004|test|failed-reread] keeps the last numbers when a later read fails", async () => {
