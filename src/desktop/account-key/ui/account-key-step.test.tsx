@@ -252,6 +252,34 @@ describe("making the account key before something is kept private", () => {
     expect(ends).toEqual([{ kind: "ready" }])
   })
 
+  it("ACCOUNTKEY-011 reading-again: keeps trying through the read after a lost answer", async () => {
+    let offline = false
+    let slow: Promise<void> | undefined = undefined as Promise<void> | undefined
+    let arrive = () => {}
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      standing: async () => {
+        if (offline) throw new CloudRefused({ kind: "unanswered" })
+        await slow
+        return source.standing()
+      },
+      change: async (id, change) => {
+        if (!slow) {
+          offline = true
+          throw new CloudRefused({ kind: "unanswered" })
+        }
+        return source.change(id, change)
+      },
+    }))
+    offline = false
+    slow = new Promise((done) => (arrive = done))
+    await press("Try again")
+    expect(said()).toContain("Trying again…")
+    await act(async () => arrive())
+    await settle()
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
   it("ACCOUNTKEY-011 one-press: makes the key with one press after the create and the read both failed", async () => {
     let offline = false
     let recovered = false

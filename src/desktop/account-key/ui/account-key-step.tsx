@@ -117,12 +117,15 @@ function Making({ account, onEnd }: StepProps) {
   const again = view.kind === "problem" ? view.again : undefined
   const rereading = again === "read" && askedOver === heard
   const read = () => {
-    setAskedOver(heard)
     if (change.kind === "refused") {
       dismiss()
       setSession((now) => ({ ...now, sent: false }))
     }
     readAgain()
+  }
+  const tryAgain = (act: () => void) => () => {
+    setAskedOver(heard)
+    act()
   }
   const actions = { read, retry, send: () => create.current() }
   return (
@@ -130,7 +133,7 @@ function Making({ account, onEnd }: StepProps) {
       refusal={told}
       onEnd={onEnd}
       busy={refusal === undefined || rereading}
-      onAgain={again && !rereading ? actions[again] : undefined}
+      onAgain={again && !rereading ? tryAgain(actions[again]) : undefined}
     />
   )
 }
