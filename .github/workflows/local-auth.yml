@@ -367,10 +367,10 @@ jobs:
       - uses: ./.github/actions/pnpm-install
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
-      # `frontend:check` owns the repository's top-level script tests through
+      # `frontend:static` owns the repository's top-level script tests through
       # `pnpm scripts:test` (#476). They are not run again from another job.
       # Two of the script tests execute the public launch recipes, so install
-      # their real command boundary here before the aggregate runs.
+      # their real command boundary here before the static checks run.
       - uses: taiki-e/install-action@just
       - name: Fetch the base branch for the old-places comparison
         uses: ./.github/actions/fetch-base
@@ -387,19 +387,20 @@ jobs:
           else
             node scripts/ts-plan.mjs --all | tee -a "$GITHUB_OUTPUT"
           fi
-      - name: Run frontend checks (full)
-        if: ${{ steps.ts-plan.outputs.mode != 'related' }}
+      - name: Run the frontend static checks
+        run: pnpm frontend:static
+      - name: Run the frontend unit tests (full)
+        if: ${{ !cancelled() && steps.ts-plan.outputs.mode != 'related' }}
         env:
           VITEST_JUNIT_OUT: ${{ runner.temp }}/vitest-junit/vitest-junit.xml
-        run: pnpm frontend:check
-      - name: Run frontend checks (affected)
-        if: ${{ steps.ts-plan.outputs.mode == 'related' }}
+        run: pnpm test
+      - name: Run the frontend unit tests (affected)
+        if: ${{ !cancelled() && steps.ts-plan.outputs.mode == 'related' }}
         env:
           RELATED_FILES: ${{ steps.ts-plan.outputs.related_files }}
           RUN_WEBHOOKS: ${{ steps.ts-plan.outputs.run_webhooks }}
         run: |
           set -euo pipefail
-          pnpm format:check && pnpm lint && pnpm lint:rules && pnpm scripts:test && pnpm architecture && pnpm protocol:check && pnpm client:docs:check && pnpm client:typecheck && pnpm typecheck
           pnpm ui:check
           mkdir -p "${RUNNER_TEMP}/vitest-junit"
           if [ -n "$RELATED_FILES" ]; then
@@ -409,7 +410,9 @@ jobs:
           if [ "$RUN_WEBHOOKS" = true ]; then
             pnpm --dir packages/github-webhooks test
           fi
-          pnpm build && pnpm bundle:check
+      - name: Build the frontend and check its size
+        if: ${{ !cancelled() }}
+        run: pnpm build && pnpm bundle:check
       - name: Upload Vitest JUnit artifact
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -460,6 +463,28 @@ jobs:
       - name: Test the evaluation suite's core
         if: ${{ !cancelled() }}
         run: pnpm eval:test
+  # A live gateway and a real window, started once: the shortest answer to
+  # whether the product runs at all. It is a job of its own because it is
+  # required, and the long evaluation tier in `conversation-checks` is not.
+  live-world:
+    name: Live gateway and window
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    # The setup took about eleven minutes with the eval binary, which this job
+    # does not build, and the test under three. A cold gateway build and a slow
+    # browser mirror (45 minutes) still end before 75.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/eval-world
+        with:
+          rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
+          save-cache: "false"
+      - name: Test the eval core against a live gateway and window
+        env:
+          NESSA_EVAL_LIVE: required
+        run: node --test verification/eval/src/live.test.ts
   # The checks that used to run after the stress check in its job: the
   # scripted gateway checks, the browser checks, the focused WebKit stress
   # steps and the conversation chaos check. Same gateway build, same browsers.
@@ -531,11 +556,8 @@ jobs:
       - name: Fetch the base branch for the eval pr tier
         if: github.event_name == 'pull_request'
         uses: ./.github/actions/fetch-base
-      - name: Test the eval core against a live gateway and window
-        env:
-          NESSA_EVAL_LIVE: required
-        run: node --test verification/eval/src/live.test.ts
       - name: Run the eval pr tier
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -551,14 +573,18 @@ jobs:
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         run: pnpm agents:golden
       # AGENT-007: with every descriptor string renamed, the golden captures,
       # mapped back, still match.
       - name: Compare the renamed build with the golden recordings
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         run: pnpm agents:renamed
       - name: Verify GitHub live-event opt-in
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only GHACCT-001 --out "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs
+        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only CHATDET-001 --out "$STRESS_EVIDENCE/chat-details"
       # Seeded random actions on the same gateway build (turns-under-restarts):
       # a few short seeds here, many long ones nightly. A failure prints its seed
@@ -781,9 +807,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.matrix != 'false' }}
     strategy:
       fail-fast: false
-      # The Linux leg uses the shipping Linux baseline, the same image as
-      # `linux-desktop` above, which owns the native verification
-      # (ci-harness.test.mjs, issue #1167).
+      # `linux-tests` below runs these same steps on Linux.
       # The macOS leg stays on macos-latest (Apple Silicon). Runs 42072698358
       # and 42079903038 cancelled it with no steps: "The job was not acquired
       # by Runner of type hosted even after multiple attempts", while a
@@ -793,12 +817,10 @@ jobs:
       # a substitute: 55 tests failed there, backup promotion with Retained
       # and Rename.
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-latest]
+        os: [windows-latest, macos-latest]
         include:
           - os: windows-latest
             partition: remaining
-          - os: ubuntu-22.04
-            partition: all
           - os: macos-latest
             partition: all
     runs-on: ${{ matrix.os }}
@@ -810,7 +832,7 @@ jobs:
     timeout-minutes: 140
     env:
       NESSA_DESKTOP_PERFORMANCE: ${{ github.event_name == 'workflow_dispatch' && inputs['desktop-performance'] && matrix.os == 'macos-latest' }}
-    steps:
+    steps: &platform-steps
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-crypto
         if: runner.os == 'Windows'
@@ -914,7 +936,7 @@ jobs:
       # `#[cfg(unix)]` item left dead on Windows. It always lists every crate,
       # so features unify as they do on `main`; crates the change cannot reach
       # come from the cache.
-      - if: needs.changes.outputs.rust != 'false'
+      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
         run: cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-https-archives -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core --all-targets -- -D warnings
       # A test that deadlocks here held this job for six hours, until GitHub's
       # job limit cancelled it (#366). Over 53 green runs this step took at most
@@ -965,7 +987,7 @@ jobs:
       # run their suites only when the plan says platform code changed, and
       # then all of them, which Windows' `remaining` partition needs whole.
       - shell: bash
-        if: needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false')
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') }}
         run: node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-https-archives -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core
         # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
@@ -989,7 +1011,7 @@ jobs:
         if: runner.os == 'macOS'
       # Linux runs this in `linux-desktop`, beside the packages it needs.
       - run: node scripts/check-desktop.mjs
-        if: runner.os != 'Linux'
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
       # Hosted Windows runners are administrators with UAC off, so this leg can
       # prove the Task Scheduler identity and cleanup agreement only for an
       # elevated caller, and declares that. The product's standard-user model
@@ -1062,6 +1084,22 @@ jobs:
       - name: Check the desktop app compiles in release profile
         if: runner.os == 'macOS'
         run: cargo check -p nessa-app --release --all-targets
+
+  # The Linux run of the steps above, in a job of its own so the required check
+  # can wait for it without waiting for Windows and macOS. It uses the shipping
+  # Linux baseline, the same image as `linux-desktop`
+  # (ci-harness.test.mjs, issue #1167).
+  linux-tests:
+    name: local-auth (ubuntu-22.04)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    strategy:
+      matrix:
+        os: [ubuntu-22.04]
+        partition: [all]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 140
+    steps: *platform-steps
 
   # Linux used to run this after runtime assembly on the matrix leg: about nine
   # minutes of instrumented tests, serial, on a fresh target directory. The
@@ -1254,6 +1292,10 @@ jobs:
   # A skipped required check counts as a pass. scripts/ci-result.mjs is what
   # refuses that: every job above has to have run and passed, except that a
   # documentation-only change may skip the compile jobs and nothing else.
+  #
+  # `required-checks` is the one check a merge waits for. It names only
+  # jobs that finish within half an hour, so waiting for it is practical. The slower jobs run on the
+  # same commit and again on `main`; `every-check` reports on all of them.
   required-checks:
     name: Required checks passed
     needs:
@@ -1261,11 +1303,35 @@ jobs:
       - changes
       - gateway-contract
       - frontend
+      - live-world
+      - linux-tests
+      - sdk-domain-coverage
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Fail unless every owned check ran and passed
+        env:
+          NEEDS: ${{ toJson(needs) }}
+        run: node scripts/ci-result.mjs
+
+  every-check:
+    name: Every check passed
+    needs:
+      - workflows
+      - changes
+      - gateway-contract
+      - frontend
+      - live-world
+      - linux-tests
+      - sdk-domain-coverage
       - conversation-checks
       - linux-desktop
       - local-auth
       - windows-server-tests
-      - sdk-domain-coverage
       - state-models
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest

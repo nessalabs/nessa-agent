@@ -239,7 +239,7 @@ describe("tier matrix", () => {
     )
     assert.match(
       action,
-      /shared-key: conversation-stress\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
+      /shared-key: conversation-stress\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache != 'false' \}\}/,
     )
   })
 

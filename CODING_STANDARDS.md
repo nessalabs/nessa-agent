@@ -1194,12 +1194,17 @@ feature that predates its feature file needs one only when it changes.
 
 `.github/workflows/local-auth.yml` is the gate every pull request waits on, and
 most of its time is `rustc`. Every new check is paid on every push (and across
-three runners if placed in the matrix).
+three runners if placed in the platform steps).
 
+- **Merges wait for the short jobs only.** `required-checks` names the jobs that
+  finish within half an hour; `every-check` names all of them. A new job
+  joins `every-check`, and `required-checks` only if it stays that short.
+- **One failure hides nothing.** A step that does not need the step before it
+  runs under `!cancelled()`.
 - **Reuse existing jobs.** Add Linux-only or platform-independent checks to
-  `gateway-contract`; reserve the `local-auth` matrix for platform-dependent
-  checks. Only checks triggered on PR title/body edits need a standalone
-  workflow on `edited` (`phase-lane.yml`, `visual-review.yml`,
+  `gateway-contract`; reserve the `local-auth` platform steps for
+  platform-dependent checks. Only checks triggered on PR title/body edits need a
+  standalone workflow on `edited` (`phase-lane.yml`, `visual-review.yml`,
   `pr-misses.yml`).
 - **One runner per fact ([gate 13](#gates)).** `cargo fmt --all` in
   `gateway-contract` covers every platform. Lint before test so `-D warnings`

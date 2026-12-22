@@ -177,19 +177,27 @@ each entry on top of the newest `main` (and the entries ahead of it) and runs
 `local-auth.yml` on that exact commit as a `merge_group` event. Only a commit
 that passed lands.
 
+The one check a merge waits for is `Required checks passed`. It names only the
+jobs that finish within half an hour: workflow lint, `gateway-contract`,
+`frontend`, the Linux tests (`linux-tests`), SDK coverage, and `live-world`,
+which starts a real gateway and window once. The model checks, the evaluation
+tier, the native Linux desktop, and the Windows and macOS legs also run on the
+pull request, but nothing waits for them. `Every check passed` reports on all
+of them together, and a failure there on `main` is fixed or reverted first.
+
 The queue run checks what combining can break, not what the pull request
 already proved. `scripts/ci-plan.mjs` gives a `merge_group` event its own plan:
 every crate is linted (`cargo clippy` with `-D warnings` in the
 `gateway-contract` job), the frontend job runs `pnpm frontend:check` (format,
 lint, protocol and generated-file checks, type checks, unit tests, build), and
-the state models and workflow lint run as always. The `local-auth` legs run
-(`matrix=true`): Linux runs every crate's tests, and Windows and macOS lint
-every crate on their own platform and run their smoke and platform checks,
-with the shared Rust test suite skipped (`platform_tests=false`), because a break that only one platform's compiler
-sees was the second most common way two clean pull requests broke `main`
-together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The rest of
-the long behaviour suites (scripted and chaos, the native desktop job, the
-Windows server suites and SDK coverage) say `false` and are skipped there.
+the state models and workflow lint run as always. `linux-tests` runs every
+crate's tests, and `live-world` starts the product. The Windows and macOS legs
+are skipped (`matrix=false`), because the merge does not wait for them. A break
+that only one platform's compiler sees therefore shows on the push to `main`;
+it was the second most common way two clean pull requests broke `main`
+together (2026-12-02 to 12-06: 62 runs failed on Windows alone). The
+long behaviour suites (scripted and chaos, the native desktop job, the
+Windows server suites and SDK coverage) say `false` and are skipped there too.
 They ran on the pull request and run again on the push to `main`. The
 conversation stress check runs on neither (below). `scripts/ci-result.mjs` accepts those skips only when the plan output
 says `false`, and its tests try every combination of skipped jobs for a queue

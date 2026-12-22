@@ -20,6 +20,13 @@ inputs:
     required: false
     default: "false"
 
+  save-cache:
+    description: >-
+      false reads the shared Rust caches and never saves them, for a job that
+      builds less than the others that share the key.
+    required: false
+    default: "true"
+
 runs:
   using: composite
   steps:
@@ -28,7 +35,7 @@ runs:
       if: inputs.rust-cache != 'cold'
       with:
         shared-key: conversation-stress
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
         cache-on-failure: true
     - uses: actions/setup-node@v4
       with:
@@ -61,7 +68,7 @@ runs:
       with:
         shared-key: eval-binary
         workspaces: ". -> target/eval-binary"
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
         cache-on-failure: true
     - name: Build the eval binary
       if: inputs.eval-binary == 'true'

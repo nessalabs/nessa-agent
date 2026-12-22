@@ -98,7 +98,7 @@ handoff failure, and a later pass in that mode does not explain an earlier failu
 | Executable fails | Await active workers; fail without starting doctests |
 | All selected executables pass in either server partition | Succeed; doctests belong to `remaining` |
 | All selected executables pass in `all` or `remaining` | Run all selected packages' doctests; propagate their status |
-| Any Windows job fails or unexpectedly skips | `Required checks passed` fails |
+| Any Windows job fails or unexpectedly skips | `Every check passed` fails; a merge does not wait for it |
 | Documentation-only classification explicitly says false | All Windows jobs may skip |
 
 This duplicates compilation to shorten the Windows critical path. The native matrix remains the sole main-only

@@ -75,7 +75,6 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     )
   }
   for (const [aggregate, script, command] of [
-    ["check", "frontend:check", "pnpm frontend:check"],
     ["sdk:check", "sdk:docs:check", "node scripts/check-sdk-docs.mjs"],
     ["check", "mcp:check", "node scripts/check-mcp.mjs"],
     ["check", "desktop:check", "node scripts/check-desktop.mjs"],
@@ -83,6 +82,18 @@ test("local and CI aggregate the same named frontend and native checks", () => {
     assert.ok(root.scripts[aggregate].includes(`pnpm ${script}`))
     assert.ok(workflow.includes(`run: ${command}`), `CI is missing ${script}`)
   }
+  const parts = root.scripts["frontend:check"].split(" && ")
+  assert.deepEqual(parts, [
+    "pnpm frontend:static",
+    "pnpm test",
+    "pnpm build",
+    "pnpm bundle:check",
+  ])
+  for (const run of [parts[0], parts[1], `${parts[2]} && ${parts[3]}`])
+    assert.ok(
+      workflow.replaceAll("\r\n", "\n").includes(`run: ${run}\n`),
+      `CI is missing ${run}`,
+    )
   assert.match(
     workflow,
     /cargo fmt -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-https-archives -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core -- --check/,
@@ -180,7 +191,7 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
     workflow.match(
       /uses: \.\/\.github\/actions\/eval-world\r?\n\s+with:\r?\n\s+rust-cache: \$\{\{ github\.event\.inputs\.rust-cache \|\| 'restore' \}\}/g,
     )?.length,
-    1,
+    2,
   )
   assert.match(
     evalWorld,
@@ -241,10 +252,16 @@ test("native Linux verification matches the release distribution and retains smo
     assert.ok(matrix, "the test matrix declares its platforms")
     assert.deepEqual(
       matrix[1].split(",").map((name) => name.trim()),
-      ["windows-latest", linux[1], "macos-latest"],
+      ["windows-latest", "macos-latest"],
+    )
+    const linuxTests = jobs.find(([name]) => name === "linux-tests")?.[1]
+    assert.ok(linuxTests, "the Linux tests have a job")
+    assert.ok(
+      linuxTests.includes(
+        `os: [${linux[1]}]${newline}        partition: [all]${newline}`,
+      ),
       "the Linux tests must use the release's Linux distribution",
     )
-    assert.ok(tests.includes(`- os: ${linux[1]}${newline}            partition: all`))
     assert.ok(
       tests.includes("key: ${{ runner.os == 'Linux' && matrix.os || '' }}"),
       "Linux Rust cache must distinguish the selected distribution's ABI",
@@ -317,6 +334,35 @@ test("the host dependency gate exempts known non-Linux runners and guarded steps
   ])
     for (const newline of ["\n", "\r\n"])
       assertLinuxBuildPrerequisites(fixture.replaceAll("\n", newline), "fixture.yml")
+})
+
+test("the host dependency gate reads a shared step list in every job that uses it", () => {
+  const shared = (step, alias = "*shared") => `jobs:
+  mac:
+    runs-on: macos-latest
+    steps: &shared
+      - ${step}
+  linux:
+    runs-on: ubuntu-latest
+    steps: ${alias}
+`
+  const build = "run: node scripts/check-desktop.mjs"
+  const guarded = `${build}\n        if: \${{ !cancelled() && runner.os != 'Linux' }}`
+  assertLinuxBuildPrerequisites(shared(guarded), "fixture.yml")
+  assert.throws(
+    () => assertLinuxBuildPrerequisites(shared(build), "fixture.yml"),
+    /fixture\.yml:linux builds the host without the list/,
+  )
+  for (const alias of ["*missing", "&shared", "*shared\n      - run: echo extra"])
+    assert.throws(
+      () => assertLinuxBuildPrerequisites(shared(guarded, alias), "fixture.yml"),
+      /fixture\.yml:linux has an unsupported steps list/,
+    )
+  const either = guarded.replace("&&", "||")
+  assert.throws(
+    () => assertLinuxBuildPrerequisites(shared(either), "fixture.yml"),
+    /builds the host without the list/,
+  )
 })
 
 test("Linux-capable builds need their own earlier dependency step", () => {
@@ -664,11 +710,14 @@ test("apt installs and every CI job are bounded", () => {
       frontend: 60,
       "conversation-checks": 130,
       "linux-desktop": 120,
+      "live-world": 75,
       "local-auth": 140,
+      "linux-tests": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
       "state-models": 90,
-      "required-checks": 15,
+      "required-checks": 10,
+      "every-check": 15,
     },
     "release.yml": {
       version: 10,
@@ -732,6 +781,7 @@ test("apt installs and every CI job are bounded", () => {
   assert.match(evalWorld, /Acquire::https::Timeout "30"/)
   assert.match(evalWorld, /pnpm exec playwright install --with-deps chromium webkit/)
   assert.ok(45 < bounds["local-auth.yml"]["conversation-checks"])
+  assert.ok(45 < bounds["local-auth.yml"]["live-world"])
 })
 
 test("an underscore or uppercase job with no timeout is not absorbed by the previous job", () => {
@@ -1004,7 +1054,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
     root.scripts["scripts:test"],
     "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
   )
-  assert.ok(root.scripts["frontend:check"].includes("pnpm scripts:test"))
+  assert.match(root.scripts["frontend:static"], / scripts:test /)
   assert.equal(
     root.scripts["scripts:cloud:test"],
     "node --test scripts/cloud/startup.test.mjs",
@@ -1022,7 +1072,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
   assert.equal(workflow.match(/install-action@just/g)?.length, 1)
   assert.match(
     frontend,
-    /install-action@just[\s\S]*run: pnpm frontend:check/,
+    /install-action@just[\s\S]*run: pnpm frontend:static/,
     "the suite's just prerequisite must be installed before its owning aggregate",
   )
 })
@@ -1186,7 +1236,7 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
   assert.match(
     evalWorld,
-    /shared-key: conversation-stress\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
+    /shared-key: conversation-stress\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache != 'false' \}\}/,
   )
 })
 

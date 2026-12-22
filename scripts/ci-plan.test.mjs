@@ -204,7 +204,7 @@ test("a merge queue entry lints every crate and leaves the long suites to its pu
     assert.equal(merge.full, false)
     assert.equal(merge.sdk, false)
     assert.equal(merge.platformTests, false)
-    assert.equal(merge.matrix, true)
+    assert.equal(merge.matrix, false)
     assert.deepEqual(merge.stressShards, [])
     assert.match(githubOutput(merge), /^full=false$/m)
     assert.match(githubOutput(merge), /^stress=false$/m)
@@ -531,7 +531,7 @@ test("the workflow builds this script's list and narrows only the Linux run", ()
   // the plan's platform answer.
   assert.match(
     workflow,
-    /if: needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,
+    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,
   )
   assert.match(
     workflow,

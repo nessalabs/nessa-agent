@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
- * Fail unless every check this workflow owns ran and passed.
+ * Fail unless every check the calling job waits for ran and passed.
+ *
+ * Two jobs call it: `required-checks`, which a merge waits for and which names
+ * only the short jobs, and `every-check`, which names all of them.
  *
  * GitHub counts a skipped required check as a success. The `changes` job
  * therefore skips compile work only by writing an explicit `false`, and this

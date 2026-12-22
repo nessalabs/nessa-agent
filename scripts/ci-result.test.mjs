@@ -20,10 +20,23 @@ function needs(code, jobs, plan = {}) {
   }
 }
 
+const REQUIRED = [
+  "changes",
+  "frontend",
+  "gateway-contract",
+  "linux-tests",
+  "live-world",
+  "sdk-domain-coverage",
+  "workflows",
+]
+const AGGREGATES = ["required-checks", "every-check"]
+
 const compileJobs = {
   workflows: "success",
   "gateway-contract": "success",
   frontend: "success",
+  "live-world": "success",
+  "linux-tests": "success",
   "linux-desktop": "success",
   "local-auth": "success",
   "windows-server-tests": "success",
@@ -127,29 +140,87 @@ function jobBlocks(workflow) {
   }))
 }
 
-test("the aggregate job names every other job, and only the unguarded jobs always run", () => {
+function neededJobs(block) {
+  return [...block.text.matchAll(/^\s+- ([a-z0-9-]+)\r?$/gm)].map((match) => match[1])
+}
+
+test("a merge waits for the short jobs and never for a slow one", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const required = jobBlocks(workflow).find((block) => block.id === "required-checks")
+  assert.match(required.text, /name: Required checks passed\r?\n/)
+  assert.match(required.text, /always\(\) && !cancelled\(\)/)
+  assert.match(required.text, /node scripts\/ci-result\.mjs/)
+  assert.deepEqual(neededJobs(required).toSorted(), REQUIRED)
+})
+
+test("the Linux tests run the platform legs' own steps", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
   )
   const blocks = jobBlocks(workflow)
-  const aggregate = blocks.find((block) => block.id === "required-checks")
-  assert.ok(aggregate, "required-checks job is missing")
-  const needs = [...aggregate.text.matchAll(/^\s+- ([a-z0-9-]+)\r?$/gm)].map(
-    (match) => match[1],
+  const text = (id) => blocks.find((block) => block.id === id).text
+  assert.match(text("local-auth"), /^ {4}steps: &platform-steps\r?$/m)
+  assert.match(text("linux-tests"), /^ {4}steps: \*platform-steps\r?$/m)
+  assert.match(
+    text("linux-tests"),
+    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' \}\}/,
   )
+})
+
+test("a failed step does not hide the checks after it", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const steps = workflow.split(/\r?\n {6}- /)
+  for (const start of [
+    "name: Run the frontend unit tests (full)",
+    "name: Run the frontend unit tests (affected)",
+    "name: Build the frontend and check its size",
+    "name: Run the eval pr tier",
+    "name: Compare agent launches with the golden recordings",
+    "name: Compare the renamed build with the golden recordings",
+    "name: Verify GitHub live-event opt-in",
+    "name: Verify the chat details card and Outputs",
+    "name: Run the conversation chaos check",
+    "run: node scripts/check-desktop.mjs\n        if: ${{ !cancelled() && runner.os != 'Linux'",
+  ]) {
+    const step = steps.find((entry) => entry.replace(/\r\n/g, "\n").startsWith(start))
+    assert.ok(step, start)
+    assert.match(step, /if: \$\{\{ !cancelled\(\)/, start)
+  }
+  const suites = steps.filter((entry) =>
+    entry.includes("--partition ${{ matrix.partition }} --run-packages"),
+  )
+  assert.equal(suites.length, 1)
+  assert.match(suites[0], /if: \$\{\{ !cancelled\(\)/)
+})
+
+test("the full aggregate names every other job, and only the unguarded jobs always run", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const blocks = jobBlocks(workflow)
+  const aggregate = blocks.find((block) => block.id === "every-check")
+  assert.ok(aggregate, "every-check job is missing")
+  const needs = neededJobs(aggregate)
   assert.deepEqual(
     needs.toSorted(),
     blocks
       .map((block) => block.id)
-      .filter((id) => id !== "required-checks")
+      .filter((id) => !AGGREGATES.includes(id))
       .toSorted(),
   )
   assert.match(aggregate.text, /always\(\) && !cancelled\(\)/)
   assert.match(aggregate.text, /node scripts\/ci-result\.mjs/)
 
   const unguarded = blocks
-    .filter((block) => block.id !== "required-checks")
+    .filter((block) => !AGGREGATES.includes(block.id))
     .filter((block) => !block.text.includes("needs.changes.outputs.code"))
     .map((block) => block.id)
   assert.deepEqual(unguarded.toSorted(), [...ALWAYS_RUN].toSorted())
@@ -216,10 +287,9 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     const matrix = local.match(/matrix:\s+os: \[([^\]]+)\]/)
     assert.ok(matrix)
     const runners = matrix[1].split(",").map((runner) => runner.trim())
-    assert.equal(runners.length, 3)
+    assert.equal(runners.length, 2)
     assert.match(runners[0], /^windows-latest$/)
-    assert.match(runners[1], /^ubuntu-\d{2}\.\d{2}$/)
-    assert.match(runners[2], /^macos-latest$/)
+    assert.match(runners[1], /^macos-latest$/)
     for (const [index, runner] of runners.entries()) {
       const partition = index === 0 ? "remaining" : "all"
       assert.ok(local.includes(`- os: ${runner}\n            partition: ${partition}`))
@@ -337,7 +407,7 @@ test("each planned skip names an output the changes job declares and a job guard
   }
 })
 
-test("a merge queue entry passes with only the long suites other than the platform legs skipped", () => {
+test("a merge queue entry passes with only the long suites and the platform legs skipped", () => {
   const merge = planChange([], null, { event: "merge_group" })
   const outputs = Object.fromEntries(
     githubOutput(merge)
@@ -351,13 +421,14 @@ test("a merge queue entry passes with only the long suites other than the platfo
   )
   const jobs = jobBlocks(workflow)
     .map((block) => block.id)
-    .filter((id) => id !== "required-checks" && id !== "changes")
+    .filter((id) => !AGGREGATES.includes(id) && id !== "changes")
   const skippable = jobs.filter(
     (job) => Object.hasOwn(PLANNED_SKIPS, job) && outputs[PLANNED_SKIPS[job]] === "false",
   )
   assert.deepEqual(skippable.toSorted(), [
     "conversation-checks",
     "linux-desktop",
+    "local-auth",
     "sdk-domain-coverage",
     "windows-server-tests",
   ])
@@ -427,6 +498,8 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "state-models": { result: "success" },
     "gateway-contract": skipped,
     frontend: skipped,
+    "live-world": skipped,
+    "linux-tests": skipped,
     "local-auth": skipped,
     "conversation-checks": skipped,
     "linux-desktop": skipped,

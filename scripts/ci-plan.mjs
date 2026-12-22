@@ -308,8 +308,8 @@ function planScope(files, graph, event) {
       sdk: false,
       platformTests: false,
       full: false,
-      matrix: true,
-      reasons: ["merge_group checks how the change builds on the newest main"],
+      matrix: false,
+      reasons: ["merge_group runs the checks a merge waits for on the newest main"],
     }
   if (event === "superseded")
     return {
