@@ -10,11 +10,11 @@ const pageSettings = lazySurface<ComponentProps<typeof PageSettings>>(
 
 export function LibraryPlace({ children }: { children: ReactNode }) {
   const sidebar = useSidebarView()
-  const page = sidebar?.state.page
+  const { page, ...at } = sidebar?.state.library ?? {}
   return sidebar && page !== undefined ? (
     <pageSettings.Surface
       pageId={page}
-      onBack={() => sidebar.dispatch({ type: "showLibrary" })}
+      onBack={() => sidebar.dispatch({ type: "showLibrary", at })}
     />
   ) : (
     children

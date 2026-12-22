@@ -24,7 +24,7 @@ type Pressed<C> = C extends unknown ? Omit<C, "pageId" | "over"> : never
 
 export function publishContract(
   name: string,
-  make: (artifact: "published" | "unpublished") => PublishWorld,
+  make: (artifact: "published" | "unpublished" | "shared") => PublishWorld,
 ) {
   const pageOf = async ({ source, artifact }: PublishWorld): Promise<PublishedPage> => {
     const standing = await source.standing(artifact)
@@ -173,6 +173,21 @@ export function publishContract(
       expect(await refusalFrom(again)).toEqual({ kind: "not_allowed" })
     })
 
+    it("[CLOUDUI-007|test|shared-content] an app with shared content says it stays as it is, and is refused", async () => {
+      const world = make("shared")
+      const before = await pageOf(world)
+      expect(before.accessFixed).toBe("shared_content")
+      const other =
+        before.access === "public"
+          ? ({ kind: "make_private" } as const)
+          : ({ kind: "make_public", name: world.freeName } as const)
+      expect(await refusalFrom(change(world, other))).toEqual({
+        kind: "shared_content_stays",
+      })
+      expect(await pageOf(world)).toEqual(before)
+      expect((await pageOf(make("published"))).accessFixed).toBeUndefined()
+    })
+
     it("[CLOUDUI-007|test|other-mode] the page stays up in its new mode with only the version people see", async () => {
       const world = make("published")
       const { source, pageId } = world
@@ -254,6 +269,16 @@ export function publishContract(
       expect(down).toMatchObject({ state: "down", url: live.url })
       await change(world, { kind: "update", version: down.liveVersion ?? 0 })
       expect(await pageOf(world)).toMatchObject({ state: "live", url: live.url })
+    })
+
+    it("[CLOUDUI-010|test|down-and-back] a page taken down still names the release people saw last", async () => {
+      const world = make("published")
+      const { releaseId, liveVersion } = await pageOf(world)
+      if (releaseId === undefined) throw new Error("The page has no release")
+      await change(world, { kind: "take_down" })
+      expect((await pageOf(world)).releaseId).toBe(releaseId)
+      await change(world, { kind: "make_live", releaseId })
+      expect(await pageOf(world)).toMatchObject({ state: "live", releaseId, liveVersion })
     })
 
     it("[CLOUDUI-010|test|down-other-mode] a page taken down is up again in the mode it is changed to", async () => {

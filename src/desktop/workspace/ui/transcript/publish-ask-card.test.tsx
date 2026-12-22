@@ -53,7 +53,7 @@ afterEach(async () => {
   await cloud.close()
 })
 
-async function shown(approval: Approval) {
+async function shown(approval: Approval, refuseAnswer = false) {
   const source = fakeSource()
   const transcript = {
     ...emptyTranscript(sessionId),
@@ -61,6 +61,7 @@ async function shown(approval: Approval) {
     approvals: [approval],
   }
   source.transcripts.set(sessionId, transcript)
+  if (refuseAnswer) source.deny = () => Promise.reject(new Error("offline"))
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
   store.dispatch(openSession({ sessionId }))
@@ -141,5 +142,19 @@ describe("an agent's question before it publishes", () => {
     expect(document.body.textContent).toContain("Publish Trip planner")
     expect(document.querySelector('[aria-label="Address"]')).not.toBeNull()
     expect(cloud.sent).toEqual([])
+  })
+
+  it("[SHARE-009|test|ask-card] says when the question could not be read, and reads it again", async () => {
+    await shown(asked(first, { loading: "failed" }))
+    expect(host.textContent).toContain("Couldn’t load this review")
+    expect(host.textContent).not.toContain("Anyone with the link")
+    expect(button("Try again").disabled).toBe(false)
+  })
+
+  it("[SHARE-009|test|ask-change] opens no box while the request is still standing", async () => {
+    await shown(asked(first), true)
+    await press("Change…")
+    expect(document.querySelector('[aria-label="Address"]')).toBeNull()
+    expect(host.textContent).toContain("Publish Trip planner?")
   })
 })

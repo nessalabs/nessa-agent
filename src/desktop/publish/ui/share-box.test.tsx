@@ -24,6 +24,7 @@ import {
 const here = (artifactId: string) => ({ gatewayId: "local", artifactId })
 const trip = here(tripArtifacts.trip)
 const notes = here(tripArtifacts.notes)
+const tripPage = "page-trip-planner"
 
 let window_: ShareWindow
 afterEach(() => window_.close())
@@ -266,7 +267,99 @@ describe("the Share box", () => {
     )
     await press("button", "Share")
     await press("button", "All settings")
-    expect(went).toEqual(["left", { type: "showLibrary", page: "page-trip-planner" }])
+    expect(went).toEqual([
+      "left",
+      { type: "showLibrary", at: { page: "page-trip-planner" } },
+    ])
     expect(document.querySelector("[role=dialog]")).toBeNull()
+  })
+
+  it("[SHARE-003|test|private-elsewhere] says who still has access when the page went private elsewhere", async () => {
+    await opened("doc-live", notes, "Lisbon notes")
+    await pick("Who can read it", "Only people you add")
+    await press("checkbox", "Tom")
+    const { pageId, change: over } = await window_.source.page("page-lisbon-notes")
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "make_private", pageId, over }),
+    )
+    expect(said()).toContain("made private somewhere else")
+    await press("button", "Make private")
+    expect(changes().slice(1)).toEqual([
+      expect.objectContaining({ kind: "remove_person", personId: "tom" }),
+    ])
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
+    expect(said()).toContain("End-to-end encrypted.")
+  })
+
+  it("[SHARE-001|test|down-brings-back] a page taken down comes back at the version people saw", async () => {
+    await opened("publish-live")
+    const { pageId, change: over, releaseId } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    expect(said()).toContain("Trip planner isn’t published")
+    await press("button", "Publish again")
+    expect(changes().at(-1)).toMatchObject({ kind: "make_live", releaseId })
+    expect(said()).toContain("Version 3 is live.")
+  })
+
+  it("[SHARE-006|test|down-with-newer] a newer version is its own choice on a page taken down", async () => {
+    await opened("publish-update")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    await act(async () =>
+      window_.source.change("elsewhere", { kind: "take_down", pageId, over }),
+    )
+    expect(maybe("button", "Publish version 3")).toBeDefined()
+    await press("button", "Publish version 4")
+    expect(changes().at(-1)).toMatchObject({ kind: "update", version: 4 })
+  })
+
+  it("[SHARE-006|test|clash-first] offers no Update over someone else's version", async () => {
+    await opened("build-merge")
+    expect(said()).toContain("Two versions need merging")
+    expect(maybe("button", "Update")).toBeUndefined()
+  })
+
+  it("[SHARE-005|test|failed-reread] says when what is shown could not be read again", async () => {
+    const copies = "Let others make their own copy"
+    await opened("publish-live")
+    const { pageId, change: over } = await window_.source.page(tripPage)
+    window_.setWeather({ kind: "malformed" })
+    await act(async () =>
+      window_.source
+        .change("elsewhere", { kind: "take_down", pageId, over })
+        .catch(() => {}),
+    )
+    await window_.passTime()
+    expect(said()).toContain("Nessa Cloud didn’t answer.")
+    expect(maybe("switch", copies)).toBeDefined()
+    window_.setWeather({ kind: "fine" })
+    await press("button", "Try again")
+    expect(said()).not.toContain("Nessa Cloud didn’t answer.")
+  })
+
+  it("[SHARE-005|test|refused-goes-back] keeps the email of an invite that was refused", async () => {
+    await opened("build-member")
+    await press("tab", "People")
+    await type("Add someone by email", "ana@example.com")
+    await press("button", "Add")
+    expect(said()).toContain("You can’t do this here.")
+    expect(named("textbox", "Add someone by email")).toHaveProperty(
+      "value",
+      "ana@example.com",
+    )
+  })
+
+  it("[SHARE-004|test|asked-first] gives the keyboard back to Share after a dialog that followed another", async () => {
+    window_ = shareWindow("app-unused")
+    await window_.show(
+      <ShareAction artifact={trip} name="Trip planner" onLeave={() => {}} />,
+    )
+    named("button", "Share").focus()
+    await press("button", "Share")
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Cancel")
+    await press("button", "Close")
+    await vi.waitFor(() => expect(document.activeElement).toBe(named("button", "Share")))
   })
 })

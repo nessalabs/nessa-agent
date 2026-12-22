@@ -111,7 +111,7 @@ export function ShareBox({
                 onSettings: () => {
                   close()
                   onLeave?.()
-                  sidebar.dispatch({ type: "showLibrary", page: page.pageId })
+                  sidebar.dispatch({ type: "showLibrary", at: { page: page.pageId } })
                 },
               }
             : {})}

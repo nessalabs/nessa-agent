@@ -50,6 +50,23 @@ export function McpServersProvider({
   )
 }
 
+export function McpServersOf({
+  gateway,
+  local,
+  children,
+}: {
+  gateway: McpServersGateway | undefined
+  local: boolean
+  children: ReactNode
+}) {
+  const { openConfig } = useContext(McpServersContext)
+  return (
+    <McpServersProvider gateway={gateway} openConfig={local ? openConfig : undefined}>
+      {children}
+    </McpServersProvider>
+  )
+}
+
 export const LinkedDevicesContext = createContext<LinkedDevicesGateway | undefined>(
   undefined,
 )

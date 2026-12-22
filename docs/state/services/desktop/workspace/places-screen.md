@@ -60,7 +60,7 @@ stateDiagram-v2
     Shared --> Places: the mark
     Places --> Tasks: work brought in front
     Shared --> Tasks: work brought in front
-    Tasks --> Library: the Library row
+    Tasks --> Library: the Library row, or another part of the window (on a tab, with Where chosen)
     Library --> Tasks: work brought in front (an artifact opened)
     Tasks --> PageSettings: All settings, from an artifact's Share box
     Library --> PageSettings: a published page's settings

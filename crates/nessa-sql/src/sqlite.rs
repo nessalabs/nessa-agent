@@ -1,6 +1,6 @@
 use crate::{
     value::{values, Value},
-    Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
+    Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use nessa_deployment::Fenced;
 use nessa_local_database::rusqlite::{
@@ -96,8 +96,8 @@ impl SqliteReader {
 }
 
 impl Engine for SqliteReader {
-    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
-        if fenced.is_some() {
+    fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
+        if matches!(access, Access::Fenced(_)) {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let mut connection = self.connection()?;
@@ -173,15 +173,15 @@ fn fence(transaction: &rusqlite::Transaction<'_>) -> Result<u64, SqlError> {
 }
 
 impl Engine for SqliteEngine {
-    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
+    fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
         let mut connection = self.connection()?;
-        let behavior = if fenced.is_some() {
+        let behavior = if matches!(access, Access::Fenced(_)) {
             TransactionBehavior::Immediate
         } else {
             TransactionBehavior::Deferred
         };
         let transaction = connection.transaction_with_behavior(behavior)?;
-        if let Some(epoch) = fenced {
+        if let Access::Fenced(epoch) = access {
             if epoch.against(fence(&transaction)?) == Fenced::Deposed && !crate::fence_off() {
                 return Err(SqlError::Deposed);
             }

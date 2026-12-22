@@ -19,8 +19,14 @@ function worldOf(name: string) {
   return { ...world, source }
 }
 
+const worlds = {
+  published: "app-unused",
+  unpublished: "publish-new",
+  shared: "publish-live",
+}
+
 publishContract("the publishing stand-in", (artifact) => ({
-  ...worldOf(artifact === "published" ? "app-unused" : "publish-new"),
+  ...worldOf(worlds[artifact]),
   artifact: trip,
   pageId,
   takenName: "lisbon-notes",

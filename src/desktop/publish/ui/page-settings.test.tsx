@@ -15,10 +15,14 @@ let window_: ShareWindow
 let went: ReturnType<typeof vi.fn>
 afterEach(() => window_.close())
 
-async function opened(scene: string, page: string | undefined = tripPage) {
+async function opened(scene: string, page = tripPage) {
   window_ = shareWindow(scene)
   went = vi.fn()
-  const state: SidebarViewState = { ...initialSidebarView, page }
+  const state: SidebarViewState = {
+    ...initialSidebarView,
+    view: "library",
+    library: { tab: "artifacts", page },
+  }
   await window_.show(
     <SidebarViewProvider value={{ state, dispatch: went }}>
       <LibraryPlace>The whole Library</LibraryPlace>
@@ -38,7 +42,10 @@ describe("a page's settings", () => {
     await press("tab", "People")
     expect(said()).toContain("Maya")
     await press("button", "Library")
-    expect(went).toHaveBeenCalledWith({ type: "showLibrary" })
+    expect(went).toHaveBeenCalledWith({
+      type: "showLibrary",
+      at: { tab: "artifacts" },
+    })
   })
 
   it("[SHARE-008|test|settings-tabs] has no opens for a private page, which the cloud does not count", async () => {
@@ -108,6 +115,28 @@ describe("a page's settings", () => {
     await window_.passTime()
     await window_.passTime()
     expect(changes()).toEqual([expect.objectContaining({ kind: "delete" })])
-    expect(went).toHaveBeenCalledWith({ type: "showLibrary" })
+    expect(went).toHaveBeenCalledWith({
+      type: "showLibrary",
+      at: { tab: "artifacts" },
+    })
+  })
+
+  it("[SHARE-005|test|refusal-stays-put] a refusal is not carried to another tab", async () => {
+    await opened("build-member")
+    await press("switch", "Use it together, live")
+    expect(said()).toContain("You can’t do this here.")
+    await press("tab", "Versions")
+    expect(said()).not.toContain("You can’t do this here.")
+  })
+
+  it("[SHARE-005|test|one-press-per-page] an open change on one tab holds the others", async () => {
+    await opened("publish-versions")
+    window_.setWeather({ kind: "lost" })
+    await press("switch", "Let others make their own copy")
+    window_.setWeather({ kind: "fine" })
+    await press("tab", "Versions")
+    expect(isOff("button", "Go back to this")).toBe(true)
+    await press("button", "Try again")
+    expect(isOff("button", "Go back to this")).toBe(false)
   })
 })

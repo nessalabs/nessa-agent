@@ -142,23 +142,8 @@ export function settingsCategoryKind(id: SettingsCategoryId): SettingsCategoryKi
   return settingsCategory(id).kind
 }
 
-export function settingsKindLabel(
-  kind: SettingsCategoryKind,
-  workspaceName: string,
-): string {
-  if (kind === "device") return "This device"
-  const trimmed = workspaceName.trim()
-  return trimmed ? `Workspace · ${trimmed}` : "Workspace"
-}
-
-export function settingsPageTitle(
-  id: SettingsCategoryId,
-  workspaceName?: string,
-): string {
-  const category = settingsCategory(id)
-  if (category.kind !== "workspace") return category.label
-  const trimmed = workspaceName?.trim()
-  return trimmed ? `${category.label} in ${trimmed}` : category.label
+export function settingsNavSection(id: SettingsCategoryId): string {
+  return categoryGroup(id) === "App" ? "app" : settingsCategoryKind(id)
 }
 
 export function scopeFeature(id: SettingsScopeId): AppFeatureId | undefined {
