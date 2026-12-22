@@ -1,14 +1,16 @@
 import { useCallback, useState } from "react"
-import type { PublishedPage } from "../model/page"
 import { DraftBar, PageClash } from "./builders"
+import type { Sharing } from "./use-sharing"
 
-export function DraftStrip({ page }: { page: PublishedPage }) {
+export function DraftStrip({ sharing, name }: { sharing: Sharing; name: string }) {
   const [merging, setMerging] = useState(false)
   const settled = useCallback(() => setMerging(false), [])
   return (
     <>
-      <DraftBar page={page} onMerge={() => setMerging(true)} />
-      {merging ? <PageClash page={page} onClose={settled} onSettled={settled} /> : null}
+      <DraftBar sharing={sharing} onMerge={() => setMerging(true)} />
+      {merging ? (
+        <PageClash sharing={sharing} name={name} onClose={settled} onSettled={settled} />
+      ) : null}
     </>
   )
 }

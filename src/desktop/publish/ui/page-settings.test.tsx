@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   initialSidebarView,
@@ -154,8 +155,7 @@ describe("a page's settings", () => {
     await opened("page-delete")
     await press("button", "Delete…")
     expect(said()).toContain("Your own copy stays in your Library.")
-    await window_.close()
-    await opened("page-delete")
+    await press("button", "Cancel")
     const { page } = window_.source
     window_.replace({
       page: async (pageId) => {
@@ -163,8 +163,39 @@ describe("a page's settings", () => {
         return rest
       },
     })
+    const { change: over } = await page("page-trip-planner")
+    await act(async () =>
+      window_.source.change("elsewhere", {
+        kind: "set_options",
+        pageId: "page-trip-planner",
+        over,
+        options: { copies: true, searchable: false },
+      }),
+    )
     await press("button", "Delete…")
     expect(said()).toContain("There is no copy of it on this computer.")
     expect(said()).not.toContain("Your own copy stays")
+  })
+
+  it("[PAGEUI-005|test|one-read] keeps one read of the page and one lost press for every part of it", async () => {
+    await opened("build-draft")
+    const reads = vi.spyOn(window_.source, "page")
+    window_.setWeather({ kind: "lost" })
+    await press("switch", "Let others make their own copy")
+    window_.setWeather({ kind: "offline" })
+    expect(isOff("button", "Delete…")).toBe(true)
+    await press("tab", "Builders")
+    expect(said().match(/Try again/g)).toHaveLength(1)
+    expect(isOff("button", "Close draft")).toBe(true)
+    window_.setWeather({ kind: "fine" })
+    reads.mockClear()
+    await press("button", "Try again")
+    expect(new Set(window_.sent.map(({ id }) => id)).size).toBe(1)
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(isOff("button", "Close draft")).toBe(false)
+    await press("tab", "General")
+    reads.mockClear()
+    await press("button", "Delete…")
+    expect(reads).not.toHaveBeenCalled()
   })
 })

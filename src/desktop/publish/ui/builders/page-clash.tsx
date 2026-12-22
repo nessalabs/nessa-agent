@@ -4,10 +4,10 @@ import { Button } from "@nessa-ui/react/button"
 import { useClock } from "../../../../clock"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { ago } from "../../../workspace/model/decisions"
-import { clashStep, type ClashStep } from "../../model/building"
+import { clashStep, isSamePress, type ClashStep } from "../../model/building"
 import type { PageClash as Clash } from "../../model/clash"
-import type { PublishedPage } from "../../model/page"
 import { ShareFrame } from "../share-frame"
+import { dropRefusal, type Sharing } from "../use-sharing"
 import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
 import "./builders.css"
@@ -22,15 +22,21 @@ const leads: Readonly<Record<OpenStep["kind"], string>> = {
 }
 
 export function PageClash({
-  page,
-  onClose,
+  sharing,
+  name,
+  onClose: onLeave,
   onSettled,
 }: {
-  page: Pick<PublishedPage, "pageId" | "name">
+  sharing: Sharing
+  name: string
   onClose: () => void
   onSettled: () => void
 }) {
-  const { read, change, press, note } = useBuilding(page.pageId)
+  const { read, change, isWaiting: isHeldUp, press, note } = useBuilding(sharing)
+  const onClose = () => {
+    dropRefusal(sharing)
+    onLeave()
+  }
   const step = read.kind === "read" ? clashStep(read.value) : undefined
   const isSettled = step?.kind === "settled" && !isBusy(change)
   useEffect(() => {
@@ -38,20 +44,23 @@ export function PageClash({
   }, [isSettled, onSettled])
   if (read.kind === "failed")
     return (
-      <ShareFrame title={page.name} onClose={onClose}>
+      <ShareFrame title={name} onClose={onClose}>
         <ReadFailure text="This page couldn’t be read." retry={read.retry} />
       </ShareFrame>
     )
   if (!step || step.kind === "settled")
     return (
-      <ShareFrame title={page.name} onClose={onClose}>
+      <ShareFrame title={name} onClose={onClose}>
         <p className="building-lead" aria-busy="true">
           Looking at what changed…
         </p>
       </ShareFrame>
     )
   const isMerged = step.kind === "merged"
-  const isWaiting = isBusy(change) || step.kind === "merging"
+  const next = step.kind === "merged" ? step.publish : "merge" in step ? step.merge : null
+  const isAgain =
+    change.kind === "unsure" && next !== null && isSamePress(change.change, next)
+  const isMoving = isBusy(change) || step.kind === "merging"
   return (
     <ShareFrame
       title={isMerged ? "Both changes are in" : `${step.clash.theirs.by} published first`}
@@ -64,20 +73,19 @@ export function PageClash({
           <Button
             variant="inverse"
             size="30"
-            disabled={isWaiting}
+            disabled={isHeldUp || next === null}
             onClick={() => {
-              if (step.kind === "merged") press(step.publish)
-              else if (step.kind !== "merging") press(step.merge)
+              if (next) press(next)
             }}
           >
-            {change.kind === "unsure" ? "Try again" : buttonWords(step, isWaiting)}
+            {isAgain ? "Try again" : buttonWords(step, isMoving)}
           </Button>
         </>
       }
     >
       <p className="building-lead">{leads[step.kind]}</p>
       <Changes clash={step.clash} isMerged={isMerged} />
-      <PressNote note={note} isRetriedBelow />
+      <PressNote note={note} isRetriedBelow={isAgain} />
     </ShareFrame>
   )
 }

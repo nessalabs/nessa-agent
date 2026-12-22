@@ -81,7 +81,7 @@ stateDiagram-v2
   Required scenarios: strip, publish-draft, old-draft, start-draft, update-draft, close-draft, other-builders-draft
 - **BUILDUI-005**: Making a copy, or getting an app one was invited to build, brings one artifact, however often the answer is lost, and opens it once. A copy says that nothing people wrote comes along, and is asked for by the page's address alone: what follows `#` in a private link stays here.
   Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, get-app-lost-answer, unpublished-versions, left-early
-- **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one. When a page cannot be read again, the screen says so and offers to read it.
+- **BUILDUI-006**: Every refusal is said in words where the press was. A lost press is offered again, as the same press, only while the page still waits for it. Once the page shows that it went through or that someone was faster, the screen goes on from there. It never says that nothing changed, and a lost press never holds up another one about the same thing: people, or versions. A lost press about something else on the page holds these back until it is asked again. When a page cannot be read again, the screen says so and offers to read it.
   Required scenarios: every-refusal, lost-answer, awaits, answer-seen, moved-on, not-read, not-read-again
 
 ## Alternatives
@@ -105,7 +105,7 @@ stateDiagram-v2
 
 - `src/desktop/publish/model/building.ts`: the decisions, pure. Each is O(1) but
   picking builders, which is O(people).
-- `src/desktop/publish/application/building.ts`: reads a building in order, the
+- `src/desktop/publish/application/building.ts`: reads the clash of a page, the
   whole list of people (O(people) time and space), and brings a copy.
 - `src/desktop/publish/ui/builders/`: the Builders tab, the strip, the
   two-changes box and the copy box.

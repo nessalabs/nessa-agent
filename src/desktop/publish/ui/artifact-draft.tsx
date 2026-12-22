@@ -8,12 +8,13 @@ const draftStrip = lazySurface<ComponentProps<typeof DraftStrip>>("Draft", () =>
 )
 
 export function ArtifactDraft() {
-  const read = useSharedArtifact()?.sharing.read
-  const standing = read?.kind === "read" ? read.value.standing : undefined
-  if (standing?.kind !== "page" || !standing.page.draft) return null
+  const sharing = useSharedArtifact()?.sharing
+  if (sharing?.read.kind !== "read") return null
+  const { standing } = sharing.read.value
+  if (standing.kind !== "page" || !standing.page.draft) return null
   return (
     <Suspense fallback={null}>
-      <draftStrip.Surface page={standing.page} />
+      <draftStrip.Surface sharing={sharing} name={standing.page.name} />
     </Suspense>
   )
 }

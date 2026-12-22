@@ -4,7 +4,7 @@ import type { PublishSource } from "../application/ports"
 import type { PageAccess } from "../model/page"
 import { shareScreen } from "../model/share"
 import { PageClash } from "./builders"
-import { DeletePage } from "./delete-page"
+import { DeleteAnyPage } from "./delete-page"
 import { FirstPublish } from "./first-publish"
 import { LiveApp, LiveDoc } from "./live-page"
 import { GoPrivate, GoPublic } from "./mode-ask"
@@ -53,7 +53,7 @@ export function ShareBox({
   }, [isLive])
   if (deleting !== null)
     return (
-      <DeletePage
+      <DeleteAnyPage
         source={source}
         pageId={deleting}
         onClose={() => setDeleting(null)}
@@ -104,7 +104,15 @@ export function ShareBox({
         return (
           <GoPrivate sharing={sharing} page={page} people={people} onDone={answered} />
         )
-      if (merging) return <PageClash page={page} onClose={settled} onSettled={settled} />
+      if (merging)
+        return (
+          <PageClash
+            sharing={sharing}
+            name={page.name}
+            onClose={settled}
+            onSettled={settled}
+          />
+        )
       const Live = page.kind === "app" ? LiveApp : LiveDoc
       return (
         <Live
