@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
-import { isSettingsTab, type SettingsTabId } from "../model/settings-catalogue"
+import type { SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
@@ -41,12 +41,11 @@ interface SettingsHostProps {
  */
 export function useSettingsOpening(): {
   open: boolean
-  /** The tab it was opened on, when one was named. */
-  tab: SettingsTabId | undefined
+  tab: unknown
   close: () => void
 } {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<SettingsTabId | undefined>(undefined)
+  const [tab, setTab] = useState<unknown>(undefined)
   const close = useCallback(() => {
     setOpen(false)
     window.dispatchEvent(new CustomEvent(settingsClosedEvent))
@@ -57,11 +56,7 @@ export function useSettingsOpening(): {
   }, [open])
   useEffect(() => {
     const show = (event: Event) => {
-      // Only a tab Settings has: anything else — a click's event handed on
-      // as the tab, say — opens it where it opens by default, rather than
-      // throwing as it renders and taking the window with it.
-      const asked = event instanceof CustomEvent ? event.detail : undefined
-      setTab(isSettingsTab(asked) ? asked : undefined)
+      setTab(event instanceof CustomEvent ? (event.detail as unknown) : undefined)
       setOpen(true)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -100,7 +95,7 @@ export function SettingsHost({
   open,
   onClose,
   ...props
-}: SettingsHostProps & { open: boolean; tab?: SettingsTabId; onClose: () => void }) {
+}: SettingsHostProps & { open: boolean; tab?: unknown; onClose: () => void }) {
   if (!open) return null
   return (
     <SurfaceBoundary place="overlay" onClose={onClose}>

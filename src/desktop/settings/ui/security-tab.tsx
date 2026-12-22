@@ -1,8 +1,5 @@
-import {
-  VaultPassphraseControl,
-  VaultRecoveryCodeControl,
-  useVaultTouchId,
-} from "../../../vault"
+import { useVaultTouchId } from "../../../vault"
+import { VaultPassphraseControl, VaultRecoveryCodeControl } from "../../../vault/settings"
 import { useContext } from "react"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, Group, ItemRow, Row, Toggle } from "./settings-controls"

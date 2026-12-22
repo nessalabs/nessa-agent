@@ -3035,6 +3035,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
+  `settings.ts` is what Settings draws from it; each window hands `VaultProvider`
+  the dialog, so the desktop window can load it when it first opens.
   No UI or RPC exposes stored secrets. The `vault-*.ts` stories
   in `verification/eval/desktop/stories/` drive the dialog in a browser, with a
   stand-in vault or a built gateway; they do not cover the native lease.
