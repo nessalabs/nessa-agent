@@ -56,6 +56,16 @@ pub(super) struct Joined {
     pub(super) events: LiveEvents,
 }
 
+const EMPTIED: &str = "\n";
+
+fn kept_text(text: &str) -> &str {
+    if text.is_empty() {
+        EMPTIED
+    } else {
+        text
+    }
+}
+
 impl From<StepRefusal> for DocRefusal {
     fn from(refusal: StepRefusal) -> Self {
         match refusal {
@@ -470,14 +480,13 @@ impl Session {
         let mut contributors: Vec<Author> = Vec::new();
         let written: Vec<Written> = written;
         for author in written.iter().filter_map(|one| one.author.as_ref()) {
-            if !contributors.contains(author) {
-                contributors.push(author.clone());
-            }
+            contributors.retain(|earlier| earlier != author);
+            contributors.push(author.clone());
         }
         let version = NewVersion {
             seq: owed.seq,
             base: self.version,
-            text,
+            text: kept_text(&text).into(),
             by: owed.by,
             contributors,
             at_ms,
@@ -514,6 +523,7 @@ impl Session {
         let mut before = newest.as_str();
         let mut needed = 0;
         for text in owed.chain(texts.iter().copied()) {
+            let text = kept_text(text);
             needed += usize::from(text != before);
             before = text;
         }

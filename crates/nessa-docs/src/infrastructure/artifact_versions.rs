@@ -12,7 +12,6 @@ use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactSour
 use nessa_sdk::domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
 
 const MARKDOWN: &str = "text/markdown";
-const EMPTY: &str = "\n";
 
 #[derive(Clone)]
 pub struct ArtifactVersions {
@@ -101,11 +100,13 @@ impl DocVersions for ArtifactVersions {
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal> {
         let Artifact { id, newest, .. } = self.artifact(doc).await?;
         let request = format!("live-doc/{}", version.seq);
-        let content = match version.text.as_ref() {
-            "" => EMPTY,
-            text => text,
+        let content = version.text.as_ref();
+        let latest = |found: fn(&Author) -> bool| version.contributors.iter().rfind(|a| found(a));
+        let author = match version.by {
+            VersionBy::People => latest(|author| author.kind == AuthorKind::Person),
+            VersionBy::Agent => None,
         };
-        let Some(author) = version.contributors.last() else {
+        let Some(author) = author.or(version.contributors.last()) else {
             tracing::error!(%doc, seq = version.seq, "a version of a live document has no author");
             return Err(VersionRefusal::Unavailable);
         };

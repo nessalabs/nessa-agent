@@ -1,6 +1,8 @@
 use super::{DocDesk, DocHub, DocOwner, DocSignals, MAX_JOINED, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
+use nessa_auth::application::ports::PortFuture;
+use nessa_auth::domain::{OrganizationId, PersonName, PrincipalId};
 use nessa_docs::application::{
     AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, Piece,
 };
@@ -9,6 +11,8 @@ use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::{Splice, TextEdit};
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 const DOC: &str = "doc-1";
@@ -47,7 +51,15 @@ fn world(text: &str) -> World {
 
 impl World {
     fn connect(&self, name: &str) -> (DocDesk, DocSignals) {
-        DocHub::new(self.docs.clone(), None).connect(DocOwner {
+        self.connect_with(name, None)
+    }
+
+    fn connect_with(
+        &self,
+        name: &str,
+        people: Option<Arc<dyn PersonAdmin>>,
+    ) -> (DocDesk, DocSignals) {
+        DocHub::new(self.docs.clone(), people).connect(DocOwner {
             organization: OrganizationId::new("org").unwrap(),
             principal: PrincipalId::new(name).unwrap(),
             surface: "desktop".into(),
@@ -245,4 +257,46 @@ async fn spec_livedoc_014_documents_on_one_connection() {
     assert_eq!(desk.join(DOC, None).await, Err(DocRefusal::Full));
     desk.leave(&joined[0]).await;
     assert!(desk.join(DOC, None).await.is_ok());
+}
+
+#[derive(Default)]
+struct FirstAskFails(AtomicUsize);
+
+impl PersonAdmin for FirstAskFails {
+    fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
+        Box::pin(async { Err(PersonAdminError::Unavailable) })
+    }
+
+    fn names<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        people: &'a [PrincipalId],
+    ) -> PortFuture<'a, BTreeMap<PrincipalId, PersonName>, PersonAdminError> {
+        let ask = self.0.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async move {
+            if ask == 0 {
+                return Err(PersonAdminError::Unavailable);
+            }
+            let named = |person: &PrincipalId| (person.clone(), PersonName::new("Ben B").unwrap());
+            Ok(people.iter().map(named).collect())
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_014_a_name_that_could_not_be_read() {
+    let world = world("one");
+    let people = Arc::new(FirstAskFails::default());
+    let (ana, mut signals) = world.connect_with("ana", Some(people.clone()));
+    let joined = ana.join(DOC, None).await.unwrap();
+    ana.part(&joined.live_id, 0).unwrap();
+    let mut ben = world.window("ben").await;
+    let here = signals.recv().await.unwrap().payload;
+    assert_eq!(here["by"]["name"], "Someone");
+    for at in 0..2 {
+        ben.types(at, "x").await;
+        let changed = signals.recv().await.unwrap().payload;
+        assert_eq!(changed["by"]["name"], "Ben B");
+    }
+    assert_eq!(people.0.load(Ordering::SeqCst), 2);
 }

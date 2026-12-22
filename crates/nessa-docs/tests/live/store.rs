@@ -304,3 +304,16 @@ async fn spec_livedoc_012_an_emptied_document() {
     let newest = world.ports.versions.newest(&world.doc).await.unwrap();
     assert_eq!((newest.version, newest.text.as_str()), (2, "\n"));
 }
+
+#[tokio::test]
+async fn spec_livedoc_012_a_persons_version_is_theirs() {
+    let shelf = Shelf::memory();
+    let doc = shelf.publish("text/markdown", b"one").await;
+    let versions = ArtifactVersions::new(shelf.store.clone());
+    let mut typed = new_version(2, 1, "two", VersionBy::People, person("ana"));
+    typed.contributors.push(agent("cy"));
+    assert_eq!(versions.record(&doc, typed).await, Ok(2));
+    let everyone = vec!["ben".into(), "ana".into(), "cy".into()];
+    let made = shelf.authors(&doc).await.pop();
+    assert_eq!(made, Some((2, "ana".into(), everyone, false)));
+}

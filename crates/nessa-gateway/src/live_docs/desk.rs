@@ -1,5 +1,5 @@
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
-use nessa_auth::application::people_admin::PersonAdmin;
+use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_docs::application::{LiveDocs, LiveEvent, LiveEvents, LiveId, Piece};
 use nessa_docs::domain::{Author, AuthorKind, DocId, DocRefusal, PersonId};
@@ -77,30 +77,35 @@ impl DocHub {
         (desk, signals)
     }
 
-    async fn name(&self, organization: &OrganizationId, person: &PersonId) -> String {
-        let unnamed = || SOMEONE.to_owned();
+    async fn name(
+        &self,
+        organization: &OrganizationId,
+        person: &PersonId,
+    ) -> Result<Option<String>, PersonAdminError> {
         let (Some(people), Ok(person)) = (&self.people, PrincipalId::new(person.as_str())) else {
-            return unnamed();
+            return Ok(None);
         };
         let named = people.names(organization, std::slice::from_ref(&person));
-        let named = named.await.unwrap_or_default();
-        let name = named.get(&person).map(|name| name.as_str().to_owned());
-        name.unwrap_or_else(unnamed)
+        let named = named.await?;
+        Ok(named.get(&person).map(|name| name.as_str().to_owned()))
     }
 
-    async fn told(&self, organization: &OrganizationId, author: &Author) -> Told {
+    async fn told(&self, organization: &OrganizationId, author: &Author) -> (Told, bool) {
         let (kind, name) = match author.kind {
             AuthorKind::Person => {
                 let name = self.name(organization, &author.person).await;
                 (DocPersonKind::Person, name)
             }
-            AuthorKind::Agent { .. } => (DocPersonKind::Agent, AGENT.to_owned()),
+            AuthorKind::Agent { .. } => (DocPersonKind::Agent, Ok(Some(AGENT.to_owned()))),
         };
-        Told {
+        let answered = name.is_ok();
+        let name = name.ok().flatten();
+        let told = Told {
             kind,
-            name,
+            name: name.unwrap_or_else(|| SOMEONE.to_owned()),
             person: author.person.as_str().to_owned(),
-        }
+        };
+        (told, answered)
     }
 }
 
@@ -118,18 +123,24 @@ impl Forward {
         while let Some(event) = events.next().await {
             let by = match &event {
                 LiveEvent::Changed { by, .. } | LiveEvent::Presence { by, .. } => {
-                    if !known.contains_key(by) {
-                        let told = self.hub.told(&self.organization, by).await;
-                        known.insert(by.clone(), told);
-                    }
-                    known.get(by)
+                    let told = match known.get(by) {
+                        Some(told) => told.clone(),
+                        None => {
+                            let (told, answered) = self.hub.told(&self.organization, by).await;
+                            if answered {
+                                known.insert(by.clone(), told.clone());
+                            }
+                            told
+                        }
+                    };
+                    Some(told)
                 }
                 LiveEvent::Ended(_) => {
                     self.opened.lock().remove(&self.live_id);
                     None
                 }
             };
-            for signal in signals(&self.live_id, event, by) {
+            for signal in signals(&self.live_id, event, by.as_ref()) {
                 if self.send.send(signal).await.is_err() {
                     return;
                 }

@@ -27571,8 +27571,8 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200,
-          "x-utf8MaxBytes": 200,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 256,
           "description": "The name to show."
         },
         "person": {
