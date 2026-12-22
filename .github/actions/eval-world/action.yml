@@ -20,6 +20,10 @@ inputs:
     required: false
     default: "false"
 
+  browsers:
+    description: The browsers to install, for a job that opens only one.
+    required: false
+    default: chromium webkit
   save-cache:
     description: >-
       false reads the shared Rust caches and never saves them, for a job that
@@ -84,6 +88,8 @@ runs:
       run: pnpm eval:web
     - name: Install the window browsers and their runtime dependencies
       shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
       run: |
         set -euo pipefail
         # A dropped Azure mirror connection used to hold apt until the job's
@@ -94,4 +100,5 @@ runs:
         Acquire::http::Timeout "30";
         Acquire::https::Timeout "30";
         EOF
-        pnpm exec playwright install --with-deps chromium webkit
+        read -ra browsers <<< "$BROWSERS"
+        pnpm exec playwright install --with-deps "${browsers[@]}"

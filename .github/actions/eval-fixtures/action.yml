@@ -14,12 +14,13 @@ runs:
         cargo build -p nessa-kms-aws --features fake --bins
         cargo build -p nessa-aws-setup --features fake --bins
         cargo build -p nessa-postgres --example tenancy_chaos
-    - name: Build the peer, app server and hosted phone examples
+    - name: Build the peer, app server, hosted phone and port-forward examples
       shell: bash
       run: |
         cargo build -p nessa-client-core --example read_only_sync
         cargo build -p nessa-app-package --example app_server
         cargo build -p nessa-device-client --example hosted_phone
+        cargo build -p nessa-ssh-forward --example hold
     - name: Build the account launch tests
       shell: bash
       run: cargo test -p nessa-server --lib --no-run

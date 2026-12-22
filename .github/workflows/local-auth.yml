@@ -5,7 +5,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 0,12,18 * * *"
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       rust-cache:
@@ -115,7 +116,7 @@ jobs:
       sdk: ${{ steps.decide.outputs.sdk }}
       platform_tests: ${{ steps.decide.outputs.platform_tests }}
       full: ${{ steps.decide.outputs.full }}
-      matrix: ${{ steps.decide.outputs.matrix }}
+      windows: ${{ steps.decide.outputs.windows }}
       packaging: "false"
       stress: ${{ steps.decide.outputs.stress }}
       stress_shards: ${{ steps.decide.outputs.stress_shards }}
@@ -141,6 +142,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
@@ -507,8 +509,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm eval:test
   # A live gateway and a real window, started once: the shortest answer to
-  # whether the product runs at all. It is a job of its own because it is
-  # required, and the long evaluation tier in `conversation-checks` is not.
+  # whether the product runs at all. It is a job of its own because the merge
+  # queue runs it and skips the long evaluation tier in `evals`.
   live-world:
     name: Live gateway and window
     needs: changes
@@ -524,6 +526,7 @@ jobs:
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           save-cache: "false"
+          browsers: chromium
       - name: Test the eval core against a live gateway and window
         env:
           NESSA_EVAL_LIVE: required
@@ -677,17 +680,39 @@ jobs:
           path: ${{ env.STRESS_EVIDENCE }}
           if-no-files-found: ignore
           retention-days: 7
+  # A merge waits for this and for nothing else on Windows. No release is built
+  # for Windows, so its tests run nightly, to know what is broken there.
+  windows-compile:
+    name: Compiles on Windows
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: windows-latest
+    # Cargo.lock is part of the cache key, and a cold graph took about 25
+    # minutes to build on this runner.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/native-crypto
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - name: Compile every crate and its tests
+        run: cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-conversation -p nessa-gateway -p nessa-protocol -p nessa-projection -p nessa-types -p nessa-catalog -p nessa-client-core -p nessa-device-client -p nessa-sdk -p nessa-timer -p nessa-vault -p nessa-https-archives -p nessa-attachments -p nessa-peer-gateways -p nessa-mcp-authorization -p nessa-webhooks -p nessa-device-pairing -p nessa-backup -p nessa-telemetry -p nessa-issues -p nessa-ssh-forward -p nessa-host-core -p nessa-login-shell -p nessa-auth-core -p nessa-catalog-core -p nessa-conversation-core -p nessa-deployment-core -p nessa-egress-core -p nessa-enterprise-core -p nessa-issues-core -p nessa-mcp-auth-core -p nessa-projection-core -p nessa-routing-core -p nessa-sandbox-core --all-targets
+      - name: Compile the desktop app and its tests
+        if: ${{ !cancelled() }}
+        run: cargo check --locked -p nessa-app --no-default-features --all-targets
   # The long Windows server selections start immediately on separate runners.
   # Every job compiles the complete package group to preserve Cargo feature
   # unification. Only execution is partitioned; remaining owns all doctests.
   windows-server-tests:
     name: Windows server library tests (${{ matrix.partition }})
     needs: changes
-    # Skipped only when the plan says no platform code changed
-    # (`scripts/ci-plan.mjs`). Every crate in the list leads to nessa-server,
-    # so a change with platform code always reaches these tests. The macOS and
-    # Windows legs of `local-auth` still run clippy on every Rust change.
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.platform_tests != 'false' }}
+    # Nightly, with the rest of the Windows tests in `local-auth`. Every change
+    # still has to compile on Windows (`windows-compile`).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.windows != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -745,7 +770,7 @@ jobs:
         timeout-minutes: 90
 
   # The Linux desktop host, on a runner of its own: its build packages, its
-  # tests, the systemd and linger proofs, the shipping-profile runtime assembly
+  # tests, the systemd and linger proofs, the desktop runtime assembly
   # and the native window smoke. These ran at the end of the Ubuntu leg of
   # `local-auth`, after its Rust tests: 12 to 17 minutes in a row behind 15
   # (run 43811777001), on every pull request, including one that changed no
@@ -802,36 +827,41 @@ jobs:
         timeout-minutes: 65
       - run: node scripts/check-desktop.mjs
       - name: Exercise the disposable systemd user-manager lifecycle
+        if: ${{ !cancelled() }}
         run: bash scripts/desktop/check-systemd-user-service.sh
       # Same runner as the step above, which already built the nessa-app tests.
       # A throwaway user, never the runner account. Stock set-self-linger does
       # not prompt; the test failing to return would be that prompt.
       - name: Prove linger for a throwaway Linux user
+        if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: bash scripts/desktop/check-linux-linger.sh
-      # This repeats a release build of nessa-server after the matrix's debug
-      # build in `local-auth`, and a release build of nessa-mcp after
-      # gateway-contract.
-      # It is intentionally unique: this is the shipping-profile evidence that
-      # the Linux assembler produces the complete fingerprinted resource tree.
+      # It is intentionally unique: this is the evidence that the Linux
+      # assembler produces the complete fingerprinted resource tree.
       # No other job assembles Linux or consumes this generated directory.
       # The runtime carries the built window in `web/`, so the window is built
       # first, as the app build does (`beforeBuildCommand`).
       # The frontend job is the Ubuntu writer for this store key. A second save
       # from this step races it on the same run.
       - name: Install native desktop smoke dependencies
+        if: ${{ !cancelled() }}
         uses: ./.github/actions/pnpm-install
       - name: Build the desktop window the runtime serves
+        if: ${{ !cancelled() }}
         run: pnpm build && mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
       - name: Install Playwright Chromium for desktop eval smoke
+        if: ${{ !cancelled() }}
         run: pnpm exec playwright install chromium
       - id: ghostty-pin
+        if: ${{ !cancelled() }}
         run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
+        if: ${{ !cancelled() }}
         with:
           path: .vendor/pty-runtime
           key: ghostty-${{ runner.os }}-${{ runner.arch }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
       - name: Build the Ghostty terminal library
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           ghostty="$(scripts/terminal/ghostty.sh)"
@@ -842,22 +872,27 @@ jobs:
       # release.yml does that for every release. Here it is a debug build of the
       # same files, unless the change is to the packaging itself.
       - name: Assemble the Linux desktop runtime
+        id: runtime
+        if: ${{ !cancelled() }}
         env:
           NESSA_RUNTIME_PROFILE: ${{ needs.changes.outputs.packaging != 'false' && 'release' || 'dev' }}
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the
       # WebKit host. It drives the real embedded executable through a message
       # and attachment, then proves the app, provider, gateway, and drivers are
-      # gone. macOS still gets the release-profile compile in `local-auth`;
+      # gone. macOS still gets the release-profile compile in `macos-tests`;
       # WKWebView has no corresponding WebDriver endpoint.
       - name: Install native desktop WebDriver
+        if: ${{ !cancelled() }}
         run: cargo install tauri-driver --version 2.0.6 --locked
       - name: Exercise the native desktop window
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
           NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts
         run: xvfb-run --auto-servernum pnpm desktop:smoke
       - name: Exercise the disposable app package window
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         timeout-minutes: 15
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
@@ -866,6 +901,7 @@ jobs:
       # bytes, no network, one process per app, Stop frees it, changed bytes
       # open nothing.
       - name: Exercise the installed app host
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         timeout-minutes: 15
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
@@ -881,7 +917,7 @@ jobs:
 
   local-auth:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.matrix != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.windows != 'false' }}
     strategy:
       fail-fast: false
       # `linux-tests` and `macos-tests` below run these same steps.
@@ -920,7 +956,6 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
           # Rust's host triple does not distinguish Ubuntu's glibc baseline.
-          # Keep other platforms' existing shared cache keys unchanged.
           key: ${{ runner.os == 'Linux' && matrix.os || '' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
@@ -1155,17 +1190,17 @@ jobs:
       # and this job waited for it so the two did not ask for the arm64 pool at
       # once. That wait was three to four minutes in front of all three legs,
       # the Windows one included, which is the longest job in the run. Here
-      # they use the Mac this leg already has, after its tests, and take about
+      # they use the Mac `macos-tests` already has, after its tests, and take about
       # two and a half minutes of it.
       - name: Build the frontend the desktop app embeds
-        if: ${{ !cancelled() && runner.os == 'macOS' && needs.changes.outputs.packaging != 'false' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: pnpm build
       - name: Check the desktop app compiles in release profile
-        if: ${{ !cancelled() && runner.os == 'macOS' && needs.changes.outputs.packaging != 'false' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo check -p nessa-app --release --all-targets
 
   # The Linux run of the steps above, in a job of its own so the required check
-  # can wait for it without waiting for Windows and macOS. It uses the shipping
+  # can wait for it without waiting for Windows. It uses the shipping
   # Linux baseline, the same image as `linux-desktop`
   # (ci-harness.test.mjs, issue #1167).
   linux-tests:
@@ -1244,7 +1279,7 @@ jobs:
         run: bash scripts/check-sdk-domain-coverage.sh
         timeout-minutes: 40
 
-  # The TLA+ models behind docs/state and their negative controls. A pull
+  # The TLA+ models behind docs/state, and the Kani proofs. A pull
   # request that touches neither the pages nor their scripts skips the run.
   # Nessa Docs is the checker, pinned to one commit; it downloads its own
   # pinned, checksummed TLC and Java (`--install`).
@@ -1269,11 +1304,10 @@ jobs:
           BEFORE: ${{ github.event.before || github.event.merge_group.base_sha }}
         # A push to main runs these on the pull request's rule: every model
         # only when the commits it pushed touch a state page or the model
-        # scripts, and rule evidence (with the controls of the bound models)
-        # when they touch a rule, a crate with rule checks or the evidence
-        # tooling (scripts/spec-scope.mjs). Each push decides for its own
-        # commits, so a newer push never covers for an older one. A full run
-        # holds a runner 25 to 35 minutes.
+        # scripts, and trace replays when they touch a rule, a crate with rule
+        # checks or the evidence tooling (scripts/spec-scope.mjs). Each push
+        # decides for its own commits, so a newer push never covers for an
+        # older one.
         run: |
           set -euo pipefail
           case "$EVENT" in
@@ -1428,8 +1462,8 @@ jobs:
   # documentation-only change may skip the compile jobs and nothing else.
   #
   # `required-checks` is the one check a merge waits for: everything that can
-  # find a break in what we ship. `every-check` adds what cannot: Windows, which
-  # has no release, and the tests of the model checks themselves.
+  # find a break in what we ship, and that Windows still compiles. `every-check`
+  # adds the nightly Windows tests, since Windows has no release, and the tests of the model checks themselves.
   required-checks:
     name: Required checks passed
     needs:
@@ -1441,6 +1475,7 @@ jobs:
       - linux-tests
       - sdk-domain-coverage
       - macos-tests
+      - windows-compile
       - evals
       - conversation-checks
       - linux-desktop
@@ -1468,6 +1503,7 @@ jobs:
       - linux-tests
       - sdk-domain-coverage
       - macos-tests
+      - windows-compile
       - evals
       - conversation-checks
       - linux-desktop

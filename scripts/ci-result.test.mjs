@@ -32,6 +32,7 @@ const REQUIRED = [
   "macos-tests",
   "sdk-domain-coverage",
   "state-models",
+  "windows-compile",
   "workflows",
 ]
 const AGGREGATES = ["required-checks", "every-check"]
@@ -43,6 +44,7 @@ const compileJobs = {
   "live-world": "success",
   "linux-tests": "success",
   "macos-tests": "success",
+  "windows-compile": "success",
   evals: "success",
   "linux-desktop": "success",
   "local-auth": "success",
@@ -237,6 +239,13 @@ test("a failed step does not hide the checks after it", () => {
       "name: Keep the evidence of a failed run",
     ],
     "model-controls": ["uses", "name: Build the checker"],
+    "linux-desktop": [
+      "uses",
+      "name: Install the desktop host's Linux build dependencies",
+      "run: node scripts/check-desktop.mjs",
+      "name: Upload native desktop smoke failure evidence",
+    ],
+    "windows-compile": ["uses", "name: Compile every crate and its tests"],
   }
   for (const [id, allowed] of Object.entries(setup)) {
     const { text } = jobBlocks(workflow).find((block) => block.id === id)
@@ -377,8 +386,8 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       assert.match(
         block,
         block === local
-          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.matrix != 'false' \}\}/
-          : /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.platform_tests != 'false' \}\}/,
+          ? /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.windows != 'false' \}\}/
+          : /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code != 'false' && needs\.changes\.outputs\.windows != 'false' \}\}/,
       )
       assert.match(
         block,
@@ -398,7 +407,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     // The release-profile compile uses the Mac the matrix already has.
     assert.match(
       local,
-      /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' && needs\.changes\.outputs\.packaging != 'false' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' && needs\.changes\.outputs\.packaging != 'false' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
+      /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
     assert.equal(checkout.match(/runs-on: macos-latest/g), null)
     // Windows test files go to the workspace drive in every Windows job.
@@ -577,6 +586,7 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "live-world": skipped,
     "linux-tests": skipped,
     "macos-tests": skipped,
+    "windows-compile": skipped,
     evals: skipped,
     "local-auth": skipped,
     "conversation-checks": skipped,

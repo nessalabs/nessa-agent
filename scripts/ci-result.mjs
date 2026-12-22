@@ -17,19 +17,13 @@ import { pathToFileURL } from "node:url"
 /** Jobs that have no documentation-only guard. A skip here is a missed check. */
 export const ALWAYS_RUN = ["changes", "state-models", "workflows"]
 
-/**
- * Jobs a code change may skip, each with the `changes` output that has to say
- * `false` for the skip to count: the Windows server suites when no platform
- * code changed, the SDK coverage when the SDK is out of reach. Any other
- * value, or none, makes the skip a missed check.
- */
 export const PLANNED_SKIPS = {
-  "windows-server-tests": "platform_tests",
+  "windows-server-tests": "windows",
   "sdk-domain-coverage": "sdk",
   "conversation-checks": "full",
   "linux-desktop": "full",
   evals: "full",
-  "local-auth": "matrix",
+  "local-auth": "windows",
 }
 
 const CONTROLS = { job: "model-controls", decidedBy: "state-models" }

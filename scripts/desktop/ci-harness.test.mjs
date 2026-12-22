@@ -181,10 +181,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 7)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@v2/g)?.length, 8)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    7,
+    8,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -205,7 +205,7 @@ test("the Linux desktop job uniquely owns direct runtime assembly", () => {
   assert.equal(workflow.match(/run: node scripts\/desktop\/prepare\.mjs/g)?.length, 1)
   assert.match(
     workflow,
-    /name: Assemble the Linux desktop runtime\s+env:\s+NESSA_RUNTIME_PROFILE: \$\{\{ needs\.changes\.outputs\.packaging != 'false' && 'release' \|\| 'dev' \}\}\s+run: node scripts\/desktop\/prepare\.mjs/,
+    /name: Assemble the Linux desktop runtime\s+id: runtime\s+if: \$\{\{ !cancelled\(\) \}\}\s+env:\s+NESSA_RUNTIME_PROFILE: \$\{\{ needs\.changes\.outputs\.packaging != 'false' && 'release' \|\| 'dev' \}\}\s+run: node scripts\/desktop\/prepare\.mjs/,
   )
   // The release assembles the runtime only inside the bundle build, through
   // the config's beforeBuildCommand, so what it verifies is what it packaged.
@@ -716,6 +716,7 @@ test("apt installs and every CI job are bounded", () => {
       "linux-tests": 140,
       "macos-tests": 140,
       "windows-server-tests": 95,
+      "windows-compile": 60,
       "sdk-domain-coverage": 60,
       "state-models": 45,
       "model-controls": 90,
@@ -782,7 +783,11 @@ test("apt installs and every CI job are bounded", () => {
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
   assert.match(evalWorld, /Acquire::Retries "3"/)
   assert.match(evalWorld, /Acquire::https::Timeout "30"/)
-  assert.match(evalWorld, /pnpm exec playwright install --with-deps chromium webkit/)
+  assert.match(evalWorld, /default: chromium webkit\r?\n/)
+  assert.match(
+    evalWorld,
+    /pnpm exec playwright install --with-deps "\$\{browsers\[@\]\}"/,
+  )
   assert.ok(45 < bounds["local-auth.yml"]["conversation-checks"])
   assert.ok(45 < bounds["local-auth.yml"]["live-world"])
 })
@@ -1230,7 +1235,7 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
     checks,
     /- id: gateway-build\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
   )
-  const browsers = /pnpm exec playwright install --with-deps chromium webkit/
+  const browsers = /pnpm exec playwright install --with-deps/
   assert.match(evalWorld, browsers)
   assert.doesNotMatch(checks, browsers)
   assert.match(checks, /needs: changes\r?\n/)

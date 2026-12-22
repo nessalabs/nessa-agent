@@ -1221,8 +1221,9 @@ three runners if placed in the platform steps).
     reverse dependents; non-Rust files reach a crate only when a Rust string
     literal names them; `Cargo.toml` and shared configs reach everything. Every
     leg compiles the workspace for feature unification; Linux runs only reached
-    crates' tests. macOS/Windows always run clippy and run tests only when a
-    reached file touches platform code. When adding a new server-reaching
+    crates' tests. macOS always runs clippy and runs tests only when a
+    reached file touches platform code. Windows only has to compile; its tests
+    run nightly. When adding a new server-reaching
     `nessa-*-core` crate, register it in `RUST_TEST_PACKAGES` in
     `scripts/ci-plan.mjs` and `.github/workflows/local-auth.yml`.
   - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected
