@@ -45,10 +45,10 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
         crate::product::listing_fits,
         crate::product::catalogue_fits,
     );
-    if let Err(error) = apps.record_dropped_approvals() {
+    if let Err(error) = apps.settle_unrecorded() {
         tracing::error!(
             ?error,
-            "approvals an older store held could not be recorded as dropped; they are tried again next start"
+            "approvals an older store held, or removals, could not be recorded; they are tried again next start"
         );
     }
     Some(apps)

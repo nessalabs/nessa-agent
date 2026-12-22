@@ -234,6 +234,16 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_team_approval",
             json!({ "digest": digest, "before": true, "after": false }),
         ),
+        AppsEvent::TrustLowered {
+            install_id,
+            package_version,
+            before,
+            after,
+        } => (
+            "trust_lowered",
+            "app_trust",
+            json!({ "installId": install_id, "packageVersion": package_version, "before": before, "after": after }),
+        ),
         AppsEvent::SourceBlockRequested {
             source,
             before,
@@ -269,7 +279,7 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
     };
     let (cause, blocked_source) = match &record.cause {
         AppsCause::CallerRequested => ("caller_requested", None),
-        AppsCause::SourceBlocked { source } => ("source_blocked", Some(source)),
+        AppsCause::SourceBlocked { source } => ("source_blocked", Some(source.as_str())),
         AppsCause::StoreUpgraded => ("store_upgraded", None),
     };
     let initiator = match &record.cause {
@@ -325,7 +335,9 @@ impl AppsAudit for DurableAppsAudit {
 }
 
 fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
-    if value.get("kind") != Some(&json!("app_setup")) && phase != "dropped" {
+    let may_repeat = value.get("kind") == Some(&json!("app_setup"))
+        || ["dropped", "trust_lowered", "uninstalled"].contains(&phase);
+    if !may_repeat {
         return false;
     }
     let Ok(text) = std::fs::read_to_string(path) else {

@@ -124,6 +124,22 @@ fn rows() -> Vec<Row<Ask>> {
             Decision::Deny,
         ),
         Row::new(
+            "approval-needs-source",
+            Ask {
+                source: None,
+                ..approved(InstallOnCheck)
+            },
+            Decision::Deny,
+        ),
+        Row::new(
+            "approval-needs-source",
+            Ask {
+                source: None,
+                ..approved(Install)
+            },
+            Decision::Allow,
+        ),
+        Row::new(
             "unapproved-installs-and-asks",
             ask(Install),
             Decision::Allow,
@@ -218,6 +234,11 @@ fn spec_plugin_006_team_approves_version() {
     holds("approval-names-the-bytes");
     holds("approval-names-the-app");
     holds("unapproved-installs-and-asks");
+}
+
+#[test]
+fn spec_plugin_006_approval_needs_source() {
+    holds("approval-needs-source");
 }
 
 #[test]

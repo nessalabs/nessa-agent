@@ -5,6 +5,7 @@ pub mod generation;
 pub mod setup;
 pub mod shipped;
 pub mod source;
+pub mod source_request;
 pub mod update;
 
 #[cfg(kani)]
@@ -17,5 +18,7 @@ mod setup_proofs;
 mod shipped_proofs;
 #[cfg(kani)]
 mod source_proofs;
+#[cfg(kani)]
+mod source_request_proofs;
 #[cfg(kani)]
 mod update_proofs;
