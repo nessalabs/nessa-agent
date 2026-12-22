@@ -297,7 +297,7 @@ fn spec_plugin_010_a_worst_case_first_page_fits_one_frame() {
                 },
                 reach: LibraryReach::Group,
                 channel: Some("ch_aaaaaaaaaa".to_owned()),
-                place: Some(Place::Folder(FolderId::from_bytes([0xff; 16]))),
+                place: Some(Place::Folder(FolderId::parse(&"f".repeat(32)).unwrap())),
                 title: Some("\"".repeat(256)),
                 ..base
             }
@@ -340,7 +340,7 @@ fn spec_library_005_a_row_whose_chat_is_gone_names_no_chat() {
 
 #[test]
 fn spec_folder_007_a_row_says_its_folder_and_project_and_a_shared_one_says_neither() {
-    let folder = FolderId::from_bytes([7; 16]);
+    let folder = FolderId::parse(&"7".repeat(32)).unwrap();
     let mut inside = row(9, "Plan.md");
     inside.place = Some(Place::Folder(folder));
     inside.channel = Some("ch_aaaaaaaaaa".to_owned());

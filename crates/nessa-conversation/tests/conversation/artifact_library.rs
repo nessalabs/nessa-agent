@@ -1,12 +1,14 @@
 use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    ChannelFolders, ConversationDependencies, ConversationFuture, ConversationLimits,
-    FolderRefusal, ProviderSessionEraser, ProviderSessionErasers, RequestedConversation,
-    SubmissionMode, SubmittedMessage,
+    AgentPlace, ChannelFolders, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationApprovalMode,
+    ConversationDependencies, ConversationFuture, ConversationLimits, FolderRefusal,
+    ProviderSessionEraser, ProviderSessionErasers, RequestedConversation, SubmissionMode,
+    SubmittedMessage,
 };
 use crate::conversation_test_support::{
-    bind_artifact_store, bind_memory_artifacts, only, AcceptingCreationAudit,
+    bind_artifact_store, bind_memory_artifacts, AcceptingAudit, AcceptingCreationAudit,
     AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory, RecordingFileLinkAudit,
     RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
@@ -32,7 +34,10 @@ use nessa_sdk::application::agent_execution::{
     sessions::{ArtifactId, ArtifactName, ArtifactSource},
 };
 use nessa_sdk::domain::{
-    agent_execution::{leases::LeaseId, sessions::ExecutionSessionId},
+    agent_execution::{
+        leases::{LeaseId, SandboxProfiles},
+        sessions::ExecutionSessionId,
+    },
     common::value_objects::MediaType,
 };
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
@@ -80,7 +85,7 @@ impl GroupClosureReader for Team {
     }
 }
 
-struct Anywhere;
+struct Anywhere(std::path::PathBuf);
 
 impl ChannelFolders for Anywhere {
     fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
@@ -90,10 +95,57 @@ impl ChannelFolders for Anywhere {
         Ok(path.clone())
     }
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
-        ChannelPath::new(std::env::temp_dir().join(id.as_str())).map_err(|_| FolderRefusal::Refused)
+        let folder = self.0.join(id.as_str());
+        std::fs::create_dir_all(&folder).map_err(|_| FolderRefusal::Refused)?;
+        ChannelPath::new(folder).map_err(|_| FolderRefusal::Refused)
     }
     fn let_go(&self, _: &ChannelId) -> Result<(), FolderRefusal> {
         Ok(())
+    }
+}
+
+struct InAnyFolder(Arc<Provider>);
+
+impl InAnyFolder {
+    fn agents() -> ConversationAgents {
+        let provider = Provider::new(Arc::new(ProviderFactory::default()));
+        ConversationAgents::from_source(
+            [AgentId::CLAUDE].into(),
+            AgentId::CLAUDE,
+            Arc::new(Self(Arc::new(provider))),
+        )
+        .unwrap()
+    }
+}
+
+impl ConversationAgentSource for InAnyFolder {
+    fn resolve(&self, _: AgentId) -> ConversationAgentFuture<'_> {
+        let agent = ConversationAgent {
+            workspace: None,
+            provider: self.0.clone(),
+            execution_audit: Arc::new(AcceptingAudit),
+            reserved_output_tokens: 4096,
+            readiness: None,
+            sandbox: SandboxProfiles::HARNESS_DEFAULT,
+        };
+        Box::pin(async move { Ok(Some(agent)) })
+    }
+    fn resolve_for<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
+    }
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        _: &'a str,
+        _: ConversationApprovalMode,
+        _: &'a AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        self.resolve(agent)
     }
 }
 
@@ -172,9 +224,7 @@ fn library(bound: bool) -> Library {
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
-            agents: only(Arc::new(Provider::new(
-                Arc::new(ProviderFactory::default()),
-            ))),
+            agents: InAnyFolder::agents(),
             storage: storage.clone(),
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
@@ -197,7 +247,7 @@ fn library(bound: bool) -> Library {
     .unwrap();
     service.bind_channels(
         Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
-        Arc::new(Anywhere),
+        Arc::new(Anywhere(directory.path().to_owned())),
     );
     let store = if bound {
         bind_memory_artifacts(&service)

@@ -297,26 +297,32 @@ async fn spec_folder_006_a_stranger_reaches_no_folder_and_nothing_mixes_owners()
 async fn spec_folder_005_a_new_name_keeps_the_type_and_what_was_read() {
     let library = library(true);
     let plan = library.make(OWNER, "Plan.md", Place::Top).await.unwrap();
-    let rename = |name: &str, expected| LibraryChange::RenameArtifact {
+    let rename = |name: &str, seen: &str| LibraryChange::RenameArtifact {
         id: plan.id,
-        expected,
+        expected: called(seen),
         name: called(name),
     };
     assert_eq!(
-        refusal(library.change(OWNER, "type", rename("Plan.html", 1)).await),
+        refusal(
+            library
+                .change(OWNER, "type", rename("Plan.html", "Plan.md"))
+                .await
+        ),
         LibraryRefusal::KindChanged
     );
-    let renamed = library.change(OWNER, "name", rename("Trip.markdown", 1));
+    let renamed = library.change(OWNER, "name", rename("Trip.markdown", "Plan.md"));
     let renamed = renamed.await.unwrap();
     assert_eq!(
         (renamed.name.as_str(), renamed.change),
         ("Trip.markdown", 2)
     );
     assert!(matches!(
-        library.change(OWNER, "late", rename("Late.md", 1)).await,
+        library
+            .change(OWNER, "late", rename("Late.md", "Plan.md"))
+            .await,
         Err(ConversationError::StaleVersion)
     ));
-    let again = library.change(OWNER, "name", rename("Trip.markdown", 1));
+    let again = library.change(OWNER, "name", rename("Trip.markdown", "Plan.md"));
     assert_eq!(again.await.unwrap().change, 2);
 }
 

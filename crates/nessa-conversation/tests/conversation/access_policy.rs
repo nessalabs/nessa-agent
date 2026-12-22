@@ -295,9 +295,14 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 }
             }
             AccessAction::ArtifactEdit
+            | AccessAction::ArtifactArrange
             | AccessAction::ArtifactDelete
             | AccessAction::ArtifactLink
             | AccessAction::ArtifactUnlink => AccessResource::Artifact {
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+            },
+            AccessAction::LibraryRead | AccessAction::LibraryEdit => AccessResource::Library {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
@@ -4733,7 +4738,7 @@ fn spec_artstore_011_only_the_owner_in_its_app_reads_and_edits_an_artifact() {
         assert!(!allowed(&paired(
             &policy,
             action,
-            resource(&mine, &nessa),
+            resource(action, &mine, &nessa),
             &Paired::default()
         )));
     }
