@@ -360,7 +360,7 @@ async fn a_whole_life_runs_over_the_network() {
 fn no_secret_is_printed() {
     let mut next = Kept::new(&OsEntropy).unwrap();
     let secret = AccountSecret::from_bytes(zeroize::Zeroizing::new([171; 32]));
-    next.first = Some(OwnKey {
+    next.starts_with(OwnKey {
         version: 1,
         secret,
         code: support::halves(1),

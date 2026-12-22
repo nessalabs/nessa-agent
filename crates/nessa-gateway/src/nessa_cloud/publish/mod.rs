@@ -10,6 +10,6 @@ pub use accounts::SignedInAccounts;
 pub use agent::{Approvers, PagesForAgents};
 pub use artifacts::ConversationArtifacts;
 pub use audit::DurablePagesAudit;
-pub use keys::KeysNotReady;
+pub use keys::AccountPageKeys;
 pub use pauses::TimerPauses;
 pub use randomness::SystemRandomness;

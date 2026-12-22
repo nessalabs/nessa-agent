@@ -345,6 +345,7 @@ fn caller(session: &AuthenticatedSession) -> Caller {
         organization_id: context.organization_id().as_str().to_owned(),
         principal_id: context.principal_id().as_str().to_owned(),
         credential_id: context.credential_id().as_str().to_owned(),
+        agent: None,
     }
 }
 
