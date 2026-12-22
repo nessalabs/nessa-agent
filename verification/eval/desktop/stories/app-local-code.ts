@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor, type World } from "../../src/index.ts"
-import { connectApp, installPackage } from "../apps.ts"
+import { story, waitFor, type World } from "../../src/index.ts"
+import { appWorld, connectApp, installPackage } from "../apps.ts"
 import { grantSwitches, hostWindow, settledApps, switchedOn } from "../pages/apps.ts"
-import { APPS_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
+import { APPS_AUDIT, type AuditRecord } from "../records/audit.ts"
 
 async function credentialRecords(world: World, appId: string, phase: string) {
   return (await world.records.read<AuditRecord>(APPS_AUDIT)).filter(
@@ -16,8 +16,14 @@ export default story(
   {
     rule: "APPGRANT-004",
     scenario: "local-code-needs-this-computers-yes",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "records.read"],
-    world: { gateway: gateway.local(), records: [auditRecords] },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "records.read",
+    ],
+    world: appWorld(),
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()

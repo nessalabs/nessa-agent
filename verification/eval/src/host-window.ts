@@ -1,9 +1,38 @@
+import { resolve } from "node:path"
 import type { Page } from "playwright"
+import { sandboxMetaName } from "../../../src/desktop/widgets/app/adapters/dom/sandbox-origin.ts"
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import type { DesktopHost, HostAsks } from "./api.ts"
 import { gatewayHost } from "./desktop-host.mjs"
 
 export const HOST_PAGE = "/desktop.html"
+const SANDBOX_URL = "http://nessa-sandbox.localhost/proxy.html"
+const SANDBOX_PROXY = resolve(
+  import.meta.dirname,
+  "../../../src/desktop/widgets/app/sandbox/proxy.html",
+)
+
+async function serveSandbox(page: Page): Promise<void> {
+  await page.route(SANDBOX_URL, (route) =>
+    route.fulfill({ path: SANDBOX_PROXY, contentType: "text/html; charset=utf-8" }),
+  )
+  await page.addInitScript(
+    ({ name, url }) => {
+      if (window !== window.top) return
+      document.addEventListener(
+        "readystatechange",
+        () => {
+          const meta = document.createElement("meta")
+          meta.name = name
+          meta.content = url
+          document.head.append(meta)
+        },
+        { once: true },
+      )
+    },
+    { name: sandboxMetaName, url: SANDBOX_URL },
+  )
+}
 
 export async function openHostPage(
   page: Page,
@@ -21,6 +50,7 @@ export async function openHostPage(
     zoomSteps: zoom.steps,
     firstLaunch: options.firstLaunch === true,
   })
+  await serveSandbox(page)
   if (options.engine === "webkit") {
     await page.route(`${options.url}${HOST_PAGE}`, async (route) => {
       const response = await route.fetch()

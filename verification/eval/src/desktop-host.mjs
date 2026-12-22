@@ -277,6 +277,8 @@ export function gatewayHost({
           digest: args.digest,
           accepted: [...args.accepted],
         })
+        if (runningApps.delete(args.appId)) appsChanged()
+        placeApp(args)
         return Promise.resolve(null)
       }
       if (command === "installed_app_place")

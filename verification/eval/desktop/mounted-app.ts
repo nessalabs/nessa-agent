@@ -6,6 +6,7 @@ import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
 import { openAppsSettings, settledApps } from "./pages/apps.ts"
+import { openLibrary } from "./pages/library.ts"
 
 type Engine = "chromium" | "webkit"
 
@@ -24,10 +25,10 @@ export async function loadStudentWorkspacePackage() {
 }
 
 export async function saveStudySheetInWindow({ people, abort }: CheckContext) {
-  const owner = await people.owner.client()
+  const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
   const review = await owner.apps.review(pkg)
-  assert.deepEqual(review.requestedCapabilities, ["artifacts", "issues", "tabs"])
+  assert.deepEqual(review.requestedCapabilities, ["issues", "artifacts", "tabs"])
   await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
   await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
   const own = (await owner.apps.installed()).find(
@@ -161,7 +162,7 @@ export async function mountedAppSidebar(
   await innerFrame.getByRole("heading", { name: "Systems & Algorithms" }).waitFor()
   await backToToday.waitFor()
 
-  await page.locator(".sidebar-row").filter({ hasText: "Library" }).first().click()
+  await openLibrary(page)
   await page.locator('[data-cover="place-view"][data-place="library"]').waitFor()
   await sidebarRow.click()
   await page.locator('[data-cover="place-view"][data-place="app"]').waitFor()

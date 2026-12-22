@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { story } from "../../src/index.ts"
-import { AGENT, appWorld, audited, installedApp } from "../apps.ts"
+import { AGENT, appWorld, audited, FULL, installedApp } from "../apps.ts"
 import { refusal, settled } from "../conversations.ts"
 
 export default story(
@@ -13,8 +13,11 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
-    const { app } = await installedApp(world, owner, "planner")
-    const { app: other } = await installedApp(world, owner, "elsewhere")
+    const { app } = await installedApp(world, owner, "planner", [...FULL, "tabs"])
+    const { app: other } = await installedApp(world, owner, "elsewhere", [
+      ...FULL,
+      "tabs",
+    ])
     try {
       const installed = await owner.apps.installed()
       const project = installed.find((each) => each.appId === "planner")?.setup?.projectId

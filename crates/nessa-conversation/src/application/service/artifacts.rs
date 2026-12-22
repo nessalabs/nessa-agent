@@ -9,7 +9,7 @@ use crate::application::{
 };
 use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_sdk::application::agent_execution::sessions::{
     is_document, published_files, ArtifactId, ArtifactName, ArtifactRecord, ArtifactRecordError,
@@ -422,7 +422,7 @@ impl ConversationService {
             .clone()
             .ok_or(ConversationError::Unavailable)?;
         let live = self.resolve(&id, &caller).await?;
-        let _slot = self.inner.records.publishes().lock(&id).await;
+        let slot = self.inner.records.publishes().lock(&id).await;
         let manager = live.agent.session_manager();
         let request = app_save_request(&caller.action_id);
         let receipt = manager
@@ -433,6 +433,8 @@ impl ConversationService {
                 .save_retained_lease_records()
                 .await
                 .map_err(ConversationError::Storage)?;
+            drop(slot);
+            self.list_saved_chat(&id, &save.name).await?;
             return Ok(recorded);
         }
         let outcome = async {
@@ -495,8 +497,24 @@ impl ConversationService {
             tracing::warn!(conversation = %id, ?error, "a refused app file was not let go of");
         }
         let recorded = outcome?;
+        drop(slot);
         self.inner.live_changes.publish(&id);
+        self.list_saved_chat(&id, &save.name).await?;
         Ok(recorded)
+    }
+
+    async fn list_saved_chat(
+        &self,
+        id: &ConversationId,
+        name: &str,
+    ) -> Result<(), ConversationError> {
+        let _writes = self.inner.records.summary_writes().lock(id).await;
+        if self.inner.summaries.load(id).await?.is_some() {
+            return Ok(());
+        }
+        let at_ms = self.inner.clock.unix_milliseconds();
+        let summary = ConversationSummary::after_message(None, "", Some(name), at_ms);
+        self.record_summary(id, summary, None).await
     }
 
     pub async fn edit_artifact(

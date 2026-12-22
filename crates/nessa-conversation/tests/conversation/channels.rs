@@ -3501,6 +3501,22 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         .await
         .unwrap();
     assert_eq!(written.version, 1);
+    let titles = || async {
+        fixture
+            .service
+            .list(caller("person", "list"), false)
+            .await
+            .unwrap()
+            .conversations
+            .into_iter()
+            .map(|listed| (listed.conversation_id, listed.title))
+            .collect::<Vec<_>>()
+    };
+    let shown = vec![(chat.to_string(), Some("Cells study sheet.md".to_owned()))];
+    assert_eq!(titles().await, shown, "the person's lists show its chat");
+    crate::application::ConversationSummaries::erase(fixture.metadata.as_ref(), &chat)
+        .await
+        .unwrap();
     let listing = fixture
         .service
         .artifact_versions(
@@ -3539,6 +3555,11 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
             .await
             .unwrap(),
         written
+    );
+    assert_eq!(
+        titles().await,
+        shown,
+        "a retry lists what the first try did not"
     );
 
     let other = PrincipalId::new("app:person:other").unwrap();

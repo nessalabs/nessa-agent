@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, story, waitFor } from "../../src/index.ts"
-import { auditRecords } from "../records/audit.ts"
-import { audited } from "../apps.ts"
+import { story, waitFor } from "../../src/index.ts"
+import { appWorld, audited } from "../apps.ts"
 import { createApp, hostWindow, openAppsSettings } from "../pages/apps.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 
@@ -10,8 +9,14 @@ export default story(
   {
     rule: "INSTAPP-002",
     scenario: "open-stop-uninstall-one",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "records.read"],
-    world: { gateway: gateway.local(), records: [auditRecords] },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "records.read",
+    ],
+    world: appWorld(),
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
