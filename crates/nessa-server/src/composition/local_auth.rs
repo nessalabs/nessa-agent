@@ -616,16 +616,16 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    let nessa_cloud = super::nessa_cloud::compose(
+    let nessa_cloud = super::nessa_cloud::compose(super::nessa_cloud::Inputs {
         namespace,
-        vault.vault.clone(),
-        audience.clone(),
-        Resource::new(organization.clone(), gateway.clone()),
-        store.clone(),
-        policy.clone(),
-        native.as_ref().map(|(prepared, _, _)| prepared),
-        leader.epoch(),
-    );
+        vault: vault.vault.clone(),
+        audience: audience.clone(),
+        gateway_resource: Resource::new(organization.clone(), gateway.clone()),
+        access: store.clone(),
+        policy: policy.clone(),
+        native: native.as_ref().map(|(prepared, _, _)| prepared),
+        epoch: leader.epoch(),
+    });
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();

@@ -46,16 +46,28 @@ pub(super) struct NessaCloudComposition {
     pub(super) copied_artifacts: Arc<StoredArtifacts>,
 }
 
-pub(super) fn compose(
-    namespace: &Path,
-    vault: Arc<nessa_vault::application::Vault>,
-    audience: AudienceId,
-    gateway_resource: Resource,
-    access: Arc<dyn AccessReader>,
-    policy: Arc<dyn PolicyEvaluator>,
-    native: Option<&super::native_pairing::PreparedNative>,
-    epoch: nessa_sql::Epoch,
-) -> Option<NessaCloudComposition> {
+pub(super) struct Inputs<'a> {
+    pub(super) namespace: &'a Path,
+    pub(super) vault: Arc<nessa_vault::application::Vault>,
+    pub(super) audience: AudienceId,
+    pub(super) gateway_resource: Resource,
+    pub(super) access: Arc<dyn AccessReader>,
+    pub(super) policy: Arc<dyn PolicyEvaluator>,
+    pub(super) native: Option<&'a super::native_pairing::PreparedNative>,
+    pub(super) epoch: nessa_sql::Epoch,
+}
+
+pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
+    let Inputs {
+        namespace,
+        vault,
+        audience,
+        gateway_resource,
+        access,
+        policy,
+        native,
+        epoch,
+    } = inputs;
     let config = match std::env::var_os("NESSA_CLOUD_APP") {
         None => NessaCloudConfig::released(),
         Some(path) => match std::fs::read(&path).map(|bytes| NessaCloudConfig::parse(&bytes)) {
