@@ -106,7 +106,11 @@
     "id": "S18q",
     "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
     "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
-    "parts": [{ "outcome": "replica" }],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
     "text": "Per replica",
     "note": "Which CLI on this machine each agent runs and its status under the current catalog snapshot; each replica resolves the programs on its own computer."
   },
@@ -1101,5 +1105,20 @@
     ],
     "text": "Leader-scoped",
     "note": "The session is the only writer of its document's change log, `live_docs` on `nessa-sql`. A new leader opens the log again, which raises the session number, and the log refuses the old one's writes. Nothing a person was told is saved is held only here."
+  },
+  {
+    "id": "A45",
+    "item": "Documents shared outside: `SharedDocs`, one carrier for each shared page, and `KeyKeeper`'s turn for each page",
+    "sites": [
+      "crates/nessa-shared-docs/src/application/shared_docs.rs",
+      "crates/nessa-shared-docs/src/application/key_keeper.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "leader"
+      }
+    ],
+    "text": "Leader-scoped",
+    "note": "Nothing here is the only copy. A new leader joins each page's room again, works out what the room and the document lack from each other, and compares the people list with who has the key. Two carriers of one page would send a change twice, which both sides take once."
   }
 ]

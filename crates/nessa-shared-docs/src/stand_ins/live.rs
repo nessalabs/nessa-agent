@@ -455,7 +455,7 @@ impl LiveService for StandInLive {
                 digest: digest.to_owned(),
                 bytes: bytes.len() as u64,
             };
-            if crate::domain::digest_of(&bytes) != digest {
+            if crate::application::digest_of(&bytes) != digest {
                 return refused(Refusal::WrongDigest {
                     message: String::new(),
                 });

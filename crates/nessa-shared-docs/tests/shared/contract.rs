@@ -4,8 +4,9 @@ use nessa_cloud_contract::{
     ChangePart, EndReason, Held, KeyRef, LiveContent, LiveMessage, LiveMessageRequest, LiveRefusal,
     Mode, PageRole, Refusal, RoomKeyRequest,
 };
-use nessa_shared_docs::application::{LiveService, NewContent, RoomLine, ServiceProblem};
-use nessa_shared_docs::domain::digest_of;
+use nessa_shared_docs::application::{
+    digest_of, LiveService, NewContent, RoomLine, ServiceProblem,
+};
 use nessa_shared_docs::stand_ins::{Fault, StandInLive};
 use std::sync::Arc;
 

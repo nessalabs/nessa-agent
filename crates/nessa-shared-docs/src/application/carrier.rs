@@ -1,8 +1,10 @@
+use super::locked::{digest_of, open, Bytes, Cover};
 use super::ports::{Answer, KeyProblem, RoomLine, ServiceProblem, SharedDocPorts};
 use super::room::{empty, Room};
+use super::signal::Cursor;
 use crate::domain::{
-    after_change_refusal, after_end, after_join_refusal, after_refusal, digest_of, key_for_room,
-    open, Bytes, ChangeThen, Cover, Cursor, Rest, Then,
+    after_change_refusal, after_end, after_join_refusal, after_refusal, key_for_room, ChangeThen,
+    Rest, Then,
 };
 use nessa_account_key::application::KeySecret;
 use nessa_account_key::domain::new_id;

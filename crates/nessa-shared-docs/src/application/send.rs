@@ -1,6 +1,8 @@
 use super::carrier::{Carrier, Desk, Kept, Stay};
+use super::locked::{digest_of, seal, Cover};
 use super::room::{empty, Ours};
-use crate::domain::{digest_of, seal, Cover, Cursor, Then};
+use super::signal::Cursor;
+use crate::domain::Then;
 use nessa_account_key::application::KeySecret;
 use nessa_cloud_contract::{ChangePart, LiveMessageRequest, LivePage, UploadedContent};
 use nessa_cloud_sealing::CONTENT_OVERHEAD;

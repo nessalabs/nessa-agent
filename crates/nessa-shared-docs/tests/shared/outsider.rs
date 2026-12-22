@@ -7,8 +7,7 @@ use nessa_cloud_contract::{
 use nessa_docs::application::MergedDoc;
 use nessa_docs::domain::WriterId;
 use nessa_docs_core::edits::Splice;
-use nessa_shared_docs::application::{LiveService, PageKeys, RoomLine};
-use nessa_shared_docs::domain::{open, seal, Cover, Cursor};
+use nessa_shared_docs::application::{open, seal, Cover, Cursor, LiveService, PageKeys, RoomLine};
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
 use nessa_timer::clock;
 use std::sync::Arc;
