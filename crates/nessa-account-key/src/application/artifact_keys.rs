@@ -2,8 +2,9 @@ use nessa_cloud_contract::{
     ContentsDigest, KeyHolder, KeyRef, KeyUse, LockForServersRequest, LockedKey,
 };
 use nessa_cloud_sealing::{
-    copy_statement, from_text, lock_artifact_key, signed_by, to_text, AccountKeys as KeyPairs,
-    ArtifactKeyLock, ArtifactSecret, CopyStatement, SealingProblem,
+    can_be_locked_for, copy_statement, from_text, from_text_32, lock_artifact_key, signed_by,
+    to_text, AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, CopyStatement, Halves,
+    SealingProblem,
 };
 
 use super::{
@@ -18,6 +19,7 @@ use crate::domain::{check_code, earlier_secret, halves_of, AccountKeyProblem, Ke
 enum Word<'a> {
     Compared(&'a str),
     OfTheList(&'a Person),
+    ToShareWith(&'a Person),
     OfTheService,
 }
 
@@ -123,14 +125,13 @@ impl AccountKeys {
             key: key.to_owned(),
         };
         let made = self
-            .audited(&here.line.session, initiator, action, async |on| match self
-                .make_version(&on, &here, first, &[])
-                .await
-            {
-                Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
-                    Ok(())
+            .audited(&here.line, initiator, action, async |on| {
+                match self.make_version(&on, &here, first, &[]).await {
+                    Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
+                        Ok(())
+                    }
+                    Err(problem) => Err(problem),
                 }
-                Err(problem) => Err(problem),
             })
             .await;
         here.line.still()?;
@@ -190,6 +191,9 @@ impl AccountKeys {
             .own_newest_in_use(here, key)
             .await?
             .ok_or(AccountKeyProblem::KeyNotFound)?;
+        if newest.record().r#use != made_for {
+            return Err(AccountKeyProblem::NotTrusted);
+        }
         let list = match version {
             Some(version) if version != newest.record().key.version => {
                 let list = self.own_version(here, key, version).await?;
@@ -323,11 +327,16 @@ impl AccountKeys {
             let changed = || AccountKeyProblem::PersonChanged {
                 code: check_code(person, &key.halves),
             };
+            if !can_be_locked_for(&*self.world.entropy, &key.halves.sealing)? {
+                return Err(changed());
+            }
             let from = match (word, &known) {
                 (Word::Compared(code), _) if code == check_code(person, &key.halves) => None,
                 (Word::Compared(_), _) => return Err(changed()),
-                (Word::OfTheList(named), Some(known)) => {
-                    if !self.is_one_person(&here.line, person, named, known).await? {
+                (Word::OfTheList(named) | Word::ToShareWith(named), Some(known)) => {
+                    let is_one = self.is_one_person(&here.line, person, named, known).await?;
+                    let goes_first = matches!(word, Word::ToShareWith(_));
+                    if !is_one && !(goes_first && known.version >= named.version) {
                         return Err(changed());
                     }
                     let newer = if named.version > known.version {
@@ -338,7 +347,7 @@ impl AccountKeys {
                     Some(newer.clone())
                 }
                 (Word::OfTheService, Some(known)) => Some(known.clone()),
-                (Word::OfTheList(named), None) => Some(named.clone()),
+                (Word::OfTheList(named) | Word::ToShareWith(named), None) => Some(named.clone()),
                 (Word::OfTheService, None) => None,
             };
             if let Some(from) = from {
@@ -354,14 +363,18 @@ impl AccountKeys {
                 }
             }
             if known.as_ref() == Some(&key) {
-                return Ok(key);
+                let still = people.person(here.line.generation, account, person);
+                if here.line.store(still).await? == known {
+                    return Ok(key);
+                }
+                continue;
             }
             let action = Action::TrustPerson {
                 person: person.to_owned(),
                 version: key.version,
             };
             let trust = self
-                .audited(&here.line.session, Initiator::Upkeep, action, async |_| {
+                .audited(&here.line, Initiator::Upkeep, action, async |_| {
                     let generation = here.line.generation;
                     let trust = people.trust(generation, account, person, known.as_ref(), &key);
                     match here.line.store(trust).await? {
@@ -369,9 +382,12 @@ impl AccountKeys {
                         trust => Ok(trust),
                     }
                 })
-                .await?;
-            if trust == Trust::Kept {
-                return Ok(key);
+                .await;
+            match (trust, word) {
+                (Ok(Trust::Kept), _)
+                | (Err(AccountKeyProblem::TooManyPeople), Word::OfTheList(_)) => return Ok(key),
+                (Ok(_), _) => {}
+                (Err(problem), _) => return Err(problem),
             }
         }
         Err(AccountKeyProblem::StorageUnavailable)
@@ -422,12 +438,13 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             Initiator::Person(caller),
             Action::TrustPersonAgain {
                 person: person.to_owned(),
             },
             async |_| {
+                let _turn = self.lists.lock().await;
                 self.read_person(&here, person, Word::Compared(code))
                     .await?;
                 Ok(())
@@ -444,7 +461,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             initiator,
             Action::ShareArtifactKey {
                 key: key.to_owned(),
@@ -454,20 +471,7 @@ impl AccountKeys {
                 if person == here.line.session.account {
                     return Err(AccountKeyProblem::NotAllowed);
                 }
-                let trusted = self.person_key(&here, person).await?;
-                self.change_holders(&on, &here, key, |list| {
-                    let record = list.record();
-                    let mut holders = without(list, person);
-                    holders.push(self.holder(
-                        list.secret(),
-                        &record.key,
-                        &record.owner,
-                        person,
-                        &trusted,
-                    )?);
-                    Ok(holders)
-                })
-                .await
+                self.change_holders(&on, &here, key, person, true).await
             },
         )
         .await
@@ -481,7 +485,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             initiator,
             Action::StopSharingArtifactKey {
                 key: key.to_owned(),
@@ -491,8 +495,7 @@ impl AccountKeys {
                 if person == here.line.session.account {
                     return Err(AccountKeyProblem::NotAllowed);
                 }
-                self.change_holders(&on, &here, key, |list| Ok(without(list, person)))
-                    .await
+                self.change_holders(&on, &here, key, person, false).await
             },
         )
         .await
@@ -503,14 +506,31 @@ impl AccountKeys {
         on: &Recorded,
         here: &Here,
         key: &str,
-        decide: impl Fn(&List) -> Result<Vec<LockedKey>, AccountKeyProblem>,
+        person: &str,
+        stays: bool,
     ) -> Result<(), AccountKeyProblem> {
         for _ in 0..MOST_TRIES {
-            let list = self
-                .own_newest_in_use(here, key)
-                .await?
-                .ok_or(AccountKeyProblem::KeyNotFound)?;
-            let holders = decide(&list)?;
+            let found = self.own_newest_to_change(here, key).await?;
+            self.doubts_unless_it_fits(here, found.as_deref()).await?;
+            let list = found.ok_or(AccountKeyProblem::KeyNotFound)?;
+            let mut holders = without(&list, person);
+            if stays {
+                let trusted = match person_on(&list, person)? {
+                    Some(named) => {
+                        self.read_person(here, person, Word::ToShareWith(&named))
+                            .await?
+                    }
+                    None => self.person_key(here, person).await?,
+                };
+                let record = list.record();
+                holders.push(self.holder(
+                    list.secret(),
+                    &record.key,
+                    &record.owner,
+                    person,
+                    &trusted,
+                )?);
+            }
             match self.save_holders(on, here, &list, holders).await {
                 Ok(_) => return Ok(()),
                 Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {}
@@ -519,6 +539,33 @@ impl AccountKeys {
         }
         Err(KeyServiceProblem::Unavailable.into())
     }
+}
+
+pub(super) fn person_on(list: &List, person: &str) -> Result<Option<Person>, SealingProblem> {
+    let named = list
+        .record()
+        .holders
+        .iter()
+        .find_map(|one| match &one.holder {
+            KeyHolder::Account {
+                account,
+                account_key_version,
+                sealing,
+                signing,
+            } if account == person => Some((*account_key_version, sealing, signing)),
+            _ => None,
+        });
+    named
+        .map(|(version, sealing, signing)| {
+            Ok(Person {
+                version,
+                halves: Halves {
+                    sealing: from_text_32(sealing)?,
+                    signing: from_text_32(signing)?,
+                },
+            })
+        })
+        .transpose()
 }
 
 fn without(list: &List, person: &str) -> Vec<LockedKey> {

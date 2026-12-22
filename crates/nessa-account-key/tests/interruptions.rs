@@ -838,3 +838,41 @@ async fn every_call_can_run_on_any_thread() {
     may_move(&keys.remove_artifact_key(Initiator::Upkeep, &id));
     may_move(&keys.trust_person_again(caller(), &id, &id));
 }
+
+#[tokio::test]
+async fn spec_acctkey_017_a_key_the_person_replaced_while_sharing_waited_is_not_locked_for() {
+    let cloud = Cloud::new();
+    let elsewhere = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let friend = cloud.first_device(2, 4, 2).await;
+    let service_made = elsewhere.first_device(2, 5, 3).await;
+    let id = laptop.new_key().await.key.key;
+    let another = public(&elsewhere, &service_made);
+    laptop
+        .directory
+        .tell(Lie::NewestPerson(Box::new(another.clone())));
+    laptop.keys().check_code(&friend.account).await.unwrap();
+    laptop.directory.tell(Lie::None);
+    let code = friend.keys().check_code(&friend.account).await.unwrap();
+    let (service, keys) = Meddler::over(&laptop);
+    let pause = service.stop("account_public_key", 1);
+    *service.late_person.lock().unwrap() = Some(another);
+    let (shared, ()) = tokio::join!(
+        keys.share_artifact_key(by_person(), &id, &friend.account),
+        async {
+            pause.reached.notified().await;
+            laptop
+                .keys()
+                .trust_person_again(caller(), &friend.account, &code)
+                .await
+                .unwrap();
+            pause.go_on.notify_one();
+        }
+    );
+    assert_eq!(shared, Ok(()));
+    let newest = cloud.service.versions(&id).pop().unwrap();
+    assert_eq!(
+        (opens(&friend, &newest), opens(&service_made, &newest)),
+        (true, false)
+    );
+}

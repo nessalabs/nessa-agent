@@ -58,14 +58,13 @@ impl AccountKeys {
             },
             keys_left: open.kept.keys_left(),
         });
-        let session = open.line.session.clone();
         let generation = open.line.generation;
         let line = open.line.clone();
         let codes = &self.world.codes;
         match (step, code, stored) {
             (UpkeepStep::LockForThisVaultsCode, Some(code), _) => {
                 self.audited(
-                    &session,
+                    &line,
                     Initiator::Upkeep,
                     Action::LockForRecoveryCode,
                     async |on| self.lock_for(&on, code, open).await,
@@ -74,7 +73,7 @@ impl AccountKeys {
             }
             (UpkeepStep::ClearTheMark, Some(code), _) => {
                 let work = async |_| line.store(codes.locked(generation, &code.half)).await;
-                self.audited(&session, Initiator::Upkeep, Action::ClearRecoveryMark, work)
+                self.audited(&line, Initiator::Upkeep, Action::ClearRecoveryMark, work)
                     .await?;
             }
             (UpkeepStep::TakeTheStoredCode, _, Some(stored)) => {
@@ -85,7 +84,7 @@ impl AccountKeys {
                         Err(AccountKeyProblem::NeedsUnlock)
                     }
                 };
-                self.audited(&session, Initiator::Upkeep, Action::TakeRecoveryCode, work)
+                self.audited(&line, Initiator::Upkeep, Action::TakeRecoveryCode, work)
                     .await?;
             }
             _ => {}

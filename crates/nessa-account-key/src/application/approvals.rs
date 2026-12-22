@@ -258,9 +258,9 @@ impl AccountKeys {
     pub async fn ask_to_be_let_in(&self, caller: Caller) -> Result<JoiningView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::AskToBeLetIn,
             async |_| {
@@ -293,9 +293,9 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::ConfirmNumber {
                 approval: approval.to_owned(),
@@ -309,7 +309,7 @@ impl AccountKeys {
                     .filter(|one| one.approval.as_deref() == Some(approval))
                     .filter(|one| now < one.expires_at_ms)
                     .ok_or(AccountKeyProblem::ApprovalNotFound)?;
-                let shown = joining_number(&session, &open.kept, &joining)?;
+                let shown = joining_number(&line.session, &open.kept, &joining)?;
                 if shown.as_deref() != Some(typed) {
                     return Err(AccountKeyProblem::ApprovalNumberWrong);
                 }
@@ -328,9 +328,9 @@ impl AccountKeys {
     pub async fn stop_asking(&self, caller: Caller) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::StopAsking,
             async |on| {
@@ -411,7 +411,7 @@ impl AccountKeys {
                 let line = open.line.clone();
                 let asked = self
                     .audited(
-                        &line.session,
+                        &line,
                         Initiator::Upkeep,
                         Action::AskForApproval,
                         async |on| line.ask_for_approval(&on, &request).await,
@@ -454,7 +454,7 @@ impl AccountKeys {
             approval: record.approval.clone(),
         };
         let sent = self
-            .audited(&line.session, Initiator::Upkeep, action, async |on| {
+            .audited(&line, Initiator::Upkeep, action, async |on| {
                 line.show_approval(&on, &record.approval, &shown).await
             })
             .await;
@@ -501,8 +501,8 @@ impl AccountKeys {
         if !joining.progress.is_in_with(&opened) {
             return Err(AccountKeyProblem::NotTrusted);
         }
-        let session = open.line.session.clone();
-        self.audited(&session, Initiator::Upkeep, Action::GetIn, async |_| {
+        let line = open.line.clone();
+        self.audited(&line, Initiator::Upkeep, Action::GetIn, async |_| {
             self.goes_on_with(open, found).await
         })
         .await
@@ -630,13 +630,13 @@ impl AccountKeys {
                 },
             },
         };
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         let action = Action::AnswerApproval {
             approval: one.approval.clone(),
             device: one.device.clone(),
         };
         let sent = self
-            .audited(&session, Initiator::Upkeep, action, async |on| {
+            .audited(&line, Initiator::Upkeep, action, async |on| {
                 let is_kept = |kept: &KeptLettingIn| kept.approval == one.approval;
                 if !open.kept.letting_in.iter().any(is_kept) {
                     open.kept.letting_in.push(one.clone());
@@ -667,7 +667,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         let one = open
             .kept
             .letting_in
@@ -675,7 +675,7 @@ impl AccountKeys {
             .find(|one| one.approval == approval && !one.over)
             .cloned();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::LetIn {
                 approval: approval.to_owned(),
@@ -687,7 +687,7 @@ impl AccountKeys {
                 if time >= one.expires_at_ms {
                     return Err(AccountKeyProblem::ApprovalNotFound);
                 }
-                let same = letting_in_number(&session, &one)?.as_deref() == Some(typed);
+                let same = letting_in_number(&line.session, &one)?.as_deref() == Some(typed);
                 let shown = one
                     .progress
                     .may_let_in(same, time, one.expires_at_ms)
@@ -707,16 +707,8 @@ impl AccountKeys {
                     self.save(&open).await?;
                 }
                 self.change(&on, &mut open, |now| {
-                    let is_named = now.record.locks.iter().any(|lock| {
-                        matches!(&lock.holder,
-                            nessa_cloud_contract::AccountKeyHolder::Device { device, sealing }
-                                if *device == one.device && *sealing == to_text(&half))
-                    });
                     if now.version() != version {
                         return Err(AccountKeyProblem::KeyChanging);
-                    }
-                    if is_named {
-                        return Ok(None);
                     }
                     Ok(Some(with_device(
                         &*self.world.entropy,
@@ -738,9 +730,9 @@ impl AccountKeys {
     pub async fn turn_away(&self, caller: Caller, approval: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::TurnAway {
                 approval: approval.to_owned(),

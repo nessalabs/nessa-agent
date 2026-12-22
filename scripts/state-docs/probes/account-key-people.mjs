@@ -45,6 +45,14 @@ export const probes = [
   without("StartFromTheNewerKey", "Go on from the older key this device kept", [
     "NeverGoesBack",
   ]),
+  without(
+    "NeverBackToTheOldSigner",
+    "Take a removed computer's list after one signed with the new key",
+    ["TakenOffStaysOff"],
+  ),
+  without("OneChangeAtATime", "Change a list while the device is replacing it", [
+    "TakenOffStaysOff",
+  ]),
   reaches("NeverFooledAtFirst", "The first share has only the service's word"),
   reaches("NeverTakenOff", "A friend can be taken off"),
 ]

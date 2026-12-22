@@ -98,6 +98,7 @@ pub struct Vault {
     code: Mutex<Option<VaultCode>>,
     may_take: AtomicBool,
     pub pause_seen: Mutex<Option<Arc<Pause>>>,
+    pub full_of_people: AtomicBool,
 }
 
 impl Vault {
@@ -117,6 +118,10 @@ impl Vault {
 
     pub fn fail_after(&self, writes: Option<u32>) {
         *self.writes_left.lock().unwrap() = writes;
+    }
+
+    pub fn has_seen_no_lists(&self) {
+        self.keys_seen.lock().unwrap().clear();
     }
 
     pub fn may_take(&self, may: bool) {
@@ -208,6 +213,9 @@ impl PeopleStore for Vault {
         key: &Person,
     ) -> Result<Trust, StoreProblem> {
         self.writes(generation)?;
+        if self.full_of_people.load(Ordering::SeqCst) {
+            return Ok(Trust::Full);
+        }
         let name = (account.to_owned(), person.to_owned());
         let mut people = self.people.lock().unwrap();
         if people.get(&name) != had {
@@ -390,6 +398,7 @@ pub struct Audit {
     pub records: Mutex<Vec<AuditRecord>>,
     pub full: AtomicBool,
     pub at_next: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub at_end: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 #[async_trait]
@@ -400,6 +409,11 @@ impl AccountKeyAudit for Audit {
         }
         if let Some(at_next) = self.at_next.lock().unwrap().take() {
             at_next();
+        }
+        if record.outcome != Outcome::Requested {
+            if let Some(at_end) = self.at_end.lock().unwrap().take() {
+                at_end();
+            }
         }
         self.records.lock().unwrap().push(record.clone());
         Ok(())
