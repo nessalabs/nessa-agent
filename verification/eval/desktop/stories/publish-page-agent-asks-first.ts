@@ -1,26 +1,13 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import type { PersonClient } from "../../src/index.ts"
 import { answerReviewCard } from "../../turns/pages/chat.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
+import { signInToPages } from "../pages/share-box.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
 
 const FIRST = "<!doctype html><title>Trip</title><p>Day one</p>\n"
 const SECOND = "<!doctype html><title>Trip</title><p>Day two</p>\n"
-
-async function signIn(client: PersonClient, abort: AbortSignal): Promise<void> {
-  await client.vault.setup("eval-pages-vault-passphrase")
-  const { signIn: started } = await client.nessaCloud.signIn()
-  assert.ok(started?.url, "the gateway names where to sign in")
-  await fetch(started.url, { signal: abort })
-  await waitFor(
-    () => client.nessaCloud.status(),
-    (status) => status.state === "connected",
-    abort,
-    "the gateway to be signed in to Nessa Cloud",
-  )
-}
 
 export default story(
   {
@@ -37,7 +24,7 @@ export default story(
           NESSA_CLOUD_APP: cloud.writeConfig(world.server.directory),
         },
       })
-      await signIn(await people.owner.client(), abort)
+      await signInToPages(await people.owner.client(), abort)
       const client = await people.owner.app()
       const agent = world.agent("codex")
       const { page } = await people.owner.window("chromium")

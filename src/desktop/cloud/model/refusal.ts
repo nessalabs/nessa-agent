@@ -26,6 +26,8 @@ export type CloudRefusal =
   | { readonly kind: "address_taken" }
   | { readonly kind: "address_not_allowed" }
   | { readonly kind: "changed_since" }
+  | { readonly kind: "access_changed" }
+  | { readonly kind: "chat_put_away" }
   | { readonly kind: "not_publishable" }
   | { readonly kind: "unpublished_versions" }
   | { readonly kind: "copies_off" }
@@ -67,6 +69,8 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
   address_taken: false,
   address_not_allowed: false,
   changed_since: false,
+  access_changed: false,
+  chat_put_away: false,
   not_publishable: false,
   unpublished_versions: false,
   copies_off: false,

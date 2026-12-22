@@ -1,5 +1,6 @@
 import { createAccountKeyApi, type AccountKeyApi } from "./account-key-api.js"
 import { createDocsApi, type DocsApi } from "./docs-api.js"
+import { createPagesApi, type PagesApi } from "./pages-api.js"
 import { createRemoteApi, type RemoteApi } from "./remote-api.js"
 import { createPreviewApi } from "./preview-api.js"
 import { createAppsApi, type AppsApi } from "./apps-api.js"
@@ -124,6 +125,8 @@ export class NessaClient {
   readonly accountKey: AccountKeyApi
   /** Edit Markdown documents live with others. */
   readonly docs: DocsApi
+  /** Apps and docs the person published, and who can open them. */
+  readonly pages: PagesApi
   /** HPKE encrypted incoming webhooks routed through Nessa Cloud into conversations. */
   readonly nessaCloudHooks: NessaCloudHooksApi
   /** Encrypted Agent37 connection setup for cloud workspaces. */
@@ -232,6 +235,7 @@ export class NessaClient {
     this.nessaCloud = createNessaCloudApi(wire)
     this.accountKey = createAccountKeyApi(wire)
     this.docs = createDocsApi(wire)
+    this.pages = createPagesApi(wire)
     this.nessaCloudHooks = createNessaCloudHooksApi(wire)
     this.agent37 = createAgent37Api(wire)
     this.cloud = createCloudApi(wire)

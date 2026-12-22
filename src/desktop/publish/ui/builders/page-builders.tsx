@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import type { HeldChange } from "../../../cloud/model/held"
+import { refusalOf } from "../../../cloud/model/refusal"
 import type { Brought } from "../../model/bring"
 import {
   buildersOf,
@@ -52,7 +53,9 @@ function Builders({
   const isDraftsNote = held.kind !== "none" && isBuilding(held.change)
   return (
     <div className="building-page">
-      {read.kind === "failed" ? (
+      {read.kind === "failed" && refusalOf(read.error).kind === "not_available" ? (
+        <p className="publish-lead">Inviting builders isn’t available yet.</p>
+      ) : read.kind === "failed" ? (
         <div className="building-unread">
           <ReadFailure text="Builders couldn’t be read." retry={read.retry} />
         </div>

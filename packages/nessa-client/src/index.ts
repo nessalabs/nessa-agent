@@ -902,6 +902,17 @@ export {
   DocPersonKind,
   type DocPerson,
 } from "./generated/product.js"
+export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"
+export { NessaPagesError, pageBounds } from "./presentation/pages-api.js"
+export {
+  PageErrorCode,
+  type Page,
+  type PageLiveRelease,
+  type PagePerson,
+  type PageRelease,
+  type PageStandingResult,
+  type PageSummary,
+} from "./generated/product.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
 export {
   NessaCloudAccountError,
