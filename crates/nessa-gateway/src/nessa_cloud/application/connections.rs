@@ -4,9 +4,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use futures_util::future::join_all;
 use nessa_auth::application::ports::Clock;
-use nessa_cloud_sealing::{
-    open_sign_in, public_half, to_text, Entropy, SealingProblem, SealingSecret, SignInLock,
-};
+use nessa_cloud_sealing::{open_sign_in, public_half, to_text, SealingSecret, SignInLock};
 use zeroize::Zeroizing;
 
 use super::ports::{
@@ -18,6 +16,7 @@ use super::ports::{
 use crate::nessa_cloud::domain::{
     AccountAccess, CloudAccount, ConnectEnd, SignInProvider, VerifiedCloudConnection,
 };
+use crate::nessa_cloud::publish::SystemRandomness;
 
 pub const SIGN_IN_DEADLINE: Duration = Duration::from_secs(10 * 60);
 
@@ -193,8 +192,8 @@ impl NessaCloudConnections {
 
         let operation_id = random_url_safe(16).map_err(|()| CloudError::CallbackUnavailable)?;
         let state_nonce = random_url_safe(24).map_err(|()| CloudError::CallbackUnavailable)?;
-        let sealing_secret =
-            SealingSecret::random(&SystemEntropy).map_err(|_| CloudError::CallbackUnavailable)?;
+        let sealing_secret = SealingSecret::random(&SystemRandomness)
+            .map_err(|_| CloudError::CallbackUnavailable)?;
         let sealing = public_half(&sealing_secret).map_err(|_| CloudError::CallbackUnavailable)?;
 
         if let Some((prev_operation_id, prev_caller)) = take_waiting_for(&self.tracker, generation)
@@ -792,14 +791,6 @@ fn claim_running_attempt(tracker: &StdMutex<AttemptTracker>, attempt_id: u64) ->
 
 fn set_failed(tracker: &StdMutex<AttemptTracker>, generation: u64, cause: ConnectEnd) {
     lock_tracker(tracker).slot = AttemptSlot::Failed { generation, cause };
-}
-
-struct SystemEntropy;
-
-impl Entropy for SystemEntropy {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), SealingProblem> {
-        getrandom::fill(bytes).map_err(|_| SealingProblem::NoRandomness)
-    }
 }
 
 fn random_url_safe(byte_len: usize) -> Result<String, ()> {
