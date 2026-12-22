@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect } from "react"
+import { createContext, useContext, useEffect, useRef } from "react"
 import { X } from "lucide-react"
 import {
   settingsCategories,
@@ -64,14 +64,15 @@ export function EnvironmentPicker({
   const environment = useMock((state) => state.environment)
   const scene = useMock((state) => state.scene)
   const bare = useMock((state) => state.bareSettings)
-  useEffect(() => {
+  const settle = useRef(() => {})
+  settle.current = () => {
     const open = !bare && window.innerWidth > 760
     if (open !== sidebarOpen) toggleSidebar()
     const page = mockState().settingsPage
     const found = settingsCategories.find((each) => each.id === page)
     if (found) chooseCategory(found.id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene])
+  }
+  useEffect(() => settle.current(), [scene])
   return (
     <>
       <span className="pm-environment">
