@@ -1,5 +1,7 @@
 use super::artifacts::{store_error, write_request};
-use super::{ConversationError, ConversationFolder, ConversationService, LiveConversation};
+use super::{
+    to_its_end, ConversationError, ConversationFolder, ConversationService, LiveConversation,
+};
 use crate::application::{
     media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles,
 };
@@ -176,30 +178,33 @@ impl ConversationService {
     pub(super) async fn write_under_lease(
         &self,
         source: &AgentToolSource,
-        live: &LiveConversation,
+        live: Arc<LiveConversation>,
         content: Vec<u8>,
-        write: impl FnOnce(ArtifactOwner) -> ArtifactWrite,
+        write: impl FnOnce(ArtifactOwner) -> ArtifactWrite + Send + 'static,
     ) -> Result<Written, PublishFileError> {
         let store = self.artifacts().map_err(PublishFileError::of_service)?;
         let placed = store
             .place(content)
             .await
             .map_err(PublishFileError::of_store)?;
-        let steady = self.inner.owner_moves.steady().await;
-        let write = write(
-            self.owner_now(&source.source, &steady)
+        let service = self.clone();
+        let conversation = source.source.clone();
+        let lease = Self::lease_write(source, Self::agent_actor(source)?);
+        let written = to_its_end(async move {
+            let steady = service.inner.owner_moves.steady().await;
+            let owner = service
+                .owner_now(&conversation, &steady)
                 .await
-                .map_err(PublishFileError::of_service)?,
-        );
-        let lease = Self::lease_write(source, write.version.author.clone());
-        let written = live
-            .agent
-            .session_manager()
-            .while_lease_writes(&lease, placed.record(write))
-            .await
-            .map_err(|_| PublishFileError::LeaseEnded)?
-            .map_err(PublishFileError::of_store)?;
-        drop(steady);
+                .map_err(PublishFileError::of_service)?;
+            live.agent
+                .session_manager()
+                .while_lease_writes(&lease, placed.record(write(owner)))
+                .await
+                .map_err(|_| PublishFileError::LeaseEnded)?
+                .map_err(PublishFileError::of_store)
+        })
+        .await
+        .map_err(PublishFileError::of_service)??;
         self.artifacts_changed(written.id).await;
         Ok(written)
     }
@@ -342,19 +347,22 @@ impl ConversationService {
             }
         };
         let fresh = fresh_id().ok_or(PublishFileError::Unavailable)?;
+        let (conversation, under, media_type) =
+            (source.source.clone(), name.clone(), media.clone());
+        let published_by = Self::agent_source(&source);
         let written = self
-            .write_under_lease(&source, &live, content, |owner| ArtifactWrite {
+            .write_under_lease(&source, live, content, move |owner| ArtifactWrite {
                 target: match over {
                     None => WriteTarget::Named {
-                        conversation: source.source.clone(),
+                        conversation: conversation.clone(),
                         owner,
-                        name: name.clone(),
+                        name: under,
                         fresh,
                     },
                     Some(id) => WriteTarget::Artifact {
                         id,
                         chat: Some(WritingChat {
-                            conversation: source.source.clone(),
+                            conversation,
                             owner: owner.owner,
                         }),
                     },
@@ -362,8 +370,8 @@ impl ConversationService {
                 ask,
                 request: Some(request),
                 version: VersionDraft {
-                    media_type: media.clone(),
-                    source: Self::agent_source(&source),
+                    media_type,
+                    source: published_by,
                     author,
                     contributors: Vec::new(),
                     recorded_at_ms: unix_ms(nessa_timer::clock::wall_now()),

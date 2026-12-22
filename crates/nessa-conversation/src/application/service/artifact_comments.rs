@@ -1,5 +1,5 @@
 use super::artifacts::store_error;
-use super::{load_conversation, ConversationService};
+use super::{load_conversation, supervised, ConversationService};
 use crate::application::{AccessAction, AgentToolSource, ConversationCaller, ConversationError};
 use nessa_artifacts::{
     application::{Artifact, ArtifactVersion, CommentWrite},
@@ -10,7 +10,10 @@ use nessa_artifacts::{
     },
 };
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, LeaseWrite},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShownThread {
@@ -58,6 +61,11 @@ pub enum CommentAsk {
 pub struct CommentAnswer {
     pub thread: ShownThread,
     pub change: u64,
+}
+
+struct CommentingAgent {
+    lease: LeaseWrite,
+    execution: String,
 }
 
 fn fresh_id() -> Result<CommentId, ConversationError> {
@@ -180,10 +188,15 @@ impl ConversationService {
             caller.action_id.as_str(),
         )
         .map_err(|_| ConversationError::InvalidInput)?;
+        let actor = Self::agent_actor(source).map_err(|_| ConversationError::InvalidInput)?;
+        let agent = CommentingAgent {
+            lease: Self::lease_write(source, actor),
+            execution: source.execution().to_owned(),
+        };
         self.write_comment(
             source.conversation().clone(),
             caller,
-            (by, Some(source)),
+            (by, Some(agent)),
             artifact,
             CommentAsk::Reply { thread, text },
         )
@@ -194,7 +207,24 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
-        (by, agent): (ActionContext, Option<&AgentToolSource>),
+        writer: (ActionContext, Option<CommentingAgent>),
+        artifact: ArtifactId,
+        ask: CommentAsk,
+    ) -> Result<Option<CommentAnswer>, ConversationError> {
+        let service = self.clone();
+        supervised(async move {
+            service
+                .write_admitted_comment(id, access, writer, artifact, ask)
+                .await
+        })
+        .await
+    }
+
+    async fn write_admitted_comment(
+        &self,
+        id: ConversationId,
+        access: ConversationCaller,
+        (by, agent): (ActionContext, Option<CommentingAgent>),
         artifact: ArtifactId,
         ask: CommentAsk,
     ) -> Result<Option<CommentAnswer>, ConversationError> {
@@ -246,22 +276,17 @@ impl ConversationService {
                 Some(_) => CommentAuthorKind::Agent,
                 None => CommentAuthorKind::Person,
             },
-            execution: agent.map(|source| source.execution().to_owned()),
+            execution: agent.as_ref().map(|agent| agent.execution.clone()),
             at_ms: self.inner.clock.unix_milliseconds(),
             change,
         };
         let written = match agent {
             None => store.comment(write).await,
-            Some(source) => {
+            Some(CommentingAgent { lease, .. }) => {
                 let live = self.live(&id).await.ok_or(ConversationError::Unavailable)?;
-                let actor =
-                    Self::agent_actor(source).map_err(|_| ConversationError::InvalidInput)?;
-                let written = live
-                    .agent
-                    .session_manager()
-                    .while_lease_writes(&Self::lease_write(source, actor), store.comment(write))
-                    .await;
-                match written {
+                let manager = live.agent.session_manager();
+                let written = manager.while_lease_writes(&lease, store.comment(write));
+                match written.await {
                     Ok(written) => written,
                     Err(_) => return Ok(None),
                 }

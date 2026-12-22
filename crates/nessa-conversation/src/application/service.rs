@@ -1512,8 +1512,14 @@ pub struct ConversationService {
 fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
 ) -> impl Future<Output = Result<T, ConversationError>> + Send {
+    let ended = to_its_end(operation);
+    async move { ended.await? }
+}
+fn to_its_end<T: Send + 'static>(
+    operation: impl Future<Output = T> + Send + 'static,
+) -> impl Future<Output = Result<T, ConversationError>> + Send {
     let task = tokio::spawn(operation);
-    async move { task.await.map_err(|_| ConversationError::Unavailable)? }
+    async move { task.await.map_err(|_| ConversationError::Unavailable) }
 }
 /// Terminal settlement contains both polling faults and external panic payloads.
 /// Destructors are external code too: retain the caught payload rather than

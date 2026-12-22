@@ -1,6 +1,6 @@
 use super::artifact_comments::CommentReader;
 use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTES};
-use super::{load_conversation, ConversationService};
+use super::{load_conversation, supervised, ConversationService};
 use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange, HeldRangeError, RequestedConversation,
@@ -522,6 +522,16 @@ impl ConversationService {
         caller: ConversationCaller,
         ask: ArtifactRevise,
     ) -> Result<Written, ConversationError> {
+        let service = self.clone();
+        supervised(async move { service.revise_admitted(id, caller, ask).await }).await
+    }
+
+    async fn revise_admitted(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        ask: ArtifactRevise,
+    ) -> Result<Written, ConversationError> {
         let actor = caller.actor()?;
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
@@ -691,6 +701,16 @@ impl ConversationService {
         caller: ConversationCaller,
         save: AppArtifactSave,
     ) -> Result<Written, ConversationError> {
+        let service = self.clone();
+        supervised(async move { service.save_for_app_admitted(id, caller, save).await }).await
+    }
+
+    async fn save_for_app_admitted(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        save: AppArtifactSave,
+    ) -> Result<Written, ConversationError> {
         let _admission = self.admit().await?;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -812,11 +832,13 @@ impl ConversationService {
         if changed.is_empty() || changed.len() > MAX_DOCUMENT_BYTES {
             return Err(EditArtifactError::TooLarge);
         }
-        self.write_under_lease(&source, &live, changed, |owner| ArtifactWrite {
+        let conversation = source.source.clone();
+        let edited_by = Self::agent_source(&source);
+        self.write_under_lease(&source, live, changed, move |owner| ArtifactWrite {
             target: WriteTarget::Artifact {
                 id: artifact,
                 chat: Some(WritingChat {
-                    conversation: source.source.clone(),
+                    conversation,
                     owner: owner.owner,
                 }),
             },
@@ -825,11 +847,7 @@ impl ConversationService {
                 comment: thread.map(CommentId::as_artifact_id),
             },
             request: Some(request),
-            version: draft(
-                newest.file.media_type().clone(),
-                Self::agent_source(&source),
-                actor,
-            ),
+            version: draft(newest.file.media_type().clone(), edited_by, actor),
         })
         .await
         .map_err(publish)

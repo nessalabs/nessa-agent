@@ -1472,6 +1472,110 @@ async fn spec_artstore_012_a_publish_during_a_transfer_stays_one_document() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
+    use nessa_artifacts::infrastructure::{
+        BytesFault, Faults, FaultyBytes, FaultyRecords, Gate, MemoryBytes, MemoryRecords,
+        RecordsFault,
+    };
+    let (records, bytes) = (Faults::default(), Faults::default());
+    let store = ArtifactStore::new(
+        Arc::new(FaultyRecords::new(
+            Arc::new(MemoryRecords::default()),
+            records.clone(),
+        )),
+        Arc::new(FaultyBytes::new(
+            Arc::new(MemoryBytes::default()),
+            bytes.clone(),
+        )),
+    );
+    let fixture = published_over(|service| {
+        service.bind_artifacts(store.clone(), [0xaa; 16]);
+        store
+    })
+    .await;
+    let service = &fixture.service;
+    let release = hold_turn(service, &fixture.provider, &fixture.source, "turn").await;
+    fs::write(fixture.folder.path().join("page.txt"), b"<p>one</p>").unwrap();
+    let source = admitted_publish(service, &fixture.source, "publish").await;
+    let lease = ConversationService::lease_write(
+        &source,
+        ConversationService::agent_actor(&source).unwrap(),
+    );
+    let live = service.live(&fixture.source).await.unwrap();
+    let manager = live.agent.session_manager();
+    let moments = std::time::Duration::from_millis(100);
+
+    let (placing, writing) = (Gate::default(), Gate::default());
+    bytes.next(BytesFault::Slow(placing.clone()));
+    let mut publish = Box::pin(service.publish_file(source, "page.txt", None, None));
+    tokio::select! {
+        early = &mut publish => panic!("the bytes are held: {early:?}"),
+        () = placing.reached() => {}
+    }
+    records.next(RecordsFault::Slow(writing.clone()));
+    placing.open();
+    tokio::select! {
+        early = &mut publish => panic!("the record is held: {early:?}"),
+        () = writing.reached() => {}
+    }
+    drop(publish);
+    let moving = service.inner.owner_moves.moving();
+    assert!(tokio::time::timeout(moments, moving).await.is_err());
+    let ending = manager.while_lease_writes(&lease, async {});
+    assert!(tokio::time::timeout(moments, ending).await.is_err());
+    writing.open();
+    drop(service.inner.owner_moves.moving().await);
+    manager.while_lease_writes(&lease, async {}).await.unwrap();
+    let kept = linked(&fixture).await;
+    assert_eq!(kept.len(), 1);
+
+    let removing = Gate::default();
+    records.next(RecordsFault::Slow(removing.clone()));
+    let mut unpublish = Box::pin(service.unpublish(
+        fixture.source.clone(),
+        caller("unpublish"),
+        kept[0].artifact.id,
+    ));
+    tokio::select! {
+        early = &mut unpublish => panic!("the record is held: {early:?}"),
+        () = removing.reached() => {}
+    }
+    drop(unpublish);
+    let moving = service.inner.owner_moves.moving();
+    assert!(tokio::time::timeout(moments, moving).await.is_err());
+    removing.open();
+    drop(service.inner.owner_moves.moving().await);
+    assert!(linked(&fixture).await.is_empty());
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+async fn admitted_publish(
+    service: &ConversationService,
+    source: &ConversationId,
+    action: &str,
+) -> crate::application::AgentToolSource {
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
+    let request = AgentToolRequest {
+        logical: action.to_owned(),
+        command: action.to_owned(),
+    };
+    let call = uuid::Uuid::new_v4().to_string();
+    service
+        .admit_agent_tool(
+            source.clone(),
+            call,
+            "publish_file".into(),
+            None,
+            request,
+            stopped,
+        )
+        .await
+        .unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the_file_changed() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;

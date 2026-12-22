@@ -17,7 +17,7 @@
 //! create in a channel ──▶ OwnersSteady held ──▶ channel owner read
 //!      ──▶ row written under it ──▶ released (a transfer waits, then moves it)
 //! ```
-use super::{ChannelError, ConversationCaller, ConversationError, ConversationService};
+use super::{to_its_end, ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{AccessAction, AccessResource, OwnerTransfer};
 use crate::domain::{Channel, ChannelId, Conversation};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
@@ -156,6 +156,23 @@ impl ConversationService {
     /// work, `InvalidInput` for a conversation in a stored channel (move the
     /// channel) or a person's default-channel coordinator, `RequestConflict` when the work changed owner meanwhile.
     pub async fn transfer_owner(
+        &self,
+        caller: &ConversationCaller,
+        work: &TransferredWork,
+        to: Owner,
+        profile: Option<&crate::domain::ProfileId>,
+    ) -> Result<OwnerTransferred, ChannelError> {
+        let service = self.clone();
+        let (caller, work, profile) = (caller.clone(), work.clone(), profile.cloned());
+        to_its_end(async move {
+            let profile = profile.as_ref();
+            service.move_owner(&caller, &work, to, profile).await
+        })
+        .await
+        .map_err(|_| ChannelError::Unavailable)?
+    }
+
+    async fn move_owner(
         &self,
         caller: &ConversationCaller,
         work: &TransferredWork,

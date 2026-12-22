@@ -1,5 +1,5 @@
 use super::artifacts::store_error;
-use super::ConversationService;
+use super::{supervised, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessResource, ConversationCaller, ConversationError,
 };
@@ -8,6 +8,16 @@ use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 impl ConversationService {
     pub async fn unpublish(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifact: ArtifactId,
+    ) -> Result<(), ConversationError> {
+        let service = self.clone();
+        supervised(async move { service.unpublish_admitted(id, caller, artifact).await }).await
+    }
+
+    async fn unpublish_admitted(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
