@@ -686,6 +686,22 @@ describe("the app setup sheet", () => {
       expect(sheet()).toBeNull()
     })
 
+  it("[PLUGIN-004|test|sheet-every-step] answers a setup asked for as the window goes", async () => {
+    const gateway = {
+      installed: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+    await drawn(gateway)
+    let answered: boolean | undefined
+    await act(async () => {
+      void context
+        ?.setUp(gateway, pageApp.package, pageApp.review)
+        .then((answer) => (answered = answer))
+      root.unmount()
+    })
+    await settled()
+    expect(answered).toBe(false)
+  })
+
   it("[PLUGIN-004|test|sheet-every-step] gives focus back to what opened it after it moved to Settings and back", async () => {
     const gateway = {
       installed: async () => [],

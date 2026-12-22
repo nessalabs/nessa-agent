@@ -842,6 +842,25 @@ fn spec_plugin_018_changed_approved_bytes_are_refused_on_load() {
 }
 
 #[test]
+fn spec_plugin_018_a_store_made_with_windows_line_endings_opens_and_upgrades() {
+    let unix = |sql: &str| sql.replace("\r\n", "\n");
+    for definition in [
+        unix(include_str!("../src/infrastructure/installed_store.sql")),
+        unix(include_str!("fixtures/installed_store_v4.sql")),
+    ] {
+        let (_fixture, path) = private_database();
+        let _private =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(&definition.replace('\n', "\r\n"))
+            .unwrap();
+        drop(connection);
+        InstalledAppStore::open(&path).unwrap();
+    }
+}
+
+#[test]
 fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record() {
     let (_fixture, path) = private_database();
     let _private =

@@ -735,6 +735,25 @@ it("[PLUGIN-018|test|add-through-setup-sheet] installs the reviewed bytes, moves
   expect(document.activeElement).toBe(openButton("app:student-workspace"))
 })
 
+it("[PLUGIN-018|test|add-through-setup-sheet] focuses the search when it hides the card just added", async () => {
+  await drawCatalogue(
+    offering([{ ...studentEntry, description: "Deadlines and study cards." }, labEntry]),
+  )
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="Search plugins"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      "deadlines",
+    )
+    field?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await pressAdd(studentId)
+  await answer("accept")
+  await settle()
+  expect(installedCards()).toEqual([])
+  expect(document.activeElement).toBe(field)
+})
+
 it("[PLUGIN-018|test|add-through-setup-sheet] has Add on the page of a plugin not installed, and the page becomes the installed app's", async () => {
   await drawCatalogue(offering([studentEntry, labEntry]))
   await open(studentId)

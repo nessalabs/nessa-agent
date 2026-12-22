@@ -3,11 +3,11 @@
 use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
-    encode_inline_package, scaffold_inline_package, scaffold_inline_page_package, shipped_package,
-    shipped_version, verify_inline_package, AppPlace, AppVersionPolicyEvaluator, DesktopRequest,
-    InlinePackage, InlineRefusal, PackageManifest, RequestedCapability, ServerRuntime, TeamRules,
-    VerifiedPackage, VersionAction, VersionDecision, VersionFacts, MAX_APPROVED_VERSIONS,
-    MAX_PACKAGE_VERSION_BYTES,
+    admit_inline_package, encode_inline_package, scaffold_inline_package,
+    scaffold_inline_page_package, shipped_package, shipped_version, AppPlace,
+    AppVersionPolicyEvaluator, DesktopRequest, InlinePackage, InlineRefusal, PackageManifest,
+    RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
+    VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_app_package::{AppEnding, AppSetup, AppsRequester};
 use nessa_apps_core::catalogue::{offered, Candidate};
@@ -1365,7 +1365,7 @@ impl InstalledApps {
 
     /// What the verifier finds in `package`. Nothing is kept.
     pub async fn review(&self, package: &InlinePackage) -> Result<Review, AppsError> {
-        let verified = verify_inline_package(package)?;
+        let verified = admit_inline_package(package)?;
         let team = self.team_rules().await?;
         Ok(Review::of(&verified, self.trust(&verified, &team)))
     }
@@ -1521,7 +1521,7 @@ impl InstalledApps {
         reviewed_digest: &str,
         choice: SetupChoice,
     ) -> Result<(Installed, Option<String>), AppsError> {
-        let verified = verify_inline_package(package)?;
+        let verified = admit_inline_package(package)?;
         let _change = self.changes.lock().await;
         let team = self.team_rules().await?;
         let review = Review::of(&verified, self.trust(&verified, &team));
@@ -1698,7 +1698,7 @@ impl InstalledApps {
         package: &InlinePackage,
         approval: Option<UpdateApproval>,
     ) -> Result<UpdateOutcome, AppsError> {
-        let verified = verify_inline_package(package)?;
+        let verified = admit_inline_package(package)?;
         let _change = self.changes.lock().await;
         let team = self.team_rules().await?;
         let review = Review::of(&verified, self.trust(&verified, &team));
@@ -2146,7 +2146,7 @@ impl InstalledApps {
     ) -> Result<bool, AppsError> {
         let package = match &change {
             ApprovalChange::Approve(package) => {
-                let verified = verify_inline_package(package)?;
+                let verified = admit_inline_package(package)?;
                 if *verified.manifest().app_id() != app || verified.digest() != digest {
                     return Err(AppsError::ReviewStale);
                 }

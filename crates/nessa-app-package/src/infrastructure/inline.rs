@@ -160,6 +160,14 @@ pub fn verify_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, I
     verify_inline(input)
 }
 
+pub fn admit_inline_package(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal> {
+    let package = verify_inline(input)?;
+    if package.manifest().package_version().len() > MAX_PACKAGE_VERSION_BYTES {
+        return Err(InlineRefusal::ManifestInvalid);
+    }
+    Ok(package)
+}
+
 /// Validate the exact held bytes and return only the verification facts.
 ///
 /// # Errors
@@ -193,11 +201,7 @@ fn verify_inline(input: &InlinePackage) -> Result<VerifiedPackage, InlineRefusal
         .iter()
         .map(|asset| Ok((asset.path.clone(), decode(&asset.bytes_base64)?)))
         .collect::<Result<BTreeMap<_, _>, InlineRefusal>>()?;
-    let package = verify_package(manifest, held)?;
-    if package.manifest().package_version().len() > MAX_PACKAGE_VERSION_BYTES {
-        return Err(InlineRefusal::ManifestInvalid);
-    }
-    Ok(package)
+    Ok(verify_package(manifest, held)?)
 }
 
 /// Whether `package`, already in the profile, travels inline: its decoded
@@ -245,15 +249,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spec_plugin_018_a_package_version_longer_than_the_answer_holds_is_refused() {
+    fn spec_plugin_018_a_longer_package_version_is_not_admitted_and_still_opens() {
         let versioned = |length: usize| {
             scaffold_inline_package("notes".into(), "1".repeat(length), None).unwrap()
         };
-        assert!(verify_inline_package(&versioned(MAX_PACKAGE_VERSION_BYTES)).is_ok());
+        assert!(admit_inline_package(&versioned(MAX_PACKAGE_VERSION_BYTES)).is_ok());
+        let longer = versioned(MAX_PACKAGE_VERSION_BYTES + 1);
         assert_eq!(
-            verify_inline_package(&versioned(MAX_PACKAGE_VERSION_BYTES + 1)).unwrap_err(),
+            admit_inline_package(&longer).unwrap_err(),
             InlineRefusal::ManifestInvalid
         );
+        assert!(verify_inline_package(&longer).is_ok());
     }
 
     fn starter() -> InlinePackage {

@@ -264,7 +264,13 @@ export function InstalledAppsProvider({
       }),
     [settle],
   )
-  useEffect(() => () => sheetEvent({ type: "cancel" }), [gateway, sheetEvent])
+  useEffect(
+    () => () => {
+      settle(undefined)
+      sheetEvent({ type: "cancel" })
+    },
+    [gateway, settle, sheetEvent],
+  )
   const returnFocus = useCallback(() => {
     const target = opener.current
     if (sheetRef.current.kind === "open") return

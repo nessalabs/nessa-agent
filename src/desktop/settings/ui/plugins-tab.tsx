@@ -186,11 +186,16 @@ export function PluginsTab() {
     const focus = view.focus
     if (focus?.onlyIfLost && !focusIsLost()) return
     if (focus?.kind === "heading") heading.current?.focus()
-    else if (focus?.kind === "card")
-      [...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? [])]
-        .find((card) => card.getAttribute("data-plugin") === focus.id)
-        ?.querySelector<HTMLButtonElement>(".settings-plugin-open")
-        ?.focus()
+    else if (focus?.kind === "card") {
+      const card = [
+        ...(list.current?.querySelectorAll<HTMLElement>("[data-plugin]") ?? []),
+      ].find((each) => each.getAttribute("data-plugin") === focus.id)
+      if (card) card.querySelector<HTMLElement>(".settings-plugin-open")?.focus()
+      else if (focusIsLost())
+        list.current
+          ?.querySelector<HTMLElement>('input[aria-label="Search plugins"]')
+          ?.focus()
+    }
   }, [view])
   useOwnHeader(shown !== undefined)
   const onAdd =
