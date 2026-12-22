@@ -280,12 +280,14 @@ trust tag, and the app then shows under Installed.
   approvals hold no bytes, so opening it drops them (alpha: stores reset);
   an admin approves again with the package. The upgrade keeps each dropped
   approval in `team_approvals_dropped` until the gateway records it
-  (`record_dropped_approvals` at composition: `app_team_approval` phase
+  (`settle_unrecorded` at composition: `app_team_approval` phase
   `dropped`, cause `store_upgraded`, initiator the system), so a record
   that cannot be written is tried again at the next start rather than
-  lost. Its operation id is the app and digest, so one recorded again after
-  a crash is the same record, and approving or withdrawing a version first
-  settles its drop, so no `dropped` follows a later approval. Team MCP
+  lost. Each drop is kept with the store version that dropped it, and its
+  operation id is that version, the app and the digest: one recorded again
+  after a crash is the same record, and a version approved again and dropped
+  by a later step is another. Approving or withdrawing a version first
+  settles its drops, so no `dropped` follows a later approval. Team MCP
   servers, hooks and issue providers are not part of this catalogue.
 - What a block leaves unfinished (PLUGIN-006). Admission asks Cedar, rather
   than the gateway resuming an unfinished sweep when it starts. A sweep acts
@@ -294,7 +296,12 @@ trust tag, and the app then shows under Installed.
   fails; the credential alone would decide until then. Asking
   `app_version.*` at sign-in, on each request and at the session's recheck
   leaves one decision and no window, for one manifest read and one policy
-  check a request. The sweep still revokes, stops and removes: it is
+  check a request: admission asks only `install`, whose denial is the block,
+  and a session opening asks it once before Cedar is asked which methods to
+  offer. A session or call it refuses is journalled `denied` like any other
+  denied call, naming the method asked, or `session.authenticate` or
+  `session.recheck`; a refused sign-in is journalled `refused` as the app's,
+  with `app_blocked` or `app_not_installed`. The sweep still revokes, stops and removes: it is
   cleanup, not the guard.
   `nessa_apps_core::setup::admitted(blocked, ended)` is asked for setup,
   updates, credentials and sessions alike.
@@ -305,7 +312,8 @@ trust tag, and the app then shows under Installed.
     and the blocked source when a block caused it. `removed` turns true in
     the write that deletes the installed row. It is the pending record of
     `team_approvals_dropped` for removals, and `settle_unrecorded` at
-    composition settles both. The outcome's operation id is the teardown's,
+    composition settles both, trying every one and then answering the first
+    error, so one that cannot be recorded holds up no other. The outcome's operation id is the teardown's,
     so one recorded twice after a crash is one record. An app whose
     credentials could not be revoked is not marked: nothing of it is gone.
   - `team_source_requests` (organization, admin, request id): what a stored
@@ -314,7 +322,12 @@ trust tag, and the app then shows under Installed.
     removal. Requests are kept as long as the audit's records of them: a
     forgotten one could be applied again.
   Version 6 also drops approvals of packages with no source, which Cedar no
-  longer vouches for, through `team_approvals_dropped` like version 5's.
+  longer vouches for, through `team_approvals_dropped` like version 5's. An
+  installed app with no source loses the team's trust in the same step: its
+  row turns from team to local, so its next version asks (PLUGIN-005), even
+  one that names a source and is approved. That change has no record of its
+  own; the next update's record carries the installed trust it was decided
+  under.
   `nessa_apps_core::source_request::next_step` decides a request, under the
   change lock:
 
@@ -835,7 +848,12 @@ Checks that have landed:
   socket, with a real credential registry: an app whose block was stored
   but never swept is closed on an open session's next request and at its
   recheck, and refused at sign-in by a gateway started again on the same
-  store, its credential still live, and admitted once unblocked).
+  store, its credential still live, and admitted once unblocked; each is
+  journalled, the sign-in with `app_blocked`). Beside it:
+  `spec_plugin_006_a_half_removed_apps_sign_in_is_refused_for_that_reason`,
+  `spec_plugin_006_an_app_blocked_between_its_sign_in_and_its_session_is_journaled`
+  and `spec_plugin_006_admission_asks_cedar_one_decision_a_request` (one
+  `install` at sign-in, one as the session opens, one a call).
   `half-removed-stays-refused` is issued no credential there either
   (`spec_plugin_006_half_removed_stays_refused`). `approval-needs-source`:
   the policy table's row, and `app_source_missing` there. In `tests/installed_apps/mod.rs`:
@@ -852,7 +870,10 @@ Checks that have landed:
   refused: the next start records the removal once, with its cause and
   admin) and its row for an install, an uninstall asked again and a block
   asked again, `spec_plugin_006_a_removal_recorded_twice_is_one_record`,
-  and `spec_plugin_006_approval_needs_source`. The store's own writes are
+  `spec_plugin_006_an_outcome_that_cannot_be_recorded_holds_up_no_other`
+  (a drop refused by the audit; the other drop and an owed removal are still
+  recorded, and only the refused one is owed), and
+  `spec_plugin_006_approval_needs_source`. The store's own writes are
   `spec_plugin_006_*` in `crates/nessa-app-package/tests/installed_store.rs`,
   with the version 5 upgrade. Eval story
   `verification/eval/desktop/stories/app-team-block.ts` (the registry lists
@@ -886,7 +907,10 @@ Checks that have landed:
   `credential.manage`); `spec_plugin_005_*` in
   `crates/nessa-app-package/tests/installed_store.rs` (an update keeps the
   install id, project, step, place and trust, moves the generation, and
-  refuses another install's id); `setup-sheet.test.ts` (every
+  refuses another install's id; opening a version 5 store turns a team
+  install with no source local, leaving a sourced, a Nessa and a local one),
+  and `spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_update`
+  in `tests/installed_apps/mod.rs` (its approved, sourced next version asks); `setup-sheet.test.ts` (every
   reachable sheet state, an update sheet among them, offers no place;
   trust tags; an update sheet opens with what is off; a blocked update gives
   no answer); `installed-apps-tab.test.tsx` (`local-update-asks-again`:
@@ -894,6 +918,8 @@ Checks that have landed:
   sheet as an update with the trust tag and what is off, Cancel sends
   nothing more, Update sends the reviewed digest and what was left off;
   an update on its check shows no sheet and keeps the computer's grants);
+  `settings-view.test.tsx` (an update answered after its window went asks
+  nothing and settles);
   `apps-api.test.ts`; and the eval story
   `verification/eval/desktop/stories/app-update-asks-again.ts` (a page made
   into an app is local and asks for no permission: each new version asks
@@ -960,7 +986,8 @@ Checks that have landed:
   there (an audit that refuses keeps them for the next start),
   `spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first`
   (nothing says dropped after the approval),
-  `spec_plugin_018_a_drop_recorded_twice_is_one_record` and
+  `spec_plugin_018_a_drop_recorded_twice_is_one_record`,
+  `spec_plugin_018_two_drops_of_one_version_are_two_records` and
   `spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems` (the
   durable record's cause and initiator).
 - PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,

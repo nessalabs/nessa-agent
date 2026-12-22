@@ -8,7 +8,7 @@ summary: Setup is a saga of recorded steps that never shows an app half made; a
   permission change or an approved update bumps the install generation under the
   app's gate; a new version waits for review, and a local app's always asks the
   person.
-sourceRevision: "82e299479fb86a1eaa43b43dd53f53f93df5a148"
+sourceRevision: "0632736b4bcddb42702560364f38d50b61f052cb"
 sources:
   - design/features/gateway/plugins.md
   - crates/nessa-gateway/src/installed_apps/application.rs
@@ -118,10 +118,12 @@ stateDiagram-v2
   approval is refused when the catalogue of them would not fit one frame,
   with room kept for the versions a later Nessa may ship. Approvals from a
   store that kept no bytes are dropped when it is opened; each drop is
-  recorded once, at the start of the gateway or before the same version is
+  its own record, even when a later upgrade drops the same version again,
+  at the start of the gateway or before the same version is
   approved or withdrawn again. A package whose manifest names no source is a
   local app: it can't be approved, and `app_version.team_approved` never
-  vouches for one.
+  vouches for one. One an older store kept as the team's becomes local when
+  that store is opened, so its next version asks.
 - **Team block.** An organization admin blocks a source domain, which beats
   an approval. A blocked version is neither installed, updated to, set up
   further nor given a credential, and an app's session asks the same policy
