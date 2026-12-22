@@ -65,6 +65,7 @@ pub struct SavedPins {
 struct Held {
     pinned: PinnedKeys,
     view: Option<EnterpriseView>,
+    before_switch: Option<EnterpriseView>,
     signed: Option<SignedView>,
     tls_root: Option<Digest>,
     tls_root_override: Option<Digest>,
@@ -86,6 +87,7 @@ impl ViewCache {
             held: Mutex::new(Held {
                 pinned,
                 view: None,
+                before_switch: None,
                 signed: None,
                 tls_root: None,
                 tls_root_override: None,
@@ -141,6 +143,7 @@ impl ViewCache {
             held: Mutex::new(Held {
                 pinned: initial_pinned,
                 view: initial_view,
+                before_switch: None,
                 signed: initial_signed,
                 tls_root,
                 tls_root_override: None,
@@ -174,6 +177,10 @@ impl ViewCache {
 
     pub fn held(&self) -> Option<EnterpriseView> {
         self.with(|held| held.view.clone())
+    }
+
+    fn for_standings(&self) -> Option<EnterpriseView> {
+        self.with(|held| held.view.as_ref().or(held.before_switch.as_ref()).cloned())
     }
 
     pub fn enterprise(&self) -> EnterpriseId {
@@ -249,6 +256,7 @@ impl ViewCache {
                     let applied_rev = view.revision().get();
                     held.pinned = received.pinned;
                     held.view = Some(*view);
+                    held.before_switch = None;
                     held.signed = Some(signed.clone());
                     held.tls_root_override = None;
                     held.provisional = false;
@@ -360,6 +368,7 @@ impl ViewCache {
                 tls_root_override: held.tls_root_override.take(),
                 authority_origin: std::mem::replace(&mut held.authority_origin, authority_origin),
             };
+            held.before_switch = saved.view.clone().or(held.before_switch.take());
             held.provisional = false;
             Ok(saved)
         })
@@ -445,7 +454,7 @@ impl nessa_auth::application::ports::PersonStandings for ViewCachePersonStanding
     ) -> (nessa_auth::application::ports::PersonStanding, Option<u64>) {
         use nessa_auth::application::ports::PersonStanding;
         use nessa_enterprise::domain::Standing;
-        let Some(view) = self.cache.held() else {
+        let Some(view) = self.cache.for_standings() else {
             return (PersonStanding::Unlisted, None);
         };
         let rev = Some(view.revision().get());

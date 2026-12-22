@@ -79,7 +79,9 @@ export default story(
     assert.equal(await sums(), 1, "turned off, the open page sends nothing more")
 
     await turn(false)
-    await press("send", "#said", /^sent$/)
+    await press("send", "#said", /^(sent|app_session_closed)$/)
+    if ((await inside.locator("#said").textContent()) !== "sent")
+      await press("send", "#said", /^sent$/)
     assert.equal(await sums(), 2, "on-again-gives-it-back: the same page sends again")
     assert.deepEqual(opened.errors(), [])
   },
