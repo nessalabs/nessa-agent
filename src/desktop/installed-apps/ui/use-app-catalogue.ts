@@ -1,7 +1,6 @@
 import { useCallback, useContext, useEffect, useReducer, useRef } from "react"
 import type { AppCatalogueEntry } from "@nessa/client"
 import {
-  AppNotPlacedError,
   GatewayReplacedError,
   addRefusalWords,
   catalogueUnreadWords,
@@ -14,7 +13,7 @@ import {
   type AppOffer,
   type CatalogueReading,
 } from "../model/app-catalogue"
-import { appMayRun, appSignsIn, handAppCredential } from "../adapters/open-standalone-app"
+import { signInAfterInstall } from "../adapters/open-standalone-app"
 import { appName } from "../model/app-name"
 import { InstalledAppsContext } from "./installed-apps-context"
 
@@ -78,14 +77,7 @@ export function useAppCatalogue(): AppCatalogue {
               throw cause
             })
           if (!gateway || !(await setUp(gateway, pkg, review))) return
-          if (!appSignsIn(review)) return
-          try {
-            if (await appMayRun(appId))
-              await handAppCredential(from, appId, pkg, review.digest, requestId)
-          } catch (cause) {
-            if (cause instanceof GatewayReplacedError) throw cause
-            throw new AppNotPlacedError(appId, cause)
-          }
+          await signInAfterInstall(from, pkg, review, requestId)
         },
         (cause) => addRefusalWords(cause, name),
       ),

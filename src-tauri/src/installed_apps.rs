@@ -799,7 +799,7 @@ pub fn native_installed_apps(
     Some(apps)
 }
 
-fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == DESKTOP_WINDOW {
         Ok(())
     } else {

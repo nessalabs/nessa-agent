@@ -183,6 +183,7 @@ pub struct HostDependencies {
     /// the system's Install or Cancel before an install
     /// (`crate::installed_apps`). None where no launcher folder resolves.
     pub installed_apps: Option<Arc<crate::installed_apps::InstalledApps>>,
+    pub app_folders: Arc<dyn crate::app_folder::AppFolders>,
     pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
 }
 
@@ -476,6 +477,7 @@ impl HostDependencies {
             tray_geometry: crate::tray::tray_geometry(app),
             call_pill: crate::call_pill::call_pill(app),
             installed_apps,
+            app_folders: crate::app_folder::native(app),
             ssh_hosts,
         })
     }

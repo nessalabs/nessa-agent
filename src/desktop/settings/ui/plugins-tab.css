@@ -16,6 +16,13 @@
   min-width: 0;
 }
 
+.settings-plugins-add-label {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .settings-plugins-heading {
   margin: 24px 0 8px;
   font-size: var(--desktop-text-title);
