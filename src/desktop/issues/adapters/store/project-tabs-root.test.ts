@@ -107,11 +107,15 @@ function checkPages(store: Store, step: string) {
   const drawn = [workspace.panes, ...layouts.map(([, layout]) => layout)].flatMap(pagesOf)
   expect(new Set(drawn).size, `${step}: a page in two panes`).toBe(drawn.length)
   const open = openPages(issues.places)
-  if (issues.places.parking.parked.every((each) => each.tab.kind !== "browser"))
-    expect(
-      drawn.filter((page) => !open.has(page)),
-      `${step}: a pane shows a page that is closed`,
-    ).toEqual([])
+  const parked = new Set(
+    issues.places.parking.parked.flatMap(({ tab }) =>
+      tab.kind === "browser" ? [tab.id] : [],
+    ),
+  )
+  expect(
+    drawn.filter((page) => !open.has(page) && !parked.has(page)),
+    `${step}: a pane shows a page that is closed`,
+  ).toEqual([])
   for (const [page, holder] of selectHeldPages(store.getState())) {
     expect(
       pageProject(issues.places, page),

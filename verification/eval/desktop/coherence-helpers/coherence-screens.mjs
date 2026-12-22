@@ -2222,6 +2222,30 @@ export const screens = [
     ],
   },
   {
+    name: "project-browser-split-narrow",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 800 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await dragBrowserBeside(page)
+      await page.setViewportSize({ width: 800, height: 800 })
+      const bar = page.locator(".workspace-browser-pane .workspace-browser-toolbar")
+      const add = page.locator(".workspace-titlebar-extra .issues-add")
+      await bar.getByRole("button", { name: "Close Pane" }).hover()
+      const [close, corner] = await Promise.all([
+        bar.getByRole("button", { name: "Close Pane" }).boundingBox(),
+        add.boundingBox(),
+      ])
+      if (close.x + close.width > corner.x)
+        throw new Error("the split bar's controls run under Add")
+    },
+    sources: [
+      "src/desktop/browser/browser-view.css",
+      "src/desktop/issues/ui/project-page.css",
+    ],
+  },
+  {
     name: "project-browser-downloads",
     page: "/desktop.html",
     ready: css.workspace,

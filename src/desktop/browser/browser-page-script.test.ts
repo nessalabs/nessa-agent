@@ -94,3 +94,30 @@ it("[LINKPOP-002|unit|page-decides] leaves a click the page answered, a modified
   expect(pageAt("https://example.com/", true).click(away)).toBe(false)
   expect(page.sent).toEqual([])
 })
+
+it("[LINKPOP-002|unit|sealed] never hands its channel to a page that watches how messages are written", () => {
+  const page = pageAt("https://example.com/")
+  const stringify = JSON.stringify
+  const seen: unknown[] = []
+  const watch = (value: unknown) => {
+    seen.push(value)
+    return value
+  }
+  JSON.stringify = watch as typeof JSON.stringify
+  Object.defineProperty(Object.prototype, "toJSON", {
+    configurable: true,
+    value(this: unknown) {
+      return watch({ kind: "forged" })
+    },
+  })
+  try {
+    page.click(link("https://other.test/"))
+  } finally {
+    JSON.stringify = stringify
+    delete (Object.prototype as { toJSON?: unknown }).toJSON
+  }
+  expect(seen).toEqual([])
+  expect(page.sent).toEqual([
+    { kind: "openPreview", href: "https://other.test/", channel: "abc" },
+  ])
+})

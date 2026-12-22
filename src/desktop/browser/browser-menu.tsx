@@ -16,6 +16,8 @@ export type BrowserMenuActions = {
   onZoom: (factor: number) => void
   onPrint: () => void
   onDownloads: () => void
+  private: boolean
+  onPrivate: () => void
   onHistory?: () => void
   onClearData: () => void
   onOpenInBrowser: () => void
@@ -89,6 +91,9 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={choose(actions.onDownloads)}>Downloads</MenuItem>
+        <MenuItem onSelect={choose(actions.onPrivate)}>
+          {actions.private ? "Leave private browsing" : "Private browsing"}
+        </MenuItem>
         {actions.onHistory ? (
           <MenuItem onSelect={choose(actions.onHistory)}>History</MenuItem>
         ) : null}

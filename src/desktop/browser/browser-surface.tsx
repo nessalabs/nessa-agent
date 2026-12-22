@@ -206,6 +206,10 @@ export function BrowserSurface({
   }, [])
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
+  const pending = useRef<PermissionAsk | null>(null)
+  useLayoutEffect(() => {
+    pending.current = permission
+  }, [permission])
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
   const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
     title: null,
@@ -429,6 +433,10 @@ export function BrowserSurface({
       onAttach(visible.current)
       if (tabId) void previewPane(key, { kind: "adopt", tab: tabId }).catch(() => null)
       void followZoom(key, handed.url)
+      setPermission(handed.permission)
+      void loadPermissions(key).then((rows) => {
+        if (owner.current === key) setRemembered(rows)
+      })
       setReady(true)
     }
     return () => {
@@ -446,6 +454,7 @@ export function BrowserSurface({
           title: title.current,
           favicon: favicon.current,
           audible: audible.current,
+          permission: pending.current,
         })
       else {
         if (peek) withdrawPage(peek)
@@ -514,6 +523,7 @@ export function BrowserSurface({
       listenOpenTab((event) => {
         if (!live || event.key !== owner.current) return
         if (!event.preview) onOpenTab?.(event.url, event.private)
+        else if (!visible.current) return
         else if (onOpenPreview) onOpenPreview(event.url, event.private)
         else void visitRef.current(event.url)
       }),
@@ -956,6 +966,8 @@ export function BrowserSurface({
               if (key && native.current) void previewPane(key, { kind: "print" })
             }}
             onDownloads={openDownloads}
+            private={priv}
+            onPrivate={togglePrivate}
             {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
             onClearData={() => setClearOpen(true)}
             onOpenInBrowser={() => command("openInBrowser")}

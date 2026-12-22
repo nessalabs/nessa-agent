@@ -59,6 +59,15 @@ body {
   --desktop-text-footnote: 12px;
   --desktop-text-body: 13px;
   --desktop-notice-width: 400px;
+  --desktop-radius: 14px;
+  --desktop-control-inset: 2px;
+  --desktop-control-size: 28px;
+  --desktop-control-radius: calc(var(--desktop-radius) - var(--desktop-control-inset));
+  --desktop-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --desktop-base: 180ms;
+  --desktop-radius-md: 12px;
+  --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
 }
 
 /*
@@ -66,7 +75,6 @@ body {
  * over the panels, so each panel's content starts below it.
  */
 [data-surface] {
-  --desktop-radius: 14px;
   /*
    * Every top-level page (Settings, Devices, New channel, Agents) starts the
    * same way: its `PageHeader` this far below the titlebar row, and a page
@@ -79,9 +87,6 @@ body {
    * and their corners are concentric with the pane's: inner radius is the
    * pane's radius minus that distance. Everything below derives from these.
    */
-  --desktop-control-inset: 2px;
-  --desktop-control-size: 28px;
-  --desktop-control-radius: calc(var(--desktop-radius) - var(--desktop-control-inset));
   --desktop-control-edge: calc(var(--desktop-gutter) + var(--desktop-control-inset));
   --desktop-titlebar-height: calc(
     2 * var(--desktop-control-edge) + var(--desktop-control-size)
@@ -107,7 +112,6 @@ body {
     var(--foreground) 3.5%,
     var(--background)
   );
-  --desktop-ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   /*
    * The window's shared scales, defined once. Every surface takes its motion,
@@ -115,7 +119,6 @@ body {
    * change to this list, not a local token.
    */
   /* Independent surface motion, beside fast and medium above. */
-  --desktop-base: 180ms;
   --desktop-slow: 240ms;
   /*
    * A side column folding or unfolding — a sidebar, the session list, a
@@ -182,7 +185,6 @@ body {
 
   /* Radii, beside the panes' own `--desktop-radius`. */
   --desktop-radius-xs: 6px;
-  --desktop-radius-md: 12px;
   --desktop-radius-lg: 16px;
   --desktop-radius-xl: 20px;
   /*
@@ -215,10 +217,8 @@ body {
   /* Ink and fills, from loud to quiet. */
   --desktop-fainter: color-mix(in oklab, var(--foreground) 30%, transparent);
   /* A control's hover (icon button, chip); a row's is `--desktop-hover`. */
-  --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
   --desktop-menu-target-ring: inset 0 0 0 1px
     color-mix(in oklab, var(--foreground) 32%, transparent);
-  --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
   --desktop-rim: color-mix(in oklab, var(--foreground) 7%, transparent);
   /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
   --desktop-needs: var(--nessa-attention);
@@ -235,6 +235,9 @@ html:not(.dark) [data-surface] {
 
 /* Reduced motion: nothing travels. Colours and fades still change, at once. */
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
+:root[data-motion="reduced"] {
+  --desktop-base: 0ms;
+}
 :root[data-motion="reduced"] [data-surface] {
   --desktop-base: 0ms;
   --desktop-slow: 0ms;

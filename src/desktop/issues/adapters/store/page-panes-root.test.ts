@@ -277,3 +277,20 @@ it("[LINKPOP-004|integration|own-tab] keeps a link in a tab of its own even when
     },
   ])
 })
+
+it("[TABSPLIT-003|integration|close-parked-pane] closes a parked page with its own pane", async () => {
+  const store = await start()
+  const page = open(store, "https://one.test/")
+  store.dispatch(placesActions.tabParked({ project, tab: page }))
+  store.dispatch(placesActions.parkedShown({ key: `${project}/${page}` }))
+  store.dispatch(workspaceActions.openedBeside({ sessionId: "b", room }))
+  expect(shown(store)).toEqual([`page ${page}`, "b"])
+  store.dispatch(
+    workspaceActions.paneClosed({ pane: paneOf(store, `page ${page}`), draftId: "d" }),
+  )
+  expect(shown(store)).toEqual(["b"])
+  expect(store.getState().issues.places.parking.parked).toEqual([])
+  expect(Object.keys(store.getState().workspace.tabLayouts)).not.toContain(
+    `${project}/${page}`,
+  )
+})

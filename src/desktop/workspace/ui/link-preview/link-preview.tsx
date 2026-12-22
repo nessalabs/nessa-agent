@@ -123,6 +123,9 @@ function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLand
             } as CSSProperties)
           : undefined
       }
+      onEscapeKeyDown={(event) => {
+        if (document.activeElement?.closest("[data-editing]")) event.preventDefault()
+      }}
       onOpenChange={(open) => {
         if (!open) close()
       }}

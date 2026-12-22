@@ -1,9 +1,10 @@
 (() => {
   const channel = __NESSA_CHANNEL__
+  const written = JSON.stringify
   const post = (message) => {
     try {
       if (window.ipc && typeof window.ipc.postMessage === "function")
-        window.ipc.postMessage(JSON.stringify({ ...message, channel }))
+        window.ipc.postMessage(written({ ...message, channel, toJSON: undefined }))
     } catch {
       return
     }

@@ -5,6 +5,7 @@
   min-height: 0;
   min-width: 0;
   flex-direction: column;
+  container: browser / inline-size;
 
   background: var(--background);
   color: var(--foreground);
@@ -113,6 +114,9 @@
 }
 .workspace-browser-toolbar .desktop-icon-button:disabled {
   opacity: 0.35;
+}
+.workspace-browser-failed-bar {
+  justify-content: flex-end;
 }
 .workspace-browser-actions {
   display: flex;
@@ -410,4 +414,24 @@
   flex: none;
   align-items: center;
   gap: 2px;
+}
+
+@container browser (max-width: 560px) {
+  .workspace-browser-toolbar .workspace-browser-actions,
+  .workspace-browser-toolbar button .browser-address-rest:not(:only-child) {
+    display: none;
+  }
+  .workspace-browser-toolbar button .browser-address-host {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .workspace-browser-toolbar .browser-address-box {
+    min-width: 0;
+  }
+}
+
+@container browser (max-width: 400px) {
+  .workspace-browser-toolbar > .workspace-browser-travel:not(:first-child) {
+    display: none;
+  }
 }

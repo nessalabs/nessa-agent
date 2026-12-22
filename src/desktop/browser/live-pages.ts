@@ -1,4 +1,5 @@
 import { previewPane } from "../../host/window"
+import type { PermissionAsk } from "./browser-everyday"
 import {
   noHandover,
   stepHandover,
@@ -12,6 +13,7 @@ export interface LivePage {
   readonly title: string | null
   readonly favicon: string | null
   readonly audible: boolean
+  readonly permission: PermissionAsk | null
 }
 
 export const handoverMs = 2_000

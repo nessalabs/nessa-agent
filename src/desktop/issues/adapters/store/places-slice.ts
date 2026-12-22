@@ -489,6 +489,10 @@ export function pageProject(state: PlacesState, pageId: string): string | null {
 }
 
 export function pageClosed(state: PlacesState, pageId: string): PlacesState {
+  const parked = state.parking.parked.find(
+    ({ tab }) => tab.kind === "browser" && tab.id === pageId,
+  )
+  if (parked) return { ...state, parking: parkingModel.unpark(state.parking, parked.key) }
   const project = pageProject(state, pageId)
   if (project === null) return state
   return {

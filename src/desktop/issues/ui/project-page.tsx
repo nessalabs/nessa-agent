@@ -54,7 +54,7 @@ import {
 } from "../model/project-tabs"
 import { leadOf, selectHeldPages } from "../adapters/store/project-tabs-root"
 import { pageTabOf } from "../adapters/store/places-slice"
-import { fullIndex, stripTabs, type HeldPages } from "../model/page-panes"
+import { fullIndex, pagesOf, stripTabs, type HeldPages } from "../model/page-panes"
 import {
   askInNewChat,
   closeTab,
@@ -172,15 +172,21 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     return item?.kind === "page" ? item.pageId : null
   })
   const frontPage = holdsPanes(front) ? focusedPage : null
+  const paneDrawn = useWorkspaceSelector(
+    ({ workspace }) => pagesOf(workspace.panes)[0] ?? null,
+  )
+  const pageDrawn = !holdsPanes(front)
+    ? null
+    : (focusedPage ?? (front?.kind === "browser" ? front.id : paneDrawn))
   const bodyProject = parked ? parked.project : project
   const stripless = isStripless(project, strip.length, parking.parked.length)
   useEffect(() => {
-    const tabs = heldBrowsers(state.tabs, parking, frontPage ?? front?.id ?? null)
+    const tabs = heldBrowsers(state.tabs, parking, pageDrawn)
     void publishBrowserTabs(project, tabs)
     return () => {
       void publishBrowserTabs(project, [])
     }
-  }, [project, front?.id, frontPage, state.tabs, parking])
+  }, [project, pageDrawn, state.tabs, parking])
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -289,7 +295,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           parking={parking}
           favicons={favicons}
           pages={pages}
-          pageDrawn={frontPage !== null || front?.kind === "browser"}
+          pageDrawn={pageDrawn !== null}
           prepareFront={() => {
             for (const controls of addresses.current.values()) controls.prepareCover?.()
           }}

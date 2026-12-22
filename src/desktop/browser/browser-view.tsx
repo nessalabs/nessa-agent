@@ -78,7 +78,13 @@ export function BrowserView({
     setOwner({ source: forwardSource, generation: owner.generation + 1 })
   }
   return (
-    <BrowserBoundary key={owner.generation} {...region} hidden={!active}>
+    <BrowserBoundary
+      key={owner.generation}
+      {...region}
+      hidden={!active}
+      bar={bar}
+      trailing={trailing}
+    >
       {() => (
         <OwnedBrowser
           {...region}
@@ -204,7 +210,13 @@ function OwnedBrowser({
   }, [active, park])
   if (parked) return null
   return (
-    <BrowserBoundary {...region} hidden={!active} key={disconnect}>
+    <BrowserBoundary
+      {...region}
+      hidden={!active}
+      key={disconnect}
+      bar={bar}
+      trailing={trailing}
+    >
       {(fail) => (
         <BrowserSurface
           {...region}
