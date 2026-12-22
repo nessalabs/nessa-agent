@@ -1,5 +1,12 @@
 import { artifactBounds } from "@nessa/client"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
@@ -24,6 +31,7 @@ import { LibraryResults } from "./library-gallery"
 import { useLibraryPlace } from "./library-provider"
 import type { RowActions } from "./library-row-menu"
 import { useLibraryFeed } from "./use-library-feed"
+import { LibraryHost } from "../library-host"
 import { useLibraryShelf } from "./use-library-shelf"
 import "./library.css"
 
@@ -61,10 +69,15 @@ export function useTypedQuery(
 
 export function useRowActions(refresh: () => void, leave: () => void): RowActions {
   const dispatch = useWorkspaceDispatch()
+  const { openTab } = useContext(LibraryHost)
   return useMemo(
     () => ({
       open: (row: LibraryRow) => {
-        dispatch(openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }))
+        if (openTab) openTab(row)
+        else
+          dispatch(
+            openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }),
+          )
         leave()
       },
       goToChat: (row: LibraryRow) => {
@@ -73,7 +86,7 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
       },
       deleted: refresh,
     }),
-    [dispatch, refresh, leave],
+    [dispatch, openTab, refresh, leave],
   )
 }
 
@@ -87,7 +100,12 @@ export function LibraryPage() {
     setTyped("")
     setQuestion(everything)
   }, [setTyped])
-  const control = useLibraryPlace(sidebar?.state.library, clear)
+  const { opening, openingTaken } = useContext(LibraryHost)
+  const opened = useCallback(() => {
+    clear()
+    openingTaken()
+  }, [clear, openingTaken])
+  const control = useLibraryPlace(sidebar?.state.library ?? opening, opened)
   const [place, go] = control
   const { tab, project, folder } = place
   const [layout, setLayout] = layoutPreference.usePreference()

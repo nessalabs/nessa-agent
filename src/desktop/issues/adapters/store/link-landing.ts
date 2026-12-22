@@ -9,6 +9,7 @@ import {
 import { generalSpaceOf } from "../../model/general-tabs"
 import { drawnConversation, selectHeldPages } from "./project-tabs-root"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { borrowsPanes } from "../../model/project-tabs"
 import { placesActions, shownTab, tabsOf, type PlacesState } from "./places-slice"
 
 type HeldRoot = Parameters<typeof selectHeldPages>[0]
@@ -61,7 +62,7 @@ export const projectLanding: LinkLanding = {
       const places = placesIn(getState())
       return (
         drawnConversation(places) !== null &&
-        shownTab(places)?.tab?.kind !== "chats" &&
+        !borrowsPanes(shownTab(places)?.tab) &&
         dispatch(canOpenBeside())
       )
     },

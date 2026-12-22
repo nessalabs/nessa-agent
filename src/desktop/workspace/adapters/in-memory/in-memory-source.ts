@@ -168,6 +168,7 @@ export function inMemorySource(
 ): InMemorySource {
   // Archived and deleted ids: none is begun again, so no revision of one counts from 1 twice.
   const archived = new Set<string>()
+  const deleted = new Set<string>()
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
   const answered = new Map<string, Decision[]>()
   const transcripts = new Map(seed.transcripts)
@@ -842,6 +843,14 @@ export function inMemorySource(
         { sessionId, action: pinned ? "pin" : "unpin", initiator },
         () => putSession({ ...known(sessionId), pinned }).revision,
       ),
+    chatFate: (sessionId) =>
+      live(() =>
+        deleted.has(sessionId)
+          ? "deleted"
+          : archived.has(sessionId) || sessions.has(sessionId)
+            ? "kept"
+            : "missing",
+      ),
     archive: (sessionId, initiator) =>
       audited({ sessionId, action: "archive", initiator }, () => {
         // The removal is the summary's next revision (`WorkspaceUpdate`).
@@ -914,6 +923,7 @@ export function inMemorySource(
         sessions.delete(sessionId)
         transcripts.delete(sessionId)
         archived.add(sessionId)
+        deleted.add(sessionId)
         emit({ kind: "session-removed", sessionId, revision })
         return revision
       }),
