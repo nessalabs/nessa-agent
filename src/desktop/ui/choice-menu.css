@@ -1,0 +1,39 @@
+.choice-menu {
+  gap: 6px;
+  min-width: 112px;
+  justify-content: space-between;
+  font-size: var(--desktop-text-body);
+}
+
+.choice-menu .choice-menu-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choice-menu > svg {
+  flex: none;
+  color: var(--desktop-muted, currentColor);
+}
+
+.choice-menu[data-tone="quiet"] {
+  min-width: 0;
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  color: var(--desktop-muted);
+}
+
+.choice-menu[data-tone="quiet"][data-align="end"] {
+  margin-inline: 0 -8px;
+}
+
+.choice-menu[data-tone="quiet"][data-state="open"] {
+  color: var(--foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .choice-menu[data-tone="quiet"]:hover {
+    color: var(--foreground);
+  }
+}

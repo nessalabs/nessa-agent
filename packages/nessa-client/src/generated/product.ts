@@ -11195,6 +11195,8 @@ export interface PageDraft {
   by: string
   /** When it was published, in milliseconds since the Unix epoch. */
   at: number
+  /** Whether it holds the release that is live now. One that does not is refused by page.restore (stale_change) until the live release is taken in. */
+  hasLive: boolean
 }
 /** List the pages the signed-in Nessa Cloud account owns or builds. */
 export interface PageListParams {
@@ -11245,6 +11247,8 @@ export interface PageChangedDetails {
   change: number
   /** The release people see now. Absent when none is live. */
   release?: CloudReleaseId
+  /** That person on the page's list. Absent when they are not on it any more. */
+  personId?: PagePersonId
   /** Who published that release. */
   by?: string
   /** When it went live, in milliseconds since the Unix epoch. */
@@ -11509,6 +11513,8 @@ export interface PageCheckOutParams {
   requestId: string
   /** The page. */
   pageId: CloudPageId
+  /** Lay the live release over this version, the newest one here, though it was never published. The newer versions stay as earlier versions. A newer version than this one is refused (stale_change). Absent, versions that were never published are refused (unpublished_versions). */
+  over?: ArtifactVersion
 }
 /** The artifact made or updated from a page. */
 export interface PageArtifactResult {
@@ -11520,6 +11526,43 @@ export interface PageArtifactResult {
   version: ArtifactVersion
   /** The release it came from. */
   release: CloudReleaseId
+}
+/** Read how the artifact here stands to what is live on its page: before publishing, and to show that someone else published in between. */
+export interface PageStandingParams {
+  /** The page. */
+  pageId: CloudPageId
+}
+/** The release that is live on a page, or that was last live when the page is taken down, and who made it. */
+export interface PageLiveRelease {
+  /** The release. */
+  release: CloudReleaseId
+  /** That person on the page's list. Absent when they are not on it any more. */
+  personId?: PagePersonId
+  /** Their name. Absent when it is not known. */
+  by?: string
+  /** When it went live, in milliseconds since the Unix epoch. Absent when the page is taken down. */
+  at?: number
+}
+/** How the artifact here stands to its page. */
+export interface PageStandingResult {
+  /** The page. */
+  pageId: CloudPageId
+  /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
+  seen: number
+  /** The artifact here this page is built from. Absent when this gateway holds none. */
+  artifactId?: ArtifactId
+  /** Its newest version here. Present with artifactId. */
+  newest?: ArtifactVersion
+  /** Whether the artifact here has the live release in it. Publishing is refused (stale_change) while it does not. True when nothing was ever live. */
+  hasLive: boolean
+  /** Whether the newest version here has been live on the page. */
+  published: boolean
+  /** The version the live release was laid over, while the result is still the newest version: what that version changed is not in it yet. Absent once a newer version is saved. */
+  merging?: ArtifactVersion
+  /** What is live and who made it. Absent when nothing was ever live. */
+  live?: PageLiveRelease
+  /** The connected account on the page's list. Absent when the list could not be read. */
+  you?: PagePersonId
 }
 /** Publish a version for builders and testers only, replacing the draft before it. The live page and what people saved in it are untouched. */
 export interface PagePublishDraftParams {
@@ -12118,7 +12161,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 439,
+  maxReadyMethods: 440,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12777,6 +12820,7 @@ export const ProductMethod = {
   PagePeople: "page.people",
   PageCopy: "page.copy",
   PageCheckOut: "page.checkOut",
+  PageStanding: "page.standing",
   CopiesStatus: "copies.status",
   CopiesSet: "copies.set",
   CopiesSetArtifact: "copies.setArtifact",
@@ -13245,6 +13289,7 @@ export const productReadyMethods = [
   "page.people",
   "page.copy",
   "page.checkOut",
+  "page.standing",
   "copies.status",
   "copies.set",
   "copies.setArtifact",
@@ -13688,6 +13733,7 @@ export const productMethodGrants = {
   "page.people": "page.read",
   "page.copy": "page.publish",
   "page.checkOut": "page.publish",
+  "page.standing": "page.read",
   "copies.status": "copies.read",
   "copies.set": "copies.manage",
   "copies.setArtifact": "copies.manage",

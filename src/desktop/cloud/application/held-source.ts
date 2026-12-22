@@ -27,10 +27,11 @@ export interface HeldSource<T, C> {
 
 export function heldSource<T, C>(ports: HeldPorts<T, C>): HeldSource<T, C> {
   let state = nothingHeld<T, C>()
-  let isOpen = false
+  let openers = 0
+  let unfollow: (() => void) | undefined
   const listeners = new Set<() => void>()
   const reread = () => {
-    if (!isOpen) return
+    if (openers === 0) return
     take({ type: "ask" })
     const seq = state.read.asked
     void settled(ports.read).then(
@@ -71,24 +72,27 @@ export function heldSource<T, C>(ports: HeldPorts<T, C>): HeldSource<T, C> {
       return () => listeners.delete(listener)
     },
     open: () => {
-      isOpen = true
-      const unfollow = ports.follow?.(reread)
-      reread()
+      openers += 1
+      if (openers === 1) {
+        unfollow = ports.follow?.(reread)
+        reread()
+      }
       return () => {
-        isOpen = false
+        openers -= 1
+        if (openers > 0) return
         unfollow?.()
         take({ type: "close" })
       }
     },
     reread,
     send: (change) => {
-      if (!isOpen || !ports.change || !maySend(state.change)) return false
+      if (openers === 0 || !ports.change || !maySend(state.change)) return false
       take({ type: "send", id: ports.newId(), change })
       carry()
       return true
     },
     retry: () => {
-      if (!isOpen || !take({ type: "retry" })) return false
+      if (openers === 0 || !take({ type: "retry" })) return false
       carry()
       return true
     },

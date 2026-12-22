@@ -85,7 +85,6 @@ export function inMemoryCopies(
       return
     }
     const wanted = artifactRefKey(change.artifact)
-    if (!states.has(wanted)) throw new CloudRefused({ kind: "gone" })
     if (states.get(wanted) === "not_copyable" || !keeping)
       throw new CloudRefused({ kind: "not_allowed" })
     states.set(wanted, change.on ? "copied" : "only_here")

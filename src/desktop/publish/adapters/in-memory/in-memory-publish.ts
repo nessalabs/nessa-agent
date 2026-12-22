@@ -20,6 +20,7 @@ import {
   changedPage,
   checkMayChange,
   draftOf,
+  hasSharedContent,
   liveRelease,
   mergedPage,
   readyVersion,
@@ -83,6 +84,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       ...(version === undefined ? {} : { liveVersion: version }),
       ...(ready ? { ready } : {}),
       badge: !seed.paid,
+      ...(hasSharedContent(held) ? { accessFixed: "shared_content" as const } : {}),
+      address: {
+        suggested: freeName(trimmedName(held.page.name)),
+        ending: seed.ending,
+        longest: seed.longestName,
+      },
     }
   }
   const held = (pageId: string) => pages.get(pageId) ?? refuse({ kind: "gone" })
@@ -102,7 +109,8 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     return url
   }
   const privateUrl = (name: string) =>
-    `https://nessa.page/p/${newId("private")}#${tidyAddressName(name).replace(/^-|-$/g, "")}`
+    `https://nessa.page/p/${newId("private")}#${trimmedName(name)}`
+  const trimmedName = (name: string) => tidyAddressName(name).replace(/^-|-$/g, "")
   const freeName = (suggested: string) => {
     let name = suggested
     for (let next = 2; usedUrls.has(urlOf(name)); next += 1) name = `${suggested}-${next}`
@@ -264,8 +272,18 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
 }
 
 function summaryOf(page: PublishedPage): PageSummary {
-  const { options, together, ready, draft, badge, serversCanRead, ...summary } = page
-  void [options, together, ready, draft, badge, serversCanRead]
+  const {
+    options,
+    together,
+    ready,
+    draft,
+    badge,
+    serversCanRead,
+    address,
+    accessFixed,
+    ...summary
+  } = page
+  void [options, together, ready, draft, badge, serversCanRead, address, accessFixed]
   return summary
 }
 

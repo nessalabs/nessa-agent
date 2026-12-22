@@ -261,6 +261,74 @@ async function issuesLayout(page) {
   await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
 }
 
+const sharingSources = [
+  "src/desktop/publish/",
+  "src/desktop/ui/choice-menu.",
+  "src/desktop/workspace/model/publish-ask.ts",
+  "src/desktop/workspace/ui/transcript/publish-ask-card.",
+]
+const openTrip = '[data-artifact-chip]:has-text("Trip planner")'
+const openNotes = '[data-artifact-chip]:has-text("Lisbon notes")'
+const pressShare = '[data-artifact-action="publish"]'
+const allSettings = 'button:has-text("All settings")'
+const shareBox = ".publish-dialog"
+const sharingScreens = [
+  ["first", "publish-new", shareBox, openTrip, pressShare],
+  ["live", "publish-live", shareBox, openTrip, pressShare],
+  [
+    "people",
+    "people-list",
+    shareBox,
+    openTrip,
+    pressShare,
+    '[role="tab"]:has-text("People")',
+  ],
+  ["update", "publish-update", shareBox, openTrip, pressShare],
+  ["down", "publish-down", shareBox, openTrip, pressShare],
+  ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
+  ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["doc", "doc-share", shareBox, openNotes, pressShare],
+  ["draft", "build-draft", ".building-strip", openTrip],
+  ["settings", "page-general", ".publish-page", openTrip, pressShare, allSettings],
+  [
+    "visits",
+    "page-visits",
+    ".publish-stats",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Visits")',
+  ],
+  [
+    "versions",
+    "publish-versions",
+    ".publish-page",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Versions")',
+  ],
+  [
+    "builders",
+    "build-builders",
+    ".building-row",
+    openTrip,
+    pressShare,
+    allSettings,
+    '[role="tab"]:has-text("Builders")',
+  ],
+  [
+    "merge",
+    "build-merge",
+    ".building-row",
+    openTrip,
+    pressShare,
+    'button:has-text("Merge…")',
+  ],
+  ["agents", "publish-agent", ".publish-ask-facts", 'button:has-text("Agents")'],
+  ["question", "publish-agent", ".publish-ask", 'text="Publish the trip planner"'],
+]
+
 export const screens = [
   {
     name: "app-pane",
@@ -1226,6 +1294,77 @@ export const screens = [
       "src/desktop/settings/ui/nessa-cloud-row.",
     ],
   },
+  ...[
+    { name: "settings-who-can-unlock", cloud: "servers-allowed" },
+    {
+      name: "account-key-let-servers",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.locator("[data-can-unlock] [data-choice-trigger]").click()
+        await page.getByRole("menuitemradio", { name: "Me and Nessa" }).click()
+        await page.locator("[data-let-servers-unlock]").waitFor()
+      },
+    },
+    { name: "settings-things-locked", cloud: "library-new-computer" },
+    {
+      name: "account-key-ask",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.locator('[data-account-key-opening="ask"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-code",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Use recovery code" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-0000")
+        await page.getByRole("button", { name: "Open", exact: true }).click()
+        await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "account-key-compare",
+      cloud: "library-new-computer",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Open them…" }).click()
+        await page.getByRole("button", { name: "Ask my devices" }).click()
+        await page.locator('[data-account-key-opening="compare"]').waitFor()
+      },
+    },
+    {
+      name: "account-key-approve",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+    },
+    {
+      name: "account-key-approve-locked",
+      cloud: "library-approve&vault=locked",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.getByRole("button", { name: "Approve", exact: true }).click()
+        await page.getByLabel("Password", { exact: true }).waitFor()
+      },
+    },
+    {
+      name: "settings-computer-asks",
+      cloud: "library-approve",
+      ready: "[data-account-key-approve]",
+      open: async (page) => {
+        await page.keyboard.press("Escape")
+        await page.locator("[data-account-key-approve]").waitFor({ state: "detached" })
+      },
+    },
+  ].map(({ name, cloud, ready, open }) => ({
+    name,
+    page: `/settings-preview.html?view=accounts&directory=listed&cloud=${cloud}`,
+    ready: ready ?? '[data-setting="who-can-unlock"]',
+    size: { width: 1280, height: 900 },
+    ...(open ? { open } : {}),
+    sources: ["src/desktop/account-key/"],
+  })),
   {
     name: "settings-mcp-loading",
     page: "/settings-preview.html",
@@ -2052,6 +2191,18 @@ export const screens = [
       "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
+  ...sharingScreens.map(([name, cloud, ready, ...steps]) => ({
+    name: `sharing-${name}`,
+    page: `/desktop.html?cloud=${cloud}`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      for (const step of steps) await page.locator(step).first().click()
+      await page.locator(ready).first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: sharingSources,
+  })),
   ...[
     ["builders", "?cloud=build-builders&view=builders", ".building-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],

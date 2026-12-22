@@ -7,6 +7,7 @@ import type { NessaCloudStatus } from "@nessa/client"
 import {
   CloudProvider,
   CloudRefused,
+  type AccountKeySource,
   type CloudRefusal,
   type CloudSources,
   type CloudUsage,
@@ -610,5 +611,50 @@ describe("the sync switch", () => {
     await opened("full")
     expect(row("cloud-sync")).toContain("Nessa Cloud is full.")
     expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+})
+
+describe("who can unlock things in Accounts", () => {
+  it("[ACCOUNTKEY-003|test|sign-in-renewed] keeps a change whose answer was lost when the sign-in is renewed", async () => {
+    let expiresAt = 1_900_000_000
+    const gateway: NessaCloudGateway = {
+      ...gatewayOf(connected("sam")),
+      read: async () => ({
+        state: "connected",
+        account: { userId: "sam", username: "sam", tier: "max", expiresAt },
+      }),
+    }
+    const part = cloud()
+    const sent: string[] = []
+    const accountKey: AccountKeySource = {
+      standing: async () => ({ kind: "open", servers: "servers", requests: [] }),
+      follow: () => () => {},
+      change: async (id) => {
+        sent.push(id)
+        throw new CloudRefused({ kind: "unanswered" })
+      },
+    }
+    await render(gateway, { ...part.sources, accountKey })
+    const before = row("who-can-unlock")
+    await act(async () => {
+      const trigger = host.querySelector<HTMLElement>("[data-choice-trigger]")
+      trigger?.focus()
+      trigger?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+    })
+    await press(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+        (each) => each.textContent === "Only me",
+      ),
+    )
+    const lost = row("who-can-unlock")
+    expect(lost).not.toBe(before)
+    expiresAt += 1
+    const reads = part.reads.length
+    await part.reads[0]?.refuse({ kind: "signed_out" })
+    expect(part.reads.length).toBeGreaterThan(reads)
+    expect(row("who-can-unlock")).toBe(lost)
+    expect(sent).toHaveLength(1)
   })
 })

@@ -341,6 +341,7 @@ pub struct AccountRoutes {
         Option<Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>>,
     pub nessa_cloud_hooks:
         Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
+    pub page_builders: Option<Arc<super::PageBuilderRoutes>>,
     pub account_key: Option<Arc<super::AccountKeyRoutes>>,
     pub copies: Option<Arc<crate::nessa_cloud::copies::application::CopyKeeper>>,
     pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
@@ -984,6 +985,11 @@ impl ProductRouteState {
         directory: Arc<crate::nessa_cloud::directory::application::NessaCloudDirectory>,
     ) -> Self {
         self.accounts.nessa_cloud_directory = Some(directory);
+        self
+    }
+
+    pub fn with_page_builders(mut self, builders: Arc<super::PageBuilderRoutes>) -> Self {
+        self.accounts.page_builders = Some(builders);
         self
     }
 
