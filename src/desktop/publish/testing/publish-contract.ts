@@ -366,8 +366,26 @@ export function publishContract(
     it("[BUILDUI-005|test|get-app] the version people see comes to the artifact that is already here", async () => {
       const world = make("published")
       const { source, artifact, pageId } = world
-      const live = await source.bring(nextId(), { kind: "live", pageId })
+      const { access } = await pageOf(world)
+      const live = await source.bring(nextId(), { kind: "live", pageId, access })
       expect(live).toEqual({ artifact, version: (await pageOf(world)).liveVersion })
+    })
+
+    it("[BUILDUI-005|test|get-app-access-seen] an app is not brought from a page that went public or private since it was shown", async () => {
+      const world = make("published")
+      const { source, pageId } = world
+      const { access: seen } = await pageOf(world)
+      await change(
+        world,
+        seen === "public"
+          ? { kind: "make_private" }
+          : { kind: "make_public", name: world.freeName },
+      )
+      const late = source.bring(nextId(), { kind: "live", pageId, access: seen })
+      expect(await refusalFrom(late)).toEqual({ kind: "changed_since" })
+      const { access } = await pageOf(world)
+      const live = await source.bring(nextId(), { kind: "live", pageId, access })
+      expect(live.artifact).toEqual(world.artifact)
     })
 
     it("[BUILDUI-001|test|draft-has-live] a draft has the live version until another one goes live, and then cannot be published", async () => {
@@ -391,7 +409,7 @@ export function publishContract(
       const { source, pageId } = make("clashing")
       const clash = await source.clash(pageId)
       if (!clash) throw new Error("The world has no clash")
-      const { ready, change: over } = await source.page(pageId)
+      const { ready, change: over, access } = await source.page(pageId)
       const update = {
         kind: "update",
         pageId,
@@ -401,12 +419,27 @@ export function publishContract(
       expect((await refusalFrom(source.change(nextId(), update))).kind).toBe(
         "changed_since",
       )
-      const merge = { kind: "merge", pageId, overClash: clash.change } as const
+      const merge = { kind: "merge", pageId, overClash: clash.change, access } as const
       await source.change(nextId(), merge)
       expect((await source.clash(pageId))?.change).not.toBe(clash.change)
       expect((await refusalFrom(source.change(nextId(), merge))).kind).toBe(
         "changed_since",
       )
+    })
+
+    it("[BUILDUI-001|test|merge-access-seen] a merge from a page shown with another access is refused and starts nothing", async () => {
+      const { source, pageId } = make("clashing")
+      const clash = await source.clash(pageId)
+      if (!clash) throw new Error("The world has no clash")
+      const { access } = await source.page(pageId)
+      const late = source.change(nextId(), {
+        kind: "merge",
+        pageId,
+        overClash: clash.change,
+        access: access === "public" ? "private" : "public",
+      })
+      expect(await refusalFrom(late)).toEqual({ kind: "changed_since" })
+      expect(await source.clash(pageId)).toEqual(clash)
     })
   })
 }

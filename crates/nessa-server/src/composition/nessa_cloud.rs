@@ -33,6 +33,7 @@ use nessa_gateway::nessa_cloud::{
 };
 
 use nessa_gateway::product::AccountKeyRoutes;
+use url::Url;
 
 use super::local_auth::{conversation_root, SystemClock};
 
@@ -42,6 +43,7 @@ pub(super) struct NessaCloudComposition {
     pub(super) usage: Option<Arc<CloudUsageReader>>,
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
+    pub(super) pages_url: Url,
     pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
 }
 
@@ -206,6 +208,7 @@ pub(super) fn compose(
         usage,
         webhooks,
         admitter,
+        pages_url: config.pages_url,
         account_key,
     })
 }
