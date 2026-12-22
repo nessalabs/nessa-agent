@@ -53,9 +53,11 @@ export default story(
     await openSettings(page, abort, "Plugins")
     await page.locator(CARD).getByText("Update available").waitFor()
     assert.equal(
-      await page.locator("[data-plugins-section] [data-plugin]").count(),
-      1,
-      "only the other plugin Nessa ships is offered to add",
+      await page
+        .locator(`[data-plugins-section] [data-plugin^="catalogue:${STUDENT}:"]`)
+        .count(),
+      0,
+      "an installed plugin's update is not offered to add",
     )
     await page.locator(`${CARD} [data-slot="plugin-tile"]`).click()
     await page
