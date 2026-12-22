@@ -53,12 +53,6 @@ const annotations = new Set([
   "x-core-base64-bound",
 ])
 
-/**
- * Definitions the client reads by name though no answer or event leads to
- * them: what it checks before it sends, the bounds it shows, and the details
- * of a refusal. Every page loads the table before it runs, so nothing else is
- * in it. Naming a definition here that an answer already reaches is refused.
- */
 export const namedByClient = [
   "ConversationCatalogueHeadParams",
   "ConversationCatalogueManifestParams",
@@ -112,17 +106,6 @@ function names(method, value) {
   return list
 }
 
-/**
- * The method results and event payloads the manifest names, and the schema
- * definitions they lead to, or `named` leads to, with annotations left out.
- * Every definition is still read, so an unsupported one is refused wherever
- * it is.
- *
- * @param {Record<string, unknown>} definitions
- * @param {Record<string, { params: string | null, result: unknown }>} methods
- * @param {Record<string, string>} events
- * @param {readonly string[]} named
- */
 export function answerShapes(definitions, methods, events, named = namedByClient) {
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
