@@ -255,7 +255,8 @@ export function ArtifactDocument({
   const mayEdit =
     kind === "document" && !gone && (live === undefined || offersEditing(live.shown))
   const editing = mayEdit && (choices.mode === "editing" || draft !== undefined)
-  const [refusal, setRefusal] = useState<ArtifactRefusal | "unknown">()
+  const [refused, setRefusal] = useState<ArtifactRefusal | "unknown">()
+  const refusal = draft && refused
   const [commentDraft, setCommentDraft] = useState<CommentDraft>()
   const [hovered, setHovered] = useState<string>()
   const [pending, setPending] = useState<string>()
@@ -264,7 +265,7 @@ export function ArtifactDocument({
     () => (heldVersion ? fileOf(artifactId, heldVersion) : file),
     [artifactId, file, heldVersion],
   )
-  const shownText = over
+  const shownText = shut
     ? undefined
     : live
       ? (liveText ?? text)
@@ -419,20 +420,15 @@ export function ArtifactDocument({
     (wanted: CommentDraft): CommentDraft => {
       const span = editor.current?.getSelectionSource()
       const source = live ? editor.current?.getMarkdown() : text
-      if (!span || source === undefined || text === undefined) return wanted
+      const started = { ...wanted, version: heldVersion?.version }
+      if (!span || source === undefined || text === undefined) return started
       const seen = anchorOfSpan(source, span, artifactBounds)
-      const saved = seen && spanOfAnchor(text, seen)
+      const saved = source === text ? span : seen && spanOfAnchor(text, seen)
       const anchor = saved && anchorOfSpan(text, saved, artifactBounds)
       const same = anchor?.prefix === seen?.prefix || anchor?.suffix === seen?.suffix
-      if (anchor && same)
-        return {
-          ...wanted,
-          anchor,
-          quote: anchor.quote,
-          ...(heldVersion ? { version: heldVersion.version } : {}),
-        }
-      if (wanted.ask) return seen ? { ...wanted, quote: seen.quote } : wanted
-      return seen ? { ...wanted, quote: undefined } : wanted
+      if (anchor && same) return { ...started, anchor, quote: anchor.quote }
+      if (!seen) return started
+      return { ...started, quote: wanted.ask ? seen.quote : undefined }
     },
     [heldVersion, live, text],
   )
@@ -503,7 +499,7 @@ export function ArtifactDocument({
   const visibleComments = comments ?? []
   const actions = (
     <>
-      {commentsOffered && over === undefined ? (
+      {commentsOffered && !shut ? (
         <IconAction
           action="comments"
           label="Comments"
@@ -542,7 +538,7 @@ export function ArtifactDocument({
       {file && !shut ? (
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
-      {file && over === undefined && shownText !== undefined ? (
+      {file && !shut && shownText !== undefined ? (
         <ShareMenu kind={kind} text={shownText} save={saving.save} />
       ) : null}
     </>
@@ -581,9 +577,7 @@ export function ArtifactDocument({
     ? shownText === text
     : draft === undefined || !draftChanged(draft)
   const railShown =
-    over === undefined &&
-    choices.comments &&
-    (commentsOffered || commentDraft?.ask === true)
+    !shut && choices.comments && (commentsOffered || commentDraft?.ask === true)
   const unsent = useRef(false)
   const noteUnsent = useCallback((now: boolean) => {
     unsent.current = now

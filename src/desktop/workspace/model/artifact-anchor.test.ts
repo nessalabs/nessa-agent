@@ -22,3 +22,22 @@ it("[LIVEUI-007|test|the-same-passage] follows a passage when the words beside i
   expect(spanOfAnchor(`${without}\n${without}`, anchor)).toBeUndefined()
   expect(spanOfAnchor("nothing here", anchor)).toBeUndefined()
 })
+
+it("[LIVEUI-007|test|the-same-passage] finds one line of many alike in the same text, and none for a line that went at an edge", () => {
+  const rows = "- [ ] check the smoke alarm battery\n".repeat(6)
+  const third = rows.indexOf(
+    "smoke",
+    rows.indexOf("smoke", rows.indexOf("smoke") + 1) + 1,
+  )
+  const anchor = anchorOfSpan(rows, { start: third, end: third + 5 }, artifactBounds)
+  expect(anchor && spanOfAnchor(rows, anchor)).toBeDefined()
+
+  const names = "Alice met Bob\n\nThen they left\n\nPlan and Plan again\n\nAlice\n"
+  const last = names.lastIndexOf("Alice")
+  const end = anchorOfSpan(names, { start: last, end: last + 5 }, artifactBounds)
+  expect(end && spanOfAnchor(names, end)?.start).toBe(last)
+  expect(end && spanOfAnchor("Alice\n\nThey left\n\nPlan again\n", end)).toBeUndefined()
+
+  const first = anchorOfSpan("Plan\n\nGo out\n", { start: 0, end: 4 }, artifactBounds)
+  expect(first && spanOfAnchor("Go out and Plan again\n", first)).toBeUndefined()
+})

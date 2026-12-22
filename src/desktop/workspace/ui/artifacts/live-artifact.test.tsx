@@ -16,6 +16,7 @@ import { inMemoryArtifacts } from "../../adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactDrafts } from "../../application/ports"
 import type { DraftState } from "../../model/artifact-draft"
+import type { ArtifactChange } from "../../model/artifacts"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
 import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
@@ -131,7 +132,7 @@ async function shown({
     },
     edit: () => {},
     settle: () => {},
-    commit: async () => ({ kind: "unchanged" }),
+    commit: async () => ({ kind: held.draft ? "unknown" : "unchanged" }),
     discard: async () => {},
   }
   const artifacts = inMemoryArtifacts({
@@ -140,6 +141,11 @@ async function shown({
     digestOf: (id, version) => `${id}-${version}`,
   })
   const index = testIndex()
+  const listening: ((change: ArtifactChange) => void)[] = []
+  const remove = () =>
+    act(async () =>
+      listening.forEach((tell) => tell({ kind: "removed", key, change: 99 })),
+    )
   const workspace = fakeSource({
     ...index,
     sessions: [summary(key.sessionId, "desktop", 1)],
@@ -152,7 +158,12 @@ async function shown({
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
     artifacts,
-    artifactChanges: artifacts,
+    artifactChanges: {
+      follow: (sessionId, listener) => {
+        listening.push(listener)
+        return artifacts.follow(sessionId, listener)
+      },
+    },
     artifactDrafts: drafts,
     liveDocs,
   })
@@ -220,6 +231,7 @@ async function shown({
   return {
     artifacts,
     workspace,
+    remove,
     gateway,
     held,
     followers,
@@ -342,14 +354,30 @@ it.each([
 ] as const)(
   "[LIVEUI-006|test|%s] shows the reason and none of the text",
   async (_, reason, said) => {
-    const { editor, joins, tell } = await shown()
+    const { editor, joins, remove, tell } = await shown()
     await joins()
     await tell((to) => to.ended(reason))
     expect(editor()).toBeUndefined()
     expect(host.textContent).toBe(said)
     expect(host.querySelector("[data-artifact-action]")).toBeNull()
+    await remove()
+    expect(host.textContent).toBe("DeletedThis was deleted.")
+    expect(host.querySelector("[data-artifact-action]")).toBeNull()
   },
 )
+
+it("[LIVEUI-005|test|a-refusal-that-passed] says nothing of an old save once the draft is gone", async () => {
+  const { editor, held, followers, joins, press, tell } = await shown({ draft })
+  await press("edit")
+  expect(host.textContent).toContain("Not saved yet")
+  held.draft = undefined
+  await act(async () => followers.forEach((follow) => follow()))
+  expect(editor()?.editor).toBe("live")
+  await joins()
+  await tell((to) => to.status("away"))
+  expect(host.textContent).not.toContain("Not saved yet")
+  expect(host.textContent).toContain("Reconnecting…")
+})
 
 it("[LIVEUI-007|test|outline-follows] lists the headings of the live text", async () => {
   const { joins } = await shown()

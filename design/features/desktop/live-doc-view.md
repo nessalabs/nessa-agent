@@ -85,7 +85,7 @@ try and don't start again when a new version is shown.
 - **LIVEUI-004**: Everyone else in the document is shown beside Share, a person once, and nothing is shown when no one else is there. What one person types shows in the other's window, and it is a version of the document once both have closed it.
   Required scenarios: two-windows-on-a-gateway
 - **LIVEUI-005**: Typing that can't be saved is told in a message, also when the document was closed already.
-  Required scenarios: told-after-closing
+  Required scenarios: told-after-closing, a-refusal-that-passed
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
   Required scenarios: access-ends, access-ends-while-opening, deleted
 - **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.

@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState } from "react"
 import {
+  HELD_FILE_NOT_SAVED_TEXT,
   useSaveBytes,
   useSaveHeldFile,
   type HeldFileSaving,
 } from "../../../../conversation"
+import { useRaiseFailure } from "../../../toasts"
 import type { FilePart } from "../../model/transcript"
 
 export interface SavingFile {
@@ -22,6 +24,8 @@ export function useSaveShown(
   const keep = useSaveBytes()
   const [saving, setSaving] = useState<HeldFileSaving>({ state: "idle" })
   const going = useRef(false)
+  const raise = useRaiseFailure()
+  const artifactId = file?.artifactId
   const name = file?.name
   const mimeType = file?.mimeType
   const saveUnsaved = useCallback(() => {
@@ -31,12 +35,15 @@ export function useSaveShown(
     keep(new Blob([unsaved], { type: mimeType }), name)
       .then(
         () => setSaving({ state: "idle" }),
-        () => setSaving({ state: "failed" }),
+        () => {
+          setSaving({ state: "failed" })
+          raise({ key: `save:${artifactId}`, title: HELD_FILE_NOT_SAVED_TEXT })
+        },
       )
       .finally(() => {
         going.current = false
       })
-  }, [keep, mimeType, name, unsaved])
+  }, [artifactId, keep, mimeType, name, raise, unsaved])
   if (!file) return { saving: held.saving, save: undefined }
   return unsaved === undefined ? held : { saving, save: keep && saveUnsaved }
 }

@@ -44,10 +44,12 @@ function contextKept(
     before += 1
   let behind = 0
   while (behind < suffix.length && suffix[behind] === text[after + behind]) behind += 1
-  const known =
-    before >= Math.min(contextNeeded, prefix.length) ||
-    behind >= Math.min(contextNeeded, suffix.length)
-  return { kept: before + behind, known }
+  const atStart = before === prefix.length && at === before
+  const atEnd = behind === suffix.length && after + behind === text.length
+  return {
+    kept: before + behind,
+    known: before >= contextNeeded || behind >= contextNeeded || atStart || atEnd,
+  }
 }
 
 export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | undefined {
@@ -61,7 +63,9 @@ export function spanOfAnchor(text: string, anchor: ArtifactAnchor): ByteSpan | u
   const [best, second] = found
     .map((at) => ({ at, ...contextKept(text, anchor, at) }))
     .sort((one, other) => other.kept - one.kept)
-  if (best === undefined || best.kept === second?.kept) return undefined
+  if (best === undefined) return undefined
+  const alike = anchor.prefix.length + anchor.suffix.length
+  if (best.kept === second?.kept && best.kept < alike) return undefined
   if (!best.known && (second || anchor.quote.length < quoteEnough)) return undefined
   const { at } = best
   const start = bytes(text.slice(0, at)).length
