@@ -3118,10 +3118,10 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs-core` | With no I/O: the versions a document owes, where an edit's words are, when a version is due, and the limits |
 | `crates/nessa-docs/src/application/session.rs` | One open document: its versions and agent edits, over the sync engine's `LogSession`, which is the only writer of its change log |
 | `crates/nessa-docs/src/application/host.rs` | What the engine needs from here: `DocLog` and `DocAccess` as its store and its access, and what a write says about versions |
-| `crates/nessa-docs/src/application/markdown.rs` | The one text of a document, in the engine's Yrs merge |
+| `crates/nessa-docs/src/application/merge.rs` | `DocMerge` as the engine's merge |
 | `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, tending each document on its own, and which ones to look at again |
-| `crates/nessa-docs/src/application/ports.rs` | `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
-| `crates/nessa-docs/src/infrastructure` | The SQL change log, versions in the artifact store and the wall clock |
+| `crates/nessa-docs/src/application/ports.rs` | `DocLog`, `DocVersions`, `DocAccess`, `DocMerge` and `DocClock` |
+| `crates/nessa-docs/src/infrastructure` | The SQL change log, versions in the artifact store, the one text of a document in the engine's Yrs merge, and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
 | `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
