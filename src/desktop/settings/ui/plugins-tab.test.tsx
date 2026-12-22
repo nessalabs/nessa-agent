@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   type AppCatalogueEntry,
+  type AppsIssueCredentialResult,
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
@@ -1128,7 +1129,9 @@ it("[PLUGIN-019|test|off-ends-its-reach] replaces the sign-in this computer keep
     ),
     read: async () =>
       ({ package: {}, review: { digest: student.digest } }) as CheckedAppPackage,
-    issueCredential: vi.fn(async () => ({ credential: "newer", expiresAt: 1 })),
+    issueCredential: vi.fn(
+      async () => ({ credential: "newer", expiresAt: 1 }) as AppsIssueCredentialResult,
+    ),
   } as Partial<InstalledAppsGateway> as InstalledAppsGateway
   await openStudent(gateway)
   await press("send")
