@@ -48,6 +48,8 @@ import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
 import { useSidebarView } from "../../workspace"
+import { selectMayOpen } from "../adapters/store/places-slice"
+import { useIssuesSelector } from "./issues-selector"
 import "./new-tab.css"
 
 export function NewTab({
@@ -102,6 +104,9 @@ export function NewTab({
   const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
   const general = isGeneral(project)
+  const listsArtifacts = useIssuesSelector((root) =>
+    selectMayOpen(root, project, "artifacts"),
+  )
   const rows = useMemo(
     () =>
       askFirst(
@@ -222,11 +227,6 @@ export function NewTab({
                       dispatch(issuesActions.allShown())
                     }}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => sidebar?.dispatch({ type: "showLibrary" })}
-                  />
                 </>
               ) : (
                 <>
@@ -241,13 +241,17 @@ export function NewTab({
                     label="Chats"
                     onOpen={() => choose({ kind: "chats" })}
                   />
-                  <Tile
-                    icon={<DesktopIcon name="library" />}
-                    label="Artifacts"
-                    onOpen={() => choose({ kind: "artifacts" })}
-                  />
                 </>
               )}
+              <Tile
+                icon={<DesktopIcon name="library" />}
+                label="Artifacts"
+                onOpen={() =>
+                  listsArtifacts
+                    ? choose({ kind: "artifacts" })
+                    : sidebar?.dispatch({ type: "showLibrary" })
+                }
+              />
               <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"

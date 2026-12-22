@@ -5,10 +5,11 @@ import {
 } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
-import { placesActions, type PlacesState } from "./places-slice"
+import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
-import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
+import { generalSpaceOf } from "../../model/general-tabs"
+import { spaceOf } from "../../model/space"
 import {
   defaultChannelOf,
   type WorkspaceState,
@@ -43,8 +44,12 @@ export function parkSpace(space: string, into: string): WorkspaceCommand {
       selectHeldPages(getState() as unknown as Parameters<typeof selectHeldPages>[0]),
     )
     dispatch(placesActions.spaceMerged({ from: space, into }))
+    const merged = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const stayed = new Set(merged.projects[space]?.tabs.map((tab) => tab.id))
     for (const tab of tabs)
-      dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
+      if (!stayed.has(tab.id))
+        dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
   }
 }
 
@@ -64,23 +69,40 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 }
 
 export function channelOfPlace(workspace: WorkspaceState, project: string): string {
-  return isGeneral(project) ? defaultChannelOf(workspace) : project
+  return isProject(project) ? project : defaultChannelOf(workspace)
+}
+
+function mayOpenChat(state: unknown, space: string): boolean {
+  return selectMayOpen(state as { issues: { places: PlacesState } }, space, "chat")
+}
+
+function isProject(space: string): boolean {
+  return spaceOf(space).kind === "project"
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
-  return (dispatch, getState, { newId }) => {
-    const channelId = channelOfPlace(getState().workspace, project)
-    const sessionId = dispatch(newSession({ channelId, fresh: true }))
-    if (!sessionId || !isGeneral(project)) return
-    dispatch(placesActions.newTabAdded({ project }))
-    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
-      .places
-    const tab = places.projects[project]?.front ?? ""
-    keepInGeneral(dispatch, places, newId, project, tab, sessionId)
+  return (dispatch, getState) => {
+    if (!mayOpenChat(getState(), project)) return
+    if (isProject(project)) dispatch(newSession({ channelId: project, fresh: true }))
+    else dispatch(chatInPlace(project))
   }
 }
 
-function keepInGeneral(
+function chatInPlace(space: string, newTab?: string): WorkspaceCommand<string | null> {
+  return (dispatch, getState, { newId }) => {
+    const channelId = channelOfPlace(getState().workspace, space)
+    const sessionId = dispatch(newSession({ channelId, fresh: true }))
+    if (!sessionId) return null
+    if (newTab === undefined) dispatch(placesActions.newTabAdded({ project: space }))
+    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const tab = newTab ?? places.projects[space]?.front ?? ""
+    keepInPlace(dispatch, places, newId, space, tab, sessionId)
+    return sessionId
+  }
+}
+
+function keepInPlace(
   dispatch: Parameters<WorkspaceCommand>[0],
   places: PlacesState,
   newId: () => string,
@@ -89,7 +111,7 @@ function keepInGeneral(
   sessionId: string,
 ) {
   for (const [home, tabs] of Object.entries(places.projects)) {
-    if (isGeneral(home)) continue
+    if (!isProject(home)) continue
     const held = tabs.tabs.find(
       (each) => each.kind === "chat" && each.sessionId === sessionId,
     )
@@ -152,7 +174,12 @@ export function chooseInNewTab(
 }
 
 export function newChatInNewTab(project: string, tab: string): WorkspaceCommand {
-  return (dispatch, _getState, { newId }) => {
+  return (dispatch, getState, { newId }) => {
+    if (!mayOpenChat(getState(), project)) return
+    if (!isProject(project)) {
+      dispatch(chatInPlace(project, tab))
+      return
+    }
     dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
     dispatch(newSession({ channelId: project, fresh: true }))
   }
@@ -169,14 +196,10 @@ export function askInNewChat(
   closing?: string,
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
-    if (isGeneral(project) && closing) {
-      const channelId = channelOfPlace(getState().workspace, project)
-      const sessionId = dispatch(newSession({ channelId, fresh: true }))
-      if (!sessionId) return
-      const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
-        .places
-      keepInGeneral(dispatch, places, newId, project, closing, sessionId)
-      dispatch(askOrKeep(sessionId, text))
+    if (!mayOpenChat(getState(), project)) return
+    if (!isProject(project) && closing) {
+      const sessionId = dispatch(chatInPlace(project, closing))
+      if (sessionId) dispatch(askOrKeep(sessionId, text))
       return
     }
     const channelId = channelOfPlace(getState().workspace, project)
