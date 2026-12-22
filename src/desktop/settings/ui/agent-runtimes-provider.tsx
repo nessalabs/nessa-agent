@@ -8,11 +8,8 @@ import {
   type ReactNode,
 } from "react"
 import {
-  agentChoices,
-  describedStamp,
-  subscribeAgents,
-  subscribeDescribedStamp,
-  type AgentChoice,
+  windowAgents,
+  type AgentDescriptions,
 } from "../../../onboarding/model/onboarding"
 import {
   LOCAL_GATEWAY_ID,
@@ -51,17 +48,21 @@ import {
   type AgentRuntimesSource,
 } from "./agent-runtimes-context"
 
-const noChoices: readonly AgentChoice[] = []
+export type AgentDescriptionsOf = (workspaceId: string) => AgentDescriptions
+
+const onlyWindowAgents: AgentDescriptionsOf = () => windowAgents
 
 export function useAgentRuntimesSource(options: {
+  readonly descriptionsOf?: AgentDescriptionsOf
   readonly gateway: AgentRuntimesGateway | undefined
   readonly host: AgentRuntimesHost
   readonly pickFile?: () => Promise<string | null>
   readonly newId: () => string
 }): AgentRuntimesSource | undefined {
-  const { gateway, host, pickFile, newId } = options
+  const { descriptionsOf = onlyWindowAgents, gateway, host, pickFile, newId } = options
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const descriptions = descriptionsOf(activeWorkspaceId)
   const currentWorkspaceRef = useRef(activeWorkspaceId)
   const generationRef = useRef(0)
   if (currentWorkspaceRef.current !== activeWorkspaceId) {
@@ -92,33 +93,7 @@ export function useAgentRuntimesSource(options: {
     latest.current = held
     if (held) update((now) => settled(now, held))
   }, [held, update])
-  const localChoices = useSyncExternalStore(subscribeAgents, agentChoices)
-  const [remote, setRemote] = useState<{
-    readonly workspaceId: string
-    readonly choices: readonly AgentChoice[]
-  }>()
-  const choices =
-    activeWorkspaceId === LOCAL_GATEWAY_ID
-      ? localChoices
-      : remote?.workspaceId === activeWorkspaceId
-        ? remote.choices
-        : noChoices
-  const describeAsk = useRef(0)
-  const readRemote = useCallback(async () => {
-    const workspaceId = currentWorkspaceRef.current
-    describeAsk.current += 1
-    const ask = describeAsk.current
-    if (workspaceId === LOCAL_GATEWAY_ID || !gateway) return
-    const described = await gateway.describe()
-    if (!described || ask !== describeAsk.current) return
-    setRemote({ workspaceId, choices: described })
-  }, [gateway])
-  useEffect(() => {
-    void readRemote()
-    return () => {
-      describeAsk.current += 1
-    }
-  }, [readRemote, activeWorkspaceId, held])
+  const choices = useSyncExternalStore(descriptions.subscribe, descriptions.choices)
   const [enables, setShownEnables] = useState<EnableFlows>(noEnables)
   const enablesNow = useRef<EnableFlows>(noEnables)
   const enableWaiters = useRef(new Map<string, () => void>())
@@ -144,9 +119,8 @@ export function useAgentRuntimesSource(options: {
   useEffect(() => {
     const waiters = enableWaiters.current
     mounted.current = true
-    const stop = subscribeDescribedStamp(() => {
-      if (currentWorkspaceRef.current !== LOCAL_GATEWAY_ID) return
-      stepEnables((now) => described(now, describedStamp()))
+    const stop = descriptions.subscribeStamp(() => {
+      stepEnables((now) => described(now, descriptions.stamp()))
     })
     return () => {
       mounted.current = false
@@ -154,7 +128,7 @@ export function useAgentRuntimesSource(options: {
       for (const resolve of waiters.values()) resolve()
       waiters.clear()
     }
-  }, [stepEnables])
+  }, [stepEnables, descriptions])
   return useMemo(() => {
     if (!gateway) return undefined
     const names = Object.fromEntries(choices.map((choice) => [choice.id, choice.name]))
@@ -218,15 +192,8 @@ export function useAgentRuntimesSource(options: {
       isEnabling: (agent) => isEnabling(enables, agent),
       setEnabled: async (agent, enabled, launchDigest) => {
         if (isEnabling(enablesNow.current, agent)) return { kind: "in-progress" }
-        const startedWorkspaceId = currentWorkspaceRef.current
         const opGeneration = generationRef.current
-        stepEnables((now) =>
-          pressed(
-            now,
-            agent,
-            startedWorkspaceId === LOCAL_GATEWAY_ID ? describedStamp() : undefined,
-          ),
-        )
+        stepEnables((now) => pressed(now, agent, descriptions.stamp()))
         const answer = await gateway
           .setEnabled(agent, enabled ? launchDigest : undefined, newId())
           .catch(() => undefined)
@@ -234,15 +201,8 @@ export function useAgentRuntimesSource(options: {
           return answer?.ok === false ? answer.problem : undefined
         }
         if (!answer?.ok) {
-          if (answer?.problem.kind === "launch-changed") void readRemote()
           stepEnables((now) => refused(now, agent))
           return answer ? answer.problem : { kind: "unanswered" }
-        }
-        if (startedWorkspaceId !== LOCAL_GATEWAY_ID) {
-          await readRemote()
-          if (!mounted.current || generationRef.current !== opGeneration) return undefined
-          stepEnables((now) => refused(now, agent))
-          return undefined
         }
         const seen = new Promise<void>((resolve) =>
           enableWaiters.current.set(agent, resolve),
@@ -251,7 +211,7 @@ export function useAgentRuntimesSource(options: {
           gatewayEpoch: answer.gatewayEpoch,
           snapshotId: answer.snapshotId,
         }
-        stepEnables((now) => applied(now, agent, target, describedStamp()))
+        stepEnables((now) => applied(now, agent, target, descriptions.stamp()))
         await seen
         return undefined
       },
@@ -265,26 +225,34 @@ export function useAgentRuntimesSource(options: {
     newId,
     update,
     choices,
+    descriptions,
     enables,
     stepEnables,
-    readRemote,
   ])
 }
 
 export function AgentRuntimesProvider({
+  descriptionsOf,
   gateway,
   host,
   pickFile,
   newId,
   children,
 }: {
+  descriptionsOf?: AgentDescriptionsOf
   gateway: AgentRuntimesGateway | undefined
   host: AgentRuntimesHost
   pickFile?: () => Promise<string | null>
   newId: () => string
   children: ReactNode
 }) {
-  const source = useAgentRuntimesSource({ gateway, host, pickFile, newId })
+  const source = useAgentRuntimesSource({
+    descriptionsOf,
+    gateway,
+    host,
+    pickFile,
+    newId,
+  })
   return (
     <AgentRuntimesContext.Provider value={source}>
       {children}

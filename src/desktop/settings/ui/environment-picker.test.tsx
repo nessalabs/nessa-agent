@@ -5,7 +5,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
 import compiled from "../../../../protocol/defaults/agents-described.json"
-import { choicesFrom, learnAgents } from "../../../onboarding/model/onboarding"
+import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
 import { ActiveWorkspaceProvider } from "../../workspace"
 import { testStore } from "../../workspace/testing"
@@ -239,6 +239,13 @@ describe("the environment picker", () => {
     await search("")
     await page("Chat")
     expect(picker()?.textContent).toBe("Cloud box")
+    await search("voice")
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("#settings-results button")?.click(),
+    )
+    await search("")
+    await page("Agents")
+    expect(picker()?.textContent).toBe("Cloud box")
   })
 
   it("[SETENV-005|test|one-page-follows-pick] an Accounts page starts on the workspace and reads the environment picked", async () => {
@@ -273,19 +280,26 @@ describe("the environment picker", () => {
       launch: { program: "quokka", arguments: ["acp"], launchDigest: mark.repeat(64) },
     })
     learnAgents({ ...answer, agents: [...answer.agents, quokka(false, "a")] })
-    let enabled = false
-    const setEnabled = vi.fn(async (_id: string, _agent: string, _digest?: string) => {
-      enabled = true
-      return { ok: true as const, enabled, gatewayEpoch: "box", snapshotId: 2 }
-    })
+    const setEnabled = vi.fn(async (_id: string, _agent: string, _digest?: string) => ({
+      ok: true as const,
+      enabled: true,
+      gatewayEpoch: "box",
+      snapshotId: 2,
+    }))
     const fixture = environmentsFixture((id) => ({
       agentRuntimes: {
-        describe: async () => choicesFrom({ ...answer, agents: [quokka(enabled, "b")] }),
         recheck: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setPath: async () => ({ ok: false, problem: { kind: "unanswered" } }),
         setEnabled: (agent, digest) => setEnabled(id, agent, digest),
       },
     }))
+    const boxSays = (snapshotId: number, agent: AgentDescription) =>
+      act(async () =>
+        fixture
+          .descriptionsOf("box")
+          .learn({ gatewayEpoch: "box", snapshotId, agents: [agent] }),
+      )
+    await boxSays(1, quokka(false, "b"))
     await open(fixture, "agents")
     await choose(picker(), "Cloud box")
     const quokkaRow = () =>
@@ -299,6 +313,8 @@ describe("the environment picker", () => {
     )
     await flush()
     expect(setEnabled).toHaveBeenCalledWith("box", "quokka", "b".repeat(64))
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Enabling…")
+    await boxSays(2, quokka(true, "b"))
     expect(quokkaRow()).toBeNull()
   })
 

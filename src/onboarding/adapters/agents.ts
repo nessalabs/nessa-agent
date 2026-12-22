@@ -2,18 +2,13 @@ import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
 import {
   agentChoice,
   agentChoices,
-  choicesFrom,
-  describedAtOrAfter,
   learnAgents,
   supersedes,
+  windowAgents,
+  type AgentDescriptions,
   type DescribedStamp,
 } from "../model/onboarding"
-import type {
-  AgentChoice,
-  AgentId,
-  AgentReadiness,
-  AgentReadinessReport,
-} from "../model/onboarding"
+import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 
 /**
@@ -25,6 +20,7 @@ export function learnAgentsFrom(
   follow: (listener: (client: DescribingClient) => void) => () => void,
   listed: (listener: (stamp: DescribedStamp) => void) => () => void,
   after: (ms: number, run: () => void) => () => void,
+  agents: AgentDescriptions = windowAgents,
 ): () => void {
   let stopped = false
   let current: DescribingClient | undefined
@@ -37,7 +33,7 @@ export function learnAgentsFrom(
   const owed = () =>
     current !== undefined &&
     (learnedFrom !== current ||
-      (wanted !== undefined && wanted !== answeredFor && !describedAtOrAfter(wanted)))
+      (wanted !== undefined && wanted !== answeredFor && !agents.atOrAfter(wanted)))
   const read = () => {
     const client = current
     if (stopped || !client || reading || cancelRetry || !owed()) return
@@ -50,7 +46,7 @@ export function learnAgentsFrom(
           reading = false
           if (stopped || client !== current) return read()
           failures = 0
-          learnAgents(answer)
+          agents.learn(answer)
           learnedFrom = client
           answeredFor = askedFor
           read()
@@ -98,16 +94,6 @@ function retryDelay(failures: number): number {
 
 const DESCRIBE_RETRY_MS = 1000
 const DESCRIBE_RETRY_MAX_MS = 30_000
-
-export async function agentsDescribedAt(
-  connected: () => Promise<DescribingClient>,
-): Promise<readonly AgentChoice[] | undefined> {
-  try {
-    return choicesFrom(await (await connected()).agents.describe())
-  } catch {
-    return undefined
-  }
-}
 
 export interface DescribingClient {
   readonly agents: { describe(): Promise<AgentsDescribeResult> }

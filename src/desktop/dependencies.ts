@@ -15,6 +15,8 @@ import {
   environmentChatSettings,
   registryEnvironments,
 } from "./settings/adapters/environment-settings-gateway"
+import type { AgentDescriptionsOf } from "./settings/ui/agent-runtimes-provider"
+import { describedAgentsByGateway } from "./settings/adapters/described-agents"
 import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
@@ -286,6 +288,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   readonly cookieHelpers: CookieHelpersSource | undefined
   readonly settingsEnvironments: SettingsEnvironments | undefined
+  readonly agentDescriptionsOf: AgentDescriptionsOf | undefined
   /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
@@ -730,7 +733,10 @@ export function createDesktopDependencies(
     return made
   }
   const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
+  const agentDescriptionsOf =
+    gatewayRegistry && describedAgentsByGateway(gatewayRegistry, after)
   const settingsEnvironments: SettingsEnvironments | undefined = environments && {
+    descriptionsOf: agentDescriptionsOf,
     environments,
     gatewaysOf: settingsGatewaysOf,
     chat: environmentChatSettings(environments, settingsGatewaysOf),
@@ -740,6 +746,7 @@ export function createDesktopDependencies(
     ...(artifacts ? { artifacts } : {}),
     ...(source ? settingsGateways(activeWorkspaceClient) : noSettingsGateways),
     settingsEnvironments,
+    agentDescriptionsOf,
     ...(source
       ? { artifactChanges: artifactChangesHere }
       : sampleArtifacts

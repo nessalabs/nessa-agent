@@ -64,7 +64,6 @@ const listed = (gatewayEpoch: string, ...statuses: AgentRuntimeStatus[]) =>
   })
 
 const idle: AgentRuntimesGateway = {
-  describe: async () => undefined,
   recheck: () => new Promise<RecheckAnswer>(() => undefined),
   setPath: () => new Promise<PinAnswer>(() => undefined),
   setEnabled: () => new Promise<EnableAnswer>(() => undefined),

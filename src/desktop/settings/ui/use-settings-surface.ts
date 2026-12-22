@@ -267,7 +267,9 @@ export function useSettingsSurface({
       const first = settingsCategories.find(
         (each) => each.scope === nextScope && shows(each.id),
       )
-      if (first) setCategory(first.id)
+      if (!first) return
+      setCategory(first.id)
+      setVisitingLocal(false)
     },
     [shows],
   )

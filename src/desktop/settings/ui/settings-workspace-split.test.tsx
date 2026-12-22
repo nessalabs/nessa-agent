@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
 import {
   ActiveWorkspaceProvider,
@@ -406,7 +407,6 @@ describe("Settings This device vs Workspace split", () => {
       snapshotId: number
     }) => void
     const runtimeGateway: AgentRuntimesGateway = {
-      describe: async () => undefined,
       recheck: vi.fn(async () => ({
         ok: true as const,
         gatewayEpoch: "ep-1",
@@ -489,7 +489,6 @@ describe("Settings This device vs Workspace split", () => {
       | { ok: false; problem: { kind: "unanswered" } }
     const resolvers: Array<(value: SetEnabledResult) => void> = []
     const runtimeGateway: AgentRuntimesGateway = {
-      describe: async () => undefined,
       recheck: vi.fn(async () => ({
         ok: true as const,
         gatewayEpoch: "ep-1",
@@ -564,6 +563,11 @@ describe("Settings This device vs Workspace split", () => {
         gatewayEpoch: "ep-org",
         snapshotId: 7,
       })
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(true)
+    await act(async () => {
+      learnAgents({ gatewayEpoch: "ep-org", snapshotId: 7, agents: [] })
       await freshOp
     })
     await flush()

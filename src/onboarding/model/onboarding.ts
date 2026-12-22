@@ -69,11 +69,6 @@ export interface AgentChoice {
   description: AgentDescription
 }
 
-let described: readonly AgentChoice[] = Object.freeze([])
-let describedAt: DescribedStamp | undefined
-const watchers = new Set<() => void>()
-const stampWatchers = new Set<() => void>()
-
 export interface DescribedStamp {
   readonly gatewayEpoch: string
   readonly snapshotId: number
@@ -96,14 +91,48 @@ export function supersedes(
  * The gateway is the one authority for which agents exist and what each one
  * needs; the panel keeps only the newest answer it was given.
  */
-export function learnAgents(answer: AgentsDescribeResult): void {
-  if (!supersedes(describedAt, answer)) return
-  describedAt = { gatewayEpoch: answer.gatewayEpoch, snapshotId: answer.snapshotId }
-  if (!sameDescriptions(answer)) learnDescriptions(answer)
-  for (const watcher of stampWatchers) watcher()
+export interface AgentDescriptions {
+  learn(answer: AgentsDescribeResult): void
+  choices(): readonly AgentChoice[]
+  stamp(): DescribedStamp | undefined
+  atOrAfter(stamp: DescribedStamp): boolean
+  subscribe(watcher: () => void): () => void
+  subscribeStamp(watcher: () => void): () => void
 }
 
-export function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[] {
+export function createAgentDescriptions(): AgentDescriptions {
+  let described: readonly AgentChoice[] = Object.freeze([])
+  let describedAt: DescribedStamp | undefined
+  const watchers = new Set<() => void>()
+  const stampWatchers = new Set<() => void>()
+  const watch = (all: Set<() => void>) => (watcher: () => void) => {
+    all.add(watcher)
+    return () => {
+      all.delete(watcher)
+    }
+  }
+  return {
+    learn(answer) {
+      if (!supersedes(describedAt, answer)) return
+      describedAt = { gatewayEpoch: answer.gatewayEpoch, snapshotId: answer.snapshotId }
+      if (!sameDescriptions(described, answer)) {
+        described = choicesFrom(answer)
+        for (const watcher of watchers) watcher()
+      }
+      for (const watcher of stampWatchers) watcher()
+    },
+    choices: () => described,
+    stamp: () => describedAt,
+    atOrAfter: (stamp) =>
+      describedAt !== undefined &&
+      describedAt.gatewayEpoch === stamp.gatewayEpoch &&
+      supersedes(stamp, describedAt),
+    subscribe: watch(watchers),
+    subscribeStamp: watch(stampWatchers),
+  }
+}
+
+function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[] {
   return Object.freeze(
     answer.agents.map((description) =>
       Object.freeze({
@@ -117,61 +146,42 @@ export function choicesFrom(answer: AgentsDescribeResult): readonly AgentChoice[
   )
 }
 
-function learnDescriptions(answer: AgentsDescribeResult): void {
-  described = choicesFrom(answer)
-  for (const watcher of watchers) watcher()
-}
-
-function sameDescriptions(answer: AgentsDescribeResult): boolean {
+function sameDescriptions(
+  held: readonly AgentChoice[],
+  answer: AgentsDescribeResult,
+): boolean {
   return (
-    described.length === answer.agents.length &&
-    JSON.stringify(described.map((choice) => choice.description)) ===
+    held.length === answer.agents.length &&
+    JSON.stringify(held.map((choice) => choice.description)) ===
       JSON.stringify(answer.agents)
   )
 }
 
-export function describedStamp(): DescribedStamp | undefined {
-  return describedAt
-}
+export const windowAgents: AgentDescriptions = createAgentDescriptions()
 
-export function subscribeDescribedStamp(watcher: () => void): () => void {
-  stampWatchers.add(watcher)
-  return () => stampWatchers.delete(watcher)
-}
-
-export function describedAtOrAfter(stamp: DescribedStamp): boolean {
-  return (
-    describedAt !== undefined &&
-    describedAt.gatewayEpoch === stamp.gatewayEpoch &&
-    supersedes(stamp, describedAt)
-  )
-}
+export const learnAgents = windowAgents.learn
 
 /** Be told each time the description changes. Returns the way to stop. */
-export function subscribeAgents(watcher: () => void): () => void {
-  watchers.add(watcher)
-  return () => watchers.delete(watcher)
-}
+export const subscribeAgents = windowAgents.subscribe
 
 /** The described agents, in the gateway's order. Empty until it answered. */
-export function agentChoices(): readonly AgentChoice[] {
-  return described
-}
+export const agentChoices = windowAgents.choices
 
 /** The agents first-run setup lists, in the same order. */
 export function setupAgents(): readonly AgentChoice[] {
-  return described.filter((choice) => choice.offeredAtSetup)
+  return agentChoices().filter((choice) => choice.offeredAtSetup)
 }
 
 export function teamProfileAgents(): readonly AgentId[] {
-  return described
+  return agentChoices()
     .filter((choice) => choice.description.runsTeamProfiles)
     .map((choice) => choice.id)
 }
 
 /** The agent whose models the catalog lists under `provider`. */
 export function agentForCatalogProvider(provider: string): AgentId | undefined {
-  return described.find((choice) => choice.description.catalogProvider === provider)?.id
+  return agentChoices().find((choice) => choice.description.catalogProvider === provider)
+    ?.id
 }
 
 /** Ordered first-run steps. `done` means the panel shows the conversation.
@@ -251,7 +261,7 @@ export function beginOnboarding(): OnboardingState {
 
 /** Look up a listed agent. Unknown identities have no choice to return. */
 export function agentChoice(id: AgentId): AgentChoice | undefined {
-  return described.find((choice) => choice.id === id)
+  return agentChoices().find((choice) => choice.id === id)
 }
 
 /**

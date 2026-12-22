@@ -55,6 +55,7 @@ function settingsOver(decisionSettings: DecisionSettingsGateway) {
   const gatewaysOf = () => ({ decisionSettings }) as unknown as WorkspaceSettingsGateways
   return {
     environments,
+    descriptionsOf: undefined,
     gatewaysOf,
     chat: environmentChatSettings(environments, gatewaysOf),
   }

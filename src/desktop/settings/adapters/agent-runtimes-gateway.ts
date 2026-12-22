@@ -6,15 +6,8 @@ import {
   type AgentsApi,
 } from "@nessa/client"
 
-import {
-  agentsDescribedAt,
-  type DescribingClient,
-} from "../../../onboarding/adapters/agents"
-import type { AgentChoice } from "../../../onboarding/model/onboarding"
-
 export interface AgentRuntimesClient {
-  readonly agents: DescribingClient["agents"] &
-    Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">
+  readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">
 }
 
 export type RuntimeCommandProblem =
@@ -60,7 +53,6 @@ export type EnableAnswer =
   | { readonly ok: false; readonly problem: RuntimeCommandProblem }
 
 export interface AgentRuntimesGateway {
-  describe(): Promise<readonly AgentChoice[] | undefined>
   recheck(agent: string | undefined, requestId: string): Promise<RecheckAnswer>
   setPath(agent: string, path: string | null, requestId: string): Promise<PinAnswer>
   setEnabled(
@@ -146,7 +138,6 @@ export function agentRuntimesGateway(options: {
   connected: () => Promise<AgentRuntimesClient>
 }): AgentRuntimesGateway {
   return {
-    describe: () => agentsDescribedAt(options.connected),
     recheck: async (agent, requestId) => {
       try {
         const client = await options.connected()

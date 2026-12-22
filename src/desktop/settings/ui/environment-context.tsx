@@ -45,7 +45,10 @@ import {
   type Values,
 } from "../model/environment-values"
 import type { AgentRuntimesHost } from "./agent-runtimes-context"
-import { AgentRuntimesProvider } from "./agent-runtimes-provider"
+import {
+  AgentRuntimesProvider,
+  type AgentDescriptionsOf,
+} from "./agent-runtimes-provider"
 import {
   Agent37Provider,
   BoatProvider,
@@ -77,6 +80,7 @@ export interface WorkspaceSettingsGateways {
 export interface SettingsEnvironments {
   readonly chat: EnvironmentChatSettings
   readonly environments: EnvironmentList
+  readonly descriptionsOf: AgentDescriptionsOf | undefined
   gatewaysOf(id: string): WorkspaceSettingsGateways
 }
 
@@ -188,7 +192,11 @@ function ScopedTo({
   return (
     <ActiveWorkspaceProvider controller={controller}>
       <McpServersOf gateway={gateways.mcpServers} local={id === LOCAL_GATEWAY_ID}>
-        <AgentRuntimesProvider gateway={gateways.agentRuntimes} {...runtimes}>
+        <AgentRuntimesProvider
+          descriptionsOf={source.descriptionsOf}
+          gateway={gateways.agentRuntimes}
+          {...runtimes}
+        >
           <BoatProvider gateway={gateways.boat}>
             <NessaCloudProvider gateway={gateways.nessaCloud}>
               <NessaCloudWebhooksProvider gateway={gateways.nessaCloudWebhooks}>

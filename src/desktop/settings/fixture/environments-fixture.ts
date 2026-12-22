@@ -1,4 +1,9 @@
 import type { DecisionSettings, ReplyStyles } from "@nessa/client"
+import {
+  createAgentDescriptions,
+  windowAgents,
+  type AgentDescriptions,
+} from "../../../onboarding/model/onboarding"
 import type { ActiveWorkspacePort, GatewayRegistryPort } from "../../workspace"
 import {
   createActiveWorkspaceController,
@@ -22,6 +27,7 @@ export interface EnvironmentsFixture {
   readonly workspace: ActiveWorkspacePort
   readonly source: SettingsEnvironments
   readonly decisions: InMemoryEnvironmentSettings<DecisionSettings>
+  descriptionsOf(id: string): AgentDescriptions
   setOnline(id: string, online: boolean): void
 }
 
@@ -106,6 +112,12 @@ export function environmentsFixture(
     return next
   }
   const environments = registryEnvironments(registry)
+  const agents = new Map<string, AgentDescriptions>([["local", windowAgents]])
+  const descriptionsOf = (id: string): AgentDescriptions => {
+    const held = agents.get(id) ?? createAgentDescriptions()
+    agents.set(id, held)
+    return held
+  }
   return {
     registry,
     workspace: createActiveWorkspaceController({
@@ -114,7 +126,9 @@ export function environmentsFixture(
       initialChosen: true,
     }),
     decisions,
+    descriptionsOf,
     source: {
+      descriptionsOf,
       environments,
       gatewaysOf,
       chat: environmentChatSettings(environments, gatewaysOf),

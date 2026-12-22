@@ -576,6 +576,9 @@ function startWindow(
                                                         available={environment.mockAgents}
                                                       >
                                                         <AgentRuntimesProvider
+                                                          descriptionsOf={
+                                                            dependencies.agentDescriptionsOf
+                                                          }
                                                           gateway={
                                                             dependencies.agentRuntimes
                                                           }
