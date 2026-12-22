@@ -255,15 +255,12 @@ async fn an_artifact_is_read_for_publishing_with_or_without_its_chat() {
     drop(release);
     for chat_there in [true, false] {
         if !chat_there {
-            fixture
-                .service
-                .delete_with(
-                    fixture.source.clone(),
-                    caller("delete"),
-                    nessa_artifacts::application::ChatArtifacts::Keep,
-                )
-                .await
-                .unwrap();
+            let store = fixture.service.artifact_store().unwrap();
+            let owner = store.artifact(artifact).await.unwrap().unwrap().owner;
+            let by = caller("delete").actor().unwrap();
+            let keep = nessa_artifacts::application::ChatArtifacts::Keep;
+            let released = store.release_chat(fixture.source.clone(), owner, keep, by, 9);
+            assert_eq!(released.await.unwrap().outcome.unlinked.len(), 1);
         }
         let (read, version, bytes) = fixture
             .service
