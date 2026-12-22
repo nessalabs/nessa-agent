@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { answerReviewCard } from "../../turns/pages/chat.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
 import { signInToPages } from "../pages/share-box.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { end, publish, publishPage, say, writeFile } from "../steps/artifacts.ts"
+import { askToPublish } from "../steps/pages.ts"
 
 const FIRST = "<!doctype html><title>Trip</title><p>Day one</p>\n"
 const SECOND = "<!doctype html><title>Trip</title><p>Day two</p>\n"
@@ -37,41 +37,8 @@ export default story(
         abort,
       )
 
-      const ask = async (text: string, answer: "allow" | "deny"): Promise<string> => {
-        const before = new Set(
-          (await client.conversation.read(chat)).messages.map((each) => each.executionId),
-        )
-        const switches = cloud.switches.length
-        const field = page.getByRole("textbox", { name: "Message" }).first()
-        await field.fill(text)
-        await page.getByRole("button", { name: "Send" }).first().click()
-        await waitFor(
-          async () => (await client.conversation.read(chat)).permissions?.length ?? 0,
-          (open) => open === 1,
-          abort,
-          "the publish card to open",
-        )
-        assert.equal(
-          cloud.switches.length,
-          switches,
-          "nothing goes live before the answer",
-        )
-        await answerReviewCard(client, page, chat, answer, abort)
-        const settled = await waitFor(
-          () => client.conversation.read(chat),
-          (view) =>
-            view.messages.some(
-              (each) => !before.has(each.executionId) && each.status === "completed",
-            ),
-          abort,
-          `the turn "${text}" to complete`,
-        )
-        return settled.messages
-          .filter((each) => !before.has(each.executionId))
-          .flatMap((each) => each.parts ?? [])
-          .map((part) => part.text ?? "")
-          .join("")
-      }
+      const ask = (text: string, answer: "allow" | "deny") =>
+        askToPublish({ cloud, client, page, chat, text, answer, abort })
 
       await agent.queueTurn({
         steps: [

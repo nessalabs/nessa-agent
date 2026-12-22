@@ -5,7 +5,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 
-use super::{ComparedDevice, DeviceCard, Introducer, OwnKey};
+use super::{CodeHalves, ComparedDevice, DeviceCard, Introducer, OwnKey};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
@@ -72,7 +72,7 @@ pub struct Kept {
     pub signing: SigningSecret,
     pub compared: Vec<ComparedDevice>,
     pub held: Option<Held>,
-    pub first: Option<OwnKey>,
+    pub firsts: Vec<OwnKey>,
     pub making: Vec<OwnKey>,
     pub newest: Option<Accepted>,
     pub sent_yes: Vec<SentYes>,
@@ -89,9 +89,25 @@ impl Held {
     }
 }
 
+fn keep_within(keys: &mut Vec<OwnKey>, key: OwnKey) {
+    if keys.len() == Kept::MOST_MAKING {
+        keys.remove(0);
+    }
+    keys.push(key);
+}
+
 impl Kept {
     pub const MOST_LETTING_IN: usize = 8;
     pub const MOST_MAKING: usize = 8;
+
+    #[must_use]
+    pub fn first_with(&self, code: &CodeHalves) -> Option<&OwnKey> {
+        self.firsts.iter().find(|one| one.code == *code)
+    }
+
+    pub fn starts_with(&mut self, first: OwnKey) {
+        keep_within(&mut self.firsts, first);
+    }
 
     pub fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
         Ok(Self {
@@ -99,7 +115,7 @@ impl Kept {
             signing: SigningSecret::random(entropy)?,
             compared: Vec::new(),
             held: None,
-            first: None,
+            firsts: Vec::new(),
             making: Vec::new(),
             newest: None,
             sent_yes: Vec::new(),
@@ -134,10 +150,7 @@ impl Kept {
     }
 
     pub fn makes(&mut self, key: OwnKey) {
-        if self.making.len() == Self::MOST_MAKING {
-            self.making.remove(0);
-        }
-        self.making.push(key);
+        keep_within(&mut self.making, key);
     }
 
     pub fn holds(&mut self, mut held: Held) {
@@ -165,14 +178,14 @@ impl Kept {
         });
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
-        self.first = None;
+        self.firsts.clear();
         self.making.clear();
         self.joining = None;
     }
 
     pub fn lets_go(&mut self) {
         self.held = None;
-        self.first = None;
+        self.firsts.clear();
         self.making.clear();
         for one in &mut self.letting_in {
             one.over = true;
