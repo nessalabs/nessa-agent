@@ -173,6 +173,7 @@ async function openTerminal(page, within) {
 const appPaneSources = [
   "src/desktop/workspace/ui/panes/app-pane.",
   "src/desktop/installed-apps/ui/mounted-app-page.",
+  "src/desktop/installed-apps/ui/keeps-picks.tsx",
   "src/desktop/widgets/app/ui/sandboxed-document-frame.tsx",
 ]
 
@@ -320,6 +321,54 @@ export const screens = [
       await page.getByRole("menuitem", { name: "Project settings…" }).waitFor()
     },
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
+  },
+  {
+    name: "chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.locator("[data-chat-commands]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/session-actions.tsx",
+    ],
+  },
+  {
+    name: "issues-chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page.locator(".issues-side-new").click()
+      const box = page.getByPlaceholder("Ask anything or enter a web address")
+      await box.fill("Tidy the release notes")
+      await box.press("Enter")
+      const row = page.locator(".issues-side-row[data-space]").first()
+      await row.waitFor()
+      for (let tries = 0; tries < 20; tries += 1) {
+        await row.click({ button: "right" })
+        const names = await page.getByRole("menuitem").allTextContents()
+        const commands = await page
+          .locator("[data-chat-commands] [role=menuitem]")
+          .allTextContents()
+        if (commands.length > 0) {
+          if (names.slice(-commands.length).join() !== commands.join())
+            throw new Error(`a plugin's command comes before ${names.at(-1)}`)
+          return
+        }
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(500)
+      }
+      throw new Error("the new chat's menu has no plugin commands")
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/issues/ui/general-tabs.tsx",
+    ],
   },
   {
     name: "chat-image-tile",

@@ -4112,6 +4112,17 @@ export interface AppView {
   /** Where the view asks to open among the panes. */
   opens: AppViewOpens
 }
+/** Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing. */
+export interface AppCommand {
+  /** The command's name within its app, which the page is told. */
+  id: string
+  /** What Nessa calls the command, under the app's name. */
+  title: string
+  /** The kinds of thing the command is for, as the reference the page is told names it. */
+  on: ReferenceKind[]
+  /** The app's view that opens, one a pane can show. */
+  view: string
+}
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface AppReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -4341,6 +4352,8 @@ export interface InstalledApp {
   source?: AppSource
   /** The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own. */
   views: AppView[]
+  /** What the app adds to things in Nessa, as its package declares them. Empty until its setup has finished. */
+  commands: AppCommand[]
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */

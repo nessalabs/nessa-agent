@@ -37,26 +37,26 @@ use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{
-    fits_inline, AppView, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime, ViewOpens,
-    ViewPlace,
+    fits_inline, AppCommand, AppView, CommandSubject, DesktopRequest, InlineAsset, InlinePackage,
+    ServerRuntime, ViewOpens, ViewPlace,
 };
 use nessa_apps_core::source::AppSource;
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppDesktopRequest, AppPackage,
-    AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust,
-    AppView as WireAppView, AppViewOpens, AppViewPlace, AppsApproveVersionParams,
-    AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult,
-    AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode, AppsInstallParams,
-    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult, AppsReadParams,
-    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand,
+    AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
+    AppSetupView, AppTransfer, AppTrust, AppView as WireAppView, AppViewOpens, AppViewPlace,
+    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
+    AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
+    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
+    AppsIssueCredentialResult, AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult,
+    AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
     AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
     AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
     AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
     AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
-    AppsUpdateParams, AppsUpdateResult, InstalledApp,
+    AppsUpdateParams, AppsUpdateResult, InstalledApp, ReferenceKind,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -874,6 +874,21 @@ fn wire_view(view: &AppView) -> WireAppView {
     }
 }
 
+fn wire_command(command: &AppCommand) -> WireAppCommand {
+    WireAppCommand {
+        id: command.id().to_owned(),
+        title: command.title().to_owned(),
+        on: command
+            .on()
+            .iter()
+            .map(|subject| match subject {
+                CommandSubject::Chat => ReferenceKind::Chat,
+            })
+            .collect(),
+        view: command.view().to_owned(),
+    }
+}
+
 fn wire_app(
     app: Installed,
     activity: Option<AppActivity>,
@@ -891,6 +906,12 @@ fn wire_app(
             .iter()
             .filter(|_| admitted)
             .map(wire_view)
+            .collect(),
+        commands: app
+            .commands
+            .iter()
+            .filter(|_| admitted)
+            .map(wire_command)
             .collect(),
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),

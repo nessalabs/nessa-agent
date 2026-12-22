@@ -8,6 +8,7 @@ use serde::{
 
 use sha2::{Digest, Sha256};
 
+use crate::domain::command::CommandDeclaration;
 use crate::domain::static_package::{self, AssetDeclaration, ManifestDeclarations};
 use crate::domain::view::ViewDeclaration;
 use crate::{PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_MANIFEST_BYTES};
@@ -29,6 +30,8 @@ struct Manifest {
     desktop: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     views: Option<Vec<Object<View>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    commands: Option<Vec<Object<Command>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
     assets: Vec<Object<Asset>>,
@@ -57,6 +60,15 @@ struct View {
     places: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     opens: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Command {
+    id: String,
+    title: String,
+    on: Vec<String>,
+    view: String,
 }
 
 // Serde's derived struct visitor also accepts positional sequences. Only the
@@ -166,6 +178,7 @@ fn scaffold(
         },
         desktop: None,
         views: None,
+        commands: None,
         source: None,
         assets: files
             .iter()
@@ -255,6 +268,17 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
                         title: view.title,
                         places: view.places,
                         opens: view.opens,
+                    })
+                    .collect()
+            }),
+            commands: input.commands.map(|commands| {
+                commands
+                    .into_iter()
+                    .map(|Object(command)| CommandDeclaration {
+                        id: command.id,
+                        title: command.title,
+                        on: command.on,
+                        view: command.view,
                     })
                     .collect()
             }),

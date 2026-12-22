@@ -36,6 +36,7 @@ import {
 } from "../adapters/installed-apps-gateway"
 import type { OutsideKeysGateway } from "../adapters/outside-keys-gateway"
 import type { AppSessions } from "../adapters/app-sessions"
+import { pickedCommands, type PickedCommands } from "../adapters/picked-commands"
 
 export const setupSheetSurface = lazySurface("App setup", () => import("./setup-sheet"))
 
@@ -49,6 +50,7 @@ export interface InstalledAppsContextValue {
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly sandbox: SandboxOrigin | undefined
   readonly appSessions: AppSessions | undefined
+  readonly pickedCommands: PickedCommands
   /** Whether this host can place an installed app: the desktop app, unless composition says. */
   readonly installable: boolean
   /** A fresh request id per change, so a retried change is the same one. */
@@ -75,6 +77,7 @@ export const InstalledAppsContext = createContext<InstalledAppsContextValue>({
   outsideKeys: undefined,
   sandbox: undefined,
   appSessions: undefined,
+  pickedCommands: pickedCommands(),
   installable: false,
   requestId: () => crypto.randomUUID(),
   listing: { kind: "ready", apps: [] },
@@ -350,6 +353,8 @@ export function InstalledAppsProvider({
     [updateNow],
   )
 
+  const picks = useMemo(() => ({ gateway, made: pickedCommands() }), [gateway]).made
+
   const mountedApps = useMemo(
     () =>
       listing.kind === "ready"
@@ -364,6 +369,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      pickedCommands: picks,
       installable: canInstall,
       requestId: makeRequestId,
       listing,
@@ -380,6 +386,7 @@ export function InstalledAppsProvider({
       outsideKeys,
       sandbox,
       appSessions,
+      picks,
       canInstall,
       makeRequestId,
       listing,

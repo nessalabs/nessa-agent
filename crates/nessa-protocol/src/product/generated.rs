@@ -4254,6 +4254,14 @@ pub struct AppView {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppCommand {
+    pub id: String,
+    pub title: String,
+    pub on: Vec<ReferenceKind>,
+    pub view: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppReview {
     pub app_id: String,
     pub package_version: String,
@@ -4551,6 +4559,7 @@ pub struct InstalledApp {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AppSource>,
     pub views: Vec<AppView>,
+    pub commands: Vec<AppCommand>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

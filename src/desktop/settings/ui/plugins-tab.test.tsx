@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pickedCommands } from "../../installed-apps/adapters/picked-commands"
 import { act, useContext, useLayoutEffect, useState } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot, type Root } from "react-dom/client"
@@ -125,6 +126,7 @@ function apps(list: readonly InstalledApp[]): InstalledAppsContextValue {
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
+    pickedCommands: pickedCommands(),
     installable: true,
     requestId: () => "r",
     listing: { kind: "ready", apps: list },

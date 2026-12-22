@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use nessa_app_package::{
     admit_inline_package, encode_inline_package, scaffold_inline_package,
-    scaffold_inline_page_package, shipped_package, shipped_version, AppVersionPolicyEvaluator,
-    AppView, DesktopRequest, InlinePackage, InlineRefusal, PackageManifest, RequestedCapability,
-    ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision, VersionFacts,
-    MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
+    scaffold_inline_page_package, shipped_package, shipped_version, AppCommand,
+    AppVersionPolicyEvaluator, AppView, DesktopRequest, InlinePackage, InlineRefusal,
+    PackageManifest, RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction,
+    VersionDecision, VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
 use nessa_apps_core::catalogue::{offered, Candidate, Held};
@@ -204,6 +204,7 @@ pub struct Review {
     pub server: Option<(String, ServerRuntime)>,
     pub desktop: Vec<DesktopRequest>,
     pub views: Vec<AppView>,
+    pub commands: Vec<AppCommand>,
     pub asks_for_sidebar: bool,
     pub trust: VersionTrust,
     pub source: Option<String>,
@@ -227,6 +228,7 @@ impl Review {
                 .filter(|request| manifest.desktop().contains(request))
                 .collect(),
             views: manifest.views().to_vec(),
+            commands: manifest.commands().to_vec(),
             asks_for_sidebar: manifest.asks_for_sidebar(),
             trust,
             source: manifest.source().map(|source| source.as_str().to_owned()),
@@ -414,6 +416,7 @@ pub struct Installed {
     pub digest: String,
     pub source: Option<String>,
     pub views: Vec<AppView>,
+    pub commands: Vec<AppCommand>,
     pub mounted_sidebar: bool,
 }
 
@@ -1703,6 +1706,7 @@ impl InstalledApps {
             digest: review.digest.clone(),
             source: review.source.clone(),
             views: review.views.clone(),
+            commands: review.commands.clone(),
             mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
@@ -1786,6 +1790,7 @@ impl InstalledApps {
             digest: review.digest.clone(),
             source: review.source.clone(),
             views: review.views.clone(),
+            commands: review.commands.clone(),
             mounted_sidebar: true,
         });
         if !(self.listing_fits)(&listed) {
@@ -1920,6 +1925,7 @@ impl InstalledApps {
                         digest: review.digest.clone(),
                         source: review.source.clone(),
                         views: review.views.clone(),
+                        commands: review.commands.clone(),
                         ..entry
                     }
                 } else {

@@ -61,6 +61,7 @@ export type BridgeEvent =
   | { readonly type: "documentLeft" }
   | { readonly type: "documentListening"; readonly document: number }
   | { readonly type: "project"; readonly projectId: string | undefined }
+  | { readonly type: "commandWaiting" }
 
 export type BridgeAnswer =
   | { readonly kind: "result"; readonly result: unknown }
@@ -80,6 +81,7 @@ export type BridgeEffect =
       readonly document: number
       readonly context: BridgeContext
     }
+  | { readonly kind: "command"; readonly document: number }
 
 export function openBridge(
   appId: string,
@@ -144,6 +146,10 @@ function contextFor(state: BridgeState): readonly BridgeEffect[] {
       ? state.shown
       : { ...state.shown, projectId: state.projectId }
   return [{ kind: "context", document: state.document, context }]
+}
+
+function commandFor(state: BridgeState): readonly BridgeEffect[] {
+  return state.listening ? [{ kind: "command", document: state.document }] : []
 }
 
 function sameCall(left: FrameCall, right: FrameCall): boolean {
@@ -258,8 +264,10 @@ export function bridgeStep(
     case "documentListening": {
       if (event.document !== state.document) return [state, []]
       const next = { ...state, listening: true }
-      return [next, contextFor(next)]
+      return [next, [...contextFor(next), ...commandFor(next)]]
     }
+    case "commandWaiting":
+      return [state, commandFor(state)]
     case "project": {
       if (event.projectId === state.projectId) return [state, []]
       const next = { ...state, projectId: event.projectId }

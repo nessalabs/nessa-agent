@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pickedCommands } from "../adapters/picked-commands"
 import { act } from "react"
 import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
@@ -353,6 +354,8 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     return activeContainer
   }
 
+  const commands = pickedCommands()
+
   async function renderPage(
     appId: string,
     gateway: unknown,
@@ -367,6 +370,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             outsideKeys: undefined,
             sandbox,
             appSessions: sessions,
+            pickedCommands: commands,
             installable: true,
             requestId: () => "req-1",
             listing,
@@ -412,6 +416,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views: [wholeAppView],
+          commands: [],
           mountedSidebar: true,
           setup: { projectId: own } as InstalledApp["setup"],
         },
@@ -505,6 +510,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
           packageVersion: "1.0.0",
           digest,
           views: [wholeAppView],
+          commands: [],
           mountedSidebar: true,
         },
       ],
@@ -548,6 +554,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
           packageVersion: "1.0.0",
           digest: pkg.review.digest,
           views,
+          commands: [],
         },
       ],
     })
@@ -608,6 +615,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             packageVersion: "1.0.0",
             digest: "0".repeat(64),
             views: [wholeAppView],
+            commands: [],
             mountedSidebar: true,
           },
         ],

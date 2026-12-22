@@ -3,6 +3,7 @@
  * pinned ones first), a channel's branch in the sidebar: open it,
  * open it beside the focused pane (⌘-click), and its context menu.
  */
+import type { ReactNode } from "react"
 import { shallowEqual } from "react-redux"
 import { paneShowingSession } from "../application/workspace-state"
 import { knownToSource } from "../model/revision"
@@ -27,6 +28,7 @@ import { DesktopIcon } from "../../ui/icons"
 import { MenuItem, MenuSeparator, MenuShortcut } from "../../ui/menu"
 import { isMac } from "../../adapters/platform"
 import { commandKey, commandLabel } from "../../model/keyboard"
+import { ChatCommandItems } from "./chat-commands"
 import { sharedHere, useSharePeople } from "./share-people"
 
 /**
@@ -71,11 +73,13 @@ export function SessionMenuItems({
   navigation = true,
   onRename,
   onDelete,
+  children,
 }: {
   sessionId: string
   navigation?: boolean
   onRename?: () => void
   onDelete?: () => void
+  children?: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
   const { open, beside, besideKey } = useOpenFromRow()
@@ -189,6 +193,8 @@ export function SessionMenuItems({
           Delete…
         </MenuItem>
       ) : null}
+      {children}
+      <ChatCommandItems sessionId={sessionId} />
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { pickedCommands } from "../adapters/picked-commands"
 import type { Feature, State } from "@nessalabs/lightbox"
 import { Provider } from "react-redux"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
@@ -105,6 +106,7 @@ function frame(
               outsideKeys: undefined,
               sandbox: "sandbox" in options ? options.sandbox : liveSandbox(),
               appSessions: undefined,
+              pickedCommands: pickedCommands(),
               installable: options.installable ?? true,
               requestId: () => "lightbox-req",
               listing: {
@@ -115,6 +117,7 @@ function frame(
                     packageVersion: "1.0.0",
                     digest: "0".repeat(64),
                     views: [wholeAppView],
+                    commands: [],
                     mountedSidebar: true,
                   },
                 ],
@@ -125,6 +128,7 @@ function frame(
                   packageVersion: "1.0.0",
                   digest: "0".repeat(64),
                   views: [wholeAppView],
+                  commands: [],
                   mountedSidebar: true,
                 },
               ],

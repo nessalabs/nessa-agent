@@ -4,6 +4,7 @@ import { appSessions, type AppSessionClient } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge } from "./frame-bridge-driver"
+import { pickedCommands } from "./picked-commands"
 
 const shown = { view: "main", place: "pane" } as const
 
@@ -324,6 +325,71 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
     expect(issued).toBe(2)
     expect(connected[1]?.calls).toBe(1)
     expect(posted[1]).toEqual({ jsonrpc: "2.0", id: 2, result: { method: "issue.list" } })
+  })
+})
+
+describe("a command the person picked", () => {
+  const page = { appId: "student-workspace", view: "main" }
+  const picked = (conversationId: string) => ({
+    id: "side-chat",
+    reference: { kind: "chat" as const, conversationId },
+  })
+  const told = (conversationId: string) => ({
+    jsonrpc: "2.0",
+    method: "nessa/command",
+    params: picked(conversationId),
+  })
+
+  function listeningTo(commands = pickedCommands()) {
+    const posted: { method: string }[] = []
+    const { sessions } = world()
+    const bridge = frameBridge(page.appId, shown, sessions, "a", () =>
+      commands.take(page),
+    )
+    commands.watch(page, () => bridge.commandWaiting())
+    const poster = (message: unknown) => posted.push(message as { method: string })
+    bridge.opened(poster)
+    return { bridge, commands, posted, poster }
+  }
+
+  it("[PLUGCMD-003|unit|told-after-context] waits for the page to listen, and follows its view and place", () => {
+    const { bridge, commands, posted } = listeningTo()
+    commands.pick(page, picked("c1"))
+    expect(posted).toEqual([])
+    bridge.listening()
+    expect(posted.map((each) => each.method)).toEqual([
+      "nessa/app-context",
+      "nessa/command",
+    ])
+    expect(posted[1]).toEqual(told("c1"))
+  })
+
+  it("[PLUGCMD-003|unit|told-once] tells a page once, also when it listens again or is loaded again", () => {
+    const { bridge, commands, posted, poster } = listeningTo()
+    commands.pick(page, picked("c1"))
+    bridge.listening()
+    bridge.listening()
+    bridge.left()
+    bridge.opened(poster)
+    bridge.listening()
+    expect(posted.filter((each) => each.method === "nessa/command")).toEqual([told("c1")])
+  })
+
+  it("[PLUGCMD-003|unit|open-view-is-told] tells a page that already listens, each time", () => {
+    const { bridge, commands, posted } = listeningTo()
+    bridge.listening()
+    commands.pick(page, picked("c1"))
+    commands.pick(page, picked("c2"))
+    expect(posted.slice(1)).toEqual([told("c1"), told("c2")])
+  })
+
+  it("keeps a pick for the page that replaces one that left before it listened", () => {
+    const { bridge, commands, posted, poster } = listeningTo()
+    commands.pick(page, picked("c1"))
+    bridge.left()
+    bridge.opened(poster)
+    bridge.listening()
+    expect(posted.at(-1)).toEqual(told("c1"))
   })
 })
 
