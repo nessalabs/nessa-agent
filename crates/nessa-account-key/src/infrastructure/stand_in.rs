@@ -12,13 +12,12 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_promise, artifact_key_statement, can_be_locked_for, from_text,
-    from_text_32, signed_by, to_text, ApprovalNonce, Asking,
+    from_text_32, signed_by, to_text, ApprovalNonce, Asking, Entropy,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
-use super::os::OsEntropy;
 use crate::application::{Clock, KeyDirectory, KeyServices, Session};
 use crate::domain::{follows, halves_of, KeyServiceProblem, APPROVAL_LASTS_MS};
 
@@ -83,6 +82,7 @@ struct Stored {
 pub struct StandInKeyService {
     stored: Mutex<Stored>,
     clock: Arc<dyn Clock>,
+    entropy: Arc<dyn Entropy>,
 }
 
 pub struct StandInDirectory {
@@ -119,10 +119,11 @@ fn hold<Value>(of: &Mutex<Value>) -> MutexGuard<'_, Value> {
 }
 
 impl StandInKeyService {
-    pub fn new(clock: Arc<dyn Clock>) -> Arc<Self> {
+    pub fn new(clock: Arc<dyn Clock>, entropy: Arc<dyn Entropy>) -> Arc<Self> {
         Arc::new(Self {
             stored: Mutex::default(),
             clock,
+            entropy,
         })
     }
 
@@ -728,7 +729,7 @@ impl KeyDirectory for StandInDirectory {
                 let nonce = ApprovalNonce::read(&from_text(&request.shown.nonce).map_err(refused)?)
                     .map_err(refused)?;
                 let sealing = from_text_32(&request.shown.sealing).map_err(refused)?;
-                if !can_be_locked_for(&OsEntropy, &sealing).map_err(refused)? {
+                if !can_be_locked_for(&*self.service.entropy, &sealing).map_err(refused)? {
                     return Err(KeyServiceProblem::Refused);
                 }
                 let promise = approval_promise(Asking {
