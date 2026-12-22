@@ -38,6 +38,7 @@ function changing(source: PublishSource | undefined) {
 export interface PressedNote {
   readonly about: "press" | "read"
   readonly words: string
+  readonly isRefused: boolean
   readonly again?: () => void
 }
 
@@ -58,10 +59,12 @@ function noteOf(
   const stale = read.kind === "read" ? read.stale : undefined
   if (change.kind === "unsure") {
     const { refusal } = change
+    const isRefused = refusal.kind === "already_invited"
     return {
       about: "press",
       words: refusalWords(refusal),
-      ...(refusal.kind === "already_invited" ? {} : { again: retry }),
+      isRefused,
+      ...(isRefused ? {} : { again: retry }),
     }
   }
   const refused = change.kind === "refused" ? refusalWords(change.refusal) : undefined
@@ -69,9 +72,12 @@ function noteOf(
     return {
       about: "read",
       words: refused ? `${refused} ${outOfDate}` : outOfDate,
+      isRefused: refused !== undefined,
       again: stale.retry,
     }
-  return refused === undefined ? undefined : { about: "press", words: refused }
+  return refused === undefined
+    ? undefined
+    : { about: "press", words: refused, isRefused: true }
 }
 
 function usePressed<T, C>(

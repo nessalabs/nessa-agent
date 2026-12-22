@@ -72,6 +72,8 @@ export default story(
         abort,
         "the strip to go once the draft is published",
       )
+      await share()
+      await shows("Version 4 is live.")
       assert.deepEqual(errors, [])
     } finally {
       await page.close()

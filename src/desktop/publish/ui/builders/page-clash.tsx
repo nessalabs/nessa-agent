@@ -10,6 +10,7 @@ import { PersonAvatar } from "../person-row"
 import { ShareFrame } from "../share-frame"
 import { isBusy, PressNote } from "./press-note"
 import { useBuilding } from "./use-building"
+import "../share-action.css"
 import "./builders.css"
 
 type OpenStep = Exclude<ClashStep, { kind: "settled" }>
@@ -104,7 +105,7 @@ function Changes({
         who={theirs.by}
         what={theirs.what}
         when={ago(theirs.at, now)}
-        state={<span className="building-live">Live</span>}
+        state={<span className="publish-live">Live</span>}
       />
       <Change
         personId={yours.personId}

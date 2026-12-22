@@ -13,7 +13,11 @@ export function PressNote({
   isRetriedBelow?: boolean
 }) {
   return (
-    <p className="building-note" role="status">
+    <p
+      className="building-note"
+      role="status"
+      {...(note?.isRefused ? { "data-refused": "" } : {})}
+    >
       <NoteWords note={note} isRetriedBelow={isRetriedBelow} />
     </p>
   )

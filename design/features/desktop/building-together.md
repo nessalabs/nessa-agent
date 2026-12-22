@@ -121,5 +121,5 @@ it into a checkout and an ordinary message in the app's chat.
 against two builders and a cloud that checks only change numbers, in every
 order within its bounds. Three broken screens must each fail. The screens run
 against the stand-in in Vitest. `verification/eval/desktop/stories/building-together.ts`
-plays them where they are mounted: the Builders tab, the Share box and the strip
-above the app.
+plays them where they are mounted: the Builders tab (BUILDUI-003), the two-changes box from the Share box
+(BUILDUI-002) and the strip above the app (BUILDUI-004), in Chromium.

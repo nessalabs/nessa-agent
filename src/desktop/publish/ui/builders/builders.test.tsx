@@ -280,6 +280,7 @@ describe("the Builders tab", () => {
     type("Invite a builder by email", "priya@example.com")
     await press("Invite")
     expect(shown()).toContain("Change what they can do under People.")
+    expect(document.querySelector("[data-refused]")).not.toBeNull()
     expect(document.querySelector("input")?.value).toBe("priya@example.com")
   })
 
