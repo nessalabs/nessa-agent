@@ -17,10 +17,10 @@ model:
   config: tla/services/gateway/AccountKeyKeeping.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T10:53:04.869Z
+  date: 2026-12-22T15:44:24.053Z
   config: tla/services/gateway/AccountKeyKeeping.cfg
-  modelDigest: 9c94eca546f226621bfd3c9fd151a96b74070f38f76ccbac7a9f3b7cb62f0e27
-  states: 1286
+  modelDigest: c8005f1ecc458c15a0f56ddbba584bffdc984d2cbed48171ccff25edbfee7b1a
+  states: 1322
   held:
     - TypeOK
     - OneFirstKey
@@ -87,8 +87,10 @@ again. A marked vault never takes the older code from the cloud.
 ## Upkeep
 
 After every read, one step is chosen from what is stored, so it can stop
-anywhere and go on: lock for this vault's code, clear the mark, take the stored
-code, lock the artifact keys again, or rest. Artifact keys follow the
+anywhere and go on: clear the mark, take the stored code, lock the artifact keys
+again, or rest. Upkeep never puts a new code into the record: that makes a new
+account key, which the person orders with the old code, or without it when they
+lost it ([When somebody replaced the account key](account-key-takeover.md)). Artifact keys follow the
 contract's own order (KEYS-014): a new version, copies sealed with it, copies
 signed again, then the old version removed. When that counts as finished is in
 [Turn server access on and off](account-key-choices.md).
@@ -132,3 +134,4 @@ was shut out can get back in.
 - [Let a new device into the account key](account-device-approval.md)
 - [Turn server access on and off](account-key-choices.md)
 - [Which of your devices the others trust](account-device-trust.md)
+- [When somebody replaced the account key](account-key-takeover.md)

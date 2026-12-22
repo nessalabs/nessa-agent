@@ -109,6 +109,7 @@ models link back to the source that owns those decisions.
 - [Move a page between public and private](page-access.md)
 - [Let a new device into the account key](account-device-approval.md) (proposed)
 - [Which of your devices the others trust](account-device-trust.md) (proposed)
+- [When somebody replaced the account key](account-key-takeover.md) (proposed)
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)
