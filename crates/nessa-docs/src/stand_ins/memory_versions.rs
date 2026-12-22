@@ -1,9 +1,9 @@
 use super::{Fault, Faults};
-use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal};
+use crate::application::{DocVersions, NewVersion, NewestVersion, VersionRefusal, VersionsLeft};
 use crate::domain::DocId;
 use async_trait::async_trait;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Default)]
@@ -18,6 +18,7 @@ struct Kept {
 pub struct MemoryVersions {
     pub faults: Faults,
     cap: Arc<AtomicUsize>,
+    bytes: Arc<AtomicU64>,
     docs: Arc<Mutex<HashMap<DocId, Kept>>>,
 }
 
@@ -26,12 +27,21 @@ impl MemoryVersions {
         Self {
             faults: Faults::default(),
             cap: Arc::new(AtomicUsize::new(cap)),
+            bytes: Arc::new(AtomicU64::new(u64::MAX)),
             docs: Arc::default(),
         }
     }
 
     pub fn raise_cap(&self, cap: usize) {
         self.cap.store(cap, Ordering::SeqCst);
+    }
+
+    pub fn leave_bytes(&self, bytes: u64) {
+        self.bytes.store(bytes, Ordering::SeqCst);
+    }
+
+    fn bytes(&self) -> u64 {
+        self.bytes.load(Ordering::SeqCst)
     }
 
     fn cap(&self) -> usize {
@@ -111,10 +121,13 @@ impl DocVersions for MemoryVersions {
             .ok_or(VersionRefusal::Unavailable)?
     }
 
-    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal> {
+    async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal> {
         self.reach().await?;
         self.with(doc, |kept| {
-            number(self.cap().saturating_sub(kept.texts.len()))
+            Ok(VersionsLeft {
+                versions: number(self.cap().saturating_sub(kept.texts.len()))?,
+                bytes: self.bytes(),
+            })
         })
     }
 
@@ -132,9 +145,11 @@ impl DocVersions for MemoryVersions {
                 kept.made.push((version.seq, newest));
                 return Ok(newest);
             }
-            if kept.texts.len() >= self.cap() {
+            let size = version.text.len() as u64;
+            if kept.texts.len() >= self.cap() || size > self.bytes() {
                 return Err(VersionRefusal::Capped);
             }
+            self.bytes.fetch_sub(size, Ordering::SeqCst);
             kept.texts.push(version.text.clone());
             kept.made.push((version.seq, newest + 1));
             kept.versions.push(version);

@@ -106,13 +106,18 @@ pub(super) async fn dispatch(
         at: state.clock.unix_seconds(),
     };
     match groups.change(request, resources).await {
-        Ok(outcome) => success(
-            &frame.id,
-            &GroupChangeResult {
-                revision: outcome.revision,
-                group_id,
-            },
-        ),
+        Ok(outcome) => {
+            if let Some(docs) = &state.live_docs {
+                docs.ask_access_again();
+            }
+            success(
+                &frame.id,
+                &GroupChangeResult {
+                    revision: outcome.revision,
+                    group_id,
+                },
+            )
+        }
         Err(error) => refusal(&frame.id, error),
     }
 }
