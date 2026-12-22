@@ -28,17 +28,17 @@ sources:
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
-sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
+sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
+  sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
   checker: tlc-1.7.4
-  date: 2026-12-22T05:21:03.337Z
+  date: 2026-12-22T07:24:27.792Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: 6d3b49f25eaf8392b3020556e27b7d63cf5bc24492c8ce7859dd1ed758a0747c
+  modelDigest: a955a1d9f8f57f48fc5fddfb5acb07149a1d5de349158361a036f73021845e15
   states: 856
   held:
     - TypeOK
@@ -109,8 +109,9 @@ stateDiagram-v2
   so a gateway restart cannot strand an ask. A surface verdict, the timeout,
   the helper being turned off, its turn ending without a verdict, or a failed
   dispatch sets `shownAtMs = now`, keeps which of these it was in
-  `surface_cause`, and moves the ask to `Waiting`. The timeout, the switch and a
-  chat reply also stop the helper's turn. Access asks and rule questions never enter `Screening`.
+  `surface_cause`, and moves the ask to `Waiting`. An ask that ends
+  or is shown any way but by the helper's own verdict, including one replaced
+  or withdrawn, also stops the helper's turn. Access asks and rule questions never enter `Screening`.
 - **Chat stays immediate; late verdicts drop.** Chat shows the agent's question
   right away, and a typed chat reply settles as `Decided by chat` even while
   `Screening`. Any late `decision_screen` verdict arriving after surfacing or
@@ -126,7 +127,9 @@ stateDiagram-v2
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper
   accepted it, so a crash in between submits the same id again and still runs
-  one turn. A failed send is retried for 24 hours. When the helper is off for
+  one turn. A failed send is retried for 24 hours. A turn the
+  store kept but never confirmed cannot be sent under the same id again, so it is
+  closed. When the helper is off for
   the person and project the row is closed without a turn. The model leaves out
   the helper being off and the 24-hour limit, and follows the learn turn of one
   ask, since each ask's turn is independent. `reason-<askId>` turns take the

@@ -17,7 +17,7 @@ model:
   config: tla/services/storage/ConversationStoreReset.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T23:13:37.461Z
+  date: 2026-12-22T07:24:35.231Z
   config: tla/services/storage/ConversationStoreReset.cfg
   modelDigest: 2af1e8d488f58946de3cbc592f5edeea27f5aed0d76468da4d3ef3ca86bfb036
   states: 106

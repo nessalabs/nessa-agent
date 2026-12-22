@@ -994,6 +994,10 @@ p.decisions-overview-faint {
   .decisions-overview-recent-action {
     margin-inline-start: calc(var(--spacing) * -2.5);
   }
+
+  .decisions-overview-recent-action ~ .decisions-overview-tag {
+    margin-inline-start: auto;
+  }
 }
 
 .decisions-overview [data-slot="settings-group-footnote"] {
