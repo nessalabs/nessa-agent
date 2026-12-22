@@ -25,7 +25,7 @@ export function libraryKindOf(wire: string): LibraryKind {
 export type LibraryReach = "own" | "group" | "share"
 
 export interface LibraryWireRow {
-  readonly conversationId: string
+  readonly conversationId?: string
   readonly artifactId: string
   readonly name: string
   readonly mimeType: string

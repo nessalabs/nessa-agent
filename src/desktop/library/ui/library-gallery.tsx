@@ -185,6 +185,7 @@ function ArtifactCard({
       <button
         type="button"
         className="library-card-open"
+        disabled={row.conversationId === undefined}
         onClick={() => actions.open(row)}
         aria-label={`Open ${title}`}
       >
@@ -228,6 +229,7 @@ function ArtifactListRow({
       <button
         type="button"
         className="library-row-open"
+        disabled={row.conversationId === undefined}
         onClick={() => actions.open(row)}
       >
         <span className="library-row-icon">

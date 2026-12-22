@@ -73,15 +73,16 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
   return useMemo(
     () => ({
       open: (row: LibraryRow) => {
+        const sessionId = sessionOf(row)
+        if (sessionId === undefined) return
         if (openTab) openTab(row)
-        else
-          dispatch(
-            openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }),
-          )
+        else dispatch(openArtifact({ sessionId, artifactId: row.artifactId }))
         leave()
       },
       goToChat: (row: LibraryRow) => {
-        dispatch(openSession({ sessionId: sessionOf(row) }))
+        const sessionId = sessionOf(row)
+        if (sessionId === undefined) return
+        dispatch(openSession({ sessionId }))
         leave()
       },
       deleted: refresh,
