@@ -13,7 +13,7 @@ import {
   helperFor,
   helperOff,
   inherits,
-  isHelperSettingEnabled,
+  suggestsHelperAnswers,
   maxRuleTextBytes,
   percent,
   proposalStale,
@@ -63,7 +63,7 @@ it("[DSCR-008|test|inherited-settings] a project with no settings of its own sho
   const defaults = { ...helperOff, screen: true }
   expect(inherits({ helper: { defaults, rev: 1 } })).toBe(true)
   expect(helperFor({ helper: { defaults, rev: 1 } })).toBe(defaults)
-  const own = { ...helperOff, answer: true }
+  const own = { ...helperOff, sendBack: true }
   expect(inherits({ helper: { defaults, own, rev: 1 } })).toBe(false)
   expect(helperFor({ helper: { defaults, own, rev: 1 } })).toBe(own)
 })
@@ -532,13 +532,7 @@ it("[DHLP-002|test|screening-hides-from-queue] hides unshown screening asks from
   expect(stakesOf(listed[0]!)).toBe(0)
 })
 
-it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, model selection, and disabled answer invariant", () => {
-  expect(isHelperSettingEnabled("screen")).toBe(true)
-  expect(isHelperSettingEnabled("sendBack")).toBe(true)
-  expect(isHelperSettingEnabled("answer")).toBe(false)
-  expect(isHelperSettingEnabled("askWhy")).toBe(true)
-  expect(isHelperSettingEnabled("ruleQuestions")).toBe(true)
-
+it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, model selection, and the easy-choice level", () => {
   interface HelperBfsState {
     readonly scope: HelperScopeState
     readonly scopedProject: boolean
@@ -549,7 +543,8 @@ it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, 
     { change: { kind: "set", key: "screen", on: true } },
     { change: { kind: "set", key: "sendBack", on: true } },
     { change: { kind: "set", key: "sendBack", on: false } },
-    { change: { kind: "set", key: "answer", on: true } },
+    { change: { kind: "setEasyChoices", easyChoices: "helper", easyAfterSeconds: 300 } },
+    { change: { kind: "setEasyChoices", easyChoices: "you", easyAfterSeconds: 60 } },
     { change: { kind: "setModel", agent: "claude", model: "claude-sonnet-4" } },
     { change: { kind: "clearModel" } },
     { change: { kind: "own" } },
@@ -582,20 +577,19 @@ it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, 
           baseRev,
         )
         if (ev.stale) expect(out.status).toBe("stale")
-        if (
-          ev.change.kind === "set" &&
-          ev.change.key === "answer" &&
-          ev.change.on &&
-          !ev.stale
-        ) {
-          expect(out.status).toBe("refused")
-        }
+        const written = s.scopedProject ? out.next.own : out.next.defaults
+        if (ev.change.kind === "setEasyChoices" && !ev.stale)
+          expect(written).toEqual({
+            ...helperFor({ helper: s.scope }),
+            easyChoices: ev.change.easyChoices,
+            easyAfterSeconds: ev.change.easyAfterSeconds,
+          })
         return { ...s, scope: out.next }
       },
       invariants: [
         {
-          name: "AnswerNeverEnabledInPhase5",
-          check: (s) => !s.scope.defaults.answer && !(s.scope.own?.answer ?? false),
+          name: "ProjectChangesLeaveTheDefaults",
+          check: (s) => !s.scopedProject || s.scope.defaults === helperDefault,
         },
         {
           name: "RevisionMonotonicPositive",
@@ -610,4 +604,22 @@ it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, 
     expect(result.ok).toBe(true)
     expect(result.visited).toBeGreaterThan(15)
   }
+})
+
+it("[DHLP-014|model|suggests-answering] suggests the helper's answers only after enough right guesses, while it screens", () => {
+  const often = { guessed: 16, predicted: 20 }
+  expect(suggestsHelperAnswers(helperDefault, often)).toBe(true)
+  expect(suggestsHelperAnswers({ ...helperDefault, easyChoices: "you" }, often)).toBe(
+    true,
+  )
+  for (const totals of [
+    { guessed: 15, predicted: 20 },
+    { guessed: 19, predicted: 19 },
+    { guessed: 0, predicted: 0 },
+  ])
+    expect(suggestsHelperAnswers(helperDefault, totals)).toBe(false)
+  expect(suggestsHelperAnswers({ ...helperDefault, screen: false }, often)).toBe(false)
+  expect(suggestsHelperAnswers({ ...helperDefault, easyChoices: "helper" }, often)).toBe(
+    false,
+  )
 })

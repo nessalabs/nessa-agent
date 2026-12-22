@@ -6,9 +6,10 @@ status: implemented
 parent: gateway
 summary: Every way an agent's ask to its owner ends goes through one settle
   path, checked by one Cedar action, decision.settle. Normal asks start in
-  screening until the person's decision helper surfaces or returns them (when
-  returning is on) or the 20-second gateway deadline surfaces them; access asks
-  and rule questions bypass screening. Settling is two steps under the chat's
+  screening until the person's decision helper surfaces, returns or answers them
+  (each when the person turned it on, and an answer only with an easy choice) or
+  the 20-second gateway deadline surfaces them; access asks and rule questions
+  bypass screening. A change to a decided ask never settles a newer one. Settling is two steps under the chat's
   summary lock (bind, then confirm or take back), and confirmed outcomes trigger
   learn-<askId> once, submitted under a stable id and closed only after the
   helper accepted it.
@@ -74,14 +75,15 @@ conversation service behind one Cedar action, `decision.settle`: a message the
 person types in chat (allowed even while screening), an answer from the
 decision page (the pill, only once shown), a voice call answer (only once
 shown), auto-pick (only once shown and due from `shownAtMs`), or the decision
-helper (Phase 5: `returned` only while screening when returning is turned on).
+helper (only while screening: `returned` when returning is turned on, `decided`
+when the person chose to let it answer easy choices).
 
 ```mermaid
 stateDiagram-v2
     [*] --> Screening: ask_owner [screenable and helper on] / shownAtMs unset, 20s deadline saved
     [*] --> Waiting: ask_owner [access, rule question, or helper off] / shownAtMs = askedAtMs
     Screening --> Waiting: decision_screen(surface) or 20s deadline / shownAtMs = now
-    Screening --> Pending: settle(chat) or settle(helper, returned) [decision.settle allows] / answer bound, lock held
+    Screening --> Pending: settle(chat) or settle(helper) [decision.settle allows] / answer bound, lock held
     Waiting --> Pending: settle(chat | pill | voice | auto-pick) [decision.settle allows] / answer bound, lock held
     Pending --> Decided: agent took answer [kind decided] / log row written, learn-<askId> once
     Pending --> Returned: agent took message [kind returned, pill or helper] / log row written, learn-<askId> once
@@ -123,6 +125,14 @@ stateDiagram-v2
 - **Sent back.** Either the person's pill Rethink or the decision helper (while
   screening, when `sendBack` is on in Cedar and the person still has drive
   standing) settles with kind `returned`.
+- **Answered by the helper.** The helper may settle an ask as `decided` only
+  while it is screening, only with a choice marked easy to undo, and only when
+  the person's easy-choice level is `helper`. Cedar holds all three
+  (`decision.helper_answer_only_easy`), and the reason it gave is kept on the
+  decision.
+- **Change afterwards.** Change on a decided ask sends a chat message that names
+  that ask (`followUpOf`). It is added to the changes on that decision and never
+  settles anything, so a newer ask in the same chat keeps waiting.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper
@@ -145,6 +155,8 @@ stateDiagram-v2
 | `OneLiveAsk` | At most one ask is screening, waiting, or pending, and it is the newest. |
 | `AutoPickOnlyWhenAllowed` | Auto-pick only settles a shown, easy recommended choice whose wait is over and that the person has not paused. |
 | `ReturnedOnlyByPillOrHelper` | An ask ends as returned only when the pill or the decision helper bound it. |
+| `HelperOnlyEasyChoices` | The helper decides only an ask that was not shown yet, with a choice that is easy to undo, and never an access ask or rule question. |
+| `FollowUpsSettleOnlyTheirAsk` | A change to an earlier decision never settles the ask that is waiting now. |
 | `LockNamesThePendingAsk` | A held summary lock belongs to the one pending ask. |
 | `AccessNeverScreened` | Direct asks (access asks and rule questions) never enter screening and are shown immediately. |
 | `NobodyActsOnAnUnshownAsk` | Pill and auto-pick never settle an ask before it is shown. |

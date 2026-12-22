@@ -438,9 +438,9 @@ export const settingsEntries = [
   {
     id: "auto-pick",
     tab: "decisions",
-    label: "Auto-pick recommended choice",
-    detail: "Only for easy-to-undo choices.",
-    keywords: "autopick answer default timeout",
+    label: "Easy-to-undo choices",
+    detail: "Who settles them when you have not. Projects can set their own.",
+    keywords: "autopick auto-pick recommended answer default timeout helper",
   },
   {
     id: "auto-pick-after",

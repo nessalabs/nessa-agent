@@ -243,9 +243,6 @@ impl ConversationService {
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
-        let settings = summaries
-            .decision_settings(&caller.organization_id, &caller.principal_id)
-            .await?;
         let paused = summaries
             .decisions(id)
             .await?
@@ -257,7 +254,7 @@ impl ConversationService {
             ..caller.clone()
         };
         Ok(self
-            .auto_pick_due(&record, &ask, &person, settings, paused)
+            .auto_pick_due(&record, &ask, &person, paused)
             .await?
             .map(|_| ask.ask_id))
     }

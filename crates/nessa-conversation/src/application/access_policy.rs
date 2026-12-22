@@ -587,6 +587,7 @@ pub enum ExplainAdmission {
 pub struct HelperSettleFact {
     pub send_back_on: bool,
     pub answer_on: bool,
+    pub choice_easy: bool,
     pub access: bool,
 }
 
@@ -610,16 +611,18 @@ pub struct VoiceSettleFact {
     pub access: bool,
 }
 
+pub fn easy_choice(ask: &OwnerAsk, text: &str) -> bool {
+    ask.named_choice(text)
+        .and_then(|index| ask.choices.get(index))
+        .is_some_and(|picked| picked.undo == Some(AskUndo::Easy))
+}
+
 impl VoiceSettleFact {
     pub fn of(ask: &OwnerAsk, text: &str, grant_live: bool) -> Self {
-        let choice = ask.named_choice(text);
-        let choice_easy = choice
-            .and_then(|index| ask.choices.get(index))
-            .is_some_and(|picked| picked.undo == Some(AskUndo::Easy));
         Self {
             grant_live,
-            choice_easy,
-            own_words: choice.is_none(),
+            choice_easy: easy_choice(ask, text),
+            own_words: ask.named_choice(text).is_none(),
             access: ask.access.is_some(),
         }
     }

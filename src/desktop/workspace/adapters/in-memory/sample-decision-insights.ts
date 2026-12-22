@@ -285,7 +285,6 @@ const seededQueue: HelperQueue = {
       question: "Keep the invoice layout or match the new receipts?",
       answer: "Match the new receipts",
       why: "Easy to undo, and you picked the newer layout 3 times this week",
-      projectName: "payments",
     },
   ],
   returned: [
@@ -302,12 +301,25 @@ const seededDefaults: HelperSettings = { ...helperDefault, sendBack: true }
 
 export function sampleDecisionInsights({
   now,
+  answeredIn,
 }: {
   now: () => number
+  answeredIn?: {
+    readonly sessionId: string
+    readonly onFollowUp: (listener: (askId: string) => void) => void
+  }
 }): DecisionInsightsSource {
   const projects = seedProjects()
   let notes = [...seededNotes]
-  let queue = seededQueue
+  let queue: HelperQueue = answeredIn
+    ? {
+        ...seededQueue,
+        answered: seededQueue.answered.map((each) => ({
+          ...each,
+          sessionId: answeredIn.sessionId,
+        })),
+      }
+    : seededQueue
   let defaults = seededDefaults
   let helperRev = 1
   let revision = 0
@@ -316,6 +328,10 @@ export function sampleDecisionInsights({
     revision += 1
     listeners.forEach((listener) => listener())
   }
+  answeredIn?.onFollowUp((askId) => {
+    queue = { ...queue, answered: queue.answered.filter((each) => each.askId !== askId) }
+    changed()
+  })
   const days = (): DecisionDay[] => {
     const today = Math.floor(now() / day) * day
     return perDay.map(([you, helper], at) => ({
@@ -486,6 +502,8 @@ export function sampleDecisionInsights({
       changed()
       return Promise.resolve("done")
     },
+    helper: (projectId) =>
+      Promise.resolve(helperOf(projectId === null ? undefined : projects.get(projectId))),
     setHelper: (projectId, change, baseRev) => {
       const one = projectId === null ? undefined : projects.get(projectId)
       if (projectId !== null && !one) return Promise.resolve({ status: "refused" })
@@ -508,14 +526,6 @@ export function sampleDecisionInsights({
       notes = notes.filter((each) => each.id !== noteId)
       changed()
       return Promise.resolve(found ? "done" : "gone")
-    },
-    changeAnswer: (_sessionId, askId) => {
-      queue = {
-        ...queue,
-        answered: queue.answered.filter((each) => each.askId !== askId),
-      }
-      changed()
-      return Promise.resolve("sent")
     },
     showAnyway: (_sessionId, askId) => {
       queue = {

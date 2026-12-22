@@ -38,8 +38,9 @@ Sources:
   new value of the same `settledBy` field and `decision.settle` action.
 - Assumptions carry `guess` or `fact` as their basis in phase 2; a basis
   that names a project rule comes with project rules (phase 4b).
-- A Change after an ask is settled (`followUpOf`) comes with the helper's
-  answers (phase 6): Rethink names its own ask through `expectedAskId`.
+- A change after an ask is settled is a follow-up (`followUpOf`), which settles
+  nothing: [DHLP-012](decision-helper.md#requirements). Rethink names its own
+  ask through `expectedAskId`.
 - `conversation.decisions` stays a per-chat newest-100 view (reporting
   `complete: false` when older rows exist) without cursor paging;
   project-scoped log queries and cursor paging live on `decision.log`.

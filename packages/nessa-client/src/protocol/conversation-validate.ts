@@ -32,7 +32,6 @@ import type {
   OwnerAskRuleRef,
   OwnerDecision,
   OwnerDecisionOutcome,
-  DecisionSettings,
   ProjectRuleHistoryEntry,
   ProjectRuleProposal,
   ProjectRuleRecord,
@@ -1721,23 +1720,6 @@ function lines(
   })
 }
 
-/**
- * An owner's decision settings, held to the schema: whether auto-pick is on,
- * and a whole number of seconds from 60 to 86,400.
- */
-export function decisionSettings(value: unknown): DecisionSettings {
-  const item = record(value)
-  flag(item, "autoPick")
-  const after = item.autoPickAfterSeconds
-  if (
-    !Number.isSafeInteger(after) ||
-    (after as number) < 60 ||
-    (after as number) > 86_400
-  )
-    throw new Error("Invalid conversation autoPickAfterSeconds")
-  return { autoPick: item.autoPick as boolean, autoPickAfterSeconds: after as number }
-}
-
 /** Whether `conversation.pauseAutoPick` changed anything. */
 export function pauseAutoPickApplied(value: unknown): boolean {
   const item = record(value)
@@ -1940,6 +1922,7 @@ export function decisionLog(value: unknown): DecisionLogResult {
       const reason = optionalSchemaText(entry, "reason", "DecisionLogRow")
       const explainedAtMs =
         entry.explainedAtMs === undefined ? undefined : time(entry, "explainedAtMs")
+      const helperReason = optionalSchemaText(entry, "helperReason", "DecisionLogRow")
       const changes = items(
         entry,
         "changes",
@@ -1962,6 +1945,7 @@ export function decisionLog(value: unknown): DecisionLogResult {
         againstRecommendation: entry.againstRecommendation as boolean,
         ...(reason === undefined ? {} : { reason }),
         ...(explainedAtMs === undefined ? {} : { explainedAtMs }),
+        ...(helperReason === undefined ? {} : { helperReason }),
         changes,
         askedAtMs,
         ...(shownAtMs === undefined ? {} : { shownAtMs }),
@@ -2157,7 +2141,10 @@ function decisionHelperFlags(value: unknown): DecisionHelperFlags {
   const entry = record(value)
   flag(entry, "screen")
   flag(entry, "sendBack")
-  flag(entry, "answer")
+  const easyChoices = word(entry, "easyChoices", ["you", "wait", "helper"] as const)
+  const easyAfterSeconds = count(entry, "easyAfterSeconds")
+  if (easyChoices === undefined || easyAfterSeconds < 60 || easyAfterSeconds > 86_400)
+    throw new Error("Invalid decision helper easy choices")
   flag(entry, "askWhy")
   flag(entry, "ruleQuestions")
   const agent = optionalSchemaText(entry, "agent", "DecisionHelperFlags")
@@ -2165,7 +2152,8 @@ function decisionHelperFlags(value: unknown): DecisionHelperFlags {
   return {
     screen: entry.screen as boolean,
     sendBack: entry.sendBack as boolean,
-    answer: entry.answer as boolean,
+    easyChoices,
+    easyAfterSeconds,
     askWhy: entry.askWhy as boolean,
     ruleQuestions: entry.ruleQuestions as boolean,
     ...(agent === undefined ? {} : { agent }),
@@ -2193,7 +2181,7 @@ function decisionHelperNote(value: unknown): DecisionHelperNote {
   }
 }
 
-function decisionHelperSettingsState(value: unknown): DecisionHelperSettingsState {
+export function decisionHelperSettingsState(value: unknown): DecisionHelperSettingsState {
   const entry = record(value)
   const rev = count(entry, "rev")
   if (rev < 1) throw new Error("Invalid decision helper rev")

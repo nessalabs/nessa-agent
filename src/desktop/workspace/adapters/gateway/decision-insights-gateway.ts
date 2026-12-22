@@ -42,7 +42,8 @@ function helperFlagsFromWire(flags: DecisionHelperFlags): HelperSettings {
   return {
     screen: flags.screen,
     sendBack: flags.sendBack,
-    answer: flags.answer,
+    easyChoices: flags.easyChoices,
+    easyAfterSeconds: flags.easyAfterSeconds,
     askWhy: flags.askWhy,
     ruleQuestions: flags.ruleQuestions,
     ...(flags.agent === undefined ? {} : { agent: flags.agent }),
@@ -106,7 +107,6 @@ function queueFromWire(
       question: item.question,
       answer: item.choice,
       why: item.reason,
-      projectName: "",
     })),
     returned: result.returned.map((item) => ({
       sessionId: qualifyEntityId(gatewayId, item.conversationId),
@@ -127,6 +127,7 @@ export interface DecisionInsightsClient {
     | "decisionOverview"
     | "projectRules"
     | "changeRule"
+    | "decisionHelperSettings"
     | "setDecisionHelper"
     | "decisionHelperQueue"
     | "showDecisionAnyway"
@@ -147,6 +148,7 @@ export function asDecisionInsightsClient(client: object): DecisionInsightsClient
     !conversation.decisionOverview ||
     !conversation.projectRules ||
     !conversation.changeRule ||
+    !conversation.decisionHelperSettings ||
     !conversation.setDecisionHelper ||
     !conversation.decisionHelperQueue ||
     !conversation.showDecisionAnyway ||
@@ -194,6 +196,10 @@ export function decisionInsightsGateway({
     shownQueue = next
     return true
   }
+  const helperTarget = (projectId: string | null) =>
+    projectId === null
+      ? { gatewayId: activeWorkspaceId(), rawId: undefined }
+      : parseQualifiedId(projectId)
   const refreshQueue = (gatewayId: string) => {
     if (!workspaceGatewayIds().includes(gatewayId)) return
     const held = queues.get(gatewayId) ?? {
@@ -364,10 +370,7 @@ export function decisionInsightsGateway({
     workspaceId: () => activeWorkspaceId(),
 
     async read(projectId: string | null): Promise<DecisionInsights> {
-      const target =
-        projectId === null
-          ? { gatewayId: activeWorkspaceId(), rawId: undefined }
-          : parseQualifiedId(projectId)
+      const target = helperTarget(projectId)
       readGatewayId = target.gatewayId
       attachPush(target.gatewayId)
       const { conversation } = await connected(target.gatewayId)
@@ -579,14 +582,18 @@ export function decisionInsightsGateway({
       }
     },
 
+    async helper(projectId): Promise<HelperScopeState> {
+      const target = helperTarget(projectId)
+      const { conversation } = await connected(target.gatewayId)
+      return helperFromWire(
+        await conversation.decisionHelperSettings(
+          target.rawId === undefined ? undefined : gatewayChannelRef(target.rawId),
+        ),
+      )
+    },
+
     async setHelper(projectId, change, baseRev): Promise<HelperSaved> {
-      if (change.kind === "set" && change.key === "answer" && change.on) {
-        return { status: "refused" }
-      }
-      const target =
-        projectId === null
-          ? { gatewayId: activeWorkspaceId(), rawId: undefined }
-          : parseQualifiedId(projectId)
+      const target = helperTarget(projectId)
       try {
         const { conversation } = await connected(target.gatewayId)
         const { helper } = await conversation.setDecisionHelper({
@@ -600,13 +607,7 @@ export function decisionInsightsGateway({
                   key: change.key,
                   value: change.on,
                 }
-              : change.kind === "setModel"
-                ? {
-                    kind: "setModel",
-                    agent: change.agent,
-                    model: change.model,
-                  }
-                : { kind: change.kind },
+              : change,
           baseRev,
         })
         notify()
@@ -619,7 +620,6 @@ export function decisionInsightsGateway({
           }
           if (
             error.code === ConversationErrorCode.ChannelNotFound ||
-            error.code === ConversationErrorCode.HelperAnswerDisabled ||
             error.code === ConversationErrorCode.AgentUnsupported ||
             error.code === ConversationErrorCode.ModelUnavailable ||
             error.code === ConversationErrorCode.InvalidRequest ||
@@ -652,10 +652,6 @@ export function decisionInsightsGateway({
         console.error("Deleting a decision helper note failed", error)
         return "unavailable"
       }
-    },
-
-    async changeAnswer() {
-      return "refused"
     },
 
     async showAnyway(sessionId, askId): Promise<ShownAnyway> {

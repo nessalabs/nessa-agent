@@ -574,13 +574,14 @@ describe("Decisions in the focus view", () => {
     expect(sent[0]?.[1]).toMatchObject({
       sessionId: "a",
       text: "Wait. Changed from the auto-pick on “Question auto?”",
+      followUpOf: "auto",
     })
     expect(detail()?.querySelector("[data-change-answer-sent]")?.textContent).toBe(
       "Sent: Wait",
     )
   })
 
-  it("offers no Change my answer while a newer ask waits, since it would answer that one", async () => {
+  it("offers Change my answer while a newer ask waits, since a follow-up never answers it", async () => {
     const { source } = decisionsOf(() => [
       decision("next", 97, { state: "waiting" }),
       decision("auto", 90, {
@@ -595,34 +596,7 @@ describe("Decisions in the focus view", () => {
     await openOn("auto")
     const detail = dialog()?.querySelector('[data-decision-detail="auto"]')
     expect(detail?.textContent).toContain("Auto-picked Ship")
-    expect(detail?.querySelector("[data-change-answer]")).toBeNull()
-  })
-
-  it("offers no Change my answer once the chat's row shows a newer ask, before the read catches up", async () => {
-    const fake = fakeSource()
-    const { source } = decisionsOf(() => [
-      decision("auto", 90, {
-        state: "decided",
-        text: "Ship. Picked for you on “Question auto?”: no answer in 5 minutes.",
-        choice: 0,
-        settledBy: "auto_pick" as const,
-        atMs: 95 * minute,
-      }),
-    ])
-    const store = await render(source, fake)
-    await openOn("auto")
-    const detail = () => dialog()?.querySelector('[data-decision-detail="auto"]')
-    expect(detail()?.querySelector("[data-change-answer]")).not.toBeNull()
-    const summary = selectSession(store.getState(), "a")
-    if (!summary) throw new Error("no session a")
-    await act(async () =>
-      fake.emit({
-        kind: "session",
-        session: { ...summary, ask: ask("next"), revision: summary.revision + 1 },
-      }),
-    )
-    await frames()
-    expect(detail()?.querySelector("[data-change-answer]")).toBeNull()
+    expect(detail?.querySelector("[data-change-answer]")).not.toBeNull()
   })
 
   it("reads again when a due pick has not landed a few seconds past its time", async () => {

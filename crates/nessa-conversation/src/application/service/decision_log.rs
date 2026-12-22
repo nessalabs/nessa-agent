@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 
+use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
+use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
@@ -27,6 +29,14 @@ pub const MAX_LOG_LIMIT: usize = 100;
 pub const MAX_DECISION_TAUGHT_BYTES: usize = 1088;
 pub(crate) const MAX_DECISION_PROJECT_ID_CHARS: usize = 128;
 pub(crate) const MAX_DECISION_CURSOR_CHARS: usize = 128;
+
+pub(super) struct FollowUp {
+    pub(super) conversation: ConversationId,
+    pub(super) ask_id: String,
+    pub(super) by: PrincipalId,
+    pub(super) execution: String,
+    pub(super) text: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionExplainOutcome {
@@ -613,6 +623,97 @@ impl ConversationService {
         })
     }
 
+    pub(super) async fn admit_follow_up(
+        &self,
+        conversation: &ConversationId,
+        caller: &ConversationCaller,
+        ask_id: &str,
+    ) -> Result<(), ConversationError> {
+        let row = self
+            .inner
+            .summaries
+            .decision_by_ask(Some(conversation), ask_id)
+            .await?
+            .ok_or(ConversationError::AskNotSettled)?;
+        let record = load_conversation(self.inner.metadata.as_ref(), conversation)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        if !self
+            .access()
+            .may_read_decision(&record, row.asked_of.as_deref(), caller)?
+            || !matches!(row.outcome, Some(OwnerDecisionOutcome::Decided { .. }))
+        {
+            return Err(ConversationError::AskNotSettled);
+        }
+        Ok(())
+    }
+
+    pub(super) async fn keep_follow_up(&self, follow_up: FollowUp) {
+        let FollowUp {
+            conversation,
+            ask_id,
+            by,
+            execution,
+            text,
+        } = follow_up;
+        let Some(text) = cut_utf8_prefix(&text, MAX_DECISION_CHANGE_BYTES) else {
+            return;
+        };
+        let change = DecisionChangeRecord {
+            text: text.to_owned(),
+            at_ms: self.inner.clock.unix_milliseconds(),
+            by: by.as_str().to_owned(),
+            execution,
+        };
+        match self
+            .inner
+            .summaries
+            .record_decision_change(&conversation, &ask_id, change)
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                self.inner.live_changes.publish(&conversation);
+                self.announce_decision_change(&conversation, &ask_id, by)
+                    .await;
+            }
+            Err(error) => {
+                tracing::warn!(%conversation, ask = %ask_id, ?error, "a change was sent to the agent but not kept on its decision; sending the same message again keeps it");
+            }
+        }
+    }
+
+    async fn announce_decision_change(
+        &self,
+        conversation: &ConversationId,
+        ask_id: &str,
+        person: PrincipalId,
+    ) {
+        match self
+            .inner
+            .summaries
+            .decision_by_ask(Some(conversation), ask_id)
+            .await
+        {
+            Ok(Some(row)) => {
+                if let Ok(organization) = OrganizationId::new(&row.organization_id) {
+                    self.broadcast_rule_change(
+                        &organization,
+                        &row.project_id,
+                        Some(person),
+                        None,
+                        0,
+                    )
+                    .await;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%conversation, ask = ask_id, ?error, "open decision lists were not told about a change");
+            }
+        }
+    }
+
     pub async fn decision_log(
         &self,
         caller: ConversationCaller,
@@ -969,6 +1070,7 @@ mod tests {
                     (next_u64(&mut seed).is_multiple_of(3)).then(|| format!("reason-{idx}"));
                 rows.push(StoredDecisionLogRow {
                     rowid: (count - idx) as i64,
+                    helper_reason: None,
                     conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001")
                         .unwrap(),
                     organization_id: "org".into(),
@@ -1368,6 +1470,7 @@ mod tests {
         reason: Option<&str>,
     ) -> StoredDecisionLogRow {
         StoredDecisionLogRow {
+            helper_reason: None,
             rowid,
             conversation_id: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
             organization_id: "org".into(),
@@ -1716,27 +1819,6 @@ mod tests {
         ) -> crate::application::ConversationFuture<'_, Vec<crate::application::WaitingPersonAsk>>
         {
             self.inner.waiting_asks_for_person(organization, person)
-        }
-
-        fn decision_settings(
-            &self,
-            organization: &nessa_auth::domain::OrganizationId,
-            owner: &nessa_auth::domain::PrincipalId,
-        ) -> crate::application::ConversationFuture<
-            '_,
-            nessa_protocol::conversation::view::DecisionSettings,
-        > {
-            self.inner.decision_settings(organization, owner)
-        }
-
-        fn save_decision_settings(
-            &self,
-            organization: &nessa_auth::domain::OrganizationId,
-            owner: &nessa_auth::domain::PrincipalId,
-            settings: nessa_protocol::conversation::view::DecisionSettings,
-        ) -> crate::application::ConversationFuture<'_, ()> {
-            self.inner
-                .save_decision_settings(organization, owner, settings)
         }
 
         fn decision_log_all(

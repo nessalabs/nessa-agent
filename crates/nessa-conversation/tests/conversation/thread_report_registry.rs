@@ -106,6 +106,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
         )));
     let input = |text: &str| SubmittedMessage {
         returns_ask: false,
+        follow_up_of: None,
         expected_ask_id: None,
         expected_selection: None,
         sent_from: None,

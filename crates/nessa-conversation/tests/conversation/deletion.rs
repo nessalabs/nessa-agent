@@ -2633,6 +2633,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             "turn-1".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,

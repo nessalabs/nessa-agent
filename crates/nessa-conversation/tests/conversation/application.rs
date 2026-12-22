@@ -1497,6 +1497,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 "send-1".into(),
                 SubmittedMessage {
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
@@ -1541,6 +1542,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             "send-2".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -1865,6 +1867,7 @@ async fn permission_consumption_case(
             "review".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2011,6 +2014,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                 "reviews".into(),
                 SubmittedMessage {
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
@@ -2135,6 +2139,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
             "reviews".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2236,6 +2241,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
             "reviews".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2390,6 +2396,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
             "asks".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2790,6 +2797,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             "first".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2812,6 +2820,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             "second".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2840,6 +2849,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             "first".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -3713,6 +3723,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                     execution_id.into(),
                     SubmittedMessage {
                         returns_ask: false,
+                        follow_up_of: None,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,
@@ -4325,6 +4336,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             "first".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4551,6 +4563,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             "running".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4573,6 +4586,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             "steer".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4629,6 +4643,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             "original".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4655,6 +4670,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             "original".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4687,6 +4703,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             "new".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -4896,6 +4913,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
             "next".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -5728,6 +5746,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 "execution".into(),
                 SubmittedMessage {
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
@@ -5756,6 +5775,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
             "execution".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,

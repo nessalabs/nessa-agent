@@ -35,6 +35,7 @@ export {
 } from "./adapters/in-memory/in-memory-sharing"
 export {
   retryBudgetSession,
+  sampleAnsweredSession,
   sampleAppSession,
   sampleWidgetSession,
 } from "./adapters/in-memory/sample-labs"

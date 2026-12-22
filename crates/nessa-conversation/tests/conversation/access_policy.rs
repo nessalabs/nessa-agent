@@ -4325,6 +4325,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: true,
             answer_on: false,
+            choice_easy: false,
             access: false,
         }),
     };
@@ -4337,6 +4338,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: false,
             answer_on: false,
+            choice_easy: false,
             access: false,
         }),
         ..helper_return_allowed
@@ -4350,6 +4352,7 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         helper: Some(HelperSettleFact {
             send_back_on: true,
             answer_on: false,
+            choice_easy: false,
             access: true,
         }),
         ..helper_return_allowed
@@ -4368,14 +4371,81 @@ fn spec_dhlp_001_helper_access_and_tool_isolation() {
         .unwrap()
         .is_none());
 
-    let helper_answer_disabled = SettleFact {
+    let answer = SettleFact {
         kind: SettleKind::Decided,
+        helper: Some(HelperSettleFact {
+            send_back_on: false,
+            answer_on: true,
+            choice_easy: true,
+            access: false,
+        }),
         ..helper_return_allowed
     };
-    assert!(access
-        .may_settle(&record, None, &caller, helper_answer_disabled)
-        .unwrap()
-        .is_none());
+    let settles = |fact: SettleFact| {
+        access
+            .may_settle(&record, None, &caller, fact)
+            .unwrap()
+            .is_some()
+    };
+    let with = |helper: HelperSettleFact| SettleFact {
+        helper: Some(helper),
+        ..answer
+    };
+    let easy = answer.helper.unwrap();
+    assert!(settles(answer));
+    for (refused, why) in [
+        (
+            with(HelperSettleFact {
+                answer_on: false,
+                ..easy
+            }),
+            "answering is off",
+        ),
+        (
+            with(HelperSettleFact {
+                choice_easy: false,
+                ..easy
+            }),
+            "the choice is costly",
+        ),
+        (
+            with(HelperSettleFact {
+                access: true,
+                ..easy
+            }),
+            "an access question",
+        ),
+        (
+            SettleFact {
+                helper: None,
+                ..answer
+            },
+            "no helper facts",
+        ),
+        (
+            SettleFact {
+                still_screening: false,
+                ..answer
+            },
+            "already shown",
+        ),
+        (
+            SettleFact {
+                ask_kind: OwnerAskKind::Rule,
+                ..answer
+            },
+            "a rule question",
+        ),
+        (
+            SettleFact {
+                stale_rule_basis: true,
+                ..answer
+            },
+            "a stale rule",
+        ),
+    ] {
+        assert!(!settles(refused), "[DHLP-011|cedar] {why}");
+    }
 
     let tool_policy = CedarToolPolicyEvaluator::new().expect("tool policy");
     let claude = ToolSource::Agent(AgentId::parse("claude").unwrap());

@@ -850,6 +850,10 @@ fn context(
                         RestrictedExpression::new_bool(helper.send_back_on),
                     ),
                     ("answerOn", RestrictedExpression::new_bool(helper.answer_on)),
+                    (
+                        "choiceEasy",
+                        RestrictedExpression::new_bool(helper.choice_easy),
+                    ),
                     ("access", RestrictedExpression::new_bool(helper.access)),
                 ])?,
             ));

@@ -1,4 +1,5 @@
 //! Submit and exact-turn Stop consume the SDK mutation coordinator.
+use super::decision_log::FollowUp;
 use super::{
     conversation_session, load_conversation, ConversationCaller, ConversationDisposition,
     ConversationError, ConversationId, ConversationService, SubmissionMode, SubmissionReceipt,
@@ -281,6 +282,18 @@ impl ConversationService {
         refuse_deleted(self, &id, &access)
             .await
             .map_err(MutationFailure::Target)?;
+        if let Some(ask) = &message.follow_up_of {
+            self.admit_follow_up(&id, &access, ask)
+                .await
+                .map_err(MutationFailure::Target)?;
+        }
+        let follow_up = message.follow_up_of.clone().map(|ask| FollowUp {
+            conversation: id.clone(),
+            ask_id: ask,
+            by: access.answerer().clone(),
+            execution: execution_id.clone(),
+            text: message.text.clone(),
+        });
         let service = self.clone();
         let delivery = Arc::new(Mutex::new(None));
         let captured = delivery.clone();
@@ -339,6 +352,11 @@ impl ConversationService {
             if let Err(error) = self.repair_decision(&id, Some(&ask)).await {
                 tracing::warn!(%id, ?error, "the dispatched answer still needs its decision recorded");
             }
+        }
+        if let (Some(follow_up), Some(MutationOutcome::Dispatched)) =
+            (follow_up, progress.outcome())
+        {
+            self.keep_follow_up(follow_up).await;
         }
         match progress.outcome() {
             Some(MutationOutcome::NoEffect | MutationOutcome::RefusedBeforeAttempt) => {
@@ -1105,6 +1123,15 @@ pub(super) fn submission_fingerprint(
             .push(ask);
     } else if message.returns_ask {
         return Err(ConversationError::InvalidInput);
+    }
+    if let Some(ask_id) = &message.follow_up_of {
+        if message.expected_ask_id.is_some() || !is_interaction_key(ask_id) {
+            return Err(ConversationError::InvalidInput);
+        }
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!(["follow_up", ask_id]));
     }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();

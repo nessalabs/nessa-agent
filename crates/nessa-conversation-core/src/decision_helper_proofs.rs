@@ -1,8 +1,8 @@
 use crate::decision_helper::{
     apply_screening_verdict, auto_pick_due_if_shown, fold_agreement, initial_screening_state,
-    next_helper_turn_step, sweep_screening_deadline, AskScreeningKind, HelperCapabilities,
-    HelperTurnStep, ScreeningPhase, ScreeningVerdictKind, ScreeningVerdictResult,
-    HELPER_TURN_RETRY_WINDOW_MS, SCREENING_TIMEOUT_MS,
+    next_helper_turn_step, sweep_screening_deadline, AskScreeningKind, EasyChoices,
+    HelperCapabilities, HelperTurnStep, ScreeningPhase, ScreeningVerdictKind,
+    ScreeningVerdictResult, HELPER_TURN_RETRY_WINDOW_MS, SCREENING_TIMEOUT_MS,
 };
 use crate::decision_voice_lease::auto_pick_due_ms;
 
@@ -78,7 +78,7 @@ fn proof_screening_deadline_always_surfaces_when_due() {
 }
 
 #[kani::proof]
-fn proof_late_verdict_always_dropped_and_answer_disabled() {
+fn proof_late_verdict_always_dropped_and_settling_verdicts_only_eligible() {
     let kind = any_kind();
     let verdict = any_verdict();
     let shown_at_ms: u64 = kani::any();
@@ -101,7 +101,7 @@ fn proof_late_verdict_always_dropped_and_answer_disabled() {
         ScreeningVerdictKind::Answer,
         now_ms,
     );
-    assert_eq!(answer_res, ScreeningVerdictResult::RejectedDisabled);
+    assert_eq!(answer_res, ScreeningVerdictResult::AnswerEligible);
     let return_res = apply_screening_verdict(
         screening,
         AskScreeningKind::Decision,
@@ -174,4 +174,40 @@ fn proof_agreement_fold_bounded_and_exact() {
     assert_eq!(counts.guessed, expected_guessed);
     assert_eq!(counts.predicted, expected_predicted);
     kani::cover!(counts.guessed > 0 && counts.guessed < counts.predicted);
+}
+
+#[kani::proof]
+fn proof_helper_answers_only_when_chosen_and_screening() {
+    let level = match kani::any::<u8>() % 3 {
+        0 => EasyChoices::You,
+        1 => EasyChoices::Wait,
+        _ => EasyChoices::Helper,
+    };
+    let screen_on: bool = kani::any();
+    assert_eq!(
+        level.helper_answers(screen_on),
+        screen_on && level == EasyChoices::Helper
+    );
+    assert_eq!(level.picks_after_wait(), level != EasyChoices::You);
+    if level.helper_answers(screen_on) {
+        assert!(level.picks_after_wait());
+    }
+    kani::cover!(level.helper_answers(screen_on));
+}
+
+#[kani::proof]
+fn proof_answer_never_settles_an_unscreened_kind() {
+    let kind = any_kind();
+    let result = apply_screening_verdict(
+        ScreeningPhase::Screening {
+            deadline_ms: kani::any(),
+        },
+        kind,
+        ScreeningVerdictKind::Answer,
+        kani::any(),
+    );
+    assert_eq!(
+        result == ScreeningVerdictResult::AnswerEligible,
+        kind == AskScreeningKind::Decision
+    );
 }

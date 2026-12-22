@@ -3580,8 +3580,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationUnarchive
         | ProductMethod::ConversationRename
         | ProductMethod::ConversationDecisions
-        | ProductMethod::ConversationDecisionSettings
-        | ProductMethod::ConversationSetDecisionSettings
+        | ProductMethod::DecisionHelperSettings
         | ProductMethod::ConversationPauseAutoPick
         | ProductMethod::DecisionExplain
         | ProductMethod::DecisionLog

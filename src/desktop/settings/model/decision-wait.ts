@@ -29,12 +29,21 @@ export function parse(
   return { seconds: amount * units[unit].seconds }
 }
 
+export function waitWords(seconds: number): string {
+  const wait = split(seconds)
+  return `${wait.amount} ${wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit}`
+}
+
 export function autoPickWords(settings: {
-  readonly autoPick: boolean
-  readonly autoPickAfterSeconds: number
+  readonly easyChoices: "you" | "wait" | "helper"
+  readonly easyAfterSeconds: number
 }): string {
-  if (!settings.autoPick) return "Auto-pick off"
-  const wait = split(settings.autoPickAfterSeconds)
-  const unit = wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit
-  return `Auto-pick after ${wait.amount} ${unit}`
+  switch (settings.easyChoices) {
+    case "you":
+      return "Auto-pick off"
+    case "wait":
+      return `Auto-pick after ${waitWords(settings.easyAfterSeconds)}`
+    case "helper":
+      return "Helper answers easy choices"
+  }
 }

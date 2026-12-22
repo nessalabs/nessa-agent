@@ -20,6 +20,15 @@ pub const MAX_SCREENING_REASON_BYTES: usize = 240;
 /// Maximum UTF-8 byte length of a helper one-line "why you" summary.
 pub const MAX_WHY_YOU_BYTES: usize = 160;
 
+/// Maximum UTF-8 byte length of one kept change to a decision.
+pub const MAX_DECISION_CHANGE_BYTES: usize = 240;
+
+/// Newest changes kept on one decision.
+pub const MAX_DECISION_CHANGES: usize = 16;
+
+/// How long an ask the helper answered stays in its list (7 days).
+pub const ANSWERED_LISTED_MS: u64 = 604_800_000;
+
 /// How long an undelivered learn or reason turn is retried before it is closed (24 hours).
 pub const HELPER_TURN_RETRY_WINDOW_MS: u64 = 86_400_000;
 
@@ -58,8 +67,54 @@ pub enum ScreeningVerdictKind {
     Surface,
     /// Return the ask to the coding agent.
     Return,
-    /// Answer the ask automatically (disabled until Phase 6).
+    /// Answer the ask with one of its choices.
     Answer,
+}
+
+/// Who settles an easy-to-undo ask when the person does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EasyChoices {
+    /// Nobody: every ask waits for the person.
+    You,
+    /// The recommended choice is picked once the wait is over.
+    Wait,
+    /// The decision helper may answer at once; the wait applies when it does not.
+    Helper,
+}
+
+impl EasyChoices {
+    /// The stored and published name (`O(1)` time/space).
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::You => "you",
+            Self::Wait => "wait",
+            Self::Helper => "helper",
+        }
+    }
+
+    /// Read a stored or published name (`O(1)` time/space).
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "you" => Some(Self::You),
+            "wait" => Some(Self::Wait),
+            "helper" => Some(Self::Helper),
+            _ => None,
+        }
+    }
+
+    /// Whether the recommended choice is picked after the wait (`O(1)` time/space).
+    #[must_use]
+    pub const fn picks_after_wait(self) -> bool {
+        !matches!(self, Self::You)
+    }
+
+    /// Whether the helper may answer, given whether it screens asks (`O(1)` time/space).
+    #[must_use]
+    pub const fn helper_answers(self, screen_on: bool) -> bool {
+        screen_on && matches!(self, Self::Helper)
+    }
 }
 
 /// Outcome of applying a helper screening verdict to an ask.
@@ -74,8 +129,8 @@ pub enum ScreeningVerdictResult {
     ReturnEligible,
     /// The ask was no longer screening or not screenable; verdict is dropped.
     DroppedLate,
-    /// The requested verdict is not offered yet.
-    RejectedDisabled,
+    /// The ask is still screening, so `decision.settle` decides the answer.
+    AnswerEligible,
 }
 
 /// Effective helper capabilities for deciding whether an ask enters screening.
@@ -155,7 +210,7 @@ pub const fn apply_screening_verdict(
             shown_at_ms: now_ms,
         },
         ScreeningVerdictKind::Return => ScreeningVerdictResult::ReturnEligible,
-        ScreeningVerdictKind::Answer => ScreeningVerdictResult::RejectedDisabled,
+        ScreeningVerdictKind::Answer => ScreeningVerdictResult::AnswerEligible,
     }
 }
 
@@ -238,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn deadline_sweep_and_verdicts_follow_phase_5_rules() {
+    fn deadline_sweep_and_verdicts_follow_the_screening_rules() {
         let phase = ScreeningPhase::Screening {
             deadline_ms: 21_000,
         };
@@ -260,7 +315,7 @@ mod tests {
                 ScreeningVerdictKind::Answer,
                 5_000
             ),
-            ScreeningVerdictResult::RejectedDisabled
+            ScreeningVerdictResult::AnswerEligible
         );
         assert_eq!(
             apply_screening_verdict(

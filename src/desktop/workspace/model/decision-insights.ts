@@ -1,9 +1,21 @@
 import type { OwnerAsk } from "./workspace-index"
 
+export type EasyChoices = "you" | "wait" | "helper"
+
+export const easyChoiceOptions: readonly {
+  readonly id: EasyChoices
+  readonly label: string
+}[] = [
+  { id: "you", label: "Wait for me" },
+  { id: "wait", label: "Pick after a wait" },
+  { id: "helper", label: "Helper answers" },
+]
+
 export interface HelperSettings {
   readonly screen: boolean
   readonly sendBack: boolean
-  readonly answer: boolean
+  readonly easyChoices: EasyChoices
+  readonly easyAfterSeconds: number
   readonly askWhy: boolean
   readonly ruleQuestions: boolean
   readonly agent?: string
@@ -13,15 +25,25 @@ export interface HelperSettings {
 export const helperSettingKeys = [
   "screen",
   "sendBack",
-  "answer",
   "askWhy",
   "ruleQuestions",
 ] as const satisfies readonly (keyof HelperSettings)[]
 
 export type HelperSettingKey = (typeof helperSettingKeys)[number]
 
-export function isHelperSettingEnabled(key: HelperSettingKey): boolean {
-  return key !== "answer"
+const GUESSES_BEFORE_SUGGESTING = 20
+const SUGGEST_AT_PERCENT = 80
+
+export function suggestsHelperAnswers(
+  settings: HelperSettings,
+  totals: Pick<DecisionTotals, "guessed" | "predicted">,
+): boolean {
+  return (
+    settings.screen &&
+    settings.easyChoices !== "helper" &&
+    totals.predicted >= GUESSES_BEFORE_SUGGESTING &&
+    totals.guessed * 100 >= totals.predicted * SUGGEST_AT_PERCENT
+  )
 }
 
 export function agreementCopy(guessed: number, predicted: number): string {
@@ -37,7 +59,8 @@ export function agreementCount(guessed: number, predicted: number): string {
 export const helperOff: HelperSettings = {
   screen: false,
   sendBack: false,
-  answer: false,
+  easyChoices: "wait",
+  easyAfterSeconds: 300,
   askWhy: false,
   ruleQuestions: false,
 }
@@ -45,7 +68,8 @@ export const helperOff: HelperSettings = {
 export const helperDefault: HelperSettings = {
   screen: true,
   sendBack: false,
-  answer: false,
+  easyChoices: "wait",
+  easyAfterSeconds: 300,
   askWhy: true,
   ruleQuestions: true,
 }
@@ -155,7 +179,6 @@ export interface HelperAnswer {
   readonly question: string
   readonly answer: string
   readonly why: string
-  readonly projectName: string
 }
 
 export interface HelperReturn {
@@ -218,6 +241,11 @@ export type RuleChange =
 
 export type HelperChange =
   | { readonly kind: "set"; readonly key: HelperSettingKey; readonly on: boolean }
+  | {
+      readonly kind: "setEasyChoices"
+      readonly easyChoices: EasyChoices
+      readonly easyAfterSeconds: number
+    }
   | { readonly kind: "inherit" }
   | { readonly kind: "own" }
   | { readonly kind: "setModel"; readonly agent: string; readonly model: string }
@@ -226,8 +254,6 @@ export type HelperChange =
 export type RuleAnswer = "done" | "stale" | "refused" | "unavailable"
 
 export type ReasonAnswer = "saved" | "late" | "refused" | "unavailable"
-
-export type ChangeAnswer = "sent" | "gone" | "refused" | "unavailable"
 
 export type ForgetAnswer = "done" | "gone" | "refused" | "unavailable"
 
@@ -294,18 +320,31 @@ export type HelperTransitionResult =
   | { readonly status: "done"; readonly next: HelperScopeState }
   | { readonly status: "stale" | "refused"; readonly next: HelperScopeState }
 
-function applyFlagToSettings(
-  settings: HelperSettings,
-  key: HelperSettingKey,
-  on: boolean,
-): HelperSettings | undefined {
-  if (key === "answer" && on) return undefined
-  return { ...settings, [key]: on }
-}
-
 function dropModel(settings: HelperSettings): HelperSettings {
   const { agent: _agent, model: _model, ...rest } = settings
   return rest
+}
+
+function changedSettings(
+  settings: HelperSettings,
+  change: Exclude<HelperChange, { readonly kind: "inherit" | "own" }>,
+): HelperSettings | undefined {
+  switch (change.kind) {
+    case "set":
+      return { ...settings, [change.key]: change.on }
+    case "setEasyChoices":
+      return {
+        ...settings,
+        easyChoices: change.easyChoices,
+        easyAfterSeconds: change.easyAfterSeconds,
+      }
+    case "setModel":
+      return change.agent.trim() && change.model.trim()
+        ? { ...settings, agent: change.agent, model: change.model }
+        : undefined
+    case "clearModel":
+      return dropModel(settings)
+  }
 }
 
 export function applyHelperSettingsChange(
@@ -314,81 +353,24 @@ export function applyHelperSettingsChange(
   change: HelperChange,
   baseRev: number,
 ): HelperTransitionResult {
-  if (baseRev !== state.rev) {
-    return { status: "stale", next: state }
+  if (baseRev !== state.rev) return { status: "stale", next: state }
+  const { defaults } = state
+  const rev = state.rev + 1
+  if (change.kind === "inherit" || change.kind === "own") {
+    if (!scopedProject) return { status: "refused", next: state }
+    const own = change.kind === "own" ? (state.own ?? defaults) : undefined
+    return { status: "done", next: { defaults, ...(own ? { own } : {}), rev } }
   }
-  const nextRev = state.rev + 1
-  if (!scopedProject) {
-    if (change.kind === "inherit" || change.kind === "own") {
-      return { status: "refused", next: state }
-    }
-    if (change.kind === "set") {
-      const updated = applyFlagToSettings(state.defaults, change.key, change.on)
-      if (!updated) return { status: "refused", next: state }
-      return {
-        status: "done",
-        next: { ...state, defaults: updated, rev: nextRev },
-      }
-    }
-    if (change.kind === "setModel") {
-      if (!change.agent.trim() || !change.model.trim()) {
-        return { status: "refused", next: state }
-      }
-      return {
-        status: "done",
-        next: {
-          ...state,
-          defaults: { ...state.defaults, agent: change.agent, model: change.model },
-          rev: nextRev,
-        },
-      }
-    }
-    return {
-      status: "done",
-      next: { ...state, defaults: dropModel(state.defaults), rev: nextRev },
-    }
-  }
-  if (change.kind === "inherit") {
-    return {
-      status: "done",
-      next: { defaults: state.defaults, rev: nextRev },
-    }
-  }
-  if (change.kind === "own") {
-    return {
-      status: "done",
-      next: {
-        defaults: state.defaults,
-        own: state.own ?? state.defaults,
-        rev: nextRev,
-      },
-    }
-  }
-  const base = state.own ?? state.defaults
-  if (change.kind === "set") {
-    const updated = applyFlagToSettings(base, change.key, change.on)
-    if (!updated) return { status: "refused", next: state }
-    return {
-      status: "done",
-      next: { defaults: state.defaults, own: updated, rev: nextRev },
-    }
-  }
-  if (change.kind === "setModel") {
-    if (!change.agent.trim() || !change.model.trim()) {
-      return { status: "refused", next: state }
-    }
-    return {
-      status: "done",
-      next: {
-        defaults: state.defaults,
-        own: { ...base, agent: change.agent, model: change.model },
-        rev: nextRev,
-      },
-    }
-  }
+  const settings = changedSettings(
+    scopedProject ? (state.own ?? defaults) : defaults,
+    change,
+  )
+  if (!settings) return { status: "refused", next: state }
   return {
     status: "done",
-    next: { defaults: state.defaults, own: dropModel(base), rev: nextRev },
+    next: scopedProject
+      ? { defaults, own: settings, rev }
+      : { ...state, defaults: settings, rev },
   }
 }
 

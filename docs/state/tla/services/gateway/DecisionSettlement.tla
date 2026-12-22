@@ -41,6 +41,9 @@ LearnEnabled == TRUE
 LearnOnlyConfirmedFlag == TRUE
 SubmitIsIdempotent == TRUE
 CloseOnlyAccepted == TRUE
+HelperAnswersOnlyEasyChoice == TRUE
+HelperSkipsDirect == TRUE
+FollowUpNamesItsAsk == TRUE
 
 TypeOK ==
   /\ st \in [Ids -> {"unasked", "screening", "waiting", "pending", "decided", "returned", "replaced", "withdrawn"}]
@@ -55,7 +58,7 @@ TypeOK ==
   /\ confirmed \in [Ids -> 0..2]
   /\ learned \in [Ids -> 0..2]
   /\ closed \subseteq Ids
-  /\ bad \subseteq {"twoWriters"}
+  /\ bad \subseteq {"twoWriters", "costlyByHelper", "followUpSettled"}
 
 Init ==
   /\ st = [a \in Ids |-> "unasked"]
@@ -72,7 +75,7 @@ Init ==
   /\ closed = {}
   /\ bad = {}
 
-Allowed(w, a, k) ==
+Allowed(w, a, k, easy) ==
   /\ a = newest
   /\ (k = "returned" => w \in {"pill", "helper"})
   /\ CASE w = "chat" ->
@@ -85,7 +88,9 @@ Allowed(w, a, k) ==
             /\ (RequireShownForActor => a \in shown)
             /\ a \in EasyAsks /\ a \in due /\ a \notin held /\ k = "decided"
        [] w = "helper" ->
-            st[a] = "screening" /\ a \notin DirectAsks /\ k = "returned"
+            /\ st[a] = "screening"
+            /\ (HelperSkipsDirect => a \notin DirectAsks)
+            /\ (k = "decided" /\ HelperAnswersOnlyEasyChoice => easy)
 
 Ask ==
   /\ ~lock
@@ -122,15 +127,17 @@ WaitOver(a) ==
   /\ due' = due \cup {a}
   /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, held, confirmed, learned, closed, bad>>
 
-Bind(w, a, k) ==
+Bind(w, a, k, easy) ==
   /\ ~lock
-  /\ Allowed(w, a, k)
+  /\ (easy => a \in EasyAsks)
+  /\ Allowed(w, a, k, easy)
   /\ st' = [st EXCEPT ![a] = "pending"]
   /\ by' = [by EXCEPT ![a] = w]
   /\ kind' = [kind EXCEPT ![a] = k]
   /\ lock' = TRUE
   /\ holder' = a
   /\ bad' = bad \cup (IF \E b \in Ids : st[b] = "pending" THEN {"twoWriters"} ELSE {})
+                 \cup (IF w = "helper" /\ k = "decided" /\ ~easy THEN {"costlyByHelper"} ELSE {})
   /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, closed>>
 
 Confirm ==
@@ -187,10 +194,21 @@ CloseLearn(a) ==
   /\ closed' = closed \cup {a}
   /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
 
+FollowUp(a) ==
+  /\ ~lock /\ st[a] = "decided"
+  /\ IF FollowUpNamesItsAsk \/ newest = 0 \/ st[newest] \notin {"screening", "waiting"}
+     THEN UNCHANGED <<st, by, kind, confirmed, bad>>
+     ELSE /\ st' = [st EXCEPT ![newest] = "decided"]
+          /\ by' = [by EXCEPT ![newest] = "chat"]
+          /\ kind' = [kind EXCEPT ![newest] = "decided"]
+          /\ confirmed' = [confirmed EXCEPT ![newest] = @ + 1]
+          /\ bad' = bad \cup {"followUpSettled"}
+  /\ UNCHANGED <<shown, lock, holder, newest, due, held, learned, closed>>
+
 Next ==
   \/ Ask
-  \/ \E a \in Ids : ScreenSurface(a) \/ ScreenTimeout(a) \/ WaitOver(a) \/ Withdraw(a) \/ Pause(a) \/ Learn(a) \/ CloseLearn(a)
-  \/ \E w \in Writers, a \in Ids, k \in Kinds : Bind(w, a, k)
+  \/ \E a \in Ids : ScreenSurface(a) \/ ScreenTimeout(a) \/ WaitOver(a) \/ Withdraw(a) \/ Pause(a) \/ Learn(a) \/ CloseLearn(a) \/ FollowUp(a)
+  \/ \E w \in Writers, a \in Ids, k \in Kinds, easy \in BOOLEAN : Bind(w, a, k, easy)
   \/ Confirm \/ TakeBack \/ Restart
   \/ \E a \in Ids, d \in BOOLEAN : Recover(a, d)
 
@@ -211,6 +229,12 @@ OneLiveAsk == \A a \in Ids : st[a] \in Live => a = newest
 AutoPickOnlyWhenAllowed ==
   \A a \in Ids : by[a] = "auto" => (a \in EasyAsks /\ a \in shown /\ a \in due /\ a \notin held)
 ReturnedOnlyByPillOrHelper == \A a \in Ids : (kind[a] = "returned") => by[a] \in {"pill", "helper"}
+HelperOnlyEasyChoices ==
+  /\ "costlyByHelper" \notin bad
+  /\ \A a \in Ids : by[a] = "helper" => a \notin DirectAsks
+  /\ \A a \in Ids : (by[a] = "helper" /\ kind[a] = "decided") => (a \in EasyAsks /\ a \notin shown)
+FollowUpsSettleOnlyTheirAsk ==
+  "followUpSettled" \notin bad
 LockNamesThePendingAsk == lock => (holder \in Ids /\ st[holder] = "pending")
 AccessNeverScreened ==
   \A a \in DirectAsks : st[a] # "screening" /\ (st[a] # "unasked" => a \in shown)

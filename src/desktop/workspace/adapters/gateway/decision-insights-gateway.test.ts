@@ -5,6 +5,7 @@ import {
   type DecisionOverviewResult,
   type RuleChanged,
 } from "@nessa/client"
+import { decisionSettingsGateway } from "../../../settings/adapters/decision-settings-gateway"
 import type { WorkspaceUpdate } from "../../application/ports"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
@@ -83,7 +84,8 @@ function makeOverview(
       defaults: {
         screen: true,
         sendBack: false,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: true,
       },
@@ -112,12 +114,14 @@ function makeClient(
         truncated: false,
       }),
       changeRule: vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
+      decisionHelperSettings: vi.fn().mockResolvedValue(makeOverview().helper),
       setDecisionHelper: vi.fn().mockResolvedValue({
         helper: {
           defaults: {
             screen: true,
             sendBack: false,
-            answer: false,
+            easyChoices: "wait" as const,
+            easyAfterSeconds: 300,
             askWhy: true,
             ruleQuestions: true,
           },
@@ -1021,14 +1025,16 @@ describe("decisionInsightsGateway", () => {
           defaults: {
             screen: true,
             sendBack: false,
-            answer: false,
+            easyChoices: "wait" as const,
+            easyAfterSeconds: 300,
             askWhy: true,
             ruleQuestions: true,
           },
           own: {
             screen: true,
             sendBack: true,
-            answer: false,
+            easyChoices: "wait" as const,
+            easyAfterSeconds: 300,
             askWhy: true,
             ruleQuestions: false,
           },
@@ -1168,14 +1174,6 @@ describe("decisionInsightsGateway", () => {
     await expect(
       gateway.setHelper("gw:org-acme:payments", { kind: "inherit" }, 4),
     ).resolves.toEqual({ status: "stale" })
-    await expect(
-      gateway.setHelper(
-        "gw:org-acme:payments",
-        { kind: "set", key: "answer", on: true },
-        4,
-      ),
-    ).resolves.toEqual({ status: "refused" })
-
     changeListeners.forEach((l) => l({ kind: "resync" }))
     await Promise.resolve()
     expect(offSpy).toHaveBeenCalledTimes(1)
@@ -1344,7 +1342,8 @@ describe("decisionInsightsGateway", () => {
         defaults: {
           screen: true,
           sendBack: true,
-          answer: false,
+          easyChoices: "wait" as const,
+          easyAfterSeconds: 300,
           askWhy: true,
           ruleQuestions: true,
           agent: "claude",
@@ -1428,7 +1427,8 @@ describe("decisionInsightsGateway", () => {
         defaults: {
           screen: true,
           sendBack: true,
-          answer: false,
+          easyChoices: "wait" as const,
+          easyAfterSeconds: 300,
           askWhy: true,
           ruleQuestions: true,
           agent: "claude",
@@ -1450,6 +1450,60 @@ describe("decisionInsightsGateway", () => {
       baseRev: 2,
     })
     unsub()
+  })
+
+  it("[DHLP-013|test|one-easy-choice-setting] Settings and the composer read and save through the same source as the Overview", async () => {
+    const flags = makeOverview().helper.defaults
+    const kept = {
+      defaults: flags,
+      own: { ...flags, easyChoices: "helper" as const, easyAfterSeconds: 600 },
+      rev: 4,
+    }
+    const decisionHelperSettings = vi.fn().mockResolvedValue(kept)
+    const setDecisionHelper = vi
+      .fn()
+      .mockResolvedValue({ helper: { defaults: flags, rev: 5 } })
+    const client = makeClient({ decisionHelperSettings, setDecisionHelper })
+    const reached: string[] = []
+    const insights = decisionInsightsGateway({
+      connected: async (gatewayId) => {
+        reached.push(gatewayId)
+        return client
+      },
+      activeWorkspaceId: () => "org-acme",
+    })
+    const changed = vi.fn()
+    const unsubscribe = insights.subscribe(changed)
+    const settings = decisionSettingsGateway(insights)
+    reached.length = 0
+
+    await expect(settings.read()).resolves.toEqual({
+      easyChoices: "helper",
+      easyAfterSeconds: 600,
+      rev: 4,
+    })
+    await settings.read("gw:org-other:payments")
+    expect(decisionHelperSettings.mock.calls).toEqual([[undefined], ["payments"]])
+    expect(reached).toEqual(["org-acme", "org-other"])
+
+    changed.mockClear()
+    const next = { easyChoices: "wait", easyAfterSeconds: 300, rev: 4 } as const
+    await expect(settings.set(next)).resolves.toEqual({
+      easyChoices: "wait",
+      easyAfterSeconds: 300,
+      rev: 5,
+    })
+    expect(setDecisionHelper).toHaveBeenCalledWith({
+      change: { kind: "setEasyChoices", easyChoices: "wait", easyAfterSeconds: 300 },
+      baseRev: 4,
+    })
+    expect(changed).toHaveBeenCalled()
+
+    setDecisionHelper.mockRejectedValueOnce(
+      new NessaRpcError(ConversationErrorCode.RuleStale, "changed elsewhere"),
+    )
+    await expect(settings.set(next)).rejects.toThrow("stale")
+    unsubscribe()
   })
 
   it("[DHLP-002|test|screening-transition-refreshes-queue] refreshes helper queue and notifies when an ask transitions from screening to surfaced on the same askId", async () => {

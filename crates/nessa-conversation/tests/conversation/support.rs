@@ -1450,9 +1450,6 @@ pub struct MemorySummaries {
     /// Each conversation's decisions, oldest first.
     pub decisions:
         Mutex<HashMap<ConversationId, Vec<nessa_protocol::conversation::view::OwnerDecision>>>,
-    /// Each owner's decision settings, keyed by organization and owner.
-    pub decision_settings:
-        Mutex<HashMap<(String, String), nessa_protocol::conversation::view::DecisionSettings>>,
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
@@ -1699,32 +1696,6 @@ impl ConversationSummaries for MemorySummaries {
             }
         }
         Box::pin(async move { Ok(out) })
-    }
-    fn decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, nessa_protocol::conversation::view::DecisionSettings> {
-        let kept = self
-            .decision_settings
-            .lock()
-            .unwrap()
-            .get(&(organization.as_str().to_owned(), owner.as_str().to_owned()))
-            .copied()
-            .unwrap_or_default();
-        Box::pin(async move { Ok(kept) })
-    }
-    fn save_decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-        settings: nessa_protocol::conversation::view::DecisionSettings,
-    ) -> ConversationFuture<'_, ()> {
-        self.decision_settings.lock().unwrap().insert(
-            (organization.as_str().to_owned(), owner.as_str().to_owned()),
-            settings,
-        );
-        Box::pin(async { Ok(()) })
     }
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         let id = id.clone();

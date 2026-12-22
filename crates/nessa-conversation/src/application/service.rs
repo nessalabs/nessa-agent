@@ -5009,6 +5009,7 @@ impl ConversationService {
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
             let returns_ask = message.returns_ask;
+            let follows_up = message.follow_up_of.is_some();
             let voice_grant_id = message.voice_grant_id.clone();
             let settle_text = message.text.clone();
             let expected_selection = message.expected_selection.clone();
@@ -5616,8 +5617,7 @@ impl ConversationService {
                 return Err(ConversationError::TurnRunning.into());
             }
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
-            let settler = writer
-                .is_person()
+            let settler = (writer.is_person() && !follows_up)
                 .then(|| {
                     settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),

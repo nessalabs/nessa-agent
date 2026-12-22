@@ -1,30 +1,41 @@
-/**
- * How the person's decisions behave, for Settings › Chat settings ›
- * Decisions: the window's client (`client.conversation`), which checks each
- * answer against the protocol, read as it is.
- */
-import type { ConversationApi, DecisionSettings } from "@nessa/client"
+import type { DecisionInsightsSource } from "../../workspace"
+import type { HelperSettings } from "../../workspace/model/decision-insights"
 
-/** What Settings asks of the window's gateway client. */
-export interface DecisionSettingsClient {
-  readonly conversation: Pick<ConversationApi, "decisionSettings" | "setDecisionSettings">
-}
+export type EasyChoiceSettings = Pick<
+  HelperSettings,
+  "easyChoices" | "easyAfterSeconds"
+> & { readonly rev: number }
 
-/** Auto-pick, as Settings reads and saves it. */
 export interface DecisionSettingsGateway {
-  read(): Promise<DecisionSettings>
-  /** Keep `settings`; answers with what the gateway kept. */
-  set(settings: DecisionSettings): Promise<DecisionSettings>
+  read(projectId?: string): Promise<EasyChoiceSettings>
+  set(settings: EasyChoiceSettings): Promise<EasyChoiceSettings>
 }
 
-export function decisionSettingsGateway({
-  connected,
-}: {
-  connected: () => Promise<DecisionSettingsClient>
-}): DecisionSettingsGateway {
+function easyOf(settings: HelperSettings, rev: number): EasyChoiceSettings {
   return {
-    read: async () => (await connected()).conversation.decisionSettings(),
-    set: async (settings) =>
-      (await connected()).conversation.setDecisionSettings(settings),
+    easyChoices: settings.easyChoices,
+    easyAfterSeconds: settings.easyAfterSeconds,
+    rev,
+  }
+}
+
+export function decisionSettingsGateway(
+  source: Pick<DecisionInsightsSource, "helper" | "setHelper">,
+): DecisionSettingsGateway {
+  return {
+    read: async (projectId) => {
+      const kept = await source.helper(projectId ?? null)
+      return easyOf(kept.own ?? kept.defaults, kept.rev)
+    },
+    set: async ({ rev, easyChoices, easyAfterSeconds }) => {
+      const saved = await source.setHelper(
+        null,
+        { kind: "setEasyChoices", easyChoices, easyAfterSeconds },
+        rev,
+      )
+      if (saved.status !== "done")
+        throw new Error(`The easy choices were not saved: ${saved.status}`)
+      return easyOf(saved.helper.defaults, saved.helper.rev)
+    },
   }
 }

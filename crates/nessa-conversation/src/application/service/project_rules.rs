@@ -12,6 +12,7 @@ use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, 
 use nessa_protocol::conversation::view::{
     is_interaction_key, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, OwnerDecisionOutcome, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
+    MAX_AUTO_PICK_SECONDS, MIN_AUTO_PICK_SECONDS,
 };
 use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
@@ -1633,10 +1634,11 @@ impl ConversationService {
             }
         }
         let change = match change {
-            HelperSettingsChange::Set {
-                key: crate::application::HelperSettingsKey::Answer,
-                value: true,
-            } => return Err(ConversationError::HelperAnswerDisabled),
+            HelperSettingsChange::SetEasyChoices { after_seconds, .. }
+                if !(MIN_AUTO_PICK_SECONDS..=MAX_AUTO_PICK_SECONDS).contains(&after_seconds) =>
+            {
+                return Err(ConversationError::InvalidInput)
+            }
             HelperSettingsChange::SetModel { agent, model } => {
                 let (agent, model) = self.validate_helper_model_selection(&agent, &model).await?;
                 HelperSettingsChange::SetModel { agent, model }

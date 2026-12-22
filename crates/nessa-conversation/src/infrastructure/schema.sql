@@ -234,6 +234,7 @@ CREATE TABLE owner_decisions (
     screening_stakes TEXT CHECK (screening_stakes IS NULL OR screening_stakes IN ('low', 'medium', 'high')),
     screening_why_you TEXT CHECK (screening_why_you IS NULL OR length(CAST(screening_why_you AS BLOB)) <= 160),
     screening_note TEXT CHECK (screening_note IS NULL OR length(CAST(screening_note AS BLOB)) <= 240),
+    helper_reason TEXT CHECK (helper_reason IS NULL OR length(CAST(helper_reason AS BLOB)) BETWEEN 1 AND 240),
     surface_cause TEXT CHECK (surface_cause IS NULL OR surface_cause IN ('verdict', 'timeout', 'helper_off', 'turn_ended', 'dispatch_failed')),
     reopened_ask_id TEXT,
     reopened_by TEXT,
@@ -251,18 +252,6 @@ CREATE INDEX owner_decisions_learn_owed ON owner_decisions (settled_at_ms)
     WHERE outcome IS NOT NULL AND learn_closed_at_ms IS NULL;
 CREATE INDEX owner_decisions_reason_owed ON owner_decisions (explained_at_ms)
     WHERE reason IS NOT NULL AND reason_closed_at_ms IS NULL;
-
--- How each owner's decisions behave: whether an ask its agent allowed it on
--- is answered with its recommended choice after `auto_pick_after_seconds`
--- with no answer. No row is the default, on after five minutes. The bounds
--- are MIN/MAX_AUTO_PICK_SECONDS (nessa-protocol view.rs).
-CREATE TABLE decision_settings (
-    organization TEXT NOT NULL,
-    owner TEXT NOT NULL,
-    auto_pick INTEGER NOT NULL CHECK (auto_pick IN (0, 1)),
-    auto_pick_after_seconds INTEGER NOT NULL CHECK (auto_pick_after_seconds BETWEEN 60 AND 86400),
-    PRIMARY KEY (organization, owner)
-) STRICT, WITHOUT ROWID;
 
 -- Each move of a conversation to another owner (`owner.transfer`): the
 -- owner it left and the one it joined, who asked, through which surface and
@@ -374,7 +363,8 @@ CREATE TABLE helper_settings (
     rev INTEGER NOT NULL DEFAULT 1 CHECK (rev >= 1),
     screen INTEGER NOT NULL DEFAULT 1 CHECK (screen IN (0, 1)),
     send_back INTEGER NOT NULL DEFAULT 0 CHECK (send_back IN (0, 1)),
-    answer INTEGER NOT NULL DEFAULT 0 CHECK (answer IN (0, 1)),
+    easy_choices TEXT NOT NULL DEFAULT 'wait' CHECK (easy_choices IN ('you', 'wait', 'helper')),
+    easy_after_seconds INTEGER NOT NULL DEFAULT 300 CHECK (easy_after_seconds BETWEEN 60 AND 86400),
     ask_why INTEGER NOT NULL DEFAULT 1 CHECK (ask_why IN (0, 1)),
     rule_questions INTEGER NOT NULL DEFAULT 1 CHECK (rule_questions IN (0, 1)),
     agent TEXT CHECK (agent IS NULL OR (length(agent) > 0 AND length(CAST(agent AS BLOB)) <= 64)),
@@ -411,4 +401,4 @@ CREATE INDEX helper_notes_by_topic ON helper_notes (organization_id, project_id,
     WHERE topic_key IS NOT NULL;
 CREATE INDEX helper_notes_by_owner_note ON helper_notes (organization_id, owner_id, note_id);
 
-PRAGMA user_version = 25;
+PRAGMA user_version = 26;
