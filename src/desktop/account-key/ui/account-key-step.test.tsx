@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { act, StrictMode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  CloudProvider,
+  CloudRefused,
+  type AccountKeyChange,
+  type AccountKeySource,
+  type AccountKeyStanding,
+  type CloudRefusal,
+} from "../../cloud"
+import {
+  inMemoryAccountKey,
+  sampleRecoveryCode,
+} from "../../cloud/adapters/in-memory/in-memory-account-key"
+import { standInWorld } from "../../cloud/testing/stand-in-world"
+import { VaultProvider } from "../../../vault"
+import { PretendVault, pretendCode } from "../../../vault/testing/pretend-vault"
+import { AccountKeyStep, type AccountKeyStepEnd } from ".."
+
+let host: HTMLElement
+let root: Root
+let vault: PretendVault
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vault = new PretendVault("7391", 1)
+  vault.state = "unlocked"
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+const none: AccountKeyStanding = { kind: "none" }
+const settle = () => act(async () => new Promise((done) => setTimeout(done)))
+
+async function starts(
+  seed: AccountKeyStanding,
+  wrap: (source: AccountKeySource) => AccountKeySource = (source) => source,
+) {
+  const inner = inMemoryAccountKey(
+    seed,
+    standInWorld().ports,
+    () => vault.codeSetAt !== undefined,
+  )
+  const sent: { id: string; change: AccountKeyChange }[] = []
+  const wrapped = wrap(inner)
+  const sources = {
+    accountKey: {
+      ...wrapped,
+      change: (id: string, change: AccountKeyChange) => {
+        sent.push({ id, change })
+        return wrapped.change(id, change)
+      },
+    },
+  }
+  const ends: AccountKeyStepEnd[] = []
+  let ids = 0
+  const newId = () => `id-${++ids}`
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <VaultProvider source={vault}>
+          <CloudProvider sources={sources} newId={newId}>
+            <AccountKeyStep account="me" onEnd={(end) => ends.push(end)} />
+          </CloudProvider>
+        </VaultProvider>
+      </StrictMode>,
+    ),
+  )
+  await settle()
+  return { inner, sent, ends }
+}
+
+const failing =
+  (times: number, refusal: CloudRefusal, applied = false) =>
+  (source: AccountKeySource): AccountKeySource => {
+    let left = times
+    return {
+      ...source,
+      change: async (id, change) => {
+        if (left === 0) return source.change(id, change)
+        left -= 1
+        if (applied) await source.change(id, change)
+        throw new CloudRefused(refusal)
+      },
+    }
+  }
+
+const said = () => document.querySelector('[role="dialog"]')?.textContent ?? ""
+async function press(name: string) {
+  const found = [...document.querySelectorAll("button")].find(
+    (each) => each.textContent === name,
+  )
+  if (!found || found.disabled) throw new Error(`No button to press: ${name}`)
+  await act(async () => found.click())
+  await settle()
+}
+async function type(value: string) {
+  const field = document.querySelector<HTMLInputElement>('[role="dialog"] input')
+  if (!field) throw new Error("No field")
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      value,
+    )
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+describe("making the account key before something is kept private", () => {
+  it("ACCOUNTKEY-011 has-a-code: makes the key once and shows nothing", async () => {
+    const { inner, sent, ends } = await starts(none)
+    expect(sent.map(({ change }) => change)).toEqual([{ kind: "create" }])
+    expect(inner.isOpen()).toBe(true)
+    expect(said()).toBe("")
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 already-here: changes nothing", async () => {
+    const { sent, ends } = await starts({
+      kind: "open",
+      servers: "only_me",
+      requests: [],
+    })
+    expect(sent).toEqual([])
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-012 no-code: keeps the recovery code first, then makes the key", async () => {
+    vault.codeSetAt = undefined
+    const { inner, ends } = await starts(none)
+    expect(said()).toContain(pretendCode)
+    expect(inner.isOpen()).toBe(false)
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    expect(inner.isOpen()).toBe(true)
+    expect(ends).toEqual([{ kind: "ready" }])
+    expect(said()).toBe("")
+  })
+
+  it("ACCOUNTKEY-012 code-cancelled: makes no key", async () => {
+    vault.codeSetAt = undefined
+    const { inner, ends } = await starts(none)
+    await press("Cancel")
+    expect(ends).toEqual([{ kind: "cancelled" }])
+    expect(inner.isOpen()).toBe(false)
+  })
+
+  it("ACCOUNTKEY-012 code-made-elsewhere: does not ask for a second code", async () => {
+    vault.codeSetAt = undefined
+    const { ends } = await starts(none, failing(2, { kind: "recovery_code_missing" }))
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    expect(vault.calls.filter((call) => call.startsWith("confirm"))).toHaveLength(1)
+    expect(said()).not.toContain(pretendCode)
+    expect(said()).toContain("Make a recovery code in Settings")
+    await press("Close")
+    expect(ends).toEqual([{ kind: "failed", refusal: { kind: "recovery_code_missing" } }])
+  })
+
+  it("ACCOUNTKEY-011 vault-stays-locked: ends as cancelled and asks nothing", async () => {
+    vault.state = "locked"
+    const { sent, ends } = await starts(none)
+    expect(ends).toEqual([])
+    await press("Later")
+    expect(ends).toEqual([{ kind: "cancelled" }])
+    expect(sent).toEqual([])
+  })
+
+  it("ACCOUNTKEY-011 vault-opened: goes on once the vault is open", async () => {
+    vault.state = "locked"
+    const { ends } = await starts(none)
+    await type("7391")
+    await press("Unlock")
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 key-elsewhere: opens it here instead of making another", async () => {
+    const { sent, ends } = await starts({ kind: "locked", devices: ["MacBook Pro"] })
+    expect(said()).toContain("Approve this computer on MacBook Pro")
+    await press("Use recovery code")
+    await type(sampleRecoveryCode)
+    await press("Open")
+    expect(sent.map(({ change }) => change.kind)).toEqual(["use_recovery_code"])
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 opening-closed: ends as cancelled", async () => {
+    const { ends } = await starts({ kind: "locked", devices: [] })
+    await act(async () =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      ),
+    )
+    expect(ends).toEqual([{ kind: "cancelled" }])
+  })
+
+  it("ACCOUNTKEY-011 lost-answer: a key that was made counts, without another press", async () => {
+    const { sent, ends } = await starts(none, failing(1, { kind: "unanswered" }, true))
+    expect(sent).toHaveLength(1)
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 never-arrived: sends the same id again", async () => {
+    const { sent, ends } = await starts(none, failing(1, { kind: "unanswered" }))
+    expect(said()).toContain("Nessa Cloud didn’t answer")
+    expect(ends).toEqual([])
+    await press("Try again")
+    expect(sent.map(({ id }) => id)).toEqual([sent[0]?.id, sent[0]?.id])
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 refused: says why and ends as failed when closed", async () => {
+    const { ends } = await starts(none, failing(1, { kind: "signed_out" }))
+    expect(said()).toContain("Sign in again")
+    expect(said()).not.toContain("Try again")
+    await press("Close")
+    expect(ends).toEqual([{ kind: "failed", refusal: { kind: "signed_out" } }])
+  })
+})

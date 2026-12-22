@@ -40,12 +40,50 @@ stateDiagram-v2
     Open --> [*]
 ```
 
+## Making the key
+
+A person has no account key until something needs one: syncing, or a private page.
+Any screen can put `AccountKeyStep` in front of that. It shows nothing when there is
+nothing to ask, and ends once with **ready**, **cancelled** or **failed**. Only
+**ready** means that this computer holds the key, so only then does the screen go on.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unlocking
+    Unlocking --> Looking: the vault is open
+    Unlocking --> Cancelled: the vault stays locked
+    Looking --> Ready: the key is here
+    Looking --> OpenHere: another computer has it
+    Looking --> Making: nobody has one
+    Making --> Ready: made
+    Making --> Code: no recovery code yet
+    Code --> Making: the code was typed back
+    Code --> Cancelled: closed
+    Making --> OpenHere: another computer was first
+    OpenHere --> Ready: approved, or the recovery code
+    OpenHere --> Cancelled: closed
+    Looking --> Problem: no answer
+    Making --> Problem: refused, or the answer was lost
+    Problem --> Making: try again
+    Problem --> Looking: read again
+    Problem --> Failed: closed
+    Ready --> [*]
+    Cancelled --> [*]
+    Failed --> [*]
+```
+
+The gateway says whether a recovery code is missing. The step never judges that
+itself, and asks for one code at most.
+
 ## Who owns what
 
 | Fact | Owner |
 | --- | --- |
 | Whether this computer can open things, who asked, who may unlock | `AccountKeySource` |
 | Whether a change arrived, and its one id when it is sent again | `useHeld` in `src/desktop/cloud` |
+| Whether a key or a recovery code has to be made first | the gateway's answer to `accountKey.create` |
+| Making the code | the vault's `VaultRecoveryCodeDialog` |
+| What the step does next | `src/desktop/account-key/model/making.ts` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
 
@@ -96,6 +134,12 @@ happened the first time.
   Required scenarios: a-computer-asks, asking-looks-often, signed-out, hidden-window, page-shown, late-read, keys-changed, failing-reads
 - **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
   Required scenarios: through-the-gateway
+- **ACCOUNTKEY-011** [property]: The step makes at most one key on its own, and ends as ready only when this computer holds the key. A lost answer is sent again under the same id. It always has a way on or a reason, and ends once.
+  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused
+- **ACCOUNTKEY-012**: Someone without a recovery code keeps one first. Closing it makes no key, and it is asked for once.
+  Required scenarios: no-code, code-cancelled, code-made-elsewhere
+- **ACCOUNTKEY-013**: Turning on "Sync my artifacts" goes through the step, and syncs nothing unless it ended as ready.
+  Required scenarios: sync-turned-on, no-key-no-sync, vault-stays-locked, sync-in-the-window
 
 ## Alternatives
 
@@ -104,11 +148,17 @@ happened the first time.
 - Approving from the row without a dialog. The number has to be compared, so it needs
   a place of its own.
 
+- A step that asks the vault whether it has a recovery code. The gateway already
+  refuses without one, and a second judge could disagree with it.
+
 ## Plan
 
 - [x] The model of what each standing says and offers.
 - [x] The row, the question, opening a new computer and approving one.
 - [x] A story in Chromium and coherence screens.
+- [x] The step that makes the key, and the sync switch in front of it.
+- [ ] Private pages in the Share box go through the step.
+- [ ] Turning syncing on against a real gateway, with its copies adapter.
 
 ## Verification
 
@@ -116,5 +166,8 @@ happened the first time.
   every state of a change, and every order of requests, reviews and closes.
 - `src/desktop/account-key/ui/account-key-screens.test.tsx` presses through the
   screens with the in-memory account key of the Nessa Cloud contract.
+- `src/desktop/account-key/model/making.test.ts` goes through every order of reads,
+  answers, losses and presses of the step, with broken steps that it has to catch.
+- `src/desktop/account-key/ui/account-key-step.test.tsx` presses through the step.
 - `verification/eval/desktop/stories/account-key.ts` does it in Chromium, where the
   approval has to be drawn above Settings to be pressed.

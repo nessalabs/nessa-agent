@@ -67,8 +67,9 @@ const view = params.get("view")
 const directory = params.get("directory")
 
 const vaultLocked = params.get("vault") === "locked"
+const noCode = view === "security-no-code" || params.get("vault") === "no-code"
 const vaultFixture = Object.assign(
-  new PretendVault("7391", view === "security-no-code" ? undefined : 1_798_000_000_000),
+  new PretendVault("7391", noCode ? undefined : 1_798_000_000_000),
   {
     state: vaultLocked ? ("locked" as const) : ("unlocked" as const),
     ...(vaultLocked
@@ -651,13 +652,18 @@ const environments = view?.startsWith("environments")
   : undefined
 const cloudScene = sampleCloudScene(window.location.search)
 const cloudPreview = cloudScene
-  ? sampleCloud(cloudScene, {
-      now: () => 1_700_086_400_000,
-      after: (ms, run) => {
-        const timer = setTimeout(run, ms)
-        return () => clearTimeout(timer)
+  ? sampleCloud(
+      cloudScene,
+      {
+        now: () => 1_700_086_400_000,
+        after: (ms, run) => {
+          const timer = setTimeout(run, ms)
+          return () => clearTimeout(timer)
+        },
       },
-    })
+      () =>
+        params.get("vault") !== "code-elsewhere" && vaultFixture.codeSetAt !== undefined,
+    )
   : undefined
 let previewIds = 0
 
