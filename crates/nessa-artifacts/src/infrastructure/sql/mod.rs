@@ -1,29 +1,35 @@
+mod comments;
+mod library;
 mod rows;
 mod schema;
 
 pub use schema::SCHEMA;
 
 use crate::application::{
-    owner_text, Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed,
-    ChatArtifacts, ChatLink, LinkedArtifact, Released, RemovedArtifact, WriteRequest, WriteTarget,
-    Written,
+    owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
+    AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
+    FacetsBound, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
+    Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
-use crate::domain::{BlobName, Refusal, MAX_RECEIPTS};
+use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
 use async_trait::async_trait;
 use nessa_artifacts_core::{
-    decide_link, decide_release, decide_write, LinkDecision, LinkFacts, Receipt, Release,
-    ReleaseFacts, Room, Standing, Target, WriteDecision,
+    decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
+    Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
-    sessions::{is_document, ArtifactId, ArtifactName},
+    sessions::{is_document, ArtifactId, ArtifactName, PublishedFile},
 };
 use nessa_sql::{params, SqlError, SqlStore, Tx};
 use rows::{Head, Kept};
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 use tokio::sync::Semaphore;
 
 const CONCURRENT: usize = 4;
@@ -101,11 +107,11 @@ impl Event<'_> {
         changed: Changed,
         before: Option<&str>,
         after: Option<&str>,
-    ) -> Result<(), RecordsError> {
-        tx.execute(
+    ) -> Result<u64, RecordsError> {
+        let kept = tx.query_one(
             "INSERT INTO audit(artifact, change, action, conversation, chat_deleted, principal, surface,
                                request, at, before_text, after_text)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING position",
             params![
                 changed.id.to_string(),
                 changed.change,
@@ -120,7 +126,7 @@ impl Event<'_> {
                 after
             ],
         )?;
-        Ok(())
+        Ok(kept.get(0)?)
     }
 }
 
@@ -128,8 +134,8 @@ fn chat_scope(conversation: &ConversationId) -> String {
     format!("chat:{conversation}")
 }
 
-fn owner_scope(owner: &Owner) -> String {
-    format!("owner:{}", owner_text(owner))
+fn owner_scope(owner: &ArtifactOwner) -> String {
+    format!("owner:{}", owned_text(owner))
 }
 
 fn artifact_scope(id: &ArtifactId) -> String {
@@ -146,6 +152,10 @@ fn lock_scope(tx: &mut dyn Tx, scope: &str) -> Result<bool, RecordsError> {
         )?
         .get(0)?;
     Ok(gone_at.is_some())
+}
+
+fn reachable(cursor: u64) -> u64 {
+    cursor.min(i64::MAX as u64)
 }
 
 fn lock_artifact(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Option<Head>, RecordsError> {
@@ -229,6 +239,45 @@ fn owner_held(tx: &mut dyn Tx, owner: &Owner) -> Result<u64, RecordsError> {
             ],
         )?
         .get(0)?)
+}
+
+fn held(
+    tx: &mut dyn Tx,
+    head: Option<&Head>,
+    conversation: Option<&ConversationId>,
+    owner: Option<&Owner>,
+) -> Result<Held, RecordsError> {
+    let made_here = |conversation: &&ConversationId| {
+        head.is_none_or(|head| head.made_in.as_ref() == Some(*conversation))
+    };
+    Ok(Held {
+        artifact: head.map_or(0, |head| head.held),
+        chat: match conversation.filter(made_here) {
+            Some(conversation) => made_held(tx, conversation)?,
+            None => 0,
+        },
+        owner: match owner {
+            Some(owner) => owner_held(tx, owner)?,
+            None => 0,
+        },
+    })
+}
+
+fn left(
+    tx: &mut dyn Tx,
+    id: &ArtifactId,
+    conversation: Option<&ConversationId>,
+) -> Result<Option<RoomLeft>, RecordsError> {
+    if let Some(conversation) = conversation {
+        if link_name(tx, conversation, id)?.is_none() {
+            return Ok(None);
+        }
+    }
+    let Some(head) = rows::read_head(tx, id)? else {
+        return Ok(None);
+    };
+    let held = held(tx, Some(&head), conversation, Some(&head.owner.owner))?;
+    Ok(Some(room_left(head.newest, held)))
 }
 
 fn kept_answer(
@@ -368,21 +417,14 @@ fn write(
         }
         (None, WriteTarget::Artifact { .. }) => None,
     };
-    let made_here = |conversation: &&ConversationId| {
-        head.as_ref()
-            .is_none_or(|head| head.made_in.as_ref() == Some(*conversation))
-    };
     let room = Room {
         size: file.size,
-        artifact_held: head.as_ref().map_or(0, |head| head.held),
-        chat_held: match conversation.filter(made_here) {
-            Some(conversation) => made_held(tx, conversation)?,
-            None => 0,
-        },
-        owner_held: match &owner {
-            Some(owner) => owner_held(tx, owner)?,
-            None => 0,
-        },
+        held: held(
+            tx,
+            head.as_ref(),
+            conversation,
+            owner.as_ref().map(|owner| &owner.owner),
+        )?,
         chat_links: match conversation {
             Some(conversation) => chat_links(tx, conversation)?,
             None => 0,
@@ -395,6 +437,12 @@ fn write(
         Standing {
             chat_gone,
             kept: kept_answer(tx, &scope, principal, request)?,
+            comment_gone: match (&head, write.ask.comment()) {
+                (Some(head), Some(comment)) => {
+                    !comments::holds_thread(tx, &head.id.to_string(), &comment.to_string())?
+                }
+                (None, _) | (_, None) => false,
+            },
             target,
             room,
         },
@@ -423,29 +471,36 @@ fn write(
         },
         (WriteDecision::Add { version }, Some(head)) => {
             rows::insert_version(tx, &head.id, version, write, file)?;
+            let changed = Changed {
+                id: head.id,
+                change: head.change.saturating_add(1),
+            };
+            let seq = event.keep(
+                tx,
+                AuditAction::Versioned,
+                changed,
+                Some(&head.newest.to_string()),
+                Some(&version.to_string()),
+            )?;
+            let recorded_at = write.version.recorded_at_ms;
             tx.execute(
-                "UPDATE artifacts SET newest = ?, held = ?, change = ? WHERE id = ?",
+                "UPDATE artifacts SET newest = ?, held = ?, change = ?, seq = ?,
+                        recent_at = CASE WHEN recent_at < ? THEN ? ELSE recent_at END
+                 WHERE id = ?",
                 params![
                     version,
                     head.held.saturating_add(file.size),
-                    head.change.saturating_add(1),
+                    changed.change,
+                    seq,
+                    recorded_at,
+                    recorded_at,
                     head.id.to_string()
                 ],
-            )?;
-            event.keep(
-                tx,
-                AuditAction::Versioned,
-                Changed {
-                    id: head.id,
-                    change: head.change.saturating_add(1),
-                },
-                Some(&head.newest.to_string()),
-                Some(&version.to_string()),
             )?;
             Written {
                 id: head.id,
                 version,
-                change: head.change.saturating_add(1),
+                change: changed.change,
                 added: true,
             }
         }
@@ -476,24 +531,28 @@ fn create(
         WriteTarget::Unlinked { owner, name, fresh } => (None, owner, name, fresh),
         WriteTarget::Artifact { .. } => return Err(RecordsError::Refused(Refusal::NotFound)),
     };
+    let changed = Changed { id: *id, change: 1 };
+    let seq = event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     tx.execute(
-        "INSERT INTO artifacts(id, organization, owner_kind, owner, name, made_in, created_at,
-                               change, newest, held)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)",
+        "INSERT INTO artifacts(id, organization, owner_kind, owner, app, name, name_folded, made_in,
+                               created_at, change, newest, held, seq, recent_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)",
         params![
             id.to_string(),
-            owner.organization().as_str(),
-            owner.subject().kind(),
-            owner.subject().id(),
+            owner.owner.organization().as_str(),
+            owner.owner.subject().kind(),
+            owner.owner.subject().id(),
+            owner.app.as_str(),
             name.as_str(),
+            FoldedName::of(name.as_str()).as_str(),
             conversation.map(ToString::to_string),
             write.version.recorded_at_ms,
-            file.size
+            file.size,
+            seq,
+            write.version.recorded_at_ms
         ],
     )?;
     rows::insert_version(tx, id, 1, write, file)?;
-    let changed = Changed { id: *id, change: 1 };
-    event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     if let Some(conversation) = conversation {
         if let Some(other) = named {
             tx.execute(
@@ -637,7 +696,15 @@ fn remove(
         "INSERT INTO removed_blobs(blob) SELECT blob FROM versions WHERE artifact = ?",
         params![id],
     )?;
-    for table in ["links", "version_people", "versions"] {
+    for table in [
+        "links",
+        "version_people",
+        "versions",
+        "opened",
+        "comment_threads",
+        "comment_replies",
+        "comment_receipts",
+    ] {
         tx.execute(
             &format!("DELETE FROM {table} WHERE artifact = ?"),
             params![id],
@@ -730,7 +797,7 @@ fn released_before(
 fn release_chat(
     tx: &mut dyn Tx,
     conversation: &ConversationId,
-    owner: &Owner,
+    owner: &ArtifactOwner,
     artifacts: ChatArtifacts,
     event: &Event<'_>,
 ) -> Result<Released, RecordsError> {
@@ -792,7 +859,7 @@ fn move_owner(
     let mut moved = Vec::new();
     for row in made {
         let id = rows::artifact_id(&row.get::<String>(0)?)?;
-        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner == from) else {
+        let Some(head) = lock_artifact(tx, &id)?.filter(|head| &head.owner.owner == from) else {
             continue;
         };
         tx.execute(
@@ -882,7 +949,7 @@ impl ArtifactRecords for SqlArtifactRecords {
     async fn release_chat(
         &self,
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         artifacts: ChatArtifacts,
         by: ActionContext,
         at_ms: u64,
@@ -989,6 +1056,74 @@ impl ArtifactRecords for SqlArtifactRecords {
 
     async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError> {
         self.read_with(move |tx| rows::audit(tx, &id)).await
+    }
+
+    async fn comments(&self, id: ArtifactId, after: u64) -> Result<CommentsRead, RecordsError> {
+        self.read_with(move |tx| comments::read(tx, &id, after))
+            .await
+    }
+
+    async fn replies(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, RecordsError> {
+        self.read_with(move |tx| comments::replies(tx, &id, &thread, before))
+            .await
+    }
+
+    async fn open_threads(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, RecordsError> {
+        self.read_with(move |tx| comments::open_threads(tx, &conversation))
+            .await
+    }
+
+    async fn room_left(
+        &self,
+        id: ArtifactId,
+        conversation: Option<ConversationId>,
+    ) -> Result<Option<RoomLeft>, RecordsError> {
+        self.read_with(move |tx| left(tx, &id, conversation.as_ref()))
+            .await
+    }
+
+    async fn holds_thread(&self, id: ArtifactId, thread: CommentId) -> Result<bool, RecordsError> {
+        self.read_with(move |tx| comments::holds_thread(tx, &id.to_string(), &thread.to_string()))
+            .await
+    }
+
+    async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, RecordsError> {
+        self.write_with(move |tx| comments::write(tx, &write)).await
+    }
+
+    async fn walk(&self, walk: LibraryWalk) -> Result<Vec<ListedArtifact>, RecordsError> {
+        self.read_with(move |tx| library::walk(tx, &walk)).await
+    }
+
+    async fn facets(
+        &self,
+        name_holds: Option<FoldedName>,
+        bound: FacetsBound,
+    ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
+        self.read_with(move |tx| library::facets(tx, name_holds.as_ref(), bound))
+            .await
+    }
+
+    async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
+        self.write_with(move |tx| library::mark_opened(tx, &mark))
+            .await
+    }
+
+    async fn published(
+        &self,
+        conversation: ConversationId,
+        file: PublishedFile,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError> {
+        self.read_with(move |tx| rows::published(tx, &conversation, &file))
+            .await
     }
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {

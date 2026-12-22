@@ -3,6 +3,7 @@ mod storage;
 pub use storage::ListingStorage;
 
 use crate::application::{ConversationError, ConversationFuture};
+use nessa_artifacts::domain::FoldedName;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     published_files, ArtifactRecord, ArtifactSource,
@@ -37,10 +38,6 @@ impl ListedActor {
     }
 }
 
-pub fn fold_name(name: &str) -> String {
-    name.to_lowercase().replace('ς', "σ")
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListedArtifact {
     pub artifact: String,
@@ -63,7 +60,7 @@ impl ListedArtifact {
             .map(|record| Self {
                 artifact: record.id.to_string(),
                 name: record.name.as_str().to_owned(),
-                name_folded: fold_name(record.name.as_str()),
+                name_folded: FoldedName::of(record.name.as_str()).as_str().to_owned(),
                 media_type: record.file.media_type().as_str().to_owned(),
                 size: record.file.size(),
                 version: record.version,

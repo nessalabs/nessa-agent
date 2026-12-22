@@ -6,4 +6,4 @@ mod source;
 pub use keys::AccountCopyKeys;
 pub use locks::CloudCopyLocks;
 pub use sign_ins::CopySignIns;
-pub use source::{ChatTitles, StoredArtifacts};
+pub use source::{ChatFacts, CopiedComments, StoredArtifacts};

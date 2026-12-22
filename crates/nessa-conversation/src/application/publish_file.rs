@@ -164,7 +164,7 @@ impl ArtifactKind {
 
     pub fn media_types(self) -> &'static [&'static str] {
         match self {
-            Self::Document => &[crate::domain::ANCHORABLE_MEDIA_TYPE],
+            Self::Document => &[nessa_artifacts::domain::ANCHORABLE_MEDIA_TYPE],
             Self::Page => &["text/html", "application/xhtml+xml"],
             Self::Dashboard => &[DASHBOARD],
             Self::Text => &["text/plain"],
@@ -210,7 +210,7 @@ pub fn media_type_for(name: &str) -> MediaType {
         .map(|(_, extension)| extension.to_ascii_lowercase())
         .unwrap_or_default();
     let declared = match extension.as_str() {
-        "md" | "markdown" => crate::domain::ANCHORABLE_MEDIA_TYPE,
+        "md" | "markdown" => nessa_artifacts::domain::ANCHORABLE_MEDIA_TYPE,
         "txt" | "log" => "text/plain",
         "html" | "htm" => "text/html",
         "css" => "text/css",

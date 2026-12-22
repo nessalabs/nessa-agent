@@ -1,9 +1,10 @@
 use crate::application::{
-    Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink, LinkedArtifact,
+    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink,
+    LinkedArtifact,
 };
 use crate::application::{RecordsError, StoredFile};
 use crate::domain::BlobName;
-use nessa_auth::domain::{OrganizationId, Owner, OwnerRef};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
@@ -18,11 +19,11 @@ use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
 
 pub(super) const HEAD: &str =
-    "id, organization, owner_kind, owner, name, made_in, created_at, change, newest, held";
+    "id, organization, owner_kind, owner, app, name, made_in, created_at, change, newest, held";
 
 pub(super) struct Head {
     pub id: ArtifactId,
-    pub owner: Owner,
+    pub owner: ArtifactOwner,
     pub name: ArtifactName,
     pub made_in: Option<ConversationId>,
     pub created_at_ms: u64,
@@ -37,7 +38,7 @@ pub(super) struct Kept {
     pub change: u64,
 }
 
-fn corrupt(what: &str) -> RecordsError {
+pub(super) fn corrupt(what: &str) -> RecordsError {
     RecordsError::Corrupt(format!("artifacts: {what}"))
 }
 
@@ -66,23 +67,34 @@ fn person(row: &Row, first: usize) -> Result<ActionContext, RecordsError> {
     .map_err(|_| corrupt("who acted"))
 }
 
-pub(super) fn head(row: &Row) -> Result<Head, RecordsError> {
+pub(super) fn owner(row: &Row, first: usize) -> Result<ArtifactOwner, RecordsError> {
     let organization =
-        OrganizationId::new(row.get::<String>(1)?).map_err(|_| corrupt("an organization"))?;
-    let subject = OwnerRef::parse(&row.get::<String>(2)?, &row.get::<String>(3)?)
-        .ok_or_else(|| corrupt("an owner"))?;
+        OrganizationId::new(row.get::<String>(first)?).map_err(|_| corrupt("an organization"))?;
+    let subject = OwnerRef::parse(
+        &row.get::<String>(first + 1)?,
+        &row.get::<String>(first + 2)?,
+    )
+    .ok_or_else(|| corrupt("an owner"))?;
+    Ok(ArtifactOwner {
+        owner: Owner::new(organization, subject),
+        app: AppNamespace::parse(&row.get::<String>(first + 3)?)
+            .map_err(|_| corrupt("the app an artifact belongs to"))?,
+    })
+}
+
+pub(super) fn head(row: &Row) -> Result<Head, RecordsError> {
     Ok(Head {
         id: artifact_id(&row.get::<String>(0)?)?,
-        owner: Owner::new(organization, subject),
-        name: name(row.get(4)?)?,
+        owner: owner(row, 1)?,
+        name: name(row.get(5)?)?,
         made_in: row
-            .get::<Option<String>>(5)?
+            .get::<Option<String>>(6)?
             .map(|text| conversation(&text))
             .transpose()?,
-        created_at_ms: row.get(6)?,
-        change: row.get(7)?,
-        newest: row.get(8)?,
-        held: row.get(9)?,
+        created_at_ms: row.get(7)?,
+        change: row.get(8)?,
+        newest: row.get(9)?,
+        held: row.get(10)?,
     })
 }
 
@@ -94,7 +106,7 @@ pub(super) fn kept(row: &Row) -> Result<Kept, RecordsError> {
     })
 }
 
-fn file(row: &Row, first: usize) -> Result<PublishedFile, RecordsError> {
+pub(super) fn file(row: &Row, first: usize) -> Result<PublishedFile, RecordsError> {
     let digest =
         Sha256Digest::parse(&row.get::<String>(first)?).map_err(|_| corrupt("a digest"))?;
     let media_type =
@@ -178,7 +190,7 @@ pub(super) fn insert_version(
     Ok(())
 }
 
-fn source(row: &Row, first: usize) -> Result<ArtifactSource, RecordsError> {
+pub(super) fn source(row: &Row, first: usize) -> Result<ArtifactSource, RecordsError> {
     match row.get::<String>(first)?.as_str() {
         "lease" => Ok(ArtifactSource::Lease {
             lease: LeaseId::new(row.get::<String>(first + 1)?).map_err(|_| corrupt("a lease"))?,
@@ -234,39 +246,44 @@ pub(super) fn versions(
     )?
     .iter()
     .map(|row| {
-        let number = row.get(0)?;
-        let mut who = people.remove(&number).unwrap_or_default().into_iter();
-        let author = who
-            .next()
-            .ok_or_else(|| corrupt("a version with no author"))?;
-        Ok((
-            ArtifactVersion {
-                number,
-                file: file(row, 2)?,
-                source: source(row, 5)?,
-                author,
-                contributors: who.collect(),
-                recorded_at_ms: row.get(9)?,
-                replaced: row
-                    .get::<Option<String>>(10)?
-                    .map(|text| replacement(&text))
-                    .transpose()?,
-                comment: row
-                    .get::<Option<String>>(11)?
-                    .map(|text| artifact_id(&text))
-                    .transpose()?,
-            },
-            blob(&row.get::<String>(1)?)?,
-        ))
+        let who = people.remove(&row.get(0)?).unwrap_or_default();
+        version(row, 0, who)
     })
     .collect()
 }
 
-fn complete(tx: &mut dyn Tx, head: Head) -> Result<Artifact, RecordsError> {
-    let (newest, _) = versions(tx, &head.id, Some(head.newest))?
-        .pop()
-        .ok_or_else(|| corrupt("an artifact with no newest version"))?;
-    Ok(Artifact {
+fn version(
+    row: &Row,
+    first: usize,
+    people: Vec<ActionContext>,
+) -> Result<(ArtifactVersion, BlobName), RecordsError> {
+    let mut people = people.into_iter();
+    let author = people
+        .next()
+        .ok_or_else(|| corrupt("a version with no author"))?;
+    Ok((
+        ArtifactVersion {
+            number: row.get(first)?,
+            file: file(row, first + 2)?,
+            source: source(row, first + 5)?,
+            author,
+            contributors: people.collect(),
+            recorded_at_ms: row.get(first + 9)?,
+            replaced: row
+                .get::<Option<String>>(first + 10)?
+                .map(|text| replacement(&text))
+                .transpose()?,
+            comment: row
+                .get::<Option<String>>(first + 11)?
+                .map(|text| artifact_id(&text))
+                .transpose()?,
+        },
+        blob(&row.get::<String>(first + 1)?)?,
+    ))
+}
+
+fn shown(head: Head, newest: ArtifactVersion) -> Artifact {
+    Artifact {
         id: head.id,
         owner: head.owner,
         name: head.name,
@@ -275,18 +292,25 @@ fn complete(tx: &mut dyn Tx, head: Head) -> Result<Artifact, RecordsError> {
         change: head.change,
         held: head.held,
         newest,
-    })
+    }
+}
+
+pub(super) fn read_head(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Option<Head>, RecordsError> {
+    tx.query_opt(
+        &format!("SELECT {HEAD} FROM artifacts WHERE id = ?"),
+        params![id.to_string()],
+    )?
+    .map(|row| head(&row))
+    .transpose()
 }
 
 pub(super) fn artifact(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Option<Artifact>, RecordsError> {
-    let row = tx.query_opt(
-        &format!("SELECT {HEAD} FROM artifacts WHERE id = ?"),
-        params![id.to_string()],
-    )?;
-    match row {
-        Some(row) => {
-            let head = head(&row)?;
-            complete(tx, head).map(Some)
+    match read_head(tx, id)? {
+        Some(head) => {
+            let (newest, _) = versions(tx, id, Some(head.newest))?
+                .pop()
+                .ok_or_else(|| corrupt("an artifact with no newest version"))?;
+            Ok(Some(shown(head, newest)))
         }
         None => Ok(None),
     }
@@ -296,31 +320,76 @@ pub(super) fn in_chat(
     tx: &mut dyn Tx,
     conversation: &ConversationId,
 ) -> Result<Vec<LinkedArtifact>, RecordsError> {
-    let rows = tx.query(
-        &format!(
-            "SELECT {}, links.name, links.linked_at
-             FROM links JOIN artifacts ON artifacts.id = links.artifact
-             WHERE links.conversation = ? ORDER BY links.linked_at, links.artifact",
-            HEAD.split(", ")
-                .map(|column| format!("artifacts.{column}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
+    let mut people: HashMap<String, Vec<ActionContext>> = HashMap::new();
+    for row in tx.query(
+        "SELECT version_people.artifact, version_people.principal, version_people.surface,
+                version_people.request
+         FROM links JOIN artifacts ON artifacts.id = links.artifact
+         JOIN version_people ON version_people.artifact = artifacts.id
+                            AND version_people.number = artifacts.newest
+         WHERE links.conversation = ?
+         ORDER BY version_people.artifact, version_people.position",
         params![conversation.to_string()],
-    )?;
-    rows.iter()
-        .map(|row| {
-            let head = head(row)?;
-            Ok(LinkedArtifact {
-                link: ChatLink {
-                    conversation: conversation.clone(),
-                    name: row.get::<Option<String>>(10)?.map(name).transpose()?,
-                    linked_at_ms: row.get(11)?,
-                },
-                artifact: complete(tx, head)?,
-            })
+    )? {
+        people
+            .entry(row.get(0)?)
+            .or_default()
+            .push(person(&row, 1)?);
+    }
+    tx.query(
+        "SELECT artifacts.id, artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
+                artifacts.name, artifacts.made_in, artifacts.created_at, artifacts.change,
+                artifacts.newest, artifacts.held, versions.number, versions.blob,
+                versions.digest, versions.media_type, versions.size, versions.source,
+                versions.lease, versions.turn, versions.app, versions.recorded_at,
+                versions.replaced, versions.comment, links.name, links.linked_at
+         FROM links JOIN artifacts ON artifacts.id = links.artifact
+         JOIN versions ON versions.artifact = artifacts.id AND versions.number = artifacts.newest
+         WHERE links.conversation = ? ORDER BY links.linked_at, links.artifact",
+        params![conversation.to_string()],
+    )?
+    .iter()
+    .map(|row| {
+        let head = head(row)?;
+        let who = people.remove(&head.id.to_string()).unwrap_or_default();
+        let (newest, _) = version(row, 11, who)?;
+        Ok(LinkedArtifact {
+            link: ChatLink {
+                conversation: conversation.clone(),
+                name: row.get::<Option<String>>(23)?.map(name).transpose()?,
+                linked_at_ms: row.get(24)?,
+            },
+            artifact: shown(head, newest),
         })
-        .collect()
+    })
+    .collect()
+}
+
+pub(super) fn published(
+    tx: &mut dyn Tx,
+    conversation: &ConversationId,
+    file: &PublishedFile,
+) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError> {
+    let found = tx.query_opt(
+        "SELECT versions.artifact, versions.number
+         FROM links JOIN versions ON versions.artifact = links.artifact
+         WHERE links.conversation = ? AND versions.digest = ? AND versions.media_type = ?
+           AND versions.size = ?
+         ORDER BY versions.artifact, versions.number LIMIT 1",
+        params![
+            conversation.to_string(),
+            file.digest().to_string(),
+            file.media_type().as_str(),
+            file.size()
+        ],
+    )?;
+    match found {
+        Some(row) => {
+            let id = artifact_id(&row.get::<String>(0)?)?;
+            Ok(versions(tx, &id, Some(row.get(1)?))?.pop())
+        }
+        None => Ok(None),
+    }
 }
 
 pub(super) fn chats(tx: &mut dyn Tx, id: &ArtifactId) -> Result<Vec<ChatLink>, RecordsError> {

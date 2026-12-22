@@ -1,21 +1,35 @@
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
-use nessa_artifacts::application::{Artifact, ArtifactStore, ArtifactStoreError};
+use nessa_artifacts::application::{Artifact, ArtifactStore, ArtifactStoreError, ArtifactVersion};
+use nessa_artifacts::domain::{anchorable, outdated, CommentReply, CommentThread, VersionText};
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_copies::application::{CopySource, OwnedArtifact, SourceArtifact, SourceVersion};
 use nessa_copies::domain::SourceProblem;
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
+const MOST_COMMENT_TEXT_BYTES: usize = 8 * 1024 * 1024;
+const TEXT_CHUNK_BYTES: usize = 256 * 1024;
+
+pub struct CopiedComments {
+    pub artifact: ArtifactId,
+    pub change: u64,
+    pub threads: Vec<(CommentThread, bool)>,
+    pub next: Option<u64>,
+}
+
 #[async_trait]
-pub trait ChatTitles: Send + Sync {
-    async fn title(&self, conversation: &str) -> Option<String>;
+pub trait ChatFacts: Send + Sync {
+    async fn title(&self, conversation: &ConversationId) -> Option<String>;
+
+    async fn comments_file(&self, comments: CopiedComments) -> Result<Vec<u8>, SourceProblem>;
 }
 
 struct Bound {
     store: ArtifactStore,
     organization: OrganizationId,
-    titles: Arc<dyn ChatTitles>,
+    chats: Arc<dyn ChatFacts>,
 }
 
 #[derive(Default)]
@@ -28,12 +42,12 @@ impl StoredArtifacts {
         &self,
         store: ArtifactStore,
         organization: OrganizationId,
-        titles: Arc<dyn ChatTitles>,
+        chats: Arc<dyn ChatFacts>,
     ) {
         let _ = self.bound.set(Bound {
             store,
             organization,
-            titles,
+            chats,
         });
     }
 
@@ -53,8 +67,124 @@ impl Bound {
     async fn of(&self, person: &str, artifact: &str) -> Result<Option<Artifact>, SourceProblem> {
         let owner = self.owner(person)?;
         let found = self.store.artifact(read_id(artifact)?).await;
-        Ok(found.map_err(problem_of)?.filter(|one| one.owner == owner))
+        Ok(found
+            .map_err(problem_of)?
+            .filter(|one| one.owner.owner == owner))
     }
+
+    async fn comments(&self, artifact: &Artifact) -> Result<Option<Vec<u8>>, SourceProblem> {
+        let mut threads: Vec<CommentThread> = Vec::new();
+        let mut room = MOST_COMMENT_TEXT_BYTES;
+        let mut next = None;
+        'pages: loop {
+            let after = threads.last().map_or(0, |last| last.position);
+            let page = self.store.comments(artifact.id, after).await;
+            let page = page.map_err(problem_of)?;
+            let more = page.more && !page.threads.is_empty();
+            for mut thread in page.threads {
+                self.all_replies(artifact.id, &mut thread).await?;
+                match room.checked_sub(text_bytes(&thread)) {
+                    Some(left) => room = left,
+                    None => {
+                        next = threads.last().map(|last| last.position);
+                        break 'pages;
+                    }
+                }
+                threads.push(thread);
+            }
+            if !more {
+                break;
+            }
+        }
+        if threads.is_empty() {
+            return Ok(None);
+        }
+        let newest = &artifact.newest;
+        let moved =
+            |thread: &CommentThread| thread.anchor.is_some() && thread.version != newest.number;
+        let text = match threads.iter().any(moved) {
+            true => self.text_of(artifact.id, newest).await?,
+            false => VersionText::Unanchorable,
+        };
+        let number = newest.number;
+        let threads = tokio::task::spawn_blocking(move || {
+            threads
+                .into_iter()
+                .map(|thread| {
+                    let outdated = outdated(&thread, number, &text);
+                    (thread, outdated)
+                })
+                .collect()
+        })
+        .await
+        .map_err(|error| SourceProblem::Unavailable(error.to_string()))?;
+        let comments = CopiedComments {
+            artifact: artifact.id,
+            change: artifact.change,
+            threads,
+            next,
+        };
+        self.chats.comments_file(comments).await.map(Some)
+    }
+
+    async fn all_replies(
+        &self,
+        artifact: ArtifactId,
+        thread: &mut CommentThread,
+    ) -> Result<(), SourceProblem> {
+        let Some(mut before) = thread.earlier() else {
+            return Ok(());
+        };
+        let mut newest_first: Vec<CommentReply> = thread.replies.drain(..).rev().collect();
+        loop {
+            let page = self.store.replies(artifact, thread.id, before).await;
+            let page = page.map_err(problem_of)?;
+            newest_first.extend(page.newest_first);
+            match newest_first.last() {
+                Some(oldest) if page.more && oldest.position < before => before = oldest.position,
+                _ => break,
+            }
+        }
+        newest_first.reverse();
+        thread.reply_count = newest_first.len();
+        thread.replies = newest_first;
+        Ok(())
+    }
+
+    async fn text_of(
+        &self,
+        artifact: ArtifactId,
+        version: &ArtifactVersion,
+    ) -> Result<VersionText, SourceProblem> {
+        let size = version.file.size();
+        if !anchorable(version.file.media_type().as_str(), size) {
+            return Ok(VersionText::Unanchorable);
+        }
+        let mut text = Vec::new();
+        while (text.len() as u64) < size {
+            let read = self
+                .store
+                .read(
+                    artifact,
+                    version.number,
+                    text.len() as u64,
+                    TEXT_CHUNK_BYTES,
+                )
+                .await;
+            let (_, chunk) = read.map_err(problem_of)?;
+            if chunk.is_empty() {
+                return Err(SourceProblem::Unavailable("a version ended early".into()));
+            }
+            text.extend(chunk);
+        }
+        Ok(VersionText::Text(text))
+    }
+}
+
+fn text_bytes(thread: &CommentThread) -> usize {
+    let quote = thread.anchor.as_ref().map_or(0, |one| one.quote().len());
+    let replies = thread.replies.iter().map(|one| one.text.as_str().len());
+    thread.text.as_str().len() + quote + replies.sum::<usize>()
 }
 
 fn read_id(artifact: &str) -> Result<ArtifactId, SourceProblem> {
@@ -108,14 +238,14 @@ impl CopySource for StoredArtifacts {
         let found = bound.of(person, artifact).await?;
         let found = found.ok_or(SourceProblem::Gone)?;
         let versions = bound.store.versions(found.id).await.map_err(problem_of)?;
-        let conversation = found.made_in.as_ref().map(ToString::to_string);
-        let chat_title = match &conversation {
-            Some(conversation) => bound.titles.title(conversation).await,
+        let comments = bound.comments(&found).await?;
+        let chat_title = match &found.made_in {
+            Some(conversation) => bound.chats.title(conversation).await,
             None => None,
         };
         Ok(SourceArtifact {
             change: found.change,
-            conversation,
+            conversation: found.made_in.as_ref().map(ToString::to_string),
             chat_title,
             oldest_first: versions
                 .into_iter()
@@ -127,7 +257,7 @@ impl CopySource for StoredArtifacts {
                     recorded_at_ms: one.recorded_at_ms,
                 })
                 .collect(),
-            comments: None,
+            comments,
         })
     }
 

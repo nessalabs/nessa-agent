@@ -4070,6 +4070,7 @@ name = "nessa-artifacts"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "memchr",
  "nessa-artifacts",
  "nessa-artifacts-core",
  "nessa-auth",
@@ -4382,6 +4383,7 @@ dependencies = [
  "memchr",
  "minisign-verify",
  "nessa-agent-launch",
+ "nessa-artifacts",
  "nessa-attachments",
  "nessa-auth",
  "nessa-browser-contracts",
@@ -5206,6 +5208,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-app-package",
  "nessa-apps-core",
+ "nessa-artifacts",
  "nessa-attachments",
  "nessa-auth",
  "nessa-aws",

@@ -3,7 +3,7 @@ use crate::conversation::application::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ConversationCaller, ConversationError, ConversationService, ShownThread,
 };
-use crate::conversation::domain::{
+use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId,
     CommentReply, CommentText,
 };
@@ -137,17 +137,22 @@ pub(super) async fn write(
 async fn names<'a>(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    threads: impl Iterator<Item = &'a crate::conversation::domain::CommentThread>,
+    threads: impl Iterator<Item = &'a nessa_artifacts::domain::CommentThread>,
 ) -> BTreeMap<PrincipalId, PersonName> {
-    let people: Vec<PrincipalId> = threads
+    registry_names(state, session, people_in(threads)).await
+}
+
+pub(super) fn people_in<'a>(
+    threads: impl Iterator<Item = &'a nessa_artifacts::domain::CommentThread>,
+) -> Vec<PrincipalId> {
+    threads
         .flat_map(|thread| {
             std::iter::once(&thread.author).chain(thread.replies.iter().map(|reply| &reply.author))
         })
         .filter_map(|author| PrincipalId::new(&author.person).ok())
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .collect();
-    registry_names(state, session, people).await
+        .collect()
 }
 
 async fn registry_names(
@@ -180,7 +185,7 @@ fn actor(author: &CommentAuthor, names: &BTreeMap<PrincipalId, PersonName>) -> A
     }
 }
 
-fn wire(
+pub(super) fn wire(
     shown: ShownThread,
     artifact: &ArtifactId,
     names: &BTreeMap<PrincipalId, PersonName>,

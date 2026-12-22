@@ -11,12 +11,17 @@ CREATE TABLE artifacts(
     organization TEXT NOT NULL,
     owner_kind TEXT NOT NULL CHECK(owner_kind IN ('person', 'group')),
     owner TEXT NOT NULL,
+    app TEXT NOT NULL,
     name TEXT NOT NULL,
+    name_folded TEXT NOT NULL,
     made_in TEXT,
     created_at INTEGER NOT NULL,
     change INTEGER NOT NULL CHECK(change > 0),
     newest INTEGER NOT NULL CHECK(newest > 0),
-    held INTEGER NOT NULL CHECK(held > 0));
+    held INTEGER NOT NULL CHECK(held > 0),
+    seq INTEGER NOT NULL UNIQUE,
+    recent_at INTEGER NOT NULL);
+CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
@@ -50,6 +55,57 @@ CREATE TABLE links(
     PRIMARY KEY(conversation, artifact),
     UNIQUE(conversation, name));
 CREATE INDEX links_by_artifact ON links(artifact);
+CREATE INDEX versions_by_digest ON versions(digest, artifact);
+CREATE TABLE opened(
+    person TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX opened_by_time ON opened(person, at);
+CREATE INDEX opened_by_artifact ON opened(artifact);
+CREATE TABLE comment_threads(
+    artifact TEXT NOT NULL,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    version INTEGER NOT NULL CHECK(version > 0),
+    quote TEXT,
+    prefix TEXT,
+    suffix TEXT,
+    author_kind TEXT NOT NULL CHECK(author_kind IN ('person', 'agent')),
+    author_person TEXT NOT NULL,
+    author_surface TEXT NOT NULL,
+    author_execution TEXT,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved INTEGER NOT NULL CHECK(resolved IN (0, 1)),
+    PRIMARY KEY(artifact, id),
+    UNIQUE(artifact, position));
+CREATE TABLE comment_replies(
+    artifact TEXT NOT NULL,
+    thread TEXT NOT NULL,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    author_kind TEXT NOT NULL CHECK(author_kind IN ('person', 'agent')),
+    author_person TEXT NOT NULL,
+    author_surface TEXT NOT NULL,
+    author_execution TEXT,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY(artifact, id),
+    UNIQUE(artifact, thread, position));
+CREATE TABLE comment_receipts(
+    artifact TEXT NOT NULL,
+    principal TEXT NOT NULL,
+    request TEXT NOT NULL,
+    thread TEXT NOT NULL,
+    reply TEXT,
+    ask TEXT NOT NULL,
+    PRIMARY KEY(artifact, principal, request));
+CREATE TABLE comment_authors(principal TEXT PRIMARY KEY);
+CREATE TABLE comment_writes(
+    principal TEXT NOT NULL,
+    at INTEGER NOT NULL);
+CREATE INDEX comment_writes_by_author ON comment_writes(principal, at);
 CREATE TABLE receipts(
     scope TEXT NOT NULL,
     principal TEXT NOT NULL,
@@ -85,12 +141,17 @@ CREATE TABLE artifacts(
     organization text NOT NULL,
     owner_kind text NOT NULL CHECK(owner_kind IN ('person', 'group')),
     owner text NOT NULL,
+    app text NOT NULL,
     name text NOT NULL,
+    name_folded text NOT NULL,
     made_in text,
     created_at bigint NOT NULL,
     change bigint NOT NULL CHECK(change > 0),
     newest bigint NOT NULL CHECK(newest > 0),
-    held bigint NOT NULL CHECK(held > 0));
+    held bigint NOT NULL CHECK(held > 0),
+    seq bigint NOT NULL UNIQUE,
+    recent_at bigint NOT NULL);
+CREATE INDEX artifacts_by_recent ON artifacts(recent_at, seq);
 CREATE INDEX artifacts_by_owner ON artifacts(organization, owner_kind, owner, id);
 CREATE INDEX artifacts_by_chat ON artifacts(made_in);
 CREATE TABLE versions(
@@ -124,6 +185,57 @@ CREATE TABLE links(
     PRIMARY KEY(conversation, artifact),
     UNIQUE(conversation, name));
 CREATE INDEX links_by_artifact ON links(artifact);
+CREATE INDEX versions_by_digest ON versions(digest, artifact);
+CREATE TABLE opened(
+    person text NOT NULL,
+    artifact text NOT NULL,
+    at bigint NOT NULL,
+    PRIMARY KEY(person, artifact));
+CREATE INDEX opened_by_time ON opened(person, at);
+CREATE INDEX opened_by_artifact ON opened(artifact);
+CREATE TABLE comment_threads(
+    artifact text NOT NULL,
+    id text NOT NULL,
+    position bigint NOT NULL,
+    version bigint NOT NULL CHECK(version > 0),
+    quote text,
+    prefix text,
+    suffix text,
+    author_kind text NOT NULL CHECK(author_kind IN ('person', 'agent')),
+    author_person text NOT NULL,
+    author_surface text NOT NULL,
+    author_execution text,
+    body text NOT NULL,
+    created_at bigint NOT NULL,
+    resolved bigint NOT NULL CHECK(resolved IN (0, 1)),
+    PRIMARY KEY(artifact, id),
+    UNIQUE(artifact, position));
+CREATE TABLE comment_replies(
+    artifact text NOT NULL,
+    thread text NOT NULL,
+    id text NOT NULL,
+    position bigint NOT NULL,
+    author_kind text NOT NULL CHECK(author_kind IN ('person', 'agent')),
+    author_person text NOT NULL,
+    author_surface text NOT NULL,
+    author_execution text,
+    body text NOT NULL,
+    created_at bigint NOT NULL,
+    PRIMARY KEY(artifact, id),
+    UNIQUE(artifact, thread, position));
+CREATE TABLE comment_receipts(
+    artifact text NOT NULL,
+    principal text NOT NULL,
+    request text NOT NULL,
+    thread text NOT NULL,
+    reply text,
+    ask text NOT NULL,
+    PRIMARY KEY(artifact, principal, request));
+CREATE TABLE comment_authors(principal text PRIMARY KEY);
+CREATE TABLE comment_writes(
+    principal text NOT NULL,
+    at bigint NOT NULL);
+CREATE INDEX comment_writes_by_author ON comment_writes(principal, at);
 CREATE TABLE receipts(
     scope text NOT NULL,
     principal text NOT NULL,

@@ -152,6 +152,7 @@ mod account_key;
 pub use account_key::AccountKeyRoutes;
 mod artifacts;
 mod cloud_usage;
+pub mod copied_chats;
 mod copies;
 mod docs;
 mod folders;

@@ -1040,6 +1040,9 @@ pub(super) async fn product_state(
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
+    let copied_artifacts = nessa_cloud
+        .as_ref()
+        .map(|cloud| cloud.copied_artifacts.clone());
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
@@ -1395,6 +1398,19 @@ pub(super) async fn product_state(
         if let Some(by_principal) = apps_by_principal {
             shared_service.bind_app_holdings(by_principal.clone());
             record_tools.attach((*shared_service).clone(), by_principal);
+        }
+        if let Some((copied, store)) =
+            copied_artifacts.zip(shared_service.artifact_store().cloned())
+        {
+            copied.bind(
+                store,
+                organization.clone(),
+                Arc::new(nessa_gateway::product::copied_chats::CopiedChats {
+                    conversations: shared_service.as_ref().clone(),
+                    people: product.accounts.people.clone(),
+                    organization: organization.clone(),
+                }),
+            );
         }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
@@ -2720,6 +2736,9 @@ async fn conversations(
                 )
             })?,
     ));
+    if let Some(store) = super::artifacts::open(leader, directory)? {
+        service.bind_artifacts(store);
+    }
     if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
         service.bind_artifact_comments(Arc::new(
             crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(

@@ -1,14 +1,19 @@
+mod comments;
+mod library;
+
 use crate::application::{
-    owner_text, Artifact, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, Changed,
-    ChatArtifacts, ChatLink, LinkedArtifact, Released, RemovedArtifact, VersionAsk, VersionDraft,
-    WriteRequest, WriteTarget, Written,
+    owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
+    Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
+    LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released,
+    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, Refusal, MAX_RECEIPTS};
+use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
 use async_trait::async_trait;
+use comments::Comments;
 use nessa_artifacts_core::{
-    decide_link, decide_release, decide_write, LinkDecision, LinkFacts, Receipt, Release,
-    ReleaseFacts, Room, Standing, Target, WriteDecision,
+    decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
+    Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -24,7 +29,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Scope {
     Chat(ConversationId),
-    Owner(Owner),
+    Owner(ArtifactOwner),
     Artifact(ArtifactId),
 }
 
@@ -35,12 +40,15 @@ struct Answer {
 }
 
 struct Kept {
-    owner: Owner,
+    owner: ArtifactOwner,
     name: ArtifactName,
     made_in: Option<ConversationId>,
     created_at_ms: u64,
     change: u64,
     versions: Vec<(ArtifactVersion, BlobName)>,
+    comments: Comments,
+    seq: u64,
+    recent_at_ms: u64,
 }
 
 impl Kept {
@@ -64,6 +72,8 @@ struct State {
     removed: HashSet<BlobName>,
     receipts: HashMap<Scope, VecDeque<Answer>>,
     audit: Vec<AuditEntry>,
+    opened: HashMap<(String, ArtifactId), u64>,
+    comment_writes: Vec<(String, u64)>,
 }
 
 #[derive(Default)]
@@ -125,9 +135,25 @@ impl State {
     fn owner_held(&self, owner: &Owner) -> u64 {
         self.artifacts
             .values()
-            .filter(|(_, kept)| &kept.owner == owner)
+            .filter(|(_, kept)| &kept.owner.owner == owner)
             .map(|(_, kept)| kept.held())
             .sum()
+    }
+
+    fn held(
+        &self,
+        kept: Option<&Kept>,
+        conversation: Option<&ConversationId>,
+        owner: Option<&Owner>,
+    ) -> Held {
+        let made_here = conversation.filter(|conversation| {
+            kept.is_none_or(|kept| kept.made_in.as_ref() == Some(*conversation))
+        });
+        Held {
+            artifact: kept.map_or(0, Kept::held),
+            chat: made_here.map_or(0, |conversation| self.made_held(conversation)),
+            owner: owner.map_or(0, |owner| self.owner_held(owner)),
+        }
     }
 
     fn keep(
@@ -211,9 +237,6 @@ impl State {
             }
             (None, WriteTarget::Artifact { .. }) => None,
         };
-        let made_here = conversation.as_ref().filter(|conversation| {
-            standing_artifact.is_none_or(|kept| kept.made_in.as_ref() == Some(*conversation))
-        });
         let principal = write.version.author.principal_id().to_owned();
         let kept_answer = write.request.as_ref().and_then(|request| {
             self.receipts
@@ -232,12 +255,19 @@ impl State {
                     .as_ref()
                     .is_some_and(|conversation| self.gone.contains_key(conversation)),
                 kept: kept_answer,
+                comment_gone: match (standing_artifact, write.ask.comment()) {
+                    (Some(kept), Some(comment)) => CommentId::parse(&comment.to_string())
+                        .is_ok_and(|id| !kept.comments.holds(&id)),
+                    (None, _) | (_, None) => false,
+                },
                 target,
                 room: Room {
                     size: file.size,
-                    artifact_held: standing_artifact.map_or(0, Kept::held),
-                    chat_held: made_here.map_or(0, |conversation| self.made_held(conversation)),
-                    owner_held: owner.map_or(0, |owner| self.owner_held(owner)),
+                    held: self.held(
+                        standing_artifact,
+                        conversation.as_ref(),
+                        owner.map(|owner| &owner.owner),
+                    ),
                     chat_links: conversation
                         .as_ref()
                         .map_or(0, |conversation| self.chat_links(conversation)),
@@ -268,9 +298,12 @@ impl State {
             },
             (WriteDecision::Add { version }, Some(id)) => {
                 let made = recorded(version, write.ask, write.version, file)?;
+                let seq = self.audit.len() as u64 + 1;
                 let Some(kept) = self.get_mut(&id) else {
                     return refused(Refusal::NotFound);
                 };
+                kept.seq = seq;
+                kept.recent_at_ms = kept.recent_at_ms.max(made.recorded_at_ms);
                 kept.versions.push((made, file.blob));
                 let changed = self.bump(&id)?;
                 self.keep(
@@ -323,6 +356,7 @@ impl State {
             return Err(RecordsError::Corrupt("an artifact id used twice".into()));
         }
         let at_ms = write.version.recorded_at_ms;
+        let seq = self.audit.len() as u64 + 1;
         let changed = Changed {
             id: fresh,
             change: 1,
@@ -338,6 +372,9 @@ impl State {
                     created_at_ms: at_ms,
                     change: 1,
                     versions: vec![(recorded(1, write.ask, write.version, file)?, file.blob)],
+                    comments: Comments::default(),
+                    seq,
+                    recent_at_ms: at_ms,
                 },
             ),
         );
@@ -459,6 +496,7 @@ impl State {
         self.removed
             .extend(kept.versions.iter().map(|(_, blob)| *blob));
         self.receipts.remove(&Scope::Artifact(id));
+        self.opened.retain(|(_, artifact), _| artifact != &id);
         self.keep(
             event,
             AuditAction::Deleted,
@@ -476,7 +514,7 @@ impl State {
     fn release_chat(
         &mut self,
         conversation: &ConversationId,
-        owner: &Owner,
+        owner: &ArtifactOwner,
         artifacts: ChatArtifacts,
         event: &Event<'_>,
     ) -> Result<Released, RecordsError> {
@@ -526,8 +564,8 @@ impl State {
     ) -> Result<Vec<Changed>, RecordsError> {
         let mut made = Vec::new();
         for (id, kept) in self.artifacts.values_mut() {
-            if kept.made_in.as_ref() == Some(conversation) && &kept.owner == from {
-                kept.owner = to.clone();
+            if kept.made_in.as_ref() == Some(conversation) && &kept.owner.owner == from {
+                kept.owner.owner = to.clone();
                 made.push(*id);
             }
         }
@@ -676,7 +714,7 @@ impl ArtifactRecords for MemoryRecords {
     async fn release_chat(
         &self,
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         artifacts: ChatArtifacts,
         by: ActionContext,
         at_ms: u64,
@@ -719,7 +757,7 @@ impl ArtifactRecords for MemoryRecords {
         let owned = state
             .artifacts
             .iter()
-            .filter(|(id, (_, kept))| id.as_str() > after.as_str() && kept.owner == owner);
+            .filter(|(id, (_, kept))| id.as_str() > after.as_str() && kept.owner.owner == owner);
         Ok(owned
             .take(limit)
             .map(|(_, (id, kept))| Changed {
@@ -795,6 +833,91 @@ impl ArtifactRecords for MemoryRecords {
             .filter(|entry| entry.artifact == id)
             .cloned()
             .collect())
+    }
+
+    async fn comments(&self, id: ArtifactId, after: u64) -> Result<CommentsRead, RecordsError> {
+        self.state().read_comments(&id, after)
+    }
+
+    async fn replies(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, RecordsError> {
+        self.state().read_replies(&id, &thread, before)
+    }
+
+    async fn open_threads(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, RecordsError> {
+        Ok(self.state().open_threads(&conversation))
+    }
+
+    async fn room_left(
+        &self,
+        id: ArtifactId,
+        conversation: Option<ConversationId>,
+    ) -> Result<Option<RoomLeft>, RecordsError> {
+        let state = self.state();
+        let linked = conversation
+            .as_ref()
+            .is_none_or(|conversation| state.link_of(conversation, &id).is_some());
+        Ok(state.get(&id).filter(|_| linked).map(|kept| {
+            room_left(
+                kept.newest().number,
+                state.held(Some(kept), conversation.as_ref(), Some(&kept.owner.owner)),
+            )
+        }))
+    }
+
+    async fn holds_thread(&self, id: ArtifactId, thread: CommentId) -> Result<bool, RecordsError> {
+        Ok(self
+            .state()
+            .get(&id)
+            .is_some_and(|kept| kept.comments.holds(&thread)))
+    }
+
+    async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, RecordsError> {
+        self.state().comment(&write)
+    }
+
+    async fn walk(&self, walk: LibraryWalk) -> Result<Vec<ListedArtifact>, RecordsError> {
+        Ok(self.state().walk(&walk))
+    }
+
+    async fn facets(
+        &self,
+        name_holds: Option<FoldedName>,
+        bound: FacetsBound,
+    ) -> Result<Option<Vec<LibraryFacet>>, RecordsError> {
+        Ok(self.state().facets(name_holds.as_ref(), bound))
+    }
+
+    async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
+        self.state().mark_opened(&mark)
+    }
+
+    async fn published(
+        &self,
+        conversation: ConversationId,
+        file: PublishedFile,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError> {
+        let state = self.state();
+        let mut linked: Vec<&ArtifactId> = state
+            .links
+            .iter()
+            .filter(|(_, link)| link.conversation == conversation)
+            .map(|(id, _)| id)
+            .collect();
+        linked.sort_by_key(ToString::to_string);
+        Ok(linked
+            .into_iter()
+            .filter_map(|id| state.get(id))
+            .flat_map(|kept| &kept.versions)
+            .find(|(version, _)| version.file == file)
+            .cloned())
     }
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {
