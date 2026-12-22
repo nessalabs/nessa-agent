@@ -567,7 +567,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 8] = [
+const APP_CALLS: [(&str, &[&str]); 9] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -584,6 +584,7 @@ const APP_CALLS: [(&str, &[&str]); 8] = [
     ("send", &["conversation.send", "conversation.steer"]),
     ("issues", &["issue.create", "issue.list", "issue.read"]),
     ("artifacts", &["artifact.save"]),
+    ("tabs", &["tab.open"]),
 ];
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
@@ -791,6 +792,50 @@ fn app_save_rows(rows: &mut Vec<Row<Ask>>) {
     ));
 }
 
+fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {
+    let call = |method: &str, capabilities: &[&str], asks: &[&str]| {
+        Ask::Actor(
+            app_actor(),
+            "appCredential.call",
+            app_call(method, capabilities, asks),
+        )
+    };
+    for ask in ["webPage", "ownProject"] {
+        rows.push(allow(
+            "app-opens-its-tabs",
+            call("tab.open", &["tabs"], &[ask]),
+        ));
+        rows.push(deny(
+            "app-opens-its-tabs",
+            call(
+                "tab.open",
+                &["create", "read", "artifacts", "issues"],
+                &[ask],
+            ),
+        ));
+    }
+    for ask in ["otherProject", "channel", "startLead"] {
+        rows.push(deny(
+            "app-opens-its-tabs",
+            call(
+                "tab.open",
+                &["tabs", "issues", "allIssues", "readOthers"],
+                &[ask],
+            ),
+        ));
+    }
+    for (method, capability) in [
+        ("conversation.create", "create"),
+        ("issue.create", "issues"),
+        ("artifact.save", "artifacts"),
+    ] {
+        rows.push(deny(
+            "app-opens-its-tabs",
+            call(method, &[capability, "tabs"], &["webPage"]),
+        ));
+    }
+}
+
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
     let using = |target: Target| Ask::Actor(app_actor(), "appCredential.use", target);
     rows.push(allow(
@@ -908,6 +953,7 @@ fn table() -> Vec<Row<Ask>> {
     session_rows(&mut rows);
     app_call_rows(&mut rows);
     app_save_rows(&mut rows);
+    app_tab_rows(&mut rows);
     app_use_rows(&mut rows);
     standing_rows(&mut rows);
     owner_surface_rows(&mut rows);
@@ -1050,6 +1096,11 @@ fn spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifac
 }
 
 #[test]
+fn spec_apptab_001_an_app_opens_only_pages_and_its_own_projects_tabs_with_tabs() {
+    holds("app-opens-its-tabs");
+}
+
+#[test]
 fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs() {
     holds("app-lead-in-own-project");
 }
@@ -1083,6 +1134,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.send",
         "app_call.issues",
         "app_call.artifacts",
+        "app_call.tabs",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));

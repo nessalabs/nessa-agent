@@ -4039,7 +4039,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project and open tabs beside the app: web pages, and chats of its own project (tab.open). readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -11792,6 +11792,32 @@ export interface CloudUsage {
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */
   readAt: number
 }
+/** A kind of tab an installed app may ask for. page: a web page. chat: a chat in the app's own project. */
+export const TabKind = { Page: "page", Chat: "chat" } as const
+export type TabKind = (typeof TabKind)[keyof typeof TabKind]
+/** Ask to open one tab beside the app, from an installed app's own session only. The gateway decides and opens nothing itself; the window opens the tab on a yes. Admitted by the app_call.tabs policy when the person left tabs on, and what it names by app_call.shape. Exactly the field its kind needs is given, or the ask is invalid_request. A person's session is refused forbidden. */
+export interface TabOpenParams {
+  /** What to open. */
+  kind: TabKind
+  /** For a page: an http or https address with no user name or password in it. */
+  url?: string
+  /** For a chat: the chat, in the app's own project. */
+  conversationId?: string
+}
+/** The app may open the tab it asked for. */
+export interface TabOpenResult {
+  /** Every kind of tab the app may open now, each decided by the same policy as the one asked for. */
+  opens: TabKind[]
+}
+/** Why an installed app's tab was refused. app_tabs_off: the app may not open tabs; the person turns that on in Settings. app_tab_not_its_own: the chat is not in the app's own project or does not exist, which are not told apart so an app cannot look for others. forbidden: policy refuses this kind of tab to the app. temporarily_unavailable: it could not be decided now. */
+export const TabErrorCode = {
+  InvalidRequest: "invalid_request",
+  AppTabsOff: "app_tabs_off",
+  AppTabNotItsOwn: "app_tab_not_its_own",
+  Forbidden: "forbidden",
+  TemporarilyUnavailable: "temporarily_unavailable",
+} as const
+export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -11868,7 +11894,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 428,
+  maxReadyMethods: 429,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12181,6 +12207,7 @@ export const ProductMethod = {
   ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
   ArtifactSave: "artifact.save",
+  TabOpen: "tab.open",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -12638,6 +12665,7 @@ export const productReadyMethods = [
   "artifact.opened",
   "artifact.revise",
   "artifact.save",
+  "tab.open",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -13070,6 +13098,7 @@ export const productMethodGrants = {
   "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.save": "conversation.write",
+  "tab.open": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",

@@ -456,6 +456,12 @@
       "lane": "controls",
       "result": "ArtifactSaveResult"
     },
+    "tab.open": {
+      "params": "TabOpenParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "TabOpenResult"
+    },
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",
