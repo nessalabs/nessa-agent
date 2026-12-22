@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from "react"
+import { act, useContext, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -10,9 +10,10 @@ import { settingsCategoryPages } from "./settings-tabs"
 import { SettingsHost } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
-import type { InstalledApp } from "@nessa/client"
+import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
 import {
   InstalledAppsContext,
+  InstalledAppsProvider,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
@@ -511,7 +512,9 @@ describe("what Settings offers", () => {
 
 describe("Plugins", () => {
   const installed: InstalledAppsContextValue = {
-    gateway: {} as InstalledAppsGateway,
+    gateway: {
+      catalogue: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway,
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
@@ -534,6 +537,7 @@ describe("Plugins", () => {
     setMounted: async () => undefined,
     setUp: async () => false,
     update: async () => false,
+    showSheetIn: () => {},
   }
   const navItem = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
@@ -597,5 +601,131 @@ describe("Plugins", () => {
     await act(async () => result?.click())
     expect(page()).toBeNull()
     expect(titles()).toEqual([plugins, plugins])
+  })
+})
+
+describe("the app setup sheet", () => {
+  const pageApp: CheckedAppPackage = {
+    package: { manifest: "bm90ZXM=", assets: [] },
+    review: {
+      appId: "notes",
+      packageVersion: "1.0.0",
+      entrypoint: "index.html",
+      assetCount: 1,
+      digest: "c".repeat(64),
+      requestedCapabilities: [],
+      desktop: [],
+      trust: "local",
+    },
+  }
+  let context: InstalledAppsContextValue | undefined
+  function Take() {
+    context = useContext(InstalledAppsContext)
+    return null
+  }
+  const sheet = () => document.querySelector("[data-setup-sheet]")
+  const inSettings = () => sheet()?.closest("[data-settings-layers]") != null
+  const settled = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  const drawn = async (gateway: InstalledAppsGateway) => {
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <InstalledAppsProvider gateway={gateway} installable>
+              <Take />
+              <Harness />
+            </InstalledAppsProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+  }
+  const asking = async (work: "setUp" | "update", gateway: InstalledAppsGateway) => {
+    let asked: Promise<boolean> | undefined
+    await act(async () => {
+      asked =
+        work === "setUp"
+          ? context?.setUp(gateway, pageApp.package, pageApp.review)
+          : context?.update(gateway, pageApp.package)
+    })
+    await vi.waitFor(async () => {
+      await settled()
+      expect(sheet()).not.toBeNull()
+    })
+    return { asked }
+  }
+
+  for (const work of ["setUp", "update"] as const)
+    it(`[PLUGIN-004|test|sheet-every-step] is drawn over Settings, and stays answerable as Settings opens and closes (${work})`, async () => {
+      const gateway = {
+        installed: async () => [],
+        update: vi.fn(async () => ({
+          kind: "asked",
+          review: pageApp.review,
+          turnedOff: [],
+        })),
+      } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+      await drawn(gateway)
+      const { asked } = await asking(work, gateway)
+      expect(inSettings()).toBe(false)
+      await act(async () => setOpen(true))
+      await settled()
+      expect(settings()).not.toBeNull()
+      expect(inSettings()).toBe(true)
+      await act(async () => setOpen(false))
+      await settled()
+      expect(settings()).toBeNull()
+      expect(sheet()?.isConnected).toBe(true)
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>("[data-setup-cancel]")?.click(),
+      )
+      await expect(asked).resolves.toBe(false)
+      expect(sheet()).toBeNull()
+    })
+
+  it("[PLUGIN-004|test|sheet-every-step] answers a setup asked for as the window goes", async () => {
+    const gateway = {
+      installed: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+    await drawn(gateway)
+    let answered: boolean | undefined
+    await act(async () => {
+      void context
+        ?.setUp(gateway, pageApp.package, pageApp.review)
+        .then((answer) => (answered = answer))
+      root.unmount()
+    })
+    await settled()
+    expect(answered).toBe(false)
+  })
+
+  it("[PLUGIN-004|test|sheet-every-step] gives focus back to what opened it after it moved to Settings and back", async () => {
+    const gateway = {
+      installed: async () => [],
+    } as Partial<InstalledAppsGateway> as InstalledAppsGateway
+    await drawn(gateway)
+    const button = document.createElement("button")
+    document.body.append(button)
+    button.focus()
+    const replaced = await asking("setUp", gateway)
+    const { asked } = await asking("setUp", gateway)
+    await expect(replaced.asked).resolves.toBe(false)
+    await act(async () => setOpen(true))
+    await settled()
+    await act(async () => setOpen(false))
+    await settled()
+    expect(sheet()?.contains(document.activeElement)).toBe(true)
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>("[data-setup-cancel]")?.click(),
+    )
+    await expect(asked).resolves.toBe(false)
+    await vi.waitFor(async () => {
+      await settled()
+      expect(document.activeElement).toBe(button)
+    })
+    button.remove()
   })
 })

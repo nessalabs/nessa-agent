@@ -44,13 +44,22 @@ pub fn decide(facts: UpdateFacts) -> UpdateDecision {
     }
 }
 
+pub fn trust_of(install: bool, made_by_nessa: bool, install_on_check: bool) -> VersionTrust {
+    match (install, made_by_nessa, install_on_check) {
+        (false, _, _) => VersionTrust::Blocked,
+        (true, true, _) => VersionTrust::MadeByNessa,
+        (true, false, true) => VersionTrust::ApprovedByTeam,
+        (true, false, false) => VersionTrust::Local,
+    }
+}
+
 pub fn widens<T: PartialEq>(asked_before: &[T], asks: &[T]) -> bool {
     asks.iter().any(|ask| !asked_before.contains(ask))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{decide, widens, UpdateDecision, UpdateFacts, VersionTrust};
+    use super::{decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust};
 
     fn facts(installed: VersionTrust, trust: VersionTrust, widens: bool) -> UpdateFacts {
         UpdateFacts {
@@ -127,5 +136,21 @@ mod tests {
             }),
             UpdateDecision::Refuse
         );
+    }
+
+    #[test]
+    fn spec_plugin_018_shipped_never_blocked() {
+        for made_by_nessa in [false, true] {
+            for install_on_check in [false, true] {
+                assert_eq!(
+                    trust_of(false, made_by_nessa, install_on_check),
+                    VersionTrust::Blocked
+                );
+            }
+        }
+        assert_eq!(trust_of(true, true, false), VersionTrust::MadeByNessa);
+        assert_eq!(trust_of(true, true, true), VersionTrust::MadeByNessa);
+        assert_eq!(trust_of(true, false, true), VersionTrust::ApprovedByTeam);
+        assert_eq!(trust_of(true, false, false), VersionTrust::Local);
     }
 }

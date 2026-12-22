@@ -30,7 +30,9 @@
 
 .settings-plugin-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: start;
   gap: 4px;
   min-width: 0;
 }
@@ -83,6 +85,16 @@
   color: var(--destructive);
 }
 
+.settings-plugins-note[data-plugins-refused] {
+  color: var(--destructive);
+}
+
+.settings-plugin-card > .settings-plugins-note {
+  flex-basis: 100%;
+  margin: 0 0 8px;
+  padding-inline-start: 44px;
+}
+
 .settings-plugins-note {
   margin: 8px 0 0;
   font-size: var(--desktop-text-footnote);
@@ -94,6 +106,12 @@
   align-items: center;
   gap: 16px;
   margin: 16px 0 8px;
+}
+
+.settings-plugin-about {
+  margin: 12px 0 0;
+  font-size: var(--desktop-text-body);
+  color: var(--desktop-muted);
 }
 
 .settings-plugin-parts-heading {

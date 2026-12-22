@@ -123,6 +123,7 @@ function frame(
               setMounted: async () => undefined,
               setUp: async () => false,
               update: async () => false,
+              showSheetIn: () => {},
             }}
           >
             <MountedAppPage appId={appId} />

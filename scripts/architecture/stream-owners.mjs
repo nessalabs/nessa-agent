@@ -205,6 +205,21 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the catalogue of plugins the person could add",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/installed-apps/ui/use-app-catalogue.ts",
+        "src/desktop/installed-apps/adapters/installed-apps-gateway.ts",
+      ],
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\b(?:gateway|apps)\s*\.\s*catalogue(?:Read)?\s*\(/,
+      /["'`]apps\.catalogue(?:Read)?["'`]/,
+    ],
+  },
+  {
     stream: "the gateway's voice key, call, lease and read methods",
     owners: {
       "src/desktop/": "src/desktop/voice/adapters/voice-gateway.ts",

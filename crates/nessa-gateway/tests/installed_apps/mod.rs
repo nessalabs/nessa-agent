@@ -8,8 +8,8 @@ use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};
 
 use super::application::{
-    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, AppsAudit,
-    AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
+    AppActivity, AppActor, AppConversations, AppCredentialAuthority, AppProjects, ApprovalChange,
+    AppsAudit, AppsCaller, AppsCause, AppsError, AppsEvent, AppsRecord, AuditUnavailable,
     ConversationsUnavailable, CredentialRefusal, InstalledApps, IssuedAppCredential, SetupChoice,
 };
 use super::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
@@ -65,12 +65,19 @@ fn apps() -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
 fn apps_fitting(
     fits: super::application::ListingFits,
 ) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
+    apps_with(fits, crate::product::catalogue_fits)
+}
+
+fn apps_with(
+    fits: super::application::ListingFits,
+    catalogue: super::application::CatalogueFits,
+) -> (tempfile::TempDir, InstalledApps, Arc<Kept>) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
     let store = SqliteAppStore::open(&root.join("apps.sqlite3")).unwrap();
     let audit = Arc::new(Kept::default());
-    let apps = InstalledApps::new(Box::new(store), audit.clone(), versions(), fits);
+    let apps = InstalledApps::new(Box::new(store), audit.clone(), versions(), fits, catalogue);
     (folder, apps, audit)
 }
 
@@ -1487,6 +1494,37 @@ async fn install_from(apps: &InstalledApps, package: &InlinePackage, digest: &st
     .unwrap();
 }
 
+async fn approve(
+    apps: &InstalledApps,
+    request_id: String,
+    package: &InlinePackage,
+) -> Result<bool, AppsError> {
+    let review = apps.review(package).await.unwrap();
+    apps.approve_version(
+        owner(),
+        request_id,
+        id(&review.app_id),
+        review.digest,
+        ApprovalChange::Approve(package.clone()),
+    )
+    .await
+}
+
+async fn withdraw(
+    apps: &InstalledApps,
+    request_id: String,
+    digest: &str,
+) -> Result<bool, AppsError> {
+    apps.approve_version(
+        owner(),
+        request_id,
+        id("notes"),
+        digest.to_owned(),
+        ApprovalChange::Withdraw,
+    )
+    .await
+}
+
 fn source(text: &str) -> nessa_apps_core::source::AppSource {
     nessa_apps_core::source::AppSource::new(text).unwrap()
 }
@@ -1501,11 +1539,7 @@ async fn spec_plugin_006_team_approves_version() {
         apps.review(&package).await.unwrap().trust,
         VersionTrust::Local
     );
-    assert_eq!(
-        apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
-            .await,
-        Ok(true)
-    );
+    assert_eq!(approve(&apps, "a1".into(), &package).await, Ok(true));
     assert_eq!(
         apps.review(&package).await.unwrap().trust,
         VersionTrust::ApprovedByTeam
@@ -1516,8 +1550,7 @@ async fn spec_plugin_006_team_approves_version() {
         "an approval names one version's bytes"
     );
     assert_eq!(
-        apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
-            .await,
+        approve(&apps, "a1".into(), &package).await,
         Ok(false),
         "approving again changes nothing"
     );
@@ -1564,11 +1597,7 @@ async fn spec_plugin_006_team_approves_version() {
         turned_off: vec![],
         sidebar: false,
     }));
-    assert_eq!(
-        apps.approve_version(owner(), "a2".into(), id("notes"), digest.clone(), false)
-            .await,
-        Ok(true)
-    );
+    assert_eq!(withdraw(&apps, "a2".into(), &digest).await, Ok(true));
     assert_eq!(
         apps.review(&package).await.unwrap().trust,
         VersionTrust::Local
@@ -1578,28 +1607,20 @@ async fn spec_plugin_006_team_approves_version() {
 
 #[tokio::test]
 async fn spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded() {
-    let (_folder, apps, audit) = apps();
+    let (_folder, apps, audit) = apps_with(crate::product::listing_fits, |_| true);
     for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
-        apps.approve_version(
-            owner(),
-            format!("a{index}"),
-            id("notes"),
-            format!("{index:064x}"),
-            true,
-        )
-        .await
-        .unwrap();
+        let (package, _) = version_of(&apps, &format!("1.0.{index}"), &[], &[], None).await;
+        approve(&apps, format!("a{index}"), &package).await.unwrap();
     }
-    let past = format!("{:064x}", nessa_app_package::MAX_APPROVED_VERSIONS);
+    let (past, past_digest) = version_of(&apps, "2.0.0", &[], &[], None).await;
     assert_eq!(
-        apps.approve_version(owner(), "past".into(), id("notes"), past.clone(), true)
-            .await,
+        approve(&apps, "past".into(), &past).await,
         Err(AppsError::TeamRulesFull)
     );
     assert_eq!(
         events(&audit).last(),
         Some(&AppsEvent::ApprovalChangeFailed {
-            digest: past,
+            digest: past_digest,
             before: false,
             approved: true,
             reason: "team_rules_full",
@@ -1612,9 +1633,7 @@ async fn spec_plugin_006_team_blocks_domain() {
     use nessa_apps_core::update::VersionTrust;
     let (_folder, apps, audit) = apps();
     let (package, digest) = from_source(&apps, "notes", "1.0.0", "eu.apps.example.com").await;
-    apps.approve_version(owner(), "a1".into(), id("notes"), digest.clone(), true)
-        .await
-        .unwrap();
+    approve(&apps, "a1".into(), &package).await.unwrap();
     assert_eq!(
         apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
             .await,
@@ -2207,9 +2226,7 @@ async fn spec_plugin_005_trust_tags() {
         version_of(&apps, "1.0.0", &[], &[], Some("apps.example.com")).await;
     let (team, team_digest) = version_of(&apps, "1.1.0", &[], &[], Some("apps.example.com")).await;
     let (blocked, _) = version_of(&apps, "1.2.0", &[], &[], Some("apps.blocked.com")).await;
-    apps.approve_version(owner(), "a1".into(), id("notes"), team_digest.clone(), true)
-        .await
-        .unwrap();
+    approve(&apps, "a1".into(), &team).await.unwrap();
     apps.block_source(owner(), None, "b1".into(), source("blocked.com"), true)
         .await
         .unwrap();
@@ -2333,9 +2350,7 @@ async fn spec_plugin_005_local_update_asks_again() {
         )
     );
 
-    apps.approve_version(owner(), "a1".into(), id("notes"), next_digest.clone(), true)
-        .await
-        .unwrap();
+    approve(&apps, "a1".into(), &next).await.unwrap();
     assert!(
         matches!(
             apps.update(owner(), Some(&chats), "u2".into(), &next, None)
@@ -2445,22 +2460,16 @@ async fn spec_plugin_005_wider_update_asks_again() {
     let (github, github_digest) = version_of(&apps, "1.3.0", &["send", "github"], &[], None).await;
     let (notifying, notifying_digest) =
         version_of(&apps, "1.4.0", &["send"], &["notifications"], None).await;
-    for digest in [
-        &first_digest,
-        &same_digest,
-        &narrower_digest,
-        &github_digest,
-        &notifying_digest,
+    for (package, digest) in [
+        (&first, &first_digest),
+        (&same, &same_digest),
+        (&narrower, &narrower_digest),
+        (&github, &github_digest),
+        (&notifying, &notifying_digest),
     ] {
-        apps.approve_version(
-            owner(),
-            format!("a-{digest}"),
-            id("notes"),
-            digest.clone(),
-            true,
-        )
-        .await
-        .unwrap();
+        approve(&apps, format!("a-{digest}"), package)
+            .await
+            .unwrap();
     }
     live_notes(&apps, &first, &first_digest, vec![AppCapability::Send]).await;
 
@@ -2624,4 +2633,343 @@ async fn spec_plugin_005_an_update_the_list_cannot_hold_installs_nothing() {
     assert_eq!(events(&audit).len(), recorded, "nothing was recorded");
     assert!(chats.asked.lock().unwrap().is_empty(), "nothing ended");
     assert_eq!(held_digest(&apps).await, first_digest);
+}
+
+async fn add(
+    apps: &InstalledApps,
+    request_id: &str,
+    app: &str,
+    digest: &str,
+    choice: SetupChoice,
+) -> Result<super::application::Installed, AppsError> {
+    let read = apps
+        .catalogue_read(id(app), digest.to_owned())
+        .await
+        .unwrap();
+    apps.install(
+        owner(),
+        request_id.into(),
+        &read.package,
+        &read.review.digest,
+        choice,
+    )
+    .await
+}
+
+fn install_trust(audit: &Kept) -> Option<&'static str> {
+    events(audit).into_iter().find_map(|event| match event {
+        AppsEvent::InstallRequested { trust, .. } => Some(trust),
+        _ => None,
+    })
+}
+
+#[tokio::test]
+async fn spec_plugin_018_add_installs_under_the_trust_the_sheet_showed() {
+    use nessa_apps_core::shipped::SHIPPED;
+    use nessa_apps_core::update::VersionTrust;
+    let (_folder, apps, audit) = apps();
+    let shipped = SHIPPED[0];
+    let read = apps
+        .catalogue_read(id(shipped.app), shipped.digest.to_owned())
+        .await
+        .unwrap();
+    assert_eq!(read.review.trust, VersionTrust::MadeByNessa);
+    add(
+        &apps,
+        "i1",
+        shipped.app,
+        shipped.digest,
+        SetupChoice::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(install_trust(&audit), Some("nessa"));
+    assert!(apps.catalogue().await.unwrap().is_empty());
+    assert_eq!(
+        apps.catalogue_read(id(shipped.app), shipped.digest.to_owned())
+            .await
+            .err(),
+        Some(AppsError::NotInstalled)
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_018_an_approval_withdrawn_before_add_installs_as_local() {
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    approve(&apps, "a1".into(), &package).await.unwrap();
+    let read = apps
+        .catalogue_read(id("notes"), digest.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        read.review.trust,
+        nessa_apps_core::update::VersionTrust::ApprovedByTeam
+    );
+    withdraw(&apps, "a2".into(), &digest).await.unwrap();
+    apps.install(
+        owner(),
+        "i1".into(),
+        &read.package,
+        &digest,
+        SetupChoice::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(install_trust(&audit), Some("local"));
+}
+
+#[tokio::test]
+async fn spec_plugin_018_a_source_blocked_before_add_installs_nothing() {
+    let (_folder, apps, audit) = apps();
+    let (package, digest) = from_source(&apps, "notes", "1.0.0", "apps.example.com").await;
+    approve(&apps, "a1".into(), &package).await.unwrap();
+    let read = apps
+        .catalogue_read(id("notes"), digest.clone())
+        .await
+        .unwrap();
+    apps.block_source(owner(), None, "b1".into(), source("example.com"), true)
+        .await
+        .unwrap();
+    let recorded = events(&audit).len();
+    assert_eq!(
+        apps.install(
+            owner(),
+            "i1".into(),
+            &read.package,
+            &digest,
+            SetupChoice::default(),
+        )
+        .await,
+        Err(AppsError::Blocked)
+    );
+    assert_eq!(events(&audit).len(), recorded);
+    assert!(apps.installed().await.unwrap().is_empty());
+    assert!(apps
+        .catalogue()
+        .await
+        .unwrap()
+        .iter()
+        .all(|entry| entry.app_id != "notes"));
+}
+
+#[tokio::test]
+async fn spec_plugin_018_an_app_another_window_added_is_not_added_again() {
+    let (_folder, apps, _audit) = apps();
+    let (package, digest) =
+        version_of(&apps, "1.0.0", &["read"], &[], Some("apps.example.com")).await;
+    approve(&apps, "a1".into(), &package).await.unwrap();
+    let read = apps
+        .catalogue_read(id("notes"), digest.clone())
+        .await
+        .unwrap();
+    add(&apps, "i1", "notes", &digest, SetupChoice::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        apps.install(
+            owner(),
+            "i2".into(),
+            &read.package,
+            &digest,
+            SetupChoice {
+                turned_off: vec![nessa_auth::application::app_credential::AppCapability::Read],
+                sidebar: false,
+            },
+        )
+        .await,
+        Err(AppsError::AlreadyInstalled)
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship() {
+    use nessa_apps_core::shipped::MAX_SHIPPED_VERSIONS;
+    let (_folder, tight, _) = apps_with(crate::product::listing_fits, |entries| {
+        entries.len() <= MAX_SHIPPED_VERSIONS
+    });
+    let (package, _) = version_of(&tight, "1.0.0", &[], &[], None).await;
+    assert_eq!(
+        approve(&tight, "a1".into(), &package).await,
+        Err(AppsError::TeamRulesFull)
+    );
+    let (_folder, roomy, _) = apps_with(crate::product::listing_fits, |entries| {
+        entries.len() <= MAX_SHIPPED_VERSIONS + 1
+    });
+    assert_eq!(approve(&roomy, "a1".into(), &package).await, Ok(true));
+}
+
+fn older_store(folder: &std::path::Path, digest: &str) -> std::path::PathBuf {
+    let root = folder.join("private");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let path = root.join("apps.sqlite3");
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!(
+            "../../../nessa-app-package/tests/fixtures/installed_store_v4.sql"
+        ))
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO team_approved_versions (app_id, digest) VALUES ('notes', ?1)",
+            [digest],
+        )
+        .unwrap();
+    drop(connection);
+    path
+}
+
+#[tokio::test]
+async fn spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = older_store(folder.path(), &"a".repeat(64));
+    let audit = Arc::new(Kept::default());
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    let open = || {
+        InstalledApps::new(
+            Box::new(SqliteAppStore::open(&path).unwrap()),
+            audit.clone(),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        )
+    };
+    assert_eq!(
+        open().record_dropped_approvals(),
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    let apps = open();
+    assert_eq!(apps.record_dropped_approvals(), Ok(1));
+    assert_eq!(apps.record_dropped_approvals(), Ok(0));
+    let records = audit.records.lock().unwrap().clone();
+    assert_eq!(records.len(), 1);
+    assert_eq!(
+        (
+            records[0].app_id.as_str(),
+            &records[0].cause,
+            &records[0].event
+        ),
+        (
+            "notes",
+            &AppsCause::StoreUpgraded,
+            &AppsEvent::ApprovalDropped {
+                digest: "a".repeat(64)
+            }
+        )
+    );
+    assert!(apps
+        .catalogue()
+        .await
+        .unwrap()
+        .iter()
+        .all(|entry| entry.app_id != "notes"));
+}
+
+#[tokio::test]
+async fn spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first() {
+    let (_starting, starter, _) = apps();
+    let (package, digest) = version_of(&starter, "1.0.0", &[], &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = older_store(folder.path(), &digest);
+    let audit = Arc::new(Kept::default());
+    let apps = InstalledApps::new(
+        Box::new(SqliteAppStore::open(&path).unwrap()),
+        audit.clone(),
+        versions(),
+        crate::product::listing_fits,
+        crate::product::catalogue_fits,
+    );
+    *audit.refuse_from.lock().unwrap() = Some(0);
+    assert_eq!(
+        approve(&apps, "a0".into(), &package).await,
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    assert_eq!(approve(&apps, "a1".into(), &package).await, Ok(true));
+    assert_eq!(
+        apps.record_dropped_approvals(),
+        Ok(0),
+        "nothing says dropped after the version is approved again"
+    );
+    let approval = |before, approved| AppsEvent::ApprovalChanged {
+        digest: digest.clone(),
+        before,
+        approved,
+    };
+    assert_eq!(
+        events(&audit),
+        vec![
+            AppsEvent::ApprovalDropped {
+                digest: digest.clone()
+            },
+            AppsEvent::ApprovalChangeRequested {
+                digest: digest.clone(),
+                before: false,
+                approved: true,
+            },
+            approval(false, true),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_018_a_drop_recorded_twice_is_one_record() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    for store in ["first", "again"] {
+        let held = folder.path().join(store);
+        nessa_local_storage::create_directory(&held).unwrap();
+        let path = older_store(&held, &"a".repeat(64));
+        let apps = InstalledApps::new(
+            Box::new(SqliteAppStore::open(&path).unwrap()),
+            Arc::new(super::infrastructure::DurableAppsAudit::new(
+                directory.clone(),
+                Arc::new(Noon),
+            )),
+            versions(),
+            crate::product::listing_fits,
+            crate::product::catalogue_fits,
+        );
+        assert_eq!(apps.record_dropped_approvals(), Ok(1));
+    }
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+}
+
+struct Noon;
+
+impl nessa_auth::application::ports::Clock for Noon {
+    fn unix_milliseconds(&self) -> u64 {
+        43_200_000
+    }
+}
+
+#[test]
+fn spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems() {
+    let folder = tempfile::tempdir().unwrap();
+    let directory = folder.path().join("audit");
+    let audit = super::infrastructure::DurableAppsAudit::new(directory.clone(), Arc::new(Noon));
+    audit
+        .record(&AppsRecord {
+            operation_id: "op".into(),
+            request_id: "store-upgrade".into(),
+            app_id: "notes".into(),
+            caller: owner(),
+            cause: AppsCause::StoreUpgraded,
+            event: AppsEvent::ApprovalDropped {
+                digest: "a".repeat(64),
+            },
+        })
+        .unwrap();
+    let kept: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(directory.join("app-op-dropped.json")).unwrap())
+            .unwrap();
+    assert_eq!(kept["kind"], "app_team_approval");
+    assert_eq!(kept["cause"], "store_upgraded");
+    assert_eq!(kept["initiator"], serde_json::json!({ "kind": "system" }));
+    assert_eq!(
+        kept["details"],
+        serde_json::json!({ "digest": "a".repeat(64), "before": true, "after": false })
+    );
 }

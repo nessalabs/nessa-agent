@@ -165,6 +165,7 @@ async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
         Arc::new(NoAudit),
         Arc::new(crate::installed_apps::infrastructure::CedarAppVersionPolicy::new().unwrap()),
         crate::product::listing_fits,
+        crate::product::catalogue_fits,
     );
     fixture.state = fixture
         .state

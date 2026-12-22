@@ -44,6 +44,46 @@ export async function createApp(
   return digest
 }
 
+export async function sheetCoveredBy(
+  page: Page,
+  appId: string,
+): Promise<readonly string[]> {
+  return page.locator(`[data-setup-sheet="${appId}"]`).evaluate((sheet) => {
+    const style = document.createElement("style")
+    style.textContent = "*, *::before, *::after { pointer-events: auto !important }"
+    document.head.append(style)
+    try {
+      const shown = sheet.querySelectorAll(
+        '[data-slot="dialog-title"], [data-setup-trust], [data-setup-ask], [data-setup-cancel], [data-setup-accept]',
+      )
+      const paints = (element: Element) => {
+        const { backgroundColor, backgroundImage, visibility } = getComputedStyle(element)
+        return (
+          visibility === "visible" &&
+          (backgroundImage !== "none" ||
+            !/^(transparent|.*[,/]\s*0\))$/.test(backgroundColor))
+        )
+      }
+      return Array.from(shown).flatMap((each) => {
+        each.scrollIntoView({ block: "nearest" })
+        const box = each.getBoundingClientRect()
+        const stack = document.elementsFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        )
+        const at = stack.findIndex((element) => sheet.contains(element))
+        if (at === -1) return [`${each.textContent}: not at its own place`]
+        return stack
+          .slice(0, at)
+          .filter(paints)
+          .map((cover) => `${each.textContent}: ${cover.className || cover.tagName}`)
+      })
+    } finally {
+      style.remove()
+    }
+  })
+}
+
 export async function answerSetup(
   page: Page,
   abort: AbortSignal,
@@ -59,6 +99,9 @@ export async function answerSetup(
   )
   const digest = await sheet.getAttribute("data-setup-digest")
   if (digest === null) throw new Error(`the setup sheet for ${appId} names no package`)
+  const covered = await sheetCoveredBy(page, appId)
+  if (covered.length > 0)
+    throw new Error(`the setup sheet for ${appId} is drawn under ${covered.join(", ")}`)
   await sheet.locator(setUp ? "[data-setup-accept]" : "[data-setup-cancel]").click()
   await waitFor(
     () => sheet.count(),

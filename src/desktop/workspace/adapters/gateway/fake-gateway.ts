@@ -1401,6 +1401,9 @@ function fakeApps(): import("@nessa/client").AppsApi {
   type Checked = import("@nessa/client").CheckedAppPackage
   const installed = new Map<string, Checked>()
   const mounted = new Set<string>()
+  const approved = new Map<string, Checked>()
+  const offered = () =>
+    [...approved.values()].filter(({ review }) => !installed.has(review.appId))
   const checked = (appId: string, packageVersion: string): Checked => ({
     package: {
       manifest: btoa(JSON.stringify({ appId, packageVersion })),
@@ -1503,7 +1506,32 @@ function fakeApps(): import("@nessa/client").AppsApi {
       if (!installed.has(appId)) throw new Error("app_not_installed")
       return 0
     },
-    approveVersion: async () => false,
+    catalogue: async () =>
+      offered().map(({ review }) => ({
+        appId: review.appId,
+        name: review.appId,
+        packageVersion: review.packageVersion,
+        digest: review.digest,
+        trust: "team",
+        requestedCapabilities: review.requestedCapabilities,
+        desktop: review.desktop,
+      })),
+    catalogueRead: async (appId, digest) => {
+      const app = offered().find(
+        ({ review }) => review.appId === appId && review.digest === digest,
+      )
+      if (!app) throw new Error("app_not_installed")
+      return app
+    },
+    approveVersion: async (appId, digest, approval) => {
+      if (!approval.approved) return approved.delete(digest)
+      const app = unpack(approval.package)
+      if (app.review.appId !== appId || app.review.digest !== digest)
+        throw new Error("app_review_stale")
+      const changed = !approved.has(digest)
+      approved.set(digest, { ...app, review: { ...app.review, trust: "team" } })
+      return changed
+    },
     blockSource: async () => [],
   }
 }

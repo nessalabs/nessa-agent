@@ -1,3 +1,4 @@
+use nessa_apps_core::shipped::ShippedVersion;
 use nessa_apps_core::source::AppSource;
 use nessa_policy_table::{assert_scenario, check, Decision, Row};
 use nessa_types::app_identity::ExtensionAppId;
@@ -7,10 +8,18 @@ use crate::application::version_policy::{TeamRules, VersionAction, VersionDecisi
 
 const RUNS: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OTHER: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const SHIPPED: &[ShippedVersion<&str>] = &[ShippedVersion {
+    app: "tutor",
+    digest: RUNS,
+    name: "Tutor",
+    description: "",
+}];
 
 #[derive(Clone)]
 struct Ask {
     action: VersionAction,
+    app: &'static str,
+    digest: &'static str,
     source: Option<&'static str>,
     approved: Vec<(&'static str, &'static str)>,
     blocked: Vec<&'static str>,
@@ -19,6 +28,8 @@ struct Ask {
 fn ask(action: VersionAction) -> Ask {
     Ask {
         action,
+        app: "notes",
+        digest: RUNS,
         source: Some("apps.example.com"),
         approved: Vec::new(),
         blocked: Vec::new(),
@@ -26,7 +37,7 @@ fn ask(action: VersionAction) -> Ask {
 }
 
 fn rows() -> Vec<Row<Ask>> {
-    use VersionAction::{Install, InstallOnCheck};
+    use VersionAction::{Install, InstallOnCheck, MadeByNessa};
     let approved = |action| Ask {
         approved: vec![("notes", RUNS)],
         ..ask(action)
@@ -36,7 +47,60 @@ fn rows() -> Vec<Row<Ask>> {
         blocked: vec![block],
         ..ask(action)
     };
+    let shipped = |action| Ask {
+        app: "tutor",
+        ..ask(action)
+    };
     vec![
+        Row::new(
+            "shipped-is-made-by-nessa",
+            shipped(MadeByNessa),
+            Decision::Allow,
+        ),
+        Row::new(
+            "shipped-is-made-by-nessa",
+            shipped(Install),
+            Decision::Allow,
+        ),
+        Row::new(
+            "shipped-names-the-bytes",
+            Ask {
+                digest: OTHER,
+                ..shipped(MadeByNessa)
+            },
+            Decision::Deny,
+        ),
+        Row::new("shipped-names-the-app", ask(MadeByNessa), Decision::Deny),
+        Row::new(
+            "approval-is-not-made-by-nessa",
+            approved(MadeByNessa),
+            Decision::Deny,
+        ),
+        Row::new(
+            "shipped-never-blocked",
+            Ask {
+                blocked: vec!["example.com"],
+                ..shipped(MadeByNessa)
+            },
+            Decision::Deny,
+        ),
+        Row::new(
+            "shipped-never-blocked",
+            Ask {
+                blocked: vec!["example.com"],
+                ..shipped(Install)
+            },
+            Decision::Deny,
+        ),
+        Row::new(
+            "shipped-never-blocked",
+            Ask {
+                blocked: vec!["example.com"],
+                approved: vec![("tutor", RUNS)],
+                ..shipped(InstallOnCheck)
+            },
+            Decision::Deny,
+        ),
         Row::new(
             "team-approves-version",
             approved(InstallOnCheck),
@@ -129,10 +193,10 @@ fn decide(bundle: &CedarAppVersionPolicy, row: &Row<Ask>) -> Decision {
             .map(|source| AppSource::new(*source).unwrap()),
     );
     let source = ask.source.map(|source| AppSource::new(source).unwrap());
-    let app = ExtensionAppId::new("notes").unwrap();
+    let app = ExtensionAppId::new(ask.app).unwrap();
     let facts = VersionFacts {
         app: &app,
-        digest: RUNS,
+        digest: ask.digest,
         source: source.as_ref(),
         team: &team,
     };
@@ -144,7 +208,7 @@ fn decide(bundle: &CedarAppVersionPolicy, row: &Row<Ask>) -> Decision {
 }
 
 fn holds(scenario: &str) {
-    let bundle = CedarAppVersionPolicy::from_sources(SCHEMA, POLICIES).unwrap();
+    let bundle = CedarAppVersionPolicy::from_sources(SCHEMA, POLICIES, SHIPPED).unwrap();
     assert_scenario(&bundle, &rows(), scenario, decide);
 }
 
@@ -168,16 +232,29 @@ fn spec_plugin_006_team_blocks_domain() {
 }
 
 #[test]
+fn spec_plugin_018_shipped_is_made_by_nessa() {
+    holds("shipped-is-made-by-nessa");
+    holds("shipped-names-the-bytes");
+    holds("shipped-names-the-app");
+    holds("approval-is-not-made-by-nessa");
+}
+
+#[test]
+fn spec_plugin_018_shipped_never_blocked() {
+    holds("shipped-never-blocked");
+}
+
+#[test]
 fn an_app_version_policy_without_an_id_is_refused() {
     let unnamed = "permit (principal, action, resource);";
-    assert!(CedarAppVersionPolicy::from_sources(SCHEMA, unnamed).is_err());
+    assert!(CedarAppVersionPolicy::from_sources(SCHEMA, unnamed, SHIPPED).is_err());
 }
 
 #[test]
 fn every_app_version_policy_mutant_breaks_a_row() {
     check(
         POLICIES,
-        |policies| CedarAppVersionPolicy::from_sources(SCHEMA, policies),
+        |policies| CedarAppVersionPolicy::from_sources(SCHEMA, policies, SHIPPED),
         &rows(),
         decide,
     )

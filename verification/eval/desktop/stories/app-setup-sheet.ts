@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { hostWindow, settledApps } from "../pages/apps.ts"
+import { hostWindow, settledApps, sheetCoveredBy } from "../pages/apps.ts"
 
 const CREATE_APP_KIND = '[data-setting="create-app"] [data-create-app-kind]'
 
@@ -25,6 +25,11 @@ export default story(
 
     const sheet = page.locator(`[data-setup-sheet="${appId}"]`)
     await sheet.waitFor()
+    assert.deepEqual(
+      await sheetCoveredBy(page, appId),
+      [],
+      "the sheet is drawn over Settings",
+    )
     assert.equal(
       await sheet.locator('[data-setup-trust="local"]').innerText(),
       "Local app · not checked by Nessa",

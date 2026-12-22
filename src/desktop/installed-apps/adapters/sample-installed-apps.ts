@@ -1,6 +1,7 @@
 import {
   NessaRpcError,
   type AppCapability,
+  type AppCatalogueEntry,
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
@@ -23,19 +24,43 @@ async function sha256Hex(text: string): Promise<string> {
     .join("")
 }
 
-async function buildStudentPackage(): Promise<CheckedAppPackage> {
-  const parsed = JSON.parse(studentManifest) as {
+const labHtml =
+  "<!doctype html><title>Lab notes</title><h1>Lab notes</h1><p>No experiments yet.</p>"
+
+async function labManifest(): Promise<string> {
+  return JSON.stringify({
+    schemaVersion: 1,
+    appId: LAB,
+    packageVersion: "0.4.2",
+    entrypoint: "index.html",
+    icon: null,
+    requestedCapabilities: ["artifacts", "tabs"],
+    assets: [
+      {
+        path: "index.html",
+        sizeBytes: new TextEncoder().encode(labHtml).length,
+        sha256: await sha256Hex(labHtml),
+      },
+    ],
+  })
+}
+
+const STUDENT = "student-workspace"
+const LAB = "lab-notes"
+
+async function buildPackage(manifest: string, html: string): Promise<CheckedAppPackage> {
+  const parsed = JSON.parse(manifest) as {
     appId: string
     packageVersion: string
     entrypoint: string
     requestedCapabilities: AppCapability[]
     assets: readonly unknown[]
   }
-  const digest = await sha256Hex(studentManifest)
+  const digest = await sha256Hex(manifest)
   return {
     package: {
-      manifest: utf8Base64(studentManifest),
-      assets: [{ path: parsed.entrypoint, bytes: utf8Base64(studentHtml) }],
+      manifest: utf8Base64(manifest),
+      assets: [{ path: parsed.entrypoint, bytes: utf8Base64(html) }],
     },
     review: {
       appId: parsed.appId,
@@ -50,57 +75,103 @@ async function buildStudentPackage(): Promise<CheckedAppPackage> {
   }
 }
 
-export function sampleInstalledApps(): InstalledAppsGateway {
-  let mountedSidebar = true
-  let installed = true
-  let cached: Promise<CheckedAppPackage> | undefined
-  const studentPackage = () => (cached ??= buildStudentPackage())
-
-  const listed = async (sidebar: boolean): Promise<InstalledApp> => ({
-    appId: "student-workspace",
-    packageVersion: "0.1.0",
-    digest: (await studentPackage()).review.digest,
-    ...(sidebar ? { mountedSidebar: true as const } : {}),
-  })
-  const list = async (): Promise<readonly InstalledApp[]> =>
-    installed ? [{ ...(await listed(mountedSidebar)), conversations: 0, running: 0 }] : []
+export function sampleInstalledApps({
+  installed: before = [STUDENT],
+}: { readonly installed?: readonly string[] } = {}): InstalledAppsGateway {
+  const installed = new Set(before)
+  const mounted = new Set(before)
+  let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
+  const packages = () =>
+    (cached ??= Promise.all([
+      buildPackage(studentManifest, studentHtml),
+      labManifest().then((manifest) => buildPackage(manifest, labHtml)),
+    ]).then((built) => new Map(built.map((each) => [each.review.appId, each]))))
+  const packageOf = async (appId: string): Promise<CheckedAppPackage> => {
+    const found = (await packages()).get(appId)
+    if (!found) throw new NessaRpcError("app_not_installed", "App is not installed")
+    return found
+  }
+  const studentPackage = () => packageOf(STUDENT)
+  const installedPackage = async (appId: string) => {
+    if (!installed.has(appId))
+      throw new NessaRpcError("app_not_installed", "App is not installed")
+    return packageOf(appId)
+  }
+  const listed = async (appId: string): Promise<InstalledApp> => {
+    const { review } = await packageOf(appId)
+    return {
+      appId,
+      packageVersion: review.packageVersion,
+      digest: review.digest,
+      ...(mounted.has(appId) ? { mountedSidebar: true as const } : {}),
+    }
+  }
+  const offered = async (): Promise<readonly AppCatalogueEntry[]> =>
+    [...(await packages()).values()]
+      .filter(({ review }) => !installed.has(review.appId))
+      .map(({ review }) => ({
+        appId: review.appId,
+        name: review.appId === STUDENT ? "Student workspace" : review.appId,
+        packageVersion: review.packageVersion,
+        digest: review.digest,
+        ...(review.appId === STUDENT
+          ? {
+              description:
+                "Courses, deadlines and study cards in one place, with an agent to help on any course.",
+            }
+          : {}),
+        trust: review.appId === STUDENT ? "nessa" : "team",
+        requestedCapabilities: review.requestedCapabilities,
+        desktop: review.desktop,
+      }))
 
   return {
     starter: async () => studentPackage(),
     pageStarter: async () => studentPackage(),
     review: async () => (await studentPackage()).review,
-    install: async () => {
-      installed = true
-      return listed(mountedSidebar)
+    install: async (_pkg, reviewedDigest) => {
+      const app = [...(await packages()).values()].find(
+        ({ review }) => review.digest === reviewedDigest,
+      )
+      if (!app) throw new NessaRpcError("app_review_stale", "App changed after review")
+      installed.add(app.review.appId)
+      return listed(app.review.appId)
     },
-    update: async () => {
-      const checked = await studentPackage()
-      return {
-        kind: "updated",
-        app: await listed(mountedSidebar),
-        review: checked.review,
-      }
+    update: async (pkg) => {
+      const app = [...(await packages()).values()].find(
+        (each) => each.package.manifest === pkg.manifest,
+      )
+      if (!app) throw new NessaRpcError("app_not_installed", "App is not installed")
+      return { kind: "updated", app: await listed(app.review.appId), review: app.review }
     },
-    installed: async () => list(),
-    read: async (appId) => {
-      if (!installed || appId !== "student-workspace") {
-        throw new NessaRpcError("app_not_installed", "App is not installed")
-      }
-      return studentPackage()
+    installed: async () =>
+      Promise.all(
+        [...installed].sort().map(async (appId) => ({
+          ...(await listed(appId)),
+          conversations: 0,
+          running: 0,
+        })),
+      ),
+    read: async (appId) => installedPackage(appId),
+    catalogue: offered,
+    catalogueRead: async (appId, digest) => {
+      const entry = (await offered()).find(
+        (each) => each.appId === appId && each.digest === digest,
+      )
+      if (!entry) throw new NessaRpcError("app_not_installed", "App is not offered")
+      const found = await packageOf(appId)
+      return { ...found, review: { ...found.review, trust: entry.trust } }
     },
     uninstall: async (appId) => {
-      if (!installed || appId !== "student-workspace") {
-        throw new NessaRpcError("app_not_installed", "App is not installed")
-      }
-      installed = false
-      mountedSidebar = false
+      await installedPackage(appId)
+      installed.delete(appId)
+      mounted.delete(appId)
     },
     setMounted: async (appId, sidebar) => {
-      if (!installed || appId !== "student-workspace") {
-        throw new NessaRpcError("app_not_installed", "App is not installed")
-      }
-      mountedSidebar = sidebar
-      return listed(sidebar)
+      await installedPackage(appId)
+      if (sidebar) mounted.add(appId)
+      else mounted.delete(appId)
+      return listed(appId)
     },
     setPermission: async () => {
       throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")

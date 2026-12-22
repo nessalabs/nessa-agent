@@ -29,6 +29,15 @@ Sources:
   from admin side, or block using any kind of apps from certain domains";
   "every app should be registered in some way locally"; "it should request
   us that slot and we can give it that slot".
+- [Catalogue sections (#2443)](https://github.com/nessalabs/nessa-agent/issues/2443)
+  and the Plugins mock's `plugins()` screen: Settings › Plugins shows
+  Installed, then "Made by Nessa", then "From your team"; a card not yet
+  installed has a + and its page has Add.
+
+A person browses what they could add in Settings › Plugins: the apps Nessa
+ships and the versions their team approved, each once, apart from what is
+already installed. Add opens the same setup sheet as any install, with its
+trust tag, and the app then shows under Installed.
 
 ## Observations and assumptions
 
@@ -233,6 +242,88 @@ Sources:
   plugin method and no MCP server; nothing shows in an agent's tool list.
   Calls that use the person's GitHub sign-in are made by the host; the token
   never reaches the app.
+- Made by Nessa is a compiled list (PLUGIN-018). `nessa_apps_core::shipped`
+  holds each shipped version as an app id and the digest of its bytes;
+  `nessa-app-package` bundles those bytes with `include_bytes!` and is the
+  only reader of them (`shipped_package`, which verifies them and refuses
+  bytes that are not the listed digest). The first entry is Student workspace, the package in
+  `packages/nessa-client/examples/student-workspace` (one 642 KB page,
+  inside the 2 MiB, 8-file profile). Its manifest names no `source`, so no
+  domain block reaches it. Cedar is still the one trust decision: the
+  `NessaAppVersion::Version` entity gains `shipped`, true when the version's
+  app id and digest are a listed pair, and a `madeByNessa` action that
+  `app_version.made_by_nessa` permits when `shipped` holds;
+  `app_version.blocked_source` forbids it as it forbids the other two.
+  `CedarAppVersionPolicy::new` reads `SHIPPED`; the policy table gives it a
+  list of its own, so a row can name a shipped version with a source. The
+  gateway's `trust` reads three answers: `install` denied is blocked,
+  `madeByNessa` allowed is made by Nessa, `installOnCheck` allowed is team,
+  anything else local. That reading moves into `nessa_apps_core::update`
+  (`trust_of`) so its proof covers it. A rebuilt Student workspace changes
+  its digest; the bundled-bytes test fails until the list names the new one.
+- From your team is the approvals with their bytes (PLUGIN-018). Approving
+  a version uploads it: `apps.approveVersion` with `approved: true` takes
+  exactly one of `package` and `transfer`, verified as `apps.review`
+  verifies, and refused `app_review_stale` with nothing kept when its digest
+  is not `digest`. `team_approved_packages` (app id, digest, the verified
+  manifest) with its files in `team_approved_package_assets`, as
+  `installed_apps` keeps an install's, replaces `team_approved_versions`:
+  the approvals Cedar reads are its keys, so there is one record of an
+  approval, never a list and a copy. The manifest stands apart from the
+  files so the catalogue reads manifests only, never 256 packages' bytes,
+  and a read verifies the files as an install's load does. A withdrawal
+  (`approved: false`, no package) deletes the row and its files. It stays bound by `MAX_APPROVED_VERSIONS` (256) and each
+  row by the package profile, so the table holds at most 256 × 2 MiB; the
+  catalogue's one frame (below) is normally the tighter bound and refuses
+  an approval first. "Your
+  team" is this gateway's store, as in PLUGIN-006. A version 4 store's
+  approvals hold no bytes, so opening it drops them (alpha: stores reset);
+  an admin approves again with the package. The upgrade keeps each dropped
+  approval in `team_approvals_dropped` until the gateway records it
+  (`record_dropped_approvals` at composition: `app_team_approval` phase
+  `dropped`, cause `store_upgraded`, initiator the system), so a record
+  that cannot be written is tried again at the next start rather than
+  lost. Its operation id is the app and digest, so one recorded again after
+  a crash is the same record, and approving or withdrawing a version first
+  settles its drop, so no `dropped` follows a later approval. Team MCP
+  servers, hooks and issue providers are not part of this catalogue.
+- The catalogue is one read, `apps.catalogue` (no params, granted
+  `credential.manage` as `apps.installed` is). Each entry is `{appId, name,
+  packageVersion, digest, description, trust, requestedCapabilities,
+  desktop}`: `trust` is `nessa` or `team` (`AppCatalogueTrust`) as Cedar
+  answers it now; a version Cedar answers blocked is left out. `name` and
+  `description` come from the shipped list for a Nessa version; a team
+  version has no manifest field for either, so its name is its id and it
+  has no description. Its parts are what it asks for in Nessa
+  (`requestedCapabilities`) and on this computer (`desktop`). A version
+  both shipped and approved is listed once, as Nessa. An app installed at
+  any version is left out. The answer is one frame: an approval is refused
+  `app_team_rules_full` when the catalogue with it would not fit, counting
+  `MAX_SHIPPED_VERSIONS` (8) shipped versions at their largest, however few
+  this Nessa ships, and every approval with the new one, installed or
+  not, each asking for everything (`catalogue_fits`, as `listing_fits`
+  bounds installs). The room kept for shipped versions means a later Nessa
+  that ships more still fits a full store. That leaves room for about 100
+  approvals with the longest ids and versions and about 175 with the
+  shortest, so the frame, not 256, is normally what a team reaches; the refusal is recorded `failed` like any approval
+  that is not kept. `apps.catalogueRead {appId, digest}`
+  answers `AppsPackageResult` for a listed entry the way `apps.read` answers
+  an installed app (inline or a transfer), and `app_not_installed` for
+  anything not listed.
+- Add is not a new install path. The window reads the entry with
+  `apps.catalogueRead`, shows the setup sheet from its review (trust tag
+  included), and on the person's yes sends `apps.install` with that package
+  and the reviewed digest, as it does for a page it was handed. Trust is
+  decided again at install, so the ordering is:
+
+  | Between catalogueRead and install | Result |
+  | --- | --- |
+  | Nothing changes | Installs under the trust the sheet showed |
+  | Approval withdrawn | Installs as local; the answer's trust is what the window shows |
+  | Source blocked | Refused `app_blocked`, nothing kept |
+  | The app installed by another window | Refused `app_already_installed`; with the same bytes and the same choices it is answered as that install, as any retry is |
+
+  Uninstall puts the app back in the catalogue on the next read.
 
 ## Requirements
 
@@ -248,7 +339,7 @@ Sources:
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
   Required scenarios: trust-tags, blocked-cannot-set-up, local-update-asks-again, wider-update-asks-again
-- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up or issued a credential, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes. A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; until that teardown finishes the app gets no credential and no setup step, and a retry of the block finishes it. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the failed block's record names the apps it ended and the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
+- **PLUGIN-006**: Organization admins approve app versions and block apps by source domain; Cedar decides both. Who may approve or block is Cedar's `org.policy.set` (an active admin who manages the gateway's credentials); whether a version may be installed, set up or issued a credential, and whether the team vouches for it, is Cedar's `app_version.*` over the stored approvals and blocks. An approval names an app and the digest of one version's bytes, and holds those verified bytes (PLUGIN-018). A package's source is the domain its manifest names (`source`); a package that names none is a local app, which no block reaches. A block names a domain and covers every source under it (`eu.apps.example.com` lies under `example.com`, `badexample.com` does not), and beats an approval. A blocked version is refused before anything is recorded. A live app whose source becomes blocked is ended through the teardown uninstall uses, audited with the block as its cause; until that teardown finishes the app gets no credential and no setup step, and a retry of the block finishes it. The block's teardown revokes each app's credentials under a key derived from the block's request id and the app, so one block reaches many apps and a retry of it answers from each app's receipt. A teardown that fails does not stop the sweep: every app the block reaches is tried, and the failed block's record names the apps it ended and the apps that failed; an app whose row was removed before its last record failed is named in both. Every installed app is listed with its source, version and digest.
   Required scenarios: team-approves-version, team-blocks-domain, block-ends-live-app, registry-lists-source
 - **PLUGIN-007**: An app may ask for the sidebar top row (`"place": "sidebar"`); the sheet shows it, accepting sets the existing mount, and the person can move it later.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
@@ -273,6 +364,8 @@ Sources:
   Required scenarios: frame-gets-no-secret
 - **PLUGIN-017**: Settings › Plugins is one read model over both tiers. It lists every installed app (the installed apps listing, `apps.installed`) and each registration the window can read today (the gateway's MCP servers, `mcpServers.list`; each agent's own hooks, `agents.list`; this computer's sign-in cookie helpers), one card each with its tile, name, kind and state, read through the owner's existing client and never kept or changed here. Servers stored under one name are one card that names each. Each card's state is said in its owner's words (an MCP server's as Settings › MCP servers says it: where it runs, its authorization, "Not offered" when switched off, how many servers share a name; hooks On or Off as their switch). A source still being read or that could not be read says so in place of its cards, in its owner's sentence where the owner has one (an MCP server list refused to a non-administrator, too large to show, or not answered); a gateway not managing MCP servers has none to list, and one this window has no way to read is left out, so a partial list never reads as whole. "Nothing installed yet" is said only once every source is read. Before any answer, and when a source is replaced, a source this window has is being read: a replaced source's cards are never drawn. Search narrows the cards by name, kind and state. A card has one action (⋯) and opens its page: its breadcrumb and name take the place of the Settings page title, then its author and its parts by kind with their counts, each on a tile. Opening a page puts focus on its name, and its way back returns focus to the card it was opened from. A page whose card leaves the listing closes, and does not open again when the card comes back. Choosing Plugins again, from the sidebar or a search result, goes back to the list and gives Settings its page title back, leaving focus where the person put it. From the card's menu or its page the one way on is the settings page that owns it today (Workspace › Apps, MCP servers, Native hooks, Browser).
   Required scenarios: lists-every-owner, unread-source-said, one-name-one-card, search-narrows, page-follows-the-listing, opens-its-owner, focus-follows-the-page, chosen-again-lists
+- **PLUGIN-018**: Settings › Plugins offers what the person could add, below Installed: "Made by Nessa" lists the versions compiled into Nessa and "From your team" the versions this gateway's admins approved, read through one gateway method, `apps.catalogue`, each version once, a version both shipped and approved as Nessa's, and no app that is installed at any version. A version is made by Nessa only when its app id and digest are a pair on the shipped list, and Cedar's `app_version.*` decides it, as it decides team and blocked; no version is ever both made by Nessa and blocked, and a blocked version is not offered. Approving a version stores its verified bytes, refused with nothing kept when they are not the approved digest; the stored approval is the one record Cedar reads, a withdrawal removes its bytes, and an approval the catalogue's frame could not hold is refused. A card not installed has a + and its page has Add in place of Try now; Add reads the version (`apps.catalogueRead`), opens the setup sheet with its trust tag, and installs through `apps.install` with the reviewed digest; the app then shows under Installed and not in its section, and a page opened on it becomes the installed app's page. Closing the setup sheet returns focus to the control that opened it; when that control went with the card, focus goes to the app's card under Installed, or to its page's name. A window that cannot install apps shows the sections without + or Add and says where plugins are added. The catalogue is a source like the others: being read, unread in its own sentence, or its entries, and a replaced catalogue draws nothing.
+  Required scenarios: shipped-is-made-by-nessa, shipped-never-blocked, approval-keeps-bytes, approval-digest-mismatch-keeps-nothing, withdrawal-drops-bytes, catalogue-leaves-out-installed, catalogue-fits-one-frame, catalogue-read-listed-only, add-through-setup-sheet, catalogue-unread-said
 
 ## Model rules
 
@@ -309,6 +402,25 @@ Sources:
   fail while a page is open): `ShownPageIsListed`, `EveryReadCardListed`
   (expected from the sources' names, not the cards' ids), `PartialSaysSo`,
   each with a negative control in the same file.
+- PLUGIN-018: the Kani proofs (`nessa-apps-core`, `u8` ids)
+  `proof_plugin_018_shipped_only_for_its_listed_digest` (`shipped_proofs.rs`:
+  a version is shipped exactly when its app id and digest are a listed
+  pair), `proof_plugin_018_made_by_nessa_and_blocked_are_never_one_answer`
+  (`update_proofs.rs`, over `trust_of` and every triple of Cedar answers:
+  `install` denied is always blocked, made by Nessa needs `install` and
+  `madeByNessa` allowed) and
+  `proof_plugin_018_catalogue_lists_each_version_once_and_no_installed_app`
+  (`catalogue_proofs.rs`, over three candidates and an installed app: no
+  installed app id is offered, no (app, digest) twice, a pair with a Nessa
+  copy is Nessa's, a pair with a blocked copy is absent, every vouched
+  version of an app not installed is offered), each with a `kani::cover!`
+  per branch;
+  the `app_version.*` policy table rows for `shipped` and `madeByNessa`
+  (`tests/cedar/app_version_table.rs`) with their mutants caught; and
+  `plugins.test.ts` (TS pure model, the catalogue as a fifth source):
+  `InstalledNeverOffered`, `EveryOfferedVersionListedOnce`,
+  `ReplacedCatalogueDrawsNothing`, each with a negative control in the same
+  file.
 
 Eleven negative controls in `scripts/state-docs/probes/app-setup-grants.mjs`
 and five in `scripts/state-docs/probes/app-project-chats.mjs` each break one
@@ -361,10 +473,88 @@ Cores, bounds and reused parts, before code.
   late answer changes nothing. `scripts/architecture/stream-owners.mjs` names
   these owners, so a third reader fails the architecture check. Plugins keeps
   nothing between visits and sends no write.
-  Not built, for want of a source: the "Made by Nessa" and "From your team"
-  sections (no shipped list, no listing of team approvals), the Skills tab,
-  example prompts and about text (no manifest field), Try now, team
-  connectors and issue providers (no window read), and agent entries.
+  Not built, for want of a source: the Skills tab, example prompts and
+  about text (no manifest field), Try now, team connectors and issue
+  providers (no window read), and agent entries. The "Made by Nessa" and
+  "From your team" sections are PLUGIN-018.
+- The catalogue (PLUGIN-018), before code.
+  - `nessa-apps-core`: `shipped` (the compiled list, `ShippedVersion { app,
+    digest, name, description }`, and `is_shipped`, O(s) in its s entries),
+    `update::trust_of(install, made_by_nessa, install_on_check)`, and
+    `catalogue::offered(candidates, installed) -> candidates`, each
+    candidate a shipped or approved version with Cedar's trust for it,
+    O((s + a) log(s + a) + i log i) with a at most `MAX_APPROVED_VERSIONS`
+    and i installs: one sort by app and digest puts each version's copies
+    together, a blocked copy first and then a Nessa one, and the first copy
+    of each is kept if it is vouched for and its app is not installed.
+    Trust answers are inputs, so the core decides no policy. The gateway
+    sorts what is offered by name then version for the answer.
+  - `nessa-app-package`: `infrastructure/shipped.rs` bundles each listed
+    package's files with `include_bytes!` and verifies them as any package;
+    the Cedar version adapter fills `shipped` from `is_shipped` and asks the
+    new action; `team_approved_packages` replaces `team_approved_versions`
+    (store version 5), and `team_rules()` reads its keys.
+  - Gateway: `apps.catalogue` and `apps.catalogueRead` in
+    `installed_apps/application.rs` beside `installed` and `read`;
+    `apps.approveVersion` gains `package | transfer`; `catalogue_fits`
+    beside `listing_fits`. `AppsCatalogueResult.entries` carries `x-whole`
+    at the bound's owner, `MAX_CATALOGUE_ENTRIES` in
+    `installed_apps/application.rs`, which a compile-time assertion holds to
+    `MAX_APPROVED_VERSIONS` plus `MAX_SHIPPED_VERSIONS`, which another holds
+    the shipped list to.
+  - Desktop: `src/desktop/settings/model/plugins.ts` gains the `catalogue`
+    source (`absent | reading | unread` with its sentence `| read`
+    entries), cards keyed `catalogue:<app>:<digest>`, a section per trust,
+    `+` and Add only for a card not installed. The reader is one hook,
+    `useAppCatalogue` (`src/desktop/installed-apps/ui/use-app-catalogue.ts`),
+    over the adapter that already owns `apps.installed`
+    (`adapters/installed-apps-gateway.ts`), registered as its own stream in
+    `scripts/architecture/stream-owners.mjs`. It reads when Plugins opens and
+    again when the installed listing changes. Its state is pure
+    (`installed-apps/model/app-catalogue.ts`): a reading is held with the
+    gateway it was asked of and the ask it answers, so a replaced gateway
+    reads as being read and a late answer changes nothing. Add hands the
+    read package to `setUp` in `installed-apps-context.tsx`, the setup sheet
+    and install every app takes, naming the gateway it was read from: `setUp`
+    and `update` refuse one the window has since replaced, and a sheet still
+    open for it closes. One add is one attempt, held by `useAppCatalogue`: a
+    replaced gateway or leaving Plugins ends it, so its late answer or
+    refusal says and asks nothing and its hung read holds no +. A refusal is
+    said by its card or page and dropped once the plugin is installed; when
+    the gateway installed it and only this computer's part failed
+    (`AppNotPlacedError`), it says that. The sheet is drawn in the layer
+    Settings publishes (`showSheetIn`), over Settings while it is open and
+    over the window otherwise. Building the sections is O(c log c) in the c
+    entries.
+
+  | Fact | Owner | Used, extended or new |
+  | --- | --- | --- |
+  | Which versions Nessa ships | `nessa_apps_core::shipped` | New |
+  | The shipped bytes | `nessa-app-package` `infrastructure/shipped.rs` | New |
+  | A version's trust | Cedar `app_version.*` (`CedarAppVersionPolicy`) | Extended (`shipped`, `madeByNessa`) |
+  | Reading Cedar's answers as a trust | `nessa_apps_core::update::trust_of` | Moved from the gateway's `trust` |
+  | Team approvals and their bytes | `team_approved_packages` in `InstalledAppStore` | Extended (replaces `team_approved_versions`) |
+  | How many approvals | `MAX_APPROVED_VERSIONS` | Used |
+  | How many versions Nessa may ship, and their longest words | `nessa_apps_core::shipped` (`MAX_SHIPPED_VERSIONS`) | New |
+  | How long a package's version may be | `MAX_PACKAGE_VERSION_BYTES` in `inline.rs` | New: the gateway admits every package handed to it through `admit_inline_package`; one already stored or placed on a computer still opens and uninstalls |
+  | One package's size | `MAX_PACKAGE_BYTES` and the 8-file profile | Used |
+  | Who may approve | Cedar `org.policy.set` | Used |
+  | Who may read the catalogue | Cedar `credential.manage` | Used |
+  | What is installed | `apps.installed` and `InstalledAppStore` | Used |
+  | Installing an added version | `apps.install` with the reviewed digest | Used |
+  | The setup sheet | `installed-apps/model/setup-sheet.ts` | Used |
+  | The catalogue stream in the window | `use-app-catalogue.ts` over `installed-apps-gateway.ts` | New stream |
+
+  Second owner guards: a copy of the approvals beside
+  `team_approved_packages` fails `spec_plugin_018_an_approval_is_one_record`
+  (withdraw, then the review is local and the catalogue empty); a trust
+  worked out outside Cedar fails the `app_version` mutant check, which
+  drops `app_version.made_by_nessa` and expects the shipped row to read
+  local; a second reader of `apps.catalogue` fails `stream-owners.mjs`; a
+  catalogue past one frame fails the `x-whole` check and
+  `spec_plugin_018_the_largest_catalogue_fits_one_frame`; a shipped
+  package rebuilt without its listed digest fails
+  `spec_plugin_018_every_shipped_package_verifies_to_its_listed_digest`.
 
 ## Verification
 
@@ -659,6 +849,96 @@ Checks that have landed:
   coherence screens `settings-plugins` and `settings-plugins-page` shoot
   the list and a card's page.
 
+- PLUGIN-018 (`shipped-is-made-by-nessa`, `shipped-never-blocked`): the
+  three Kani proofs under Model rules (`cargo kani` in
+  `crates/nessa-apps-core`); `spec_plugin_018_*` in `nessa-apps-core`'s
+  `shipped.rs`, `update.rs` and `catalogue.rs`; the `app_version.*` table
+  rows `shipped-is-made-by-nessa`, `shipped-names-the-bytes`,
+  `shipped-names-the-app`, `approval-is-not-made-by-nessa` and
+  `shipped-never-blocked` (a block on a shipped version's source forbids
+  all three actions) with every mutant caught;
+  `spec_plugin_018_every_shipped_package_verifies_to_its_listed_digest` and
+  `spec_plugin_018_a_shipped_version_at_another_digest_is_refused` in
+  `crates/nessa-app-package/tests/shipped.rs`; and
+  `spec_plugin_018_shipped_is_made_by_nessa` in
+  `tests/product/socket/installed_apps.rs` (the catalogue lists Student
+  workspace as Nessa's with its name and description, and
+  `apps.catalogueRead` answers its bytes by transfer, reviewed as Nessa).
+- PLUGIN-018 (`approval-keeps-bytes`, `approval-digest-mismatch-keeps-nothing`,
+  `withdrawal-drops-bytes`): `spec_plugin_018_*` in
+  `crates/nessa-app-package/tests/installed_store.rs` (an approval keeps
+  its bytes as one record; withdrawal removes them; past
+  `MAX_APPROVED_VERSIONS` is refused; changed approved bytes are refused on
+  load; a version 4 store's approvals are dropped and kept to record) and
+  in `tests/product/socket/installed_apps.rs` (approve with `package` and
+  with `transfer`; bytes of another digest or app are `app_review_stale`
+  and nothing is kept or recorded; approving without bytes, withdrawing
+  with them, or naming both is `invalid_request`; a withdrawal leaves the
+  review local and the catalogue without it); still `org.policy.set` only
+  (`spec_plugin_006_*` there); `spec_plugin_006_approvals_past_the_bound_are_refused_and_recorded`
+  in `tests/installed_apps/mod.rs` with real packages;
+  `spec_plugin_018_approvals_an_older_store_held_are_recorded_dropped`
+  there (an audit that refuses keeps them for the next start),
+  `spec_plugin_018_approving_a_dropped_version_again_records_the_drop_first`
+  (nothing says dropped after the approval),
+  `spec_plugin_018_a_drop_recorded_twice_is_one_record` and
+  `spec_plugin_018_a_dropped_approval_is_recorded_as_the_systems` (the
+  durable record's cause and initiator).
+- PLUGIN-018 (`catalogue-leaves-out-installed`, `catalogue-fits-one-frame`,
+  `catalogue-read-listed-only`): `spec_plugin_018_*` in
+  `tests/product/socket/installed_apps.rs` (admitted as
+  `credential.manage`, refused to a session without it; Nessa and team
+  entries by name then version; an installed app at any version left out
+  and back after uninstall; a blocked approval left out;
+  `spec_plugin_018_the_largest_catalogue_fits_one_frame`: approvals of a
+  64-byte app id, 128-byte versions and every capability until one is
+  refused `app_team_rules_full`, recorded failed, after which the
+  catalogue's answer is within one frame with room for every version Nessa
+  may ship, whose longest words match the protocol's; `apps.catalogueRead` answers a
+  listed entry inline and by transfer, and `app_not_installed` otherwise)
+  and `spec_plugin_018_shipped_words_fit_the_catalogue_entry` in
+  `nessa-apps-core` (every shipped name and description within its bound);
+  and in `tests/installed_apps/mod.rs` through the real store and policy
+  (`spec_plugin_018_approvals_leave_room_for_every_version_nessa_may_ship`,
+  and each ordering row above: `spec_plugin_018_add_installs_under_the_trust_the_sheet_showed`,
+  `..._an_approval_withdrawn_before_add_installs_as_local`,
+  `..._a_source_blocked_before_add_installs_nothing`,
+  `..._an_app_another_window_added_is_not_added_again`).
+
+- PLUGIN-018 (`catalogue-unread-said`, `add-through-setup-sheet`, the
+  desktop): `apps-api.test.ts` (approving carries the bytes and withdrawing
+  does not; `apps.catalogue`; `apps.catalogueRead` inline and by transfer,
+  another app or version refused); `plugins.test.ts` (`InstalledNeverOffered`,
+  `EveryOfferedVersionListedOnce` and `ReplacedCatalogueDrawsNothing` over
+  every reachable state, each with a negative control; sections split by
+  trust; what a version asks for in the setup sheet's words; who vouched for
+  an installed app); `plugins-tab.test.tsx` through the real
+  `InstalledAppsProvider` (a refused or unanswered catalogue says so in its
+  sentence; a replaced gateway's late answer draws nothing; Add opens the
+  setup sheet with the trust tag, Cancel sends nothing and gives focus back;
+  the reviewed bytes and digest are installed and the card moves with focus;
+  the page becomes the installed app's; a version no longer offered is said;
+  no sheet for a version read from a replaced gateway; a read a replaced
+  gateway refused, or never answers, says nothing and holds no + on the new
+  one; nothing is installed on a gateway the package was not read from; an
+  add under way and a refused one are said by the card or page pressed; a
+  plugin another window installed first is not refused; one this computer
+  could not finish is said to be installed; no + where apps cannot
+  be installed); `settings-view.test.tsx` (`sheet-every-step`: the setup and
+  the update sheet are drawn in Settings' layer while it is open and in the
+  window's otherwise, and stay answerable as it opens and closes); `stream-owners.test.mjs` (a second reader is refused); and
+  the eval story `verification/eval/desktop/stories/plugins-catalogue-add.ts`
+  (in the window: open Student workspace under Made by Nessa, Add, Cancel,
+  Add again, the setup sheet says "Made by Nessa", set up, and it is under
+  Installed only; then + on a team version under From your team the same way,
+  with the focused element checked at each step, and every setup sheet, here
+  and in `app-setup-sheet.ts` from Workspace › Apps, checked to be painted
+  over Settings with the page behind it made hit-testable, which visibility
+  and a click do not show). The coherence screens
+  `settings-plugins-catalogue`, `settings-plugins-catalogue-page` and
+  `settings-plugins-setup-sheet` shoot the three sections, the page with Add
+  and the sheet over them.
+
 A chat keeps its project's `madeFor` from the moment it is made (the
 project's is fixed for its life), so every conversation check reads it from
 the chat alone; Cedar's `app.made_for_act`, `app.made_for_read` and
@@ -674,7 +954,8 @@ owner moves (`channel_transfers`) is kept, as it is never changed. Trust is deci
 place, Cedar's `app_version.*` policies (`CedarAppVersionPolicy` in
 `nessa-app-package`), asked by the gateway's installed apps: blocked when
 `install` is denied, team when `installOnCheck` is allowed, local
-otherwise; made by Nessa waits for a shipped list. An install keeps the
+otherwise; made by Nessa when `madeByNessa` is allowed over the shipped
+list, all three read by `nessa_apps_core::update::trust_of`. An install keeps the
 trust it was decided under, and a later approval does not change it. The
 store's refusal of a blocked trust stays a guard: a blocked version is
 refused before the store is asked. An install of the same bytes is a retry
