@@ -22,7 +22,7 @@ fn names(holders: &[LockedKey], person: &str) -> bool {
 }
 
 fn opens(who: &Device, record: &ArtifactKey) -> bool {
-    let keys = KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().secret).unwrap();
+    let keys = KeyPairs::of(&who.vault.kept(&who.account).held.unwrap().key.secret).unwrap();
     record.holders.iter().any(|one| {
         let KeyHolder::Account {
             account,
@@ -105,7 +105,8 @@ async fn spec_acctkey_023_off_is_written_also_when_another_device_changed_someth
     );
 }
 
-async fn a_failed_yes_then(turn_away: bool) {
+#[tokio::test]
+async fn spec_acctkey_023_a_removal_is_written_also_after_something_changed() {
     let cloud = Cloud::new();
     let laptop = cloud.first_device(1, 1, 1).await;
     let phone = cloud.device(1, 2, None);
@@ -122,11 +123,9 @@ async fn a_failed_yes_then(turn_away: bool) {
     let yes = cloud.service.held_back().pop().unwrap();
     let current = newest_revision(&cloud, &laptop);
     *service.refuses_a_save_for.lock().unwrap() = Some(current);
-    let out = if turn_away {
-        keys.turn_away(order(&keys), &approval).await
-    } else {
-        keys.remove_device(order(&keys), &phone.name).await
-    };
+    let out = keys
+        .remove_device(order(&keys), &phone.name, Some("code 1"))
+        .await;
     assert_eq!(out, Ok(()));
     let mut history = cloud.service.history(&laptop.account);
     history.push(yes);
@@ -134,16 +133,6 @@ async fn a_failed_yes_then(turn_away: bool) {
     phone.keys().status().await.unwrap();
     let _ = keys.status().await;
     assert_ne!(phone.secret(), laptop.secret());
-}
-
-#[tokio::test]
-async fn spec_acctkey_023_turning_away_is_written_also_after_something_changed() {
-    a_failed_yes_then(true).await;
-}
-
-#[tokio::test]
-async fn spec_acctkey_023_a_removal_is_written_also_after_something_changed() {
-    a_failed_yes_then(false).await;
 }
 
 #[tokio::test]
@@ -213,7 +202,9 @@ async fn spec_acctkey_017_a_run_never_goes_on_from_an_older_list() {
     keys.stop_sharing_artifact_key(order_by(&keys, by_person()), &id, &friend.account)
         .await
         .unwrap();
-    keys.remove_device(order(&keys), &phone.name).await.unwrap();
+    keys.remove_device(order(&keys), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     *service.named_version.lock().unwrap() = Some(old);
     *service.takes_any_new_version.lock().unwrap() = true;
     let _ = keys.keep_up().await;
@@ -235,7 +226,7 @@ fn forged(
     mallory: &Device,
     made_for: KeyUse,
 ) -> (ArtifactKey, ArtifactSecret) {
-    let theirs = KeyPairs::of(&thief.vault.kept(&thief.account).held.unwrap().secret).unwrap();
+    let theirs = KeyPairs::of(&thief.vault.kept(&thief.account).held.unwrap().key.secret).unwrap();
     let malls = cloud
         .service
         .history(&mallory.account)
@@ -304,7 +295,9 @@ async fn spec_acctkey_021_a_removed_device_can_not_add_a_person_to_a_key() {
     let mallory = cloud.first_device(7, 7, 7).await;
     let id = laptop.new_key().await.key.key;
     let (service, keys) = Meddler::over(&laptop);
-    keys.remove_device(order(&keys), &thief.name).await.unwrap();
+    keys.remove_device(order(&keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
     keys.keep_up().await.unwrap();
     assert_eq!(
         laptop.vault.kept(&laptop.account).settled.unwrap().version,
@@ -339,7 +332,7 @@ async fn spec_acctkey_021_a_list_of_a_removed_device_does_not_block_the_real_key
     let id = laptop.new_key().await.key.key;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &thief.name)
+        .remove_device(order(laptop.keys()), &thief.name, Some("code 1"))
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -366,7 +359,7 @@ async fn spec_acctkey_021_a_named_version_of_a_removed_device_does_not_open() {
     let id = laptop.new_key().await.key.key;
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &thief.name)
+        .remove_device(order(laptop.keys()), &thief.name, Some("code 1"))
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -402,7 +395,7 @@ async fn spec_acctkey_017_a_persons_entry_never_goes_back_to_a_key_they_left() {
         .public_key;
     friend
         .keys()
-        .remove_device(order(friend.keys()), &lost.name)
+        .remove_device(order(friend.keys()), &lost.name, Some("code 2"))
         .await
         .unwrap();
     laptop
@@ -413,7 +406,7 @@ async fn spec_acctkey_017_a_persons_entry_never_goes_back_to_a_key_they_left() {
     assert!(!opens(&lost, &cloud.service.versions(&id).pop().unwrap()));
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     desktop.directory.tell(Lie::NewestPerson(Box::new(first)));
@@ -509,7 +502,7 @@ async fn spec_acctkey_017_a_person_stays_when_this_device_can_not_say_whether_th
     laptop.readers.not_known.store(true, Ordering::SeqCst);
     laptop
         .keys()
-        .remove_device(order(laptop.keys()), &phone.name)
+        .remove_device(order(laptop.keys()), &phone.name, Some("code 1"))
         .await
         .unwrap();
     laptop.keys().keep_up().await.unwrap();
@@ -530,7 +523,9 @@ async fn spec_acctkey_021_an_earlier_version_a_page_still_uses_keeps_opening() {
         .await
         .unwrap();
     cloud.service.use_versions(vec![first.key.clone()]);
-    keys.remove_device(order(keys), &phone.name).await.unwrap();
+    keys.remove_device(order(keys), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     keys.keep_up().await.unwrap();
     assert_eq!(cloud.service.versions(&id).len(), 2);
     let opened = keys
@@ -553,7 +548,9 @@ async fn spec_acctkey_021_an_earlier_version_a_removed_device_signed_opens_only_
     keys.artifact_key_for(order_by(&keys, by_person()), &page, KeyUse::Page)
         .await
         .unwrap();
-    keys.remove_device(order(&keys), &thief.name).await.unwrap();
+    keys.remove_device(order(&keys), &thief.name, Some("code 1"))
+        .await
+        .unwrap();
     keys.keep_up().await.unwrap();
     laptop.vault.has_seen_no_lists();
     let tells = |list| *service.named_version.lock().unwrap() = Some(list);
@@ -640,7 +637,9 @@ async fn spec_acctkey_017_nobody_is_added_to_a_key_that_still_has_to_be_replaced
     let friend = cloud.first_device(2, 4, 2).await;
     let id = laptop.new_key().await.key.key;
     let (service, keys) = Meddler::over(&laptop);
-    keys.remove_device(order(&keys), &phone.name).await.unwrap();
+    keys.remove_device(order(&keys), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     let shared = keys.share_artifact_key(order_by(&keys, by_person()), &id, &friend.account);
     assert_eq!(shared.await, Err(AccountKeyProblem::KeyChanging));
     assert!(service.changes.lock().unwrap().is_empty());
@@ -661,12 +660,14 @@ async fn spec_acctkey_017_a_newer_key_this_device_kept_is_not_given_up_for_the_o
     let first = cloud.service.history(&friend.account).pop().unwrap();
     let theirs = friend.keys();
     theirs
-        .remove_device(order(theirs), &lost.name)
+        .remove_device(order(theirs), &lost.name, Some("code 2"))
         .await
         .unwrap();
     desktop.keys().check_code(&friend.account).await.unwrap();
     let mine = laptop.keys();
-    mine.remove_device(order(mine), &phone.name).await.unwrap();
+    mine.remove_device(order(mine), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     let old = Lie::NewestPerson(Box::new(first.public_key));
     desktop.directory.tell(old);
     let _ = desktop.keys().keep_up().await;
@@ -695,7 +696,9 @@ async fn spec_acctkey_009_a_key_another_device_replaced_meanwhile_is_not_replace
     let phone = cloud.next_device(&laptop, 3).await;
     let id = laptop.new_key().await.key.key;
     let (service, keys) = Meddler::over(&laptop);
-    keys.remove_device(order(&keys), &phone.name).await.unwrap();
+    keys.remove_device(order(&keys), &phone.name, Some("code 1"))
+        .await
+        .unwrap();
     let pause = service.stop("artifact_key", 2);
     let (_, ()) = tokio::join!(keys.keep_up(), async {
         pause.reached.notified().await;

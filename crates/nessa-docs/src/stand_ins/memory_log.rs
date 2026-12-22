@@ -4,6 +4,7 @@ use crate::application::{
 };
 use crate::domain::{DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
+use nessa_docs_core::admission::is_outside;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -16,6 +17,7 @@ struct Log {
     copied: u64,
     version: u32,
     writers: Vec<Option<PersonId>>,
+    outside: BTreeMap<WriterId, PersonId>,
     changes: Vec<SavedChange>,
     owed: Vec<OwedRecord>,
     receipts: HashMap<(PersonId, RequestId), (u64, Option<u32>)>,
@@ -52,8 +54,10 @@ impl Log {
     fn new_writer(&mut self, person: Option<PersonId>) -> Result<WriterId, DocLogError> {
         self.writers.push(person);
         u32::try_from(self.writers.len())
+            .ok()
+            .filter(|writer| !is_outside(*writer))
             .map(WriterId::new)
-            .map_err(|_| DocLogError::Corrupt("writer numbers ran out".into()))
+            .ok_or_else(|| DocLogError::Corrupt("writer numbers ran out".into()))
     }
 }
 
@@ -143,11 +147,29 @@ impl DocLog for MemoryDocLog {
             .await
     }
 
+    async fn hold_outside_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        writer: WriterId,
+        person: &PersonId,
+    ) -> Result<PersonId, DocLogError> {
+        self.call(|docs| {
+            let outside = &mut held(docs, doc, session)?.outside;
+            let holder = outside.entry(writer).or_insert_with(|| person.clone());
+            Ok(holder.clone())
+        })
+        .await
+    }
+
     async fn holder(&self, doc: &DocId, writer: WriterId) -> Result<Option<PersonId>, DocLogError> {
         self.call(|docs| {
+            let Some(log) = docs.get(doc) else {
+                return Ok(None);
+            };
             let at = (writer.get() as usize).wrapping_sub(1);
-            let log = docs.get(doc);
-            Ok(log.and_then(|log| log.writers.get(at)).cloned().flatten())
+            let here = log.writers.get(at).cloned().flatten();
+            Ok(here.or_else(|| log.outside.get(&writer).cloned()))
         })
         .await
     }

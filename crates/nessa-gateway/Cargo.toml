@@ -32,6 +32,8 @@ nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-docs = { path = "../nessa-docs" }
+nessa-shared-docs = { path = "../nessa-shared-docs" }
 nessa-publish = { path = "../nessa-publish" }
 nessa-publish-core = { path = "../nessa-publish-core" }
 time = "0.3"
@@ -68,7 +70,6 @@ nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-docs-core = { path = "../nessa-docs-core" }
-nessa-docs = { path = "../nessa-docs" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

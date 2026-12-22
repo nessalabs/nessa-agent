@@ -19,10 +19,10 @@ model:
   config: tla/services/gateway/AccountKeyChoices.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T11:22:29.613Z
+  date: 2026-12-22T15:14:11.853Z
   config: tla/services/gateway/AccountKeyChoices.cfg
-  modelDigest: 1bcb69d65e8fbb5109ffadfb23e45258f9d7926d78f172e91df2656d398bd479
-  states: 615
+  modelDigest: 9fdad59f1be2a870c121c270ffd6219557e963431123b80599119841bb60a8e6
+  states: 1075
   held:
     - TypeOK
     - ChoiceStays
@@ -59,8 +59,9 @@ changed first, the device reads the record and writes the choice again, until
 its own change is stored or the person is told that it failed. A device refuses
 a second record with a revision it already accepted.
 
-Turning access off makes a new account key version. A record signed with the
-old version, from while access was on, is then recognised as old.
+Turning access off keeps the account key and gives each artifact key the
+servers were given a new version with a new secret. A new account key would
+need the recovery code, and the servers never had the account key.
 
 ## The artifact keys follow
 
@@ -77,7 +78,9 @@ stateDiagram-v2
 A run asks for the record before every step. A key goes to the servers only
 while no choice can be made on this device, in one step with looking whether
 they may have it. So nothing more goes there once access is off. A key made while the record changed may be missing
-from the list a run works from. The device that made it raises a doubt. A run
+from the list a run works from. The device that made it raises a doubt. So does a device whose
+record changed the choice, or skipped a revision: a key may have been made for
+what was wanted in between, by a device that is gone. A run
 settles only the doubts it knew when it started, and only while the record
 still wants the same.
 
@@ -101,6 +104,9 @@ and off again, and that a key can be made too late.
 
 ## Left out
 
+- A new device and an old list. A device keeps the newest list it saw of each
+  key. One that was let in after access went off has seen none, and takes an
+  older list of its person when the service shows it.
 - A service that shows two devices two different records with the same
   revision. Each device keeps to the one it accepted.
 - The order of steps for one key. It is proven, with an old version and two

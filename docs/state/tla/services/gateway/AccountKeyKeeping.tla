@@ -167,13 +167,21 @@ Remove(d) ==
                                               !.locks = @ \ {other}])
   /\ UNCHANGED <<record, keep_device, keep_codes, part>>
 
+\* A new code reaches the record only with a new account key, for the same
+\* devices. A second attempt from the same record would only differ in its
+\* secret, so one is enough here.
 LockForNewCode(d) ==
   /\ In(d)
   /\ mark[d]
   /\ At(view[d]).recovery # code[d]
-  /\ Send(view[d], [At(view[d]) EXCEPT !.recovery = code[d]])
+  /\ At(view[d]).version < MaxRevision
+  /\ secrets < MaxSecret
+  /\ \A change \in sent: change.base # view[d] \/ change.to.recovery # code[d]
+  /\ secrets' = secrets + 1
+  /\ Send(view[d], [At(view[d]) EXCEPT !.version = @ + 1, !.secret = secrets + 1,
+                                       !.recovery = code[d]])
   /\ mark' = [mark EXCEPT ![d] = ClearOnlyWhenStored]
-  /\ UNCHANGED <<record, secrets, keep_device, code, codes, made, part>>
+  /\ UNCHANGED <<record, keep_device, code, codes, made, part>>
 
 \* The service stores a change it was sent, now or much later, or never.
 Arrives(change) ==

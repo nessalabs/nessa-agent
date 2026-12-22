@@ -533,6 +533,8 @@ fn spec_vaultshort_008_published_vectors() {
         code: String,
         private_key: String,
         public_key: String,
+        approver: String,
+        signature_of_nessa: String,
     }
     let vectors: Vec<Vector> = serde_json::from_str(include_str!(
         "../../../protocol/fixtures/recovery-code.json"
@@ -549,7 +551,12 @@ fn spec_vaultshort_008_published_vectors() {
         let read = RecoveryCode::read(&vector.code).unwrap();
         let key = RecoveryKey::of(&read).unwrap();
         assert_eq!(hex(key.private_key()), vector.private_key);
-        assert_eq!(hex(&key.public_key.0), vector.public_key);
+        assert_eq!(hex(&key.public_key.sealing), vector.public_key);
+        assert_eq!(hex(&key.public_key.approver), vector.approver);
+        assert_eq!(
+            hex(&key.approve(b"nessa").unwrap()),
+            vector.signature_of_nessa
+        );
     }
 }
 
@@ -666,7 +673,7 @@ fn spec_vaultshort_003_a_new_code_retires_the_old_one() {
         .unlock_with_code(&session.lease(), new)
         .unwrap();
     computer.vault.lock(&session.lease()).unwrap();
-    let header = 238;
+    let header = 270;
     let mut mixed = before[..header].to_vec();
     mixed.extend_from_slice(&after[header..]);
     computer.put("entries.enc", &mixed);
@@ -719,7 +726,10 @@ fn spec_vaultshort_010_the_mark_follows_the_account() {
         .unwrap();
     assert!(needs());
     assert_eq!(
-        computer.vault.account_locked(&RecoveryPublicKey([1; 32])),
+        computer.vault.account_locked(&RecoveryPublicKey {
+            sealing: [1; 32],
+            approver: [1; 32]
+        }),
         Ok(false)
     );
     computer.vault.lock(&lease).unwrap();
@@ -841,9 +851,15 @@ fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
     let other = RecoveryKey::of(&RecoveryCode::from_random([5; 16].into()))
         .unwrap()
         .public_key;
-    let mut bytes = computer.bytes("entries.enc");
-    bytes[117..149].copy_from_slice(&other.0);
-    computer.put("entries.enc", &bytes);
+    let genuine = computer.bytes("entries.enc");
+    let replaced = |at: usize, half: &[u8; 32]| {
+        let mut bytes = genuine.clone();
+        bytes[at..at + 32].copy_from_slice(half);
+        computer.put("entries.enc", &bytes);
+    };
+    replaced(149, &other.approver);
+    assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
+    replaced(117, &other.sealing);
     assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
     assert_eq!(
         computer.vault.use_persons_code(&lease, opened, other),

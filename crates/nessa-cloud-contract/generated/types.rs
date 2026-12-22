@@ -81,7 +81,9 @@ pub struct AccountPublicKey {
     pub sealing: Bytes32,
     pub signing: Bytes32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub continues: Option<Signature>,
+    pub approver: Option<Bytes32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<FollowedKey>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -537,6 +539,15 @@ pub struct FeatureSwitches {
 }
 
 pub type FilePath = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowedKey {
+    pub version: AccountKeyVersion,
+    pub continues: Signature,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved: Option<Signature>,
+}
 
 pub type Generation = u64;
 
@@ -1897,6 +1908,11 @@ pub const GET_ACCOUNT_KEY: Route = Route {
 pub const SAVE_ACCOUNT_KEY: Route = Route {
     method: "POST",
     path: "/_api/v1/keys/account",
+};
+
+pub const GET_APPROVED_ACCOUNT_KEY: Route = Route {
+    method: "GET",
+    path: "/_api/v1/keys/account/approved",
 };
 
 pub const LIST_APPROVALS: Route = Route {

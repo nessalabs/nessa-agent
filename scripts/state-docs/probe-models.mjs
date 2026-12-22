@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { probes as desktop } from "./probes/desktop.mjs"
 import { probes as gateway } from "./probes/gateway-host.mjs"
+import { probes as sharedDoc } from "./probes/shared-doc.mjs"
 import { probes as runtime } from "./probes/runtime.mjs"
 import { probes as integration } from "./probes/integration.mjs"
 import { probes as macFirstLaunch } from "./probes/mac-first-launch.mjs"
@@ -124,6 +125,7 @@ import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
 import { probes as accountDeviceApproval } from "./probes/account-device-approval.mjs"
 import { probes as accountDeviceTrust } from "./probes/account-device-trust.mjs"
+import { probes as accountKeyTakeover } from "./probes/account-key-takeover.mjs"
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
 import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
@@ -193,6 +195,7 @@ import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
 const probes = [
   ...desktop,
   ...gateway,
+  ...sharedDoc,
   ...runtime,
   ...integration,
   ...macFirstLaunch,
@@ -309,6 +312,7 @@ const probes = [
   ...agentAccountKeys,
   ...accountDeviceApproval,
   ...accountDeviceTrust,
+  ...accountKeyTakeover,
   ...accountIntroducedPhone,
   ...accountKeyChoices,
   ...accountKeyKeeping,

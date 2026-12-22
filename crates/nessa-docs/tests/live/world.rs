@@ -127,13 +127,22 @@ impl World {
 
     pub async fn try_join(&self, name: &str) -> Result<Window, DocRefusal> {
         let joined = self.live.join(&self.doc, person(name), None).await?;
+        Ok(self.window(name, joined))
+    }
+
+    pub async fn carrier(&self) -> Window {
+        let joined = self.live.join_unseen(&self.doc, person("ana"), None).await;
+        self.window("ana", joined.unwrap())
+    }
+
+    fn window(&self, name: &str, joined: JoinedDoc) -> Window {
         let mut copy = self.ports.merge.open(joined.live.writer).unwrap();
         copy.merge(&joined.change).unwrap();
-        Ok(Window {
+        Window {
             name: name.into(),
             copy,
             joined,
-        })
+        }
     }
 
     pub async fn rejoin(&self, window: &mut Window) {

@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nessa_account_key::application::{
-    AccountKeys, KeptStore, KeySeen, KeysSeen, PeopleStore, Person, RecoveryCodes, SeenKey,
+    AccountKeys, KeptStore, KeySeen, KeysSeen, KnownPerson, PeopleStore, RecoveryCodes, SeenKey,
     StoreProblem, Trust,
 };
 use nessa_account_key::domain::{
-    Accepted, AccountKeyProblem, Answered, ComparedDevice, Held, Kept, KeptJoining, KeptLettingIn,
-    SentYes, Settled,
+    Accepted, AccountKeyProblem, Answered, ComparedDevice, EarlierKey, EarlierSecretHere, Held,
+    Kept, KeptJoining, KeptLettingIn, KnownKey, OwnKey, SentYes, Settled,
 };
 use nessa_account_key::infrastructure::os::OsEntropy;
 use nessa_account_key::infrastructure::sqlite::EncryptedStore;
@@ -115,13 +115,36 @@ impl Computer {
     }
 }
 
-fn person(number: u8, version: u32) -> Person {
-    Person {
+fn person(number: u8, version: u32) -> KnownPerson {
+    let key = |version| KnownKey {
         version,
         halves: Halves {
             sealing: [number; 32],
             signing: [number + 1; 32],
         },
+        approver: (number != 1).then_some([number + 2; 32]),
+    };
+    KnownPerson {
+        newest: key(version),
+        approved: (version > 1).then(|| key(1)),
+    }
+}
+
+fn own_key(version: u32) -> OwnKey {
+    OwnKey {
+        version,
+        secret: AccountSecret::random(&OsEntropy).unwrap(),
+        code: support::halves(3),
+        earlier: (1..version)
+            .map(|version| EarlierKey {
+                version,
+                secret: match version {
+                    1 => EarlierSecretHere::Unread,
+                    2 => EarlierSecretHere::Lost,
+                    _ => EarlierSecretHere::Open(AccountSecret::random(&OsEntropy).unwrap()),
+                },
+            })
+            .collect(),
     }
 }
 
@@ -190,7 +213,7 @@ fn answered() -> Answered {
         signing: [5; 32],
         nonce: [4; 32],
         version: 3,
-        halves: person(5, 3).halves,
+        halves: person(5, 3).newest.halves,
     }
 }
 
@@ -213,12 +236,14 @@ fn everything_kept() -> Kept {
             signing: [6; 32],
         }],
         held: Some(Held {
-            secret: AccountSecret::random(&OsEntropy).unwrap(),
+            key: own_key(3),
+            approved: Some(own_key(2)),
             accepted: accepted.clone(),
             server_access: true,
             devices: vec!["device_1".into(), "device_2".into()],
         }),
-        first: Some(AccountSecret::random(&OsEntropy).unwrap()),
+        first: Some(own_key(1)),
+        making: vec![own_key(4), own_key(3)],
         newest: Some(accepted),
         sent_yes: vec![SentYes {
             approval: "approval_1".into(),
@@ -255,12 +280,16 @@ fn everything_kept() -> Kept {
     }
 }
 
-fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 5] {
+fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 6] {
     [
         Some(*kept.sealing.expose()),
         Some(*kept.signing.expose()),
-        kept.held.as_ref().map(|held| *held.secret.expose()),
-        kept.first.as_ref().map(|first| *first.expose()),
+        kept.held.as_ref().map(|held| *held.key.secret.expose()),
+        kept.first.as_ref().map(|first| *first.secret.expose()),
+        kept.held
+            .as_ref()
+            .and_then(|held| held.approved.as_ref())
+            .map(|key| *key.secret.expose()),
         kept.joining.as_ref().map(|one| *one.nonce.expose()),
     ]
 }
@@ -435,7 +464,7 @@ async fn spec_keyrun_005_the_vaults_own_code_and_store_carry_a_device_through() 
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(taken.half, code.half);
+    assert_eq!(taken.halves, code.halves);
 }
 
 #[tokio::test]
@@ -448,8 +477,8 @@ async fn spec_keyrun_005_the_code_is_taken_only_for_the_window_that_opened_the_v
     let computer = Computer::new(root.path());
     let codes = VaultCodes::new(computer.vault.clone());
     let at = computer.generation();
-    let half = support::half(1);
-    assert_eq!(codes.take(at, &half).await, Ok(false));
+    let halves = support::halves(1);
+    assert_eq!(codes.take(at, &halves).await, Ok(false));
     let stranger = computer.vault.session(
         "another window".into(),
         Caller {
@@ -458,11 +487,11 @@ async fn spec_keyrun_005_the_code_is_taken_only_for_the_window_that_opened_the_v
         },
     );
     assert!(!codes.lend(stranger.lease()));
-    assert_eq!(codes.take(at, &half).await, Ok(false));
+    assert_eq!(codes.take(at, &halves).await, Ok(false));
     assert_eq!(codes.current(at).await, Ok(None));
     assert!(codes.lend(computer.session.lease()));
     assert!(!codes.lend(computer.session.lease()));
     assert!(!codes.lend(stranger.lease()));
-    assert_eq!(codes.take(at, &half).await, Ok(true));
-    assert_eq!(codes.current(at).await.unwrap().unwrap().half, half);
+    assert_eq!(codes.take(at, &halves).await, Ok(true));
+    assert_eq!(codes.current(at).await.unwrap().unwrap().halves, halves);
 }

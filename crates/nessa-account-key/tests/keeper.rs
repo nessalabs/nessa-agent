@@ -11,7 +11,7 @@ use nessa_account_key::application::{
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Pause, SLOWED_SECONDS};
-use support::{by_person, caller, half, lets_in, numbers, order, Cloud, Device};
+use support::{by_person, caller, halves, lets_in, numbers, order, Cloud, Device};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -176,9 +176,17 @@ async fn spec_keyrun_002_work_left_by_a_change_is_done_without_being_asked() {
     seconds(290).await;
     assert_eq!(asked(&laptop), rested);
     laptop.vault.new_code(7);
+    seconds(400).await;
+    assert!(laptop.vault.code().unwrap().needs_locking);
+    let replace = |code: Option<&str>| Change::ReplaceCode {
+        code: code.map(|code| code.to_owned().into()),
+    };
+    let wrong = gateway.asks("wrong", replace(Some("code 7"))).await;
+    assert_eq!(wrong, Err(AccountKeyProblem::RecoveryCodeWrong.into()));
+    gateway.asks("new", replace(Some("code 1"))).await.unwrap();
     seconds(20).await;
     let code = laptop.vault.code().unwrap();
-    assert_eq!((code.half, code.needs_locking), (half(7), false));
+    assert_eq!((code.halves, code.needs_locking), (halves(7), false));
 }
 
 #[tokio::test(start_paused = true)]
@@ -231,8 +239,11 @@ async fn spec_keyrun_003_a_run_ends_where_the_service_asked_for_a_pause() {
     for _ in 0..8 {
         laptop.new_key().await;
     }
-    let turns_off = laptop.keys().set_server_access(order(laptop.keys()), false);
-    turns_off.await.unwrap();
+    laptop.vault.new_code(7);
+    let new_code = laptop
+        .keys()
+        .replace_code(order(laptop.keys()), Some("code 1"));
+    new_code.await.unwrap();
     let gateway = Gateway::over(&laptop);
     let directory = laptop.directory.clone();
     let before = asked(&laptop);
@@ -358,7 +369,10 @@ async fn spec_keyrun_001_a_change_is_not_answered_with_the_next_persons_state() 
             pause.go_on.notify_one();
         }
     );
-    assert_eq!(repeated, Err(AccountKeyProblem::NotConnected.into()));
+    assert_eq!(
+        repeated,
+        Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable).into())
+    );
     assert_eq!(listed, Err(AccountKeyProblem::NotConnected));
 }
 
@@ -400,6 +414,7 @@ async fn spec_keyrun_006_a_request_whose_end_was_not_heard_can_be_sent_again() {
     let gateway = Gateway::over(&laptop);
     let remove = || Change::RemoveDevice {
         device: phone.name.clone(),
+        code: Some("code 1".to_owned().into()),
     };
     let sets = |on| Change::SetServerAccess {
         on,
@@ -557,6 +572,7 @@ async fn spec_keyrun_006_the_same_request_makes_one_change() {
     let phone = cloud.next_device(&laptop, 3).await;
     let remove = || Change::RemoveDevice {
         device: phone.name.clone(),
+        code: Some("code 1".to_owned().into()),
     };
     laptop.directory.fail_next([Fault::Offline]);
     let failed = gateway.asks("remove", remove()).await;
@@ -603,4 +619,101 @@ async fn spec_keyrun_005_nobody_signed_in_or_a_locked_vault_is_said_as_it_is() {
     gateway.vault.generation.store(0, Ordering::SeqCst);
     let locked = Err(AccountKeyProblem::VaultLocked);
     assert_eq!(gateway.devices().await, locked);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_003_a_window_that_reads_during_a_pause_asks_the_service_nothing() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    let before = gateway.status().await.unwrap();
+    laptop.directory.fail_next([Fault::SlowDown]);
+    let slow_down = |seconds| Some(KeyServiceProblem::SlowDown { seconds }.into());
+    assert_eq!(gateway.status().await.err(), slow_down(SLOWED_SECONDS));
+    let refused = asked(&laptop);
+    seconds(1).await;
+    assert_eq!(gateway.status().await, Ok(before.clone()));
+    let left = SLOWED_SECONDS - 1;
+    assert_eq!(gateway.devices().await.err(), slow_down(left));
+    let order = gateway.admits().await.unwrap();
+    assert_eq!(
+        gateway.keeper.approvals(&order).await.err(),
+        slow_down(left)
+    );
+    assert_eq!(asked(&laptop), refused);
+    gateway.signs_in(Some(&support::account(2)));
+    assert_ne!(gateway.status().await, Ok(before));
+    let refused = asked(&laptop);
+    gateway.signs_in(Some(&laptop.account));
+    seconds(u64::from(SLOWED_SECONDS)).await;
+    gateway.status().await.unwrap();
+    assert!(asked(&laptop) > refused);
+}
+
+#[tokio::test]
+async fn spec_keyrun_006_a_change_that_was_sent_is_never_called_not_made() {
+    for signs_out in [false, true] {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let phone = cloud.next_device(&laptop, 3).await;
+        let gateway = Gateway::over(&laptop);
+        let (vault, store) = (gateway.vault.clone(), laptop.vault.clone());
+        let signed_in = gateway.signed_in.clone();
+        laptop.directory.after_next_save(move || {
+            if signs_out {
+                *vault.account.lock().unwrap() = None;
+                signed_in.changes();
+            } else {
+                store.lock(true);
+            }
+        });
+        let removed = gateway
+            .asks(
+                "one",
+                Change::RemoveDevice {
+                    device: phone.name.clone(),
+                    code: Some("code 1".to_owned().into()),
+                },
+            )
+            .await;
+        let may_be_made = AccountKeyProblem::Service(KeyServiceProblem::Unavailable);
+        assert_eq!(removed, Err(may_be_made.into()));
+        let record = cloud.service.history(&laptop.account).pop().unwrap();
+        assert_eq!(record.public_key.version, 2);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_003_a_window_in_a_pause_is_told_what_the_run_found() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    assert_eq!(gateway.status().await.unwrap().status, Status::Ready);
+    let phone = cloud.next_device(&laptop, 3).await;
+    phone.keys().keep_up().await.unwrap();
+    phone.vault.new_code(9);
+    let keys = phone.keys();
+    keys.replace_code(order(keys), None).await.unwrap();
+    gateway.runs();
+    seconds(1).await;
+    laptop.directory.fail_next([Fault::SlowDown]);
+    let order = gateway.admits().await.unwrap();
+    assert!(gateway.keeper.devices(&order).await.is_err());
+    let told = gateway.status().await.unwrap().status;
+    assert_eq!(told, Status::Replaced { version: 2 });
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_003_what_was_known_before_the_vault_locked_is_not_told() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let gateway = Gateway::over(&laptop);
+    assert_eq!(gateway.status().await.unwrap().status, Status::Ready);
+    laptop.directory.fail_next([Fault::SlowDown]);
+    let order = gateway.admits().await.unwrap();
+    assert!(gateway.keeper.devices(&order).await.is_err());
+    assert_eq!(gateway.status().await.unwrap().status, Status::Ready);
+    laptop.vault.lock(true);
+    laptop.vault.lock(false);
+    assert!(gateway.status().await.is_err());
 }

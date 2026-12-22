@@ -13269,12 +13269,16 @@ pub enum AccountKeyErrorCode {
     AccountKeyExists,
     #[serde(rename = "account_key_missing")]
     AccountKeyMissing,
+    #[serde(rename = "account_key_replaced")]
+    AccountKeyReplaced,
     #[serde(rename = "approval_not_found")]
     ApprovalNotFound,
     #[serde(rename = "approval_number_wrong")]
     ApprovalNumberWrong,
     #[serde(rename = "recovery_code_missing")]
     RecoveryCodeMissing,
+    #[serde(rename = "recovery_code_needed")]
+    RecoveryCodeNeeded,
     #[serde(rename = "recovery_code_wrong")]
     RecoveryCodeWrong,
     #[serde(rename = "device_not_found")]
@@ -13301,9 +13305,11 @@ impl AccountKeyErrorCode {
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::AccountKeyExists => "account_key_exists",
             Self::AccountKeyMissing => "account_key_missing",
+            Self::AccountKeyReplaced => "account_key_replaced",
             Self::ApprovalNotFound => "approval_not_found",
             Self::ApprovalNumberWrong => "approval_number_wrong",
             Self::RecoveryCodeMissing => "recovery_code_missing",
+            Self::RecoveryCodeNeeded => "recovery_code_needed",
             Self::RecoveryCodeWrong => "recovery_code_wrong",
             Self::DeviceNotFound => "device_not_found",
             Self::LastDevice => "last_device",
@@ -13326,6 +13332,8 @@ pub enum AccountKeyState {
     Ready,
     #[serde(rename = "changing")]
     Changing,
+    #[serde(rename = "replaced")]
+    Replaced,
 }
 impl AccountKeyState {
     pub fn as_str(self) -> &'static str {
@@ -13335,6 +13343,7 @@ impl AccountKeyState {
             Self::Waiting => "waiting",
             Self::Ready => "ready",
             Self::Changing => "changing",
+            Self::Replaced => "replaced",
         }
     }
 }
@@ -13355,6 +13364,10 @@ pub struct AccountKeyStatus {
     pub server_access: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<AccountKeyRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_code_waiting: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13462,6 +13475,21 @@ pub struct AccountKeyDevicesResult {
 pub struct AccountKeyRemoveDeviceParams {
     pub request_id: String,
     pub device_id: CloudDeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyReplaceCodeParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeyAcceptReplacedParams {
+    pub request_id: String,
+    pub version: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14132,6 +14160,8 @@ pub mod product_method {
     pub const ACCOUNT_KEY_RECOVER: &str = "accountKey.recover";
     pub const ACCOUNT_KEY_DEVICES: &str = "accountKey.devices";
     pub const ACCOUNT_KEY_REMOVE_DEVICE: &str = "accountKey.removeDevice";
+    pub const ACCOUNT_KEY_REPLACE_CODE: &str = "accountKey.replaceCode";
+    pub const ACCOUNT_KEY_ACCEPT_REPLACED: &str = "accountKey.acceptReplaced";
     pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
     pub const ACCOUNT_KEY_UNLOCKS: &str = "accountKey.unlocks";
     pub const NESSA_CLOUD_USAGE: &str = "nessaCloud.usage";
@@ -14349,7 +14379,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 441
+                items.len() <= 443
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14814,6 +14844,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.recover",
     "accountKey.devices",
     "accountKey.removeDevice",
+    "accountKey.replaceCode",
+    "accountKey.acceptReplaced",
     "accountKey.setServerAccess",
     "accountKey.unlocks",
     "nessaCloud.usage",
@@ -15323,6 +15355,8 @@ pub enum ProductMethod {
     AccountKeyRecover,
     AccountKeyDevices,
     AccountKeyRemoveDevice,
+    AccountKeyReplaceCode,
+    AccountKeyAcceptReplaced,
     AccountKeySetServerAccess,
     AccountKeyUnlocks,
     NessaCloudUsage,
@@ -15770,6 +15804,8 @@ impl ProductMethod {
         ProductMethod::AccountKeyRecover,
         ProductMethod::AccountKeyDevices,
         ProductMethod::AccountKeyRemoveDevice,
+        ProductMethod::AccountKeyReplaceCode,
+        ProductMethod::AccountKeyAcceptReplaced,
         ProductMethod::AccountKeySetServerAccess,
         ProductMethod::AccountKeyUnlocks,
         ProductMethod::NessaCloudUsage,
@@ -16226,6 +16262,8 @@ impl ProductMethod {
             "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
             "accountKey.devices" => Some(ProductMethod::AccountKeyDevices),
             "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
+            "accountKey.replaceCode" => Some(ProductMethod::AccountKeyReplaceCode),
+            "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
             "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
             "accountKey.unlocks" => Some(ProductMethod::AccountKeyUnlocks),
             "nessaCloud.usage" => Some(ProductMethod::NessaCloudUsage),
@@ -16677,6 +16715,8 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => "accountKey.recover",
             ProductMethod::AccountKeyDevices => "accountKey.devices",
             ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
+            ProductMethod::AccountKeyReplaceCode => "accountKey.replaceCode",
+            ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
             ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
             ProductMethod::AccountKeyUnlocks => "accountKey.unlocks",
             ProductMethod::NessaCloudUsage => "nessaCloud.usage",
@@ -17126,6 +17166,8 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => Some("accountKey.manage"),
             ProductMethod::AccountKeyDevices => Some("accountKey.read"),
             ProductMethod::AccountKeyRemoveDevice => Some("accountKey.manage"),
+            ProductMethod::AccountKeyReplaceCode => Some("accountKey.manage"),
+            ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.manage"),
             ProductMethod::AccountKeySetServerAccess => Some("accountKey.manage"),
             ProductMethod::AccountKeyUnlocks => Some("accountKey.read"),
             ProductMethod::NessaCloudUsage => Some("credential.manage"),
@@ -17576,6 +17618,8 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => false,
             ProductMethod::AccountKeyDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
+            ProductMethod::AccountKeyReplaceCode => false,
+            ProductMethod::AccountKeyAcceptReplaced => false,
             ProductMethod::AccountKeySetServerAccess => false,
             ProductMethod::AccountKeyUnlocks => false,
             ProductMethod::NessaCloudUsage => false,
@@ -18024,6 +18068,8 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => ProductLane::Requests,
             ProductMethod::AccountKeyDevices => ProductLane::Requests,
             ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
+            ProductMethod::AccountKeyReplaceCode => ProductLane::Requests,
+            ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
             ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
             ProductMethod::AccountKeyUnlocks => ProductLane::Requests,
             ProductMethod::NessaCloudUsage => ProductLane::Requests,
@@ -18493,6 +18539,8 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyDevices => Some(&["AccountKeyDevicesResult"]),
             ProductMethod::AccountKeyRemoveDevice => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyReplaceCode => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeyAcceptReplaced => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeySetServerAccess => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyUnlocks => Some(&["AccountKeyUnlocksResult"]),
             ProductMethod::NessaCloudUsage => Some(&["CloudUsage"]),
@@ -19911,6 +19959,12 @@ impl ProductMethod {
             ProductMethod::AccountKeyRemoveDevice => ProductParams::AccountKeyRemoveDevice(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AccountKeyReplaceCode => ProductParams::AccountKeyReplaceCode(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AccountKeyAcceptReplaced => ProductParams::AccountKeyAcceptReplaced(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AccountKeySetServerAccess => ProductParams::AccountKeySetServerAccess(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -20370,6 +20424,8 @@ pub enum ProductParams {
     AccountKeyRecover(AccountKeyRecoverParams),
     AccountKeyDevices(AccountKeyDevicesParams),
     AccountKeyRemoveDevice(AccountKeyRemoveDeviceParams),
+    AccountKeyReplaceCode(AccountKeyReplaceCodeParams),
+    AccountKeyAcceptReplaced(AccountKeyAcceptReplacedParams),
     AccountKeySetServerAccess(AccountKeySetServerAccessParams),
     AccountKeyUnlocks(AccountKeyUnlocksParams),
     NessaCloudUsage,
@@ -20852,6 +20908,8 @@ impl ProductParams {
             ProductParams::AccountKeyRecover(_) => ProductMethod::AccountKeyRecover,
             ProductParams::AccountKeyDevices(_) => ProductMethod::AccountKeyDevices,
             ProductParams::AccountKeyRemoveDevice(_) => ProductMethod::AccountKeyRemoveDevice,
+            ProductParams::AccountKeyReplaceCode(_) => ProductMethod::AccountKeyReplaceCode,
+            ProductParams::AccountKeyAcceptReplaced(_) => ProductMethod::AccountKeyAcceptReplaced,
             ProductParams::AccountKeySetServerAccess(_) => ProductMethod::AccountKeySetServerAccess,
             ProductParams::AccountKeyUnlocks(_) => ProductMethod::AccountKeyUnlocks,
             ProductParams::NessaCloudUsage => ProductMethod::NessaCloudUsage,

@@ -1,4 +1,4 @@
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use hpke::{kem::X25519HkdfSha256, Deserializable, Kem, Serializable};
 use ring::hkdf::{self, HKDF_SHA256};
 use zeroize::Zeroizing;
@@ -90,5 +90,5 @@ pub fn signed_by(signing: &[u8; 32], statement: &[u8], signature: &[u8]) -> bool
         return false;
     };
     VerifyingKey::from_bytes(signing)
-        .is_ok_and(|key| key.verify_strict(statement, &signature).is_ok())
+        .is_ok_and(|key| !key.is_weak() && key.verify(statement, &signature).is_ok())
 }

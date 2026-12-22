@@ -89,12 +89,22 @@ export default story(
       )
 
       await owner.vault.lock()
-      const databases = filesNamed(DATABASE)
-      assert.ok(databases.length > 0)
-      for (const path of databases) rmSync(path, { force: true })
-      owner = await restarted()
-      await owner.vault.unlock(PASSPHRASE)
-      assert.equal((await owner.accountKey.status()).state, "missing")
+      const forgets = async () => {
+        const databases = filesNamed(DATABASE)
+        assert.ok(databases.length > 0)
+        for (const path of databases) rmSync(path, { force: true })
+        owner = await restarted()
+        await owner.vault.unlock(PASSPHRASE)
+        assert.equal((await owner.accountKey.status()).state, "missing")
+      }
+      const getsReady = () =>
+        waitFor(
+          () => owner.accountKey.status(),
+          (status) => status.state === "ready" && status.newCodeWaiting === undefined,
+          abort,
+          "the gateway to finish by itself",
+        )
+      await forgets()
       const wrong = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"
       assert.equal(
         await refusal(
@@ -103,20 +113,45 @@ export default story(
         "recovery_code_wrong",
       )
       await owner.accountKey.recover({ requestId: "back", recoveryCode: code })
-      await waitFor(
-        () => owner.accountKey.status(),
-        (status) => status.state === "ready",
-        abort,
-        "the gateway to finish getting back in by itself",
+      await getsReady()
+
+      const next = (await owner.vault.makeRecoveryCode()).code
+      await owner.vault.confirmRecoveryCode(next)
+      assert.equal((await owner.accountKey.status()).newCodeWaiting, true)
+      const replaces = (requestId: string, old: string) =>
+        owner.accountKey.replaceCode({ requestId, code: old })
+      assert.equal(await refusal(replaces("mistyped", next)), "recovery_code_wrong")
+      await replaces("replace", code)
+      await getsReady()
+      const thisDevice = (await owner.accountKey.devices()).devices[0]
+      assert.ok(thisDevice !== undefined)
+      assert.equal(
+        await refusal(
+          owner.accountKey.removeDevice({
+            requestId: "last",
+            deviceId: thisDevice.deviceId,
+          }),
+        ),
+        "last_device",
       )
+
+      await owner.vault.lock()
+      await forgets()
+      const recovers = (requestId: string, recoveryCode: string) =>
+        owner.accountKey.recover({ requestId, recoveryCode })
+      assert.equal(await refusal(recovers("old-code", code)), "recovery_code_wrong")
+      await recovers("new-code", next)
+      await getsReady()
 
       const history = filesNamed("audit/account-key/").map((path) =>
         readFileSync(path, "utf8"),
       )
       assert.ok(history.some((text) => text.includes('"make-account-key"')))
       assert.ok(history.some((text) => text.includes('"recover"')))
+      assert.ok(history.some((text) => text.includes('"replace-recovery-code"')))
       for (const text of [...history, ...cloud.bodies]) {
-        assert.ok(!text.includes(cloud.token()) && !text.includes(code))
+        assert.ok(!text.includes(cloud.token()))
+        assert.ok(!text.includes(code) && !text.includes(next))
       }
     } finally {
       await cloud.close()

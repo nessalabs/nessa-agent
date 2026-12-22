@@ -113,6 +113,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-telemetry",
   "nessa-issues",
   "nessa-docs",
+  "nessa-shared-docs-core",
+  "nessa-shared-docs",
   "nessa-ssh-forward",
   "nessa-host-core",
   "nessa-login-shell",

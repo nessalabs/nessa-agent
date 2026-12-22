@@ -226,6 +226,10 @@ impl KeyDirectory for HttpKeyDirectory {
         self.find(&["account"], &[]).await
     }
 
+    async fn approved_account_key(&self) -> Result<Option<AccountKey>, KeyServiceProblem> {
+        self.find(&["account", "approved"], &[]).await
+    }
+
     async fn save_account_key(
         &self,
         request: &SaveAccountKeyRequest,

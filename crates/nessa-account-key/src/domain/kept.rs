@@ -1,11 +1,11 @@
 use nessa_account_key_core::{read_record, Joining, LettingIn, Offered, Reading, Seen};
 use nessa_cloud_contract::ApprovalShown;
 use nessa_cloud_sealing::{
-    public_half, signing_half, AccountSecret, ApprovalNonce, Entropy, Halves, SealingProblem,
-    SealingSecret, SigningSecret,
+    public_half, signing_half, ApprovalNonce, Entropy, Halves, SealingProblem, SealingSecret,
+    SigningSecret,
 };
 
-use super::{ComparedDevice, DeviceCard, Introducer};
+use super::{ComparedDevice, DeviceCard, Introducer, OwnKey};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
@@ -15,7 +15,8 @@ pub struct Accepted {
 
 #[derive(Clone, Debug)]
 pub struct Held {
-    pub secret: AccountSecret,
+    pub key: OwnKey,
+    pub approved: Option<OwnKey>,
     pub accepted: Accepted,
     pub server_access: bool,
     pub devices: Vec<String>,
@@ -71,7 +72,8 @@ pub struct Kept {
     pub signing: SigningSecret,
     pub compared: Vec<ComparedDevice>,
     pub held: Option<Held>,
-    pub first: Option<AccountSecret>,
+    pub first: Option<OwnKey>,
+    pub making: Vec<OwnKey>,
     pub newest: Option<Accepted>,
     pub sent_yes: Vec<SentYes>,
     pub joining: Option<KeptJoining>,
@@ -80,8 +82,16 @@ pub struct Kept {
     pub doubts: u64,
 }
 
+impl Held {
+    #[must_use]
+    pub fn last_approved(&self) -> &OwnKey {
+        self.approved.as_ref().unwrap_or(&self.key)
+    }
+}
+
 impl Kept {
     pub const MOST_LETTING_IN: usize = 8;
+    pub const MOST_MAKING: usize = 8;
 
     pub fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
         Ok(Self {
@@ -90,6 +100,7 @@ impl Kept {
             compared: Vec::new(),
             held: None,
             first: None,
+            making: Vec::new(),
             newest: None,
             sent_yes: Vec::new(),
             joining: None,
@@ -122,9 +133,25 @@ impl Kept {
         self.compared.push(with);
     }
 
+    pub fn makes(&mut self, key: OwnKey) {
+        if self.making.len() == Self::MOST_MAKING {
+            self.making.remove(0);
+        }
+        self.making.push(key);
+    }
+
     pub fn holds(&mut self, mut held: Held) {
         let version = held.accepted.seen.version;
         if let Some(before) = self.held.take() {
+            let skipped = held.accepted.seen.revision > before.accepted.seen.revision + 1;
+            let opens = |version: &u32| held.key.secret_of(*version).is_some();
+            let put_back = before.key.unread().filter(opens).min();
+            if let (Some(oldest), Some(settled)) = (put_back, &mut self.settled) {
+                settled.version = settled.version.min(oldest);
+            }
+            if skipped || put_back.is_some() || held.server_access != before.server_access {
+                self.doubts += 1;
+            }
             if before.accepted.seen.version == version {
                 let gone = |one: &String| !held.devices.contains(one);
                 let gone: Vec<_> = before.devices.into_iter().filter(gone).collect();
@@ -139,13 +166,14 @@ impl Kept {
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
         self.first = None;
+        self.making.clear();
         self.joining = None;
     }
 
-    pub fn shut_out(&mut self, accepted: Accepted) {
-        self.newest = Some(accepted);
+    pub fn lets_go(&mut self) {
         self.held = None;
         self.first = None;
+        self.making.clear();
         for one in &mut self.letting_in {
             one.over = true;
         }
@@ -167,12 +195,16 @@ impl Kept {
     }
 
     #[must_use]
-    pub fn oldest_version_that_counts(&self, newest: u32) -> u32 {
-        if self.keys_left() {
-            self.settled.map_or(1, |settled| settled.version)
-        } else {
-            newest
+    pub fn oldest_version_that_counts(&self, newest: u32, earlier: &[u32]) -> u32 {
+        if !self.keys_left() {
+            return newest;
         }
+        let settled = self.settled.map_or(1, |settled| settled.version);
+        if settled == newest {
+            return newest;
+        }
+        let before = earlier.iter().copied().filter(|one| *one <= settled);
+        before.max().unwrap_or(1)
     }
 
     #[must_use]

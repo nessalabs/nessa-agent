@@ -9,4 +9,4 @@ pub use ports::{
     DocVersions, Inspected, LogEntry, LoggedDoc, MergeRefusal, MergedDoc, NewVersion,
     NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal,
 };
-pub use service::{AgentEdit, JoinedDoc, LiveDocs, LiveId};
+pub use service::{AgentEdit, JoinedDoc, LiveDocs, LiveId, Outside, OutsidePresence};
