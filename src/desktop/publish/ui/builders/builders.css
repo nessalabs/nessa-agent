@@ -184,6 +184,10 @@
   padding: 0;
 }
 
+.building-text[data-inline]:not(:last-child) {
+  margin-inline-end: 12px;
+}
+
 .building-foot > span {
   min-width: 180px;
   flex: 1;
