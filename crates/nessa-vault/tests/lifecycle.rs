@@ -1,4 +1,3 @@
-mod support;
 use nessa_vault::{
     application::{Audit, AuditRecord, Caller, Clock, Repository, Vault},
     domain::{EntryName, Failure, Passphrase, Status},
@@ -161,7 +160,7 @@ impl Repository for Gated {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    passes_on_recovery!(inner);
+    nessa_vault::passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
         self.started.send(()).unwrap();
         self.resume.lock().unwrap().recv().unwrap();
@@ -536,7 +535,7 @@ impl Repository for RejectGuesses {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    passes_on_recovery!(inner);
+    nessa_vault::passes_on_recovery!(inner);
     fn unlock(&self, passphrase: &Passphrase) -> Result<nessa_vault::domain::VaultKey, Failure> {
         if self.reject.load(Ordering::SeqCst) {
             Err(Failure::WrongPassphrase)

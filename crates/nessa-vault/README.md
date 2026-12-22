@@ -2,7 +2,9 @@
 
 This reusable library owns passphrase validation, one connection's unlock lifetime,
 and named entries in an authenticated encrypted private file. It has no provider,
-UI, keychain, or network dependency. [ADR 1152](../../docs/adr/todo/1152-local-vault.md)
+UI or network dependency, and reaches the computer's key store only through its
+`DeviceKeyStore` port. `nessa-vault-core` owns the password, waiting and recovery
+code rules. [ADR 1152](../../docs/adr/todo/1152-local-vault.md)
 owns the ordering table; application integration is tracked by #1152.
 
 ```text
@@ -10,6 +12,8 @@ connection owner -> Session -> Vault -> Repository <- EncryptedFileVault
 request clones  -> Lease      |           |
                               +-> Audit <- FileAudit <- ObservationClock
                               +-> Clock
+EncryptedFileVault -> DeviceKeyStore <- the gateway's key store entry
+                   -> nessa-hpke (the recovery lock)
 ```
 
 Arrows name calls/ownership or port implementation. A request's lease clone does
@@ -20,13 +24,22 @@ worker by its consumers. Already-admitted repository operations may finish. Gene
 compares its captured unlock identity under the key mutex; stale consumer work
 cannot read, overwrite or delete a newer session's entry.
 
-The file format selects Argon2id with the fixed bounded parameters in
-`protocol/defaults/vault-contract.json`, then XChaCha20-Poly1305 with a fresh
-24-byte nonce per write. Salt and format identity are authenticated associated
-data. The encrypted map owns its secret allocations; the derived key, owned Argon2 block allocation and transient
-plaintext/base64 buffers zeroize when dropped. Argon2 scratch is passed explicitly
-through `hash_password_into_with_memory`, with the dependency zeroize feature
-enabled; its allocating convenience method does not erase that allocation. No key or passphrase is serialized.
+A password goes through Argon2id with the fixed bounded parameters in
+`protocol/defaults/vault-contract.json`. A password under 15 characters is hashed
+together with a random key from the computer's key store, so copied files alone
+can't be guessed. There are two layouts:
+
+- **01**, without a recovery code: the hash is the key of the entries.
+- **02**, with one: a random data key encrypts the entries. The header keeps that
+  key twice, once under the password's hash and once sealed to the public half of
+  the recovery code. The code itself is never saved.
+
+Entries are XChaCha20-Poly1305 with a fresh 24-byte nonce per write, and the whole
+header is authenticated associated data. The encrypted map owns its secret
+allocations; the derived key, owned Argon2 block allocation and transient
+plaintext/base64 buffers zeroize when dropped. Argon2 scratch is passed explicitly,
+with the dependency zeroize feature enabled; its allocating convenience method
+does not erase that allocation. No key or passphrase is serialized.
 Private temp publication, directory sync, receipt verification and a shared file
 lock preserve durable truth on retry and competing writers. Wrong input and
 corruption preserve ciphertext rather than initializing a replacement.
@@ -41,14 +54,15 @@ retention; UTC clock reversal and valid suffixes starting above one remain valid
 
 `cargo test -p nessa-vault` exercises real encrypted files and audit persistence,
 including connection-close/KDF races, audit faults, corruption, quota admission,
-multiple writers and failed-attempt cooldown. Clock and IO admission faults are
-substituted through public ports. The library does not implement UI or keychain
-migration; those are owned by its consumers.
+multiple writers and the waits after wrong passwords. Clock, key store and IO
+faults are substituted through public ports. The `test-support` feature carries a
+key store that can refuse, forget, stall or answer rubbish, and
+`keeps_one_device_key`, which every key store has to pass. The library does not
+implement UI or keychain migration; those are owned by its consumers.
 
 ## Security boundary
 
-The gateway is trusted with every entry while unlocked. The current format
-uses the Argon2id-derived key directly; reading one entry decrypts the whole
+The gateway is trusted with every entry while unlocked. Reading one entry decrypts the whole
 map. Erasing owned allocations reduces residual bytes after use, but does not
 exclude a process that can read gateway memory, swap, core dumps or a live copy.
 This library does not install anti-debugging, memory-lock or process isolation
@@ -62,27 +76,27 @@ protection or an authenticated, independently durable audit history. Deployment
 isolation and a separately trusted freshness anchor are required before claiming
 those protections.
 
-Failed guesses are tracked per authenticated principal/credential pair, so a
-reconnected connection retains its budget and separate controllers do not share
-a cooldown. One global derivation permit still bounds KDF work. At most 1,024
-compact identities are retained; active penalties and known successful-controller
-slots are not evicted. An unknown controller at capacity receives Capacity while
-tracked controllers remain eligible. Inactive unverified slots expire after a
-full quiet cooldown interval. Restart clears these process-local budgets. This
-is not an offline-guessing defense or a guarantee of unlimited first-time admission.
+Wrong passwords are counted once for the whole vault: five are free, the next wait
+is 30 seconds, and each wrong password after it doubles the wait up to an hour.
+The try is counted before the password is judged and given back if it never was.
+With a short password the count is kept in a file beside the vault, so a restart
+does not end a wait. Someone who can write that file can also copy the vault, and
+there the computer's key is the protection. A recovery code never waits: 128
+random bits can't be guessed.
 
-Setup/change validation uses its own fifteen-character floor, a public licensed
-common-password list and periodic repetition checks. Existing unlock parsing
-retains its original twelve-character bound. The finite check does not claim to
-recognize every guessable phrase; no password is sent to a checking service.
+A new password needs 15 characters to stand alone. One of 4 to 14 needs a key
+store and a recovery code the person typed back. A public licensed list of common
+passwords and codes, runs such as 1234 and repeated text are refused. The finite
+check does not claim to recognize every guessable phrase; no password is sent to a
+checking service.
 
-Ordinary passphrase change uses the current file format and leaves the vault
+Ordinary passphrase change keeps the file's layout and recovery lock and leaves the vault
 locked after admission. A private temporary replacement must preserve and verify
 all entries before publication. Storage commitment and audit acknowledgement stay
 separate, including an uncertain replacement. A lost response must not be retried
 automatically; the person can explicitly unlock with the new phrase, then the old
 phrase if needed. Historical copies remain decryptable with their original phrase.
-Recovery and second-factor enrollment are not implemented.
+Second-factor enrollment is not implemented.
 
 The gateway's Linux bootstrap separately establishes checked process-local core
 and dumpability protections before command dispatch. This library does not set

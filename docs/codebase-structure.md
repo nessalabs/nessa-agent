@@ -2883,12 +2883,17 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 
 ## Reusable local vault
 
-- `crates/nessa-vault`: domain passphrase/name/secret values; application repository,
-  clock, entropy and audit ports plus lease lifecycle; infrastructure Argon2id,
-  authenticated encrypted file and bounded secret-free audit journal. Its README
+- `crates/nessa-vault-core`: password, waiting and recovery-code rules, no I/O, with
+  Kani proofs beside each.
+- `crates/nessa-hpke`: seals bytes to an X25519 public key; used by the vault's
+  recovery lock and the gateway's webhook inbox.
+- `crates/nessa-vault`: domain passphrase/name/secret and recovery values;
+  application repository, clock, entropy, key-store and audit ports plus lease
+  lifecycle; infrastructure Argon2id, authenticated encrypted file, saved count of
+  wrong passwords and bounded secret-free audit journal. Its README
   maps the shared contract and regression tests.
 - `crates/nessa-gateway/src/vault`: verified legacy import application and OS source
-  adapter. `product/vault.rs` owns authenticated controls and the unique socket
+  adapter, and the key-store entry holding this computer's vault key. `product/vault.rs` owns authenticated controls and the unique socket
   close guard. `composition/vault.rs` constructs it independently of providers;
   `composition/vault_session.rs` owns the bounded anonymous-pipe command bridge.
 - `src-tauri/src/vault`: typed host connection port, retained child adapter and

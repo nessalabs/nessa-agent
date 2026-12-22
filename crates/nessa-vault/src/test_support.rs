@@ -79,3 +79,58 @@ pub fn keeps_one_device_key(store: &dyn DeviceKeyStore, reopened: &dyn DeviceKey
         *made
     );
 }
+
+/// The rest of `Repository` for a stand-in that only changes some answers.
+#[macro_export]
+macro_rules! passes_on_recovery {
+    ($inner:ident) => {
+        fn create(
+            &self,
+            passphrase: &$crate::domain::Passphrase,
+            code: Option<&$crate::domain::RecoveryCode>,
+            entries: &[($crate::domain::EntryName, $crate::domain::Secret)],
+        ) -> Result<$crate::domain::VaultKey, $crate::domain::Failure> {
+            self.$inner.create(passphrase, code, entries)
+        }
+        fn unlock_with_code(
+            &self,
+            code: &$crate::domain::RecoveryCode,
+        ) -> Result<$crate::domain::VaultKey, $crate::domain::Failure> {
+            self.$inner.unlock_with_code(code)
+        }
+        fn make_code(&self) -> Result<$crate::domain::RecoveryCode, $crate::domain::Failure> {
+            self.$inner.make_code()
+        }
+        fn change_recovery(
+            &self,
+            key: &$crate::domain::VaultKey,
+            change: $crate::domain::RecoveryChange<'_>,
+        ) -> $crate::domain::RecoveryPublication {
+            self.$inner.change_recovery(key, change)
+        }
+        fn recovery(
+            &self,
+        ) -> Result<Option<$crate::domain::RecoveryLock>, $crate::domain::Failure> {
+            self.$inner.recovery()
+        }
+        fn account_locked(
+            &self,
+            key: &$crate::domain::VaultKey,
+            public_key: &$crate::domain::RecoveryPublicKey,
+        ) -> Result<bool, $crate::domain::Failure> {
+            self.$inner.account_locked(key, public_key)
+        }
+        fn keeps_device_keys(&self) -> bool {
+            self.$inner.keeps_device_keys()
+        }
+        fn tries(&self) -> Result<$crate::application::Tries, $crate::domain::Failure> {
+            self.$inner.tries()
+        }
+        fn change_tries(
+            &self,
+            change: $crate::application::TriesChange,
+        ) -> Result<$crate::application::Tries, $crate::domain::Failure> {
+            self.$inner.change_tries(change)
+        }
+    };
+}

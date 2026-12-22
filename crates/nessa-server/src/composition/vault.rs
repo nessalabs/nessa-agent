@@ -1,10 +1,13 @@
-//! One vault before any provider is configured. No native store is opened here.
+//! One vault before any provider is configured. The computer's key store holds one
+//! key for it, which only a short password needs.
 use crate::product::VaultRoutes;
+use crate::secrets::{KeychainSecret, SecretStore};
 use crate::timer::clock;
+use crate::vault::infrastructure::SecretDeviceKeys;
 use nessa_vault::{
-    application::{Caller, Clock, ObservationClock, Session, Vault},
+    application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
-    infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
+    infrastructure::{EncryptedFileVault, FileAudit, NoDeviceKeys, OsEntropy},
 };
 use std::{
     fmt,
@@ -30,10 +33,10 @@ impl Clock for Monotonic {
 }
 pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
     let vault = Vault::new(
-        Arc::new(EncryptedFileVault::new(
-            namespace.join("vault"),
-            Arc::new(OsEntropy),
-        )),
+        Arc::new(
+            EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
+                .with_recovery(device_keys(namespace), Arc::new(WallClock)),
+        ),
         Arc::new(FileAudit::new(
             namespace.join("vault/audit"),
             Arc::new(WallClock),
@@ -44,12 +47,27 @@ pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
         vault,
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             namespace.to_path_buf(),
-            crate::secrets::KeychainSecret::new(namespace, "github-sign-in")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
-            crate::secrets::KeychainSecret::new(namespace, "github-inbox-key")
-                .map(|entry| Arc::new(entry) as Arc<dyn crate::secrets::SecretStore>),
+            KeychainSecret::new(namespace, "github-sign-in")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
+            KeychainSecret::new(namespace, "github-inbox-key")
+                .map(|entry| Arc::new(entry) as Arc<dyn SecretStore>),
         )),
     })
+}
+
+/// An eval build has only the store its world placed, never this computer's.
+fn device_keys(namespace: &Path) -> Arc<dyn DeviceKeyStore> {
+    let entry: Option<Arc<dyn SecretStore>> = if nessa_eval_control::ACTIVE {
+        super::eval_control::key_store_entry()
+    } else {
+        KeychainSecret::new(namespace, "vault-device-key")
+            .ok()
+            .map(|entry| Arc::new(entry) as _)
+    };
+    match entry {
+        Some(entry) => Arc::new(SecretDeviceKeys::new(entry)),
+        None => Arc::new(NoDeviceKeys),
+    }
 }
 
 /// Typed failures when bootstrapping the encrypted vault for headless startup.

@@ -115,6 +115,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-projection-core",
   "nessa-routing-core",
   "nessa-sandbox-core",
+  "nessa-vault-core",
+  "nessa-hpke",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */

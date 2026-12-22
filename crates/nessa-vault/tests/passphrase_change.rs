@@ -1,4 +1,3 @@
-mod support;
 use nessa_local_storage::PrivateTempFile;
 use nessa_vault::{
     application::{
@@ -264,7 +263,7 @@ impl Repository for ChosenOutcome {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    passes_on_recovery!(inner);
+    nessa_vault::passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }
@@ -437,7 +436,7 @@ impl Repository for GateRepository {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    passes_on_recovery!(inner);
+    nessa_vault::passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }
@@ -745,7 +744,7 @@ impl Repository for PanicRepository {
     fn configured(&self) -> Result<bool, Failure> {
         self.inner.configured()
     }
-    passes_on_recovery!(inner);
+    nessa_vault::passes_on_recovery!(inner);
     fn unlock(&self, p: &Passphrase) -> Result<VaultKey, Failure> {
         self.inner.unlock(p)
     }

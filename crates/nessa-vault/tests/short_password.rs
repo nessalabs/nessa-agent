@@ -1,4 +1,3 @@
-mod support;
 use nessa_vault::{
     application::{
         Audit, AuditRecord, Caller, Clock, Entropy, ObservationClock, Repository, Session, Vault,

@@ -38,3 +38,34 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
         }
     }
 }
+
+/// This process's one entry in the world's stand-in key store.
+struct KeyStoreEntry(std::path::PathBuf);
+impl crate::secrets::SecretStore for KeyStoreEntry {
+    fn read(
+        &self,
+    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::secrets::SecretUnavailable> {
+        match std::fs::read(&self.0) {
+            Ok(bytes) => Ok(Some(zeroize::Zeroizing::new(bytes))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(crate::secrets::SecretUnavailable::Unavailable),
+        }
+    }
+    fn write(&self, bytes: &[u8]) -> Result<(), crate::secrets::SecretUnavailable> {
+        std::fs::write(&self.0, bytes).map_err(|_| crate::secrets::SecretUnavailable::Unavailable)
+    }
+    fn delete(&self) -> Result<(), crate::secrets::SecretUnavailable> {
+        match std::fs::remove_file(&self.0) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(crate::secrets::SecretUnavailable::Unavailable)
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+pub(super) fn key_store_entry() -> Option<std::sync::Arc<dyn crate::secrets::SecretStore>> {
+    let process = std::env::var("NESSA_EVAL_PROCESS").unwrap_or_else(|_| "gateway".to_owned());
+    nessa_eval_control::key_store()
+        .map(|store| std::sync::Arc::new(KeyStoreEntry(store.join(process))) as _)
+}

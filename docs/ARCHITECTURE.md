@@ -1208,10 +1208,16 @@ its existing Rust toolchain floor. Pipe EOF closes the authenticated socket, who
 unique guard seals the vault even if request work still holds cloned state.
 The passphrase never enters command arguments, environment variables or settings.
 
+`nessa-vault-core` owns the rules for passwords, waits after wrong ones and the
+recovery code. A password under 15 characters also needs a random key that the
+gateway keeps in this computer's key store (`SecretDeviceKeys`), behind the vault's
+`DeviceKeyStore` port. `nessa-hpke` seals to a public key for both the recovery
+code's lock and the webhook inbox.
+
 `src/vault` owns the setup/unlock dialog and typed UI port. Protected GitHub use
 asks that port to unlock; backend Cedar admission and cryptographic availability
 remain authoritative. GitHub's token and SQLCipher key use separate named entries
-in the encrypted vault. Existing OS entries are read only for a verified one-time
+in the encrypted vault. Other existing OS entries are read only for a verified one-time
 import; their sources are retired after matching encrypted receipts.
 See [the vault lifecycle](state/services/gateway/local-vault.md) and
 [ADR 1152](adr/todo/1152-local-vault.md).
