@@ -27,7 +27,12 @@ pub struct AccountKeyHalves {
 #[serde(tag = "kind")]
 pub enum AccountKeyHolder {
     #[serde(rename = "device", rename_all = "camelCase")]
-    Device { device: DeviceId, sealing: Bytes32 },
+    Device {
+        device: DeviceId,
+        sealing: Bytes32,
+        signing: Bytes32,
+        introductions: Vec<DeviceIntroduction>,
+    },
     #[serde(rename = "recovery", rename_all = "camelCase")]
     Recovery { sealing: Bytes32 },
     #[serde(rename = "password", rename_all = "camelCase")]
@@ -167,6 +172,7 @@ pub enum Approval {
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalAnswer {
     pub by: DeviceId,
+    pub signing: Bytes32,
     pub nonce: Bytes32,
     pub account_key: AccountKeyHalves,
 }
@@ -184,6 +190,7 @@ pub struct ApprovalPage {
 #[serde(rename_all = "camelCase")]
 pub struct ApprovalShown {
     pub sealing: Bytes32,
+    pub signing: Bytes32,
     pub nonce: Bytes32,
 }
 
@@ -433,6 +440,13 @@ pub struct DeleteSaveRequest {
 }
 
 pub type DeviceId = String;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceIntroduction {
+    pub by: Bytes32,
+    pub signature: Signature,
+}
 
 pub type Digest = String;
 
@@ -810,6 +824,8 @@ pub struct LivePage {
     pub moved_from: Option<RoomId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for_content: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_content: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1304,6 +1320,7 @@ pub struct ReplaceContentRequest {
     pub request_id: RequestId,
     pub revision: Revision,
     pub content: UploadedContent,
+    pub through: Order,
     pub key: Option<KeyRef>,
 }
 
@@ -2085,6 +2102,11 @@ pub const READ_PAGE_TO_COPY: Route = Route {
 pub const DOWNLOAD_FILE_TO_COPY: Route = Route {
     method: "GET",
     path: "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+};
+
+pub const FORGET_PAGES: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/accounts/{account}/forget",
 };
 
 pub const READ_PAGE: Route = Route {

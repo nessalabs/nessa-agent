@@ -126,7 +126,7 @@ struct Clouds {
 
 impl Clouds {
     fn at(time: &Arc<Time>) -> Self {
-        let keys = StandInKeyService::new(Arc::new(KeyClock(time.clone())));
+        let keys = StandInKeyService::new(Arc::new(KeyClock(time.clone())), Arc::new(OsEntropy));
         let copies = StandInCloud::new(USER, Arc::new(RecordedKeys(keys.clone())));
         Self {
             keys,

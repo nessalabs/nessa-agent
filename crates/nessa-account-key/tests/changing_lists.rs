@@ -245,7 +245,7 @@ async fn spec_acctkey_017_a_person_with_an_unusable_key_is_left_out_and_stops_no
     let now = cloud.service.history(&friend.account).pop().unwrap();
     let old = friend.vault.kept(&friend.account).held.unwrap().secret;
     let next = AccountSecret::random(&OsEntropy).unwrap();
-    let mut draft = next_version(&OsEntropy, &now, &old, &next, None, ServerAccess::Off).unwrap();
+    let mut draft = next_version(&OsEntropy, &now, &old, &next, &[], ServerAccess::Off).unwrap();
     draft.public_key.sealing = to_text(&[0; 32]);
     draft.public_key.continues = None;
     draft.public_key.continues =

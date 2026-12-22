@@ -4,11 +4,13 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::{
     account_key_statement, approval_number, approval_promise, artifact_key_statement, bound,
-    copy_statement, from_text, from_text_32, lock_account_secret, lock_artifact_key,
-    next_account_key_statement, open_account_secret, open_artifact_key, open_content, public_half,
-    seal_content, signed_by, to_text, AccountKeys, AccountSecret, AccountSecretFor,
-    AccountSecretLock, Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking,
-    CopyStatement, Entropy, Field, Halves, SealingProblem, SealingSecret, CONTENT_OVERHEAD,
+    can_be_locked_for, check_code, copy_statement, device_statement, from_text, from_text_32,
+    lock_account_secret, lock_artifact_key, next_account_key_statement, open_account_secret,
+    open_artifact_key, open_content, public_half, seal_content, sign_as_device, signed_by,
+    signing_half, to_text, AccountKeys, AccountSecret, AccountSecretFor, AccountSecretLock,
+    Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking, CopyStatement,
+    DeviceStatement, Entropy, Field, Halves, SealingProblem, SealingSecret, SigningSecret,
+    CONTENT_OVERHEAD,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -30,7 +32,12 @@ impl Entropy for Dry {
     }
 }
 
-const CHECKED: [(&str, &str); 17] = [
+const CHECKED: [(&str, &str); 22] = [
+    ("makes", "device_from_seed"),
+    ("makes", "introduce_device"),
+    ("makes", "check_code"),
+    ("opens", "check_introduction"),
+    ("opens", "check_sealing_half"),
     ("makes", "bound"),
     ("makes", "account_from_secret"),
     ("makes", "lock_account_secret"),
@@ -414,39 +421,105 @@ fn a_changed_record_is_no_longer_signed() {
 
 #[test]
 fn both_devices_get_the_promise_and_the_number() {
-    fn asking<'a>(input: &'a Value, sealing: &'a [u8; 32], nonce: &'a ApprovalNonce) -> Asking<'a> {
-        Asking {
-            account: text(&input["account"]),
-            device: text(&input["device"]),
-            sealing,
-            nonce,
+    struct Asker<'a> {
+        input: &'a Value,
+        sealing: [u8; 32],
+        signing: [u8; 32],
+        nonce: ApprovalNonce,
+    }
+    impl<'a> Asker<'a> {
+        fn read(input: &'a Value) -> Self {
+            Self {
+                input,
+                sealing: bytes(&input["sealing"]),
+                signing: bytes(&input["signing"]),
+                nonce: nonce(&input["nonce"]),
+            }
+        }
+        fn asking(&self) -> Asking<'_> {
+            Asking {
+                account: text(&self.input["account"]),
+                device: text(&self.input["device"]),
+                sealing: &self.sealing,
+                signing: &self.signing,
+                nonce: &self.nonce,
+            }
         }
     }
     for (name, input, output) in cases("makes", "approval_promise") {
-        let (sealing, held) = (bytes(&input["sealing"]), nonce(&input["nonce"]));
         assert_eq!(
-            approval_promise(asking(&input, &sealing, &held)),
+            approval_promise(Asker::read(&input).asking()),
             output,
             "{name}"
         );
     }
     for (name, input, output) in cases("makes", "approval_number") {
-        let (asker, approver) = (&input["asker"], &input["approver"]);
-        let (sealing, held) = (bytes(&asker["sealing"]), nonce(&asker["nonce"]));
-        let halves = Halves {
-            sealing: bytes(&approver["publicKey"]["sealing"]),
-            signing: bytes(&approver["publicKey"]["signing"]),
-        };
+        let approver = &input["approver"];
         let number = approval_number(
-            asking(asker, &sealing, &held),
+            Asker::read(&input["asker"]).asking(),
             Answering {
                 by: text(&approver["by"]),
+                signing: &bytes(&approver["signing"]),
                 nonce: &nonce(&approver["nonce"]),
                 version: number(&approver["publicKey"]["version"]),
-                halves: &halves,
+                halves: &halves(&approver["publicKey"]),
             },
         );
         assert_eq!(number, output, "{name}");
+    }
+}
+
+fn halves(value: &Value) -> Halves {
+    Halves {
+        sealing: bytes(&value["sealing"]),
+        signing: bytes(&value["signing"]),
+    }
+}
+
+#[test]
+fn a_device_signs_for_itself_and_for_others() {
+    let seed = |input: &Value| SigningSecret::from_bytes(Zeroizing::new(bytes(&input["seed"])));
+    let statement = |input: &Value| {
+        device_statement(DeviceStatement {
+            account: text(&input["account"]),
+            device: text(&input["device"]),
+            sealing: &bytes(&input["sealing"]),
+            signing: &bytes(&input["signing"]),
+        })
+    };
+    for (name, input, output) in cases("makes", "device_from_seed") {
+        assert_eq!(to_text(&signing_half(&seed(&input))), output, "{name}");
+    }
+    for (name, input, output) in cases("makes", "introduce_device") {
+        let signature = sign_as_device(&seed(&input), &statement(&input));
+        assert_eq!(to_text(&signature), output, "{name}");
+    }
+    for (name, input, output) in cases("opens", "check_introduction") {
+        let signature = from_text(text(&input["signature"])).unwrap();
+        let signed = signed_by(&bytes(&input["by"]), &statement(&input), &signature);
+        assert_eq!(signed, output == "signed", "{name}");
+    }
+}
+
+#[test]
+fn two_people_compare_the_same_code() {
+    for (name, input, output) in cases("makes", "check_code") {
+        assert_eq!(
+            check_code(text(&input["account"]), &halves(&input)),
+            output,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_half_nobody_can_lock_for_is_known() {
+    for (name, input, output) in cases("opens", "check_sealing_half") {
+        assert_eq!(
+            can_be_locked_for(&System, &bytes(&input["sealing"])).unwrap(),
+            output == "usable",
+            "{name}"
+        );
     }
 }
 
@@ -479,7 +552,13 @@ fn every_secret_and_every_seal_is_new() {
             assert_ne!(one.expose(), &[0; 32]);
         })+};
     }
-    differs!(AccountSecret, ArtifactSecret, SealingSecret, ApprovalNonce);
+    differs!(
+        AccountSecret,
+        ArtifactSecret,
+        SealingSecret,
+        SigningSecret,
+        ApprovalNonce
+    );
     let secret = ArtifactSecret::random(&System).unwrap();
     let key = KeyRef {
         key: "key_1".to_owned(),
@@ -558,6 +637,7 @@ fn an_unshown_nonce_stays_out_of_logs() {
         account: "user_ana",
         device: "device_1",
         sealing: &[1; 32],
+        signing: &[2; 32],
         nonce: &nonce,
     };
     assert!(!format!("{asking:?}").contains("7, 7"));
