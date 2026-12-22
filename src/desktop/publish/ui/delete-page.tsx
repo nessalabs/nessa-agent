@@ -48,7 +48,7 @@ export function DeletePage({
   const shown = read.kind === "read" ? read.value : undefined
   const page = shown?.standing.kind === "page" ? shown.standing.page : undefined
   const here =
-    shown?.people.filter((each) => each.here && each.role !== "owner").length ?? 0
+    shown?.people?.filter((each) => each.here && each.role !== "owner").length ?? 0
   return (
     <ShareFrame
       title={page ? `Delete ${page.name}?` : "Delete this page?"}

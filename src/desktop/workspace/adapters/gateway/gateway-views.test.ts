@@ -1465,6 +1465,44 @@ describe("a conversation view as a transcript", () => {
     ])
   })
 
+  it("[PAGEUI-009|test|ask-from-gateway] shows all that the gateway says an agent would publish", () => {
+    const publish = {
+      artifactId: "0".repeat(32),
+      version: 4,
+      title: "Trip planner",
+      kind: "app",
+      access: "public",
+      together: true,
+      pageId: `page_${"1".repeat(32)}`,
+      url: "https://trip-planner-sam.nessa.page",
+      takenDown: true,
+      note: "Added a packing list",
+    } as const
+    const shown = (asked: ConversationPermission["publish"]) =>
+      reviewedTranscript({
+        messages: [turn({ status: "running" })],
+        permissions: [
+          {
+            executionId: "e1",
+            permissionId: "p1",
+            toolId: "t1",
+            title: "Publish",
+            toolName: "publish_page",
+            argumentsJson: "{}",
+            options: [],
+            origin: { kind: "harness" },
+            ask: "tool",
+            ...(asked ? { publish: asked } : {}),
+          },
+        ],
+      }).approvals[0]?.publish
+    expect(shown(publish)).toEqual(publish)
+    expect(shown(undefined)).toBeUndefined()
+    const { pageId, url, note, ...first } = publish
+    expect(shown(first)).toEqual(first)
+    expect([pageId, url, note].every(Boolean)).toBe(true)
+  })
+
   it("asks a pending permission as an approval, under an id that names the review", () => {
     const transcript = reviewedTranscript({
       messages: [turn({ status: "running" })],

@@ -46,6 +46,10 @@ export function refusalWords(refusal: CloudRefusal): string {
       return "This address can’t be used."
     case "changed_since":
       return "This changed a moment ago. Look at it and try again."
+    case "access_changed":
+      return "Who can open this was changed on another computer. Choose it again here first."
+    case "chat_put_away":
+      return "This app’s chat was archived or deleted, so its agent can’t merge."
     case "not_publishable":
       return "This can’t be published."
     case "unpublished_versions":

@@ -7,7 +7,7 @@ parent: gateway
 summary: A version is a copy of the saved text at one place in the change log,
   owed in the same write as the change; the agent's edit is applied to the text
   as it is now and always gets a version of its own.
-sourceRevision: "bfb30266b279ce499827758682717bf76c3d5fc0"
+sourceRevision: "e7e0f5da5fb90753f32f60b1423a6bde020e80d4"
 sources:
   - design/features/gateway/live-docs.md
   - crates/nessa-docs-core/src/saved_log.rs
@@ -86,8 +86,8 @@ stateDiagram-v2
   join again. When people have typed since the last version, their text
   becomes the version after it, so both are kept. This ends when every write of
   a document goes through its session.
-- **At the version cap** an agent's edit is refused before it changes
-  anything. People go on typing: their text is saved in the log and
+- **At the version cap, or with no storage left for it,** an agent's edit is
+  refused before it changes anything. People go on typing: their text is saved in the log and
   `version_cap` is the answer to Done. What happens when someone else takes the
   last version is on [its own page](live-doc-cap.md).
 

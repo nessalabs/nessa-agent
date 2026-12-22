@@ -125,7 +125,15 @@ export function useBuilding(sharing: Sharing): Pressed<Building, PageChange> {
 export function useEveryone(
   sharing: Sharing,
 ): Pressed<readonly PagePerson[], PageChange> {
-  const read = pageRead(sharing, ({ people }) => people)
+  const everyone = pageRead(sharing, ({ people }) => people)
+  const read: Shown<readonly PagePerson[]> =
+    everyone.kind !== "read" || everyone.value !== null
+      ? (everyone as Shown<readonly PagePerson[]>)
+      : {
+          kind: "failed",
+          error: new CloudRefused({ kind: "not_available" }),
+          retry: sharing.reread,
+        }
   return usePressed({ ...sharing, read }, (change) =>
     isAboutPeople(change) ? undefined : lostWords(change),
   )

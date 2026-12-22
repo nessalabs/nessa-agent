@@ -23,7 +23,8 @@ not say that a change is done and then show the old state.
 - Stand-ins: `src/desktop/{cloud,publish}/adapters/in-memory`.
 - The gateway's side: the `page.*`, `copies.*`, `accountKey.*` and
   `nessaCloud.usage` methods. `src/desktop/cloud/adapters/gateway` reads usage;
-  the other adapters are not part of this slice.
+  `src/desktop/publish/adapters/gateway` connects `PublishSource` to `page.*`.
+  The adapters for copies and the account key are not part of this slice.
 
 ## Observations
 
@@ -88,6 +89,10 @@ stateDiagram-v2
   Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, down-other-mode, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
 - **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
   Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
+- **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A read follows a change made here, a return to the window and a timer.
+  Required scenarios: refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
+- **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
+  Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
 
 ## Alternatives
 
@@ -116,23 +121,28 @@ publishing) against it with a scripted client, and naming it in
 
 ### What the gateway's methods do not say yet
 
-The gateway's shapes are still being written. An adapter has to settle these,
+The adapter settles these,
 and the screens do not depend on how:
 
 - **Changes made elsewhere.** `follow` promises that a change made on another
   computer is heard. There is no event for it yet, so an adapter asks again on a
   timer until there is one. `changed-elsewhere` in the shared checks holds it to
   that.
-- **Merging two versions.** `clash` and the `merge` change have no method yet.
-  An adapter turns `merge` into a `page.checkOut` over the newest version here
-  and an ordinary message to the agent in the app's chat. `clash.change` moves
-  with every publish by someone else and every start or end of a merge, and
-  `merge` is refused with `changed_since` over an older one. An adapter makes
-  it from the live release, the version waiting to be merged and the run of the
-  chat that merges.
+- **Merging two versions.** The adapter turns `merge` into a `page.checkOut`
+  over the newest version here and an ordinary message to the app's chat, both
+  under the press's id. `page.standing` names your version in `merging` until a
+  newer one is saved, also when the window closed before the message went. The
+  chat's own run then says which it is: working or waiting for the person is
+  merging, idle is failed. A chat has 10 seconds to start after it was asked. `clash.change` is
+  made from the live release, the newest version and `merging`, so it moves with
+  every publish by someone else and with the start of a merge. Asking again
+  after a failure keeps the number. The adapter never answers `merged`: once a
+  newer version is saved, the page has an ordinary version ready to publish.
 - **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. A
   checkout, for `merge` too, sends the `access` that the change carries, which
-  is what the screen showed, and never one read again at the press. The same
+  is what the screen showed, and never one read again at the press. Until
+  `page.checkOut` takes it, the adapter reads the page first and refuses with
+  `changed_since` when the two differ. The same
   request answers with the same artifact and version however often it is sent.
 - **Who published first.** `clash` names both people by id as well as by name, so
   their pictures match the ones in the list of people.
@@ -141,6 +151,8 @@ and the screens do not depend on how:
   from the title, takes the longest name from the schema of `page.publish`, and
   starts with the mock's first rules. Whether another computer is awake is
   optional, because no method says that either.
+- **One artifact by its id.** No method reads it, so the adapter walks
+  `artifact.library` until it finds it: O(artifacts) at worst for each read.
 - **Whole lists.** `standing().computers`, `publishedAmong` and `statesOf` are
   whole for what was asked, so an adapter reads every page. `visits` has one row
   for each day asked for, with zero for a day nobody came.

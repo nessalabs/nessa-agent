@@ -3098,11 +3098,13 @@ People and agents edit one Markdown document at once through
 | --- | --- |
 | `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an agent's edits land, when a version is due, whose change it may be, and the limits |
 | `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
-| `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, and recovery at start |
+| `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, tending each document on its own, and which ones to look at again |
 | `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
 | `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
-| `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent |
+| `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
+| `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
+| `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |
 
 ```text
@@ -3116,7 +3118,7 @@ application::ports                                    nessa-docs-core
   DocMerge     ◀── infrastructure::YrsMerge, stand_ins::PlainMerge
   DocLog       ◀── infrastructure::SqlDocLog, stand_ins::MemoryDocLog
   DocVersions  ◀── infrastructure::ArtifactVersions, stand_ins::MemoryVersions
-  DocAccess    ◀── stand_ins::MemoryAccess
+  DocAccess    ◀── nessa-gateway live_docs::ArtifactAccess, stand_ins::MemoryAccess
   DocClock     ◀── infrastructure::WallClock, stand_ins::ManualClock
 ```
 
@@ -3129,8 +3131,8 @@ of two real Yjs windows, each update in hex, then `=` and the text both end
 with, then `+` and the whole document.
 
 Versions stay with the artifact store and access with its policy; this crate
-only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
-for the gateway to open the artifact store, and until then `doc.*` answers
+only asks for them. A gateway that does not open the artifact store, as on a
+shared deployment, builds no `LiveDocs`, and `doc.*` answers
 `not_available_yet`.
 
 ## Documents shared with people outside

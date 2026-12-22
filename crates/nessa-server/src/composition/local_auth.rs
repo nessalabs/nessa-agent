@@ -1405,6 +1405,14 @@ pub(super) async fn product_state(
             admitter.set_conversations(shared_service.clone());
             let _ = hooks.list_hooks().await;
         }
+        #[cfg(unix)]
+        if let Some(docs) = shared_service
+            .artifact_store()
+            .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()))
+        {
+            let people = product.accounts.people.clone();
+            product = product.with_live_docs(nessa_gateway::live_docs::DocHub::new(docs, people));
+        }
         if let (Some(connections), Some(pages_url)) =
             (product.accounts.nessa_cloud.clone(), pages_url)
         {
