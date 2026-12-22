@@ -398,6 +398,7 @@ pub struct Audit {
     pub records: Mutex<Vec<AuditRecord>>,
     pub full: AtomicBool,
     pub at_next: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub at_end: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 #[async_trait]
@@ -408,6 +409,11 @@ impl AccountKeyAudit for Audit {
         }
         if let Some(at_next) = self.at_next.lock().unwrap().take() {
             at_next();
+        }
+        if record.outcome != Outcome::Requested {
+            if let Some(at_end) = self.at_end.lock().unwrap().take() {
+                at_end();
+            }
         }
         self.records.lock().unwrap().push(record.clone());
         Ok(())

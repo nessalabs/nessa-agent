@@ -125,14 +125,13 @@ impl AccountKeys {
             key: key.to_owned(),
         };
         let made = self
-            .audited(&here.line.session, initiator, action, async |on| match self
-                .make_version(&on, &here, first, &[])
-                .await
-            {
-                Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
-                    Ok(())
+            .audited(&here.line, initiator, action, async |on| {
+                match self.make_version(&on, &here, first, &[]).await {
+                    Ok(_) | Err(AccountKeyProblem::Service(KeyServiceProblem::Changed { .. })) => {
+                        Ok(())
+                    }
+                    Err(problem) => Err(problem),
                 }
-                Err(problem) => Err(problem),
             })
             .await;
         here.line.still()?;
@@ -371,7 +370,7 @@ impl AccountKeys {
                 version: key.version,
             };
             let trust = self
-                .audited(&here.line.session, Initiator::Upkeep, action, async |_| {
+                .audited(&here.line, Initiator::Upkeep, action, async |_| {
                     let generation = here.line.generation;
                     let trust = people.trust(generation, account, person, known.as_ref(), &key);
                     match here.line.store(trust).await? {
@@ -435,7 +434,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             Initiator::Person(caller),
             Action::TrustPersonAgain {
                 person: person.to_owned(),
@@ -457,7 +456,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             initiator,
             Action::ShareArtifactKey {
                 key: key.to_owned(),
@@ -481,7 +480,7 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let here = self.here().await?;
         self.audited(
-            &here.line.session,
+            &here.line,
             initiator,
             Action::StopSharingArtifactKey {
                 key: key.to_owned(),

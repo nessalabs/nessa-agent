@@ -699,3 +699,39 @@ async fn spec_acctkey_009_a_key_another_device_replaced_meanwhile_is_not_replace
     let newest = cloud.service.versions(&id).pop().unwrap();
     assert_eq!(newest.key.version, 2);
 }
+
+#[tokio::test]
+async fn spec_acctkey_018_no_key_is_given_after_signing_out_or_locking_while_the_outcome_is_written(
+) {
+    for locks in [false, true] {
+        let cloud = Cloud::new();
+        let laptop = cloud.first_device(1, 1, 1).await;
+        let friend = cloud.first_device(2, 4, 2).await;
+        let id = laptop.new_key().await.key.key;
+        laptop
+            .keys()
+            .share_artifact_key(by_person(), &id, &friend.account)
+            .await
+            .unwrap();
+        let vault = friend.vault.clone();
+        let sign_out = friend.signs_out();
+        *friend.audit.at_end.lock().unwrap() = Some(Box::new(move || {
+            if locks {
+                vault.lock(true);
+            } else {
+                sign_out();
+            }
+        }));
+        let opened = friend
+            .keys()
+            .open_artifact_key(&laptop.account, &id, KeyUse::Copy, Some(1))
+            .await;
+        let expected = if locks {
+            AccountKeyProblem::VaultLocked
+        } else {
+            AccountKeyProblem::NotConnected
+        };
+        assert_eq!(opened.err(), Some(expected));
+        assert!(friend.audit.at_end.lock().unwrap().is_none());
+    }
+}

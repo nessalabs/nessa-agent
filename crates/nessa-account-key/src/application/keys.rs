@@ -11,8 +11,8 @@ use tokio::sync::{watch, Mutex};
 use super::line::{Line, Ready, Recorded};
 use super::{
     AccountKeyAudit, Action, AuditRecord, Caller, Clock, Initiator, JoiningView, KeptStore,
-    KeyReaders, KeyServices, KeysSeen, LockedCopies, Outcome, PeopleStore, RecoveryCodes, Session,
-    Sessions, StoreProblem,
+    KeyReaders, KeyServices, KeysSeen, LockedCopies, Outcome, PeopleStore, RecoveryCodes, Sessions,
+    StoreProblem,
 };
 use crate::domain::{
     devices_of, first_record, follows, halves_of, new_id, next_version, own_secret, same_key,
@@ -260,15 +260,15 @@ impl AccountKeys {
 
     pub(super) async fn audited<Value>(
         &self,
-        session: &Session,
+        line: &Line,
         initiator: Initiator,
         action: Action,
         work: impl AsyncFnOnce(Recorded) -> Result<Value, AccountKeyProblem>,
     ) -> Result<Value, AccountKeyProblem> {
         let mut record = AuditRecord {
             operation_id: new_id(&*self.world.entropy, "operation_")?,
-            account: session.account.clone(),
-            device: session.device.clone(),
+            account: line.session.account.clone(),
+            device: line.session.device.clone(),
             initiator,
             action,
             outcome: Outcome::Requested,
@@ -285,7 +285,9 @@ impl AccountKeys {
                 cause: problem.cause(),
             },
         };
-        match (self.world.audit.record(&record).await, &result) {
+        let recorded = self.world.audit.record(&record).await;
+        line.still()?;
+        match (recorded, &result) {
             (Err(_), Ok(_)) => Err(AccountKeyProblem::AuditUnavailable),
             _ => result,
         }
@@ -382,10 +384,10 @@ impl AccountKeys {
             Ok(found) => self.goes_on_with(open, found).await.map(Some),
             Err(accepted) => {
                 open.line.tells(None);
-                let session = open.line.session.clone();
+                let line = open.line.clone();
                 let audited = self
                     .audited(
-                        &session,
+                        &line,
                         Initiator::Upkeep,
                         Action::DropAccountKey,
                         async |_| self.drops(open, accepted.clone()).await,
@@ -557,9 +559,9 @@ impl AccountKeys {
     pub async fn create(&self, caller: Caller) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::MakeAccountKey,
             async |on| {
@@ -579,9 +581,9 @@ impl AccountKeys {
                 let mine = public_half(&open.kept.sealing)?;
                 let draft = first_record(
                     &*self.world.entropy,
-                    &session.account,
+                    &line.session.account,
                     &secret,
-                    (&session.device, &mine),
+                    (&line.session.device, &mine),
                     &code.half,
                 )?;
                 match self.send(&on, &mut open, draft, &secret).await? {
@@ -606,9 +608,9 @@ impl AccountKeys {
     pub async fn recover(&self, caller: Caller, typed: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::Recover,
             async |on| {
@@ -630,12 +632,12 @@ impl AccountKeys {
                     if !open.kept.takes(&accepted(&record)) {
                         return Err(KeyServiceProblem::Unavailable.into());
                     }
-                    let secret = opened_with_code(&record, &session.account, &code)?;
+                    let secret = opened_with_code(&record, &line.session.account, &code)?;
                     let draft = with_device(
                         &*self.world.entropy,
                         &record,
                         &secret,
-                        &session.device,
+                        &line.session.device,
                         &mine,
                     )?;
                     if self.send(&on, &mut open, draft, &secret).await?.is_some() {
@@ -667,9 +669,9 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::RemoveDevice {
                 device: device.to_owned(),
@@ -701,9 +703,9 @@ impl AccountKeys {
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
         let mut open = self.open().await?;
-        let session = open.line.session.clone();
+        let line = open.line.clone();
         self.audited(
-            &session,
+            &line,
             Initiator::Person(caller),
             Action::SetServerAccess { on },
             async |recorded| {

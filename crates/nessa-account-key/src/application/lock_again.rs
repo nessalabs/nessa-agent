@@ -76,7 +76,7 @@ impl AccountKeys {
         let action = Action::RemoveArtifactKey {
             key: key.to_owned(),
         };
-        self.audited(&here.line.session, initiator, action, async |on| {
+        self.audited(&here.line, initiator, action, async |on| {
             let Some(mut versions) = self.owned_keys(&here).await?.remove(key) else {
                 return Ok(());
             };
@@ -141,7 +141,7 @@ impl AccountKeys {
         let action = Action::LockKeyAgain {
             key: key.to_owned(),
         };
-        self.audited(&here.line.session, Initiator::Upkeep, action, async |on| {
+        self.audited(&here.line, Initiator::Upkeep, action, async |on| {
             let mut changed = false;
             let copies = here.line.ask(self.world.copies.of_key(key)).await?.len();
             let most_steps = 2 * copies + versions.len() + 4;
@@ -296,10 +296,8 @@ impl AccountKeys {
                         key: key.clone(),
                         person: account.clone(),
                     };
-                    self.audited(&here.line.session, Initiator::Upkeep, action, async |_| {
-                        Ok(())
-                    })
-                    .await?;
+                    self.audited(&here.line, Initiator::Upkeep, action, async |_| Ok(()))
+                        .await?;
                 }
                 Err(problem) => return Err(problem),
             }
