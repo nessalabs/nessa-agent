@@ -221,7 +221,9 @@ function item(
 
 const privateIds = { app: "q3v8n5wd2r7h", doc: "k7x2m9qp4t3w" } as const
 export const privateAddressOf = (kind: PublishedItem["kind"], name: string) =>
-  `${privateIds[kind]}.nessa.page/#${name || "your-app"}`
+  `nessa.page/p/${privateIds[kind]}#${name || "your-app"}`
+export const privateHostOf = (kind: PublishedItem["kind"]) =>
+  `${privateIds[kind]}.nessa.page`
 export const publishLimit = 10
 export const hoursLimit = 20
 export const megabytesLimit = 500

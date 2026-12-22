@@ -18,7 +18,7 @@ import { lisbonNotes } from "./sample-ids"
 import nessaMark from "../../../src-tauri/icons/nessa-icon.svg"
 import {
   addressOf,
-  privateAddressOf,
+  privateHostOf,
   setMock,
   useMock,
   you,
@@ -63,15 +63,17 @@ export function BrowserStage() {
   const doc = docPages.includes(page)
   const where = web
     ? "cloud.nessalabs.ai/library"
-    : doc
-      ? open
-        ? addressOf(docAddress)
-        : privateAddressOf("doc", "lisbon-notes")
-      : page === "home"
-        ? "nessa.page"
-        : reach === "invited"
-          ? privateAddressOf("app", address)
-          : addressOf(address)
+    : closedDocs.includes(page)
+      ? "cloud.nessalabs.ai/open"
+      : doc
+        ? open
+          ? addressOf(docAddress)
+          : privateHostOf("doc")
+        : page === "home"
+          ? "nessa.page"
+          : reach === "invited"
+            ? privateHostOf("app")
+            : addressOf(address)
   const title = web
     ? "Library · Nessa"
     : closedDocs.includes(page)
@@ -112,7 +114,7 @@ export function BrowserStage() {
         </div>
         <div className="pm-content">
           <Page page={page} />
-          {web || page === "home" || paid ? null : (
+          {web || page === "home" || paid || closedDocs.includes(page) ? null : (
             <MadeWithNessa quiet={endPages.includes(page)} />
           )}
         </div>
@@ -204,9 +206,9 @@ function Page({ page }: { page: BrowserPage }) {
     case "doc-invite":
       return (
         <Notice
-          art={<Faces names={[you]} size={48} />}
-          title={`${you} invited you to a doc`}
-          text="It’s private, so sign in to Nessa to open it. An account is free."
+          art={<Sheet mark={<LockKeyhole />} />}
+          title="Sign in to open this page"
+          text="You need a Nessa account. It’s free."
           action="Continue with Nessa"
           onAction={() => showScene("doc-wait")}
         />
@@ -323,11 +325,11 @@ function DocDenied() {
   return (
     <Notice
       art={<Sheet mark={<LockKeyhole />} />}
-      title={asked ? "You asked to open it" : "This doc is private"}
+      title={asked ? "You asked to open it" : "You can’t open this page"}
       text={
         asked
-          ? "You’ll get an email when the owner answers."
-          : "Your account isn’t on its list."
+          ? "If the owner says yes, you’ll get an email."
+          : "It may be private, or the link may be wrong."
       }
       action={asked ? undefined : "Ask to open it"}
       onAction={() => setAsked(true)}
