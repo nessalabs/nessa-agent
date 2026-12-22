@@ -1142,6 +1142,8 @@ export type ProductShapeName =
   | "VaultPassphraseChangeState"
   | "VaultPassphraseChangeStatus"
   | "VaultPassphraseParams"
+  | "VaultRecoveryCode"
+  | "VaultRecoveryCodeParams"
   | "VaultState"
   | "VaultStatus"
   | "VisitorStatementParams"
@@ -1434,6 +1436,9 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "vault.setup": ["VaultStatus"],
   "vault.unlock": ["VaultStatus"],
   "vault.changePassphrase": ["VaultPassphraseChangeStatus"],
+  "vault.makeRecoveryCode": ["VaultRecoveryCode"],
+  "vault.confirmRecoveryCode": ["VaultStatus"],
+  "vault.unlockWithRecoveryCode": ["VaultStatus"],
   "vault.lock": ["VaultStatus"],
   "boat.status": ["BoatStatus"],
   "boat.save": ["BoatStatus"],
@@ -3629,7 +3634,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":429}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":432}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',
@@ -3868,15 +3873,19 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   UsageSummaryResult:
     '{"type":["object"],"additionalProperties":false,"required":["from","to","asOfMs","reconciledThrough","rows","total"],"properties":{"from":{"type":["string"]},"to":{"type":["string"]},"asOfMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reconciledThrough":{"type":["string","null"]},"unattributedMicros":{"$ref":"CostMicros"},"rows":{"type":["array"],"maxItems":1000,"items":{"$ref":"UsageRow"}},"total":{"$ref":"UsageRow"},"next":{"type":["string"],"minLength":1,"maxLength":512}}}',
   VaultErrorCode:
-    '{"type":["string"],"enum":["vault_unavailable","vault_forbidden","vault_locked","vault_passphrase_policy","vault_wrong_passphrase","vault_busy","vault_cooldown","vault_session_closed","vault_session_owned","vault_already_configured","vault_capacity","vault_audit_unavailable","vault_migration_unavailable","vault_change_unchanged","vault_change_unchanged_audit_unavailable","vault_change_not_confirmed","vault_change_not_confirmed_audit_unavailable","vault_changed_audit_unavailable"]}',
+    '{"type":["string"],"enum":["vault_unavailable","vault_forbidden","vault_locked","vault_passphrase_policy","vault_wrong_passphrase","vault_busy","vault_cooldown","vault_session_closed","vault_session_owned","vault_already_configured","vault_capacity","vault_audit_unavailable","vault_migration_unavailable","vault_change_unchanged","vault_change_unchanged_audit_unavailable","vault_change_not_confirmed","vault_change_not_confirmed_audit_unavailable","vault_changed_audit_unavailable","vault_device_key_missing","vault_device_key_unavailable","vault_recovery_code_needed","vault_recovery_code_invalid","vault_wrong_recovery_code","vault_recovery_code_not_confirmed","vault_password_change_needed"]}',
   VaultPassphraseChangeState: '{"type":["string"],"enum":["locked"]}',
   VaultPassphraseChangeStatus:
     '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultPassphraseChangeState"}},"required":["state"]}',
   VaultPassphraseParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"passphrase":{"type":["string"]}},"required":["passphrase"]}',
+  VaultRecoveryCode:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":256}},"required":["code"]}',
+  VaultRecoveryCodeParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"minLength":1,"maxLength":256}},"required":["code"]}',
   VaultState: '{"type":["string"],"enum":["unconfigured","locked","unlocked"]}',
   VaultStatus:
-    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"}},"required":["state"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"VaultState"},"shortPassword":{"type":["boolean"]},"retryAfterSeconds":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"recoveryCodeSetAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["state","shortPassword","retryAfterSeconds"]}',
   VisitorStatementParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"toward":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"windowKey":{"type":["string"],"pattern":"^[0-9a-f]{64}$"}},"required":["toward","windowKey"]}',
   VisitorStatementResult:

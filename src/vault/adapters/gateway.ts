@@ -4,7 +4,10 @@ import { VaultRefusal, type VaultSource } from "../application/ports"
 export function gatewayVault(
   connected: () => Promise<{ readonly vault: VaultApi }>,
 ): VaultSource {
-  async function call(operation: keyof VaultApi, passphrase?: string) {
+  async function call(
+    operation: keyof VaultSource & keyof VaultApi,
+    passphrase?: string,
+  ) {
     try {
       const { vault } = await connected()
       const result =

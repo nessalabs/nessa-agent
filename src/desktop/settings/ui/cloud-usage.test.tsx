@@ -1,0 +1,491 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { NessaCloudStatus } from "@nessa/client"
+import {
+  CloudProvider,
+  CloudRefused,
+  type CloudRefusal,
+  type CloudSources,
+  type CloudUsage,
+  type CopiesChange,
+  type CopiesStanding,
+} from "../../cloud"
+import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
+import { NessaCloudRow } from "./nessa-cloud-row"
+import { NessaCloudProvider } from "./settings-wiring"
+
+const vault = vi.hoisted(() => ({
+  opens: true,
+  asks: undefined as (() => Promise<boolean>) | undefined,
+}))
+vi.mock("../../../vault", () => ({
+  useVaultUnlock: () => async () => (vault.asks ? vault.asks() : vault.opens),
+  useVaultSettled: () => 0,
+}))
+
+let host: HTMLElement
+let root: Root
+let ids = 0
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vault.opens = true
+  vault.asks = undefined
+  ids = 0
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+const usage: CloudUsage = {
+  tier: "free",
+  publishing: "on",
+  publishedPages: { used: 7, most: 10 },
+  liveSeconds: { used: 43_200, most: 72_000 },
+  copiedBytes: { used: 146_800_640, most: 262_144_000 },
+  readAt: 0,
+}
+const standing = (state: CopiesStanding["state"]): CopiesStanding => ({
+  state,
+  waiting: 0,
+  copied: 0,
+  onlyHere: 0,
+  failed: 0,
+  computers: [],
+})
+
+function asks<T>() {
+  const asked: {
+    answer: (value: T) => Promise<void>
+    refuse: (r: CloudRefusal) => Promise<void>
+  }[] = []
+  return {
+    asked,
+    ask: () =>
+      new Promise<T>((resolve, reject) => {
+        asked.push({
+          answer: (value) => act(async () => resolve(value)),
+          refuse: (refusal) => act(async () => reject(new CloudRefused(refusal))),
+        })
+      }),
+  }
+}
+
+function cloud() {
+  const reads = asks<CloudUsage>()
+  const standings = asks<CopiesStanding>()
+  const answers = asks<void>()
+  const presses: { id: string; change: CopiesChange }[] = []
+  let tell = () => {}
+  let tellCopies = () => {}
+  const sources: CloudSources = {
+    usage: {
+      usage: reads.ask,
+      follow: (changed) => {
+        tell = changed
+        return () => {}
+      },
+    },
+    copies: {
+      standing: standings.ask,
+      statesOf: async () => new Map(),
+      rows: async () => ({ rows: [] }),
+      open: async () => {
+        throw new CloudRefused({ kind: "gone" })
+      },
+      change: (id, change) => {
+        presses.push({ id, change })
+        return answers.ask()
+      },
+      follow: (changed) => {
+        tellCopies = changed
+        return () => {}
+      },
+    },
+  }
+  return {
+    sources,
+    reads: reads.asked,
+    standings: standings.asked,
+    answers: answers.asked,
+    presses,
+    tell: () => act(async () => tell()),
+    tellCopies: () => act(async () => tellCopies()),
+  }
+}
+
+const connected = (userId: string): NessaCloudStatus => ({
+  state: "connected",
+  account: { userId, username: userId, tier: "max", expiresAt: 1_900_000_000 },
+})
+const gatewayOf = (status: NessaCloudStatus): NessaCloudGateway => ({
+  read: async () => status,
+  signIn: async () => status,
+  cancelSignIn: async () => status,
+  disconnect: async () => ({ state: "disconnected" }),
+  open: () => {},
+  pollMs: 2000,
+})
+const newId = () => `press-${++ids}`
+const render = (gateway: NessaCloudGateway, sources: CloudSources | undefined) =>
+  act(async () =>
+    root.render(
+      <NessaCloudProvider gateway={gateway}>
+        <CloudProvider sources={sources} newId={newId}>
+          <NessaCloudRow />
+        </CloudProvider>
+      </NessaCloudProvider>,
+    ),
+  )
+const row = (id: string) =>
+  host.querySelector(`[data-setting="${id}"]`)?.textContent ?? ""
+const meters = () =>
+  host.querySelector("[data-cloud-usage]")?.getAttribute("data-cloud-usage")
+const sync = () => host.querySelector<HTMLButtonElement>('[role="switch"]')
+const button = (name: string) =>
+  [...host.querySelectorAll("button")].filter((each) => each.textContent === name)
+const rests = () => sync()?.getAttribute("aria-disabled") === "true"
+const press = (target: HTMLElement | null | undefined) => act(async () => target?.click())
+
+describe("plan and usage in Accounts", () => {
+  it("[CLOUDPLAN-001|test|plan-line] names the plan usage answered, not the sign-in's", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    expect(row("nessa-cloud")).toContain("Connected as sam")
+    expect(row("nessa-cloud")).not.toContain("Max")
+    await part.reads[0]?.answer(usage)
+    expect(row("nessa-cloud")).toContain("Connected as sam · Free plan")
+    expect(row("nessa-cloud")).toContain("7 of 10")
+  })
+
+  it("[CLOUDPLAN-001|test|no-usage-source] names the sign-in's plan with no usage source", async () => {
+    await render(gatewayOf(connected("sam")), undefined)
+    expect(row("nessa-cloud")).toContain("Connected as sam · Max")
+    expect(meters()).toBeUndefined()
+    expect(sync()).toBeNull()
+  })
+
+  it("[CLOUDPLAN-003|test|disconnected] shows nothing of the account once it disconnects", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer(usage)
+    await press(button("Disconnect")[0])
+    expect(meters()).toBeUndefined()
+    expect(sync()).toBeNull()
+    expect(row("nessa-cloud")).not.toContain("7 of 10")
+  })
+
+  it("[CLOUDPLAN-003|test|another-account] never shows an answer asked for another account", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    const late = part.reads.at(-1)
+    await render(gatewayOf(connected("maya")), part.sources)
+    await late?.answer(usage)
+    expect(row("nessa-cloud")).toContain("Connected as maya")
+    expect(meters()).toBe("reading")
+    await part.reads.at(-1)?.answer({ ...usage, publishedPages: { used: 2, most: 10 } })
+    expect(row("nessa-cloud")).toContain("2 of 10")
+  })
+
+  it("[CLOUDPLAN-004|test|reading] keeps the figures' place while usage is read", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    expect(meters()).toBe("reading")
+    expect(host.querySelectorAll('[data-slot="usage-meter"]')).toHaveLength(3)
+    expect(
+      host.querySelectorAll('[data-slot="usage-meter"]:not([aria-hidden])'),
+    ).toHaveLength(0)
+  })
+
+  it("[CLOUDPLAN-004|test|failed-read] says why, and reads again when asked", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.refuse({ kind: "offline" })
+    expect(row("nessa-cloud")).toContain("You’re offline.")
+    await press(button("Try again")[0])
+    await part.reads[1]?.answer(usage)
+    expect(row("nessa-cloud")).toContain("7 of 10")
+    expect(button("Try again")).toHaveLength(0)
+  })
+
+  it("[CLOUDPLAN-004|test|failed-reread] keeps the last numbers when a later read fails", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer(usage)
+    await part.tell()
+    await part.reads[1]?.refuse({ kind: "unavailable" })
+    expect(row("nessa-cloud")).toContain("7 of 10")
+    expect(row("nessa-cloud")).toContain("Nessa Cloud didn’t answer.")
+  })
+
+  it("[CLOUDPLAN-004|test|said-once] says one outage once, and reads both again", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.refuse({ kind: "offline" })
+    await part.standings[0]?.refuse({ kind: "offline" })
+    expect(button("Try again")).toHaveLength(1)
+    expect(row("cloud-sync")).not.toContain("offline")
+    expect(sync()).toBeNull()
+    await press(button("Try again")[0])
+    await part.reads[1]?.answer(usage)
+    await part.standings[1]?.answer(standing("up_to_date"))
+    expect(sync()?.disabled).toBe(false)
+    expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("[CLOUDPLAN-002|test|at-the-limit] draws a full figure as full", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer({ ...usage, publishedPages: { used: 10, most: 10 } })
+    const full = [...host.querySelectorAll("[data-usage-figure]")].filter((each) =>
+      each.querySelector('[data-tone="bad"]'),
+    )
+    expect(full.map((each) => each.getAttribute("data-usage-figure"))).toEqual([
+      "published",
+    ])
+  })
+
+  it.each(["locked", "signed_out"] as const)(
+    "[CLOUDPLAN-003|test|vault-locked] drops the numbers when a later read is refused as %s, and asks who is connected",
+    async (kind) => {
+      const part = cloud()
+      let status = connected("sam")
+      const read = vi.fn(async () => status)
+      await render({ ...gatewayOf(status), read }, part.sources)
+      await part.reads[0]?.answer(usage)
+      status = { state: "locked" }
+      await part.tell()
+      await part.reads[1]?.refuse({ kind })
+      expect(read).toHaveBeenCalledTimes(2)
+      expect(meters()).toBeUndefined()
+      expect(row("nessa-cloud")).not.toMatch(/7 of 10|Free plan/)
+      expect(sync()).toBeNull()
+    },
+  )
+
+  it("[CLOUDPLAN-003|test|vault-locked] keeps the numbers away while the account still reads as connected", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer(usage)
+    await part.tell()
+    await part.reads[1]?.refuse({ kind: "locked" })
+    expect(row("nessa-cloud")).toContain("Nessa is locked.")
+    expect(row("nessa-cloud")).not.toMatch(/7 of 10|Free plan/)
+  })
+
+  it("[CLOUDPLAN-003|test|another-account] drops one account's late answer when the connection turns to another in place", async () => {
+    const part = cloud()
+    let status = connected("sam")
+    await render({ ...gatewayOf(status), read: async () => status }, part.sources)
+    await part.reads[0]?.answer(usage)
+    status = connected("maya")
+    await part.tell()
+    const late = part.reads.at(-1)
+    await part.standings[0]?.refuse({ kind: "signed_out" })
+    expect(row("nessa-cloud")).toContain("Connected as maya")
+    await late?.answer(usage)
+    expect(meters()).toBe("reading")
+  })
+
+  it("[CLOUDPLAN-003|test|vault-locked] asks who is connected after every such refusal, and after a read already running", async () => {
+    const part = cloud()
+    const status = connected("sam")
+    const slow: (() => void)[] = []
+    let hold = false
+    const read = vi.fn(() =>
+      hold
+        ? new Promise<NessaCloudStatus>((resolve) => slow.push(() => resolve(status)))
+        : Promise.resolve(status),
+    )
+    await render({ ...gatewayOf(status), read }, part.sources)
+    await part.reads[0]?.refuse({ kind: "locked" })
+    expect(read).toHaveBeenCalledTimes(2)
+    hold = true
+    await press(button("Try again")[0])
+    await part.reads.at(-1)?.refuse({ kind: "locked" })
+    expect(read).toHaveBeenCalledTimes(3)
+    await part.standings.at(-1)?.refuse({ kind: "signed_out" })
+    expect(read).toHaveBeenCalledTimes(3)
+    await act(async () => slow[0]?.())
+    expect(read).toHaveBeenCalledTimes(4)
+  })
+
+  it("[CLOUDPLAN-004|test|said-once] stays quiet about a read that is being asked again", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.refuse({ kind: "offline" })
+    await part.standings[0]?.refuse({ kind: "offline" })
+    button("Try again")[0]?.focus()
+    await press(button("Try again")[0])
+    await part.reads[1]?.answer(usage)
+    expect(host.textContent).not.toContain("offline")
+    expect(button("Try again")).toHaveLength(0)
+    expect(
+      document.activeElement?.contains(host.querySelector("[data-cloud-usage]")),
+    ).toBe(true)
+    expect(document.activeElement).not.toBe(document.body)
+    await part.standings[1]?.refuse({ kind: "offline" })
+    expect(row("cloud-sync")).toContain("You’re offline.")
+  })
+
+  it("[CLOUDPLAN-003|test|vault-locked] keeps a failed Disconnect's reason, and still asks who is connected", async () => {
+    const part = cloud()
+    const status = connected("sam")
+    const read = vi.fn(async () => status)
+    let fail = () => {}
+    const disconnect = () =>
+      new Promise<NessaCloudStatus>((_, reject) => (fail = () => reject(new Error())))
+    await render({ ...gatewayOf(status), read, disconnect }, part.sources)
+    await part.reads[0]?.answer(usage)
+    await press(button("Disconnect")[0])
+    await part.tell()
+    await part.reads[1]?.refuse({ kind: "signed_out" })
+    expect(read).toHaveBeenCalledTimes(1)
+    await act(async () => fail())
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(row("nessa-cloud")).toContain("could not be disconnected")
+  })
+})
+
+describe("the sync switch", () => {
+  async function opened(state: CopiesStanding["state"]) {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer(usage)
+    await part.standings[0]?.answer(standing(state))
+    return part
+  }
+
+  it("[CLOUDPLAN-005|test|turn-off] sends once and rests until a later read", async () => {
+    const part = await opened("up_to_date")
+    await press(sync())
+    expect(part.presses).toEqual([
+      { id: "press-1", change: { kind: "keep_all", on: false } },
+    ])
+    expect(rests()).toBe(true)
+    expect(sync()?.getAttribute("aria-checked")).toBe("false")
+    await part.answers[0]?.answer()
+    expect(rests()).toBe(true)
+    await part.standings[1]?.answer(standing("off"))
+    expect(rests()).toBe(false)
+    expect(sync()?.getAttribute("aria-checked")).toBe("false")
+  })
+
+  it("[CLOUDPLAN-005|test|vault-declined] sends nothing when the vault stays locked", async () => {
+    const part = await opened("off")
+    vault.opens = false
+    await press(sync())
+    expect(part.presses).toEqual([])
+    expect(rests()).toBe(false)
+    expect(sync()?.getAttribute("aria-checked")).toBe("false")
+  })
+
+  it("[CLOUDPLAN-005|test|refused] says why and shows the real state", async () => {
+    const part = await opened("off")
+    await press(sync())
+    await part.answers[0]?.refuse({ kind: "offline" })
+    await part.standings[1]?.answer(standing("off"))
+    expect(row("cloud-sync")).toContain("You’re offline. Syncing didn’t change.")
+    expect(sync()?.getAttribute("aria-checked")).toBe("false")
+    await part.tellCopies()
+    await part.standings.at(-1)?.answer(standing("off"))
+    expect(row("cloud-sync")).not.toContain("offline")
+  })
+
+  it("[CLOUDPLAN-005|test|refused] offers the read, not the press, when the state is unread too", async () => {
+    const part = await opened("off")
+    await press(sync())
+    await part.answers[0]?.refuse({ kind: "offline" })
+    await part.standings[1]?.refuse({ kind: "offline" })
+    expect(row("cloud-sync")).toContain("You’re offline. Syncing didn’t change.")
+    await press(button("Try again")[0])
+    expect(part.presses).toHaveLength(1)
+    expect(part.standings).toHaveLength(3)
+  })
+
+  it("[CLOUDPLAN-005|test|lost-answer] offers the same change again when its answer was lost", async () => {
+    const part = await opened("off")
+    await press(sync())
+    await part.answers[0]?.refuse({ kind: "unanswered" })
+    expect(sync()).toBeNull()
+    expect(row("cloud-sync")).toContain("may not have changed")
+    await press(button("Try again")[0])
+    expect(part.presses.map((each) => each.id)).toEqual(["press-1", "press-1"])
+    await part.answers[1]?.answer()
+    await part.standings.at(-1)?.answer(standing("copying"))
+    expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("[CLOUDPLAN-005|test|unread] draws no switch before the state is known", async () => {
+    const part = cloud()
+    await render(gatewayOf(connected("sam")), part.sources)
+    await part.reads[0]?.answer(usage)
+    expect(sync()).toBeNull()
+    await part.standings[0]?.refuse({ kind: "unavailable" })
+    expect(sync()).toBeNull()
+    expect(row("cloud-sync")).toContain("Nessa Cloud didn’t answer.")
+    await press(button("Try again")[0])
+    await part.standings[1]?.answer(standing("up_to_date"))
+    expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+
+  it("[CLOUDPLAN-005|test|vault-asked] asks the vault once and sends one change however often it is pressed", async () => {
+    const part = await opened("off")
+    const opens: ((opened: boolean) => void)[] = []
+    vault.asks = () => new Promise<boolean>((resolve) => opens.push(resolve))
+    await press(sync())
+    expect(rests()).toBe(true)
+    await press(sync())
+    expect(opens).toHaveLength(1)
+    await act(async () => opens[0]?.(true))
+    expect(part.presses).toHaveLength(1)
+  })
+
+  it("[CLOUDPLAN-005|test|vault-asked] asks the vault before sending a lost change again", async () => {
+    const part = await opened("off")
+    await press(sync())
+    await part.answers[0]?.refuse({ kind: "unanswered" })
+    vault.opens = false
+    await press(button("Try again")[0])
+    expect(part.presses).toHaveLength(1)
+    vault.opens = true
+    await press(button("Try again")[0])
+    expect(part.presses).toHaveLength(2)
+  })
+
+  it("[CLOUDPLAN-005|test|refused] forgets the refusal once Try again reads the state", async () => {
+    const part = await opened("off")
+    await press(sync())
+    await part.answers[0]?.refuse({ kind: "offline" })
+    await part.standings.at(-1)?.refuse({ kind: "offline" })
+    await press(button("Try again")[0])
+    await part.standings.at(-1)?.answer(standing("off"))
+    expect(row("cloud-sync")).not.toMatch(/offline|didn’t change/)
+    expect(rests()).toBe(false)
+  })
+
+  it("[CLOUDPLAN-005|test|keeps-focus] keeps the keyboard on the row's control throughout", async () => {
+    const part = await opened("off")
+    sync()?.focus()
+    await press(sync())
+    expect(document.activeElement).toBe(sync())
+    await part.answers[0]?.refuse({ kind: "unanswered" })
+    expect(document.activeElement).toBe(button("Try again")[0])
+    await press(button("Try again")[0])
+    await part.answers[1]?.answer()
+    await part.standings.at(-1)?.answer(standing("copying"))
+    expect(document.activeElement).toBe(sync())
+  })
+
+  it("[CLOUDPLAN-005|test|cloud-full] says when Nessa Cloud is full", async () => {
+    await opened("full")
+    expect(row("cloud-sync")).toContain("Nessa Cloud is full.")
+    expect(sync()?.getAttribute("aria-checked")).toBe("true")
+  })
+})

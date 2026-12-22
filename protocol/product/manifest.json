@@ -1318,6 +1318,24 @@
       "lane": "requests",
       "result": "VaultPassphraseChangeStatus"
     },
+    "vault.makeRecoveryCode": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "VaultRecoveryCode"
+    },
+    "vault.confirmRecoveryCode": {
+      "params": "VaultRecoveryCodeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
+    "vault.unlockWithRecoveryCode": {
+      "params": "VaultRecoveryCodeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "VaultStatus"
+    },
     "vault.lock": {
       "params": null,
       "grant": "credential.manage",

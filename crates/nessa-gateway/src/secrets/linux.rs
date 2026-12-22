@@ -57,7 +57,7 @@ impl SecretStore for KeychainSecret {
             [] => {
                 collection
                     .create_item(
-                        "Nessa GitHub",
+                        "Nessa",
                         self.attributes(),
                         bytes,
                         false,

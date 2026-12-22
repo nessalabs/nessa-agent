@@ -835,6 +835,21 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
+  ...[
+    "setup",
+    "unlock",
+    "waiting",
+    "key-missing",
+    "unavailable",
+    "change",
+    "change-finished",
+  ].map((view) => ({
+    name: `vault-${view}`,
+    page: `/vault-preview.html?view=${view}`,
+    ready: ".vault-dialog",
+    size: { width: 760, height: 560 },
+    sources: ["vault-preview.html", "src/vault/fixture/", "src/vault/ui/"],
+  })),
   {
     name: "permission-guide",
     page: "/grant-preview.html",
@@ -978,6 +993,19 @@ export const screens = [
         .scrollIntoViewIfNeeded()
     },
     sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-usage",
+    page: "/settings-preview.html?view=accounts&directory=listed&cloud=limits-usage",
+    ready: '[data-cloud-usage="read"]',
+    size: { width: 1280, height: 900 },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/accounts-tab.tsx",
+      "src/desktop/settings/ui/cloud-usage.",
+      "src/desktop/settings/ui/nessa-cloud-row.",
+    ],
   },
   {
     name: "settings-mcp-loading",
