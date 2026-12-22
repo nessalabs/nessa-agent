@@ -132,11 +132,11 @@ export function TabStrip({
           {parking.parked.length > 0 ? (
             <span className="project-tabs-rule" aria-hidden />
           ) : null}
-          {tools}
           <AddButton
             shortcut={shortcutOf(pageKeys, "newTab")}
             onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
           />
+          {tools}
           {carded ? (
             <BrowserTabCard
               project={project}
@@ -166,6 +166,7 @@ export function TabStrip({
           key={tab.id}
           project={project}
           tab={tab}
+          splits={!all.some((each) => each.id === front && each.kind === "artifact")}
           favicon={favicons.get(tab.id)}
           fresh={tab.kind === "new" && !mounted.has(tab.id)}
           selected={tab.id === front}
@@ -212,9 +213,11 @@ function ProjectTabButton({
   closeChord,
   onHover,
   onUnhover,
+  splits,
 }: {
   project: string
   tab: ProjectTab
+  splits: boolean
   onPark?: (id: string) => void
   onSpinOff: (id: string) => void
   onReorder?: (id: string, x: number, y: number) => boolean
@@ -248,7 +251,9 @@ function ProjectTabButton({
       privateTab={tab.kind === "browser" && tab.private === true}
       audible={audible}
       described={described}
-      dragItem={tab.kind === "browser" ? paneItemKey(pageItem(tab.id)) : undefined}
+      dragItem={
+        splits && tab.kind === "browser" ? paneItemKey(pageItem(tab.id)) : undefined
+      }
       onSelect={onSelect}
       onClose={onClose}
       onDragStart={

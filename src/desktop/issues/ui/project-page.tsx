@@ -208,6 +208,17 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     },
     { over: true },
   )
+  useEffect(() => {
+    if (!library) return
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement
+      if (focused && focused !== document.body && !focused.closest("[hidden]")) return
+      page.current
+        ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        ?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [library, shownId])
   return (
     <div
       ref={page}

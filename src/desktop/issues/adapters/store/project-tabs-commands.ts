@@ -5,7 +5,10 @@ import {
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
-import type { WorkspaceState } from "../../../workspace/application/workspace-state"
+import {
+  sessionOf,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -13,7 +16,7 @@ import {
   readsFrom,
 } from "../../../workspace/model/gateway-id"
 import type { LibraryOpening } from "../../../library"
-import type { ChatStanding, NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
+import type { NewTabChoice, OpenedArtifact } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
@@ -61,20 +64,32 @@ export function openArtifactTab(
     void dispatch(placesActions.artifactOpened({ project, artifact, draftId: newId() }))
 }
 
-export function chatStanding(state: WorkspaceState, sessionId: string): ChatStanding {
-  if (
-    [state.sessions, state.guests, state.drafts].some((held) =>
-      Object.hasOwn(held, sessionId),
-    )
+export function holdsChat(state: WorkspaceState, sessionId: string): boolean {
+  return (
+    sessionOf(state, sessionId) !== undefined || Object.hasOwn(state.drafts, sessionId)
   )
-    return "there"
+}
+
+export function readsChats(state: WorkspaceState, sessionId: string): boolean {
   const { gatewayId } = parseQualifiedId(sessionId)
   const gateway = Object.hasOwn(state.gateways, gatewayId)
     ? state.gateways[gatewayId]
     : undefined
-  const read =
-    gatewayId === LOCAL_GATEWAY_ID || (gateway !== undefined && readsFrom(gateway))
-  return state.status === "ready" && read ? "deleted" : "unknown"
+  return (
+    state.status === "ready" &&
+    (gatewayId === LOCAL_GATEWAY_ID || (gateway !== undefined && readsFrom(gateway)))
+  )
+}
+
+export function learnChatFate(
+  project: string,
+  tab: string,
+  sessionId: string,
+): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, _getState, { workspace }) => {
+    const fate = await workspace.chatFate?.(sessionId).catch(() => undefined)
+    if (fate) dispatch(placesActions.artifactChatFate({ project, tab, sessionId, fate }))
+  }
 }
 
 export function showArtifactChat(project: string, tab: string): WorkspaceCommand {
@@ -88,7 +103,7 @@ export function showArtifactChat(project: string, tab: string): WorkspaceCommand
       placesActions.artifactChatShown({
         project,
         tab,
-        standing: chatStanding(getState().workspace, at.chat.sessionId),
+        held: holdsChat(getState().workspace, at.chat.sessionId),
         draftId: qualifyEntityId(gatewayId, newId()),
       }),
     )

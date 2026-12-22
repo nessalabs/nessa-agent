@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
   addNewTab,
+  artifactGone,
   artifactSeen,
   artifactTabId,
+  chatFateLearned,
+  chatStanding,
   close,
   fromNewTab,
   leadTab,
@@ -18,10 +21,10 @@ import {
   hideArtifactChat,
   showArtifactChat,
   type ArtifactTab,
-  type ChatStanding,
   type OpenedArtifact,
   type ProjectTabs,
 } from "./project-tabs"
+import { projectOfKey, tabIdOf } from "./page-panes"
 
 const opened = (sessionId: string, artifactId: string, name: string): OpenedArtifact => ({
   sessionId,
@@ -71,9 +74,17 @@ function step(tabs: ProjectTabs, at: Step, moves: Moves): ProjectTabs {
     case "edit":
       return readArtifact(tabs, at.tab, { mode: "editing", outline: true })
     case "chat":
-      return showArtifactChat(tabs, at.tab, "there", "")
-    case "fresh":
-      return showArtifactChat(tabs, at.tab, "deleted", `fresh-${at.tab}`)
+      return showArtifactChat(tabs, at.tab, true, "")
+    case "fresh": {
+      const chat = artifactsOf(tabs).find((tab) => tab.id === at.tab)?.chat
+      if (chat?.shown) return tabs
+      return showArtifactChat(
+        chatFateLearned(tabs, at.tab, chat?.sessionId ?? "", "deleted"),
+        at.tab,
+        false,
+        `fresh-${at.tab}`,
+      )
+    }
   }
 }
 
@@ -177,91 +188,137 @@ describe("[LIBTAB-001|property] [LIBTAB-002|property] [LIBTAB-004|property] the 
   })
 })
 
-type Chats = { readonly tabs: ProjectTabs; readonly held: readonly string[] | null }
+type Kept = "listed" | "archived" | "deleted"
+type Chats = {
+  readonly tabs: ProjectTabs
+  readonly chats: Readonly<Record<string, Kept>>
+  readonly wrong: string | null
+}
+type Decide = typeof chatStanding
 
-function chatStep(
-  { tabs, held }: Chats,
-  action: string,
-  show: typeof showArtifactChat,
-): Chats | undefined {
+const chatOf = (tabs: ProjectTabs) => artifactsOf(tabs)[0]?.chat
+
+function chatStep(state: Chats, action: string, decide: Decide): Chats | undefined {
   const id = idOf(plan)
+  const { tabs, chats } = state
   const [name, about = ""] = action.split(":")
-  const tab = tabs.tabs.find((each): each is ArtifactTab => each.id === id)
+  const tab = artifactsOf(tabs)[0]
   if (!tab) return undefined
-  const standing: ChatStanding =
-    held === null ? "unknown" : held.includes(tab.chat.sessionId) ? "there" : "deleted"
+  const { sessionId } = tab.chat
   if (name === "show") {
-    const next = show(tabs, id, standing, about)
-    const shown = next.tabs.find((each): each is ArtifactTab => each.id === id)
-    const started = shown?.chat.shown && shown.chat.sessionId === about
-    return { tabs: next, held: started && held ? [...new Set([...held, about])] : held }
+    if (tab.chat.shown || chats[about]) return undefined
+    const standing = decide(tab, chats[sessionId] === "listed")
+    const known =
+      standing === "deleted" ? chatFateLearned(tabs, id, sessionId, "deleted") : tabs
+    const next = showArtifactChat(known, id, standing === "there", about)
+    if (chatOf(next)?.sessionId !== about) return { ...state, tabs: next }
+    return {
+      tabs: next,
+      chats: { ...chats, [about]: "listed" },
+      wrong: chats[sessionId] === "deleted" ? null : "a new chat beside one that exists",
+    }
   }
-  if (name === "hide") return { tabs: hideArtifactChat(tabs, id), held }
-  if (name === "answer") return held === null ? { tabs, held: ["s1"] } : undefined
-  if (name === "answerWithout") return held === null ? { tabs, held: [] } : undefined
-  if (!held?.includes(about)) return undefined
-  return { tabs: dropSession(tabs, about), held: held.filter((each) => each !== about) }
+  if (name === "hide") return { ...state, tabs: hideArtifactChat(tabs, id) }
+  if (name === "learn") {
+    const kept = chats[sessionId]
+    if (kept === "listed") return undefined
+    return {
+      ...state,
+      tabs: chatFateLearned(tabs, id, sessionId, kept === "deleted" ? "deleted" : "kept"),
+    }
+  }
+  if (name === "late")
+    return { ...state, tabs: chatFateLearned(tabs, id, "s0", "deleted") }
+  const kept = chats[about]
+  if (name === "list")
+    return kept === "archived"
+      ? { ...state, chats: { ...chats, [about]: "listed" } }
+      : undefined
+  const to = name === "archive" ? "archived" : "deleted"
+  if (kept !== "listed" && !(kept === "archived" && to === "deleted")) return undefined
+  return {
+    ...state,
+    tabs: kept === "listed" ? dropSession(tabs, about) : tabs,
+    chats: { ...chats, [about]: to },
+  }
 }
 
-function exploreChats(show: typeof showArtifactChat) {
-  const chatIn = ({ tabs }: Chats) =>
-    tabs.tabs.find((each): each is ArtifactTab => each.kind === "artifact")?.chat
+const chatIds = ["s1", "n1", "n2"]
+
+function exploreChats(decide: Decide) {
   return checkReachable<Chats>({
-    initial: { tabs: openArtifact(noTabs, plan), held: null },
+    initial: {
+      tabs: openArtifact(noTabs, plan),
+      chats: { s1: "archived" },
+      wrong: null,
+    },
     actions: [
       "show:n1",
       "show:n2",
       "hide",
-      "answer",
-      "answerWithout",
-      "gone:s1",
-      "gone:n1",
-      "gone:n2",
+      "learn",
+      "late",
+      ...chatIds.flatMap((id) => [`list:${id}`, `archive:${id}`, `delete:${id}`]),
     ],
-    step: (state, action) => chatStep(state, action, show),
+    step: (state, action) => chatStep(state, action, decide),
     invariants: [
       {
-        name: "a chat shown is one that exists",
-        check: (state) => {
-          const chat = chatIn(state)
-          return !chat?.shown || (state.held?.includes(chat.sessionId) ?? false)
+        name: "a chat shown is one the window lists",
+        check: ({ tabs, chats }) => {
+          const chat = chatOf(tabs)
+          return !chat?.shown || chats[chat.sessionId] === "listed"
         },
       },
       {
         name: "a new chat starts only when the one before is deleted",
-        check: (state) => {
-          const held = state.held ?? ["s1"]
-          return chatIn(state)?.sessionId === "s1" || !held.includes("s1")
-        },
-      },
-      {
-        name: "one new chat at a time",
-        check: ({ held }) => !(held?.includes("n1") && held.includes("n2")),
+        check: ({ wrong }) => wrong === null,
       },
     ],
   })
 }
 
 describe("[LIBTAB-003|property] the chat beside an artifact", () => {
-  it("is the first chat while it exists, and otherwise one new chat", () => {
-    const result = exploreChats(showArtifactChat)
+  it("is its own chat, and a new one only after a deletion the computer confirmed", () => {
+    const result = exploreChats(chatStanding)
     expect(result.violation).toBeUndefined()
     expect(result.truncated).toBe(false)
-    expect(result.visited).toBeGreaterThan(8)
+    expect(result.visited).toBeGreaterThan(20)
   })
 
-  it("catches a new chat started before the computer has answered", () => {
-    const early = exploreChats((tabs, id, standing, fresh) =>
-      showArtifactChat(tabs, id, standing === "unknown" ? "deleted" : standing, fresh),
+  it.each([
+    ["before the computer has answered", "unknown"],
+    ["for a chat that is only archived", "unlisted"],
+  ])("catches a new chat started %s", (_, mistaken) => {
+    const early = exploreChats((tab, held) => {
+      const standing = chatStanding(tab, held)
+      return standing === mistaken ? "deleted" : standing
+    })
+    expect(early.violation?.invariant).toBe(
+      "a new chat starts only when the one before is deleted",
     )
-    expect(early.violation?.invariant).toBe("a chat shown is one that exists")
   })
 
-  it("catches a new chat started beside one that is still there", () => {
-    const second = exploreChats((tabs, id, standing, fresh) =>
-      showArtifactChat(tabs, id, standing === "there" ? "deleted" : standing, fresh),
-    )
-    expect(second.violation).toBeDefined()
+  it("starts over when its own new chat was never kept, and not for an artifact that is gone", () => {
+    const id = idOf(plan)
+    const lost = (sessionId: string) => (tabs: ProjectTabs) =>
+      chatFateLearned(hideArtifactChat(tabs, id), id, sessionId, "missing")
+    const opened = openArtifact(noTabs, plan)
+    expect(
+      artifactsOf(lost("s1")(opened)).map((tab) => chatStanding(tab, false)),
+    ).toEqual(["unlisted"])
+    const deleted = chatFateLearned(opened, id, "s1", "deleted")
+    const fresh = lost("n1")(showArtifactChat(deleted, id, false, "n1"))
+    expect(chatOf(showArtifactChat(fresh, id, false, "n2"))?.sessionId).toBe("n2")
+    const gone = showArtifactChat(artifactGone(deleted, id), id, false, "n1")
+    expect(chatOf(gone)?.shown).toBe(false)
+  })
+})
+
+describe("[LIBTAB-001|test] an artifact tab's place", () => {
+  it("reads back as its Space and tab, whatever its ids hold", () => {
+    const id = artifactTabId({ sessionId: "gw/one:c1", artifactId: "a/1" })
+    expect(projectOfKey(`~library/${id}`)).toBe("~library")
+    expect(tabIdOf(`~library/${id}`)).toBe(id)
   })
 })
 
@@ -281,10 +338,16 @@ describe("[LIBTAB-004|test] what an artifact tab keeps up with", () => {
   })
 
   it("follows its new chat when that chat gets another id", () => {
-    const started = showArtifactChat(openArtifact(noTabs, plan), id, "deleted", "n1")
+    const started = showArtifactChat(
+      chatFateLearned(openArtifact(noTabs, plan), id, "s1", "deleted"),
+      id,
+      false,
+      "n1",
+    )
     expect(tabOf(renameSession(started, "n1", "n2"))?.chat).toEqual({
       sessionId: "n2",
       shown: true,
+      fate: null,
     })
   })
 })

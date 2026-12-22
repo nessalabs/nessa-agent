@@ -43,7 +43,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-inline: 16px 8px;
+  padding-inline: 16px 10px;
   color: var(--desktop-muted);
   font-size: 13px;
 }
@@ -65,7 +65,7 @@
   flex: none;
   align-items: center;
   gap: 12px;
-  margin: 4px 12px 0;
+  margin: 4px 16px 0;
   padding: 12px;
   border-radius: 12px;
   background: color-mix(in oklab, var(--foreground) 5%, transparent);
@@ -93,8 +93,13 @@
 
 .artifact-tab-chat .workspace-pane-header,
 .artifact-tab-chat .workspace-heading,
-.artifact-tab-chat .workspace-pane-home {
+.artifact-tab-chat .desktop-header,
+.artifact-tab-chat .desktop-greeting {
   display: none;
+}
+
+.artifact-chat-bubble {
+  margin-inline-end: 9px;
 }
 
 .artifact-chat-bubble[aria-expanded="true"] {

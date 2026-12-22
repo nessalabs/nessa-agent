@@ -12,6 +12,7 @@ import {
   paneShowingItem,
   withPanes,
   type WorkspaceState,
+  sessionOf,
 } from "../../../workspace/application/workspace-state"
 import {
   pageItem,
@@ -293,7 +294,7 @@ function openDrawn(
       }),
     )
   const listed =
-    Object.hasOwn(root.workspace.sessions, drawn.sessionId) ||
+    sessionOf(root.workspace, drawn.sessionId) !== undefined ||
     Object.hasOwn(root.workspace.drafts, drawn.sessionId)
   return reducer(
     root,
@@ -610,6 +611,17 @@ function keepingPages(reducer: RootReducer): RootReducer {
   }
 }
 
+function splitsBesideArtifact(before: Root, after: Root): boolean {
+  const key = tabKeyOf(before.issues.places)
+  return (
+    shownTab(before.issues.places)?.tab?.kind === "artifact" &&
+    tabKeyOf(after.issues.places) === key &&
+    paneCountOf(after) > Math.max(1, paneCountOf(before))
+  )
+}
+
+const paneCountOf = ({ workspace: { panes } }: Root) => (panes ? paneCount(panes) : 0)
+
 function projectTabs(reducer: RootReducer): RootReducer {
   const reduce: RootReducer = (held, given) => {
     const shown = held?.issues === undefined ? null : shownTab(held.issues.places)
@@ -633,6 +645,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
         : besideATab(state, coordinatorAlone(state, given))
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
+    if (splitsBesideArtifact(state, reduced)) return state
     const forgot = forgetGone(state, reduced)
     const gone =
       namesItsTab(action) || forgot.issues.places === state.issues.places

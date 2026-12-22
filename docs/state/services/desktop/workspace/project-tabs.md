@@ -96,7 +96,7 @@ rules are in [Spaces](../../../../../design/features/issues/spaces.md).
 The Library's home is its page. An artifact opened there is a tab, one for each
 artifact, and web pages and chats stand beside it. An artifact's chat is drawn
 by the workspace's panes in a column beside the artifact, so while it shows,
-the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-011 in
+the focused pane holds it. The rules are LIBTAB-001 to LIBTAB-012 in
 [Library tabs](../../../../../design/features/desktop/library-tabs.md).
 
 ```mermaid
@@ -116,8 +116,9 @@ stateDiagram-v2
 
 - **Fresh** is a new chat whose first message carries the artifact. The draft
   holds that artifact until the message is sent.
-- While the chat's computer has not answered, nothing is known about the chat:
-  the bubble is off and no new chat starts.
+- When the window does not list the chat, it asks the chat's computer whether
+  the chat was deleted. Until it says so the bubble is off and no new chat
+  starts, since the chat may only be archived.
 - A chat leaving the list makes the open tab read its artifact again, because
   the gateway sends no change for a chat it no longer has.
 

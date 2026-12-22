@@ -211,13 +211,17 @@ function GeneralRow({
       isActive={current}
       style={
         {
-          "--issues-count-chars": more > 0 ? String(more + 1).length : 0,
+          "--issues-count-chars": more > 0 ? Math.max(2, String(more + 1).length) : 0,
         } as CSSProperties
       }
       aria-current={current ? "page" : undefined}
       icon={
         <span className="issues-side-slot">
-          {more > 0 ? <SpaceStack space={space} tabs={tabs} front={front} /> : label.icon}
+          {more > 0 && space !== librarySpace ? (
+            <SpaceStack space={space} tabs={tabs} front={front} />
+          ) : (
+            label.icon
+          )}
         </span>
       }
       trailing={
@@ -251,7 +255,7 @@ function GeneralRow({
         </MenuItem>
         <MenuItem onSelect={onClose}>
           <DesktopIcon name="close" />
-          Close tab
+          {more > 0 ? "Close tabs" : "Close tab"}
         </MenuItem>
       </ContextMenuContent>
     </ContextMenu>

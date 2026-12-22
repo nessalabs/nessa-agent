@@ -3,6 +3,7 @@ import {
   type ArtifactChoices,
 } from "../../workspace/model/chat-details"
 import type { ArtifactKey } from "../../workspace/model/artifacts"
+import type { ChatFate } from "../../workspace/model/session-lifecycle"
 import type { FilePart } from "../../workspace/model/transcript"
 
 export const leadTab = "lead"
@@ -44,9 +45,10 @@ export interface ArtifactTab extends OpenedArtifact {
 export interface ArtifactChat {
   readonly sessionId: string
   readonly shown: boolean
+  readonly fate: ChatFate | null
 }
 
-export type ChatStanding = "there" | "deleted" | "unknown"
+export type ChatStanding = "there" | "deleted" | "unlisted" | "unknown"
 
 export type NewTabChoice =
   | { readonly kind: "lead" }
@@ -69,7 +71,7 @@ export const chatTabId = (sessionId: string) => `chat:${sessionId}`
 export const terminalTabId = (terminalId: string) => `terminal:${terminalId}`
 export const browserTabId = (seq: number) => `web:${seq}`
 export const artifactTabId = ({ sessionId, artifactId }: ArtifactKey) =>
-  `artifact:${sessionId}/${artifactId}`
+  `artifact:${encodeURIComponent(sessionId)}:${encodeURIComponent(artifactId)}`
 export const newTabId = (seq: number) => `new:${seq}`
 
 export function frontTab(state: ProjectTabs): ProjectTab | null {
@@ -284,7 +286,7 @@ export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): Proj
     kind: "artifact",
     id,
     choices: firstArtifactChoices,
-    chat: { sessionId: artifact.sessionId, shown: false },
+    chat: { sessionId: artifact.sessionId, shown: false, fate: null },
     gone: false,
   }
   return {
@@ -336,17 +338,41 @@ export function artifactGone(state: ProjectTabs, id: string): ProjectTabs {
   return withArtifact(state, id, (tab) => (tab.gone ? tab : { ...tab, gone: true }))
 }
 
+export function chatStanding(tab: ArtifactTab, held: boolean): ChatStanding {
+  const { fate } = tab.chat
+  if (held) return "there"
+  if (fate === null) return "unknown"
+  return fate === "deleted" || (fate === "missing" && hasNewChat(tab))
+    ? "deleted"
+    : "unlisted"
+}
+
+export function chatFateLearned(
+  state: ProjectTabs,
+  id: string,
+  sessionId: string,
+  fate: ChatFate,
+): ProjectTabs {
+  return withArtifact(state, id, (tab) =>
+    tab.chat.sessionId !== sessionId || tab.chat.fate === fate
+      ? tab
+      : { ...tab, chat: { ...tab.chat, fate } },
+  )
+}
+
 export function showArtifactChat(
   state: ProjectTabs,
   id: string,
-  standing: ChatStanding,
+  held: boolean,
   fresh: string,
 ): ProjectTabs {
   return withArtifact(state, id, (tab) => {
-    if (tab.chat.shown || standing === "unknown") return tab
-    if (tab.gone && standing === "deleted") return tab
-    const sessionId = standing === "there" ? tab.chat.sessionId : fresh
-    return { ...tab, chat: { sessionId, shown: true } }
+    if (tab.chat.shown) return tab
+    const standing = chatStanding(tab, held)
+    if (standing === "there") return { ...tab, chat: { ...tab.chat, shown: true } }
+    return standing === "deleted" && !tab.gone
+      ? { ...tab, chat: { sessionId: fresh, shown: true, fate: null } }
+      : tab
   })
 }
 
@@ -409,7 +435,7 @@ export function dropSession(state: ProjectTabs, sessionId: string): ProjectTabs 
       tab.kind === "chats" && tab.peek === sessionId
         ? { ...tab, peek: null }
         : tab.kind === "artifact" && tab.chat.sessionId === sessionId
-          ? { ...tab, chat: { ...tab.chat, shown: false } }
+          ? { ...tab, chat: { ...tab.chat, shown: false, fate: null } }
           : tab,
     ),
   }

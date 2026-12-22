@@ -122,7 +122,7 @@ async function openIssuesLibrary(page) {
 async function openLibraryTab(page) {
   await openIssuesLibrary(page)
   await page.getByRole("button", { name: "Open Cells study sheet" }).click()
-  await page.locator(".artifact-tab .artifact-tab-body").waitFor()
+  await page.locator(".artifact-tab-body h1").first().waitFor()
 }
 
 const openArtifactChat = async (page) => {
@@ -2503,7 +2503,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await openIssuesLibrary(page)
-      await page.keyboard.press("Meta+KeyT")
+      await page.keyboard.press("ControlOrMeta+KeyT")
       await page.locator(".library-new-tab").waitFor()
     },
     sources: libraryTabSources,

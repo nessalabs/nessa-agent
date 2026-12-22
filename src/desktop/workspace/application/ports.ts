@@ -1,3 +1,4 @@
+import type { ChatFate } from "../model/session-lifecycle"
 import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../model/agent-runtimes"
@@ -270,6 +271,7 @@ export interface WorkspaceSource {
    * after a view leaves it out.
    */
   retryReview?(sessionId: string, approvalId: string): void
+  chatFate?(sessionId: string): Promise<ChatFate>
   loadEarlier?(sessionId: string, wanted: readonly number[]): Promise<boolean>
   /**
    * Answers a question the session's agent is waiting on, or declines it

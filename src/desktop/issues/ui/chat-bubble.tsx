@@ -1,29 +1,44 @@
 import { MessageCircle } from "lucide-react"
+import { useEffect } from "react"
 import { IconButton } from "../../ui/icon-button"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import {
-  chatStanding,
   hideArtifactChat,
+  holdsChat,
+  learnChatFate,
+  readsChats,
   showArtifactChat,
 } from "../adapters/store/project-tabs-commands"
-import type { ArtifactTab } from "../model/project-tabs"
+import { chatStanding, type ArtifactTab, type ChatStanding } from "../model/project-tabs"
+
+const labels: Readonly<Record<ChatStanding, string>> = {
+  there: "Show chat",
+  deleted: "Show chat",
+  unlisted: "This chat isn't in your list",
+  unknown: "Chat not loaded yet",
+}
 
 export function ChatBubble({ space, tab }: { space: string; tab: ArtifactTab }) {
   const dispatch = useWorkspaceDispatch()
   const { sessionId, shown } = tab.chat
-  const standing = useWorkspaceSelector((root) => chatStanding(root.workspace, sessionId))
-  if (tab.gone && !shown && standing === "deleted") return null
-  const unknown = standing === "unknown"
+  const held = useWorkspaceSelector((root) => holdsChat(root.workspace, sessionId))
+  const readable = useWorkspaceSelector((root) => readsChats(root.workspace, sessionId))
+  const { id } = tab
+  useEffect(() => {
+    if (!held && readable) void dispatch(learnChatFate(space, id, sessionId))
+  }, [dispatch, space, id, sessionId, held, readable])
+  const standing = chatStanding(tab, held)
+  if (tab.gone && !shown && standing !== "there") return null
   return (
     <IconButton
       icon={<MessageCircle aria-hidden="true" />}
-      label={shown ? "Hide chat" : unknown ? "Chat not loaded yet" : "Show chat"}
+      label={shown ? "Hide chat" : labels[standing]}
       className="artifact-chat-bubble"
       aria-expanded={shown}
-      disabled={!shown && unknown}
+      disabled={!shown && (standing === "unknown" || standing === "unlisted")}
       onClick={() =>
         dispatch(
           shown ? hideArtifactChat(space, tab.id) : showArtifactChat(space, tab.id),

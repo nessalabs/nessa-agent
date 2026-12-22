@@ -8,6 +8,7 @@ import {
   libraryCard,
   openLibraryPlace,
   tabNames,
+  tabTo,
 } from "../pages/library-tabs.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -54,7 +55,7 @@ export default story(
       abort,
       "Artifacts to take the New tab's place",
     )
-    await libraryCard(page, "plan.md").locator(".library-card-open").focus()
+    await tabTo(page, '[data-library-card="plan.md"] .library-card-open')
     await page.keyboard.press("Enter")
     await waitFor(
       () => tabNames(page),
@@ -80,14 +81,13 @@ export default story(
       "the web page to stand beside the plan",
     )
 
-    await page.locator('.project-tabs [role="tab"][aria-selected="true"]').focus()
+    await tabTo(page, '.project-tabs [role="tab"][aria-selected="true"]', "Shift+Tab")
     await page.keyboard.press("ArrowLeft")
     await page
       .locator(".artifact-tab")
       .getByRole("heading", { name: "The plan" })
       .waitFor()
-    const bubble = page.getByRole("button", { name: "Show chat" })
-    await bubble.focus()
+    await tabTo(page, ".artifact-chat-bubble")
     await page.keyboard.press("Enter")
     await page
       .getByRole("button", { name: "Hide chat" })

@@ -7,6 +7,7 @@ import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs
 import { isGeneral } from "../../model/general-tabs"
 import type { LibraryOpening } from "../../../library"
 import type { ArtifactChoices } from "../../../workspace/model/chat-details"
+import type { ChatFate } from "../../../workspace/model/session-lifecycle"
 import type { FilePart } from "../../../workspace/model/transcript"
 import {
   hasHome,
@@ -505,12 +506,19 @@ const placesSlice = createSlice({
       ),
     artifactChatShown: (
       state,
-      {
-        payload,
-      }: PayloadAction<Opening & { tab: string; standing: tabsModel.ChatStanding }>,
+      { payload }: PayloadAction<Opening & { tab: string; held: boolean }>,
     ) =>
       change(state, payload.project, (tabs) =>
-        tabsModel.showArtifactChat(tabs, payload.tab, payload.standing, payload.draftId),
+        tabsModel.showArtifactChat(tabs, payload.tab, payload.held, payload.draftId),
+      ),
+    artifactChatFate: (
+      state,
+      {
+        payload,
+      }: PayloadAction<Project & { tab: string; sessionId: string; fate: ChatFate }>,
+    ) =>
+      inPlace(state, payload.project, (tabs) =>
+        tabsModel.chatFateLearned(tabs, payload.tab, payload.sessionId, payload.fate),
       ),
     artifactChatHidden: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) =>
@@ -549,6 +557,7 @@ const keepsParkedFront = new Set<string>([
   placesActions.artifactRead.type,
   placesActions.artifactSeen.type,
   placesActions.artifactGone.type,
+  placesActions.artifactChatFate.type,
 ])
 
 export const placesReducer: typeof placesSlice.reducer = (state, action) =>

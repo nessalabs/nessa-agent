@@ -127,7 +127,10 @@ function BesideChat({
         <IconButton
           icon="close"
           label="Close chat"
-          onClick={() => dispatch(hideArtifactChat(space, tab.id))}
+          onClick={() => {
+            dispatch(hideArtifactChat(space, tab.id))
+            document.querySelector<HTMLElement>(".artifact-chat-bubble")?.focus()
+          }}
         />
       </header>
       {fresh && !chat ? (

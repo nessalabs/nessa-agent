@@ -13,6 +13,7 @@ import {
   loadWorkspace,
   sendMessage,
 } from "../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
 import {
   fakeSource,
@@ -30,7 +31,7 @@ import {
   selectIssuesShown,
   selectProjectTabs,
 } from "../adapters/store/issues-store"
-import { newTask } from "../adapters/store/project-tabs-commands"
+import { newTask, selectTab } from "../adapters/store/project-tabs-commands"
 import { frontTab, type ArtifactTab } from "../model/project-tabs"
 import { librarySpace } from "../model/space"
 import { IssuesProvider } from "./issues-context"
@@ -226,7 +227,7 @@ describe("the Library as a place with tabs", () => {
     const { front } = await openPlan()
     expect(named("Show chat").getAttribute("aria-expanded")).toBe("false")
     await press("Show chat")
-    expect(front().chat).toEqual({ sessionId: "a", shown: true })
+    expect(front().chat).toMatchObject({ sessionId: "a", shown: true })
     expect(host.querySelector(".artifact-tab-chat [data-pane-focused]")).not.toBeNull()
     await press("Hide chat")
     expect(host.querySelector(".artifact-tab-chat")).toBeNull()
@@ -236,7 +237,7 @@ describe("the Library as a place with tabs", () => {
     const { store, source, front } = await openPlan()
     await press("Show chat")
     await act(async () => {
-      source.emit({ kind: "session-removed", sessionId: "a", revision: 99 })
+      source.eraseChat("a")
       await settle()
     })
     expect(front().chat.shown).toBe(false)
@@ -260,11 +261,73 @@ describe("the Library as a place with tabs", () => {
     expect(sent.match(/"artifactId":"plan"/g)).toHaveLength(1)
   })
 
+  it("[LIBTAB-003|test] starts no new chat for one that is archived", async () => {
+    const { source, front } = await openPlan()
+    await act(async () => {
+      source.emit({ kind: "session-removed", sessionId: "a", revision: 99 })
+      await settle()
+    })
+    const bubble = named("This chat isn't in your list") as HTMLButtonElement
+    expect(bubble.disabled).toBe(true)
+    expect(front().chat).toEqual({ sessionId: "a", shown: false, fate: "kept" })
+  })
+
+  it("[LIBTAB-003|test] keeps the artifact with a first message that was refused", async () => {
+    const { store, source, front } = await openPlan()
+    await act(async () => {
+      source.eraseChat("a")
+      await settle()
+    })
+    await press("Show chat")
+    const sessionId = front().chat.sessionId
+    source.refuse("send", "unavailable")
+    await act(async () => {
+      await store.dispatch(sendMessage({ sessionId, initiator: "person", text: "One" }))
+      await settle()
+    })
+    const failed = store.getState().workspace.outbox[sessionId]?.[0]?.id ?? ""
+    await act(async () => {
+      store.dispatch(workspaceActions.unsentDiscarded({ sessionId, messageId: failed }))
+    })
+    expect(store.getState().workspace.drafts[sessionId]?.about?.artifactId).toBe("plan")
+  })
+
+  it("[LIBTAB-012|test] keeps the chat beside an artifact to one pane", async () => {
+    const { store, tabs } = await openPlan()
+    const artifact = tabs().front
+    await act(async () => {
+      store.dispatch(
+        issuesActions.browserOpened({ project: librarySpace, url: "https://a.test" }),
+      )
+    })
+    const pageId = tabs().front
+    await act(async () => {
+      store.dispatch(selectTab(librarySpace, artifact))
+    })
+    await press("Show chat")
+    const before = store.getState()
+    await act(async () => {
+      store.dispatch(workspaceActions.openedPageBeside({ pageId, room: roomyGrid }))
+    })
+    expect(store.getState().workspace.panes).toBe(before.workspace.panes)
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual([artifact, pageId])
+  })
+
+  it("[LIBTAB-007|test] keeps the keyboard's place", async () => {
+    await openPlan()
+    const at = () => document.activeElement
+    await eventually(() => expect(at()?.getAttribute("role")).toBe("tab"))
+    expect(at()?.getAttribute("aria-selected")).toBe("true")
+    await press("Show chat")
+    await press("Close chat")
+    expect(at()).toBe(named("Show chat"))
+  })
+
   it("[LIBTAB-003|test] offers no new chat about an artifact that is deleted too", async () => {
     const { source, artifacts, front } = await openPlan()
     await act(async () => {
       artifacts.unpublish({ sessionId: "a", artifactId: "plan" })
-      source.emit({ kind: "session-removed", sessionId: "a", revision: 99 })
+      source.eraseChat("a")
       await settle()
     })
     await eventually(() => expect(front().gone).toBe(true))

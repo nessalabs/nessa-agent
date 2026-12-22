@@ -91,9 +91,15 @@ export default story(
 
     await openCard(page, "notes.md")
     await page.getByRole("button", { name: "Show chat" }).waitFor()
+    await owner.conversation.archive(chat)
+    const unlisted = page.getByRole("button", { name: "This chat isn't in your list" })
+    await unlisted.waitFor()
+    assert.equal(await unlisted.isDisabled(), true, "an archived chat is not deleted")
+    await owner.conversation.unarchive(chat)
+    await page.getByRole("button", { name: "Show chat" }).waitFor()
     await owner.conversation.delete(chat)
     await page.getByText("This was deleted.", { exact: true }).waitFor()
-    await page.getByRole("button", { name: "Show chat" }).waitFor({ state: "detached" })
+    await page.locator(".artifact-chat-bubble").waitFor({ state: "detached" })
     assert.deepEqual(await tabNames(page), ["Library", "Notes"])
     assert.deepEqual(window.errors(), [])
   },

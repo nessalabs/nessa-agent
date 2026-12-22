@@ -21,6 +21,8 @@ import type { ArtifactAsk } from "./artifacts"
 import type { ModelRef, SessionSummary } from "./workspace-index"
 import { titleFrom } from "./transcript"
 
+export type ChatFate = "kept" | "deleted" | "missing"
+
 export interface Draft {
   /** The session's identity from the moment it began; its first message keeps it. */
   readonly id: string

@@ -27,3 +27,13 @@ export async function openLibraryPlace(page: Page): Promise<void> {
   await page.locator(".issues-side").getByText("Library", { exact: true }).click()
   await page.locator(".library-home:not([hidden]) [data-library-page]").waitFor()
 }
+
+export async function tabTo(page: Page, selector: string, key = "Tab"): Promise<void> {
+  const reached = () =>
+    page.evaluate((wanted) => document.activeElement?.matches(wanted) ?? false, selector)
+  for (let presses = 0; presses < 40; presses += 1) {
+    if (await reached()) return
+    await page.keyboard.press(key)
+  }
+  throw new Error(`${selector} was not reached by ${key}`)
+}
