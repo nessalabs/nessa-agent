@@ -29,17 +29,14 @@ type Actions = Pick<
 >
 type Of<Kind extends View["kind"]> = Extract<View, { kind: Kind }>
 
-export function VaultDialog({
-  view,
-  source,
-  container,
-  actions,
-}: {
-  view: Exclude<View, { kind: "closed" }>
-  source: VaultSource
-  container: HTMLElement | null
-  actions: Actions
-}) {
+export interface VaultDialogProps {
+  readonly view: Exclude<View, { kind: "closed" }>
+  readonly source: VaultSource
+  readonly container: HTMLElement | null
+  readonly actions: Actions
+}
+
+export function VaultDialog({ view, source, container, actions }: VaultDialogProps) {
   const held = useRef<{ password: string; remember: boolean }>(undefined)
   const needsCode = view.kind === "setup" && view.needsCode === true
   const standing = "standing" in view ? view.standing : undefined

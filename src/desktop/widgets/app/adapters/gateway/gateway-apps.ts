@@ -14,8 +14,7 @@ import type { McpAppPorts } from "../../application/ports"
 import { appPluginId } from "../../model/app-ref"
 import { appPlugin } from "../../ui/app-plugin"
 import { gatewayAppCalls, type AppCallsView } from "./app-calls"
-import { gatewayAppConversation } from "./app-messages"
-import { gatewayAppServer } from "./mcp-app-server"
+import { lazyServerPorts } from "./lazy-server-ports"
 
 /**
  * What every server's app shares: everything in its ports but its calls, its
@@ -36,12 +35,11 @@ export function gatewayApps(options: {
   readonly ports: SharedAppPorts
 }): GatewayApps {
   const calls = gatewayAppCalls()
-  const server = gatewayAppServer(
+  const { server, conversation } = lazyServerPorts(
     options.mcpApps,
-    options.ports.timers.after,
+    options.ports.timers,
     options.ports.newId,
   )
-  const conversation = gatewayAppConversation(options.mcpApps)
   return {
     observe(view) {
       for (const name of calls.observe(view)) {

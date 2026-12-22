@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
-import { AppView, appPlugin, useHostContext, type WidgetHost } from "../../widgets"
+import { appPlugin, LazyAppView, useHostContext, type WidgetHost } from "../../widgets"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
 import { useIssues } from "./issues-context"
@@ -199,7 +199,7 @@ function SlotPage({
       aria-label="From the provider"
       data-prefers-border={read.page.prefersBorder || undefined}
     >
-      <AppView
+      <LazyAppView
         plugin={plugin}
         id={slotTool}
         place="inline"
