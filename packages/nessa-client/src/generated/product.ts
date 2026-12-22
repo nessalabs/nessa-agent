@@ -2013,6 +2013,8 @@ export interface ConversationMessage {
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this input; absent for a person or app. */
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this input, by its app id. Absent when none did. */
+  plugin?: string
   /** Current invocation state. */
   status: ConversationMessageStatus
   /** Bounded diagnostic for this invocation. */
@@ -2054,6 +2056,8 @@ export interface ConversationPending {
   app?: ConversationMessageApp
   /** The verified source turn whose agent wrote this waiting input. */
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this input, by its app id. Absent when none did. */
+  plugin?: string
   /** Queue or steering admission. */
   mode: ConversationPendingMode
 }
@@ -2758,7 +2762,7 @@ export interface DecisionExplainResult {
 }
 /** A follow-up change note attached to a confirmed decision. */
 export interface DecisionChangeNote {
-  /** Follow-up change note text. */
+  /** The follow-up message, cut to 240 bytes. The whole message is in the conversation. */
   text: string
   /** Unix epoch milliseconds when the change note was recorded. */
   atMs: number
@@ -2790,7 +2794,9 @@ export interface DecisionLogRow {
   reason?: string
   /** Unix epoch milliseconds when the reason was recorded. */
   explainedAtMs?: number
-  /** Follow-up change notes attached after confirmation. */
+  /** Why the decision helper answered this ask, when it did. */
+  helperReason?: string
+  /** The newest changes sent to the agent after the decision, oldest first. */
   changes: DecisionChangeNote[]
   /** Unix epoch milliseconds when the agent asked. */
   askedAtMs: number
@@ -3047,8 +3053,10 @@ export interface DecisionHelperFlags {
   screen: boolean
   /** Whether the decision helper may return asks to the coding agent (off by default). */
   sendBack: boolean
-  /** Whether the decision helper may answer easy-to-undo asks automatically (off and disabled until phase 6). */
-  answer: boolean
+  /** Who settles an easy-to-undo ask: you (it waits for the person), wait (the recommended choice is picked after easyAfterSeconds, when the agent allowed it), or helper (the decision helper may answer at once; the wait applies when it does not). */
+  easyChoices: "you" | "wait" | "helper"
+  /** How long an easy-to-undo ask waits for an answer before its recommended choice is picked, from when it was shown. */
+  easyAfterSeconds: number
   /** Whether the decision page asks for a short reason after a correction. */
   askWhy: boolean
   /** Whether rule questions and post-reason rule offers are enabled. */
@@ -3069,12 +3077,16 @@ export interface DecisionHelperSettingsState {
 }
 /** Keyed change to helper settings applied with compare-and-set on baseRev. */
 export interface DecisionHelperChange {
-  /** set updates one boolean flag; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
-  kind: "set" | "inherit" | "own" | "setModel" | "clearModel"
+  /** set updates one boolean flag; setEasyChoices sets who settles easy-to-undo asks and the wait; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
+  kind: "set" | "setEasyChoices" | "inherit" | "own" | "setModel" | "clearModel"
   /** Setting key to update when kind is set. */
-  key?: "screen" | "sendBack" | "answer" | "askWhy" | "ruleQuestions"
+  key?: "screen" | "sendBack" | "askWhy" | "ruleQuestions"
   /** New boolean value when kind is set. */
   value?: boolean
+  /** Who settles easy-to-undo asks, when kind is setEasyChoices. */
+  easyChoices?: "you" | "wait" | "helper"
+  /** The wait before the recommended choice is picked, when kind is setEasyChoices. */
+  easyAfterSeconds?: number
   /** Agent identifier when kind is setModel. */
   agent?: string
   /** Model identifier when kind is setModel. */
@@ -3088,6 +3100,11 @@ export interface DecisionSetHelperParams {
   change: DecisionHelperChange
   /** Expected helper settings revision for compare-and-set. */
   baseRev: number
+}
+/** Read the caller's decision helper settings. */
+export interface DecisionHelperSettingsParams {
+  /** Project whose settings to read, or omitted for the all-projects defaults. */
+  projectId?: string
 }
 /** Updated helper settings after a committed decision.setHelper call. */
 export interface DecisionSetHelperResult {
@@ -3122,7 +3139,7 @@ export interface DecisionHelperReturn {
   /** When the ask was returned, in Unix milliseconds. */
   atMs: number
 }
-/** One ask answered automatically by the decision helper (populated in phase 6). */
+/** One ask answered by the decision helper. */
 export interface DecisionHelperAnswered {
   /** Conversation where the ask was answered. */
   conversationId: string
@@ -3148,7 +3165,7 @@ export interface DecisionHelperQueueResult {
   screening: number
   /** Asks returned by the helper that have not been re-shown anyway. */
   returned: DecisionHelperReturn[]
-  /** Asks answered by the helper (always empty in phase 5). */
+  /** Asks the helper answered in the last seven days that the person has not changed. */
   answered: DecisionHelperAnswered[]
   /** Whether more returned or answered asks exist than the lists carry. */
   truncated: boolean
@@ -3300,6 +3317,8 @@ export interface ConversationSendParams {
   expectedAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
+  /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
+  followUpOf?: string
   /** With expectedAskId and spoken: the live Decisions voice session grant minted by voice.startCall({place: "decisions"}). Cedar decision.settle verifies it is live for this caller. */
   voiceGrantId?: string
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
@@ -3376,6 +3395,8 @@ export interface ConversationReceiptParams {
   expectedAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
+  /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
+  followUpOf?: string
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
   /** Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
@@ -3541,15 +3562,6 @@ export interface ConversationPauseAutoPickParams {
 export interface ConversationPauseAutoPickResult {
   /** True when the pause or resume was kept. */
   applied: boolean
-}
-/** Read how the caller's decisions behave. */
-export interface ConversationDecisionSettingsParams {}
-/** How the caller's decisions behave, kept on the gateway for them: whether an ask the agent allowed it on (autoPick allowed, recommended choice easy to undo) is answered with its recommended choice after autoPickAfterSeconds with no answer. Until set: on, after 300 seconds. */
-export interface DecisionSettings {
-  /** Whether the recommended choice is picked when nobody answers in time. */
-  autoPick: boolean
-  /** How long an ask waits for an answer first, from when it was shown. */
-  autoPickAfterSeconds: number
 }
 /** A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted. */
 export interface ConversationDecisionsResult {
@@ -4131,6 +4143,17 @@ export interface AppView {
   /** Where the view asks to open among the panes. */
   opens: AppViewOpens
 }
+/** Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing. */
+export interface AppCommand {
+  /** The command's name within its app, which the page is told. */
+  id: string
+  /** What Nessa calls the command, under the app's name. */
+  title: string
+  /** The kinds of thing the command is for, as the reference the page is told names it. */
+  on: ReferenceKind[]
+  /** The app's view that opens, one a pane can show. */
+  view: string
+}
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface AppReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -4181,7 +4204,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project and open tabs beside the app: web pages, and chats of its own project (tab.open). readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId), open tabs beside the app: web pages, and chats of its own project (tab.open), and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -4194,6 +4217,7 @@ export const AppCapability = {
   Artifacts: "artifacts",
   Tabs: "tabs",
   ReadOthers: "readOthers",
+  AllChats: "allChats",
   Github: "github",
   Records: "records",
 } as const
@@ -4270,6 +4294,23 @@ export interface AppRecordDeleteResult {
   /** Whether this call deleted a record. False when the key held none. */
   deleted: boolean
 }
+/** What an app's reference may name. chat: a conversation, by conversationId. */
+export const ReferenceKind = { Chat: "chat" } as const
+export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
+/** A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.references policy while the person leaves tabs on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found. */
+export interface ReferenceOpenParams {
+  /** What kind of thing it names. */
+  kind: ReferenceKind
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+}
+/** The thing the app may have opened. The window that asked opens it; the gateway opens nothing. */
+export interface ReferenceOpenResult {
+  /** What kind of thing it names. */
+  kind: ReferenceKind
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+}
 /** Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first. */
 export const AppRecordErrorCode = {
   AppRecordConflict: "app_record_conflict",
@@ -4342,6 +4383,8 @@ export interface InstalledApp {
   source?: AppSource
   /** The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own. */
   views: AppView[]
+  /** What the app adds to things in Nessa, as its package declares them. Empty until its setup has finished. */
+  commands: AppCommand[]
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
@@ -4360,18 +4403,16 @@ export interface AppsSetMountedParams {
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
 }
-/** Read what an installed app may do in Nessa (apps.permissions). */
+/** Read what one installed app asked for in Nessa and what the person turned off (apps.permissions). */
 export interface AppsPermissionsParams {
   /** The installed app. */
   appId: string
 }
-/** What an installed app's version asks for in Nessa, and which of it the person has turned off (apps.permissions). */
+/** An installed app's permissions in Nessa, as they stand. */
 export interface AppsPermissionsResult {
-  /** The installed app. */
-  appId: string
-  /** Every permission the installed version asks for. */
+  /** What the installed package asks for, in a fixed order. Empty for an app that asks for nothing. */
   requested: AppCapability[]
-  /** The requested permissions that are turned off. */
+  /** Which of those the person turned off. */
   turnedOff: AppCapability[]
 }
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
@@ -4416,7 +4457,7 @@ export interface AppsUpdateParams {
   /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
   turnedOff?: AppCapability[]
 }
-/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off. */
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -4424,6 +4465,8 @@ export interface AppsUpdateResult {
   app?: InstalledApp
   /** When the version asks again, what the person has turned off now that it still requests. */
   turnedOff?: AppCapability[]
+  /** When the version asks again, what it requests that the installed version did not. */
+  added?: AppCapability[]
 }
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
@@ -4435,7 +4478,7 @@ export interface AppsReadParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
-/** One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
+/** One version the person could add, or update an installed app to (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
 export interface AppCatalogueEntry {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
@@ -4453,11 +4496,13 @@ export interface AppCatalogueEntry {
   requestedCapabilities: AppCapability[]
   /** What the version asks for on this computer, in a fixed order. */
   desktop: AppDesktopRequest[]
+  /** The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install). */
+  replaces?: AppDigest
 }
 /** Why a version is on offer: made by Nessa, or approved by your team. */
 export const AppCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
 export type AppCatalogueTrust = (typeof AppCatalogueTrust)[keyof typeof AppCatalogueTrust]
-/** The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add. */
+/** The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update. */
 export interface AppsCatalogueResult {
   /** The versions on offer. */
   entries: AppCatalogueEntry[]
@@ -4525,12 +4570,14 @@ export interface AppsUninstallResult {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
-/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. */
+/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. With a digest it is issued only for that version, so a program is never handed the sign-in of the version after it. */
 export interface AppsIssueCredentialParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
+  /** The version the sign-in is for. Another version installed is refused app_review_stale, and nothing is issued or revoked. Absent means the installed version. */
+  digest?: string
 }
 /** The credential apps.issueCredential issued. The secret is answered only here, once: a retry of the same request is refused app_credential_conflict. */
 export interface AppsIssueCredentialResult {
@@ -4634,7 +4681,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. app_permission_not_requested: apps.setPermission named a permission the installed package does not ask for; nothing was changed. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -4656,6 +4703,7 @@ export const AppsErrorCode = {
   AppTeamRulesFull: "app_team_rules_full",
   AppSourceMissing: "app_source_missing",
   AppRequestConflict: "app_request_conflict",
+  AppPermissionNotRequested: "app_permission_not_requested",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -4962,7 +5010,6 @@ export const ConversationErrorCode = {
   StaleRuleBasis: "stale_rule_basis",
   RuleLimitReached: "rule_limit_reached",
   RuleQuestionNotAllowed: "rule_question_not_allowed",
-  HelperAnswerDisabled: "helper_answer_disabled",
   AskNotReturned: "ask_not_returned",
 } as const
 export type ConversationErrorCode =
@@ -6854,6 +6901,8 @@ export interface ConversationHandoffAgent {
 /** One turn a fork copied, as the new conversation's agent was given it: what was said, and the agent's final reply. Text only. */
 export interface ConversationCarriedTurn {
   agent?: ConversationAgentSource
+  /** The installed plugin that wrote this turn's input, by its app id. Absent when none did. */
+  plugin?: string
   /** What was said in the turn, when it said anything in text. */
   said?: string
   /** The agent's final reply, when it gave one. */
@@ -12532,12 +12581,11 @@ export const ProductMethod = {
   ConversationUnarchive: "conversation.unarchive",
   ConversationRename: "conversation.rename",
   ConversationDecisions: "conversation.decisions",
-  ConversationDecisionSettings: "conversation.decisionSettings",
   ConversationPauseAutoPick: "conversation.pauseAutoPick",
-  ConversationSetDecisionSettings: "conversation.setDecisionSettings",
   DecisionExplain: "decision.explain",
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
+  DecisionHelperSettings: "decision.helperSettings",
   DecisionSetHelper: "decision.setHelper",
   DecisionHelperQueue: "decision.helperQueue",
   DecisionShowAnyway: "decision.showAnyway",
@@ -12559,6 +12607,7 @@ export const ProductMethod = {
   RecordRead: "record.read",
   RecordWrite: "record.write",
   RecordDelete: "record.delete",
+  ReferenceOpen: "reference.open",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -13004,12 +13053,11 @@ export const productReadyMethods = [
   "conversation.unarchive",
   "conversation.rename",
   "conversation.decisions",
-  "conversation.decisionSettings",
   "conversation.pauseAutoPick",
-  "conversation.setDecisionSettings",
   "decision.explain",
   "decision.log",
   "decision.overview",
+  "decision.helperSettings",
   "decision.setHelper",
   "decision.helperQueue",
   "decision.showAnyway",
@@ -13031,6 +13079,7 @@ export const productReadyMethods = [
   "record.read",
   "record.write",
   "record.delete",
+  "reference.open",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -13451,12 +13500,11 @@ export const productMethodGrants = {
   "conversation.unarchive": "conversation.write",
   "conversation.rename": "conversation.write",
   "conversation.decisions": "conversation.write",
-  "conversation.decisionSettings": "conversation.write",
   "conversation.pauseAutoPick": "conversation.write",
-  "conversation.setDecisionSettings": "conversation.write",
   "decision.explain": "conversation.write",
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
+  "decision.helperSettings": "conversation.write",
   "decision.setHelper": "conversation.write",
   "decision.helperQueue": "conversation.write",
   "decision.showAnyway": "conversation.write",
@@ -13478,6 +13526,7 @@ export const productMethodGrants = {
   "record.read": "conversation.read",
   "record.write": "conversation.write",
   "record.delete": "conversation.write",
+  "reference.open": "conversation.read",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",

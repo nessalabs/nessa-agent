@@ -61,6 +61,17 @@ export function chordEvent(chord: Chord, mac: boolean): ChordEvent {
   }
 }
 
+export function chordOf(event: ChordEvent, mac: boolean): Chord | undefined {
+  if (!mac && event.metaKey) return undefined
+  return {
+    code: event.code,
+    ...(commandKey(event, mac) ? { command: true } : {}),
+    ...(event.shiftKey ? { shift: true } : {}),
+    ...(event.altKey ? { alt: true } : {}),
+    ...(mac && event.ctrlKey ? { control: true } : {}),
+  }
+}
+
 const keyNames: Record<string, string> = {
   Backslash: "\\",
   BracketLeft: "[",

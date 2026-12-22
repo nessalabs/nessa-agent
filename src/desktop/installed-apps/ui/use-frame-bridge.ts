@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRaiseFailure, useResolveFailure } from "../../toasts"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
@@ -17,7 +17,7 @@ export function useFrameBridge(
   view: string,
   place: AppViewPlace,
 ): FrameBridge | undefined {
-  const { appSessions, listing } = useContext(InstalledAppsContext)
+  const { appSessions, listing, pickedCommands } = useContext(InstalledAppsContext)
   const appTabs = useContext(AppTabsContext)
   const sidebar = useSidebarView()
   const raise = useRaiseFailure()
@@ -62,19 +62,47 @@ export function useFrameBridge(
       )
     },
   }
+  const declared = useRef<readonly string[]>([])
+  useLayoutEffect(() => {
+    const app =
+      listing.kind === "ready"
+        ? listing.apps.find((each) => each.appId === appId)
+        : undefined
+    declared.current = (app?.commands ?? [])
+      .filter((command) => command.view === view)
+      .map((command) => command.id)
+  }, [listing, appId, view])
   useEffect(() => {
-    const made = frameBridge(appId, { view, place }, appSessions, crypto.randomUUID(), {
-      open: (tab, opens) => tabs.current?.open(tab, opens),
-      refused: (code) => tabs.current?.refused(code),
-      ended: () => tabs.current?.ended(),
-      dropped: () => tabs.current?.dropped(),
-    })
+    const page = { appId, view }
+    const inPane = place === "pane"
+    const made = frameBridge(
+      appId,
+      { view, place },
+      appSessions,
+      crypto.randomUUID(),
+      {
+        open: (tab, opens) => tabs.current?.open(tab, opens),
+        refused: (code) => tabs.current?.refused(code),
+        ended: () => tabs.current?.ended(),
+        dropped: () => tabs.current?.dropped(),
+      },
+      () => {
+        const picked = inPane ? pickedCommands.take(page) : undefined
+        if (picked && declared.current.includes(picked.id)) return picked
+        if (picked) pickedCommands.settled(page)
+        return undefined
+      },
+    )
+    const unwatch = inPane
+      ? pickedCommands.watch(page, () => made.commandWaiting())
+      : undefined
     setBridge(made)
     return () => {
       stopWaiting()
+      unwatch?.()
       made.end()
     }
-  }, [appId, view, place, appSessions])
+  }, [appId, view, place, appSessions, pickedCommands])
   useEffect(() => {
     bridge?.project(projectId)
   }, [bridge, projectId])

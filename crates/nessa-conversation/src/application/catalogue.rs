@@ -226,6 +226,8 @@ impl CatalogueEntryAdmission<'_> {
                 asked_of: None,
                 agent: None,
                 made_for: None,
+                full_access: false,
+                decision_helper: false,
             },
             held: entry.held,
             request: RequestShape::default(),

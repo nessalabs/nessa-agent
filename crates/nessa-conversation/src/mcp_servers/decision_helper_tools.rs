@@ -78,6 +78,10 @@ pub(super) struct Screen {
     #[serde(default, deserialize_with = "supplied")]
     pub(super) return_reason: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
+    pub(super) choice: Option<u8>,
+    #[serde(default, deserialize_with = "supplied")]
+    pub(super) answer_reason: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
     pub(super) prediction: Option<Prediction>,
     #[serde(default, deserialize_with = "supplied")]
     pub(super) note: Option<String>,

@@ -43,7 +43,10 @@ impl ViewOf<CommittedViewState> for ConversationTranscriptState {
 /// The app that wrote `message`, or `None` when the person did.
 pub fn message_app(message: &UserMessage) -> Option<ConversationMessageApp> {
     match message.sender() {
-        MessageSender::Person | MessageSender::Internal | MessageSender::Agent(_) => None,
+        MessageSender::Person
+        | MessageSender::Internal
+        | MessageSender::Agent(_)
+        | MessageSender::Plugin(_) => None,
         MessageSender::App(app) => Some(ConversationMessageApp {
             execution_id: app.execution_id().as_str().into(),
             tool_id: app.tool_id().as_str().into(),
@@ -57,6 +60,13 @@ pub fn message_app(message: &UserMessage) -> Option<ConversationMessageApp> {
 pub fn message_agent(message: &UserMessage) -> Option<ConversationAgentSource> {
     match message.sender() {
         MessageSender::Agent(source) => Some(source.into_view()),
+        _ => None,
+    }
+}
+
+pub fn message_plugin(message: &UserMessage) -> Option<String> {
+    match message.sender() {
+        MessageSender::Plugin(plugin) => Some(plugin.as_str().to_owned()),
         _ => None,
     }
 }
@@ -276,6 +286,7 @@ pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
                 .iter()
                 .map(|turn| ConversationCarriedTurn {
                     agent: turn.agent_source().map(IntoView::into_view),
+                    plugin: turn.plugin().map(|plugin| plugin.as_str().to_owned()),
                     said: turn.said().map(Into::into),
                     reply: turn.reply().map(Into::into),
                 })

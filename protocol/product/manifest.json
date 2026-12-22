@@ -339,23 +339,11 @@
       "lane": "requests",
       "result": "ConversationDecisionsResult"
     },
-    "conversation.decisionSettings": {
-      "params": "ConversationDecisionSettingsParams",
-      "grant": "conversation.write",
-      "lane": "requests",
-      "result": "DecisionSettings"
-    },
     "conversation.pauseAutoPick": {
       "params": "ConversationPauseAutoPickParams",
       "grant": "conversation.write",
       "lane": "requests",
       "result": "ConversationPauseAutoPickResult"
-    },
-    "conversation.setDecisionSettings": {
-      "params": "DecisionSettings",
-      "grant": "conversation.write",
-      "lane": "requests",
-      "result": "DecisionSettings"
     },
     "decision.explain": {
       "params": "DecisionExplainParams",
@@ -374,6 +362,12 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "DecisionOverviewResult"
+    },
+    "decision.helperSettings": {
+      "params": "DecisionHelperSettingsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DecisionHelperSettingsState"
     },
     "decision.setHelper": {
       "params": "DecisionSetHelperParams",
@@ -503,6 +497,12 @@
       "grant": "conversation.write",
       "lane": "controls",
       "result": "AppRecordDeleteResult"
+    },
+    "reference.open": {
+      "params": "ReferenceOpenParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "ReferenceOpenResult"
     },
     "artifact.comments": {
       "guest": true,

@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 /**
- * Fail unless every check this workflow owns ran and passed.
- *
  * GitHub counts a skipped required check as a success. The `changes` job
  * therefore skips compile work only by writing an explicit `false`, and this
  * job is what makes a missing or skipped check visible when that did not
@@ -19,18 +17,21 @@ import { pathToFileURL } from "node:url"
 /** Jobs that have no documentation-only guard. A skip here is a missed check. */
 export const ALWAYS_RUN = ["changes", "state-models", "workflows"]
 
-/**
- * Jobs a code change may skip, each with the `changes` output that has to say
- * `false` for the skip to count: the Windows server suites when no platform
- * code changed, the SDK coverage when the SDK is out of reach. Any other
- * value, or none, makes the skip a missed check.
- */
 export const PLANNED_SKIPS = {
-  "windows-server-tests": "platform_tests",
+  "windows-server-tests": "windows",
   "sdk-domain-coverage": "sdk",
   "conversation-checks": "full",
   "linux-desktop": "full",
-  "local-auth": "matrix",
+  evals: "full",
+  "local-auth": "windows",
+}
+
+const CONTROLS = { job: "model-controls", decidedBy: "state-models" }
+
+function skippedControls(job, needs) {
+  if (job !== CONTROLS.job || !Object.hasOwn(needs, CONTROLS.decidedBy)) return false
+  const decided = needs[CONTROLS.decidedBy]
+  return jobResult(decided) === "success" && decided.outputs?.controls === "false"
 }
 
 function failure(job, result, reason) {
@@ -93,6 +94,7 @@ export function evaluateChecks(needs) {
       Object.hasOwn(outputs, plannedOutput) &&
       outputs[plannedOutput] === "false"
     if (!documentationOnly && result === "skipped" && planned) continue
+    if (result === "skipped" && skippedControls(job, needs)) continue
     failures.push(
       failure(
         job,

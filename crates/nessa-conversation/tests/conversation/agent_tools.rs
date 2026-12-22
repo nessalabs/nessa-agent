@@ -3707,7 +3707,7 @@ async fn a_second_registration_of_a_report_at_once_does_not_mark_it_restored() {
     store.release.add_permits(1);
     assert_eq!(first.await.unwrap(), ReportRegistration::Registered);
     assert_eq!(second.await.unwrap(), ReportRegistration::AlreadyWaiting);
-    service.wake_thread_reports(&worker);
+    service.turns_ended(&worker);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(
         service.inner.thread_reports.waiting(),

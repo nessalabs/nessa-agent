@@ -19,12 +19,6 @@
 //! How much an app may keep and run is not decided here: the conversation
 //! service asks Cedar (`appCredential.use`) where a create or a send takes
 //! effect, and answers `app_limit_reached` itself (`principals`).
-//!
-//! The app's principal is its own (`app:<hash of owner, organization,
-//! audience, app>`), so the conversation access policy admits it only to
-//! conversations it created: never the owner's, never another app's. The
-//! ordinary dispatcher is never reached, so nothing else on the socket
-//! (terminals, windows, settings, credentials, notices) is served.
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,13 +49,14 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 19] = [
+pub(super) const APP_METHODS: [&str; 21] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
     "conversation.receipt",
     "conversation.messageStatus",
     "conversation.create",
+    "conversation.fork",
     "conversation.observe",
     "conversation.stop",
     "conversation.send",
@@ -75,6 +70,7 @@ pub(super) const APP_METHODS: [&str; 19] = [
     "record.read",
     "record.write",
     "record.delete",
+    "reference.open",
 ];
 
 /// The app session `evidence` proves, when this gateway issues app
@@ -323,7 +319,7 @@ pub(super) async fn serve<S>(
             continue;
         }
         let response = if !APP_METHODS.contains(&frame.method.as_str()) {
-            journal.denied(session.app_identity(), &frame.method);
+            journal.denied_to_app(&session, &frame.method, target(&frame));
             failure(&frame.id, "forbidden")
         } else {
             let project = own_project(&state, &session).await;
@@ -338,7 +334,7 @@ pub(super) async fn serve<S>(
                 Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
                     Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
                     Ok(false) => {
-                        journal.denied(session.app_identity(), &frame.method);
+                        journal.denied_to_app(&session, &frame.method, target(&frame));
                         let code = if frame.method == TAB_OPEN {
                             app_tabs::refusal(&state, &session, &asks).await
                         } else {
@@ -364,7 +360,7 @@ pub(super) async fn serve<S>(
 
 fn refused(journal: &SocketJournal, session: &ScopedAppSession, asked: &str, error: AccessError) {
     if error == AccessError::Denied {
-        journal.denied(session.app_identity(), asked);
+        journal.denied_to_app(session, asked, None);
     }
 }
 
@@ -384,11 +380,46 @@ pub(super) async fn answer(
     own_project: Option<&str>,
 ) -> OutgoingMessage {
     let method = frame.method.clone();
+    let target = target(&frame);
     let response = dispatch(state, session, journal, frame, client, own_project).await;
-    if refused_with(&response, "forbidden") {
-        journal.denied(session.app_identity(), &method);
+    if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
+        journal.denied_to_app(session, &method, target);
     }
     response
+}
+
+const MAX_TARGET_BYTES: usize = 128;
+
+fn target(frame: &RequestFrame) -> Option<String> {
+    let named = match frame.method.as_str() {
+        "conversation.fork" => frame.params.get("sourceConversationId"),
+        _ => frame.params.get("conversationId"),
+    };
+    named
+        .and_then(Value::as_str)
+        .filter(|id| id.len() <= MAX_TARGET_BYTES)
+        .map(str::to_owned)
+}
+
+fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
+    [
+        "conversation.create",
+        "conversation.fork",
+        "conversation.stop",
+        "conversation.send",
+        "conversation.steer",
+    ]
+    .contains(&method)
+        && [
+            "conversation_not_found",
+            "conversation_deleted",
+            "channel_not_found",
+            "capabilities_refused",
+            "app_limit_reached",
+            "revoked",
+        ]
+        .iter()
+        .any(|code| refused_with(response, code))
 }
 
 async fn dispatch(
@@ -404,6 +435,9 @@ async fn dispatch(
     }
     if frame.method == "artifact.save" {
         return super::app_artifacts::save(state, session, frame).await;
+    }
+    if frame.method == "reference.open" {
+        return super::app_references::open(state, session, frame).await;
     }
     if frame.method.starts_with("record.") {
         return super::app_records::dispatch(state, session, frame).await;

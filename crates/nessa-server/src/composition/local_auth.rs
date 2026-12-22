@@ -612,6 +612,7 @@ pub(super) async fn product_state(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
             .with_groups(closures.clone())
+            .with_apps(store.clone())
             .with_shares(share_rows.clone())
             .with_billings(Arc::new(LaunchBillings {
                 credentials: launched_credentials.clone(),
@@ -780,6 +781,7 @@ pub(super) async fn product_state(
                     .bind_fence_capture(inventory.clone() as Arc<dyn FenceCapture>);
                 built.service.bind_credential_devices(store.clone());
                 built.service.bind_group_closure(closures.clone());
+                built.service.bind_app_reaches(store.clone());
                 built.service.bind_team_profiles(profiles.team.clone());
                 if let Some(guests) = &guest_routes {
                     nessa_gateway::product::follow_guests(

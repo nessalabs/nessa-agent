@@ -99,8 +99,29 @@ function classifyRun(command) {
   }
 }
 
+const skipsLinux = new Set([
+  "runner.os != 'Linux'",
+  "!cancelled() && runner.os != 'Linux'",
+])
+
+function sharedStepList(stepList, anchors) {
+  if (!stepList) return undefined
+  const value = singleLineValue(stepList.value)
+  const reference = /^([&*])([A-Za-z][A-Za-z0-9_-]*)$/.exec(value ?? "")
+  if (value === "") return stepList
+  if (!reference) return undefined
+  const [, kind, anchor] = reference
+  if (kind === "&") {
+    if (anchors.has(anchor)) return undefined
+    anchors.set(anchor, stepList)
+    return stepList
+  }
+  return /^\s*[^\s#]/m.test(stepList.body) ? undefined : anchors.get(anchor)
+}
+
 export function checkLinuxBuildPrerequisites(jobs, name) {
   const seen = new Set()
+  const anchors = new Map()
   for (const [job, body] of jobs) {
     const location = `${name}:${job}`
     if (seen.has(job)) throw new Error(`${location} is a duplicate job`)
@@ -109,9 +130,9 @@ export function checkLinuxBuildPrerequisites(jobs, name) {
       throw new Error(`${location} has an unsupported job boundary`)
     }
     const jobFields = fields(body, /^ {4}([^ #\s][^\n]*)$/gm, location)
-    const stepList = jobFields.get("steps")
-    if (!stepList && jobFields.has("uses")) continue
-    if (!stepList || singleLineValue(stepList.value) !== "") {
+    if (!jobFields.has("steps") && jobFields.has("uses")) continue
+    const stepList = sharedStepList(jobFields.get("steps"), anchors)
+    if (!stepList) {
       throw new Error(`${location} has an unsupported steps list`)
     }
     const [preamble, ...steps] = stepList.body.split(/(?=^ {6}-(?:[ \t]|$))/m)
@@ -143,7 +164,7 @@ export function checkLinuxBuildPrerequisites(jobs, name) {
       const condition =
         guard && scalar(guard, 8)?.replace(/^\$\{\{\s*(.*?)\s*\}\}$/, "$1")
       const { builds, installs } = classifyRun(command)
-      if (builds && !nonLinux && condition !== "runner.os != 'Linux'" && !installed) {
+      if (builds && !nonLinux && !skipsLinux.has(condition) && !installed) {
         throw new Error(`${location} builds the host without the list`)
       }
       if (installs && (!guard || condition === "runner.os == 'Linux'")) installed = true

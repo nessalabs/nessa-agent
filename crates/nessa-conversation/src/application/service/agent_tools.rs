@@ -1,18 +1,19 @@
 //! Resolve source authority before delegating to existing target operations.
+use super::decision_helper::validate_project_id_opt;
 use super::owned_threads::CREATE_STEP;
 use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
-    AppHoldings, DecisionsRead, RequestShape, ThreadAccess,
+    AppHoldings, DecisionsRead, RequestShape, StoredHelperSettings, ThreadAccess,
 };
 use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, RaisedAccess};
+use nessa_protocol::conversation::view::{OwnerAsk, RaisedAccess};
 use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -148,9 +149,8 @@ impl ConversationService {
             attempt.settlement,
             at_ms,
         );
-        let settler =
-            super::settler_principal_for(&invocation.actor, invocation.initiation.initiator());
-        self.record_summary(id, next, Some(settler)).await?;
+        let settler = super::asked_of(invocation);
+        self.record_summary(id, next, settler).await?;
         Ok(AnswerState::Answered)
     }
 
@@ -258,9 +258,7 @@ impl ConversationService {
             .await?;
         self.inner.live_changes.publish(conversation);
         let settings = self
-            .inner
-            .summaries
-            .decision_settings(record.organization(), asked_of)
+            .auto_pick_settings(record.organization(), asked_of, &project_id)
             .await
             .ok();
         if let Some(replaced) = replaced {
@@ -319,11 +317,6 @@ impl ConversationService {
             }
         }
         if decisions.iter().any(|decision| decision.outcome.is_none()) {
-            let settings = self
-                .inner
-                .summaries
-                .decision_settings(&caller.organization_id, caller.answerer())
-                .await?;
             let answerer = ConversationCaller {
                 principal_id: caller.answerer().clone(),
                 person: None,
@@ -336,13 +329,7 @@ impl ConversationService {
                         decision.auto_pick_paused = true;
                     }
                     decision.auto_pick_due_at_ms = self
-                        .auto_pick_due(
-                            &record,
-                            &decision.ask,
-                            &answerer,
-                            settings,
-                            decision.auto_pick_paused,
-                        )
+                        .auto_pick_due(&record, &decision.ask, &answerer, decision.auto_pick_paused)
                         .await?;
                 }
             }
@@ -353,35 +340,27 @@ impl ConversationService {
         })
     }
 
-    /// How the caller's decisions behave, as they last set it.
-    pub async fn decision_settings(
+    pub async fn helper_settings(
         &self,
         caller: ConversationCaller,
-    ) -> Result<DecisionSettings, ConversationError> {
+        project_id: Option<String>,
+    ) -> Result<StoredHelperSettings, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
+        validate_project_id_opt(project_id.as_deref())?;
+        if let Some(project) = project_id.as_deref() {
+            if !self.admits_project_read(&caller, project).await? {
+                return Err(ConversationError::ChannelNotFound);
+            }
+        }
         self.inner
             .summaries
-            .decision_settings(&caller.organization_id, &caller.principal_id)
+            .helper_settings(
+                &caller.organization_id,
+                caller.answerer(),
+                project_id.as_deref(),
+            )
             .await
-    }
-
-    /// Keep how the caller's decisions behave, and return it as kept. A wait
-    /// outside the bounds is refused.
-    pub async fn set_decision_settings(
-        &self,
-        caller: ConversationCaller,
-        settings: DecisionSettings,
-    ) -> Result<DecisionSettings, ConversationError> {
-        let _admission = self.admit().await?;
-        caller.actor()?;
-        let settings = settings.checked().ok_or(ConversationError::InvalidInput)?;
-        self.inner
-            .summaries
-            .save_decision_settings(&caller.organization_id, &caller.principal_id, settings)
-            .await?;
-        self.inner.auto_pick_wakeup.notify_one();
-        Ok(settings)
     }
 
     /// Pause auto-pick on the caller's waiting ask `ask_id`, or resume it.
@@ -573,7 +552,15 @@ impl ConversationService {
             running_turn(&snapshot, &call).ok_or(ConversationError::Unavailable)?;
         let principal =
             PrincipalId::new(actor.principal_id()).map_err(|_| ConversationError::InvalidInput)?;
-        let owner_initiated = matches!(initiation.initiator(), Initiator::Owner);
+        let owner_initiated = self
+            .owner_alone_asked(
+                &source,
+                &snapshot,
+                &execution,
+                actor.principal_id(),
+                initiation.initiator(),
+            )
+            .await?;
         let shared = match initiation.initiator() {
             Initiator::Shared(person) => Some(
                 PrincipalId::new(person.person()).map_err(|_| ConversationError::InvalidInput)?,

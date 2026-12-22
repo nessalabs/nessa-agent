@@ -3617,8 +3617,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationUnarchive
         | ProductMethod::ConversationRename
         | ProductMethod::ConversationDecisions
-        | ProductMethod::ConversationDecisionSettings
-        | ProductMethod::ConversationSetDecisionSettings
+        | ProductMethod::DecisionHelperSettings
         | ProductMethod::ConversationPauseAutoPick
         | ProductMethod::DecisionExplain
         | ProductMethod::DecisionLog
@@ -3672,7 +3671,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RecordList
         | ProductMethod::RecordRead
         | ProductMethod::RecordWrite
-        | ProductMethod::RecordDelete => Box::pin(async move { failure(&frame.id, "forbidden") }),
+        | ProductMethod::RecordDelete
+        | ProductMethod::ReferenceOpen => Box::pin(async move { failure(&frame.id, "forbidden") }),
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }

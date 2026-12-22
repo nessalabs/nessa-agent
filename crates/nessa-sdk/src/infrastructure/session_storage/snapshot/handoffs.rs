@@ -16,6 +16,7 @@ use crate::domain::agent_execution::{
     prompts::{CarriedHistory, CarriedTurn},
     sessions::SessionId,
 };
+use nessa_types::app_identity::ExtensionAppId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -55,6 +56,8 @@ struct WireTurn {
     #[serde(skip_serializing_if = "Option::is_none")]
     agent: Option<WireAgentSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    plugin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     said: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply: Option<String>,
@@ -84,6 +87,7 @@ impl From<&HandoffRecord> for WireHandoff {
                             .iter()
                             .map(|turn| WireTurn {
                                 agent: turn.agent_source().map(Into::into),
+                                plugin: turn.plugin().map(|plugin| plugin.as_str().into()),
                                 said: turn.said().map(Into::into),
                                 reply: turn.reply().map(Into::into),
                             })
@@ -122,12 +126,21 @@ impl WireHandoff {
                             .turns
                             .into_iter()
                             .map(|turn| {
-                                CarriedTurn::new(
+                                if turn.agent.is_some() && turn.plugin.is_some() {
+                                    return Err(corrupt("carried input has two writers"));
+                                }
+                                Ok(CarriedTurn::new(
                                     turn.said.as_deref(),
                                     turn.reply.as_deref(),
                                     turn.agent.map(WireAgentSource::decode).transpose()?,
                                 )
-                                .map_err(corrupt)
+                                .map_err(corrupt)?
+                                .by_plugin(
+                                    turn.plugin
+                                        .map(ExtensionAppId::new)
+                                        .transpose()
+                                        .map_err(corrupt)?,
+                                ))
                             })
                             .collect::<Result<_, _>>()?,
                         history.omitted,
@@ -207,6 +220,9 @@ mod tests {
                         )
                         .unwrap(),
                         CarriedTurn::new(None, Some("only a reply"), None).unwrap(),
+                        CarriedTurn::new(Some("a plugin's words"), None, None)
+                            .unwrap()
+                            .by_plugin(Some(ExtensionAppId::new("notes").unwrap())),
                     ],
                     4,
                 )

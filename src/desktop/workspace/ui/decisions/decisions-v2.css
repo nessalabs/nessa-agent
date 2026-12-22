@@ -1030,3 +1030,7 @@ p.decisions-overview-faint {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.decisions-overview-model-control .choice-menu-model {
+  font-size: var(--desktop-text-body);
+}

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -137,6 +138,38 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
       ["nessa-terminal-helper", [], 5_000],
     ],
   )
+})
+
+test("the runtime is a release build unless a debug one is asked for by name", (t) => {
+  const built = (profile) => {
+    const root = fixture(t)
+    if (profile === "dev")
+      renameSync(join(root, "target/release"), join(root, "target/debug"))
+    const calls = []
+    prepareLinuxRuntime({
+      environment: {
+        ...GHOSTTY_ENV,
+        ...(profile === undefined ? {} : { NESSA_RUNTIME_PROFILE: profile }),
+      },
+      arch: "x64",
+      platform: "linux",
+      root,
+      run: commands(root, calls),
+      probe: successfulProbe([]),
+      prepareNode({ executable, out }) {
+        writeFileSync(join(out, executable), "node", { mode: 0o755 })
+        writeFileSync(join(out, "NODE-LICENSE"), "license")
+        return "26.8.1"
+      },
+    })
+    return calls
+      .filter(({ command, args }) => command === "cargo" && args[0] === "build")
+      .map(({ args }) => args.includes("--release"))
+  }
+  assert.deepEqual(built(undefined), [true, true])
+  assert.deepEqual(built("release"), [true, true])
+  assert.deepEqual(built("dev"), [false, false])
+  assert.throws(() => built("debug"), /takes release or dev, not debug/)
 })
 
 test("Linux platform, architecture, and requested target refuse before effects", () => {

@@ -21,6 +21,8 @@ interface World {
   readonly listened: boolean
   readonly told: BridgeContext | undefined
   readonly contextStray: boolean
+  readonly commandStray: boolean
+  readonly commandMissed: boolean
 }
 
 const limits: BridgeLimits = { calls: 2, bytes: 45 }
@@ -39,6 +41,8 @@ const start: World = {
   listened: false,
   told: undefined,
   contextStray: false,
+  commandStray: false,
+  commandMissed: false,
 }
 
 function events(world: World): readonly BridgeEvent[] {
@@ -88,6 +92,7 @@ function events(world: World): readonly BridgeEvent[] {
       type: "project" as const,
       projectId,
     })),
+    { type: "commandWaiting" },
   ]
 }
 
@@ -120,6 +125,10 @@ function advance(step: Step) {
     const contexts = effects.filter(
       (effect): effect is Extract<BridgeEffect, { kind: "context" }> =>
         effect.kind === "context",
+    )
+    const commands = effects.filter(
+      (effect): effect is Extract<BridgeEffect, { kind: "command" }> =>
+        effect.kind === "command",
     )
     const left = event.type === "documentLeft"
     const listened =
@@ -158,6 +167,21 @@ function advance(step: Step) {
       contextStray:
         world.contextStray ||
         contexts.some((context) => context.document !== before.document || !listened),
+      commandStray:
+        world.commandStray ||
+        commands.some(
+          (command) =>
+            command.document !== before.document ||
+            !listened ||
+            (world.told === undefined &&
+              effects.indexOf(command) <
+                effects.findIndex((effect) => effect.kind === "context")),
+        ),
+      commandMissed:
+        world.commandMissed ||
+        (listened &&
+          commands.length === 0 &&
+          (event.type === "commandWaiting" || !world.listened)),
     }
   }
 }
@@ -186,6 +210,14 @@ const invariants = [
   {
     name: "ContextOnlyToAListeningDocument",
     check: (world: World) => !world.contextStray,
+  },
+  {
+    name: "CommandOnlyAfterTheDocumentKnowsItsContext",
+    check: (world: World) => !world.commandStray,
+  },
+  {
+    name: "AWaitingCommandIsHandedOnceTheDocumentListens",
+    check: (world: World) => !world.commandMissed,
   },
   {
     name: "AListeningDocumentKnowsItsContext",
@@ -345,8 +377,37 @@ describe("frame bridge (PLUGIN-003, PLUGIN-012, PLUGIN-015, APPPANE-005)", () =>
       "AListeningDocumentKnowsItsContext",
       (state, event) =>
         event.type === "documentListening" && event.document === state.document
-          ? [{ ...state, listening: true }, []]
+          ? [
+              { ...state, listening: true },
+              bridgeStep(state, event)[1].filter((effect) => effect.kind !== "context"),
+            ]
           : bridgeStep(state, event),
+    ],
+    [
+      "a command is handed before the document listens",
+      "CommandOnlyAfterTheDocumentKnowsItsContext",
+      (state, event) =>
+        event.type === "commandWaiting"
+          ? [state, [{ kind: "command", document: state.document }]]
+          : bridgeStep(state, event),
+    ],
+    [
+      "a command is handed before the context",
+      "CommandOnlyAfterTheDocumentKnowsItsContext",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return [next, [...effects].reverse()]
+      },
+    ],
+    [
+      "a command that waited for the document is left waiting",
+      "AWaitingCommandIsHandedOnceTheDocumentListens",
+      (state, event) => {
+        const [next, effects] = bridgeStep(state, event)
+        return event.type === "documentListening"
+          ? [next, effects.filter((effect) => effect.kind !== "command")]
+          : [next, effects]
+      },
     ],
   ]
 

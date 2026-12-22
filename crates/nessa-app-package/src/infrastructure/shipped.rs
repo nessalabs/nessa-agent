@@ -31,6 +31,16 @@ const BUNDLES: &[Bundle] = &[
             include_bytes!("../../shipped/experiments/index.html"),
         )],
     },
+    Bundle {
+        app: "side-chat",
+        manifest: include_bytes!(
+            "../../../../packages/nessa-client/examples/side-chat/manifest.json"
+        ),
+        assets: &[(
+            "index.html",
+            include_bytes!("../../../../packages/nessa-client/examples/side-chat/index.html"),
+        )],
+    },
 ];
 
 #[derive(Debug, Eq, PartialEq)]

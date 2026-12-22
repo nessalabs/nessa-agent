@@ -14,6 +14,7 @@ pub use application::version_policy::{
     AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
 };
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
+pub use domain::command::{AppCommand, CommandSubject, MAX_COMMANDS};
 pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
     TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
@@ -63,7 +64,6 @@ pub use infrastructure::installed_store::{
     AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
     LoweredTrust, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };
-#[cfg(feature = "disposable-store")]
 pub use infrastructure::record_json::read_record_value;
 #[cfg(feature = "disposable-store")]
 pub use infrastructure::record_store::{MAX_PAGE_RECORDS, MAX_PAGE_WIRE_BYTES};

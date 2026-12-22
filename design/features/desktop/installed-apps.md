@@ -18,7 +18,7 @@ Sources, each quoted where a rule below rests on it:
   **Approve** installs the exact reviewed bytes and **Cancel** writes
   nothing"; "Stop and uninstall; verify the second app and normal Nessa still
   work"; "bind approval to the exact verified package and consume it once".
-  Where it says Workspace → Apps and Create, PLUGIN-019 now rules: the app's
+  Where it says Workspace → Apps and Create, PLUGIN-022 now rules: the app's
   page is in Plugins, and no form creates one.
 
 - [`keepOnlyInstalledApps`, the window's host seam](../../../src/host/window.ts):

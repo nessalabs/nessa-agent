@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
-import type { DecisionSettings } from "@nessa/client"
+import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
 import {
   ActiveWorkspaceProvider,
   LOCAL_GATEWAY_ID,
@@ -221,7 +221,8 @@ function useEnvironmentValues<V extends Values>(
   }
 }
 
-export function useDecisionValues(): EnvironmentValuesHere<DecisionSettings> | undefined {
+export function useDecisionValues():
+  EnvironmentValuesHere<EasyChoiceSettings> | undefined {
   return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.decisions())
 }
 

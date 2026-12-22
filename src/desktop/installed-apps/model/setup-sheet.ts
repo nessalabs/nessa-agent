@@ -12,6 +12,7 @@ export type GatewayAsk =
   | "artifacts"
   | "tabs"
   | "readOthers"
+  | "allChats"
   | "github"
   | "records"
 
@@ -23,6 +24,8 @@ export interface AskFacts {
   readonly label: string
   readonly group: string
   readonly critical: boolean
+  readonly detail?: string
+  readonly startsOff?: boolean
 }
 
 const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
@@ -54,9 +57,18 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: true,
   },
   readOthers: {
-    label: "Read your other projects and chats",
+    label: "Read all your chats",
     group: "Critical",
     critical: true,
+    startsOff: true,
+  },
+  allChats: {
+    label: "Use all your chats",
+    group: "Critical",
+    critical: true,
+    startsOff: true,
+    detail:
+      "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
   },
   github: { label: "Use your GitHub sign-in", group: "Critical", critical: true },
 }
@@ -97,6 +109,10 @@ export function askFacts(name: AskName): AskFacts {
   return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
 }
 
+function startsOff(name: AskName): boolean {
+  return askFacts(name).startsOff === true
+}
+
 export interface NamedAsk {
   readonly label: string
   readonly caution?: string
@@ -105,13 +121,21 @@ export interface NamedAsk {
 export function namedAsk(name: string): NamedAsk {
   if (!gatewayAsk(name) && !computerAsk(name))
     return { label: name, caution: UNKNOWN_WORDS }
-  const { label, critical } = askFacts(name)
-  return critical ? { label, caution: CRITICAL_WORDS } : { label }
+  const { label, critical, detail } = askFacts(name)
+  return critical ? { label, caution: detail ?? CRITICAL_WORDS } : { label }
 }
 
-export interface AskLine {
-  readonly name: AskName
+export interface AskLine<Name extends AskName = AskName> {
+  readonly name: Name
   readonly facts: AskFacts
+}
+
+export function asksByWeight<Name extends AskName>(asks: readonly Name[]) {
+  const lines: AskLine<Name>[] = asks.map((name) => ({ name, facts: askFacts(name) }))
+  return {
+    critical: lines.filter((line) => line.facts.critical),
+    normal: lines.filter((line) => !line.facts.critical),
+  }
 }
 
 export interface SheetLayout {
@@ -128,9 +152,7 @@ export interface SheetLayout {
 }
 
 export function sheetLayout(asks: readonly AskName[]): SheetLayout {
-  const lines: AskLine[] = asks.map((name) => ({ name, facts: askFacts(name) }))
-  const critical = lines.filter((line) => line.facts.critical)
-  const normal = lines.filter((line) => !line.facts.critical)
+  const { critical, normal } = asksByWeight(asks)
   if (normal.length <= FOLD_AFTER)
     return { critical, normal: { kind: "flat", lines: normal } }
   const groups: { name: string; lines: AskLine[] }[] = []
@@ -241,7 +263,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         digest: event.digest,
         asks,
         unknown,
-        off: [],
+        off: asks.filter(startsOff),
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
@@ -289,14 +311,18 @@ export function trustWords(trust: Trust): string {
 }
 
 export function offBeforeUpdate(
-  turnedOff: readonly GatewayAsk[],
+  gateway: {
+    readonly turnedOff: readonly GatewayAsk[]
+    readonly added: readonly GatewayAsk[]
+  },
   computer: {
     readonly requested: readonly string[]
     readonly granted: readonly string[]
   },
 ): readonly AskName[] {
   return [
-    ...turnedOff,
+    ...gateway.turnedOff,
+    ...gateway.added.filter(startsOff),
     ...computer.requested
       .filter(computerAsk)
       .filter((name) => !computer.granted.includes(name)),
