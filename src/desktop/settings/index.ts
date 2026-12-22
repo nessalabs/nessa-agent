@@ -3,26 +3,6 @@
  * foot of the sidebar or with ⌘,. See ADR 238.
  *
  * ```text
- *   model/pages/<category>.ts ── one category's tabs and settings, as data;
- *        │                       the one owner of their names, descriptions
- *        ▼                       and search keywords
- *   model/settings-catalogue.ts ── the categories in order, and search
- *        │
- *        ▼
- *   ui/settings-view.tsx ──▶ ui/use-settings-surface.ts ──▶ ui/settings-layout.tsx
- *   (open, close, ⌘,)        (sidebar, chords, place,     (the markup)
- *                             focus, scroll)
- *        │
- *        ▼
- *   ui/settings-tabs.tsx ──▶ ui/<category>-tab.tsx ──▶ ui/settings-controls.tsx
- *   (which component each     (one page's rows, wired   (Group, Row, ItemRow,
- *    category draws)           to the preferences)       over the UI kit's)
- *        │
- *        ▼
- *   ui/settings-masthead.tsx
- *   (a page's title, its one line, its tabs)
- *                                    │
- *                                    ▼
  *   ui/integrations-tab.tsx ──▶ model/mcp-servers.ts ◀── adapters/mcp-servers-gateway.ts
  *   (Integrations: the          (its states and rules,   (`client.mcpServers` read
  *    gateway's MCP servers,      the design's U1–U43)     into the model's words)

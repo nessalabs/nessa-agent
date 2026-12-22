@@ -1,4 +1,4 @@
-import type { SettingsPageShape } from "./shape"
+import type { SettingsPageShape } from "../settings-shape"
 
 export const enterprisePage = {
   id: "enterprise",

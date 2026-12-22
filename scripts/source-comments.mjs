@@ -65,6 +65,7 @@ export const cleanScripts = [
   "src/desktop/settings/model/pages/",
   "src/desktop/settings/model/settings-catalogue.ts",
   "src/desktop/settings/model/settings-catalogue.test.ts",
+  "src/desktop/settings/model/settings-shape.ts",
   "src/desktop/settings/ui/about-tab.tsx",
   "src/desktop/settings/ui/accounts-tab.tsx",
   "src/desktop/settings/ui/advanced-tab.tsx",

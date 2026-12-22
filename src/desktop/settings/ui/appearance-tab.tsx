@@ -26,16 +26,16 @@ export function AppearanceTab() {
   return (
     <>
       <Section id="theme">
-        <ThemeTab />
+        <ThemeSection />
       </Section>
       <Section id="header">
-        <HeaderTab />
+        <HeaderSection />
       </Section>
       <Section id="motion">
-        <MotionTab />
+        <MotionSection />
       </Section>
       <Section id="new-tab">
-        <NewTabTab />
+        <NewTabSection />
       </Section>
     </>
   )
@@ -49,7 +49,7 @@ const iconPreview: readonly DesktopIconRole[] = [
   "send",
 ]
 
-function ThemeTab() {
+function ThemeSection() {
   const [theme, setTheme] = useThemePreference()
   const [family, setFamily] = useIconFamilyPreference()
   const switchSurface = useSwitchSurface()
@@ -101,7 +101,7 @@ function ThemeTab() {
   )
 }
 
-function HeaderTab() {
+function HeaderSection() {
   const [tint, setTint] = useTintFromPicture()
   const [greeting, setGreeting] = useGreetingPreference()
   const [inConversations, setInConversations] = usePictureInConversationsPreference()
@@ -126,7 +126,7 @@ function HeaderTab() {
   )
 }
 
-function NewTabTab() {
+function NewTabSection() {
   const [recents, setRecents] = useNewTabRecentsPreference()
   return (
     <Group title="New tab">
@@ -140,7 +140,7 @@ function NewTabTab() {
   )
 }
 
-function MotionTab() {
+function MotionSection() {
   const [motion, setMotion] = useMotionPreference()
   const [drift, setDrift] = useDriftPreference()
   return (

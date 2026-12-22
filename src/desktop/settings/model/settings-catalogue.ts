@@ -27,7 +27,7 @@ import {
   type SettingsPageShape,
   type SettingsScopeId,
   type SettingsTabShape,
-} from "./pages/shape"
+} from "./settings-shape"
 
 export {
   settingsScopes,

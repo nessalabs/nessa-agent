@@ -192,8 +192,8 @@ not settled yet, and says so while none is on offer. Every category,
 tab and setting, with its name, description and search keywords, is typed data in
 its category's own file under `settings/model/pages/`.
 `settings/model/settings-catalogue.ts` puts those files in order and owns search;
-`settings/ui/settings-tabs.tsx` maps each category to its page component, one file
-each, and `settings/ui/` renders the rest generically: a match jumps
+`settings/ui/settings-tabs.tsx` maps each category to its page component, each in a
+file of its own, and `settings/ui/` renders the rest generically: a match jumps
 to its category and tab and briefly lights the row. The sidebar toggle sits
 where the app's does and Cmd/Ctrl+B toggles it; with it hidden, a back chevron
 beside the toggle returns to the app, as "nessa Agent" at the sidebar's foot

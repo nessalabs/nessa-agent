@@ -1,5 +1,5 @@
-import type { AppFeatureId } from "../../../app-mode/model/app-mode"
-import type { WorkspaceLayoutId } from "../../../model/workspace-layout"
+import type { AppFeatureId } from "../../app-mode/model/app-mode"
+import type { WorkspaceLayoutId } from "../../model/workspace-layout"
 
 export const settingsScopes = [
   { id: "general", label: "General" },

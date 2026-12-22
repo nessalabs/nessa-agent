@@ -15,10 +15,10 @@ export function AdvancedTab() {
   return (
     <>
       <Section id="mode">
-        <ModeTab />
+        <ModeSection />
       </Section>
       <Section id="experimental">
-        <ExperimentalTab />
+        <ExperimentalSection />
       </Section>
       <Section id="mock-agents">
         <LaunchSourceRows />
@@ -30,7 +30,7 @@ export function AdvancedTab() {
   )
 }
 
-function ModeTab() {
+function ModeSection() {
   const settings = useFeatureSettings()
   const advanced = settings.mode === "advanced"
   return (
@@ -69,7 +69,7 @@ function ModeTab() {
   )
 }
 
-function ExperimentalTab() {
+function ExperimentalSection() {
   const [preview, setPreview] = useSubagentsPreview()
   return (
     <Group title="Experimental">
