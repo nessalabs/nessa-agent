@@ -651,20 +651,21 @@ const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
 const cloudScene = sampleCloudScene(window.location.search)
-const cloudPreview = cloudScene
-  ? sampleCloud(
-      cloudScene,
-      {
-        now: () => 1_700_086_400_000,
-        after: (ms, run) => {
-          const timer = setTimeout(run, ms)
-          return () => clearTimeout(timer)
-        },
+const vaultElsewhere = params.get("vault") === "elsewhere"
+const cloudPreview = cloudScene && {
+  ...sampleCloud(
+    cloudScene,
+    {
+      now: () => 1_700_086_400_000,
+      after: (ms, run) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
       },
-      () =>
-        params.get("vault") !== "code-elsewhere" && vaultFixture.codeSetAt !== undefined,
-    )
-  : undefined
+    },
+    () => !vaultElsewhere && vaultFixture.codeSetAt !== undefined,
+  ),
+  vaultHere: () => !vaultElsewhere,
+}
 let previewIds = 0
 
 const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })

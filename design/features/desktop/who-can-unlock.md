@@ -73,7 +73,12 @@ stateDiagram-v2
 ```
 
 The gateway says whether a recovery code is missing. The step never judges that
-itself, and asks for one code at most.
+itself, and asks for one code at most. Waiting for the vault counts as making, so
+nothing says it failed before it was tried.
+
+Settings can show another gateway's account, while the vault dialogs always open this
+window's own vault. `CloudSources.vaultHere` says whether both are the same computer.
+If not, the step says to make the code on that computer.
 
 ## Who owns what
 
@@ -82,6 +87,7 @@ itself, and asks for one code at most.
 | Whether this computer can open things, who asked, who may unlock | `AccountKeySource` |
 | Whether a change arrived, and its one id when it is sent again | `useHeld` in `src/desktop/cloud` |
 | Whether a key or a recovery code has to be made first | the gateway's answer to `accountKey.create` |
+| Whether the account's gateway is this window's own | `vaultHere`, set where the sources are wired |
 | Making the code | the vault's `VaultRecoveryCodeDialog` |
 | What the step does next | `src/desktop/account-key/model/making.ts` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
@@ -135,9 +141,9 @@ happened the first time.
 - **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
   Required scenarios: through-the-gateway
 - **ACCOUNTKEY-011** [property]: The step makes at most one key on its own, and ends as ready only when this computer holds the key. A lost answer is sent again under the same id. It always has a way on or a reason, and ends once.
-  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused
-- **ACCOUNTKEY-012**: Someone without a recovery code keeps one first. Closing it makes no key, and it is asked for once.
-  Required scenarios: no-code, code-cancelled, code-made-elsewhere
+  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, locked-half-way, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused, slow-answer, focus-returns
+- **ACCOUNTKEY-012**: Someone without a recovery code keeps one first. Closing it makes no key, it is asked for once, and a failed read never takes it away. A code is made only when the account is on the computer whose vault this window opens.
+  Required scenarios: no-code, code-cancelled, one-code, another-computer, failed-read
 - **ACCOUNTKEY-013**: Turning on "Sync my artifacts" goes through the step, and syncs nothing unless it ended as ready.
   Required scenarios: sync-turned-on, no-key-no-sync, vault-stays-locked, sync-in-the-window
 

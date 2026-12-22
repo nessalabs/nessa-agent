@@ -83,6 +83,26 @@ async function opensHere(page: Page, abort: AbortSignal) {
   await rowSays(page, "Nessa can’t read them", abort)
 }
 
+async function makesKeySlowly(page: Page, abort: AbortSignal) {
+  const sync = page.getByRole("switch", { name: "Sync my artifacts" })
+  await sync.waitFor({ timeout: STEP_MS })
+  await page.evaluate(() => {
+    const seen = () => {
+      if (document.querySelector('[data-slot="dialog"]')) document.title = "asked"
+      requestAnimationFrame(seen)
+    }
+    seen()
+  })
+  await sync.click()
+  await waitFor(
+    () => sync.isChecked(),
+    (on) => on,
+    within(abort),
+    "syncing on after slow answers",
+  )
+  assert.notEqual(await page.title(), "asked", "nothing to ask, no dialog")
+}
+
 async function makesKeyForSync(page: Page, abort: AbortSignal) {
   const sync = page.getByRole("switch", { name: "Sync my artifacts" })
   await sync.waitFor({ timeout: STEP_MS })
@@ -92,6 +112,12 @@ async function makesKeyForSync(page: Page, abort: AbortSignal) {
   await press(page, "Cancel")
   await noDialog(page, abort)
   assert.equal(await sync.isChecked(), false, "no code, no syncing")
+  await waitFor(
+    () => sync.evaluate((each) => each === document.activeElement),
+    (back) => back,
+    within(abort),
+    "the keyboard back on the switch",
+  )
   await sync.click()
   const code = await page.locator("[data-recovery-code]").innerText({ timeout: STEP_MS })
   await press(page, "I’ve saved it")
@@ -113,6 +139,8 @@ export const makingKeyInWindow = (engine: WindowEngine, context: InWindow) =>
   inPreview(engine, context, async (page, show) => {
     await show("library-offer&vault=no-code")
     await makesKeyForSync(page, context.abort)
+    await show("library-offer&cloudWeather=slow")
+    await makesKeySlowly(page, context.abort)
   })
 
 export const accountKeyInWindow = (engine: WindowEngine, context: InWindow) =>

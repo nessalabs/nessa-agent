@@ -17,9 +17,11 @@ interface World {
   readonly session: MakingSession
   readonly key: "none" | "elsewhere" | "here"
   readonly code: boolean
-  readonly arrived: readonly string[]
   readonly applied: string | undefined
   readonly reading: boolean
+  readonly opening: boolean
+  readonly vaultHere: boolean
+  readonly ended: boolean
   readonly sends: number
   readonly codes: number
   readonly retries: number
@@ -33,25 +35,28 @@ const standingOf = {
   here: { kind: "open", servers: "only_me", requests: [] },
 } as const satisfies Record<World["key"], AccountKeyStanding>
 
-const start = (key: World["key"], code: boolean): World => ({
+const start = (key: World["key"], code: boolean, vaultHere = true): World => ({
   held: heldReducer(nothingHeld<AccountKeyStanding, AccountKeyChange>(), { type: "ask" }),
   session: newMaking,
   key,
   code,
-  arrived: [],
   applied: undefined,
   reading: true,
+  opening: false,
+  vaultHere,
+  ended: false,
   sends: 0,
   codes: 0,
   retries: 0,
 })
 
-function viewOf({ held, session }: World, view: View): MakingView {
+function viewOf({ held, session, opening, vaultHere }: World, view: View): MakingView {
   const { value, failed } = held.read
   return view(
     { value, refusal: failed === undefined ? undefined : refusalOf(failed) },
     held.change,
     session,
+    { opening, vaultHere },
   )
 }
 
@@ -63,11 +68,21 @@ const reads = (world: World): World => ({
   ...hears(world, { type: "ask" }),
   reading: true,
 })
-const sendsCreate = (world: World): World => ({
-  ...hears(world, { type: "send", id: `${world.sends + 1}`, change: create }),
-  session: { ...world.session, sent: true },
-  sends: world.sends + 1,
+const asksToSend = (world: World, session: MakingSession): World => ({
+  ...world,
+  session,
+  opening: true,
 })
+function vaultAnswers(world: World): readonly World[] {
+  const opened = { ...world, opening: false }
+  return [
+    {
+      ...hears(opened, { type: "send", id: `${world.sends + 1}`, change: create }),
+      sends: world.sends + 1,
+    },
+    { ...opened, ended: true },
+  ]
+}
 
 function gatewayAnswers(world: World, id: string): readonly World[] {
   const refuse = (to: World, refusal: CloudRefusal) =>
@@ -105,21 +120,21 @@ function next(world: World, view: View): readonly World[] {
   if (change.kind === "sending") all.push(...gatewayAnswers(world, change.id))
   if (world.key === "none") all.push({ ...world, key: "elsewhere" })
   const shown = viewOf(world, view)
-  if (shown.kind === "send") return [sendsCreate(world)]
+  if (shown.kind === "make_code" && world.session.code === "unasked")
+    return [{ ...world, session: { ...world.session, code: "asked" } }]
+  if (world.opening) return [...all, ...vaultAnswers(world)]
+  if (shown.kind === "send") return [asksToSend(world, { ...world.session, sent: true })]
   if (shown.kind === "make_code")
     for (const code of [true, false])
-      all.push(
-        sendsCreate({
-          ...world,
-          code,
-          codes: world.codes + 1,
-          session: { sent: true, codeMade: true },
-        }),
-      )
-  if (shown.kind === "problem" && world.retries < 3) {
+      all.push({
+        ...asksToSend(world, { sent: true, code: "made" }),
+        code,
+        codes: world.codes + 1,
+      })
+  if (shown.kind === "problem" && world.retries < 2) {
     const pressed = { ...world, retries: world.retries + 1 }
     if (shown.again === "read") all.push(reads(pressed))
-    if (shown.again === "send") all.push(sendsCreate(pressed))
+    if (shown.again === "send") all.push(asksToSend(pressed, world.session))
     if (shown.again === "retry") all.push(hears(pressed, { type: "retry" }))
   }
   return all
@@ -130,12 +145,26 @@ function faults(world: World, view: View): readonly string[] {
   const shown = viewOf(world, view)
   const found: string[] = []
   if (shown.kind === "ready" && world.key !== "here") found.push("ready without a key")
-  if (shown.kind === "working" && !world.reading && change.kind !== "sending")
+  if (
+    shown.kind === "working" &&
+    !world.reading &&
+    !world.opening &&
+    change.kind !== "sending"
+  )
     found.push("waits for nothing")
   if (shown.kind === "send" && (world.sends > 0 || read.value?.kind !== "none"))
     found.push("sends unasked")
-  if (world.codes > 1) found.push("asks for a second code")
   if (shown.kind === "make_code" && world.codes > 0) found.push("asks for a second code")
+  if (shown.kind === "make_code" && !world.vaultHere)
+    found.push("makes a code in the wrong vault")
+  if (world.session.code === "asked" && shown.kind !== "make_code")
+    found.push("takes the code away")
+  if (
+    shown.kind === "problem" &&
+    read.failed === undefined &&
+    (world.opening || (change.kind === "none" && world.sends === 0))
+  )
+    found.push("says it failed before it was tried")
   if (
     change.kind === "unsure" &&
     mayHaveHappened(change.refusal) &&
@@ -146,25 +175,26 @@ function faults(world: World, view: View): readonly string[] {
   return found
 }
 
-function explore(view: View) {
+function explore(view: View, until?: string) {
   const waiting = [
     start("none", false),
     start("none", true),
+    start("none", false, false),
     start("elsewhere", true),
     start("here", true),
   ]
   const seen = new Set<string>()
   const found = new Set<string>()
   const shown = new Set<string>()
-  for (let world = waiting.pop(); world; world = waiting.pop()) {
+  for (const world of waiting) {
     const id = JSON.stringify(world, (key, value: unknown) =>
       key === "failed" && value !== undefined ? refusalOf(value).kind : value,
     )
-    if (seen.has(id)) continue
+    if (seen.has(id) || world.ended) continue
     seen.add(id)
     shown.add(viewOf(world, view).kind)
     for (const fault of faults(world, view)) found.add(fault)
-    if (found.size > 0 && view !== makingView) return { found, shown, states: seen.size }
+    if (until && found.has(until)) return { found, shown, states: seen.size }
     waiting.push(...next(world, view))
   }
   return { found, shown, states: seen.size }
@@ -180,31 +210,56 @@ describe("making the account key", () => {
     expect(states).toBeGreaterThan(500)
   })
 
+  const sent = (session: MakingSession): MakingSession => ({ ...session, sent: false })
+  const forgets = (session: MakingSession): MakingSession => ({
+    ...session,
+    code: session.code === "made" ? "unasked" : session.code,
+  })
   it.each<[string, View]>([
     [
       "sends unasked",
-      (heard, change, session) => makingView(heard, change, { ...session, sent: false }),
+      (heard, change, session, where) => makingView(heard, change, sent(session), where),
     ],
     [
       "asks for a second code",
-      (heard, change, session) =>
-        makingView(heard, change, { ...session, codeMade: false }),
+      (heard, change, session, where) =>
+        makingView(heard, change, forgets(session), where),
+    ],
+    [
+      "takes the code away",
+      (heard, change, session, where) =>
+        heard.refusal
+          ? { kind: "problem", refusal: heard.refusal, again: "read" }
+          : makingView(heard, change, session, where),
+    ],
+    [
+      "makes a code in the wrong vault",
+      (heard, change, session, where) =>
+        makingView(heard, change, session, { ...where, vaultHere: true }),
+    ],
+    [
+      "says it failed before it was tried",
+      (heard, change, session, where) =>
+        makingView(heard, change, session, { ...where, opening: false }),
     ],
     [
       "drops a lost answer",
-      (heard, change, session) =>
-        makingView(heard, change.kind === "unsure" ? { kind: "none" } : change, session),
+      (heard, change, session, where) =>
+        makingView(
+          heard,
+          change.kind === "unsure" ? { kind: "none" } : change,
+          session,
+          where,
+        ),
     ],
     [
       "ready without a key",
-      (heard, change, session) =>
-        change.kind === "confirming"
+      (heard, change, session, where) =>
+        change.kind === "refused" && change.refusal.kind === "changed_since"
           ? { kind: "ready" }
-          : change.kind === "refused" && change.refusal.kind === "changed_since"
-            ? { kind: "ready" }
-            : makingView(heard, change, session),
+          : makingView(heard, change, session, where),
     ],
   ])("ACCOUNTKEY-011 is-caught: a step that %s", (fault, view) => {
-    expect([...explore(view).found]).toContain(fault)
+    expect([...explore(view, fault).found]).toContain(fault)
   })
 })

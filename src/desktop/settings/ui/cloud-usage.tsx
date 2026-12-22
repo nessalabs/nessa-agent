@@ -225,9 +225,8 @@ export function CloudSyncRow({
   account: AccountCloud
   userId: string
 }) {
-  const { accountKey } = useCloudSources()
   const [making, setMaking] = useState(false)
-  const turn = (on: boolean) => (on && accountKey ? setMaking(true) : turnSync(on))
+  const turn = (on: boolean) => (on ? setMaking(true) : turnSync(on))
   return (
     <>
       <ItemRow

@@ -95,6 +95,11 @@ function cloud() {
   let tell = () => {}
   let tellCopies = () => {}
   const sources: CloudSources = {
+    accountKey: {
+      standing: async () => ({ kind: "open", servers: "only_me", requests: [] }),
+      follow: () => () => {},
+      change: async () => {},
+    },
     usage: {
       usage: reads.ask,
       follow: (changed) => {
@@ -567,6 +572,7 @@ describe("the sync switch", () => {
     expect(rests()).toBe(true)
     await press(sync())
     expect(opens).toHaveLength(1)
+    vault.asks = undefined
     await act(async () => opens[0]?.(true))
     expect(part.presses).toHaveLength(1)
   })

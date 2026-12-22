@@ -42,6 +42,7 @@ const settle = () => act(async () => new Promise((done) => setTimeout(done)))
 async function starts(
   seed: AccountKeyStanding,
   wrap: (source: AccountKeySource) => AccountKeySource = (source) => source,
+  vaultHere = true,
 ) {
   const inner = inMemoryAccountKey(
     seed,
@@ -51,6 +52,7 @@ async function starts(
   const sent: { id: string; change: AccountKeyChange }[] = []
   const wrapped = wrap(inner)
   const sources = {
+    vaultHere: () => vaultHere,
     accountKey: {
       ...wrapped,
       change: (id: string, change: AccountKeyChange) => {
@@ -153,17 +155,90 @@ describe("making the account key before something is kept private", () => {
     expect(inner.isOpen()).toBe(false)
   })
 
-  it("ACCOUNTKEY-012 code-made-elsewhere: does not ask for a second code", async () => {
+  it("ACCOUNTKEY-012 another-computer: never makes a code in this vault for another gateway", async () => {
+    const { ends } = await starts(
+      none,
+      failing(2, { kind: "recovery_code_missing" }),
+      false,
+    )
+    expect(vault.calls).toEqual([])
+    expect(said()).toContain("Make a recovery code on that computer first")
+    await press("Close")
+    expect(ends).toEqual([{ kind: "failed", refusal: { kind: "recovery_code_missing" } }])
+  })
+
+  it("ACCOUNTKEY-012 one-code: tries again without a second code", async () => {
     vault.codeSetAt = undefined
     const { ends } = await starts(none, failing(2, { kind: "recovery_code_missing" }))
     await press("I’ve saved it")
     await type(pretendCode)
     await press("Confirm")
-    expect(vault.calls.filter((call) => call.startsWith("confirm"))).toHaveLength(1)
     expect(said()).not.toContain(pretendCode)
-    expect(said()).toContain("Make a recovery code in Settings")
-    await press("Close")
-    expect(ends).toEqual([{ kind: "failed", refusal: { kind: "recovery_code_missing" } }])
+    await press("Try again")
+    expect(vault.calls.filter((call) => call.startsWith("confirm"))).toHaveLength(1)
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-012 failed-read: keeps the code dialog while a read fails", async () => {
+    vault.codeSetAt = undefined
+    let offline = false
+    let tell = () => {}
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      standing: async () => {
+        if (offline) throw new CloudRefused({ kind: "unavailable" })
+        return source.standing()
+      },
+      follow: (changed) => {
+        tell = changed
+        return source.follow(changed)
+      },
+    }))
+    await press("I’ve saved it")
+    offline = true
+    await act(async () => tell())
+    await settle()
+    expect(said()).toContain("Check your recovery code")
+    offline = false
+    await type(pretendCode)
+    await press("Confirm")
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 slow-answer: says nothing went wrong while the key is being made", async () => {
+    vault.codeSetAt = undefined
+    const answers: (() => void)[] = []
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      change: async (id, change) => {
+        await new Promise<void>((done) => answers.push(done))
+        return source.change(id, change)
+      },
+    }))
+    const answer = async () => {
+      expect(said()).toBe("")
+      await act(async () => answers.shift()?.())
+      await settle()
+    }
+    await answer()
+    await press("I’ve saved it")
+    await type(pretendCode)
+    await press("Confirm")
+    await answer()
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
+  it("ACCOUNTKEY-011 focus-returns: gives the keyboard back to what opened it", async () => {
+    vault.codeSetAt = undefined
+    const opener = document.createElement("button")
+    document.body.append(opener)
+    opener.focus()
+    await starts(none)
+    await press("Cancel")
+    act(() => root.render(null))
+    await settle()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
   })
 
   it("ACCOUNTKEY-011 vault-stays-locked: ends as cancelled and asks nothing", async () => {
@@ -173,6 +248,23 @@ describe("making the account key before something is kept private", () => {
     await press("Later")
     expect(ends).toEqual([{ kind: "cancelled" }])
     expect(sent).toEqual([])
+  })
+
+  it("ACCOUNTKEY-011 locked-half-way: ends as cancelled when the vault is left locked", async () => {
+    vault.codeSetAt = undefined
+    const { sent, ends } = await starts(none)
+    await press("I’ve saved it")
+    await type(pretendCode)
+    vault.status = async () => ({
+      state: "locked",
+      shortPassword: true,
+      retryAfterSeconds: 0,
+    })
+    await press("Confirm")
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    await press("Later")
+    expect(ends).toEqual([{ kind: "cancelled" }])
+    expect(sent).toHaveLength(1)
   })
 
   it("ACCOUNTKEY-011 vault-opened: goes on once the vault is open", async () => {

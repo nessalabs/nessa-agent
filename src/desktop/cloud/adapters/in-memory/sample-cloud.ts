@@ -193,6 +193,7 @@ export function sampleCloud(
     publish,
     copies,
     accountKey: key,
+    vaultHere: () => true,
     usage: inMemoryUsage(
       () => ({
         tier: paid ? "pro" : "free",

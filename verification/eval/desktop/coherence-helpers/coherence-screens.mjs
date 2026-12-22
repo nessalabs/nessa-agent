@@ -1345,14 +1345,10 @@ export const screens = [
     },
     {
       name: "account-key-not-made",
-      cloud: "library-offer&vault=code-elsewhere",
+      cloud: "library-offer&vault=elsewhere",
       ready: '[data-setting="cloud-sync"] [role="switch"]',
       open: async (page) => {
         await page.getByRole("switch", { name: "Sync my artifacts" }).click()
-        const code = await page.locator("[data-recovery-code]").innerText()
-        await page.getByRole("button", { name: "I’ve saved it" }).click()
-        await page.getByRole("dialog").getByRole("textbox").fill(code)
-        await page.getByRole("button", { name: "Confirm" }).click()
         await page.locator("[data-account-key-step]").waitFor()
       },
     },
