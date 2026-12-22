@@ -149,6 +149,7 @@ function step(store: Store, next: (below: number) => number): string {
     artifact: () =>
       store.dispatch(
         openArtifactTab(here, {
+          gatewayId: "a",
           sessionId: chats[n] ?? chats[0],
           file: {
             kind: "file",

@@ -3551,9 +3551,11 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     let listing = fixture
         .service
         .artifact_versions(
-            &chat,
+            &crate::application::ArtifactReach::Chat(
+                chat.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             &caller("person", "read"),
-            crate::application::CommentReader::Checked,
             &written.id,
         )
         .await
@@ -3654,10 +3656,12 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
         fixture
             .service
             .artifact_versions(
-                &chat,
+                &crate::application::ArtifactReach::Chat(
+                    chat.clone(),
+                    crate::application::CommentReader::Checked
+                ),
                 &caller("person", "read"),
-                crate::application::CommentReader::Checked,
-                &written.id,
+                &written.id
             )
             .await
             .unwrap()
@@ -3765,10 +3769,12 @@ async fn spec_plugin_010_a_governed_app_saves_into_a_chat_it_creates_and_not_onc
         fixture
             .service
             .artifact_versions(
-                &chat,
+                &crate::application::ArtifactReach::Chat(
+                    chat.clone(),
+                    crate::application::CommentReader::Checked
+                ),
                 &caller("person", "read"),
-                crate::application::CommentReader::Checked,
-                &written.id,
+                &written.id
             )
             .await
             .unwrap()

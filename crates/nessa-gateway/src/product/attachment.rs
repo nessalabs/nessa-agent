@@ -200,11 +200,13 @@ pub(super) async fn dispatch_read(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Some((conversation, stored, offset, max_bytes)) =
-        serde_json::from_value::<ArtifactReadParams>(frame.params)
-            .ok()
-            .and_then(read_request)
-    else {
+    let Ok(params) = serde_json::from_value::<ArtifactReadParams>(frame.params) else {
+        return failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
+    };
+    if params.conversation_id.is_none() {
+        return super::artifacts::read_file(state, session, &frame.id, params).await;
+    }
+    let Some((conversation, stored, offset, max_bytes)) = read_request(params) else {
         return failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
     };
     if let Err(code) = super::read_access::admit_conversation(state, session, &conversation).await {
@@ -344,7 +346,7 @@ async fn read_published(
     }
 }
 
-fn read_success(id: &str, offset: u64, bytes: &[u8]) -> OutgoingMessage {
+pub(super) fn read_success(id: &str, offset: u64, bytes: &[u8]) -> OutgoingMessage {
     success(
         id,
         &ArtifactReadResult {
@@ -357,8 +359,11 @@ fn read_success(id: &str, offset: u64, bytes: &[u8]) -> OutgoingMessage {
 /// The request's conversation, file and range, when each is well formed.
 /// The range's bounds are the held reads' to check.
 fn read_request(params: ArtifactReadParams) -> Option<(ConversationId, Attachment, u64, usize)> {
+    if params.artifact_id.is_some() {
+        return None;
+    }
     Some((
-        ConversationId::new(&params.conversation_id).ok()?,
+        ConversationId::new(params.conversation_id.as_deref()?).ok()?,
         Attachment::new(
             Sha256Digest::parse(&params.digest).ok()?,
             MediaType::parse(&params.mime_type).ok()?,

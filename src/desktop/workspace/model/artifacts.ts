@@ -1,6 +1,36 @@
+import { parseQualifiedId } from "./gateway-id"
+
 export interface ArtifactKey {
-  readonly sessionId: string
+  readonly gatewayId: string
   readonly artifactId: string
+  readonly sessionId?: string
+}
+
+export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
+  return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }
+}
+
+export function artifactIdentity({ gatewayId, artifactId }: ArtifactKey): string {
+  return `${encodeURIComponent(gatewayId)}:${encodeURIComponent(artifactId)}`
+}
+
+export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
+  return a.gatewayId === b.gatewayId && a.artifactId === b.artifactId
+}
+
+const holderScheme = "artifact:"
+
+export function artifactHolder(key: ArtifactKey): string {
+  return `${holderScheme}${artifactIdentity(key)}:${encodeURIComponent(key.sessionId ?? "")}`
+}
+
+export function artifactHeldBy(holder: string): ArtifactKey | undefined {
+  if (!holder.startsWith(holderScheme)) return undefined
+  const [gatewayId = "", artifactId = "", sessionId = ""] = holder
+    .slice(holderScheme.length)
+    .split(":")
+    .map(decodeURIComponent)
+  return { gatewayId, artifactId, ...(sessionId ? { sessionId } : {}) }
 }
 
 export type ArtifactKind = "document" | "page" | "dashboard" | "file"
@@ -144,10 +174,6 @@ export function artifactKindOf(file: {
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
   if (type === "application/vnd.nessa.dashboard+json") return "dashboard"
   return "file"
-}
-
-export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
-  return a.sessionId === b.sessionId && a.artifactId === b.artifactId
 }
 
 export interface ArtifactAsk {

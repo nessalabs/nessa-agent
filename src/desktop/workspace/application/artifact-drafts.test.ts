@@ -7,7 +7,11 @@ import type { FilePart } from "../model/transcript"
 import { artifactDraftInterval, createArtifactDrafts } from "./artifact-drafts"
 import type { ArtifactDraftStore, ArtifactSource } from "./ports"
 
-const key: ArtifactKey = { sessionId: "s1", artifactId: "a".repeat(32) }
+const key: ArtifactKey = {
+  gatewayId: "local",
+  sessionId: "s1",
+  artifactId: "a".repeat(32),
+}
 const file: FilePart = {
   kind: "file",
   artifactId: key.artifactId,

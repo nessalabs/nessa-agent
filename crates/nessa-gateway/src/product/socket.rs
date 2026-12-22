@@ -3652,10 +3652,14 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationStartFresh
         | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactUnpublish
-        | ProductMethod::ArtifactGet
+        | ProductMethod::ArtifactRevise => {
+            let client = places.client;
+            Box::pin(async move {
+                super::conversation::dispatch_from(state, session, frame, initiation, client).await
+            })
+        }
+        ProductMethod::ArtifactGet
         | ProductMethod::ArtifactVersions
-        | ProductMethod::ArtifactRevise
         | ProductMethod::ArtifactComments
         | ProductMethod::ArtifactReplies
         | ProductMethod::ArtifactComment
@@ -3663,6 +3667,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ArtifactResolve => {
             let client = places.client;
             Box::pin(async move {
+                if super::artifacts::names_no_chat(&frame) {
+                    return super::artifacts::dispatch_without_chat(state, session, frame).await;
+                }
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }

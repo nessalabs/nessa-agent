@@ -2,7 +2,7 @@ import {
   firstArtifactChoices,
   type ArtifactChoices,
 } from "../../workspace/model/chat-details"
-import type { ArtifactKey } from "../../workspace/model/artifacts"
+import { artifactIdentity, type ArtifactKey } from "../../workspace/model/artifacts"
 import type { ChatFate } from "../../workspace/model/session-lifecycle"
 import type { FilePart } from "../../workspace/model/transcript"
 
@@ -30,7 +30,8 @@ export interface BrowserTab {
 }
 
 export interface OpenedArtifact {
-  readonly sessionId: string
+  readonly gatewayId: string
+  readonly sessionId?: string
   readonly file: FilePart
 }
 
@@ -43,7 +44,7 @@ export interface ArtifactTab extends OpenedArtifact {
 }
 
 export interface ArtifactChat {
-  readonly sessionId: string
+  readonly sessionId: string | null
   readonly shown: boolean
   readonly fate: ChatFate | null
 }
@@ -70,8 +71,7 @@ export const taskTabId = (issueId: string) => `task:${issueId}`
 export const chatTabId = (sessionId: string) => `chat:${sessionId}`
 export const terminalTabId = (terminalId: string) => `terminal:${terminalId}`
 export const browserTabId = (seq: number) => `web:${seq}`
-export const artifactTabId = ({ sessionId, artifactId }: ArtifactKey) =>
-  `artifact:${encodeURIComponent(sessionId)}:${encodeURIComponent(artifactId)}`
+export const artifactTabId = (key: ArtifactKey) => `artifact:${artifactIdentity(key)}`
 export const newTabId = (seq: number) => `new:${seq}`
 
 export function frontTab(state: ProjectTabs): ProjectTab | null {
@@ -294,7 +294,7 @@ export function openHistory(state: ProjectTabs): ProjectTabs {
 
 export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): ProjectTabs {
   const id = artifactTabId({
-    sessionId: artifact.sessionId,
+    gatewayId: artifact.gatewayId,
     artifactId: artifact.file.artifactId,
   })
   const front = frontTab(state)
@@ -305,7 +305,10 @@ export function openArtifact(state: ProjectTabs, artifact: OpenedArtifact): Proj
     kind: "artifact",
     id,
     choices: firstArtifactChoices,
-    chat: { sessionId: artifact.sessionId, shown: false, fate: null },
+    chat:
+      artifact.sessionId === undefined
+        ? { sessionId: null, shown: false, fate: "deleted" }
+        : { sessionId: artifact.sessionId, shown: false, fate: null },
     gone: false,
   }
   return {
@@ -402,7 +405,7 @@ export function hideArtifactChat(state: ProjectTabs, id: string): ProjectTabs {
 }
 
 export function hasNewChat(tab: ArtifactTab): boolean {
-  return tab.chat.sessionId !== tab.sessionId
+  return tab.chat.sessionId !== null && tab.chat.sessionId !== tab.sessionId
 }
 
 export function browserMoved(
@@ -490,7 +493,7 @@ export function chatSessions(state: ProjectTabs): readonly string[] {
       ? [tab.sessionId]
       : tab.kind === "chats" && tab.peek
         ? [tab.peek]
-        : tab.kind === "artifact" && tab.chat.shown
+        : tab.kind === "artifact" && tab.chat.shown && tab.chat.sessionId !== null
           ? [tab.chat.sessionId]
           : [],
   )

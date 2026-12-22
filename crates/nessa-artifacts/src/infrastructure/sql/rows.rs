@@ -2,7 +2,7 @@ use crate::application::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink,
     LinkedArtifact,
 };
-use crate::application::{RecordsError, StoredFile};
+use crate::application::{Changed, RecordsError, StoredFile};
 use crate::domain::BlobName;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -30,6 +30,15 @@ pub(super) struct Head {
     pub change: u64,
     pub newest: u32,
     pub held: u64,
+}
+
+impl Head {
+    pub fn changed(&self) -> Changed {
+        Changed {
+            id: self.id,
+            change: self.change,
+        }
+    }
 }
 
 pub(super) struct Kept {

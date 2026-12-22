@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { artifactsNamed, openChat, readText, runTurn } from "../artifacts.ts"
+import {
+  artifactsNamed,
+  deleteArtifact,
+  openChat,
+  readText,
+  runTurn,
+} from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
@@ -38,7 +44,7 @@ export default story(
     assert.equal(left.digest, right.digest, "both hold the same bytes")
     assert.notEqual(left.artifactId, right.artifactId, "each name is its own artifact")
 
-    await owner.conversation.unpublish(chat, left.artifactId)
+    await deleteArtifact(owner, left.artifactId)
     assert.deepEqual(await artifactsNamed(owner, chat, "left.md"), [])
     const [kept] = await artifactsNamed(owner, chat, "right.md")
     assert.equal(kept?.artifactId, right.artifactId, "the other artifact stays")
@@ -50,7 +56,7 @@ export default story(
     )
 
     assert.equal(
-      await refusal(owner.conversation.unpublish(chat, left.artifactId)),
+      await refusal(deleteArtifact(owner, left.artifactId)),
       "artifact_not_found",
       "a removed artifact cannot be removed again",
     )

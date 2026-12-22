@@ -13,26 +13,29 @@ import { MenuItem, MenuSeparator } from "../../../ui/menu"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import "./outputs-menu.css"
 import {
+  deleteOutput,
   pinOutput,
   refreshOutputs,
   unpinOutput,
-  unpublishOutput,
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectOutputPins, selectOutputsDeletable } from "../../adapters/store/selectors"
 import { appIdFor, outputActions, type OutputAction } from "../../model/output-actions"
 import { isPinned } from "../../model/output-pins"
+import { artifactHolder, artifactIdentity, type ArtifactKey } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
 
 type Asked = { readonly kind: "delete"; readonly file: FilePart }
 
 export function useOutputsMenu({
+  gatewayId,
   sessionId,
   file,
   refresh = true,
   onDeleted,
 }: {
-  sessionId: string
+  gatewayId: string
+  sessionId: string | undefined
   file: FilePart | undefined
   refresh?: boolean
   onDeleted?: () => void
@@ -40,15 +43,20 @@ export function useOutputsMenu({
   const dispatch = useWorkspaceDispatch()
   const pins = useWorkspaceSelector(selectOutputPins)
   const deletable = useWorkspaceSelector(selectOutputsDeletable)
-  const read = useReadHeldFile(sessionId)
+  const keyed = (target: FilePart): ArtifactKey => ({
+    gatewayId,
+    artifactId: target.artifactId,
+    ...(sessionId === undefined ? {} : { sessionId }),
+  })
+  const read = useReadHeldFile(file && artifactHolder(keyed(file)))
   const install = useInstallPage()
   const [asked, setAsked] = useState<Asked | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const pinned = file ? isPinned(pins, sessionId, file) : false
+  const pinned = file && sessionId ? isPinned(pins, sessionId, file) : false
   const groups = outputActions(file, {
     openWindow: read !== undefined,
     installApp: read !== undefined && install !== undefined,
-    pin: true,
+    pin: sessionId !== undefined,
     delete: deletable,
     refresh,
   })
@@ -62,11 +70,11 @@ export function useOutputsMenu({
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const keyOf = (action: OutputAction, target: FilePart) =>
-    `output:${action}:${sessionId}:${target.artifactId}`
+    `output:${action}:${artifactIdentity(keyed(target))}`
 
   const choose = (action: OutputAction) => {
     if (action === "refresh") {
-      dispatch(refreshOutputs({ sessionId }))
+      if (sessionId !== undefined) dispatch(refreshOutputs({ sessionId }))
       return
     }
     if (!file) return
@@ -87,6 +95,7 @@ export function useOutputsMenu({
           )
         return
       case "pin":
+        if (sessionId === undefined) return
         dispatch(
           pinned ? unpinOutput({ sessionId, file }) : pinOutput({ sessionId, file }),
         )
@@ -150,7 +159,7 @@ export function useOutputsMenu({
         }}
         size="sm"
         title={`Delete ${asked.file.name}?`}
-        description="It’s removed from Outputs with its versions, for good."
+        description={`It’s removed from the Library and every chat, with its versions, for good.${sessionId === undefined ? "" : " Someone else’s only leaves this chat."}`}
         showCloseButton={false}
         data-delete-output=""
         footer={
@@ -168,7 +177,7 @@ export function useOutputsMenu({
                 const target = asked.file
                 const key = keyOf("delete", target)
                 setDeleting(true)
-                void dispatch(unpublishOutput({ sessionId, file: target })).then(
+                void dispatch(deleteOutput(keyed(target))).then(
                   () => {
                     setDeleting(false)
                     setAsked(null)

@@ -424,12 +424,6 @@
       "lane": "artifactReads",
       "result": "ArtifactReadResult"
     },
-    "artifact.unpublish": {
-      "params": "ArtifactUnpublishParams",
-      "grant": "conversation.write",
-      "lane": "controls",
-      "result": "ConversationMutationResult"
-    },
     "artifact.get": {
       "guest": true,
       "params": "ArtifactGetParams",

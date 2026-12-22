@@ -1,7 +1,7 @@
 use crate::support::*;
 use nessa_artifacts::application::{
     ArtifactStoreError, ArtifactWrite, ChatArtifacts, FacetsBound, LibraryOrder, LibraryPlace,
-    LibraryWalk, ListedArtifact, Marked, OpenedMark, RecordsError,
+    LibraryWalk, ListedArtifact, Marked, OpenedMark, RecordsError, UnlinkBy,
 };
 use nessa_artifacts::domain::{FoldedName, Refusal};
 use nessa_sdk::{
@@ -303,7 +303,7 @@ async fn spec_artstore_006_a_chat_reads_only_the_files_of_artifacts_it_links() {
         );
         world
             .store
-            .unlink(made.id, chat(1), by("unlink"), 5)
+            .unlink(made.id, chat(1), by("unlink"), UnlinkBy::ArtifactOwner, 5)
             .await
             .unwrap();
         assert_eq!(

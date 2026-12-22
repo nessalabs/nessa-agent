@@ -1,22 +1,16 @@
-import type { FilePart } from "../../model/transcript"
-import { sessionOf } from "../../application/workspace-state"
+import type { ArtifactKey } from "../../model/artifacts"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-export function unpublishOutput({
-  sessionId,
-  file,
-}: {
-  sessionId: string
-  file: Pick<FilePart, "artifactId">
-}): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, getState, { outputs }) => {
+export function deleteOutput(key: ArtifactKey): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, _getState, { outputs }) => {
     if (!outputs) throw new Error("Published files cannot be deleted here")
-    if (!sessionOf(getState().workspace, sessionId)) throw new Error("No such session")
+    const { sessionId } = key
     try {
-      await outputs.unpublish(sessionId, file.artifactId)
+      await outputs.delete(key)
     } finally {
-      dispatch(workspaceActions.outputsRefreshed({ sessionId }))
+      if (sessionId !== undefined)
+        dispatch(workspaceActions.outputsRefreshed({ sessionId }))
     }
   }
 }

@@ -265,7 +265,7 @@ fn malformed_listing_grammar_is_refused() {
 #[test]
 fn deletion_decoder_reuses_live_grammar_without_tightening_it() {
     let (log, _) = DeletionLog::default()
-        .append(DeletionFence::conversation("conversation/name", false).unwrap());
+        .append(DeletionFence::conversation("conversation/name", 7, false).unwrap());
     let (log, _) = log.append(
         DeletionFence::credential(CredentialKind::Device, "old", Fingerprint::of(b"synthetic"))
             .unwrap(),
@@ -287,7 +287,7 @@ fn deletion_decoder_reuses_live_grammar_without_tightening_it() {
         Err(DeletionReadError::Malformed)
     );
     assert_eq!(
-        ExportFormat.inventory("nessa-deletion-inventory/1\n2 conversation gap\n"),
+        ExportFormat.inventory("nessa-deletion-inventory/1\n2 conversation gap 7\n"),
         Err(DeletionReadError::Malformed)
     );
     assert!(Fingerprint::from_hex(&format!("é{}", "a".repeat(62))).is_err());
