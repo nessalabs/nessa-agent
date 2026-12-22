@@ -1,0 +1,467 @@
+use super::*;
+use nessa_builders::application::{BuildersParts, Caller, Handed, PageBuilders, Pages, Source};
+use nessa_builders::domain::{digest_of, PageHosts};
+use nessa_builders::infrastructure::stand_in::{
+    Fault, StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
+};
+use nessa_builders::infrastructure::{
+    DurableBuildersAudit, SqlReleaseRecords, WirePages, SCHEMA,
+};
+use nessa_cloud_contract::{PageKind as CloudPageKind, PageRole as CloudPageRole};
+use nessa_protocol::product::generated::{
+    Page, PageAccess, PageDraft, PageErrorCode, PageKind, PageLive, PageOptions, PageRole,
+    PageState, PageSummary,
+};
+
+use crate::product::{PageBuilderRoutes, PageViews};
+
+struct Views(Arc<StandInPages>);
+
+#[async_trait::async_trait]
+impl PageViews for Views {
+    async fn view(&self, page: &str) -> Result<Page, PageErrorCode> {
+        let read = Pages::page(self.0.as_ref(), page)
+            .await
+            .map_err(|_| PageErrorCode::NessaCloudUpstreamUnavailable)?;
+        Ok(Page {
+            summary: PageSummary {
+                page_id: read.page,
+                artifact_id: None,
+                kind: PageKind::App,
+                title: read.address,
+                url: read.url,
+                state: PageState::Live,
+                access: PageAccess::Public,
+                role: PageRole::Owner,
+                release: None,
+                artifact_version: None,
+                published_at: None,
+                change: read.revision,
+                seen: read.revision,
+            },
+            options: PageOptions {
+                copies: true,
+                searchable: true,
+            },
+            live: PageLive {
+                together: false,
+                anyone: None,
+                change: 1,
+            },
+            badge: false,
+            server_unlock: None,
+            draft: read.draft.map(|draft| PageDraft {
+                release: draft.release,
+                url: draft.url,
+                artifact_id: None,
+                artifact_version: None,
+                by: draft.by,
+                at: draft.at_ms,
+                has_live: true,
+            }),
+        })
+    }
+}
+
+struct Gateway {
+    state: ProductRouteState,
+    session: AuthenticatedSession,
+    pages: Arc<StandInPages>,
+    shelf: Arc<StandInShelf>,
+    builders: Arc<PageBuilders>,
+    disk: tempfile::TempDir,
+}
+
+const BUILDS: [&str; 3] = ["credential.manage", "conversation.read", "conversation.write"];
+
+impl Gateway {
+    async fn of(service: &Arc<StandInService>, account: &str, grants: &[&str]) -> Self {
+        let disk = tempfile::tempdir().unwrap();
+        let private = disk.path().join("private");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let records = SqlReleaseRecords::new(
+            nessa_sql::SqlStore::sqlite(
+                &private.join("records.db"),
+                SCHEMA,
+                nessa_deployment::Epoch::new(1).unwrap(),
+            )
+            .unwrap(),
+        );
+        let pages = service.as_account(account);
+        let shelf = StandInShelf::new();
+        let builders = Arc::new(PageBuilders::new(BuildersParts {
+            pages: Arc::new(WirePages::new(Arc::new(StandInWire::new(pages.clone())))),
+            shelf: shelf.clone(),
+            records: Arc::new(records.clone()),
+            requests: Arc::new(records),
+            keys: StandInKeys::new(Handed::NoKeyNeeded),
+            maker: StandInMaker::new(pages.clone(), shelf.clone()),
+            audit: Arc::new(DurableBuildersAudit::new(
+                disk.path().join("audit"),
+                Arc::new(|| 7),
+            )),
+            hosts: PageHosts::new("nessa.page"),
+            most_file_bytes: 1000,
+        }));
+        let (state, session) = signed_in(grants).await;
+        let state = state.with_page_builders(Arc::new(PageBuilderRoutes {
+            builders: builders.clone(),
+            views: Arc::new(Views(pages.clone())),
+        }));
+        Self {
+            state,
+            session,
+            pages,
+            shelf,
+            builders,
+            disk,
+        }
+    }
+
+    async fn ask(&self, method: &str, params: Value) -> Result<Value, String> {
+        let mut frame = request("asked", method);
+        frame.params = params;
+        let OutgoingMessage::Response(answer) = dispatch(&self.state, &self.session, frame).await
+        else {
+            panic!("response expected");
+        };
+        match answer.error {
+            None => Ok(answer.payload.unwrap()),
+            Some(error) => Err(error.code),
+        }
+    }
+
+    async fn publish(&self, page: &str, artifact: &str, version: u32) -> Result<(), String> {
+        let caller = Caller {
+            organization_id: "organization".into(),
+            principal_id: "principal".into(),
+            credential_id: "credential".into(),
+        };
+        let read = Pages::page(self.pages.as_ref(), page).await.unwrap();
+        self.builders
+            .may_go_live(&caller, &read, artifact, version)
+            .await
+            .map_err(|problem| problem.cause().to_owned())?;
+        let bytes = self.shelf.versions_of(artifact)[version as usize - 1].clone();
+        let content = StandInService::plain_content(CloudPageKind::App, &bytes);
+        let release = self
+            .pages
+            .service()
+            .start_release(
+                page,
+                self.pages.as_whom(),
+                &format!("make-{artifact}-{version}"),
+                content,
+                vec![bytes.clone()],
+            )
+            .unwrap();
+        self.builders
+            .made(
+                page,
+                &release,
+                &digest_of(&bytes),
+                Source {
+                    artifact: artifact.to_owned(),
+                    version,
+                    note: None,
+                },
+            )
+            .await
+            .unwrap();
+        self.pages
+            .service()
+            .switch(page, self.pages.as_whom(), read.revision, &release)
+            .unwrap();
+        Ok(())
+    }
+
+    fn audited(&self) -> String {
+        let mut kept = String::new();
+        for file in std::fs::read_dir(self.disk.path().join("audit")).unwrap() {
+            kept.push_str(&std::fs::read_to_string(file.unwrap().path()).unwrap());
+        }
+        kept
+    }
+}
+
+async fn signed_in(grants: &[&str]) -> (ProductRouteState, AuthenticatedSession) {
+    let (state, authority) = fixture(MembershipRole::Admin);
+    *authority.snapshot.lock().unwrap() =
+        snapshot_with(MembershipRole::Admin, MembershipStatus::Active, grants);
+    let session = authenticate(&state).await;
+    (state, session)
+}
+
+async fn owned_page() -> (Arc<StandInService>, String, Gateway) {
+    let service = StandInService::new();
+    let page = service.add_page(
+        "trip-planner-dana",
+        CloudPageKind::App,
+        ("user_dana", "Dana"),
+    );
+    let dana = Gateway::of(&service, "user_dana", &BUILDS).await;
+    dana.shelf.put("app", Some(&page), b"first");
+    dana.publish(&page, "app", 1).await.unwrap();
+    (service, page, dana)
+}
+
+#[tokio::test]
+async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
+    let (service, page, dana) = owned_page().await;
+    let invited = dana
+        .ask(
+            "page.invite",
+            json!({"requestId": "invite", "pageId": page, "email": "maya@example.com", "role": "build"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(invited["person"]["state"], "invited");
+    let maya_id = service.join(&page, "user_maya", "Maya", CloudPageRole::Build);
+
+    let maya = Gateway::of(&service, "user_maya", &BUILDS).await;
+    let taken = maya
+        .ask("page.checkOut", json!({"requestId": "take", "pageId": page}))
+        .await
+        .unwrap();
+    let hers = taken["artifactId"].as_str().unwrap().to_owned();
+    let version = maya.shelf.edit(&hers, b"first+maya");
+    dana.shelf.edit("app", b"first+dana");
+    maya.publish(&page, &hers, version).await.unwrap();
+
+    dana.publish(&page, "app", 2).await.unwrap_err();
+    let standing = dana
+        .ask("page.standing", json!({"pageId": page}))
+        .await
+        .unwrap();
+    assert_eq!(standing["hasLive"], false);
+    assert_eq!(standing["live"]["by"], "Maya");
+    assert_eq!(standing["live"]["personId"], maya_id.as_str());
+    assert_ne!(standing["you"], standing["live"]["personId"]);
+
+    let newest = standing["newest"].clone();
+    assert_eq!(
+        dana.ask("page.checkOut", json!({"requestId": "plain", "pageId": page}))
+            .await
+            .unwrap_err(),
+        "unpublished_versions"
+    );
+    assert_eq!(
+        dana.ask(
+            "page.checkOut",
+            json!({"requestId": "old", "pageId": page, "over": 1})
+        )
+        .await
+        .unwrap_err(),
+        "stale_change"
+    );
+    let merged = dana
+        .ask(
+            "page.checkOut",
+            json!({"requestId": "merge", "pageId": page, "over": newest}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(merged["artifactId"], "app");
+    let standing = dana
+        .ask("page.standing", json!({"pageId": page}))
+        .await
+        .unwrap();
+    assert_eq!(standing["merging"], newest);
+    assert_eq!(standing["hasLive"], true);
+}
+
+#[tokio::test]
+async fn people_are_listed_changed_and_removed() {
+    let (service, page, dana) = owned_page().await;
+    service.join(&page, "user_maya", "Maya", CloudPageRole::Build);
+    let listed = dana
+        .ask("page.people", json!({"pageId": page}))
+        .await
+        .unwrap();
+    let maya = listed["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["name"] == "Maya")
+        .unwrap()
+        .clone();
+    let changed = dana
+        .ask(
+            "page.setRole",
+            json!({"requestId": "role", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"], "role": "view"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed["person"]["role"], "view");
+    let old = dana
+        .ask(
+            "page.removePerson",
+            json!({"requestId": "old", "pageId": page, "personId": maya["personId"], "expectedPersonChange": maya["change"]}),
+        )
+        .await;
+    assert_eq!(old.unwrap_err(), "stale_change");
+    let removed = dana
+        .ask(
+            "page.removePerson",
+            json!({"requestId": "gone", "pageId": page, "personId": maya["personId"], "expectedPersonChange": changed["person"]["change"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(removed["personId"], maya["personId"]);
+}
+
+#[tokio::test]
+async fn an_address_that_is_no_email_is_refused_before_it_is_sent() {
+    let (_, page, dana) = owned_page().await;
+    for email in ["", "maya", "@example.com", "maya@", "a b@example.com", "a@b@c"] {
+        let refused = dana
+            .ask(
+                "page.invite",
+                json!({"requestId": "invite", "pageId": page, "email": email, "role": "build"}),
+            )
+            .await;
+        assert_eq!(refused.unwrap_err(), "invalid_request", "{email}");
+    }
+    assert!(!dana.pages.calls().iter().any(|(name, _)| *name == "invite"));
+}
+
+#[tokio::test]
+async fn a_copy_keeps_the_name_in_the_link_on_this_computer() {
+    let (service, page, _) = owned_page().await;
+    service.change(&page, |page| page.options.copies = true);
+    let reader = Gateway::of(&service, "user_someone", &BUILDS).await;
+    let copied = reader
+        .ask(
+            "page.copy",
+            json!({"requestId": "copy", "url": "https://trip-planner-dana.nessa.page/#secret-name", "place": {}}),
+        )
+        .await
+        .unwrap();
+    assert!(copied["artifactId"].is_string());
+    assert!(!reader.audited().contains("secret-name"));
+    assert!(reader.audited().contains("trip-planner-dana"));
+    assert!(reader
+        .pages
+        .calls()
+        .iter()
+        .all(|(_, asked)| !asked.contains("secret-name")));
+}
+
+#[tokio::test]
+async fn making_an_artifact_also_needs_the_right_to_write_chats() {
+    let (service, page, _) = owned_page().await;
+    let limited = Gateway::of(&service, "user_dana", &["credential.manage"]).await;
+    for (method, params) in [
+        ("page.checkOut", json!({"requestId": "take", "pageId": page})),
+        (
+            "page.copy",
+            json!({"requestId": "copy", "url": "https://trip-planner-dana.nessa.page", "place": {}}),
+        ),
+    ] {
+        assert_eq!(limited.ask(method, params).await.unwrap_err(), "forbidden");
+    }
+    assert!(limited.shelf.artifacts().is_empty());
+    limited
+        .ask("page.people", json!({"pageId": page}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_draft_opens_and_closes() {
+    let (_, page, dana) = owned_page().await;
+    dana.shelf.edit("app", b"second");
+    let opened = dana
+        .ask(
+            "page.publishDraft",
+            json!({"requestId": "draft", "pageId": page, "artifactId": "app", "version": 2}),
+        )
+        .await
+        .unwrap();
+    let release = opened["page"]["draft"]["release"].clone();
+    assert!(release.is_string());
+    let closed = dana
+        .ask(
+            "page.closeDraft",
+            json!({"requestId": "close", "pageId": page, "release": release}),
+        )
+        .await
+        .unwrap();
+    assert!(closed["page"].get("draft").is_none());
+}
+
+#[tokio::test]
+async fn an_earlier_save_is_listed_and_put_back() {
+    let (service, page, dana) = owned_page().await;
+    let save = service.add_save(&page);
+    let listed = dana.ask("page.saves", json!({"pageId": page})).await.unwrap();
+    assert_eq!(listed["saves"][0]["saveId"], save.as_str());
+    let live = Pages::live_page(dana.pages.as_ref(), &page).await.unwrap();
+    let put = dana
+        .ask(
+            "page.restoreSave",
+            json!({"requestId": "back", "pageId": page, "saveId": save, "expectedLiveChange": live.revision}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(put["page"]["summary"]["pageId"], page.as_str());
+}
+
+#[tokio::test]
+async fn an_answer_that_got_lost_is_unconfirmed_and_a_read_is_unavailable() {
+    let (_, page, dana) = owned_page().await;
+    dana.pages.fail_next("invite", [Fault::AnswerLost]);
+    let lost = dana
+        .ask(
+            "page.invite",
+            json!({"requestId": "invite", "pageId": page, "email": "maya@example.com", "role": "build"}),
+        )
+        .await;
+    assert_eq!(lost.unwrap_err(), "publish_unconfirmed");
+    dana.pages.fail_next("members", [Fault::Offline]);
+    let unread = dana.ask("page.people", json!({"pageId": page})).await;
+    assert_eq!(unread.unwrap_err(), "nessa_cloud_upstream_unavailable");
+}
+
+#[tokio::test]
+async fn a_long_name_still_fits_the_answer() {
+    let (service, page, dana) = owned_page().await;
+    let name = "名".repeat(200);
+    service.join(&page, "user_maya", &name, CloudPageRole::Build);
+    let listed = dana
+        .ask("page.people", json!({"pageId": page}))
+        .await
+        .unwrap();
+    let shown = listed["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|person| person["name"].as_str())
+        .find(|shown| shown.starts_with('名'))
+        .unwrap()
+        .to_owned();
+    assert_eq!(shown.len(), 318);
+    assert!(name.starts_with(&shown));
+}
+
+#[tokio::test]
+async fn an_id_that_is_none_is_refused_before_it_is_recorded() {
+    let (_, _, dana) = owned_page().await;
+    for (method, params) in [
+        (
+            "page.checkOut",
+            json!({"requestId": "one", "pageId": "maya@example.com"}),
+        ),
+        (
+            "page.removePerson",
+            json!({"requestId": "one", "pageId": "page_1", "personId": "maya@example.com", "expectedPersonChange": 1}),
+        ),
+        (
+            "page.copy",
+            json!({"requestId": "one", "url": "https://trip-planner-dana.nessa.page", "place": {"folderId": "maya@example.com"}}),
+        ),
+    ] {
+        assert_eq!(dana.ask(method, params).await.unwrap_err(), "invalid_request");
+    }
+    assert!(!dana.disk.path().join("audit").exists());
+}

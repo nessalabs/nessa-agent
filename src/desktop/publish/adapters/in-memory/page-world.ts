@@ -19,7 +19,14 @@ export type HeldDraft = Omit<PageDraft, "hasLive"> & {
 export interface HeldPage {
   readonly page: Omit<
     PublishedPage,
-    "badge" | "ready" | "releaseId" | "liveVersion" | "publishedAt" | "draft"
+    | "address"
+    | "accessFixed"
+    | "badge"
+    | "ready"
+    | "releaseId"
+    | "liveVersion"
+    | "publishedAt"
+    | "draft"
   > & { readonly draft?: HeldDraft }
   readonly releases: readonly Omit<PageRelease, "live">[]
   readonly liveId: string
@@ -79,7 +86,12 @@ function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolea
   )
 }
 
+export function hasSharedContent({ page, contents }: HeldPage): boolean {
+  return page.kind === "app" && contents.length > 0
+}
+
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
+  if (hasSharedContent(held)) refuse({ kind: "shared_content_stays" })
   const releaseId = tools.newId("release")
   const kept = withDraft(held, undefined)
   return {

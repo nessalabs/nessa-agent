@@ -34,6 +34,7 @@ import { LinkPreviewHost } from "../link-preview/link-preview-host"
 import { useLinkClicks } from "../link-preview/use-link-clicks"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
 import { onPageView } from "../../model/sidebar-view"
+import { ShareBoxHost } from "../../../publish"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -280,6 +281,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         <PlaceView />
                       </Covered>
                       <ShareDialogHost />
+                      <ShareBoxHost />
                       <ChannelSettingsHost
                         request={channelSettings}
                         onClose={onCloseChannelSettings}
