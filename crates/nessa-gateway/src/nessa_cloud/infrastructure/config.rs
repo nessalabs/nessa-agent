@@ -83,6 +83,7 @@ impl CloudEndpoint for ConfiguredCloudEndpoint {
         &self,
         redirect_uri: &str,
         state: &str,
+        sealing: &str,
         provider: Option<SignInProvider>,
     ) -> String {
         let mut url = self
@@ -96,6 +97,7 @@ impl CloudEndpoint for ConfiguredCloudEndpoint {
             pairs.append_pair("device", &self.gateway_key.device_id());
             pairs.append_pair("redirect_uri", redirect_uri);
             pairs.append_pair("state", state);
+            pairs.append_pair("sealing", sealing);
             if let Some(provider) = provider {
                 pairs.append_pair("provider", provider.as_str());
             }

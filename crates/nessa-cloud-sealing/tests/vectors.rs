@@ -5,12 +5,12 @@ use nessa_cloud_contract::{
 use nessa_cloud_sealing::{
     account_key_statement, approval_number, approval_promise, artifact_key_statement, bound,
     can_be_locked_for, check_code, copy_statement, device_statement, from_text, from_text_32,
-    lock_account_secret, lock_artifact_key, next_account_key_statement, open_account_secret,
-    open_artifact_key, open_content, public_half, seal_content, sign_as_device, signed_by,
-    signing_half, to_text, AccountKeys, AccountSecret, AccountSecretFor, AccountSecretLock,
-    Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking, CopyStatement,
-    DeviceStatement, Entropy, Field, Halves, SealingProblem, SealingSecret, SigningSecret,
-    CONTENT_OVERHEAD,
+    lock_account_secret, lock_artifact_key, lock_sign_in, next_account_key_statement,
+    open_account_secret, open_artifact_key, open_content, open_sign_in, public_half, seal_content,
+    sign_as_device, signed_by, signing_half, to_text, AccountKeys, AccountSecret, AccountSecretFor,
+    AccountSecretLock, Answering, ApprovalNonce, ArtifactKeyLock, ArtifactSecret, Asking,
+    CopyStatement, DeviceStatement, Entropy, Field, Halves, SealingProblem, SealingSecret,
+    SignInLock, SigningSecret, CONTENT_OVERHEAD,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -32,7 +32,7 @@ impl Entropy for Dry {
     }
 }
 
-const CHECKED: [(&str, &str); 25] = [
+const CHECKED: [(&str, &str); 27] = [
     ("makes", "device_from_seed"),
     ("makes", "introduce_device"),
     ("makes", "check_code"),
@@ -42,6 +42,7 @@ const CHECKED: [(&str, &str); 25] = [
     ("makes", "account_from_secret"),
     ("makes", "lock_account_secret"),
     ("makes", "lock_artifact_key"),
+    ("makes", "lock_sign_in"),
     ("makes", "seal"),
     ("makes", "sign_account_key"),
     ("makes", "sign_next_account_key"),
@@ -52,6 +53,7 @@ const CHECKED: [(&str, &str); 25] = [
     ("makes", "approval_number"),
     ("opens", "open_artifact_key"),
     ("opens", "open_account_secret"),
+    ("opens", "open_sign_in"),
     ("opens", "open"),
     ("opens", "check_account_key"),
     ("opens", "check_next_account_key"),
@@ -272,6 +274,35 @@ fn what_this_locks_opens_again_and_never_looks_the_same() {
                 .unwrap()
                 .expose(),
             secret.expose(),
+            "{name}"
+        );
+    }
+    for (name, input, _) in cases("makes", "lock_sign_in") {
+        let answer = text(&input["answer"]).as_bytes();
+        let locked = lock_sign_in(&System, answer, sign_in_lock(&input), &half).unwrap();
+        let opened = open_sign_in(&mine, sign_in_lock(&input), &locked).unwrap();
+        assert_eq!(opened.as_slice(), answer, "{name}");
+    }
+}
+
+fn sign_in_lock(input: &Value) -> SignInLock<'_> {
+    SignInLock {
+        device: text(&input["device"]),
+        state: text(&input["state"]),
+    }
+}
+
+#[test]
+fn the_answer_to_a_sign_in_opens_only_for_the_one_that_asked() {
+    for (name, input, output) in cases("opens", "open_sign_in") {
+        let result = open_sign_in(
+            &sealing_secret(&input["sealingSecret"]),
+            sign_in_lock(&input),
+            text(&input["locked"]),
+        );
+        assert_eq!(
+            opened(result, |one| String::from_utf8(one.to_vec()).unwrap()),
+            output,
             "{name}"
         );
     }

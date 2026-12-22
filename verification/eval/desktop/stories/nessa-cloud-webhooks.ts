@@ -1,12 +1,9 @@
 import assert from "node:assert/strict"
 import {
-  createCipheriv,
   createHash,
   createHmac,
   createPublicKey,
-  diffieHellman,
   generateKeyPairSync,
-  hkdfSync,
   randomBytes,
   sign,
   verify,
@@ -18,76 +15,16 @@ import { zstdCompressSync } from "node:zlib"
 import type { WebSocket } from "ws"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
+import { sealTo } from "../hpke.ts"
 import { writeCloudConfig } from "../nessa-cloud-config.ts"
+import { returnFromSignIn } from "../sign-in-answer.ts"
 import { settled } from "../conversations.ts"
 
 const ADMISSION_CONTEXT = Buffer.from("nessa-hooks-admission-v1\0", "utf8")
 const WS_CHALLENGE_CONTEXT = Buffer.from("nessa-hooks-ws-v1\0", "utf8")
 const ENVELOPE_AAD_PREFIX = Buffer.from("nessa-hooks-v1", "utf8")
 const ENVELOPE_INFO = Buffer.from("nessa-hooks-hpke-v1", "utf8")
-const KEM_SUITE_ID = Buffer.from([0x4b, 0x45, 0x4d, 0x00, 0x20])
-const HPKE_SUITE_ID = Buffer.from([
-  0x48, 0x50, 0x4b, 0x45, 0x00, 0x20, 0x00, 0x01, 0x00, 0x03,
-])
-const HPKE_VERSION = Buffer.from("HPKE-v1", "utf8")
-const X25519_SPKI_PREFIX = Buffer.from("302a300506032b656e032100", "hex")
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex")
-
-function hkdfExtract(salt: Buffer, ikm: Buffer): Buffer {
-  const key = salt.length === 0 ? Buffer.alloc(32, 0) : salt
-  return createHmac("sha256", key).update(ikm).digest()
-}
-
-function labeledExtract(
-  suiteId: Buffer,
-  salt: Buffer,
-  label: string,
-  ikm: Buffer,
-): Buffer {
-  const labeledIkm = Buffer.concat([
-    HPKE_VERSION,
-    suiteId,
-    Buffer.from(label, "utf8"),
-    ikm,
-  ])
-  return hkdfExtract(salt, labeledIkm)
-}
-
-function labeledExpand(
-  suiteId: Buffer,
-  prk: Buffer,
-  label: string,
-  info: Buffer,
-  length: number,
-): Buffer {
-  const lenBuf = Buffer.alloc(2)
-  lenBuf.writeUInt16BE(length, 0)
-  const labeledInfo = Buffer.concat([
-    lenBuf,
-    HPKE_VERSION,
-    suiteId,
-    Buffer.from(label, "utf8"),
-    info,
-  ])
-  const out = Buffer.alloc(length)
-  let prev = Buffer.alloc(0)
-  let offset = 0
-  let counter = 1
-  while (offset < length) {
-    const block = createHmac("sha256", prk)
-      .update(prev)
-      .update(labeledInfo)
-      .update(Buffer.from([counter]))
-      .digest()
-    const take = Math.min(block.length, length - offset)
-    block.copy(out, offset, 0, take)
-    offset += take
-    prev = block
-    counter += 1
-  }
-  void hkdfSync
-  return out
-}
 
 function padmePaddedLen(len: number): number {
   if (len <= 64) return 64
@@ -146,42 +83,6 @@ function sealWebhookEnvelope(params: {
   plaintext.writeUInt32BE(compressed.length, 0)
   compressed.copy(plaintext, 4)
 
-  const eph = generateKeyPairSync("x25519")
-  const ephSpki = eph.publicKey.export({ format: "der", type: "spki" })
-  const encappedPk = Buffer.from(ephSpki.subarray(ephSpki.length - 32))
-  const recipientKeyObj = createPublicKey({
-    key: Buffer.concat([X25519_SPKI_PREFIX, params.recipientPk]),
-    format: "der",
-    type: "spki",
-  })
-  const dh = diffieHellman({ privateKey: eph.privateKey, publicKey: recipientKeyObj })
-  const kemContext = Buffer.concat([encappedPk, params.recipientPk])
-  const eaePrk = labeledExtract(KEM_SUITE_ID, Buffer.alloc(0), "eae_prk", dh)
-  const sharedSecret = labeledExpand(
-    KEM_SUITE_ID,
-    eaePrk,
-    "shared_secret",
-    kemContext,
-    32,
-  )
-
-  const pskIdHash = labeledExtract(
-    HPKE_SUITE_ID,
-    Buffer.alloc(0),
-    "psk_id_hash",
-    Buffer.alloc(0),
-  )
-  const infoHash = labeledExtract(
-    HPKE_SUITE_ID,
-    Buffer.alloc(0),
-    "info_hash",
-    ENVELOPE_INFO,
-  )
-  const ksContext = Buffer.concat([Buffer.from([0x00]), pskIdHash, infoHash])
-  const secretPrk = labeledExtract(HPKE_SUITE_ID, sharedSecret, "secret", Buffer.alloc(0))
-  const aeadKey = labeledExpand(HPKE_SUITE_ID, secretPrk, "key", ksContext, 32)
-  const baseNonce = labeledExpand(HPKE_SUITE_ID, secretPrk, "base_nonce", ksContext, 12)
-
   const aad = buildEnvelopeAad(
     params.gatewayKey,
     params.keyId,
@@ -189,16 +90,12 @@ function sealWebhookEnvelope(params: {
     params.seq,
     params.receivedAt,
   )
-  const cipher = createCipheriv("chacha20-poly1305", aeadKey, baseNonce, {
-    authTagLength: 16,
+  return sealTo(params.recipientPk, {
+    cipher: "chacha20-poly1305",
+    info: ENVELOPE_INFO,
+    additional: aad,
+    plain: plaintext,
   })
-  cipher.setAAD(aad, { plaintextLength: plaintext.length })
-  const ct = Buffer.concat([
-    cipher.update(plaintext),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ])
-  return Buffer.concat([encappedPk, ct])
 }
 
 export default story(
@@ -274,8 +171,6 @@ export default story(
       if (parsed.pathname === "/desktop/enroll") {
         const gatewayKey = parsed.searchParams.get("gateway_key") ?? ""
         enrolledGatewayKey = Buffer.from(gatewayKey, "hex")
-        const redirectUri = parsed.searchParams.get("redirect_uri") ?? ""
-        const state = parsed.searchParams.get("state") ?? ""
         const exp = 2_100_000_000
         const claims = {
           user_id: "user_eval_hooks_1",
@@ -304,22 +199,16 @@ export default story(
           issuerPriv,
         )
         const admissionToken = `${payloadBytes.toString("base64url")}.${signature.toString("base64url")}`
-        const bundle = Buffer.from(
-          JSON.stringify({
-            userId: "user_eval_hooks_1",
-            username: "hooks-octo",
-            email: "hooks-octo@example.com",
-            tier: "pro",
-            expiresAt: exp,
-            hooksUrl: hooksOrigin,
-            hooksAdmissionToken: admissionToken,
-          }),
-          "utf8",
-        ).toString("base64url")
-        const callback = new URL(redirectUri)
-        callback.searchParams.set("state", state)
-        callback.searchParams.set("bundle", bundle)
-        res.writeHead(302, { location: callback.toString() }).end()
+        const location = returnFromSignIn(parsed, {
+          userId: "user_eval_hooks_1",
+          username: "hooks-octo",
+          email: "hooks-octo@example.com",
+          tier: "pro",
+          expiresAt: exp,
+          hooksUrl: hooksOrigin,
+          hooksAdmissionToken: admissionToken,
+        })
+        res.writeHead(302, { location }).end()
         return
       }
 
