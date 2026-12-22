@@ -5059,6 +5059,17 @@ describe("MCP Apps (#384)", () => {
     ])
   })
 
+  it("[LIBTAB-003|unit|only-its-computer-says-a-chat-is-deleted] tells a deleted chat from one that is only not listed", async () => {
+    const { gateway, source } = withApps()
+    await expect(source.chatFate?.(conversationA)).resolves.toBe("kept")
+    gateway.once("whoami", () => Promise.reject(rpcCode("conversation_deleted")))
+    await expect(source.chatFate?.(conversationA)).resolves.toBe("deleted")
+    gateway.once("whoami", () => Promise.reject(rpcCode("conversation_not_found")))
+    await expect(source.chatFate?.(conversationA)).resolves.toBe("missing")
+    gateway.once("whoami", () => Promise.reject(rpcCode("temporarily_unavailable")))
+    await expect(source.chatFate?.(conversationA)).rejects.toBeDefined()
+  })
+
   it("a subscription refused as deleted, even as a control error, is forgotten too", async () => {
     const { gateway, source, told } = withApps()
     gateway.once("subscribe", () => Promise.reject(rpcCode("conversation_deleted")))

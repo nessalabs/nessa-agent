@@ -319,7 +319,7 @@ export function sendMessage({
   voiceGrantId,
   spoken = false,
   selection,
-  artifact,
+  artifact: named,
 }: {
   sessionId: string
   artifact?: ArtifactAsk
@@ -358,6 +358,7 @@ export function sendMessage({
       return "not-asked"
     const team = teamChat(state, sessionId)
     const session = sessionOf(state, sessionId)
+    const artifact = named ?? entry(state.drafts, sessionId)?.about
     const target =
       team && session && knownToSource(session)
         ? profileTurnNow(state, sessionId)?.selection

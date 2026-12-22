@@ -191,6 +191,21 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(agent.version.author.app).toBeUndefined()
   })
 
+  it.each(["conversation_not_found", "conversation_deleted", "artifact_not_found"])(
+    "[LIBTAB-010|unit|an-artifact-gone-with-its-chat] reads %s as an artifact that is not there",
+    async (code) => {
+      const source = artifactsGateway(
+        () =>
+          Promise.resolve({
+            artifacts: { versions: () => Promise.reject(new NessaRpcError(code, "no")) },
+            attachments: {},
+          } as unknown as ArtifactsClient),
+        () => Promise.resolve(),
+      )
+      await expect(source.newest(key)).rejects.toMatchObject({ refusal: "not-found" })
+    },
+  )
+
   it("[ARTIFACT-018] keeps the thread on the newest version when it was made for one", async () => {
     const answer = await reading([record(1, "c".repeat(32))]).newest(key)
     expect(answer.version.commentId).toBe("c".repeat(32))
