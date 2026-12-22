@@ -203,16 +203,16 @@ impl ConversationService {
         history: &[InvocationRecord],
     ) -> Result<Vec<(usize, String)>, ConversationError> {
         let receipts = self.ordered_mutations(caller).await?;
-        let mut changed = self.inner.summaries.changed_decisions(id).await?;
+        let mut follow_ups = self.inner.summaries.follow_ups(id).await?;
         let mut people = Vec::new();
         for record in history {
             if record.request.user_message.sender() != &MessageSender::Person {
                 continue;
             }
-            let message = SubmittedMessage {
+            let mut message = SubmittedMessage {
                 expected_ask_id: None,
                 returns_ask: false,
-                follow_up_of: changed.remove(record.request.execution_id.as_str()),
+                follow_up_of: None,
                 expected_selection: None,
                 sent_from: None,
                 voice_grant_id: None,
@@ -256,32 +256,41 @@ impl ConversationService {
             } else {
                 SubmissionMode::Steer
             };
-            let Some(index) = receipts.iter().position(|receipt| {
-                if receipt.binding().operation() != MutationOperation::Submit
-                    || receipt.outcome() != Some(MutationOutcome::Dispatched)
-                    || receipt.binding().target() != &conversation_session(id)
-                    || receipt.binding().turn_id().as_str() != record.request.execution_id.as_str()
-                {
-                    return false;
-                }
-                let Ok(principal) = PrincipalId::new(receipt.binding().actor().principal_id())
-                else {
-                    return false;
-                };
-                let mut sender = caller.clone();
-                sender.principal_id = principal;
-                sender.surface_id = record.actor.surface_id().into();
-                sender.action_id = record.actor.request_id().into();
-                super::mutation::submit_binding(
-                    id,
-                    &sender,
-                    record.request.execution_id.as_str(),
-                    &message,
-                    mode,
-                    None,
-                )
-                .is_ok_and(|expected| receipt.binding() == &expected)
-            }) else {
+            let named = follow_ups
+                .remove(record.request.execution_id.as_str())
+                .unwrap_or_default();
+            let named = std::iter::once(None).chain(named.into_iter().map(Some));
+            let index = named.into_iter().find_map(|ask| {
+                message.follow_up_of = ask;
+                receipts.iter().position(|receipt| {
+                    if receipt.binding().operation() != MutationOperation::Submit
+                        || receipt.outcome() != Some(MutationOutcome::Dispatched)
+                        || receipt.binding().target() != &conversation_session(id)
+                        || receipt.binding().turn_id().as_str()
+                            != record.request.execution_id.as_str()
+                    {
+                        return false;
+                    }
+                    let Ok(principal) = PrincipalId::new(receipt.binding().actor().principal_id())
+                    else {
+                        return false;
+                    };
+                    let mut sender = caller.clone();
+                    sender.principal_id = principal;
+                    sender.surface_id = record.actor.surface_id().into();
+                    sender.action_id = record.actor.request_id().into();
+                    super::mutation::submit_binding(
+                        id,
+                        &sender,
+                        record.request.execution_id.as_str(),
+                        &message,
+                        mode,
+                        None,
+                    )
+                    .is_ok_and(|expected| receipt.binding() == &expected)
+                })
+            });
+            let Some(index) = index else {
                 continue;
             };
             let expected = receipts[index].binding().clone();

@@ -50,8 +50,9 @@ start removes it).
 
 Metadata version 26 moves the auto-pick setting into the decision helper's
 settings, as who settles easy choices and after how long, drops the separate
-decision settings table, and keeps the changes a person sent to a settled
-decision on that decision. Starting this build with version 25 and no newer
+decision settings table, keeps the changes a person sent to a settled
+decision on that decision, and remembers which decision each such message names.
+Starting this build with version 25 and no newer
 channels file removes the conversations folder, including channels and session
 history. The regression `version_25_resets_to_version_26` exercises the reset
 and reopens an empty store.

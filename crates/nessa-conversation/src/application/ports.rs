@@ -999,6 +999,20 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, HashMap<String, String>> {
         Box::pin(async { Ok(HashMap::new()) })
     }
+    fn record_follow_up(
+        &self,
+        _conversation_id: &ConversationId,
+        _execution: &str,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn follow_ups(
+        &self,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, Vec<String>>> {
+        Box::pin(async { Ok(HashMap::new()) })
+    }
     fn withdraw_decision_change(
         &self,
         _conversation_id: &ConversationId,

@@ -3228,6 +3228,26 @@ impl ConversationSummaries for LocalConversationStore {
         let conversation_id = conversation_id.clone();
         self.run(move |connection| decision_helper::changed_decisions(connection, &conversation_id))
     }
+    fn record_follow_up(
+        &self,
+        conversation_id: &ConversationId,
+        execution: &str,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, ()> {
+        let conversation_id = conversation_id.clone();
+        let execution = execution.to_owned();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::record_follow_up(connection, &conversation_id, &execution, &ask_id)
+        })
+    }
+    fn follow_ups(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, Vec<String>>> {
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| decision_helper::follow_ups(connection, &conversation_id))
+    }
     fn withdraw_decision_change(
         &self,
         conversation_id: &ConversationId,

@@ -230,7 +230,10 @@ when {
 @id("owner.decision_read")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"decision.read",
+    action in [
+        NessaConversation::Action::"decision.read",
+        NessaConversation::Action::"decision.follow_up"
+    ],
     resource is NessaConversation::Conversation
 )
 when {

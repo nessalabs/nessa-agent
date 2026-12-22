@@ -216,6 +216,14 @@
             },
             "additionalAttributes": false
           },
+          "followUp": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "initiator": { "type": "String", "required": true }
+            },
+            "additionalAttributes": false
+          },
           "ruleChange": {
             "type": "Record",
             "required": false,
@@ -936,6 +944,15 @@
         }
       },
       "decision.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "decision.follow_up": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

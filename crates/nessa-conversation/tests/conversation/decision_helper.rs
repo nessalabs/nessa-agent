@@ -1765,15 +1765,37 @@ async fn spec_dhlp_012_a_change_is_the_persons_own_turn() {
             .any(|record| record.request.execution_id.as_str() == "change-1")
     })
     .await;
+    write(
+        &h,
+        "CREATE TRIGGER lose_changes AFTER UPDATE OF changes_json ON owner_decisions
+         BEGIN SELECT RAISE(ABORT, 'lost'); END",
+    );
+    follow_up(&h, &receipts, &asking, "owner", "change-lost", &key('1'))
+        .await
+        .unwrap();
+    assert_eq!(changes(&h).await, ["change-1"]);
+    eventually("the unkept change is in the settled history", async || {
+        history = h
+            .service
+            .settled_history(&asking, &reader)
+            .await
+            .unwrap_or_default();
+        history
+            .iter()
+            .any(|record| record.request.execution_id.as_str() == "change-lost")
+    })
+    .await;
     let people = h
         .service
         .person_turns(&asking, &reader, &history)
         .await
         .unwrap();
-    assert!(
-        people.iter().any(|(_, execution)| execution == "change-1"),
-        "[DHLP-012|service] {people:?}"
-    );
+    for sent in ["change-1", "change-lost"] {
+        assert!(
+            people.iter().any(|(_, execution)| execution == sent),
+            "[DHLP-012|service] {people:?}"
+        );
+    }
 }
 
 #[tokio::test]

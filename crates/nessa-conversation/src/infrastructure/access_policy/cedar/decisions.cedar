@@ -77,6 +77,17 @@ unless {
     !context.settle.helper.access
 };
 
+@id("decision.follow_up_person_only")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.follow_up",
+    resource
+)
+unless {
+    context has followUp &&
+    ["owner", "shared"].contains(context.followUp.initiator)
+};
+
 @id("decision.voice_only_easy")
 forbid (
     principal,

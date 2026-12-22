@@ -25,6 +25,9 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
 use nessa_protocol::conversation::view::DecisionActor;
+use nessa_sdk::domain::agent_execution::executions::{
+    AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -4197,6 +4200,46 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn spec_dhlp_012_only_the_person_asked_sends_a_change() {
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org-1", "person-1", false);
+    let caller = |who: &str| crate::application::ConversationCaller {
+        organization_id: organization("org-1"),
+        principal_id: principal(who),
+        surface_id: "desktop".into(),
+        action_id: "change".into(),
+        person: None,
+    };
+    let owner = Initiator::Owner;
+    let shared = Initiator::Shared(SharedInitiator::new("person-2").unwrap());
+    let grant = Initiator::Grant(GrantInitiator::new("phone", 1).unwrap());
+    let agent = Initiator::Agent(
+        AgentSource::new(
+            &record.id().to_string(),
+            ExecutionId::new("source").unwrap(),
+        )
+        .unwrap(),
+    );
+    for (who, asked_of, initiator, allowed) in [
+        ("person-1", None, &owner, true),
+        ("person-2", Some("person-2"), &shared, true),
+        ("person-1", Some("person-2"), &owner, false),
+        ("person-2", None, &shared, false),
+        ("person-1", None, &grant, false),
+        ("person-1", None, &agent, false),
+    ] {
+        assert_eq!(
+            access
+                .may_follow_up(&record, asked_of, &caller(who), initiator)
+                .unwrap(),
+            allowed,
+            "[DHLP-012|cedar] {who} {asked_of:?} {initiator:?}"
+        );
     }
 }
 

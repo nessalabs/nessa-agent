@@ -10,6 +10,7 @@ use nessa_protocol::conversation::view::{
     MAX_DECISION_ANSWER_BYTES,
 };
 use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
 
 use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
 use super::settled_turns::{ended_unread, invocation};
@@ -629,7 +630,9 @@ impl ConversationService {
         &self,
         conversation: &ConversationId,
         caller: &ConversationCaller,
+        initiator: &Initiator,
         ask_id: &str,
+        execution: &str,
     ) -> Result<(), ConversationError> {
         let row = self
             .inner
@@ -642,12 +645,15 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         if !self
             .access()
-            .may_read_decision(&record, row.asked_of.as_deref(), caller)?
+            .may_follow_up(&record, row.asked_of.as_deref(), caller, initiator)?
             || !matches!(row.outcome, Some(OwnerDecisionOutcome::Decided { .. }))
         {
             return Err(ConversationError::AskNotSettled);
         }
-        Ok(())
+        self.inner
+            .summaries
+            .record_follow_up(conversation, execution, ask_id)
+            .await
     }
 
     async fn change_history(&self, conversation: &ConversationId) -> Vec<InvocationRecord> {

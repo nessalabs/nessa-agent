@@ -393,6 +393,45 @@ pub(super) fn changed_decisions(
         .map_err(failed)
 }
 
+pub(super) fn record_follow_up(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    execution: &str,
+    ask_id: &str,
+) -> Result<(), ConversationError> {
+    connection
+        .prepare_cached(
+            "INSERT OR IGNORE INTO decision_follow_ups (conversation_id, execution, ask_id)
+             VALUES (?1, ?2, ?3)",
+        )
+        .map_err(failed)?
+        .execute(params![conversation_id.to_string(), execution, ask_id])
+        .map_err(failed)?;
+    Ok(())
+}
+
+pub(super) fn follow_ups(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> Result<HashMap<String, Vec<String>>, ConversationError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT execution, ask_id FROM decision_follow_ups WHERE conversation_id = ?1",
+        )
+        .map_err(failed)?;
+    let mut rows = statement
+        .query([conversation_id.to_string()])
+        .map_err(failed)?;
+    let mut named: HashMap<String, Vec<String>> = HashMap::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        named
+            .entry(row.get(0).map_err(failed)?)
+            .or_default()
+            .push(row.get(1).map_err(failed)?);
+    }
+    Ok(named)
+}
+
 pub(super) fn withdraw_decision_change(
     connection: &mut Connection,
     conversation_id: &ConversationId,

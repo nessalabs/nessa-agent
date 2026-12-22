@@ -137,6 +137,8 @@ stateDiagram-v2
   settles anything, so a newer ask in the same chat keeps waiting. A
   message that ends before the agent reads it (removed, stopped, its share ended,
   its chat closed) drops that change, and a retried send does not bring it back.
+  Cedar decides who may send one (`decision.follow_up_person_only`), and which
+  decision the message names is saved before it is sent.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
   owe `learn-<askId>` (never bind or take-back). A background loop submits the
   turn under that stable id and sets `learn_closed_at_ms` only after the helper

@@ -243,6 +243,12 @@ CREATE TABLE owner_decisions (
     CHECK ((reopened_ask_id IS NULL) = (reopened_by IS NULL) AND (reopened_ask_id IS NULL) = (reopened_at_ms IS NULL)),
     PRIMARY KEY (conversation_id, ask_id)
 ) STRICT;
+CREATE TABLE decision_follow_ups (
+    conversation_id TEXT NOT NULL REFERENCES conversations (id),
+    execution TEXT NOT NULL,
+    ask_id TEXT NOT NULL,
+    PRIMARY KEY (conversation_id, execution, ask_id)
+) STRICT, WITHOUT ROWID;
 CREATE INDEX owner_decisions_by_ask ON owner_decisions (ask_id);
 CREATE INDEX owner_decisions_project_log ON owner_decisions (organization_id, asked_of, project_id);
 CREATE INDEX owner_decisions_screening_due ON owner_decisions (screening_deadline_ms)
