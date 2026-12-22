@@ -5,9 +5,10 @@ use super::{
 };
 use crate::conversation::application::{
     error_code, ArtifactKind as Kind, ConversationError, LibraryAsk, LibraryCursor, LibraryPage,
-    LibraryReach, LibraryRow, LibrarySort, ListedActor, ListingPlace,
+    LibraryReach, LibraryRow, LibrarySort,
 };
 use crate::conversation::domain::ChannelId;
+use nessa_artifacts::application::LibraryPlace;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactActorKind, ArtifactKind, ArtifactLibraryCursor, ArtifactLibraryParams,
@@ -15,6 +16,7 @@ use nessa_protocol::product::generated::{
     DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_sdk::application::agent_execution::sessions::ArtifactSource;
 use nessa_types::app_identity::ExtensionAppId;
 
 pub(super) async fn dispatch(
@@ -70,7 +72,9 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
     let cursor = match params.cursor {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
-            seq: i64::try_from(cursor.seq).map_err(|_| ConversationError::InvalidInput)?,
+            seq: i64::try_from(cursor.seq)
+                .map(i64::unsigned_abs)
+                .map_err(|_| ConversationError::InvalidInput)?,
             at: cursor
                 .at
                 .map(|at| {
@@ -109,14 +113,11 @@ fn fitted(
     page: LibraryPage,
 ) -> Result<ArtifactLibraryResult, ConversationError> {
     let count = page.rows.len();
-    let mut rows: Vec<(ListingPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
+    let mut rows: Vec<(LibraryPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
     let mut used = 0_usize;
     for row in page.rows {
-        let place = ListingPlace {
-            at: row.at,
-            seq: row.seq,
-        };
-        let wire = wire_row(sort, row)?;
+        let place = row.artifact.place;
+        let wire = wire_row(sort, row);
         let bytes = serde_json::to_vec(&wire)
             .map_err(|_| ConversationError::Metadata)?
             .len()
@@ -132,19 +133,14 @@ fn fitted(
     } else {
         page.next
     };
-    let next = next
-        .map(|place| {
-            u64::try_from(place.seq).map(|seq| ArtifactLibraryCursor {
-                incarnation: page.incarnation.clone(),
-                seq,
-                at: match sort {
-                    LibrarySort::Newest => None,
-                    LibrarySort::Recent => Some(place.at),
-                },
-            })
-        })
-        .transpose()
-        .map_err(|_| ConversationError::Metadata)?;
+    let next = next.map(|place| ArtifactLibraryCursor {
+        incarnation: page.incarnation.clone(),
+        seq: place.seq,
+        at: match sort {
+            LibrarySort::Newest => None,
+            LibrarySort::Recent => Some(place.at),
+        },
+    });
     Ok(ArtifactLibraryResult {
         rows: rows.into_iter().map(|(_, row)| row).collect(),
         next,
@@ -158,26 +154,26 @@ fn fitted(
     })
 }
 
-fn wire_row(sort: LibrarySort, row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
-    Ok(ArtifactLibraryRow {
+fn wire_row(sort: LibrarySort, row: LibraryRow) -> ArtifactLibraryRow {
+    ArtifactLibraryRow {
         recent_at: match sort {
             LibrarySort::Newest => None,
-            LibrarySort::Recent => Some(row.at),
+            LibrarySort::Recent => Some(row.artifact.place.at),
         },
-        conversation_id: row.conversation.to_string(),
-        artifact_id: row.artifact.artifact,
-        name: row.artifact.name,
-        mime_type: row.artifact.media_type,
+        conversation_id: row.conversation.map(|chat| chat.to_string()),
+        artifact_id: row.artifact.id.to_string(),
+        name: row.artifact.name.as_str().to_owned(),
+        mime_type: row.artifact.file.media_type().as_str().to_owned(),
         kind: wire_kind(row.kind),
-        size: row.artifact.size,
+        size: row.artifact.file.size(),
         version: u64::from(row.artifact.version),
-        digest: row.artifact.digest,
+        digest: row.artifact.file.digest().to_string(),
         recorded_at: row.artifact.recorded_at_ms,
-        publisher: match row.artifact.actor {
-            ListedActor::Agent => ArtifactActorKind::Agent,
-            ListedActor::Person => ArtifactActorKind::Person,
+        publisher: match row.artifact.source {
+            ArtifactSource::Lease { .. } => ArtifactActorKind::Agent,
+            ArtifactSource::Person | ArtifactSource::App { .. } => ArtifactActorKind::Person,
         },
-        app: row.artifact.app.map(|app| app.as_str().to_owned()),
+        app: row.artifact.source.app().map(|app| app.as_str().to_owned()),
         reach: match row.reach {
             LibraryReach::Own => ArtifactReach::Own,
             LibraryReach::Group => ArtifactReach::Group,
@@ -185,8 +181,8 @@ fn wire_row(sort: LibrarySort, row: LibraryRow) -> Result<ArtifactLibraryRow, Co
         },
         channel_id: row.channel.map(|channel| channel.as_str().to_owned()),
         chat_title: row.title,
-        opened_at: row.opened_at_ms,
-    })
+        opened_at: row.artifact.opened_at_ms,
+    }
 }
 
 fn domain_kind(kind: ArtifactKind) -> Kind {

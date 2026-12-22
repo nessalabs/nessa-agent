@@ -124,10 +124,7 @@ impl DocVersions for ArtifactVersions {
                 .map_err(unreadable(doc))
         };
         let write = ArtifactWrite {
-            target: WriteTarget::Artifact {
-                id,
-                conversation: None,
-            },
+            target: WriteTarget::Artifact { id, chat: None },
             ask: match version.by {
                 VersionBy::People => VersionAsk::Whole {
                     base: version.base,

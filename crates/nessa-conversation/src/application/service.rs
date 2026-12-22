@@ -1,12 +1,12 @@
 mod agent_tools;
-mod artifact_listing;
 mod artifacts;
 mod publish_page;
 pub use artifacts::{
-    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
     EditArtifactError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
@@ -64,16 +64,15 @@ pub use project_rules::{
     RULE_QUESTION_ONCE_LABEL,
 };
 mod artifact_comments;
+mod artifact_readers;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
-mod artifact_home;
 mod artifact_library;
 mod artifact_opened;
-pub use artifact_home::ArtifactHome;
 pub use artifact_library::{
     LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
-    LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ,
-    SHARE_READ,
+    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
@@ -211,9 +210,9 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        ArtifactRecord, CommittedCompleteness, CommittedFreshness, CommittedSession,
-        InvocationRecord, LeaseCommit, MessageCommitClock, PublishedFile, SessionManager,
-        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+        CommittedCompleteness, CommittedFreshness, CommittedSession, InvocationRecord, LeaseCommit,
+        MessageCommitClock, SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease,
+        StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
@@ -238,7 +237,9 @@ use nessa_sdk::domain::agent_execution::{
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_types::app_identity::ExtensionAppId;
 pub use plans::PlanWriteError;
-pub use publish_file::{PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES};
+pub use publish_file::{
+    PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
+};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
@@ -1336,7 +1337,6 @@ struct Inner {
     agent_pages: OnceLock<Arc<dyn super::AgentPages>>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
-    artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
     ownership: OnceLock<owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
@@ -1350,8 +1350,8 @@ struct Inner {
     channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
-    artifact_comments: OnceLock<Arc<dyn super::ArtifactCommentStore>>,
-    artifact_store: OnceLock<nessa_artifacts::application::ArtifactStore>,
+    artifact_store: OnceLock<artifacts::BoundArtifacts>,
+    publishing: tokio::sync::Semaphore,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
     /// What each credential was issued to, for telling which device sent a
@@ -1506,10 +1506,6 @@ struct Inner {
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError>;
-
-    fn writes(&self, _conversation_id: &str) -> bool {
-        true
-    }
 }
 
 /// Owns Agents independently of authenticated socket lifetimes. Clones share all owners.
@@ -1520,8 +1516,14 @@ pub struct ConversationService {
 fn supervised<T: Send + 'static>(
     operation: impl Future<Output = Result<T, ConversationError>> + Send + 'static,
 ) -> impl Future<Output = Result<T, ConversationError>> + Send {
+    let ended = to_its_end(operation);
+    async move { ended.await? }
+}
+fn to_its_end<T: Send + 'static>(
+    operation: impl Future<Output = T> + Send + 'static,
+) -> impl Future<Output = Result<T, ConversationError>> + Send {
     let task = tokio::spawn(operation);
-    async move { task.await.map_err(|_| ConversationError::Unavailable)? }
+    async move { task.await.map_err(|_| ConversationError::Unavailable) }
 }
 /// Terminal settlement contains both polling faults and external panic payloads.
 /// Destructors are external code too: retain the caught payload rather than
@@ -2058,7 +2060,6 @@ impl ConversationService {
                 browser_reads: OnceLock::new(),
                 agent_pages: OnceLock::new(),
                 thread_reports: Default::default(),
-                artifact_listing: OnceLock::new(),
                 ownership: OnceLock::new(),
                 thread_admission: Arc::new(Mutex::new(())),
                 ownership_preparations: Mutex::new(HashMap::new()),
@@ -2067,8 +2068,8 @@ impl ConversationService {
                 reply_styles: Default::default(),
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
-                artifact_comments: OnceLock::new(),
                 artifact_store: OnceLock::new(),
+                publishing: tokio::sync::Semaphore::new(publish_file::MAX_PUBLISHES),
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
@@ -2847,6 +2848,7 @@ impl ConversationService {
                                     holds: false,
                                 }
                             })?;
+                            service.bind_shown_artifacts(&id, &manager);
                             // The Agent is given the lease's fence and never
                             // the binding's provider itself: nothing reaches
                             // the agent except under this lease.
@@ -4048,6 +4050,7 @@ impl ConversationService {
         drop(projection);
         view.title = self.title(&id).await;
         view.sandbox = self.sandbox_view(&id);
+        self.show_artifacts(&id, &mut view).await;
         // Every review waiting is listed from its live owner, never from
         // history: an answer by a person or a remembered choice leaves no
         // event there, so only the owner knows it is settled.
@@ -4151,31 +4154,9 @@ impl ConversationService {
         };
         let conversation_id = id.to_string();
         let prepare = Arc::clone(prepare);
-        let prepare_writes = match self.inner.artifact_listing.get() {
-            Some(_) => {
-                let prepare = Arc::clone(&prepare);
-                let conversation_id = conversation_id.clone();
-                tokio::task::spawn_blocking(move || prepare.writes(&conversation_id))
-                    .await
-                    .unwrap_or(true)
-            }
-            None => false,
-        };
-        let fetch = {
-            let conversation_id = conversation_id.clone();
-            async move {
-                tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
-                    .await
-                    .map_err(|_| ConversationError::Unavailable)?
-            }
-        };
-        match self.inner.artifact_listing.get() {
-            Some(index) if prepare_writes => index
-                .owed_write(conversation_id, fetch)
-                .await
-                .map_err(|_| ConversationError::Unavailable)?,
-            _ => fetch.await,
-        }
+        tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
     }
     pub async fn read_granted_view(
         &self,
@@ -4236,7 +4217,9 @@ impl ConversationService {
                 effect,
             );
         }
-        Ok((projection.read(), projection.committed_cursor()))
+        let mut view = projection.read();
+        self.show_artifacts(id, &mut view).await;
+        Ok((view, projection.committed_cursor()))
     }
     /// What came before `before` in `id`'s committed history — after
     /// `after`, when given — for a reader scrolling back past what its view
@@ -7277,16 +7260,26 @@ impl ConversationService {
     /// `finish_deletion`, which a repeat — or the gateway, when it
     /// starts ([`Self::finish_deletions`]) — carries on from wherever the
     /// tombstone says it got to, and which a finished deletion skips.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn delete(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
     ) -> Result<bool, ConversationError> {
+        self.delete_with(id, caller, ChatArtifacts::Keep).await
+    }
+
+    pub async fn delete_with(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        artifacts: ChatArtifacts,
+    ) -> Result<bool, ConversationError> {
         let service = self.clone();
         supervised(async move {
             let _admission = service.admit().await?;
             let mode = service.inner.records.mode_changes().lock(&id).await;
-            let fenced = service.fence(&id, &caller).await?;
+            let fenced = service.fence(&id, &caller, artifacts).await?;
             // The tombstone now rejects new mode changes. Release the mode
             // admission lock before cleanup so repeat deletes preserve their
             // own ordering under the deletion lock.
@@ -7376,6 +7369,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
+        artifacts: ChatArtifacts,
     ) -> Result<Fence, FenceFailure> {
         caller.actor().map_err(|_| FenceFailure::InvalidInput)?;
         let requested_at_ms = self.inner.clock.unix_milliseconds();
@@ -7406,7 +7400,8 @@ impl ConversationService {
             caller.action_id.clone(),
             requested_at_ms,
         )
-        .map_err(|_| FenceFailure::InvalidInput)?;
+        .map_err(|_| FenceFailure::InvalidInput)?
+        .with_artifacts(artifacts == ChatArtifacts::Delete);
         // A delete that finds another attempt carrying this deletion waits
         // for it and answers from the tombstone it leaves, rather than
         // attempting again: one delete spends at most one attempt
@@ -7423,6 +7418,9 @@ impl ConversationService {
                 .map_err(RepositoryFailure::from_load)?
                 .ok_or(FenceFailure::NotFound)?;
             if let Some(decided) = current.deletion() {
+                if decided.chose_otherwise(&proposed) {
+                    return Err(FenceFailure::ChoseOtherwise);
+                }
                 let applied = decided.is_same_decision(&proposed);
                 return Ok(if decided.erased() {
                     Fence::FinishedByAnother { applied }
@@ -7440,6 +7438,9 @@ impl ConversationService {
                 .map_err(RepositoryFailure::from_write)?
         };
         let decided = record.deletion().ok_or(RepositoryFailure::Metadata)?;
+        if decided.chose_otherwise(&proposed) {
+            return Err(FenceFailure::ChoseOtherwise);
+        }
         let applied = decided.is_same_decision(&proposed);
         Ok(Fence::Written {
             record: Box::new(record),
@@ -7887,8 +7888,8 @@ impl ConversationService {
                     failures.schedule = Some(error);
                 }
             }
-            if let Err(error) = self.erase_artifact_comments(&id).await {
-                failures.comments = Some(error);
+            if let Err(error) = self.release_artifacts(&record, &deletion, &actor).await {
+                failures.artifacts = Some(error);
             }
         }
         drop(lease);
@@ -8670,49 +8671,16 @@ impl ConversationService {
         let Some(attachments) = &self.inner.attachments else {
             return Ok(());
         };
-        // Only a publish records a file, and only while it holds this gate.
-        // Held from the read to the release, no file can be recorded that
-        // the read does not list, nor a hold claimed that the release takes.
-        let _publishes = self.inner.records.publishes().lock(id).await;
-        let listed = self.published_files(id).await?;
         attachments
-            .release_all_but(
-                AttachmentRelease {
-                    organization_id: caller.organization_id.clone(),
-                    conversation_id: id.clone(),
-                    cause: AttachmentReleaseCause::ConversationClosed,
-                    initiator_principal_id: caller.principal_id.clone(),
-                    initiator_surface_id: caller.surface_id.clone(),
-                    correlation_id: caller.action_id.clone(),
-                },
-                &listed,
-            )
+            .release(AttachmentRelease {
+                organization_id: caller.organization_id.clone(),
+                conversation_id: id.clone(),
+                cause: AttachmentReleaseCause::ConversationClosed,
+                initiator_principal_id: caller.principal_id.clone(),
+                initiator_surface_id: caller.surface_id.clone(),
+                correlation_id: caller.action_id.clone(),
+            })
             .await
-    }
-
-    async fn published_files(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<PublishedFile>, ConversationError> {
-        Ok(self
-            .committed_artifacts(id)
-            .await?
-            .into_iter()
-            .map(|record| record.file)
-            .collect())
-    }
-
-    pub(super) async fn committed_artifacts(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Vec<ArtifactRecord>, ConversationError> {
-        Ok(self
-            .committed_history(id)
-            .await?
-            .as_ref()
-            .and_then(CommittedSession::snapshot)
-            .map(|snapshot| snapshot.artifacts.clone())
-            .unwrap_or_default())
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this
@@ -9291,6 +9259,7 @@ enum FenceFailure {
     InvalidInput,
     /// No conversation of the caller's by that identity.
     NotFound,
+    ChoseOtherwise,
     /// The repository failed.
     Repository(RepositoryFailure),
 }
@@ -9304,6 +9273,7 @@ impl From<FenceFailure> for ConversationError {
         match failure {
             FenceFailure::InvalidInput => Self::InvalidInput,
             FenceFailure::NotFound => Self::NotFound,
+            FenceFailure::ChoseOtherwise => Self::IdempotencyConflict,
             FenceFailure::Repository(failure) => failure.into(),
         }
     }

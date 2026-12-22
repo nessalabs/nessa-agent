@@ -384,6 +384,12 @@ it("routes every control with stable action and target identities", async () => 
     "conversation.delete",
   ])
   expect(request.mock.calls.at(-1)![1]).toEqual({ conversationId, requestId: "action" })
+  await api.delete(conversationId, { deleteArtifacts: true })
+  expect(request.mock.calls.at(-1)![1]).toEqual({
+    conversationId,
+    requestId: "action",
+    deleteArtifacts: true,
+  })
   expect(request.mock.calls[1][1]).toEqual({
     conversationId: conversationId,
     requestId: "action",

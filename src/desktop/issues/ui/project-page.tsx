@@ -148,13 +148,11 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     [],
   )
   const openArtifact = useCallback(
-    (row: LibraryArtifact) =>
-      dispatch(
-        openArtifactTab(project, {
-          sessionId: sessionOf(row),
-          file: fileOf(row),
-        }) as never,
-      ),
+    (row: LibraryArtifact) => {
+      const sessionId = sessionOf(row)
+      if (sessionId === undefined) return
+      dispatch(openArtifactTab(project, { sessionId, file: fileOf(row) }) as never)
+    },
     [dispatch, project],
   )
   const page = useRef<HTMLDivElement>(null)

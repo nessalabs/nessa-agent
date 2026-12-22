@@ -2123,26 +2123,6 @@ impl ConversationAttachments for MemoryAttachments {
             Ok(())
         })
     }
-    fn release_all_but<'a>(
-        &'a self,
-        release: AttachmentRelease,
-        kept: &'a [nessa_sdk::application::agent_execution::sessions::PublishedFile],
-    ) -> ConversationFuture<'a, ()> {
-        Box::pin(async move {
-            let kept: Vec<(String, u64)> = kept
-                .iter()
-                .map(|file| (file.digest().to_hex(), file.size()))
-                .collect();
-            self.files
-                .lock()
-                .unwrap()
-                .retain(|(conversation, held, bytes)| {
-                    *conversation != release.conversation_id
-                        || kept.contains(&(held.clone(), bytes.len() as u64))
-                });
-            self.release(release).await
-        })
-    }
     fn release_file<'a>(
         &'a self,
         release: AttachmentRelease,
@@ -3666,4 +3646,58 @@ impl crate::application::SettingsAudit for RecordingSettingsAudit {
             }
         })
     }
+}
+
+pub fn bind_memory_artifacts(
+    service: &crate::application::ConversationService,
+) -> nessa_artifacts::application::ArtifactStore {
+    let store = nessa_artifacts::application::ArtifactStore::new(
+        std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
+        std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
+    );
+    service.bind_artifacts(store.clone(), [0xaa; 16]);
+    store
+}
+
+pub async fn publish_named(
+    store: &nessa_artifacts::application::ArtifactStore,
+    record: &crate::domain::Conversation,
+    id: u8,
+) {
+    use nessa_artifacts::application::{
+        ArtifactOwner, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget,
+    };
+    use nessa_sdk::application::agent_execution::{
+        permissions::ActionContext,
+        sessions::{ArtifactId, ArtifactName, ArtifactSource},
+    };
+    store
+        .write(
+            vec![id],
+            ArtifactWrite {
+                target: WriteTarget::Named {
+                    conversation: record.id().clone(),
+                    owner: ArtifactOwner {
+                        owner: record.owner().clone(),
+                        app: record.app_namespace().clone(),
+                    },
+                    name: ArtifactName::new(format!("file-{id}.txt")).unwrap(),
+                    fresh: ArtifactId::from_bytes([id; 16]),
+                },
+                ask: VersionAsk::Publish,
+                request: None,
+                version: VersionDraft {
+                    media_type: nessa_sdk::domain::common::value_objects::MediaType::parse(
+                        "text/plain",
+                    )
+                    .unwrap(),
+                    source: ArtifactSource::Person,
+                    author: ActionContext::new("person", "panel", "publish").unwrap(),
+                    contributors: Vec::new(),
+                    recorded_at_ms: u64::from(id),
+                },
+            },
+        )
+        .await
+        .unwrap();
 }

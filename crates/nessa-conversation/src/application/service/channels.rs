@@ -30,6 +30,7 @@ use crate::domain::{
     ChannelRequest, ChannelResources, ChannelTwin, DefaultCoordinator, PlaceBox,
     MAX_CHANNELS_PER_OWNER,
 };
+use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{
@@ -1239,7 +1240,10 @@ impl ConversationService {
         let mut deleted = 0;
         for _ in 0..PROJECT_DELETE_PASSES {
             for conversation in store.conversations_in(id).await? {
-                match self.delete(conversation, caller.clone()).await {
+                match self
+                    .delete_with(conversation, caller.clone(), ChatArtifacts::Delete)
+                    .await
+                {
                     Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
                     Err(ConversationError::NotFound | ConversationError::Deleted) => {}
                     Err(error) => return Err(error),
@@ -1266,7 +1270,10 @@ impl ConversationService {
                     action_id: caller.action_id.clone(),
                     person: None,
                 };
-                match self.delete(helper_conv, as_owner).await {
+                match self
+                    .delete_with(helper_conv, as_owner, ChatArtifacts::Delete)
+                    .await
+                {
                     Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
                     Err(ConversationError::NotFound | ConversationError::Deleted) => {}
                     Err(error) => return Err(error),

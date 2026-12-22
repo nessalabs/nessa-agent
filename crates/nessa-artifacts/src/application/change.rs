@@ -65,8 +65,30 @@ pub enum WriteTarget {
     },
     Artifact {
         id: ArtifactId,
-        conversation: Option<ConversationId>,
+        chat: Option<WritingChat>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WritingChat {
+    pub conversation: ConversationId,
+    pub owner: Owner,
+}
+
+impl WriteTarget {
+    pub(crate) fn chat(&self) -> Option<(&ConversationId, &Owner)> {
+        match self {
+            Self::Named {
+                conversation,
+                owner,
+                ..
+            } => Some((conversation, &owner.owner)),
+            Self::Artifact { chat, .. } => {
+                chat.as_ref().map(|chat| (&chat.conversation, &chat.owner))
+            }
+            Self::Unlinked { .. } => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,6 +166,12 @@ pub struct RemovedArtifact {
 pub enum ChatArtifacts {
     Keep,
     Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FencedChat {
+    pub conversation: ConversationId,
+    pub artifacts: ChatArtifacts,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

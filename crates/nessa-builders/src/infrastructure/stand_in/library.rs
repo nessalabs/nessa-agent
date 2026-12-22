@@ -2,15 +2,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, PageKind};
+use nessa_cloud_contract::{KeyRef, Page, PageKind};
 use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
 use crate::application::{
-    Added, Caller, Filed, Handed, KeyTurn, Made, MadeRelease, PageKeys, Place, ReleaseMaker, Shelf,
-    VersionHere,
+    Added, Caller, Filed, Handed, KeyTurn, Locked, Made, MadeRelease, PageKeys, Place,
+    ReleaseMaker, Shelf, VersionHere,
 };
-use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile};
+use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile, PagesProblem};
 
 #[derive(Clone)]
 struct Kept {
@@ -352,8 +352,9 @@ impl StandInKeys {
     }
 
     #[must_use]
-    pub fn lock(bytes: &[u8]) -> Vec<u8> {
-        bytes.iter().map(|byte| byte ^ 0x5a).collect()
+    pub fn lock(page: &str, what: Locked<'_>, bytes: &[u8]) -> Vec<u8> {
+        let bound = format!("{page} {what:?}\n").into_bytes();
+        bound.iter().chain(bytes).map(|byte| byte ^ 0x5a).collect()
     }
 }
 
@@ -378,15 +379,20 @@ impl PageKeys for StandInKeys {
 
     async fn open(
         &self,
-        _: &str,
+        page: &Page,
         _: &KeyRef,
-        _: &str,
+        what: Locked<'_>,
         locked: Vec<u8>,
     ) -> Result<Vec<u8>, BuildersProblem> {
         if hold(&self.refuse).is_some() {
             return Err(BuildersProblem::KeyMissing);
         }
-        Ok(Self::lock(&locked))
+        let opened: Vec<u8> = locked.iter().map(|byte| byte ^ 0x5a).collect();
+        let bound = format!("{} {what:?}\n", page.page);
+        let plain = opened.strip_prefix(bound.as_bytes());
+        plain
+            .map(<[u8]>::to_vec)
+            .ok_or(BuildersProblem::Pages(PagesProblem::Malformed))
     }
 }
 

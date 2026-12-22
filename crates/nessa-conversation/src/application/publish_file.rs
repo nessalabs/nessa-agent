@@ -1,7 +1,3 @@
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
-use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use std::{
     future::Future,
@@ -62,36 +58,6 @@ pub trait FolderFiles: Send + Sync {
         folder: &'a Path,
         path: &'a str,
     ) -> PublishFuture<'a, FolderPath, FolderFileRefusal>;
-}
-
-pub type PublishRecorded = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;
-
-pub struct PublishAsk {
-    pub organization_id: OrganizationId,
-    pub conversation_id: ConversationId,
-    pub file: PublishedFile,
-    pub principal_id: PrincipalId,
-    pub surface_id: String,
-    pub action_id: String,
-    pub lease: LeaseId,
-    pub chunks: Box<dyn FileChunks>,
-    pub recorded: PublishRecorded,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PublishKept {
-    Held,
-    AlreadyHeld,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PublishRefusal {
-    Changed,
-    Unreadable,
-    NotRecorded,
-    Busy,
-    TimedOut,
-    Unavailable,
 }
 
 const DASHBOARD: &str = "application/vnd.nessa.dashboard+json";

@@ -1134,11 +1134,15 @@ export function transcriptFrom(
         }
       : {}),
     // The view lists them oldest first; Chat context shows the newest first.
-    published:
-      view.artifacts.length === 0
-        ? emptyFiles
-        : view.artifacts.map(publishedPart).reverse(),
-    publishedTotal: view.artifactsTotal,
+    ...(view.artifactsUnread
+      ? { publishedUnread: true }
+      : {
+          published:
+            view.artifacts.length === 0
+              ? emptyFiles
+              : view.artifacts.map(publishedPart).reverse(),
+          publishedTotal: view.artifactsTotal,
+        }),
     ...(setups.length ? { setups } : {}),
     lease: view.lease && {
       state: view.lease.state,

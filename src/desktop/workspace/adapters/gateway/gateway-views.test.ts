@@ -1060,6 +1060,17 @@ describe("a conversation view as a transcript", () => {
     expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(7)
   })
 
+  it("says when its files could not be read instead of listing none", () => {
+    const read = (change: Parameters<typeof view>[1]) =>
+      transcriptFrom(view("c", change), 1, at, GATEWAY_NOW_MS)
+    const unread = read({ artifactsUnread: true })
+    expect(unread.publishedUnread).toBe(true)
+    expect(unread.published).toBeUndefined()
+    const none = read({})
+    expect(none.publishedUnread).toBeUndefined()
+    expect(none.published).toEqual([])
+  })
+
   it("shows each note as a row of its own right after the turn or waiting input it followed, and one left before any turn or after a dropped turn first", () => {
     const transcript = transcriptFrom(
       view("c", {

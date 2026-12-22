@@ -1844,9 +1844,7 @@ pub enum AttachmentReleaseCause {
     ConversationClosed,
     /// The verified caller deleted the conversation.
     ConversationDeleted,
-    /// The verified caller unpublished one file the conversation held.
-    FileUnpublished,
-    RevisionRefused,
+    RevisionSettled,
 }
 
 /// A verified caller's release of one conversation's uploaded files.
@@ -1858,17 +1856,6 @@ pub struct AttachmentRelease {
     pub initiator_principal_id: PrincipalId,
     pub initiator_surface_id: String,
     pub correlation_id: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WrittenFile {
-    pub organization_id: OrganizationId,
-    pub conversation_id: ConversationId,
-    pub principal_id: PrincipalId,
-    pub surface_id: String,
-    pub request_id: String,
-    pub file: PublishedFile,
-    pub bytes: Vec<u8>,
 }
 
 /// What a conversation needs from wherever uploaded files are kept.
@@ -1887,29 +1874,6 @@ pub trait ConversationAttachments: Send + Sync {
         Box::pin(async { Ok(false) })
     }
 
-    /// Whether the conversation's hold on exactly `file` still stands, kept
-    /// or still being published: asked under the session lock right before
-    /// the file is recorded, so a release that came first refuses the record.
-    fn publish_holds<'a>(
-        &'a self,
-        _organization: &'a OrganizationId,
-        _conversation: &'a ConversationId,
-        _file: &'a PublishedFile,
-    ) -> ConversationFuture<'a, bool> {
-        Box::pin(async { Ok(false) })
-    }
-
-    fn publish(
-        &self,
-        _ask: super::PublishAsk,
-    ) -> super::PublishFuture<'_, super::PublishKept, super::PublishRefusal> {
-        Box::pin(async { Err(super::PublishRefusal::Unavailable) })
-    }
-
-    fn keep_written(&self, _written: WrittenFile) -> ConversationFuture<'_, ()> {
-        Box::pin(async { Err(ConversationError::Unavailable) })
-    }
-
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;
     /// Whether the conversation holds an upload whose digest, media type, and
     /// size all agree with `image`.
@@ -1923,11 +1887,6 @@ pub trait ConversationAttachments: Send + Sync {
     /// the release with its cause and initiator; an `Err` reports that some of
     /// it, or its evidence, could not be completed after every part was tried.
     fn release(&self, release: AttachmentRelease) -> ConversationFuture<'_, ()>;
-    fn release_all_but<'a>(
-        &'a self,
-        release: AttachmentRelease,
-        kept: &'a [PublishedFile],
-    ) -> ConversationFuture<'a, ()>;
     /// Let go of the conversation's hold on exactly `file`, recorded as
     /// [`Self::release`] records, and whether there was one to let go of.
     fn release_file<'a>(

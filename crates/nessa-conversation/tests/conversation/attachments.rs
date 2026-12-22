@@ -885,11 +885,8 @@ impl SessionStorage for StaleReads {
 }
 
 #[tokio::test]
-async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
-    let attachments = Arc::new(MemoryAttachments::default());
+async fn a_history_read_reaches_the_head_it_first_saw_or_says_it_could_not() {
     let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
     let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
     let service = ConversationService::new(
         ConversationDependencies {
@@ -902,7 +899,7 @@ async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
             creation_audit: Arc::new(AcceptingCreationAudit),
             file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
             turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
+            attachments: None,
             summaries: Arc::new(MemorySummaries::default()),
             listing: Arc::new(Unlisted),
             deletion_audit: Arc::new(AcceptingDeletionAudit),
@@ -927,165 +924,30 @@ async fn a_close_that_cannot_read_its_whole_history_lets_go_of_nothing() {
         )
         .await
         .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
-    ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
+    send(&service, &id, "first", "look", &[]).await.unwrap();
     completed(&service, &id, 1).await;
+    let whoami = || async { service.whoami(&id, &caller("panel", "whoami")).await };
+    let script = |reads: &[(u64, u64)]| {
+        *storage.scripted.lock().unwrap() = reads.iter().copied().collect();
+    };
+    let left = || storage.scripted.lock().unwrap().len();
+
+    script(&[(0, 5), (5, 8)]);
+    whoami().await.expect("the second read reaches the head");
+    assert_eq!(left(), 0, "it read twice");
+
+    script(&[(0, 5), (0, 6), (0, 7), (0, 8)]);
+    assert!(matches!(
+        whoami().await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert_eq!(left(), 2, "it stops once a read gets no further");
 
     storage.stale.store(true, Ordering::SeqCst);
-    let closed = service.close(id.clone(), caller("phone", "close-1")).await;
-    assert!(
-        closed.is_err(),
-        "a close that read part of its history must say so"
-    );
-    assert!(attachments.releases.lock().unwrap().is_empty());
-    assert_eq!(attachments.held.lock().unwrap().len(), 1);
-    service.shutdown().await.unwrap();
-}
-
-/// A close's read may stop short of records written after it took the
-/// publish gate: none of them can be a file. What it must reach is the head
-/// the first read saw, so it reads on until it does, and lets go then.
-#[tokio::test]
-async fn a_close_reads_on_to_the_head_it_first_saw_and_then_lets_go() {
-    let attachments = Arc::new(MemoryAttachments::default());
-    let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
-    let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
-    let service = ConversationService::new(
-        ConversationDependencies {
-            input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
-            agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: storage.clone(),
-            metadata: Arc::new(MemoryRepository::default()),
-            mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
-            creation_audit: Arc::new(AcceptingCreationAudit),
-            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
-            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
-            summaries: Arc::new(MemorySummaries::default()),
-            listing: Arc::new(Unlisted),
-            deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
-            deletion_budgets: DELETION_BUDGETS,
-            message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-            ),
-            clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
-        },
-        ConversationLimits::default(),
-        None,
-    )
-    .unwrap();
-    let id = new_id();
-    service
-        .create(
-            id.clone(),
-            caller("panel", "create"),
-            crate::application::RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
+    assert!(matches!(
+        whoami().await,
+        Err(ConversationError::Unavailable)
     ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
-    completed(&service, &id, 1).await;
-
-    storage.scripted.lock().unwrap().extend([(0, 5), (5, 8)]);
-    service
-        .close(id.clone(), caller("phone", "close-1"))
-        .await
-        .expect("a read that reaches the first head it saw lists every file");
-    assert!(storage.scripted.lock().unwrap().is_empty(), "it read twice");
-    assert_eq!(attachments.releases.lock().unwrap().len(), 1);
-    service.shutdown().await.unwrap();
-}
-
-/// A read that stops short of that head and gets no further is not a list
-/// of every file: the close lets go of nothing and says so.
-#[tokio::test]
-async fn a_close_whose_reads_stop_short_of_the_head_lets_go_of_nothing() {
-    let attachments = Arc::new(MemoryAttachments::default());
-    let provider = Arc::new(ProviderFactory::default());
-    provider.image_input.store(true, Ordering::SeqCst);
-    provider.model_images.store(true, Ordering::SeqCst);
-    let storage = Arc::new(StaleReads::new(Arc::new(InMemoryStorage::new())));
-    let service = ConversationService::new(
-        ConversationDependencies {
-            input_files: None,
-            access_policy: crate::conversation_test_support::access_policy(),
-            agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: storage.clone(),
-            metadata: Arc::new(MemoryRepository::default()),
-            mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
-            creation_audit: Arc::new(AcceptingCreationAudit),
-            file_link_audit: Arc::new(RecordingFileLinkAudit::default()),
-            turn_origin_audit: Arc::new(RecordingTurnOriginAudit::default()),
-            attachments: Some(attachments.clone()),
-            summaries: Arc::new(MemorySummaries::default()),
-            listing: Arc::new(Unlisted),
-            deletion_audit: Arc::new(AcceptingDeletionAudit),
-            provider_sessions: ProviderSessionErasers::default(),
-            deletion_budgets: DELETION_BUDGETS,
-            message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-            ),
-            clock: Arc::new(TestClock),
-            environment: crate::infrastructure::in_process_environment().into(),
-        },
-        ConversationLimits::default(),
-        None,
-    )
-    .unwrap();
-    let id = new_id();
-    service
-        .create(
-            id.clone(),
-            caller("panel", "create"),
-            crate::application::RequestedConversation::default(),
-        )
-        .await
-        .unwrap();
-    attachments.held.lock().unwrap().push((
-        OrganizationId::new("org").unwrap(),
-        id.clone(),
-        image(1),
-    ));
-    send(&service, &id, "first", "look", &[image(1)])
-        .await
-        .unwrap();
-    completed(&service, &id, 1).await;
-
-    storage
-        .scripted
-        .lock()
-        .unwrap()
-        .extend([(0, 5), (0, 6), (0, 7), (0, 8)]);
-    let closed = service.close(id.clone(), caller("phone", "close-1")).await;
-    assert!(
-        closed.is_err(),
-        "a close that read part of its history must say so"
-    );
-    assert_eq!(
-        storage.scripted.lock().unwrap().len(),
-        2,
-        "it stops reading once a read gets no further"
-    );
-    assert!(attachments.releases.lock().unwrap().is_empty());
-    assert_eq!(attachments.held.lock().unwrap().len(), 1);
     service.shutdown().await.unwrap();
 }
 

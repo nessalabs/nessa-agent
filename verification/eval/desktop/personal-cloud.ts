@@ -1,9 +1,9 @@
 import { PretendCopiesService } from "./pretend-copies-service.ts"
 import { PretendKeyService } from "./pretend-key-service.ts"
-import { startStandInCloud } from "./stand-in-cloud.ts"
+import { cloudUser, startStandInCloud } from "./stand-in-cloud.ts"
 
 export async function startPersonalCloud() {
-  const keys = new PretendKeyService()
+  const keys = new PretendKeyService(cloudUser)
   const copies = new PretendCopiesService()
   const cloud = await startStandInCloud({
     routes: (_, req, res) => {

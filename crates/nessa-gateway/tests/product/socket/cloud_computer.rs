@@ -26,7 +26,7 @@ use crate::nessa_cloud::account_key::application::{
     DeviceNames, KnownDevices, NamedDevice, NamedKind, ThisDevice,
 };
 use crate::nessa_cloud::account_key::infrastructure::{
-    CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersNotKnown,
+    CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
 };
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
@@ -257,7 +257,7 @@ impl Computer {
             codes: Arc::new(codes.clone()),
             services: Arc::new(AlwaysTo(service.clone())),
             copies: locks.clone(),
-            readers: Arc::new(ReadersNotKnown),
+            readers: Arc::new(ReadersOnceKnown::default()),
             audit: Arc::new(DurableAccountKeyAudit::new(
                 root.path().join("audit"),
                 time.clone(),

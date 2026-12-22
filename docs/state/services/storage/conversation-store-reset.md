@@ -48,14 +48,27 @@ and a newer build can still read it. A crash at any point leaves either the old
 folder in place (the next start resets again) or a moved-aside folder (the next
 start removes it).
 
+Metadata version 25 adds the decision helper's tables and columns: the hidden
+helper conversation's role, the helper bound to each project and person, the
+helper's notes, each ask's screening deadline, verdict and learn markers, and
+the helper's screen, send-back, answer, agent and model settings. Starting this
+build with version 24 and no newer channels file removes the conversations
+folder, including channels and session history.
+
 Metadata version 26 moves the auto-pick setting into the decision helper's
 settings, as who settles easy choices and after how long, drops the separate
 decision settings table, keeps the changes a person sent to a settled
 decision on that decision, and remembers which decision each such message names.
-Starting this build with version 25 and no newer
-channels file removes the conversations folder, including channels and session
-history. The regression `version_25_resets_to_version_26` exercises the reset
-and reopens an empty store.
+Starting a build at version 26 with version 25 and no newer channels file
+removes the conversations folder, including channels and session history.
+
+Metadata version 27 adds what each deletion chose for the chat's artifacts.
+Artifacts, their versions and their comments left the session records for the
+artifact store, so a session record of version 4 is not read. Starting this
+build with version 25 or 26 removes the conversations folder, and the artifacts that
+lived in those chats go with it. The artifact store is a file of its own, which
+this reset does not touch. The regression `versions_25_and_26_reset_to_version_27`
+exercises the reset and reopens an empty store.
 
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,

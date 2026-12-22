@@ -23,8 +23,7 @@ diagramLinks:
   F7: "gateway-attachments-send-a-non-image-file-by-path-and-approve-its-read"
   F8: "gateway-attachments-send-an-uploaded-file-from-the-phone"
   F9: "gateway-attachments-publish-a-file-to-outputs"
-  F10: "gateway-attachments-publish-a-file-keeps-its-bytes"
-  F11: "gateway-attachments-publish-the-same-file-again"
+  F10: "gateway-attachments-publish-the-same-file-again"
 ---
 
 # Attachments and content
@@ -60,10 +59,8 @@ flowchart TB
     Feature --> F8
     F9["Publish a file to Outputs"]
     Feature --> F9
-    F10["What publishing a file keeps"]
+    F10["Publish the same file again"]
     Feature --> F10
-    F11["Publish the same file again"]
-    Feature --> F11
 ```
 
 ## Browse flows
@@ -74,7 +71,6 @@ flowchart TB
 - [Open a link without replacing the app](open-a-link-without-replacing-the-app.md)
 - [Paste text or code and inspect the full pasted payload](paste-text-or-code-and-inspect-the-full-pasted-payload.md)
 - [Publish a file to Outputs](publish-a-file-to-outputs.md)
-- [What publishing a file keeps](publish-a-file-keeps-its-bytes.md)
 - [Publish the same file again](publish-the-same-file-again.md)
 - [Preview or remove a draft attachment](preview-or-remove-a-draft-attachment.md)
 - [Read rich text, code, math, and diagrams in a message](read-rich-text-code-math-and-diagrams-in-a-message.md)

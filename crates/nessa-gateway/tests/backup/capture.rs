@@ -726,7 +726,7 @@ impl InventoryDecisionAudit for Order {
 impl FenceSource for Order {
     async fn fences(&self) -> Result<Vec<DeletionFence>, ()> {
         assert!(self.audited.load(Ordering::SeqCst));
-        Ok(vec![DeletionFence::conversation("gone").unwrap()])
+        Ok(vec![DeletionFence::conversation("gone", false).unwrap()])
     }
 }
 

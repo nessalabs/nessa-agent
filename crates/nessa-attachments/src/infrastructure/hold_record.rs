@@ -85,10 +85,6 @@ struct StoredHold {
     uploaded_by: StoredCaller,
     ticket_issued_at_ms: u64,
     uploaded_at_ms: u64,
-    /// The lease whose environment published the file; absent for an
-    /// upload, which every record written before publishing existed is.
-    #[serde(default, skip_serializing_if = "SavedField::is_missing")]
-    lease: SavedField<String>,
     #[serde(default, skip_serializing_if = "SavedField::is_missing")]
     was: SavedField<RetiredFrom>,
     #[serde(default, skip_serializing_if = "SavedField::is_missing")]
@@ -173,7 +169,6 @@ pub(super) fn encode(hold: &Hold, state: RecordState, generation: &str) -> Vec<u
         },
         ticket_issued_at_ms: hold.ticket_issued_at_ms(),
         uploaded_at_ms: hold.uploaded_at_ms(),
-        lease: SavedField(hold.lease().map(str::to_owned)),
         was,
         retirement,
     })
@@ -205,29 +200,15 @@ pub(super) fn decode(bytes: &[u8]) -> Option<HoldRecord> {
         &record.uploaded_by.action_id,
     )
     .ok()?;
-    let hold = match record.lease.0 {
-        None => Hold::restore(
-            organization,
-            conversation,
-            uploaded,
-            stored,
-            caller,
-            record.ticket_issued_at_ms,
-            record.uploaded_at_ms,
-        )?,
-        // A published file is kept as it arrived: a record saying otherwise
-        // describes a publish that cannot have happened.
-        Some(lease) if uploaded == stored => Hold::published(
-            organization,
-            conversation,
-            stored,
-            caller,
-            &lease,
-            record.ticket_issued_at_ms,
-            record.uploaded_at_ms,
-        )?,
-        Some(_) => return None,
-    };
+    let hold = Hold::restore(
+        organization,
+        conversation,
+        uploaded,
+        stored,
+        caller,
+        record.ticket_issued_at_ms,
+        record.uploaded_at_ms,
+    )?;
     if let RecordState::Retired { was, evidence } = &state {
         RetiredHold::new(hold.clone(), *was, evidence.clone())?;
     }
@@ -328,7 +309,6 @@ pub(super) enum StoredRevertCause {
     UploadUnresolved,
     ConversationDeleted,
     ConversationNotFound,
-    NotRecorded,
 }
 impl From<RevertCause> for StoredRevertCause {
     fn from(cause: RevertCause) -> Self {
@@ -339,7 +319,6 @@ impl From<RevertCause> for StoredRevertCause {
             RevertCause::UploadUnresolved => Self::UploadUnresolved,
             RevertCause::ConversationDeleted => Self::ConversationDeleted,
             RevertCause::ConversationNotFound => Self::ConversationNotFound,
-            RevertCause::NotRecorded => Self::NotRecorded,
         }
     }
 }
@@ -352,7 +331,6 @@ impl From<StoredRevertCause> for RevertCause {
             StoredRevertCause::UploadUnresolved => Self::UploadUnresolved,
             StoredRevertCause::ConversationDeleted => Self::ConversationDeleted,
             StoredRevertCause::ConversationNotFound => Self::ConversationNotFound,
-            StoredRevertCause::NotRecorded => Self::NotRecorded,
         }
     }
 }
@@ -363,16 +341,14 @@ impl From<StoredRevertCause> for RevertCause {
 pub(super) enum StoredReleaseCause {
     ConversationClosed,
     ConversationDeleted,
-    FileUnpublished,
-    RevisionRefused,
+    RevisionSettled,
 }
 impl From<ReleaseCause> for StoredReleaseCause {
     fn from(cause: ReleaseCause) -> Self {
         match cause {
             ReleaseCause::ConversationClosed => Self::ConversationClosed,
             ReleaseCause::ConversationDeleted => Self::ConversationDeleted,
-            ReleaseCause::FileUnpublished => Self::FileUnpublished,
-            ReleaseCause::RevisionRefused => Self::RevisionRefused,
+            ReleaseCause::RevisionSettled => Self::RevisionSettled,
         }
     }
 }
@@ -381,8 +357,7 @@ impl From<StoredReleaseCause> for ReleaseCause {
         match cause {
             StoredReleaseCause::ConversationClosed => Self::ConversationClosed,
             StoredReleaseCause::ConversationDeleted => Self::ConversationDeleted,
-            StoredReleaseCause::FileUnpublished => Self::FileUnpublished,
-            StoredReleaseCause::RevisionRefused => Self::RevisionRefused,
+            StoredReleaseCause::RevisionSettled => Self::RevisionSettled,
         }
     }
 }

@@ -1628,7 +1628,8 @@ pub struct ArtifactLibraryParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactLibraryRow {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub name: String,
     pub mime_type: String,
@@ -2488,6 +2489,8 @@ pub struct ConversationView {
     pub lease: Option<ConversationLease>,
     pub artifacts: Vec<ConversationArtifact>,
     pub artifacts_total: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifacts_unread: Option<bool>,
     pub notes: Vec<ConversationNote>,
     pub handoffs: Vec<ConversationHandoff>,
     pub unreadable: Vec<ConversationUnreadable>,
@@ -3630,6 +3633,8 @@ pub struct ConversationDecisionsResult {
 pub struct ConversationDeleteParams {
     pub conversation_id: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete_artifacts: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationCapability {

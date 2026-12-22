@@ -25,6 +25,7 @@ use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use crate::product::copied_chats::written;
 
 const CHAT: &str = "00000000-0000-4000-8000-000000000001";
+const ANOTHERS_CHAT: &str = "00000000-0000-4000-8000-000000000002";
 
 struct Chats;
 
@@ -58,8 +59,9 @@ impl Computer {
 
     async fn publishes(&self, person: &str, app: AppNamespace, name: &str, text: &str) -> ArtifactId {
         let organization = self.session.context().organization_id().clone();
+        let chat = if person == self.me() { CHAT } else { ANOTHERS_CHAT };
         let target = WriteTarget::Named {
-            conversation: ConversationId::new(CHAT).unwrap(),
+            conversation: ConversationId::new(chat).unwrap(),
             owner: ArtifactOwner {
                 owner: Owner::person(organization, PrincipalId::new(person).unwrap()),
                 app,
@@ -73,7 +75,7 @@ impl Computer {
     async fn rewrites(&self, id: ArtifactId, base: u32, text: &str) {
         let target = WriteTarget::Artifact {
             id,
-            conversation: None,
+            chat: None,
         };
         let ask = VersionAsk::Whole {
             base,

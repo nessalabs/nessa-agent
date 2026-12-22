@@ -801,6 +801,10 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 Some(json!({"requestId": request, "applied": applied}))
             );
         }
+        let mut otherwise = target("delete-1");
+        otherwise["deleteArtifacts"] = json!(true);
+        let refused = chat_request(&state, &owner, "conversation.delete", otherwise).await;
+        assert_eq!(refused.error.unwrap().code, "idempotency_conflict");
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
     }
 

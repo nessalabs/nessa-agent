@@ -4,10 +4,11 @@ use nessa_artifacts::{
     application::ArtifactStore,
     infrastructure::{ArtifactFiles, SqlArtifactRecords},
 };
+use nessa_auth::application::group_admin::WorkStore;
 use std::{path::Path, sync::Arc};
 
 pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactStore>, RunError> {
-    let Some(records) = leader.sql(&ARTIFACTS).filter(|_| leader.is_local()) else {
+    let Some(records) = records(leader) else {
         return Ok(None);
     };
     let root = directory
@@ -16,10 +17,7 @@ pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactS
         .join("artifacts");
     let files = ArtifactFiles::open(root)
         .map_err(|error| RunError::Agent(format!("artifact files: {error}")))?;
-    let store = ArtifactStore::new(
-        Arc::new(SqlArtifactRecords::new(records.store)),
-        Arc::new(files),
-    );
+    let store = ArtifactStore::new(Arc::new(records), Arc::new(files));
     let sweeping = store.clone();
     tokio::spawn(async move {
         match sweeping.sweep().await {
@@ -31,6 +29,19 @@ pub(super) fn open(leader: &Leader, directory: &Path) -> Result<Option<ArtifactS
         }
     });
     Ok(Some(store))
+}
+
+pub(super) fn records(leader: &Leader) -> Option<SqlArtifactRecords> {
+    leader
+        .sql(&ARTIFACTS)
+        .map(|opened| SqlArtifactRecords::new(opened.store))
+}
+
+pub(super) fn owned_work(leader: &Leader) -> WorkStore {
+    match records(leader) {
+        Some(records) => WorkStore::Open(Arc::new(records)),
+        None => WorkStore::NotOpened,
+    }
 }
 
 #[cfg(test)]

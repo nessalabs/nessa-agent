@@ -29,7 +29,7 @@ import {
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { fromBase64, readTransfer, sha256 } from "./transfers.js"
+import { fromBase64, readTransfer, sha256, toBase64 } from "./transfers.js"
 
 /**
  * The apps the person always allows: every MCP server whose app was answered
@@ -476,11 +476,4 @@ async function sendTransfer(
       throw new Error("Invalid app transfer response")
   } while (offset < bytes.length)
   return transferId
-}
-
-function toBase64(bytes: Uint8Array): string {
-  let binary = ""
-  for (let index = 0; index < bytes.length; index += 0x8000)
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
-  return btoa(binary)
 }

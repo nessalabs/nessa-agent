@@ -14,7 +14,7 @@ mod signal;
 
 pub use app_mover::SharedApp;
 pub use carrier::{is_guest, Carried, SharedDoc};
-pub use follower::{Follower, SharedPages};
+pub use follower::{Follower, SharedNow, SharedPages};
 pub use key_keeper::{KeyKeeper, KeyTurn, KeysFollowed};
 pub(crate) use locked::part_name;
 pub use locked::{digest_of, open, seal, Bytes, Cover};

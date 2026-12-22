@@ -1613,9 +1613,14 @@ async fn answer(
                     crate::conversation::application::AccessAction::Erase
                 );
                 let applied = service
-                    .delete(
+                    .delete_with(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        if params.delete_artifacts.unwrap_or(false) {
+                            nessa_artifacts::application::ChatArtifacts::Delete
+                        } else {
+                            nessa_artifacts::application::ChatArtifacts::Keep
+                        },
                     )
                     .await?;
                 Ok(success(
@@ -2349,8 +2354,8 @@ async fn artifact_answer(
                 &frame.id,
                 &ArtifactWriteResult {
                     request_id: params.request_id,
-                    artifact_id: written.recorded.id.to_string(),
-                    version: u64::from(written.recorded.version),
+                    artifact_id: written.id.to_string(),
+                    version: u64::from(written.version),
                     change: written.change,
                 },
             ))
@@ -2377,7 +2382,7 @@ async fn artifact_answer(
             let mut versions = listing
                 .versions
                 .iter()
-                .map(wire_artifact)
+                .map(|version| wire_artifact(&listing.artifact, version))
                 .collect::<Result<Vec<_>, _>>()?;
             let names = person_names(state, session, artifact_people(&versions)).await;
             name_artifacts(&mut versions, &names);
@@ -2390,7 +2395,7 @@ async fn artifact_answer(
                     &frame.id,
                     &ArtifactGetResult {
                         artifact: newest,
-                        change: listing.change,
+                        change: listing.artifact.change,
                     },
                 ))
             } else {
@@ -2399,7 +2404,7 @@ async fn artifact_answer(
                     &ArtifactVersionsResult {
                         artifact_id,
                         versions,
-                        change: listing.change,
+                        change: listing.artifact.change,
                     },
                 ))
             }
@@ -2408,10 +2413,10 @@ async fn artifact_answer(
 }
 
 fn wire_artifact(
-    record: &nessa_sdk::application::agent_execution::sessions::ArtifactRecord,
+    artifact: &nessa_artifacts::application::Artifact,
+    version: &nessa_artifacts::application::ArtifactVersion,
 ) -> Result<WireArtifact, ConversationError> {
-    use nessa_projection::ViewOf;
-    let viewed = nessa_protocol::conversation::view::ConversationArtifact::view_of(record);
+    let viewed = crate::conversation::application::artifact_view(artifact, version);
     serde_json::to_value(viewed)
         .and_then(serde_json::from_value)
         .map_err(|_| ConversationError::Unavailable)

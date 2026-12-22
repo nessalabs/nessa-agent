@@ -321,6 +321,9 @@ pub(super) async fn product_state(
             namespace,
             &live,
             config.hosted_identity().is_some(),
+            super::artifacts::records(leader)
+                .filter(|_| leader.is_local())
+                .as_ref(),
         )?;
     }
     let vault = super::vault::compose(namespace);
@@ -859,6 +862,7 @@ pub(super) async fn product_state(
         channels: channel_work,
         issues: issue_work,
         profiles: profiles.work.clone(),
+        artifacts: super::artifacts::owned_work(leader),
     };
     // Offline recovery and surface rotation commit without a running gateway.
     // Reconcile after receiver adoption and metadata migrations, before routes
@@ -1046,6 +1050,7 @@ pub(super) async fn product_state(
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
+    let mut shared_account = None;
     let copied_artifacts = nessa_cloud
         .as_ref()
         .map(|cloud| cloud.copied_artifacts.clone());
@@ -1054,7 +1059,8 @@ pub(super) async fn product_state(
             .with_nessa_cloud(nessa_cloud.connections)
             .with_nessa_cloud_hooks(nessa_cloud.webhooks);
         if let Some(account_key) = nessa_cloud.account_key {
-            product = product.with_account_key(account_key);
+            product = product.with_account_key(account_key.routes.clone());
+            shared_account = Some(account_key);
         }
         if let Some(copies) = nessa_cloud.copies {
             product = product.with_copies(copies);
@@ -1426,13 +1432,23 @@ pub(super) async fn product_state(
             let _ = hooks.list_hooks().await;
         }
         #[cfg(unix)]
-        if let Some(docs) = shared_service
-            .artifact_store()
-            .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()))
-        {
-            let people = product.accounts.people.clone();
-            product = product.with_live_docs(nessa_gateway::live_docs::DocHub::new(docs, people));
+        let mut shared_docs = None;
+        #[cfg(unix)]
+        if let Some(artifacts) = shared_service.artifact_store() {
+            if let Some(docs) = super::live_docs::open(leader, artifacts, access_policy.clone()) {
+                let people = product.accounts.people.clone();
+                let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+                shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                    account,
+                    docs,
+                    names: Arc::new(hub.clone()),
+                    artifacts: artifacts.clone(),
+                });
+                product = product.with_live_docs(hub);
+            }
         }
+        #[cfg(not(unix))]
+        drop(shared_account);
         if let (Some(connections), Some(pages_url)) =
             (product.accounts.nessa_cloud.clone(), pages_url)
         {
@@ -1442,13 +1458,23 @@ pub(super) async fn product_state(
                 product.accounts.account_key.as_deref(),
                 pages_url,
                 shared_service.clone(),
-                attachments.1.clone(),
                 Approvers {
                     audience: product.audience.clone(),
                     gateway: product.gateway.clone(),
                     access: product.access.clone(),
                     policy: product.policy.clone(),
                     clock: product.clock.clone(),
+                },
+                |ledger| {
+                    #[cfg(unix)]
+                    if let Some(shared) =
+                        shared_docs.and_then(|inputs| super::shared_docs::start(inputs, ledger))
+                    {
+                        return shared;
+                    }
+                    #[cfg(not(unix))]
+                    drop(ledger);
+                    Arc::new(nessa_publish::application::AppsStay)
                 },
             ) {
                 product = product.with_pages(pages);
@@ -2566,46 +2592,6 @@ async fn conversations(
         Some(sandboxes) => sandboxes.environments(environment),
         None => environment,
     };
-    let artifact_listing = if leader.is_local() {
-        let path = root.join("artifact-listing.sqlite3");
-        let store = Arc::new(
-            crate::conversation::infrastructure::LocalArtifactListing::open(&path).map_err(
-                |cause| RunError::opening(crate::core::Dataset::ArtifactListing, &path, cause),
-            )?,
-        );
-        let index = crate::conversation::application::ArtifactListingIndex::new(
-            store,
-            Box::new(|| nessa_eval_control::flag(nessa_eval_control::Flag::ArtifactDrainHeld)),
-        );
-        let conversations = metadata
-            .conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .seed(conversations)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        let deleted = metadata
-            .deleted_conversation_ids()
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        index
-            .owe_deleted(deleted)
-            .await
-            .map_err(|error| RunError::Agent(error.to_string()))?;
-        Some(index)
-    } else {
-        None
-    };
-    let conversation_storage: Arc<
-        dyn nessa_sdk::application::agent_execution::sessions::SessionStorage,
-    > = match &artifact_listing {
-        Some(index) => Arc::new(crate::conversation::application::ListingStorage::new(
-            storage.clone(),
-            index.clone(),
-        )),
-        None => storage.clone(),
-    };
     let dependencies = ConversationDependencies {
         input_files: Some(Arc::new(
             crate::conversation::application::InputFileDelivery {
@@ -2615,7 +2601,7 @@ async fn conversations(
         )),
         agents: ConversationAgents::from_source(configured, selected, resolver.clone())
             .map_err(|error| RunError::Agent(error.to_string()))?,
-        storage: conversation_storage,
+        storage: storage.clone(),
         metadata: metadata.clone(),
         creation_audit,
         mode_audit,
@@ -2668,9 +2654,6 @@ async fn conversations(
     };
     let service = service.map_err(|error| RunError::Agent(error.to_string()))?;
     service.bind_telemetry(telemetry);
-    if let Some(index) = artifact_listing {
-        service.bind_artifact_listing(index);
-    }
     service.bind_resource_shares(metadata.clone());
     service.bind_org_links(Arc::new(
         crate::conversation::infrastructure::PublishedOrgLinks::open(metadata.clone(), org_relay)
@@ -2775,14 +2758,7 @@ async fn conversations(
             })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
-        service.bind_artifacts(store);
-    }
-    if let Some(opened) = leader.sql(&super::leader::ARTIFACT_COMMENTS) {
-        service.bind_artifact_comments(Arc::new(
-            crate::conversation::infrastructure::artifact_comments::SqlArtifactComments::new(
-                opened.store,
-            ),
-        ));
+        service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(
         crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(
@@ -3490,24 +3466,34 @@ fn bind_restored_catalogue_owner(
     namespace: &Path,
     live: &Path,
     hosted_identity_configured: bool,
+    artifacts: Option<&nessa_artifacts::infrastructure::SqlArtifactRecords>,
 ) -> Result<(), RunError> {
     if !super::serving_restore::restore_install_matches(namespace, live) {
         return Ok(());
     }
     match store.catalogue_owner() {
-        Ok((organization_id, principal_id)) => {
-            super::serving_restore::bind_installed_owner(namespace, &organization_id, &principal_id)
-                .map_err(|error| {
-                    RunError::Restore(format!(
-                        "restored conversations were not bound to this owner: {error}"
-                    ))
-                })
-        }
+        Ok((organization_id, principal_id)) => super::serving_restore::bind_installed_owner(
+            namespace,
+            &organization_id,
+            &principal_id,
+            artifacts,
+        )
+        .map_err(|error| {
+            RunError::Restore(format!(
+                "restored conversations were not bound to this owner: {error}"
+            ))
+        }),
         Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
             tracing::info!(
                 "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
             );
-            Ok(())
+            artifacts
+                .map_or(Ok(()), |artifacts| {
+                    super::serving_restore::settle_restored_artifacts(namespace, artifacts, None)
+                })
+                .map_err(|error| {
+                    RunError::Restore(format!("restored artifacts were not settled: {error}"))
+                })
         }
         Err(error) => Err(RunError::Authentication(format!(
             "the local owner could not be read: {error}"

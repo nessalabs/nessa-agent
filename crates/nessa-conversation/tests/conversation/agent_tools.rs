@@ -265,7 +265,11 @@ async fn source_admission_reloads_metadata_after_waiting_for_live_evidence() {
         let fence = match change {
             SourceChange::Fenced => {
                 let fence = service
-                    .fence(&source, &caller("delete-source"))
+                    .fence(
+                        &source,
+                        &caller("delete-source"),
+                        nessa_artifacts::application::ChatArtifacts::Keep,
+                    )
                     .await
                     .unwrap();
                 assert!(metadata

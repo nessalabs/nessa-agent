@@ -1,6 +1,7 @@
 const store = "gateway-artifact-store"
 const sweep = "gateway-artifact-sweep"
 const links = "gateway-artifact-links"
+const owner = "gateway-artifact-owner"
 
 function replaceOnce(spec, before, after) {
   const first = spec.indexOf(before)
@@ -141,5 +142,29 @@ export const probes = [
     "Delete the artifact and leave its comments",
     ["NothingAfterGone"],
     ["links' = {} /\\ notes' = 0", "links' = {} /\\ notes' = notes"],
+  ),
+  probe(
+    owner,
+    "Let a transfer pass between reading the chat's owner and the write",
+    ["OwnerFollowsChat"],
+    ['MoverWaits == w # "none"', "MoverWaits == FALSE"],
+  ),
+  probe(
+    owner,
+    "Write by name without giving the chat's owner what was made in it",
+    ["OneDocument"],
+    ["WriteSettles(o) == Follow(arts, o)", "WriteSettles(o) == arts"],
+  ),
+  probe(
+    owner,
+    "Delete the chat without giving its owner what was made in it",
+    ["AskedToGoGoes"],
+    ["DeletionSettles(o) == Follow(arts, o)", "DeletionSettles(o) == arts"],
+  ),
+  probe(
+    owner,
+    "Unpublish an artifact a half-done transfer left with the old owner",
+    ["OwnerFollowsChat"],
+    ["UnpublishSettles(o) == Follow(arts, o)", "UnpublishSettles(o) == arts"],
   ),
 ]

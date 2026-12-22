@@ -70,7 +70,8 @@ export async function saveStudySheetInWindow(
   const [sheet] = listed.rows
   assert.ok(sheet)
   assert.match(sheet.name, /study sheet\.md$/)
-  return { owner, opened, sheet }
+  assert.ok(sheet.conversationId)
+  return { owner, opened, sheet: { ...sheet, conversationId: sheet.conversationId } }
 }
 
 export async function mountedAppSidebar(

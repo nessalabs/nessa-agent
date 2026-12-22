@@ -983,6 +983,7 @@ export function conversationView(value: unknown, expected: string): Conversation
     item.artifactsTotal > 0xffff_ffff
   )
     throw new Error("Invalid conversation artifacts total")
+  if (item.artifactsUnread !== undefined) flag(item, "artifactsUnread")
   for (const note of items(item, "notes", 64)) conversationNote(note)
   const unreadIds = new Set<string>()
   for (const part of items(item, "unreadable", 32)) {

@@ -228,10 +228,9 @@ trust tag, and the app then shows under Installed.
   (whom the app acts for, PLUGIN-021, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
   the wire it is `source: {kind: "app", app}` with `actor: {kind:
-  "person", person, surface}`. The Library's listing keeps that app beside
-  the row (`artifact_listing.app`, from the record's source; a listing file
-  from before it is upgraded, keeping its opened marks, and every listed
-  chat is owed again so the drain fills in the app), and the app filter is the
+  "person", person, surface}`. The artifact store keeps that app with
+  the version, and with the artifact when it was made in the app's own chat,
+  and the app filter is the
   gateway's (`artifact.library` `app`, with the apps on offer as `apps`),
   not the window's: the Library pages, so a filter over the rows already
   drawn would show a short or empty page while the app's artifacts sat
@@ -835,15 +834,11 @@ Checks that have landed:
   every other filter, and only on a first page; `kinds` narrows with the
   app); `spec_plugin_010_library_apps_past_their_bound_are_absent` there
   (64 apps are named, 65 are not, and the kinds are named either way);
-  `spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing` in
-  `artifact_listing_store.rs` (both walks and the per-chat count read the
-  app back; a stored app that is no app id fails the walk);
-  `spec_plugin_010_a_version_3_listing_keeps_its_opened_marks_and_is_owed_again`
-  there (a version 3 file keeps its incarnation, rows and opened marks, comes
-  out the new file's shape with every listed chat owed, and the drain gives
-  the row its app); the PLUGIN-010
-  save test in `channels.rs` (the drain's heads keep the app as the
-  person's); `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
+  `facets_name_each_kind_and_app_that_exists` in
+  `crates/nessa-artifacts/tests/artifacts/library.rs` (the walk and the kinds
+  read the app back); the PLUGIN-010 save test in `channels.rs` (the artifact
+  keeps the app beside the person);
+  `spec_plugin_010_the_library_names_an_apps_artifact_and_filters_by_app`
   in `crates/nessa-gateway/tests/product/artifact_library.rs` (the row's
   `app` and `apps` reach the wire, an `app` that is no app id is refused) and
   `spec_plugin_010_a_worst_case_first_page_fits_one_frame` there (a full

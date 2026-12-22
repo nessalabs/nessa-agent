@@ -265,7 +265,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
         summary,
         schedule,
         tombstone,
-        comments,
+        artifacts,
         interrupted,
         another_attempt,
     } = failures;
@@ -278,7 +278,7 @@ fn deletion_incomplete(failures: &DeletionFailures) -> ConversationErrorCode {
         && summary.is_none()
         && schedule.is_none()
         && tombstone.is_none()
-        && comments.is_none()
+        && artifacts.is_none()
         && !interrupted
         && !another_attempt
         && matches!(
