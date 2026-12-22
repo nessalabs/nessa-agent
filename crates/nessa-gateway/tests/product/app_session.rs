@@ -28,7 +28,7 @@ fn an_app_is_routed_only_conversation_own_project_issue_and_save_methods() {
             assert_eq!(action_for_method(method), Some("conversation.write"));
             continue;
         }
-        if method.starts_with("record.") {
+        if method.starts_with("record.") || method == "reference.open" {
             assert!(action_for_method(method).is_some(), "{method}");
             continue;
         }

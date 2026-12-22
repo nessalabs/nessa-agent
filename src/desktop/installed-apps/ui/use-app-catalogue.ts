@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
 } from "react"
-import type { AppCatalogueEntry } from "@nessa/client"
+import type { AppCatalogueEntry, CheckedAppPackage } from "@nessa/client"
 import {
   AppNotPlacedError,
   addRefusalWords,
+  goneFrom,
   catalogueUnreadWords,
   type InstalledAppsGateway,
 } from "../adapters/installed-apps-gateway"
@@ -35,6 +36,7 @@ function offerOf(entry: AppCatalogueEntry): AppOffer {
     ...(entry.description === undefined ? {} : { description: entry.description }),
     inNessa: entry.requestedCapabilities,
     onComputer: entry.desktop,
+    ...(entry.replaces === undefined ? {} : { replaces: entry.replaces }),
   }
 }
 
@@ -45,10 +47,11 @@ export interface AppCatalogue {
   readonly attempt: AddAttempt | undefined
   readonly dismiss: () => void
   readonly add: ((offer: OfferNamed) => Promise<void>) | undefined
+  readonly update: ((offer: OfferNamed) => Promise<void>) | undefined
 }
 
 export function useAppCatalogue(): AppCatalogue {
-  const { gateway, installable, listing, setUp, refresh } =
+  const { gateway, installable, listing, setUp, update, refresh } =
     useContext(InstalledAppsContext)
   const [reader, dispatch] = useReducer(
     catalogueAfter<InstalledAppsGateway>,
@@ -84,13 +87,17 @@ export function useAppCatalogue(): AppCatalogue {
         }),
     )
   }, [gateway, listing])
-  const add = useCallback(
-    async ({ appId, digest, name }: OfferNamed) => {
+  const attemptWith = useCallback(
+    async (
+      { appId, digest, name }: OfferNamed,
+      updates: { readonly updates?: true },
+      take: (from: InstalledAppsGateway, checked: CheckedAppPackage) => Promise<unknown>,
+    ) => {
       if (!gateway) return
       attempts.current += 1
       const mine = attempts.current
       const live = () => attempts.current === mine
-      setAttempt({ kind: "adding", appId, digest })
+      setAttempt({ kind: "adding", appId, digest, ...updates })
       try {
         const checked = await gateway
           .catalogueRead(appId, digest)
@@ -98,19 +105,39 @@ export function useAppCatalogue(): AppCatalogue {
             if (live()) refresh()
             throw cause
           })
-        if (live()) await setUp(gateway, checked.package, checked.review)
+        if (live()) await take(gateway, checked)
         if (live()) setAttempt(undefined)
       } catch (cause) {
         if (live())
           setAttempt({
-            kind: cause instanceof AppNotPlacedError ? "notPlaced" : "refused",
+            kind:
+              cause instanceof AppNotPlacedError
+                ? "notPlaced"
+                : updates.updates && goneFrom(cause)
+                  ? "gone"
+                  : "refused",
             appId,
             digest,
-            words: addRefusalWords(cause, name),
+            ...updates,
+            words: addRefusalWords(cause, name, updates.updates ? "updated" : "added"),
           })
       }
     },
-    [gateway, refresh, setUp],
+    [gateway, refresh],
+  )
+  const add = useCallback(
+    (offer: OfferNamed) =>
+      attemptWith(offer, {}, (from, checked) =>
+        setUp(from, checked.package, checked.review),
+      ),
+    [attemptWith, setUp],
+  )
+  const updateTo = useCallback(
+    (offer: OfferNamed) =>
+      attemptWith(offer, { updates: true }, (from, checked) =>
+        update(from, checked.package),
+      ),
+    [attemptWith, update],
   )
   const dismiss = useCallback(
     () => setAttempt((last) => (last?.kind === "adding" ? last : undefined)),
@@ -121,5 +148,6 @@ export function useAppCatalogue(): AppCatalogue {
     attempt,
     dismiss,
     add: gateway && installable ? add : undefined,
+    update: gateway && installable ? updateTo : undefined,
   }
 }

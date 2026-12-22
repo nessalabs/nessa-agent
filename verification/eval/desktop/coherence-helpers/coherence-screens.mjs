@@ -1128,6 +1128,24 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-update-page",
+    page: "/settings-preview.html?view=plugins&apps=old",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="app:student-workspace"] .settings-plugin-open')
+        .click()
+      await page.locator("[data-plugin-page] [data-plugin-update]").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+      "src/desktop/ui/mark-tile.",
+    ],
+  },
+  {
     name: "settings-plugins-setup-sheet",
     page: "/settings-preview.html?view=plugins&apps=none",
     ready: '[data-plugins-section="nessa"] [data-plugin-add]',

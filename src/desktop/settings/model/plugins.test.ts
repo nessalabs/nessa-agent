@@ -34,12 +34,14 @@ const student: InstalledAppFacts = {
   appId: "student-workspace",
   name: "Student workspace",
   version: "1.3.0",
+  digest: "1".repeat(64),
   live: true,
 }
 const butler: InstalledAppFacts = {
   appId: "repo-butler",
   name: "Repo butler",
   version: "0.1.0",
+  digest: "2".repeat(64),
   source: "butler.example.com",
   live: false,
 }
@@ -641,6 +643,60 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       adding: false,
       words: "Said",
     })
+  })
+
+  const newer: AppOffer = { ...studentOffer, replaces: student.digest }
+  const updating = (app: InstalledAppFacts, items: readonly AppOffer[]) =>
+    pluginsListing({
+      ...offering,
+      app: read([app]),
+      catalogue: { kind: "read", items },
+    })
+
+  it("[PLUGIN-020|unit|shipped-version-offered] says an update on the app it replaces, and never offers it to add", () => {
+    const listing = updating(student, [newer])
+    const card = listing.cards.find((each) => each.id === "app:student-workspace")
+    expect(card?.update).toEqual({
+      appId: newer.appId,
+      digest: newer.digest,
+      version: newer.version,
+    })
+    expect(cardLine(card!)).toBe("App · Update available")
+    expect(listing.offers).toEqual([])
+    for (const app of [absent, { kind: "unread" } as const, read([])])
+      expect(
+        pluginsListing({
+          ...offering,
+          app,
+          catalogue: { kind: "read", items: [newer] },
+        }).offers,
+      ).toEqual([])
+    for (const [app, items] of [
+      [{ ...student, digest: newer.digest }, [newer]],
+      [student, [studentOffer]],
+      [student, [labOffer]],
+    ] as const)
+      expect(updating(app, items).cards.every((each) => each.update === undefined)).toBe(
+        true,
+      )
+  })
+
+  it("[PLUGIN-020|unit|update-refusal-said] draws an update's attempt on the installed app's card", () => {
+    const of = { appId: newer.appId, digest: newer.digest, updates: true } as const
+    const card = "app:student-workspace"
+    const said = { card, adding: false, updates: true, words: "Said" }
+    const before = updating(student, [newer])
+    const after = updating({ ...student, digest: newer.digest }, [])
+    expect(attemptShown(before, { ...of, kind: "adding" })).toEqual({
+      card,
+      adding: true,
+      updates: true,
+    })
+    for (const kind of ["refused", "notPlaced"] as const)
+      for (const listing of [before, after])
+        expect(attemptShown(listing, { ...of, kind, words: "Said" })).toEqual(said)
+    expect(attemptShown(before, { ...of, kind: "gone", words: "Said" })).toEqual(said)
+    expect(attemptShown(after, { ...of, kind: "gone", words: "Said" })).toBeUndefined()
   })
 
   it("[PLUGIN-018|unit|catalogue-unread-said] says the catalogue's own sentence, apart from what is installed", () => {

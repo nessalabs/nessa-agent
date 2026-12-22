@@ -9,6 +9,7 @@ export interface AppOffer {
   readonly description?: string
   readonly inNessa: readonly string[]
   readonly onComputer: readonly string[]
+  readonly replaces?: string
 }
 
 export type CatalogueReading =
@@ -60,7 +61,20 @@ export function catalogueShown<Source>(
   return reader.source === source ? reader.reading : reading
 }
 
-export type AddAttempt = { readonly appId: string; readonly digest: string } & (
+export function updateFor(
+  installed: { readonly appId: string; readonly digest: string },
+  offers: readonly AppOffer[],
+): AppOffer | undefined {
+  return offers.find(
+    (offer) => offer.appId === installed.appId && offer.replaces === installed.digest,
+  )
+}
+
+export type AddAttempt = {
+  readonly appId: string
+  readonly digest: string
+  readonly updates?: true
+} & (
   | { readonly kind: "adding" }
-  | { readonly kind: "refused" | "notPlaced"; readonly words: string }
+  | { readonly kind: "refused" | "notPlaced" | "gone"; readonly words: string }
 )
