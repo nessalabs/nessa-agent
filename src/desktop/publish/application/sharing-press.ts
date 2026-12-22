@@ -36,6 +36,7 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
   let letGo: (() => void) | undefined
   let tell: (end: UnseenEnd) => void = () => {}
   let last = held.view().change
+  let failedBefore: unknown
 
   const setGoing = (next: GoingPrivate | null) => {
     if (next === going) return
@@ -58,7 +59,18 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
     const { read } = held.view()
     return read.kind === "read" && !pageAwaits(read.value, before.change)
   }
+  const staleError = () => {
+    const { read } = held.view()
+    return read.kind === "read" ? read.stale?.error : undefined
+  }
+  const unconfirmed = () => {
+    const error = staleError()
+    return held.view().change.kind === "confirming" && error !== failedBefore
+      ? error
+      : undefined
+  }
   const changed = (before: Change, now: Change) => {
+    if (now.kind === "confirming") failedBefore = staleError()
     const wasGoing = going !== null
     const isLost = now.kind === "unsure"
     if (
@@ -87,6 +99,8 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
   const goOn = () => {
     if (!going) return
     const { change, read } = held.view()
+    const missed = unconfirmed()
+    if (missed !== undefined && questions === 0) return stopHalfway(refusalOf(missed))
     if (read.kind === "reading" || change.kind !== "none") return
     if (read.kind === "failed") return stopHalfway(refusalOf(read.error))
     const shown = shownPage()
@@ -98,7 +112,9 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
   }
   const keepOpen = () => {
     const { change } = held.view()
-    if (change.kind !== "unsure" && (going !== null || !maySend(change))) {
+    const isOnItsWay =
+      change.kind !== "unsure" && !maySend(change) && unconfirmed() === undefined
+    if (going !== null ? change.kind !== "unsure" : isOnItsWay) {
       letGo ??= held.open()
       return
     }
@@ -145,7 +161,12 @@ export function sharingPress(held: HeldSource<ShareRead, PageChange>): SharingPr
       questions += 1
       return () => {
         questions -= 1
-        if (questions === 0 && held.view().change.kind === "unsure") setGoing(null)
+        if (questions > 0) return
+        if (held.view().change.kind === "unsure") setGoing(null)
+        else if (going && unconfirmed() !== undefined) {
+          goOn()
+          keepOpen()
+        }
       }
     },
   }

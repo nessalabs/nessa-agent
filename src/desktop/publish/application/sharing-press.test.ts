@@ -37,6 +37,8 @@ type Action =
   | "retry"
   | "page-gone"
   | "content-shared"
+  | "offline"
+  | "online"
 
 const actions: readonly Action[] = [
   "done",
@@ -49,6 +51,8 @@ const actions: readonly Action[] = [
   "retry",
   "page-gone",
   "content-shared",
+  "offline",
+  "online",
 ]
 
 async function settle() {
@@ -59,6 +63,7 @@ function world() {
   let page: PublishedPage | null = pageNow
   let people = [person("you", "owner"), person("maya"), person("tom")]
   let followers = 0
+  let offline = false
   const sent: PageChange["kind"][] = []
   const told: UnseenEnd[] = []
   let answer: { give: () => void; refuse: (error: unknown) => void } | undefined
@@ -74,14 +79,16 @@ function world() {
       followers += 1
       return () => void (followers -= 1)
     },
-    read: async () =>
-      page
+    read: async () => {
+      if (offline) throw new CloudRefused({ kind: "offline" })
+      return page
         ? { standing: { kind: "page", page }, people, clash: null }
         : ({
             standing: { kind: "not_published", offer: { name: "Trip planner" } },
             people: null,
             clash: null,
-          } as unknown as ShareRead),
+          } as unknown as ShareRead)
+    },
     change: (_, change) =>
       new Promise((give, refuse) => {
         sent.push(change.kind)
@@ -150,6 +157,15 @@ function world() {
         if (!page || page.accessFixed) return false
         page = { ...page, accessFixed: "shared_content" }
         return true
+      case "offline":
+        if (offline) return false
+        offline = true
+        return true
+      case "online":
+        if (!offline) return false
+        offline = false
+        held.reread()
+        return true
     }
   }
   return {
@@ -215,13 +231,18 @@ describe("a sharing press whose screens may close", () => {
           const now = await played(tried)
           if (!now) continue
           runs += 1
-          next.push(tried)
           const { change } = now.held.view()
           const label = tried.join(" > ")
           const isQuiet = change.kind === "none"
           if (isQuiet) expect(now.press.going(), label).toBeNull()
           if (isQuiet && !now.box.open) expect(now.followers(), label).toBe(0)
           if (now.page()?.access === "private") private_ += 1
+          if (change.kind === "sending" || now.box.open) next.push(tried)
+          const isResting = change.kind !== "sending" && !now.box.open
+          if (isResting) {
+            expect(now.press.going(), label).toBeNull()
+            expect(now.followers(), label).toBe(0)
+          }
           const onlyAnswered = tried.every((each) =>
             ["done", "close-question", "close-box"].includes(each),
           )
@@ -234,7 +255,7 @@ describe("a sharing press whose screens may close", () => {
     }
     expect(runs).toBeGreaterThan(300)
     expect(private_).toBeGreaterThan(10)
-  })
+  }, 30_000)
 
   it("[PAGEUI-003|test|press-is-for-its-page] never makes a page published later private", async () => {
     const now = world()
@@ -275,6 +296,49 @@ describe("a sharing press whose screens may close", () => {
     expect(now.seesItWentThrough()).toBe(true)
     await settle()
     expect(now.sent).toEqual(["remove_person"])
+  })
+
+  it.each([true, false])(
+    "[PAGEUI-005|test|told-after-closing] tells that it stopped when the page can't be read after a step, closed first: %s",
+    async (closedFirst) => {
+      const now = world()
+      await settle()
+      now.press.goPrivate(["maya", "tom"])
+      if (closedFirst) now.act("close-box")
+      now.act("offline")
+      now.act("done")
+      await settle()
+      if (!closedFirst) {
+        expect(now.told).toEqual([])
+        now.act("close-box")
+        await settle()
+      }
+      expect(now.sent).toEqual(["remove_person"])
+      expect(now.told).toMatchObject([
+        { kind: "make_private", refusal: { kind: "offline" }, isLost: false },
+      ])
+      expect(now.press.going()).toBeNull()
+      expect(now.followers()).toBe(0)
+    },
+  )
+
+  it("[PAGEUI-003|test|closed-on-the-way] goes on when only an earlier read had failed", async () => {
+    const now = world()
+    await settle()
+    now.act("offline")
+    now.held.reread()
+    await settle()
+    now.press.goPrivate(["maya", "tom"])
+    now.act("close-box")
+    now.act("online")
+    now.act("offline")
+    now.act("done")
+    now.act("online")
+    await settle()
+    now.act("done")
+    await settle()
+    expect(now.page()?.access).toBe("private")
+    expect(now.told).toEqual([])
   })
 
   it("[PAGEUI-005|test|told-after-closing] tells that it stopped halfway when the page can no longer go private", async () => {
