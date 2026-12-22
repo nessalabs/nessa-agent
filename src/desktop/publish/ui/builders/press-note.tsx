@@ -5,59 +5,55 @@ export function isBusy({ kind }: HeldChange<unknown>): boolean {
   return kind === "sending" || kind === "confirming"
 }
 
-export function PressNote({
-  note,
-  isRetriedBelow = false,
-}: {
+interface NoteProps {
   note: PressedNote | undefined
   isRetriedBelow?: boolean
-}) {
+}
+
+export function PressNote({ note, isRetriedBelow = false }: NoteProps) {
   return (
-    <p className="building-note" role="status">
-      <NoteWords note={note} isRetriedBelow={isRetriedBelow} />
-    </p>
+    <div className="publish-problem building-note" role="status" {...refused(note)}>
+      {note ? <span>{note.words}</span> : null}
+      <NoteActions note={note} isRetriedBelow={isRetriedBelow} className="publish-text" />
+    </div>
   )
 }
 
-export function NoteWords({
-  note,
-  isRetriedBelow,
-}: {
-  note: PressedNote | undefined
-  isRetriedBelow: boolean
-}) {
-  if (!note) return null
-  const { about, words, again, aside } = note
+export function NoteWords({ note, isRetriedBelow = false }: NoteProps) {
   return (
     <>
-      {words}
+      {note?.words}{" "}
+      <NoteActions
+        note={note}
+        isRetriedBelow={isRetriedBelow}
+        className="building-again"
+      />
+    </>
+  )
+}
+
+export function refused(note: PressedNote | undefined): { "data-refused"?: "" } {
+  return note?.isRefused ? { "data-refused": "" } : {}
+}
+
+function NoteActions({
+  note,
+  isRetriedBelow,
+  className,
+}: NoteProps & { className: string }) {
+  if (!note) return null
+  const { about, again, aside } = note
+  return (
+    <>
       {again && !(isRetriedBelow && about === "press") ? (
-        <>
-          {" "}
-          <button
-            type="button"
-            className="building-text"
-            data-strong=""
-            data-inline=""
-            onClick={again}
-          >
-            Try again
-          </button>
-        </>
+        <button type="button" className={className} onClick={again}>
+          Try again
+        </button>
       ) : null}
       {aside ? (
-        <>
-          {" "}
-          <button
-            type="button"
-            className="building-text"
-            data-strong=""
-            data-inline=""
-            onClick={aside}
-          >
-            See what’s there now
-          </button>
-        </>
+        <button type="button" className={className} onClick={aside}>
+          See what’s there now
+        </button>
       ) : null}
     </>
   )

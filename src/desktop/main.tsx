@@ -40,6 +40,7 @@ import { startHighlightWorkers } from "@nessa-ui/react/lib/start-highlight-worke
 import {
   askReviewNoticeAccess,
   chooseAgentProgram,
+  chooseAppFolder,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,
@@ -653,6 +654,11 @@ function startWindow(
                                                                               }
                                                                             >
                                                                               <InstalledAppsProvider
+                                                                                chooseAppFolder={
+                                                                                  pickers
+                                                                                    ? chooseAppFolder
+                                                                                    : undefined
+                                                                                }
                                                                                 gateway={
                                                                                   dependencies.installedApps
                                                                                 }

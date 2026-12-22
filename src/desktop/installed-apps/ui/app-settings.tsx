@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react"
-import type { InstalledApp } from "@nessa/client"
+import { useContext, useEffect, useReducer, useRef, useState } from "react"
+import type { AppPermissions, InstalledApp } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { installedAppGrants, type DesktopGrant } from "../../../host"
+import { installedAppGrants } from "../../../host"
 import { Group, ItemRow, RowAction, Toggle } from "../../settings/ui/settings-controls"
-import { chatsLine, runningChange } from "../model/app-changes"
+import { chatsLine, runningChange, type AppChange } from "../model/app-changes"
 import { namedAsk, setupIsLive, unfinishedSetup } from "../model/setup-sheet"
+import { InstalledAppsContext } from "./installed-apps-context"
 import type { AppChangesHeld } from "./use-app-changes"
 
 export function AppRunButton({
@@ -68,8 +69,7 @@ export function AppSettings({
   const [asking, setAsking] = useState(false)
   const live = setupIsLive(app.setup)
   const change = runningChange(changes.state, appId)
-  const heldBy = (own: typeof change) =>
-    changes.state.running !== undefined && change !== own
+  const heldBy = (own: AppChange) => changes.state.running !== undefined && change !== own
   return (
     <div
       className="settings-installed-app"
@@ -93,14 +93,7 @@ export function AppSettings({
           />
         </Group>
       ) : null}
-      {live ? (
-        <AppGrants
-          appId={appId}
-          ended={changes.state.ended}
-          disabled={heldBy("grant")}
-          turn={(request, on) => changes.turnGrant(appId, request, on)}
-        />
-      ) : null}
+      {live ? <AppMay app={app} changes={changes} heldBy={heldBy} /> : null}
       <Group>
         <ItemRow
           label={`Uninstall ${name}`}
@@ -147,50 +140,119 @@ export function AppSettings({
   )
 }
 
-type Grants = Awaited<ReturnType<typeof installedAppGrants>>
+type InNessa =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unread" }
+  | ({ readonly kind: "read" } & AppPermissions)
+type OnThisComputer = Awaited<ReturnType<typeof installedAppGrants>>
 
-function AppGrants({
-  appId,
-  ended,
-  disabled,
-  turn,
+function AppMay({
+  app,
+  changes,
+  heldBy,
 }: {
-  appId: string
-  ended: number
-  disabled: boolean
-  turn: (request: DesktopGrant, on: boolean) => void
+  app: InstalledApp
+  changes: AppChangesHeld
+  heldBy: (own: AppChange) => boolean
 }) {
-  const [grants, setGrants] = useState<Grants>()
+  const { appId, digest } = app
+  const { ended } = changes.state
+  const { gateway } = useContext(InstalledAppsContext)
+  const [inNessa, setInNessa] = useState<InNessa>({ kind: "reading" })
+  const [here, setHere] = useState<OnThisComputer>()
+  const [again, readAgain] = useReducer((asked: number) => asked + 1, 0)
+  const [turning, setTurning] = useState<string>()
+  const group = useRef<HTMLDivElement>(null)
+  const readFor = useRef(again)
   useEffect(() => {
+    if (readFor.current === again || inNessa.kind !== "read") return
+    readFor.current = again
+    if (document.activeElement === document.body)
+      group.current?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+  }, [again, inNessa])
+  useEffect(() => {
+    if (!gateway) return
     let current = true
-    void installedAppGrants(appId).then(
+    void gateway.permissions(appId).then(
       (read) => {
-        if (current) setGrants(read)
+        if (current) setInNessa({ kind: "read", ...read })
       },
-      () => undefined,
+      () => {
+        if (current) setInNessa({ kind: "unread" })
+      },
     )
     return () => {
       current = false
     }
-  }, [appId, ended])
-  if (!grants || grants.requested.length === 0) return null
+  }, [gateway, appId, digest, ended, again])
+  useEffect(() => {
+    let current = true
+    void installedAppGrants(appId).then(
+      (read) => {
+        if (current) setHere(read)
+      },
+      () => {
+        if (current) setHere(undefined)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [appId, digest, ended])
+  const asked = inNessa.kind === "read" ? inNessa.requested : []
+  const rows = [
+    ...asked.map((ask) => ({
+      ask,
+      on: inNessa.kind === "read" && !inNessa.turnedOff.includes(ask),
+      held: heldBy("permission"),
+      turn: (on: boolean) => changes.turnPermission(appId, ask, on),
+    })),
+    ...(here?.requested ?? []).map((ask) => ({
+      ask,
+      on: here?.granted.includes(ask) ?? false,
+      held: heldBy("grant"),
+      turn: (on: boolean) => changes.turnGrant(appId, ask, on),
+    })),
+  ]
+  const unread = inNessa.kind === "unread"
+  if (rows.length === 0 && !unread) return null
   return (
-    <div className="settings-section" data-installed-app-grants={appId}>
-      <Group title="It can">
-        {grants.requested.map((request) => {
-          const { label, caution } = namedAsk(request)
+    <div ref={group} className="settings-section" data-installed-app-grants={appId}>
+      <Group
+        title="It can"
+        note={
+          app.running && asked.length > 0
+            ? "Changing what it may do in Nessa stops the chats it is running."
+            : undefined
+        }
+      >
+        {unread ? (
+          <ItemRow
+            label="Couldn’t read what it may do in Nessa"
+            control={<RowAction onClick={readAgain}>Try again</RowAction>}
+            data-installed-app-may-unread=""
+          />
+        ) : null}
+        {rows.map(({ ask, on, held, turn }) => {
+          const { label, caution } = namedAsk(ask)
           return (
             <ItemRow
-              key={request}
+              key={ask}
               label={label}
               detail={caution}
               control={
                 <Toggle
-                  checked={grants.granted.includes(request)}
-                  disabled={disabled}
-                  onChange={(on) => turn(request, on)}
+                  checked={on}
+                  disabled={
+                    held || (changes.state.running !== undefined && turning !== ask)
+                  }
+                  onChange={(next) => {
+                    setTurning(ask)
+                    turn(next)
+                  }}
                 />
               }
+              data-installed-app-ask={ask}
             />
           )
         })}

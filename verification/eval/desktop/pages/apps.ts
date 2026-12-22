@@ -8,8 +8,9 @@ import { changedStarter } from "../apps.ts"
 export async function hostWindow(
   person: Person,
   abort: AbortSignal,
+  options: { readonly userAgent?: string } = {},
 ): Promise<{ readonly window: Window; readonly host: DesktopHost }> {
-  const window = await person.window("chromium", { host: "desktop" })
+  const window = await person.window("chromium", { host: "desktop", ...options })
   if (window.host === undefined) throw new Error("the window opened without its host")
   await openAppsSettings(window.page, abort)
   return { window, host: window.host }
@@ -187,7 +188,14 @@ export async function settledApps(
 }
 
 export function grantSwitches(page: Page, appId: string): Locator {
-  return page.locator(`[data-installed-app-grants="${appId}"] [role="switch"]`)
+  return askSwitch(page, appId, "localCode", "notifications", "tray")
+}
+
+export function askSwitch(page: Page, appId: string, ...asks: string[]): Locator {
+  const rows = asks.map((ask) => `[data-installed-app-ask="${ask}"]`).join(", ")
+  return page
+    .locator(`[data-installed-app-grants="${appId}"] :is(${rows})`)
+    .getByRole("switch")
 }
 
 export async function switchedOn(item: Locator): Promise<boolean> {

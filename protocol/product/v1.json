@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 440,
+          "maxItems": 441,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11600,6 +11600,52 @@
         }
       },
       "required": ["requestId", "appId", "sidebar"]
+    },
+    "AppsPermissionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read what an installed app may do in Nessa (apps.permissions).",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app."
+        }
+      },
+      "required": ["appId"]
+    },
+    "AppsPermissionsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an installed app's version asks for in Nessa, and which of it the person has turned off (apps.permissions).",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app."
+        },
+        "requested": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 13,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "Every permission the installed version asks for."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 13,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "The requested permissions that are turned off."
+        }
+      },
+      "required": ["appId", "requested", "turnedOff"]
     },
     "AppsSetPermissionParams": {
       "type": "object",

@@ -522,6 +522,20 @@ it("[PLUGIN-018|unit|catalogue-read-listed-only] refuses a catalogue answer of a
   await expect(apps.catalogueRead("notes", digest)).rejects.toThrow()
 })
 
+it("[PLUGIN-020|unit|settled-by-the-gateway] reads what an app asks for and what is off, and refuses another app's answer", async () => {
+  const held = { requested: ["list", "send"], turnedOff: ["send"] }
+  const { asked, session } = requester([
+    { appId: "notes", ...held },
+    { appId: "todo", ...held },
+    { appId: "notes", requested: ["list"], turnedOff: ["send"] },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.permissions("notes")).resolves.toEqual(held)
+  await expect(apps.permissions("notes")).rejects.toThrow()
+  await expect(apps.permissions("notes")).rejects.toThrow()
+  expect(asked[0]).toEqual(["apps.permissions", { appId: "notes" }])
+})
+
 it("answers an update installed on its check, or asked again with what is off", async () => {
   const next = { ...review, digest: "b".repeat(64), trust: "team" }
   const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest, views: [] }

@@ -311,7 +311,7 @@ const sharingScreens = [
   [
     "builders",
     "build-builders",
-    ".building-row",
+    ".publish-row",
     openTrip,
     pressShare,
     allSettings,
@@ -320,7 +320,7 @@ const sharingScreens = [
   [
     "merge",
     "build-merge",
-    ".building-row",
+    ".publish-row",
     openTrip,
     pressShare,
     'button:has-text("Merge…")',
@@ -1396,6 +1396,22 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-workspace",
+    page: "/settings-preview.html?view=plugins&workspaces=two",
+    ready: '[data-plugin="mcpServer:name:github"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-plugins-add]").click()
+      await page.locator("[data-plugins-add-folder]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/use-app-folder.ts",
+      "src/desktop/settings/model/plugins.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+      "src/desktop/settings/ui/plugins-tab.css",
+    ],
+  },
+  {
     name: "settings-plugins-page",
     page: "/settings-preview.html?view=plugins",
     ready: '[data-plugin="mcpServer:name:github"]',
@@ -1966,6 +1982,19 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-app-unread",
+    page: "/settings-preview.html?view=plugins&apps=unread",
+    ready: '[data-plugin="app:student-workspace"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]')
+        .click()
+      await page.locator("[data-installed-app-may-unread]").waitFor()
+    },
+    sources: ["src/desktop/installed-apps/ui/app-settings.tsx"],
+  },
+  {
     name: "settings-plugins-app-unfinished",
     page: "/settings-preview.html?view=plugins&apps=unfinished",
     ready: '[data-plugin="app:student-workspace"]',
@@ -2204,7 +2233,7 @@ export const screens = [
     sources: sharingSources,
   })),
   ...[
-    ["builders", "?cloud=build-builders&view=builders", ".building-row"],
+    ["builders", "?cloud=build-builders&view=builders", ".publish-row"],
     ["draft", "?cloud=build-draft&view=draft", ".building-strip"],
     ["two-changes", "?cloud=build-merge"],
     ["two-changes-merged", "?cloud=build-merged"],

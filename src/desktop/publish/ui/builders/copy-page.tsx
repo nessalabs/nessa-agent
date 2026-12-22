@@ -51,11 +51,11 @@ export function CopyPage({
           if (from && !isBusy(change)) press(from)
         }}
       >
-        <p className="building-lead">
+        <p className="publish-lead">
           You get the app and its code, empty. Nothing people wrote comes along.
         </p>
         {url === undefined ? (
-          <div className="building-field">
+          <div className="publish-field">
             <input
               aria-label="Link to the app"
               placeholder="Paste a nessa.page link"

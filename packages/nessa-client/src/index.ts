@@ -340,6 +340,7 @@ export {
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
 export {
+  type AppPermissions,
   type AppSetupChoice,
   type AppUpdate,
   type AppUpdateApproval,
