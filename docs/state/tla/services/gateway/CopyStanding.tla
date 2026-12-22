@@ -100,9 +100,10 @@ SignedOut ==
   /\ UNCHANGED <<phase, run, ask, shelf, other, left>>
 
 \* Signing out can still fail after that, and then the account stays signed in.
+\* It uses up a sign-in, so that failing for ever isn't a behavior.
 StaysSignedIn ==
-  /\ leaving /\ leaving' = FALSE /\ LetGo
-  /\ UNCHANGED <<who, phase, run, ask, shelf, other, left>>
+  /\ leaving /\ leaving' = FALSE /\ Spend("signIn") /\ LetGo
+  /\ UNCHANGED <<who, phase, run, ask, shelf, other>>
 
 StopElsewhere(a) ==
   /\ phase[a] \in {"starting", "on"} /\ shelf[a].open /\ Spend("stop")

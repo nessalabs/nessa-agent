@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Copies of this computer start with a run the cloud names, and stop with
   that run, so nothing is there after turning them off or signing out.
-sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
+sourceRevision: "c558d4b41a1ecd29097450c0814e2f11c2e9e1eb"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/standing.rs
@@ -18,15 +18,16 @@ model:
   spec: tla/services/gateway/CopyStanding.tla
   config: tla/services/gateway/CopyStanding.cfg
 modelCheck:
-  sourceRevision: "0bb3f1284a615ff198f41bdd9c98173f6ef863d1"
+  sourceRevision: "c558d4b41a1ecd29097450c0814e2f11c2e9e1eb"
   checker: tlc-1.7.4
-  date: 2026-12-22T10:28:31.552Z
+  date: 2026-12-22T11:09:08.662Z
   config: tla/services/gateway/CopyStanding.cfg
-  modelDigest: fac79ec088c144a2effd5403ce0f1e7f96bb5aaac7e5bd2decc1d355db877a59
+  modelDigest: 984bb2192825c34a778943a8ed701bf5abbcb3dd9b5d2d2e3b49a4e5a4750edd
   states: 807
   held:
     - NothingAfterOff
     - SignedOutIsOwed
+    - LeavingOnlyStops
     - StoppedElsewhereStays
     - OnlyTheSignedIn
     - OwedStopsEnd
