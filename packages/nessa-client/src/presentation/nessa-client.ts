@@ -1,4 +1,5 @@
 import { createAccountKeyApi, type AccountKeyApi } from "./account-key-api.js"
+import { createDocsApi, type DocsApi } from "./docs-api.js"
 import { createPagesApi, type PagesApi } from "./pages-api.js"
 import { createRemoteApi, type RemoteApi } from "./remote-api.js"
 import { createPreviewApi } from "./preview-api.js"
@@ -123,6 +124,8 @@ export class NessaClient {
   readonly nessaCloud: NessaCloudApi
   /** The key to what the person keeps private in Nessa Cloud. */
   readonly accountKey: AccountKeyApi
+  /** Edit Markdown documents live with others. */
+  readonly docs: DocsApi
   /** Encrypted copies of the person's artifacts in Nessa Cloud. */
   readonly copies: CopiesApi
   /** Apps and docs the person published, and who can open them. */
@@ -234,6 +237,7 @@ export class NessaClient {
     this.boat = createBoatApi(wire)
     this.nessaCloud = createNessaCloudApi(wire)
     this.accountKey = createAccountKeyApi(wire)
+    this.docs = createDocsApi(wire)
     this.copies = createCopiesApi(wire)
     this.pages = createPagesApi(wire)
     this.nessaCloudHooks = createNessaCloudHooksApi(wire)

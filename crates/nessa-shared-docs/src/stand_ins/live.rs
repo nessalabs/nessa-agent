@@ -207,6 +207,12 @@ impl StandInLive {
         }
     }
 
+    pub fn put_back_unsaved(&self, room: &str) {
+        if let Some(room) = self.lock().rooms.get_mut(room) {
+            room.put_back_unsaved();
+        }
+    }
+
     pub fn forget_room(&self, room: &str) {
         self.lock().rooms.remove(room);
     }

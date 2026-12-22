@@ -1,10 +1,11 @@
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
+use async_trait::async_trait;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
 use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_docs::application::{LiveDocs, LiveEnd, LiveEvent, LiveEvents, LiveId, Piece};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
-use nessa_shared_docs::application::is_guest;
+use nessa_shared_docs::application::{is_guest, LocalNames};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot};
@@ -118,6 +119,17 @@ impl DocHub {
             person: author.person.as_str().to_owned(),
         };
         (told, answered)
+    }
+}
+
+#[async_trait]
+impl LocalNames for DocHub {
+    async fn name_of(&self, organization: &OrganizationId, author: &Author) -> Option<String> {
+        match author.kind {
+            AuthorKind::Person => self.name(organization, &author.person).await.ok()?,
+            AuthorKind::Agent { .. } => Some(AGENT.to_owned()),
+            AuthorKind::Outside => None,
+        }
     }
 }
 

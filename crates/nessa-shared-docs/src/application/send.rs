@@ -182,7 +182,8 @@ impl Carrier {
         if stay.people.len() < 2 {
             return;
         }
-        let name = self.ports.names.name_of(by).await;
+        let organization = &self.shared.owner.organization;
+        let name = self.ports.names.name_of(organization, by).await;
         stay.cursors.insert(
             writer,
             Cursor {

@@ -22,9 +22,9 @@ not say that a change is done and then show the old state.
   reads of `src/desktop/teams/model/team-reads.ts`.
 - Stand-ins: `src/desktop/{cloud,publish}/adapters/in-memory`.
 - The gateway's side: the `page.*`, `copies.*`, `accountKey.*` and
-  `nessaCloud.usage` methods. `src/desktop/cloud/adapters/gateway` reads usage;
-  `src/desktop/publish/adapters/gateway` connects `PublishSource` to `page.*`.
-  The adapters for copies and the account key are not part of this slice.
+  `nessaCloud.usage` methods. `src/desktop/cloud/adapters/gateway` reads usage,
+  copies and the account key; `src/desktop/publish/adapters/gateway` connects
+  `PublishSource` to `page.*`.
 
 ## Observations
 
@@ -93,6 +93,8 @@ stateDiagram-v2
   Required scenarios: refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows, connection-loads-when-used
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
+- **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to. Its code is loaded by the first question.
+  Required scenarios: connection-loads-when-used, whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
 
 ## Alternatives
 
@@ -175,9 +177,9 @@ and the screens do not depend on how:
   the port promises that the version people see is up again when the change is
   done, also when the page was taken down before. The gateway publishes it again
   as part of the change.
-- **An app with shared content.** The gateway does not move what people added to
-  the other mode yet, so the page says `accessFixed: "shared_content"` and a
-  change is refused as `shared_content_stays`.
+- **An app with shared content.** The gateway moves what people added along to
+  the other mode. One that can't, because it could not start that part, says
+  `accessFixed: "shared_content"` and refuses a change as `shared_content_stays`.
 - **A page taken down.** `releaseId` and `liveVersion` stay on the release people
   saw last, so a screen can bring back exactly that one with `make_live`.
 - **What an address may be.** A page carries the same `address` an offer does,
