@@ -216,7 +216,7 @@ async fn spec_acctkey_025_nobody_passes_on_a_device_they_only_heard_of() {
     assert!(!by.contains(&signs_as(&laptop)));
     removes(&laptop, &desktop.name).await;
     assert!(!names(&now(&cloud)).contains(&tablet.name));
-    assert_eq!(left_out(&laptop)[0].0, [tablet.name.clone()]);
+    assert_eq!(left_out(&laptop)[0].0, [tablet.name]);
 }
 
 #[tokio::test]
@@ -226,7 +226,7 @@ async fn spec_acctkey_025_a_device_the_remover_does_not_know_is_let_in_again() {
     let phone = cloud.next_device(&laptop, 2).await;
     let desktop = recovers(&cloud, 3).await;
     removes(&laptop, &phone.name).await;
-    assert_eq!(names(&now(&cloud)), [laptop.name.clone()]);
+    assert_eq!(names(&now(&cloud)), std::slice::from_ref(&laptop.name));
     assert_eq!(
         left_out(&laptop),
         [
