@@ -2952,6 +2952,50 @@ placement is a projection sent to the gateway, and navigation uses the gateway's
 current main conversation ID. See [ADR 1160](adr/todo/1160-boat-workspaces.md) and
 [lifetime settings](adr/todo/1168-boat-vm-lifetime.md).
 
+## Live documents
+
+People and agents edit one Markdown document at once through
+[`nessa-docs`](../crates/nessa-docs/src/lib.rs). Its rules are
+[live documents](../design/features/gateway/live-docs.md); its charts are
+[Edit a document together](state/services/gateway/live-doc.md) and
+[Versions and agent edits of a live document](state/services/gateway/live-doc-versions.md).
+
+| Where | What it owns |
+| --- | --- |
+| `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an agent's edits land, when a version is due, whose change it may be, and the limits |
+| `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
+| `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, and recovery at start |
+| `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
+| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log and the wall clock |
+| `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
+
+```text
+doc.* handlers, agent tools
+       │ call
+       ▼
+application::LiveDocs ──one for each open document──▶ application::session
+       │ asks                                              │ decides with
+       ▼                                                   ▼
+application::ports                                    nessa-docs-core
+  DocMerge     ◀── infrastructure::YrsMerge, stand_ins::PlainMerge
+  DocLog       ◀── infrastructure::SqlDocLog, stand_ins::MemoryDocLog
+  DocVersions  ◀── stand_ins::MemoryVersions
+  DocAccess    ◀── stand_ins::MemoryAccess
+  DocClock     ◀── infrastructure::WallClock, stand_ins::ManualClock
+```
+
+A session ends when its document is deleted, when a save does not come back
+as saved, or when nobody is left; the next caller opens another.
+
+`crates/nessa-docs/tests/fixtures/yjs-edits.txt` is what
+`node yjs-edits.mjs 12` in that folder prints with `yjs` 13.6 installed: runs
+of two real Yjs windows, each update in hex, then `=` and the text both end
+with, then `+` and the whole document.
+
+Versions stay with the artifact store and access with its policy; this crate
+only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
+for the artifact store and the `doc.*` methods.
+
 ## Issues
 
 [nessa-agent#1540](https://github.com/nessalabs/nessa-agent/issues/1540).

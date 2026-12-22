@@ -1,0 +1,157 @@
+use crate::saved_log::{EndReason, OwedVersion, SavedLog, StepRefusal, VersionBy, MAX_OWED};
+
+fn any_log() -> SavedLog {
+    let count: usize = kani::any();
+    kani::assume(count <= MAX_OWED);
+    let owed: [OwedVersion; MAX_OWED] = core::array::from_fn(|_| OwedVersion {
+        seq: kani::any(),
+        by: if kani::any() {
+            VersionBy::People
+        } else {
+            VersionBy::Agent
+        },
+    });
+    let log = SavedLog::opened(
+        kani::any(),
+        kani::any(),
+        kani::any(),
+        owed.into_iter().take(count),
+    );
+    kani::assume(log.is_some());
+    let Some(log) = log else {
+        unreachable!("assumed open")
+    };
+    kani::cover!(count == MAX_OWED);
+    kani::cover!(count == 0 && log.has_unversioned());
+    log
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_a_change_keeps_the_log_valid() {
+    let mut log = any_log();
+    let before = log;
+    match log.change() {
+        Ok(write) => {
+            kani::cover!(true);
+            assert!(write.adds && write.owes == [None, None]);
+            assert_eq!(write.head, before.head() + 1);
+            assert_eq!(log.change(), Err(StepRefusal::Interrupted));
+            assert_eq!(log.version(), Err(StepRefusal::Interrupted));
+            assert_eq!(log.agent_edit(), Err(StepRefusal::Interrupted));
+            assert_eq!(log.copy(), None);
+            assert_eq!(log.saved(), Some(write));
+            assert!(log.is_valid() && log.has_unversioned());
+            assert_eq!(log.head(), before.head() + 1);
+        }
+        Err(refusal) => {
+            kani::cover!(true);
+            assert_eq!(refusal, StepRefusal::LogFull);
+            assert_eq!(log, before);
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_a_version_is_owed_at_the_head_and_only_for_new_changes() {
+    let mut log = any_log();
+    let before = log;
+    match log.version() {
+        Ok(Some(write)) => {
+            kani::cover!(true);
+            assert!(before.has_unversioned() && !write.adds);
+            log.saved();
+            assert!(log.is_valid() && !log.has_unversioned());
+            assert!(log.is_owed(before.head()));
+            assert_eq!(log.head(), before.head());
+        }
+        Ok(None) => {
+            kani::cover!(true);
+            assert!(!before.has_unversioned() && log == before);
+        }
+        Err(refusal) => {
+            kani::cover!(true);
+            assert_eq!(refusal, StepRefusal::OwedFull);
+            assert_eq!(log, before);
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_an_agent_edit_owes_peoples_version_first() {
+    let mut log = any_log();
+    let before = log;
+    match log.agent_edit() {
+        Ok(write) => {
+            assert!(write.adds);
+            log.saved();
+            assert!(log.is_valid() && !log.has_unversioned());
+            assert!(log.is_owed(before.head() + 1));
+            match write.owes {
+                [Some(people), Some(agent)] => {
+                    kani::cover!(true);
+                    assert!(before.has_unversioned());
+                    assert_eq!((people.seq, people.by), (before.head(), VersionBy::People));
+                    assert_eq!((agent.seq, agent.by), (log.head(), VersionBy::Agent));
+                }
+                [Some(agent), None] => {
+                    kani::cover!(true);
+                    assert!(!before.has_unversioned());
+                    assert_eq!((agent.seq, agent.by), (log.head(), VersionBy::Agent));
+                }
+                _ => panic!("an agent edit owes its own version"),
+            }
+        }
+        Err(refusal) => {
+            kani::cover!(refusal == StepRefusal::OwedFull);
+            kani::cover!(refusal == StepRefusal::LogFull);
+            assert_eq!(log, before);
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_versions_are_made_oldest_first_and_copies_wait_for_them() {
+    let mut log = any_log();
+    let before = log;
+    let seq: u64 = kani::any();
+    let made = log.made(seq);
+    kani::cover!(made);
+    kani::cover!(!made && before.next_owed().is_some());
+    assert_eq!(made, before.next_owed().is_some_and(|owed| owed.seq == seq));
+    assert!(log.is_valid());
+    if made {
+        assert!(!log.is_owed(seq));
+    }
+    let copied = log.copy();
+    kani::cover!(copied.is_some());
+    kani::cover!(copied.is_none() && log.next_owed().is_some());
+    assert!(log.is_valid());
+    if let Some(through) = copied {
+        assert!(log.next_owed().is_none() && !log.has_unversioned());
+        assert_eq!((through, log.copied()), (log.head(), log.head()));
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_livedoc_003_an_ended_session_decides_nothing_more() {
+    let mut log = any_log();
+    if kani::any() {
+        let _ = log.change();
+        kani::cover!(true);
+    }
+    assert_eq!(log.end(EndReason::Reload), EndReason::Reload);
+    assert_eq!(log.end(EndReason::Removed), EndReason::Reload);
+    let ended = log;
+    let refused = StepRefusal::Ended(EndReason::Reload);
+    assert_eq!(log.change(), Err(refused));
+    assert_eq!(log.version(), Err(refused));
+    assert_eq!(log.agent_edit(), Err(refused));
+    assert_eq!(log.saved(), None);
+    assert_eq!(log.copy(), None);
+    assert_eq!(log, ended);
+}

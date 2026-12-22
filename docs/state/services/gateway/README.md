@@ -99,6 +99,8 @@ models link back to the source that owns those decisions.
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)
 - [Delete a file a chat published](output-unpublish.md)
+- [Edit a document together](live-doc.md)
+- [Versions and agent edits of a live document](live-doc-versions.md)
 - [Ask the agent to show a file its reply names](named-file-nudge.md)
 - [Index a catalogue's artifacts for the Library](artifact-index.md)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)

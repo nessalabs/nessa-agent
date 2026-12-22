@@ -1,0 +1,206 @@
+use crate::domain::{Author, DocId, PersonId, RequestId, SessionNumber, WriterId};
+use async_trait::async_trait;
+use nessa_docs_core::edits::Splice;
+use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MergeRefusal {
+    Malformed,
+    MissingChanges,
+    OtherContent,
+    Broken,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Inspected {
+    pub writers: Vec<WriterId>,
+    pub added_bytes: usize,
+}
+
+pub trait DocMerge: Send + Sync {
+    fn open(&self, writer: WriterId) -> Result<Box<dyn MergedDoc>, MergeRefusal>;
+}
+
+pub trait MergedDoc: Send + Sync {
+    fn text(&self) -> String;
+
+    fn state(&self) -> Vec<u8>;
+
+    fn lacking(&self, have: Option<&[u8]>) -> Result<Vec<u8>, MergeRefusal>;
+
+    fn inspect(&self, change: &[u8]) -> Result<Inspected, MergeRefusal>;
+
+    fn merge(&mut self, change: &[u8]) -> Result<Option<Vec<u8>>, MergeRefusal>;
+
+    fn splice(&mut self, splices: &[Splice]) -> Result<Option<Vec<u8>>, MergeRefusal>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DocLogError {
+    Gone,
+    Superseded,
+    Corrupt(String),
+    Unavailable(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SavedChange {
+    pub seq: u64,
+    pub change: Vec<u8>,
+    pub author: Option<Author>,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwedRecord {
+    pub after: u64,
+    pub owed: OwedVersion,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClaimedLog {
+    pub session: SessionNumber,
+    pub writer: WriterId,
+    pub head: u64,
+    pub versioned: u64,
+    pub copied: u64,
+    pub version: u32,
+    pub owed: Vec<OwedRecord>,
+    pub changes: Vec<SavedChange>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LogEntry {
+    pub head: u64,
+    pub change: Option<Vec<u8>>,
+    pub author: Option<Author>,
+    pub request: Option<RequestId>,
+    pub at_ms: u64,
+    pub owes: Vec<OwedVersion>,
+    pub version: Option<u32>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LoggedDoc {
+    pub doc: DocId,
+    pub unsettled: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Receipt {
+    pub seq: u64,
+    pub version: Option<u32>,
+}
+
+#[async_trait]
+pub trait DocLog: Send + Sync {
+    async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError>;
+
+    async fn write(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        entry: LogEntry,
+    ) -> Result<(), DocLogError>;
+
+    async fn new_writer(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        person: &PersonId,
+    ) -> Result<WriterId, DocLogError>;
+
+    async fn holder(&self, doc: &DocId, writer: WriterId) -> Result<Option<PersonId>, DocLogError>;
+
+    async fn receipt(
+        &self,
+        doc: &DocId,
+        person: &PersonId,
+        request: &RequestId,
+    ) -> Result<Option<Receipt>, DocLogError>;
+
+    async fn version_made(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        seq: u64,
+        version: u32,
+    ) -> Result<(), DocLogError>;
+
+    async fn copy(
+        &self,
+        doc: &DocId,
+        session: SessionNumber,
+        through: u64,
+        state: Vec<u8>,
+    ) -> Result<(), DocLogError>;
+
+    async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError>;
+
+    async fn docs(
+        &self,
+        after: Option<&DocId>,
+        limit: usize,
+    ) -> Result<Vec<LoggedDoc>, DocLogError>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VersionRefusal {
+    Gone,
+    NotADocument,
+    Capped,
+    MovedOn,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NewestVersion {
+    pub version: u32,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NewVersion {
+    pub seq: u64,
+    pub base: u32,
+    pub text: Arc<str>,
+    pub by: VersionBy,
+    pub contributors: Vec<Author>,
+    pub at_ms: u64,
+}
+
+#[async_trait]
+pub trait DocVersions: Send + Sync {
+    async fn newest(&self, doc: &DocId) -> Result<NewestVersion, VersionRefusal>;
+
+    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal>;
+
+    async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum AccessAsk {
+    Read,
+    Write,
+}
+
+#[async_trait]
+pub trait DocAccess: Send + Sync {
+    async fn may(&self, doc: &DocId, person: &PersonId, ask: AccessAsk) -> Option<bool>;
+}
+
+pub trait DocClock: Send + Sync {
+    fn now_ms(&self) -> u64;
+}
+
+#[derive(Clone)]
+pub struct DocPorts {
+    pub merge: Arc<dyn DocMerge>,
+    pub log: Arc<dyn DocLog>,
+    pub versions: Arc<dyn DocVersions>,
+    pub access: Arc<dyn DocAccess>,
+    pub clock: Arc<dyn DocClock>,
+    pub document_bytes: usize,
+}

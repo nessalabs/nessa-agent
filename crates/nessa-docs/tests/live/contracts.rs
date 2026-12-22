@@ -1,0 +1,253 @@
+use crate::world::{agent, merges, person, sqlite_log};
+use nessa_docs::application::{
+    DocLog, DocLogError, DocMerge, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
+};
+use nessa_docs::domain::{Author, DocId, PersonId, RequestId, WriterId};
+use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
+use nessa_docs::stand_ins::MemoryDocLog;
+use nessa_docs_core::edits::Splice;
+use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
+use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
+
+fn change(head: u64, author: Author) -> LogEntry {
+    LogEntry {
+        head,
+        change: Some(vec![u8::try_from(head).unwrap()]),
+        author: Some(author),
+        request: None,
+        at_ms: head * 10,
+        owes: Vec::new(),
+        version: None,
+    }
+}
+
+fn owes(seq: u64, by: VersionBy) -> OwedVersion {
+    OwedVersion { seq, by }
+}
+
+async fn log_contract(log: &dyn DocLog) {
+    let doc = DocId::new("d1");
+    let first = log.claim(&doc).await.unwrap();
+    assert_eq!(
+        (first.head, first.versioned, first.copied, first.version),
+        (0, 0, 0, 0)
+    );
+    let seed = LogEntry {
+        author: None,
+        version: Some(4),
+        ..change(1, person("ana"))
+    };
+    log.write(&doc, first.session, seed).await.unwrap();
+
+    let now = log.claim(&doc).await.unwrap();
+    assert_eq!((now.head, now.versioned, now.version), (1, 1, 4));
+    assert_ne!(now.writer, first.writer);
+    let late = log
+        .write(&doc, first.session, change(2, person("ana")))
+        .await;
+    assert_eq!(late, Err(DocLogError::Superseded));
+    let gap = log.write(&doc, now.session, change(3, person("ana"))).await;
+    assert!(matches!(gap, Err(DocLogError::Corrupt(_))));
+
+    let ana = PersonId::new("ana");
+    let writer = log.new_writer(&doc, now.session, &ana).await.unwrap();
+    assert!(writer.get() > now.writer.get());
+    assert_eq!(log.holder(&doc, writer).await, Ok(Some(ana.clone())));
+    assert_eq!(log.holder(&doc, now.writer).await, Ok(None));
+    assert_eq!(log.holder(&doc, WriterId::new(0)).await, Ok(None));
+    assert_eq!(log.holder(&doc, WriterId::new(900)).await, Ok(None));
+
+    log.write(&doc, now.session, change(2, person("ana")))
+        .await
+        .unwrap();
+    let request = RequestId::new("r1");
+    let edit = LogEntry {
+        request: Some(request.clone()),
+        owes: vec![owes(2, VersionBy::People), owes(3, VersionBy::Agent)],
+        ..change(3, agent("ana"))
+    };
+    log.write(&doc, now.session, edit).await.unwrap();
+    let receipt = |version| Ok(Some(Receipt { seq: 3, version }));
+    assert_eq!(log.receipt(&doc, &ana, &request).await, receipt(None));
+    assert_eq!(
+        log.receipt(&doc, &PersonId::new("ben"), &request).await,
+        Ok(None)
+    );
+    let unsettled = |unsettled| {
+        Ok(vec![LoggedDoc {
+            doc: DocId::new("d1"),
+            unsettled,
+        }])
+    };
+    assert_eq!(log.docs(None, 10).await, unsettled(true));
+    assert_eq!(log.docs(Some(&doc), 10).await, Ok(Vec::new()));
+    let early = log.copy(&doc, now.session, 3, vec![9]).await;
+    assert!(matches!(early, Err(DocLogError::Corrupt(_))));
+
+    let now = log.claim(&doc).await.unwrap();
+    let owed = |after, owed| OwedRecord {
+        after,
+        owed,
+        at_ms: 30,
+    };
+    assert_eq!(
+        now.owed,
+        [
+            owed(1, owes(2, VersionBy::People)),
+            owed(2, owes(3, VersionBy::Agent))
+        ]
+    );
+    let authors: Vec<_> = now.changes.iter().map(|one| one.author.clone()).collect();
+    assert_eq!(authors, [None, Some(person("ana")), Some(agent("ana"))]);
+    let saved: Vec<_> = now
+        .changes
+        .iter()
+        .map(|one| (one.seq, one.change[0], one.at_ms))
+        .collect();
+    assert_eq!(saved, [(1, 1, 10), (2, 2, 20), (3, 3, 30)]);
+
+    log.version_made(&doc, now.session, 2, 5).await.unwrap();
+    log.version_made(&doc, now.session, 3, 6).await.unwrap();
+    log.version_made(&doc, now.session, 2, 5).await.unwrap();
+    assert_eq!(log.receipt(&doc, &ana, &request).await, receipt(Some(6)));
+    assert_eq!(log.docs(None, 10).await, unsettled(false));
+    log.copy(&doc, now.session, 3, vec![9]).await.unwrap();
+    let copied = log.claim(&doc).await.unwrap();
+    assert_eq!((copied.head, copied.copied, copied.version), (3, 3, 6));
+    assert_eq!(copied.changes.len(), 1);
+    assert_eq!(
+        (copied.changes[0].seq, copied.changes[0].change.as_slice()),
+        (3, &[9][..])
+    );
+    log.write(&doc, copied.session, change(4, person("ana")))
+        .await
+        .unwrap();
+    assert_eq!(log.docs(None, 10).await, unsettled(true));
+
+    log.drop_doc(&doc).await.unwrap();
+    log.drop_doc(&doc).await.unwrap();
+    log.drop_doc(&DocId::new("never")).await.unwrap();
+    let late = log
+        .write(&doc, copied.session, change(5, person("ana")))
+        .await;
+    assert_eq!(late, Err(DocLogError::Gone));
+    assert_eq!(log.claim(&doc).await, Err(DocLogError::Gone));
+    assert_eq!(log.docs(None, 10).await, Ok(Vec::new()));
+    assert_eq!(log.receipt(&doc, &ana, &request).await, Ok(None));
+
+    for name in ["b", "a", "C", "é"] {
+        log.claim(&DocId::new(name)).await.unwrap();
+    }
+    let mut listed = Vec::new();
+    while let Some(next) = log.docs(listed.last(), 1).await.unwrap().pop() {
+        listed.push(next.doc);
+    }
+    assert_eq!(listed, ["C", "a", "b", "é"].map(DocId::new));
+}
+
+#[tokio::test]
+async fn spec_livedoc_012_log_contract() {
+    log_contract(&MemoryDocLog::default()).await;
+    let (_dir, log) = sqlite_log();
+    log_contract(&log).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_livedoc_012_log_contract_postgres() {
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        eprintln!("NESSA_POSTGRES_URL is not set; the Postgres contract did not run");
+        return;
+    };
+    let store = tokio::task::spawn_blocking(move || {
+        let target = PostgresTarget {
+            database: BlockingDatabase::open(&url, PoolOptions::default()).unwrap(),
+            schema: format!("live_docs_{}", std::process::id()),
+        };
+        SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap()
+    });
+    log_contract(&SqlDocLog::new(store.await.unwrap())).await;
+}
+
+fn splice(at: usize, delete: usize, insert: &str) -> [Splice; 1] {
+    [Splice {
+        at,
+        delete,
+        insert: insert.into(),
+    }]
+}
+
+#[test]
+fn spec_livedoc_012_merge_contract() {
+    for merge in merges() {
+        let mut a = merge.open(WriterId::new(1)).unwrap();
+        let mut b = merge.open(WriterId::new(2)).unwrap();
+        let first = a.splice(&splice(0, 0, "a😀c")).unwrap().unwrap();
+        let seen = b.inspect(&first).unwrap();
+        assert_eq!(
+            (seen.writers, seen.added_bytes),
+            (vec![WriterId::new(1)], 6)
+        );
+        assert!(b.merge(&first).unwrap().is_some());
+        assert_eq!(b.merge(&first).unwrap(), None);
+        assert_eq!(b.inspect(&first).unwrap().writers, []);
+        assert_eq!(b.splice(&[]).unwrap(), None);
+        assert_eq!(b.splice(&splice(1, 0, "")).unwrap(), None);
+
+        let from_a = a.splice(&splice(5, 1, "")).unwrap().unwrap();
+        let from_b = b.splice(&splice(1, 0, "é")).unwrap().unwrap();
+        let more = b.splice(&splice(3, 0, "f")).unwrap().unwrap();
+        assert_eq!(a.merge(&more), Err(MergeRefusal::MissingChanges));
+        a.merge(&from_b).unwrap();
+        a.merge(&more).unwrap();
+        b.merge(&from_a).unwrap();
+        assert_eq!(a.text(), "aéf😀");
+        assert_eq!(b.text(), a.text());
+
+        let mut late = merge.open(WriterId::new(3)).unwrap();
+        late.merge(&first).unwrap();
+        let missing = a.lacking(Some(&late.state())).unwrap();
+        assert!(!late
+            .inspect(&missing)
+            .unwrap()
+            .writers
+            .contains(&WriterId::new(1)));
+        late.merge(&missing).unwrap();
+        assert_eq!(late.text(), a.text());
+        assert_eq!(late.merge(&a.lacking(None).unwrap()).unwrap(), None);
+        assert_eq!(a.lacking(Some(b"\xff")), Err(MergeRefusal::Malformed));
+        assert_eq!(a.merge(b"\xff"), Err(MergeRefusal::Malformed));
+        assert_eq!(a.text(), "aéf😀");
+    }
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    let pairs = (0..text.len()).step_by(2);
+    let byte = |at| u8::from_str_radix(&text[at..at + 2], 16).unwrap();
+    pairs.map(byte).collect()
+}
+
+#[test]
+fn spec_livedoc_012_edits_from_real_yjs() {
+    for (run, line) in include_str!("../fixtures/yjs-edits.txt")
+        .lines()
+        .enumerate()
+    {
+        let mut one_by_one = YrsMerge.open(WriterId::new(1)).unwrap();
+        let mut at_once = YrsMerge.open(WriterId::new(2)).unwrap();
+        let mut text = String::new();
+        for part in line.split(' ') {
+            if let Some(expected) = part.strip_prefix('=') {
+                text = String::from_utf8(unhex(expected)).unwrap();
+            } else if let Some(whole) = part.strip_prefix('+') {
+                at_once.merge(&unhex(whole)).unwrap();
+            } else {
+                one_by_one.merge(&unhex(part)).unwrap();
+            }
+        }
+        assert_eq!(one_by_one.text(), text, "run {run}");
+        assert_eq!(at_once.text(), text, "run {run}");
+        let mut copy = YrsMerge.open(WriterId::new(3)).unwrap();
+        copy.merge(&one_by_one.lacking(None).unwrap()).unwrap();
+        assert_eq!(copy.text(), text, "run {run}");
+    }
+}

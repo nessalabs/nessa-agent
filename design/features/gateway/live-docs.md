@@ -1,0 +1,104 @@
+# Live documents
+
+## User intent
+
+People and agents edit one Markdown document at the same time. Nobody's typing
+is lost, everyone ends with the same text, and an agent's change lands in the
+document as it is now, not as it was when the agent read it. Versions stay what
+they are today: saved copies a person can go back to.
+
+Sources:
+
+- Saurav, 2026-12-12 21:02Z: documents use a CRDT, because agents are
+  first-class users of documents and agents and people edit at once. The
+  design is in
+  [the plan](https://claude.ai/artifact/H6ju9RK5aBNpp3TDsjgxhR), tab "Cloud
+  Library and docs", "Live co-editing with CRDTs".
+- Saurav, 2026-12-22 07:49Z: adapters that can be mocked, domain-driven
+  design, separate cores. He approved starting the build at 08:04Z.
+- [Edit a document together](../../../docs/state/services/gateway/live-doc.md)
+  and
+  [Versions and agent edits of a live document](../../../docs/state/services/gateway/live-doc-versions.md)
+  own the charts and the models.
+
+## Observations and assumptions
+
+- **The shared content is one text holding the Markdown itself**, not editor
+  nodes. The document editor is Plate, and agent edits, comments and versions
+  all work on Markdown. An editor-node format would need a second Markdown
+  converter in Rust that agrees with the window's byte for byte.
+- **Two people changing the same mark** (one bolds a word while the other
+  links it) can end with broken Markdown. No letters anyone typed are lost.
+- **Positions** in the shared text are counted in UTF-16 units, as Yjs counts
+  them. Edits are found in UTF-8 and converted by the adapter.
+- **The gateway hands out writer numbers.** A Yjs change names the writer who
+  made it, and two writers with one number would make copies differ for good.
+  Each join gets a new number from the document's own counter. A change may
+  only add under numbers that were given to the same person.
+- **The document's bytes are at most 8 MiB** (`artifact.document_bytes`), as
+  today.
+- HTML pages are not live documents.
+
+## Requirements
+
+- **LIVEDOC-001** [model]: Whatever is lost, repeated or late, a change a person was told is saved stays saved, nobody is shown a change that can still be lost, and every connected window with nothing left to send holds the saved text. No change is taken from a person after their access ended, and a deleted document stays deleted.
+  Model rules: gateway-live-doc#SavedIsKept, gateway-live-doc#ShownIsKept, gateway-live-doc#EndsTheSame, gateway-live-doc#SavedOnce, gateway-live-doc#NothingAfterAccessEnds, gateway-live-doc#GoneStaysGone
+- **LIVEDOC-002** [model]: An agent's edit is saved at most once, only while the text it names is there, in a version of its own; every version is the text at one place in the log, and one still owed can always be made.
+  Model rules: gateway-live-doc-versions#EditSavedOnce, gateway-live-doc-versions#EditFindsItsText, gateway-live-doc-versions#VersionsAreSavedCopies, gateway-live-doc-versions#AgentVersionIsItsEdit, gateway-live-doc-versions#AnsweredHasVersion, gateway-live-doc-versions#OwedCanBeMade
+- **LIVEDOC-003** [provable]: From every valid state, each step of the session's log state keeps it valid: one write at a time, versions owed in the order of the log and never past its end, no saved copy past a version still owed, and an ended session decides nothing more.
+- **LIVEDOC-004**: Two people and an agent editing one document at once end with the same text in every window, in the session and in a session opened from the log afterwards, whatever order their changes arrive in and however often one is repeated.
+  Required scenarios: two-people-and-an-agent, typed-while-away, random-edits
+- **LIVEDOC-005**: The agent's edits are found in the live text, in order, each exactly once as the text stands after the ones before it. A missing or repeated text refuses the whole call and changes nothing.
+  Required scenarios: beside-a-person, missing-changes-nothing, repeated-changes-nothing, emoji-and-other-scripts
+- **LIVEDOC-006**: When people change the same marks at once, every letter they typed is still in the text.
+  Required scenarios: same-word-bold-and-link
+- **LIVEDOC-007**: Access is asked for every join and every change. When a person's access ends their connection ends at once and shows nothing more, and a change adding under another person's writer number is refused.
+  Required scenarios: read-only-cannot-change, access-ends-at-once, another-writers-number
+- **LIVEDOC-008**: A version is made on Done, when the last person who can write leaves, five minutes after the first change not yet in a version, and for each agent edit, whose version comes after one for what people typed before it. Text equal to the newest version makes none. At the version cap an agent's edit is refused before it changes anything, and people's typing goes on. A version someone else published is kept: a session with nothing unversioned takes its text, and otherwise the live text becomes the version after it.
+  Required scenarios: done, last-writer-leaves, five-minutes, people-first-then-agent, unchanged-makes-none, version-cap, another-writers-version-is-kept
+- **LIVEDOC-009**: When a save fails, its answer is lost, or the gateway restarts, everyone is told to join again, and what they typed is saved once after they do. A version owed before is made when the gateway starts again.
+  Required scenarios: save-fails, answer-lost, caller-gone, owed-after-restart
+- **LIVEDOC-010**: A change that is malformed, too large, touches anything but the shared text, or is missing changes before it is refused with its own reason, and neither the text nor anyone else is affected. A window that falls too far behind is told to join again. A document takes at most 64 connections.
+  Required scenarios: malformed, too-large, other-content, missing-changes, behind, full
+- **LIVEDOC-011**: Deleting the artifact ends the session for everyone, and neither a late write nor a restart brings its text back.
+  Required scenarios: deleted-while-open, deleted-while-closed
+- **LIVEDOC-012**: The in-memory log and the SQL log give the same answers to the same calls, as do the plain merge and Yrs. Yrs ends with the text that real Yjs windows end with.
+  Required scenarios: log-contract, merge-contract, edits-from-real-yjs
+
+## Cost
+
+n is the document's size, c the size of one change, m the connections, k the
+changes since the last saved copy.
+
+- A change: O(c) to check and save, O(m) to send, and Yrs's merge, which finds
+  its place from the change's neighbours.
+- An agent's edit: O(n) for each of at most 64 edits.
+- Opening: O(n + k). A saved copy replaces the log once it passes 512
+  changes or 1 MiB and all of it is in a version, so k is that plus what is
+  typed in five minutes.
+- Memory: O(n) for one session, and at most 256 changes waiting for each
+  connection.
+
+## Plan
+
+- [x] `model` LiveDoc and LiveDocVersions with twelve controls in
+  `scripts/state-docs/probes/live-doc.mjs`.
+- [x] `core` `nessa-docs-core`: log state with Kani proofs, finding an agent's
+  edits, when a version is due, limits.
+- [x] `shell` `nessa-docs`: the ports `DocMerge`, `DocLog`, `DocVersions`,
+  `DocAccess` and `DocClock`, a stand-in for each, the session and its service.
+- [x] `adapters` Yrs, and the SQL log on `nessa-sql`.
+- [ ] `artifacts` Move onto the real artifact store when it lands, send
+  `edit_artifact`, `publish_file` and `artifact.revise` over a document
+  through the live document, and give the find-and-replace rule one owner.
+- [ ] `methods` Fill in the `doc.*` handlers and add the evaluation stories
+  under `verification/eval/desktop/`.
+
+## Adversarial review
+
+- The first model let a write from a dead session land under the next one,
+  which then went stale without knowing. Opening now claims the log, and the
+  log refuses every earlier session's writes.
+- The first version model had no typing that both showed in the text and left
+  the agent's words alone, so it could not see people's words land in the
+  agent's version. A negative control that failed to bite showed it.
