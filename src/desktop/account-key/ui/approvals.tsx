@@ -80,16 +80,16 @@ export function AccountKeyApprovals({
 const noSources: CloudSources = {}
 const unheard = () => () => {}
 
-function useInFront(isShowing: boolean, onInFront: (isInFront: boolean) => void) {
-  useEffect(() => {
-    if (!isShowing) return
-    onInFront(true)
-    return () => onInFront(false)
-  }, [isShowing, onInFront])
-}
-
 interface InFrontProps {
   readonly onInFront: (isInFront: boolean) => void
+}
+
+function InFront({ onInFront }: InFrontProps) {
+  useEffect(() => {
+    onInFront(true)
+    return () => onInFront(false)
+  }, [onInFront])
+  return null
 }
 
 function WaitingApprovals({
@@ -109,7 +109,6 @@ function WaitingApprovals({
     else if (value) tellReplaced({ type: "not_replaced" })
   }, [value, signedOut, tellReplaced])
   const closeReplaced = useCallback(() => tellReplaced({ type: "close" }), [tellReplaced])
-  useInFront(replaced.showing, onInFront)
   return replaced.showing ? (
     <SurfaceBoundary place="overlay" onClose={closeReplaced}>
       <Suspense fallback={null}>
@@ -118,6 +117,7 @@ function WaitingApprovals({
           byItself
           onClose={closeReplaced}
         />
+        <InFront onInFront={onInFront} />
       </Suspense>
     </SurfaceBoundary>
   ) : (
@@ -128,8 +128,14 @@ function WaitingApprovals({
 function WaitingApproval({ onInFront }: InFrontProps) {
   const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
   const controls = useAccountKey("approvals")
-  useInFront(shown !== undefined, onInFront)
-  return <Approval controls={controls} shown={shown} dispatch={dispatch} />
+  return (
+    <Approval
+      controls={controls}
+      shown={shown}
+      dispatch={dispatch}
+      onInFront={onInFront}
+    />
+  )
 }
 
 export function ReviewedApproval({
@@ -165,7 +171,8 @@ function Approval({
   only,
   shown,
   dispatch,
-}: {
+  onInFront,
+}: Partial<InFrontProps> & {
   controls: AccountKeyControls
   only?: string
   shown: KeyRequest | undefined
@@ -205,6 +212,7 @@ function Approval({
           onReadAgain={readAgain}
           onClose={close}
         />
+        {onInFront ? <InFront onInFront={onInFront} /> : null}
       </Suspense>
     </SurfaceBoundary>
   )
