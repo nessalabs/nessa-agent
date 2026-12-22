@@ -6,7 +6,7 @@ status: mixed
 parent: gateway
 summary: Copies of this computer start with a run the cloud names, and stop with
   that run, so nothing is there after turning them off or signing out.
-sourceRevision: "1950abae9b5c54285b31bf49a7c91372b772707b"
+sourceRevision: "c8e41429e6751838df26acb7f555a75486f971e4"
 sources:
   - design/features/gateway/cloud-copies.md
   - crates/nessa-copies-core/src/standing.rs
