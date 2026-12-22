@@ -1,6 +1,6 @@
 use crate::application::{KeyProblem, PageKeys};
 use async_trait::async_trait;
-use nessa_account_key::application::KeySecret;
+use nessa_account_key::application::{Initiator, KeySecret};
 use nessa_cloud_contract::KeyRef;
 use nessa_cloud_sealing::ArtifactSecret;
 use ring::digest::{digest, SHA256};
@@ -14,12 +14,17 @@ struct Kept {
     changed: BTreeMap<String, KeyProblem>,
     readers: BTreeMap<String, BTreeSet<String>>,
     problems: VecDeque<KeyProblem>,
+    stopped: Vec<(Initiator, String)>,
 }
 
 #[derive(Clone, Default)]
 pub struct StandInKeys(Arc<Mutex<Kept>>);
 
 impl StandInKeys {
+    pub fn stopped(&self) -> Vec<(Initiator, String)> {
+        self.lock().stopped.clone()
+    }
+
     fn lock(&self) -> MutexGuard<'_, Kept> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -106,8 +111,14 @@ impl PageKeys for StandInKeys {
         Ok(())
     }
 
-    async fn stop_sharing(&self, key: &str, account: &str) -> Result<(), KeyProblem> {
+    async fn stop_sharing(
+        &self,
+        by: Initiator,
+        key: &str,
+        account: &str,
+    ) -> Result<(), KeyProblem> {
         let mut kept = self.call()?;
+        kept.stopped.push((by, account.to_owned()));
         let readers = kept.readers.get_mut(key).ok_or(KeyProblem::Later)?;
         readers.remove(account);
         Ok(())

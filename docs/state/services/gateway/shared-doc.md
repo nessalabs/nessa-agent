@@ -51,7 +51,7 @@ stateDiagram-v2
     CaughtUp --> Behind: somebody outside typed
     CaughtUp --> Waiting: the document has more than the room / send it
     Waiting --> CaughtUp: our change came back in order
-    CaughtUp --> Replacing: the room holds something the document can't take
+    CaughtUp --> Replacing: the room holds something the document can't take, or other text under the same numbers
     Replacing --> Away: content replaced, everyone joins again
     Behind --> Away: connection lost
     CaughtUp --> Away: connection lost

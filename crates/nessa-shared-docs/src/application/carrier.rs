@@ -1,6 +1,7 @@
 use super::locked::{digest_of, open, Bytes, Cover};
 use super::ports::{Answer, KeyProblem, RoomLine, ServiceProblem, SharedDocPorts};
 use super::room::{empty, Room};
+use super::rooms::Rooms;
 use super::signal::Cursor;
 use crate::domain::{
     after_change_refusal, after_end, after_join_refusal, after_refusal, key_for_room, ChangeThen,
@@ -18,12 +19,14 @@ use nessa_shared_docs_core::carry::{Next, Welcome};
 use nessa_shared_docs_core::waits::join_wait_ms;
 use nessa_timer::clock;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
 pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(30);
 const MOST_KEYS_KEPT: usize = 8;
+const MOST_STARTS_OVER: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedDoc {
@@ -65,6 +68,7 @@ pub(super) struct Stay {
     pub(super) cursors_at: Option<Instant>,
     pub(super) must_replace: bool,
     pub(super) go_on_at: Option<Instant>,
+    pub(super) resent: u32,
 }
 
 pub(super) struct Carrier {
@@ -74,6 +78,8 @@ pub(super) struct Carrier {
     pub(super) keys: Vec<KeySecret>,
     pub(super) replaced: usize,
     pub(super) replaced_at: Option<Instant>,
+    started_over: u32,
+    rooms: Arc<Rooms>,
 }
 
 pub(super) type Kept<T> = Result<T, Then>;
@@ -83,6 +89,13 @@ pub(super) fn outside_person(person: &Person) -> PersonId {
         Person::Account { account } => PersonId::new(format!("nessa-account:{account}")),
         Person::Guest { guest } => PersonId::new(format!("nessa-guest:{guest}")),
     }
+}
+
+fn may_write(role: Option<PageRole>) -> bool {
+    matches!(
+        role,
+        Some(PageRole::Owner | PageRole::Build | PageRole::Edit)
+    )
 }
 
 impl From<ServiceProblem> for Then {
@@ -136,6 +149,7 @@ impl Stay {
             cursors_at: None,
             must_replace: false,
             go_on_at: None,
+            resent: 0,
         }
     }
 
@@ -153,7 +167,7 @@ impl Stay {
 }
 
 impl Carrier {
-    pub(super) fn new(ports: SharedDocPorts, shared: SharedDoc) -> Self {
+    pub(super) fn new(ports: SharedDocPorts, shared: SharedDoc, rooms: Arc<Rooms>) -> Self {
         Self {
             ports,
             shared,
@@ -161,6 +175,8 @@ impl Carrier {
             keys: Vec::new(),
             replaced: 0,
             replaced_at: None,
+            started_over: 0,
+            rooms,
         }
     }
 
@@ -219,22 +235,19 @@ impl Carrier {
 
     pub(super) async fn turn(
         &mut self,
-        settled: &mut Option<oneshot::Sender<Result<(), Then>>>,
+        settled: &mut Vec<oneshot::Sender<Result<(), Then>>>,
         status: &watch::Sender<Carried>,
     ) -> Then {
-        let desk = match self.settled_page().await {
-            Ok(ready) => ready,
-            Err(then) => {
-                if let Some(asker) = settled.take() {
-                    let _gone = asker.send(Err(then));
-                }
-                return then;
-            }
-        };
-        if let Some(asker) = settled.take() {
-            let _gone = asker.send(Ok(()));
+        let ready = self.settled_page().await;
+        let answer = ready.as_ref().map(|_| ()).map_err(|then| *then);
+        for asker in settled.drain(..) {
+            let _gone = asker.send(answer);
         }
-        let (page, desk) = desk;
+        let (page, desk) = match ready {
+            Ok(ready) => ready,
+            Err(then) => return then,
+        };
+        self.rooms.entered(&page.page, &page.room);
         if !page.together {
             return Then::Rest(Rest::Stopped);
         }
@@ -322,6 +335,9 @@ impl Carrier {
                 if page.room != stay.room || stay.mode.is_some_and(|mode| mode != page.mode) {
                     return Err(Then::ReadPage);
                 }
+                if stay.mode.is_some() && !may_write(page.live_role) {
+                    return Err(Then::Rest(Rest::NotAllowed));
+                }
                 if page.mode == Mode::Public && !self.shared.was_public {
                     return Err(Then::Rest(Rest::NotAllowed));
                 }
@@ -356,7 +372,18 @@ impl Carrier {
                     Next::Gap => Err(Then::AGAIN),
                     Next::Deal => {
                         let cover = (request_id.as_str(), part);
-                        self.take_change(stay, &by, cover, &content).await
+                        let fits = self.take_change(stay, &by, cover, &content).await?;
+                        if !fits {
+                            tracing::warn!(
+                                page = %self.shared.page,
+                                room = %stay.room,
+                                person = %outside_person(&by),
+                                order,
+                                request = %request_id,
+                                "a change from outside was left out of the document"
+                            );
+                        }
+                        Ok(())
                     }
                 }
             }
@@ -378,8 +405,13 @@ impl Carrier {
             } => self.refused(stay, &request, &error),
             LiveMessage::Signal { from, content } => self.show(stay, from, &content).await,
             LiveMessage::PersonHere { person } => {
+                let can_go_on = person.connection != stay.me || may_write(Some(person.role));
                 stay.come(person);
-                Ok(())
+                if can_go_on {
+                    Ok(())
+                } else {
+                    Err(Then::ReadPage)
+                }
             }
             LiveMessage::PersonGone { connection } => {
                 stay.people.remove(&connection);
@@ -464,10 +496,10 @@ impl Carrier {
         by: &Person,
         (request, part): (&str, ChangePart),
         content: &LiveContent,
-    ) -> Kept<()> {
+    ) -> Kept<bool> {
         if part != ChangePart::Content {
             self.room()?.carry.dealt(true);
-            return Ok(());
+            return Ok(true);
         }
         let cover = Cover::Change {
             room: &stay.room.clone(),
@@ -481,8 +513,7 @@ impl Carrier {
             None => false,
         };
         let change = plain.as_ref().filter(|_| fits);
-        self.room()?.take(change.map(|change| change.as_slice()));
-        Ok(())
+        Ok(self.room()?.take(change.map(|change| change.as_slice())))
     }
 
     async fn open(
@@ -500,6 +531,8 @@ impl Carrier {
     }
 
     fn ours_came(&mut self, stay: &mut Stay, order: u64) -> Kept<()> {
+        self.started_over = 0;
+        stay.resent = 0;
         let room = self.room()?;
         match room.carry.next(order) {
             Next::Deal => room.take_ours(),
@@ -518,8 +551,9 @@ impl Carrier {
             ChangeThen::SendAgain { after_seconds } => {
                 let wait = match after_seconds {
                     Some(seconds) => Duration::from_secs(u64::from(seconds)),
-                    None => Duration::from_millis(self.wait_ms(0)),
+                    None => Duration::from_millis(self.wait_ms(stay.resent)),
                 };
+                stay.resent += 1;
                 stay.go_on_at = Some(clock::now() + wait);
                 self.room()?.carry.not_placed();
                 Ok(())
@@ -532,7 +566,12 @@ impl Carrier {
             }
             ChangeThen::StartOver => {
                 self.room = None;
-                Err(Then::AGAIN)
+                self.started_over += 1;
+                Err(if self.started_over > MOST_STARTS_OVER {
+                    Then::Rest(Rest::Refused)
+                } else {
+                    Then::AGAIN
+                })
             }
             ChangeThen::Leave(then) => Err(then),
         }
@@ -552,6 +591,13 @@ impl Carrier {
         let Some(Cursor { writer, at, .. }) = Cursor::read(&cursor) else {
             return Ok(());
         };
+        if stay
+            .shown
+            .get(&from)
+            .is_some_and(|(_, before)| *before != writer)
+        {
+            self.hide(stay, &from).await?;
+        }
         let shown = OutsidePresence {
             person: who.clone(),
             writer,

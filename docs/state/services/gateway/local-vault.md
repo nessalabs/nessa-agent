@@ -3,7 +3,7 @@ id: local-vault
 title: Local vault
 kind: statechart
 status: implemented
-sourceRevision: "44d403ef25f5d8450727e6734f031547d90a1e0a"
+sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
 summary: A passphrase unlocks encrypted local credentials for one native app session.
 parent: gateway
 sources:
@@ -31,9 +31,9 @@ model:
   spec: tla/services/gateway/VaultOpening.tla
   config: tla/services/gateway/VaultOpening.cfg
 modelCheck:
-  sourceRevision: "44d403ef25f5d8450727e6734f031547d90a1e0a"
+  sourceRevision: ec165639c1a32dd157ffa80e8f9da0eaa74736f9
   checker: tlc-1.7.4
-  date: 2026-12-05T10:29:07.103Z
+  date: 2026-12-22T10:01:11.459Z
   config: tla/services/gateway/VaultOpening.cfg
   modelDigest: 6c12a5711659d2c0d1b85e7984cb8e9699e6a9c601361219161797177b5a435f
   states: 28
@@ -46,9 +46,10 @@ modelCheck:
 ---
 # Local vault
 
-New setup and passphrase changes ask for at least fifteen characters and refuse
-known common passwords or repeated text. Existing vaults keep their original
-twelve-character unlock bound. Protected GitHub
+A password of fifteen characters or more opens the vault alone. One of four to
+fourteen also needs this computer's own key and a recovery code the person has
+typed back; see [the ways into the vault](vault-locks.md). Common passwords,
+repeats and runs such as 1234 are refused. Protected GitHub
 use can ask later if setup was skipped. Unlock lasts across window reloads until
 Nessa quits, the gateway restarts, or the owning app explicitly locks the vault.
 Ordinary workspace use can continue while protected data is locked. The desktop
@@ -64,7 +65,7 @@ stateDiagram-v2
     Deriving --> Locked: wrong passphrase or owner closes
     Deriving --> Locked: owning connection locks and fences publication
     Unlocked --> Locked: app socket closes or explicit lock
-    Locked --> Locked: this caller waits after five wrong passphrases
+    Locked --> Locked: everyone waits after five wrong passwords
     Unlocked --> Changing: owner admits passphrase change and seals
     Changing --> Locked: committed, unchanged or uncertain replacement
     Unlocked --> Unlocked: encrypted entry committed
@@ -79,8 +80,10 @@ then XChaCha20-Poly1305 with a fresh nonce for each atomic file write. Its fixed
 format bounds file size, entry count and secret size. SQLCipher encrypts the inbox
 and its rollback journal using a separate random key held in that vault. The
 passphrase and derived key are not stored beside the encrypted files. A copied
-vault can still be attacked offline; a long, unique passphrase matters. Nessa
-cannot recover a forgotten passphrase. A separate Settings action changes a known
+vault with a long password can still be guessed offline, so that password should
+be unique; one with a short password also needs the key in this computer's key
+store. Nessa cannot recover a forgotten passphrase, but the person's own recovery
+code opens the vault. A separate Settings action changes a known
 passphrase after unlock and leaves the vault locked afterward.
 Intent audit delivery releases the state mutex before change admission. An
 explicit owner lock can therefore fence a blocked intent; admission rechecks the
@@ -107,13 +110,15 @@ access remains subject to the gateway's existing credential and Cedar checks.
 Existing GitHub credentials and inbox keys may need one final OS-store unlock for
 import. Nessa verifies encrypted receipts before deleting each old entry. Missing
 keys, unreadable data or failed retirement preserve the old ciphertext and refuse
-protected use. After a successful import, normal setup and unlock do not access
-the OS credential store.
+protected use. The recovery code does not wait for that import: it opens the vault
+without reading any OS entry, and the next opening with the password finishes the
+import. After a successful import, the only OS entry
+Nessa reads is this computer's own vault key. A status read asks for it without a
+prompt, to say whether a short password can be used here.
 
-Failed attempts belong to the authenticated principal and credential, so a
-reconnected controller retains its budget while another controller remains
-eligible. Caller storage is bounded; unknown callers can be refused at capacity.
-This is not protection against offline guesses or process restart.
+Wrong passwords are counted for the whole vault, with waits that grow and, for a
+vault with a short password, survive a restart. [Counting wrong vault
+passwords](vault-guesses.md) owns that.
 
 A bounded local audit records lifecycle and named-entry changes without passwords,
 keys, tokens or event payloads. Audit failure refuses new unlocks and writes;
@@ -125,7 +130,7 @@ Direct CLI relay commands use `--passphrase-stdin` for a process-scoped unlock.
 Passphrases are never command arguments or environment settings. The native
 `vault session` pipe protocol is app infrastructure, not a stored-secret read API.
 
-Pending-opening ownership, caller-scoped cooldowns, setup strength, checked Linux
+Pending-opening ownership, setup strength, checked Linux
 process protections and same-format passphrase change preserve the encrypted format.
 The gateway remains trusted with the full decrypted map. Rollback protection,
 independently authenticated audit history and full same-user isolation require

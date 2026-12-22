@@ -123,3 +123,46 @@ pub fn digest_of(bytes: &[u8]) -> String {
             format!("{text}{byte:02x}")
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    #[test]
+    fn spec_shareddoc_011_locked_content_is_bound_as_the_contract_says() {
+        let vectors = include_str!("../../../nessa-cloud-contract/generated/vectors.json");
+        let vectors: Value = serde_json::from_str(vectors).unwrap();
+        let bound = &vectors["live"]["bindings"];
+        let text = |name: &str| bound[name].as_str().unwrap().to_owned();
+        let (room, request, connection) = (text("room"), text("request"), text("sender"));
+        let (room, request, connection) = (&*room, &*request, &*connection);
+        let part = serde_json::from_value(bound["part"].clone()).unwrap();
+        let covers = [
+            (
+                "changeFields",
+                Cover::Change {
+                    room,
+                    request,
+                    part,
+                },
+            ),
+            ("signalFields", Cover::Signal { room, connection }),
+            ("savedCopyFields", Cover::Saved { room, request }),
+        ];
+        for (name, cover) in covers {
+            let wanted: Vec<&str> = bound[name]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|field| field.as_str().unwrap())
+                .collect();
+            let fields = cover.fields();
+            let fields = fields.iter().map(|field| match field {
+                Field::Text(text) => *text,
+                _ => panic!("{name} has a field that is not text"),
+            });
+            assert_eq!(fields.collect::<Vec<_>>(), wanted, "{name}");
+        }
+    }
+}

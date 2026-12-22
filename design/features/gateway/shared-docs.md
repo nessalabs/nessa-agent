@@ -38,9 +38,17 @@ Sources:
 - **Nessa Cloud keeps the room of the previous mode for seven days.** An owner
   who is away longer after switching elsewhere loses what was typed in it since
   the gateway last read it.
+- **A saved copy names no authors.** The room lets one person inside, the host,
+  write the copy that stands for all changes so far. When that is somebody
+  outside, their word is all the gateway has: new text in it is credited to the
+  page, not to a person, and it could carry text under somebody else's number.
+  A copy that puts other text under a number the document already has is
+  replaced.
 - The service sees who changes what and when, never the text of a private
   document. It could leave a change out or name the wrong person.
-- People who may only comment can read here. Comments are not carried yet.
+- People who may only comment can read here. A document's room carries no
+  comments or actions in version one: no window sends them, and one that did
+  would lose them with the next saved copy.
 
 ## Requirements
 
@@ -52,19 +60,19 @@ Sources:
   Model rules: gateway-shared-doc-keys#NeverGivenBack, gateway-shared-doc-keys#NeverStuck, gateway-shared-doc-keys#KeysFollowPeople
 - **SHAREDOC-004** [provable]: From every valid state, each event keeps the carrier's state valid: it takes changes one number at a time, has at most one change waiting for an answer, sends only when caught up, never saves a copy past what it holds or while the room has something the document can't take, and a new generation starts it over.
 - **SHAREDOC-005**: People typing here and outside at once, with lost connections, repeated messages and stopped gateways, end with the same text on both sides.
-  Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere
+  Required scenarios: both-sides-type, connection-lost-before-the-answer, gateway-stops, random-edits, content-replaced-elsewhere, cursors-leave-with-the-connection
 - **SHAREDOC-006**: A change from outside is saved under the person Nessa Cloud names, after the owner's right to edit was asked again. A change under somebody else's writer number is not taken.
   Required scenarios: outside-person-is-the-author, another-persons-number, owner-may-no-longer-edit
 - **SHAREDOC-007**: What the document can't take is skipped, the rest is kept, and the room's content is replaced with the document. Each replacement within an hour waits longer than the one before: none, 30 seconds, 5 minutes, then 30 minutes.
-  Required scenarios: broken-changes, replaced-while-someone-types, waits-longer-each-time
+  Required scenarios: broken-changes, replaced-while-someone-types, waits-longer-each-time, saved-copy-with-other-text, a-failed-replacement-is-not-counted
 - **SHAREDOC-008**: The carrier does what the contract asks for each way a connection ends or a message is refused: it joins again, waits longer each time, gets a new key, reads the page again, or stops.
-  Required scenarios: every-end, every-join-refusal, every-change-refusal, waits-as-long-as-it-was-told, waits-grow, limit-reached, sign-in-ended
+  Required scenarios: every-end, every-join-refusal, every-change-refusal, waits-as-long-as-it-was-told, waits-grow, limit-reached, sign-in-ended, owner-may-only-look, refused-again-and-again, a-long-outage-is-asked-less-often
 - **SHAREDOC-009**: Moving a document's content after a switch loses nothing, can be repeated after a stop at any step, and leaves nothing in the clear in a private room.
-  Required scenarios: both-ways, stopped-at-every-step, switched-twice, key-can-not-be-made-yet, key-got-a-new-version, old-room-is-gone, service-says-public-when-the-owner-did-not
-- **SHAREDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read nothing changes.
-  Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record
+  Required scenarios: both-ways, stopped-at-every-step, switched-twice, asked-twice-at-once, key-can-not-be-made-yet, key-got-a-new-version, old-room-is-gone, service-says-public-when-the-owner-did-not
+- **SHAREDOC-010**: Someone who accepts an invite gets the key, someone removed loses it, and when the people list can't be read to its end nothing changes. A step that fails is told, and slows nobody else down. Steps the gateway takes by itself are recorded as its own, a removal under the person who asked. Locking keys again never drops the readers of a key this gateway doesn't know.
+  Required scenarios: keys-follow-the-people, joined-gets-the-key-by-itself, a-removal-waits-for-the-step-before-it, list-unknown, one-failed-step-holds-nobody-else-back, public-page-needs-no-key, who-still-reads-a-key, carrying-follows-the-record, people-are-read-to-the-end, record-is-private-before-the-page, switched-there-and-back-between-two-looks, a-failed-step-is-told-and-holds-nobody-back, an-old-record-never-undoes-a-switch
 - **SHAREDOC-011**: The stand-in for Nessa Cloud's live service and the real adapter give the same answers to the same calls, and a slow, absent, refusing or malformed service changes nothing in the document.
-  Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, service-slow, service-absent-refusing-or-malformed, nobody-is-there
+  Required scenarios: port-contract-page, port-contract-key, port-contract-content, port-contract-connection, port-contract-refused-join, port-contract-failures, locked-content-is-bound-as-the-contract-says, service-slow, service-absent-refusing-or-malformed, nobody-is-there
 - **SHAREDOC-012**: Removing someone closes their page before the owner is answered, on the local cloud.
   Required scenarios: removed-while-typing
 
@@ -101,6 +109,17 @@ the shared pages of a gateway.
   `nessa-pages`, then `cargo test -p nessa-shared-docs --test shared -- --ignored`.
 
 ## Adversarial review
+
+- Equal numbers don't mean equal text. A host outside could save a copy with
+  other letters under numbers the document has, and the carrier then sent empty
+  changes without end. It now sends only what changes the room's text, and
+  replaces the room's content when nothing would.
+- Key steps ran on the page's record, which can be ahead of the service or miss
+  a switch there and back. Every new room now wakes them.
+- An old copy of the record could start the mode from before a switch. A record
+  read before the switch no longer counts for that page.
+- "Not one of my pages" was read as "nobody reads this key", which would have
+  dropped people from another gateway's pages.
 
 - The first carry model counted a change as dealt with and saved it later. A
   stop in between lost it, because the room was told the number was held. Now

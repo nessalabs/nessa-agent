@@ -82,7 +82,7 @@ async fn spec_shareddoc_008_every_join_refusal() {
     for refusal in refusals() {
         let world = World::new(Mode::Private, "one");
         world.live.refuse_next_join(refusal.clone());
-        world.carrying.follow(world.shared.clone());
+        world.carrying.follow(world.shared.clone(), 0);
         clock::sleep(Duration::from_millis(1)).await;
         let wanted = match after_join_refusal(&refusal) {
             Then::JoinAgain { .. } | Then::ReadPage | Then::SignIn => Carried::Away,
@@ -124,7 +124,7 @@ async fn spec_shareddoc_008_waits_as_long_as_it_was_told() {
         retry_after_seconds: 40,
     });
     let started = clock::now();
-    world.carrying.follow(world.shared.clone());
+    world.carrying.follow(world.shared.clone(), 0);
     world.in_step().await;
     let waited = (clock::now() - started).as_secs();
     assert!((40..42).contains(&waited), "{waited}");
@@ -137,7 +137,7 @@ async fn spec_shareddoc_008_waits_grow() {
         world.live.fail_next(Fault::Offline);
     }
     let started = clock::now();
-    world.carrying.follow(world.shared.clone());
+    world.carrying.follow(world.shared.clone(), 0);
     world.in_step().await;
     let waited = (clock::now() - started).as_secs();
     assert!((8..=200).contains(&waited), "{waited}");
@@ -178,7 +178,7 @@ async fn spec_shareddoc_011_service_absent_refusing_or_malformed() {
                 world.live.fail_next(Fault::Passes);
             }
             world.live.fail_next(fault.clone());
-            world.carrying.follow(world.shared.clone());
+            world.carrying.follow(world.shared.clone(), 0);
             clock::sleep(Duration::from_millis(5)).await;
             assert_eq!(world.text().await, "one");
             world.live.clear_faults();
@@ -218,4 +218,40 @@ async fn spec_shareddoc_008_sign_in_ended() {
     world.live.clear_faults();
     world.carrying.look_again(None);
     world.in_step().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_owner_may_only_look() {
+    let world = World::shared(Mode::Private, "one").await;
+    world.live.stop(PAGE);
+    world.live.cut(&world.room);
+    world.becomes(Carried::Resting(Rest::NotAllowed)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_refused_again_and_again() {
+    let world = World::shared(Mode::Private, "one").await;
+    for _ in 0..50 {
+        world
+            .live
+            .refuse_next_change(LiveRefusal::Forbidden { message: message() });
+    }
+    world.window().await.adds(&world, " two").await;
+    clock::sleep(Duration::from_secs(300)).await;
+    assert_eq!(world.status(), Carried::Resting(Rest::Refused));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_008_a_long_outage_is_asked_less_often() {
+    let world = World::shared(Mode::Private, "one").await;
+    let refusal = LiveRefusal::TemporarilyUnavailable { message: message() };
+    for _ in 0..8 {
+        world.live.refuse_next_change(refusal.clone());
+    }
+    let started = clock::now();
+    world.window().await.adds(&world, " two").await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    all_the_same(&world, &mut [&mut zoe]).await;
+    let waited = (clock::now() - started).as_secs();
+    assert!(waited > 60, "{waited}");
 }

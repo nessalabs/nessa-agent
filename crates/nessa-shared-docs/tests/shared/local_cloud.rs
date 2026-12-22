@@ -2,25 +2,22 @@ use crate::outsider::Outsider;
 use crate::world::{ana, ports_over, Window};
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeys, KeySecret, KeyServices, Session, Sessions, Status,
+    AccountKeys, Initiator, KeySecret, KeyServices, Session, Sessions, Status,
 };
 use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
-use nessa_cloud_contract::{
-    EndReason, KeyRef, KeyUse, MemberPage, MemberState, Mode, Page, PageRole,
-};
+use nessa_cloud_contract::{EndReason, KeyRef, KeyUse, MemberPage, Mode, Page, PageRole};
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_shared_docs::application::{
-    digest_of, Carried, JoinedPeople, KeyKeeper, KeyProblem, LiveService, NotKnown, PageKeys,
-    PagePeople, SharedDoc, SharedDocs,
+    digest_of, Carried, KeyKeeper, KeyProblem, LiveService, PageKeys, SharedDoc, SharedDocs,
 };
 use nessa_shared_docs::domain::key_for_room;
 use nessa_shared_docs::infrastructure::{AccountPageKeys, HttpLive};
 use nessa_timer::clock;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 use support::{caller, Cloud};
@@ -28,7 +25,7 @@ use url::Url;
 use zeroize::Zeroizing;
 
 #[path = "../../../nessa-account-key/tests/support/mod.rs"]
-mod support;
+pub mod support;
 
 const OWNER: &str = "user_local_alice";
 const BOB: &str = "user_local_bob";
@@ -63,6 +60,11 @@ impl ServiceAccesses for Person {
 }
 
 impl Person {
+    async fn people(&self, page: &str) -> MemberPage {
+        let path = format!("/live/pages/{page}/people");
+        serde_json::from_slice(&self.asks("GET", &path, vec![]).await).unwrap()
+    }
+
     async fn signed_in(name: &str) -> Arc<Self> {
         let base = setting("NESSA_LOCAL_PAGES", "http://localhost:8787");
         let sign_in = setting("NESSA_LOCAL_SIGN_IN", "http://localhost:8788");
@@ -174,11 +176,8 @@ impl PageKeys for BobsKeys {
         let version = Some(key.version);
         let opened = self
             .0
-            .open_artifact_key(OWNER, &key.key, KeyUse::Page, version, None);
-        opened
-            .await
-            .map(|(secret, _)| secret)
-            .map_err(|_| KeyProblem::Later)
+            .open_artifact_key(OWNER, &key.key, KeyUse::Page, version);
+        opened.await.map_err(|_| KeyProblem::Later)
     }
 
     async fn readers(&self, _key: &str) -> Result<BTreeSet<String>, KeyProblem> {
@@ -189,34 +188,13 @@ impl PageKeys for BobsKeys {
         Err(KeyProblem::Refused)
     }
 
-    async fn stop_sharing(&self, _key: &str, _account: &str) -> Result<(), KeyProblem> {
+    async fn stop_sharing(
+        &self,
+        _by: Initiator,
+        _key: &str,
+        _account: &str,
+    ) -> Result<(), KeyProblem> {
         Err(KeyProblem::Refused)
-    }
-}
-
-struct PeopleOf(Arc<Person>);
-
-impl PeopleOf {
-    async fn list(&self, page: &str) -> MemberPage {
-        let path = format!("/live/pages/{page}/people");
-        serde_json::from_slice(&self.0.asks("GET", &path, vec![]).await).unwrap()
-    }
-}
-
-#[async_trait]
-impl PagePeople for PeopleOf {
-    async fn joined(&self, page: &str) -> Result<JoinedPeople, NotKnown> {
-        let members = self.list(page).await.items;
-        let others = members.iter().filter(|one| one.role != PageRole::Owner);
-        let (joined, invited): (Vec<_>, Vec<_>) =
-            others.partition(|one| one.state == MemberState::Joined);
-        Ok(JoinedPeople {
-            accounts: joined
-                .into_iter()
-                .filter_map(|one| one.account.clone())
-                .collect(),
-            still_invited: invited.len(),
-        })
     }
 }
 
@@ -254,7 +232,7 @@ impl Owner {
             document_bytes: 1 << 20,
         }));
         let account_keys = person.account_keys().await;
-        let keys = Arc::new(AccountPageKeys::new(account_keys, person.clone(), caller()));
+        let keys = Arc::new(AccountPageKeys::new(account_keys, person.clone()));
         let ports = ports_over(person.live(), keys.clone(), &docs, &Arc::default());
         let shared = SharedDoc {
             page: page.page.clone(),
@@ -334,20 +312,24 @@ async fn spec_shareddoc_012_removed_while_typing() {
     let settings = json!({"revision": live.revision, "together": true, "anyone": null});
     let path = format!("/live/pages/{}/settings", page.page);
     alice.posts(&path, settings).await;
-    owner.carrying.follow(owner.shared.clone());
+    owner.carrying.follow(owner.shared.clone(), 0);
     owner.in_step().await;
 
     let bob = Person::signed_in("bob").await;
     let bobs_keys = Arc::new(BobsKeys(bob.account_keys().await));
-    let people = Arc::new(PeopleOf(alice.clone()));
     let path = format!("/live/pages/{}/people", page.page);
     let invite = json!({"email": "bob@example.com", "role": "edit"});
     let member = alice.posts(&path, invite).await["member"].clone();
     let mut outside = Outsider::on(&page.page, bob.live(), bobs_keys, 7);
     assert_eq!(outside.page().await.role, Some(PageRole::Edit));
-    let keeper = KeyKeeper::new(alice.live(), owner.keys.clone(), people.clone());
+    let keeper = KeyKeeper::new(alice.live(), owner.keys.clone(), alice.live());
     let turn = keeper.turn(&page.page).await;
-    assert!(keeper.follow(&turn).await.unwrap().failed.is_empty());
+    assert!(keeper
+        .follow(&turn, &BTreeMap::new())
+        .await
+        .unwrap()
+        .failed
+        .is_empty());
     assert_eq!(keeper.has_key(&page.page).await, Ok(Some(vec![BOB.into()])));
 
     outside.comes().await;
@@ -382,13 +364,18 @@ async fn spec_shareddoc_012_removed_while_typing() {
     assert_ne!(newest.key, key.key);
     assert_eq!(newest.key, key_for_room(&private.room));
     alice.publishes(&private, Some(&newest)).await;
-    assert!(keeper.follow(&turn).await.unwrap().failed.is_empty());
+    assert!(keeper
+        .follow(&turn, &BTreeMap::new())
+        .await
+        .unwrap()
+        .failed
+        .is_empty());
     assert_eq!(owner.all_the_same(&mut outside, &["from bob"]).await, text);
 
     outside.adds(" last words").await;
     owner.all_the_same(&mut outside, &["last words"]).await;
-    let revision = people
-        .list(&page.page)
+    let revision = alice
+        .people(&page.page)
         .await
         .items
         .iter()
@@ -397,7 +384,7 @@ async fn spec_shareddoc_012_removed_while_typing() {
         .revision;
     let remove = format!("{path}/{}/remove", member.as_str().unwrap());
     alice.posts(&remove, json!({ "revision": revision })).await;
-    keeper.take_back(&turn, BOB).await.unwrap();
+    keeper.take_back(&turn, caller(), BOB).await.unwrap();
     outside.adds(" too late").await;
     outside.hears().await;
     assert_eq!(outside.ended, Some(EndReason::Removed));

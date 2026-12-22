@@ -2,7 +2,7 @@ use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
 use nessa_account_key::application::KeyReaders;
 use nessa_cloud_contract::Mode;
-use nessa_shared_docs::application::{Carried, Follower, KeyKeeper, SharedPages};
+use nessa_shared_docs::application::{Carried, Follower, KeyKeeper, KeyProblem, SharedPages};
 use nessa_shared_docs::domain::key_for_room;
 use nessa_shared_docs::infrastructure::PageKeyReaders;
 use nessa_shared_docs::stand_ins::{Fault, StandInPages, StandInPeople};
@@ -15,6 +15,7 @@ struct Gateway {
     pages: Arc<StandInPages>,
     people: Arc<StandInPeople>,
     follower: Arc<Follower>,
+    keeper: Arc<KeyKeeper>,
     readers: PageKeyReaders,
 }
 
@@ -40,7 +41,8 @@ fn gateway(mode: Mode) -> Gateway {
         pages,
         people,
         follower,
-        readers: PageKeyReaders::new(shared, keeper),
+        readers: PageKeyReaders::new(shared, keeper.clone()),
+        keeper,
     }
 }
 
@@ -123,9 +125,79 @@ async fn spec_shareddoc_010_who_still_reads_a_key() {
     seconds(1).await;
     assert_eq!(readers.still_reads(&key, "zoe").await, Ok(true));
     assert_eq!(readers.still_reads(&key, "max").await, Ok(false));
-    assert_eq!(readers.still_reads("key_other", "zoe").await, Ok(false));
+    assert_eq!(readers.still_reads("key_other", "zoe").await, Ok(true));
     gateway.world.live.fail_next(Fault::Offline);
     assert!(readers.still_reads(&key, "zoe").await.is_err());
     gateway.people.set(None, 0);
     assert!(readers.still_reads(&key, "zoe").await.is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_record_is_private_before_the_page() {
+    let mut gateway = gateway(Mode::Public);
+    gateway.people.set(Some(&["zoe"]), 0);
+    let mut early = gateway.world.shared.clone();
+    early.mode = Mode::Private;
+    gateway.pages.set(Some(vec![early]));
+    seconds(120).await;
+    gateway.world.switch(Mode::Private);
+    gateway.world.settle().await.unwrap();
+    seconds(400).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_switched_there_and_back_between_two_looks() {
+    let mut gateway = gateway(Mode::Private);
+    gateway.people.set(Some(&["zoe"]), 0);
+    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    seconds(10).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+    gateway.world.switch(Mode::Public);
+    gateway.world.switch(Mode::Private);
+    gateway.world.settle().await.unwrap();
+    seconds(5).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_a_failed_step_is_told_and_holds_nobody_back() {
+    let gateway = gateway(Mode::Private);
+    gateway
+        .world
+        .keys
+        .fail_for("max", KeyProblem::PersonChanged);
+    gateway.people.set(Some(&["max"]), 1);
+    gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
+    seconds(200).await;
+    let problems = gateway.keeper.problems();
+    let failed = problems.borrow().get(PAGE).cloned().unwrap_or_default();
+    assert_eq!(
+        failed.into_iter().collect::<Vec<_>>(),
+        [("max".to_owned(), KeyProblem::PersonChanged)]
+    );
+    gateway.people.set(Some(&["max", "zoe"]), 1);
+    seconds(6).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+    gateway.world.keys.trust("max");
+    gateway.follower.people_changed();
+    seconds(1).await;
+    assert_eq!(gateway.holders(), ["max", "zoe"]);
+    assert!(problems.borrow().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_an_old_record_never_undoes_a_switch() {
+    let mut gateway = gateway(Mode::Public);
+    let old = gateway.world.shared.clone();
+    gateway.pages.set(Some(vec![old.clone()]));
+    seconds(1).await;
+    gateway.world.in_step().await;
+    let as_of = gateway.world.carrying.settles();
+    gateway.world.switch(Mode::Private);
+    gateway.world.settle().await.unwrap();
+    gateway.world.carrying.follow(old, as_of);
+    gateway.world.carrying.leave(PAGE, as_of);
+    seconds(5).await;
+    gateway.world.in_step().await;
 }

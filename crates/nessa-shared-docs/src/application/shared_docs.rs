@@ -1,9 +1,11 @@
 use super::carrier::{until, Carried, Carrier, SharedDoc};
 use super::ports::SharedDocPorts;
+use super::rooms::Rooms;
 use crate::domain::{Rest, Then};
 use nessa_timer::clock;
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -30,6 +32,7 @@ enum Ask {
 
 struct Running {
     shared: SharedDoc,
+    settled_at: u64,
     asks: mpsc::Sender<Ask>,
     status: watch::Receiver<Carried>,
     task: JoinHandle<()>,
@@ -44,6 +47,8 @@ impl Drop for Running {
 pub struct SharedDocs {
     ports: SharedDocPorts,
     running: Mutex<HashMap<String, Running>>,
+    rooms: Arc<Rooms>,
+    settles: AtomicU64,
 }
 
 impl SharedDocs {
@@ -51,6 +56,8 @@ impl SharedDocs {
         Self {
             ports,
             running: Mutex::default(),
+            rooms: Arc::default(),
+            settles: AtomicU64::new(0),
         }
     }
 
@@ -61,26 +68,46 @@ impl SharedDocs {
     fn start(&self, shared: SharedDoc) -> Running {
         let (asks, asked) = mpsc::channel(8);
         let (told, status) = watch::channel(Carried::Away);
-        let carrier = Carrier::new(self.ports.clone(), shared.clone());
+        let carrier = Carrier::new(self.ports.clone(), shared.clone(), self.rooms.clone());
         Running {
             shared,
+            settled_at: 0,
             asks,
             status,
             task: tokio::spawn(run(carrier, asked, told)),
         }
     }
 
-    pub fn follow(&self, shared: SharedDoc) {
-        let mut running = self.running();
-        let page = shared.page.clone();
-        if running.get(&page).is_none_or(|one| one.shared != shared) {
-            let started = self.start(shared);
-            running.insert(page, started);
+    pub fn settles(&self) -> u64 {
+        self.settles.load(Ordering::Acquire)
+    }
+
+    pub fn moved(&self) -> watch::Receiver<u64> {
+        self.rooms.moved()
+    }
+
+    fn place(&self, running: &mut HashMap<String, Running>, shared: SharedDoc) {
+        if running
+            .get(&shared.page)
+            .is_none_or(|one| one.shared != shared)
+        {
+            running.insert(shared.page.clone(), self.start(shared));
         }
     }
 
-    pub fn leave(&self, page: &str) {
-        self.running().remove(page);
+    pub fn follow(&self, shared: SharedDoc, as_of: u64) {
+        let mut running = self.running();
+        if !settled_after(&running, &shared.page, as_of) {
+            self.place(&mut running, shared);
+        }
+    }
+
+    pub fn leave(&self, page: &str, as_of: u64) {
+        let mut running = self.running();
+        if !settled_after(&running, page, as_of) {
+            running.remove(page);
+            self.rooms.left(page);
+        }
     }
 
     pub fn status(&self, page: &str) -> Option<watch::Receiver<Carried>> {
@@ -105,8 +132,14 @@ impl SharedDocs {
 
     pub async fn settle(&self, shared: SharedDoc) -> Result<(), SettleProblem> {
         let page = shared.page.clone();
-        self.follow(shared);
-        let asks = self.running().get(&page).map(|one| one.asks.clone());
+        let asks = {
+            let mut running = self.running();
+            self.place(&mut running, shared);
+            running.get_mut(&page).map(|one| {
+                one.settled_at = self.settles.fetch_add(1, Ordering::AcqRel) + 1;
+                one.asks.clone()
+            })
+        };
         let (settled, answer) = oneshot::channel();
         asks.ok_or(SettleProblem::NotShared)?
             .send(Ask::Settle(settled))
@@ -121,8 +154,12 @@ impl SharedDocs {
     }
 }
 
+fn settled_after(running: &HashMap<String, Running>, page: &str, as_of: u64) -> bool {
+    running.get(page).is_some_and(|one| one.settled_at > as_of)
+}
+
 async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch::Sender<Carried>) {
-    let mut settle: Option<Settled> = None;
+    let mut settle: Vec<Settled> = Vec::new();
     let mut failures = 0;
     loop {
         let started = clock::now();
@@ -145,7 +182,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
         let then = match ended {
             Ok(then) => then,
             Err(asker) => {
-                settle = asker.or(settle);
+                settle.extend(asker);
                 continue;
             }
         };
@@ -179,7 +216,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
             ask = asks.recv() => match ask {
                 None => return,
                 Some(Ask::LookAgain | Ask::JoinAgain) => {}
-                Some(Ask::Settle(asker)) => settle = Some(asker),
+                Some(Ask::Settle(asker)) => settle.push(asker),
             },
         }
     }

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod meddler;
 pub mod served;
 
 use std::collections::BTreeMap;
@@ -9,8 +10,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeyAudit, AccountKeys, AuditRecord, AuditUnavailable, Caller, Clock, Initiator,
-    KeptStore, KeyDirectory, KeyReaders, KeySecret, LockedCopies, Outcome, PeopleStore, Person,
-    RecoveryCodes, Session, Sessions, StoreProblem, VaultCode, World,
+    KeptStore, KeyDirectory, KeyReaders, KeySecret, KeySeen, KeysSeen, LockedCopies, Outcome,
+    PeopleStore, Person, RecoveryCodes, SeenKey, Session, Sessions, StoreProblem, Trust, VaultCode,
+    World,
 };
 use nessa_account_key::domain::{AccountKeyProblem, Kept, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{AlwaysTo, StandInDirectory, StandInKeyService};
@@ -86,6 +88,7 @@ pub struct Vault {
     writes_left: Mutex<Option<u32>>,
     kept: Mutex<BTreeMap<String, Kept>>,
     people: Mutex<BTreeMap<(String, String), Person>>,
+    keys_seen: Mutex<BTreeMap<[String; 3], KeySeen>>,
     code: Mutex<Option<VaultCode>>,
     may_take: AtomicBool,
 }
@@ -194,12 +197,35 @@ impl PeopleStore for Vault {
         generation: u64,
         account: &str,
         person: &str,
+        had: Option<&Person>,
         key: &Person,
-    ) -> Result<bool, StoreProblem> {
+    ) -> Result<Trust, StoreProblem> {
         self.writes(generation)?;
         let name = (account.to_owned(), person.to_owned());
-        self.people.lock().unwrap().insert(name, key.clone());
-        Ok(true)
+        let mut people = self.people.lock().unwrap();
+        if people.get(&name) != had {
+            return Ok(Trust::Changed);
+        }
+        people.insert(name, key.clone());
+        Ok(Trust::Kept)
+    }
+}
+
+fn seen_name(key: SeenKey<'_>) -> [String; 3] {
+    [key.account, key.owner, key.key].map(str::to_owned)
+}
+
+#[async_trait]
+impl KeysSeen for Vault {
+    async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem> {
+        Ok(self.keys_seen.lock().unwrap().get(&seen_name(key)).copied())
+    }
+
+    async fn keep_the_newer(&self, key: SeenKey<'_>, seen: KeySeen) -> Result<(), StoreProblem> {
+        let mut all = self.keys_seen.lock().unwrap();
+        let kept = all.entry(seen_name(key)).or_insert(seen);
+        *kept = seen.max(*kept);
+        Ok(())
     }
 }
 
@@ -336,6 +362,7 @@ impl KeyReaders for Readers {
 pub struct Audit {
     pub records: Mutex<Vec<AuditRecord>>,
     pub full: AtomicBool,
+    pub at_next: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 #[async_trait]
@@ -343,6 +370,9 @@ impl AccountKeyAudit for Audit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
         if self.full.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);
+        }
+        if let Some(at_next) = self.at_next.lock().unwrap().take() {
+            at_next();
         }
         self.records.lock().unwrap().push(record.clone());
         Ok(())
@@ -441,6 +471,7 @@ impl Device {
             sessions: self.session.clone(),
             kept: self.vault.clone(),
             people: self.vault.clone(),
+            keys_seen: self.vault.clone(),
             codes: self.vault.clone(),
             services: Arc::new(AlwaysTo(directory)),
             copies: self.copies.clone(),

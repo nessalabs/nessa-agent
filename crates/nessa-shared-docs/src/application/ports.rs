@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_account_key::application::KeySecret;
+use nessa_account_key::application::{Initiator, KeySecret};
 use nessa_cloud_contract::{
     KeyRef, LiveMessage, LiveMessageRequest, LivePage, Refusal, RoomKeyRequest, UploadedContent,
 };
@@ -66,7 +66,8 @@ pub trait PageKeys: Send + Sync {
 
     async fn share(&self, key: &str, account: &str) -> Result<(), KeyProblem>;
 
-    async fn stop_sharing(&self, key: &str, account: &str) -> Result<(), KeyProblem>;
+    async fn stop_sharing(&self, by: Initiator, key: &str, account: &str)
+        -> Result<(), KeyProblem>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

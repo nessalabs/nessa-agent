@@ -17,7 +17,7 @@ model:
   config: tla/services/gateway/AccountKeyKeeping.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T10:32:46.863Z
+  date: 2026-12-22T10:53:04.869Z
   config: tla/services/gateway/AccountKeyKeeping.cfg
   modelDigest: 9c94eca546f226621bfd3c9fd151a96b74070f38f76ccbac7a9f3b7cb62f0e27
   states: 1286

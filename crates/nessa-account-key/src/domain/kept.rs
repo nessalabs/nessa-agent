@@ -48,10 +48,16 @@ pub struct KeptLettingIn {
     pub expires_at_ms: u64,
     pub counts_until_ms: u64,
     pub over: bool,
-    pub sent: bool,
     pub answer_request: String,
     pub answer: Answered,
     pub progress: LettingIn<String, ApprovalShown>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentYes {
+    pub approval: String,
+    pub device: String,
+    pub version: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -60,7 +66,7 @@ pub struct Kept {
     pub held: Option<Held>,
     pub first: Option<AccountSecret>,
     pub newest: Option<Accepted>,
-    pub sent_after: Option<u64>,
+    pub sent_yes: Vec<SentYes>,
     pub joining: Option<KeptJoining>,
     pub letting_in: Vec<KeptLettingIn>,
     pub settled: Option<Settled>,
@@ -76,7 +82,7 @@ impl Kept {
             held: None,
             first: None,
             newest: None,
-            sent_after: None,
+            sent_yes: Vec::new(),
             joining: None,
             letting_in: Vec::new(),
             settled: None,
@@ -85,6 +91,8 @@ impl Kept {
     }
 
     pub fn holds(&mut self, held: Held) {
+        let version = held.accepted.seen.version;
+        self.sent_yes.retain(|one| one.version == version);
         self.newest = Some(held.accepted.clone());
         self.held = Some(held);
         self.first = None;
@@ -95,22 +103,24 @@ impl Kept {
         self.newest = Some(accepted);
         self.held = None;
         self.first = None;
-        self.settled = None;
         for one in &mut self.letting_in {
             one.over = true;
         }
     }
 
     #[must_use]
-    pub fn keys_left(&self) -> bool {
+    pub fn wants(&self, version: u32, server_access: bool) -> bool {
         self.held.as_ref().is_some_and(|held| {
-            self.settled
-                != Some(Settled {
-                    version: held.accepted.seen.version,
-                    server_access: held.server_access,
-                    doubts: self.doubts,
-                })
+            held.accepted.seen.version == version && held.server_access == server_access
         })
+    }
+
+    #[must_use]
+    pub fn keys_left(&self) -> bool {
+        self.held.is_some()
+            && !self.settled.is_some_and(|settled| {
+                settled.doubts == self.doubts && self.wants(settled.version, settled.server_access)
+            })
     }
 
     #[must_use]

@@ -1,8 +1,11 @@
+use crate::local_cloud::support::caller;
 use crate::world::{World, PAGE};
+use nessa_account_key::application::Initiator;
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{KeyKeeper, KeyProblem};
 use nessa_shared_docs::domain::key_for_room;
 use nessa_shared_docs::stand_ins::{Fault, StandInPeople};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 struct Handing {
@@ -33,7 +36,7 @@ impl Handing {
 
     async fn follow(&self) -> Result<Vec<String>, KeyProblem> {
         let turn = self.keeper.turn(PAGE).await;
-        let followed = self.keeper.follow(&turn).await?;
+        let followed = self.keeper.follow(&turn, &BTreeMap::new()).await?;
         Ok(followed.failed.into_keys().collect())
     }
 }
@@ -49,9 +52,16 @@ async fn spec_shareddoc_010_keys_follow_the_people() {
     assert_eq!(handing.readers(), ["max"]);
     let turn = handing.keeper.turn(PAGE).await;
     for _ in 0..2 {
-        assert_eq!(handing.keeper.take_back(&turn, "max").await, Ok(()));
+        assert_eq!(
+            handing.keeper.take_back(&turn, caller(), "max").await,
+            Ok(())
+        );
     }
     assert!(handing.readers().is_empty());
+    let asked = (Initiator::Person(caller()), "max".to_owned());
+    let by_itself = (Initiator::Upkeep, "zoe".to_owned());
+    let stopped = handing.world.keys.stopped();
+    assert_eq!(stopped, [by_itself, asked.clone(), asked]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -88,7 +98,10 @@ async fn spec_shareddoc_010_public_page_needs_no_key() {
     handing.people.set(Some(&["zoe"]), 0);
     assert_eq!(handing.follow().await, Ok(vec![]));
     let turn = handing.keeper.turn(PAGE).await;
-    assert_eq!(handing.keeper.take_back(&turn, "zoe").await, Ok(()));
+    assert_eq!(
+        handing.keeper.take_back(&turn, caller(), "zoe").await,
+        Ok(())
+    );
     assert!(handing.world.keys.made().is_empty());
 }
 
@@ -103,7 +116,10 @@ async fn spec_shareddoc_010_a_removal_waits_for_the_step_before_it() {
     };
     tokio::task::yield_now().await;
     handing.people.set(Some(&[]), 0);
-    assert_eq!(handing.keeper.take_back(&turn, "zoe").await, Ok(()));
+    assert_eq!(
+        handing.keeper.take_back(&turn, caller(), "zoe").await,
+        Ok(())
+    );
     drop(turn);
     assert_eq!(later.await.unwrap(), Ok(vec![]));
     assert!(handing.readers().is_empty());

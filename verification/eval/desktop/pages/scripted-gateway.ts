@@ -2,6 +2,7 @@ import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { loadProductShapes } from "../../src/person.ts"
+import { vaultStatus } from "./vault.ts"
 
 export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
@@ -338,7 +339,7 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "credential.list") {
           result = { ok: true, payload: { credentials: [] } }
         } else if (frame.method === "vault.status") {
-          result = { ok: true, payload: { state: "unlocked" } }
+          result = { ok: true, payload: vaultStatus("unlocked") }
         } else {
           result = {
             ok: false,

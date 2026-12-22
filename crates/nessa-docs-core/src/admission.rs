@@ -4,6 +4,7 @@ pub const MAX_PRESENCE_BYTES: usize = 1024;
 pub const CHANGE_PER_DOCUMENT: usize = 2;
 pub const FIRST_OUTSIDE_WRITER: u32 = 1 << 31;
 pub const MAX_NEW_OUTSIDE_WRITERS: usize = 8;
+pub const MAX_OUTSIDE_SHOWN: usize = 256;
 pub const COPY_AFTER_CHANGES: u64 = 512;
 pub const COPY_AFTER_BYTES: u64 = 1024 * 1024;
 

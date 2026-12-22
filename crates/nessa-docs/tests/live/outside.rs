@@ -165,6 +165,10 @@ async fn spec_shareddoc_005_outside_cursors_are_shown_and_not_kept() {
         let large = shown(FIRST_OUTSIDE, Some(vec![0; 1025]));
         let large = live.show_outside(carrier.live(), large).await;
         assert_eq!(large, Err(DocRefusal::TooLarge));
-        assert_eq!(person("mia").person, PersonId::new("mia"));
+        live.leave(carrier.live()).await;
+        let Some(LiveEvent::Presence { writer, data, .. }) = ben.event().await else {
+            panic!("the cursor stayed");
+        };
+        assert_eq!((writer.get(), data), (FIRST_OUTSIDE, None));
     }
 }

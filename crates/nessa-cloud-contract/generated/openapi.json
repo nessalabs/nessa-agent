@@ -13199,7 +13199,9 @@
         "required": [
           "kind",
           "account",
-          "accountKeyVersion"
+          "accountKeyVersion",
+          "sealing",
+          "signing"
         ],
         "properties": {
           "kind": {
@@ -13213,9 +13215,15 @@
           },
           "accountKeyVersion": {
             "$ref": "#/components/schemas/AccountKeyVersion"
+          },
+          "sealing": {
+            "$ref": "#/components/schemas/Bytes32"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Bytes32"
           }
         },
-        "description": "The owner, or a person it is shared with. Who the owner is comes from the thing the key opens, never from this list."
+        "description": "The owner, or a person it is shared with. sealing and signing are the public halves it was locked for. Who the owner is comes from the thing the key opens, never from this list."
       },
       "AccountId": {
         "type": "string",
@@ -15606,7 +15614,7 @@
           "live_bytes",
           "copy_bytes"
         ],
-        "description": "Each limit a use can reach. LimitValues holds the same names as fields, and pageBytes, which refuses with too_large instead."
+        "description": "Each limit a use can reach. LimitValues holds the same names as fields, and two that refuse in their own way: pageBytes with too_large and requestsPerMinute with slow_down."
       },
       "LimitReached": {
         "type": "object",
@@ -15666,7 +15674,8 @@
           "peopleAtOnce",
           "liveSecondsPerMonth",
           "liveBytes",
-          "copyBytes"
+          "copyBytes",
+          "requestsPerMinute"
         ],
         "properties": {
           "publishedPages": {
@@ -15696,9 +15705,13 @@
           "copyBytes": {
             "$ref": "#/components/schemas/Allowed",
             "description": "Encrypted copies of an account's artifacts."
+          },
+          "requestsPerMinute": {
+            "$ref": "#/components/schemas/Allowed",
+            "description": "Requests in one minute, counted by each service on its own. More is refused with slow_down."
           }
         },
-        "description": "One value for every LimitName."
+        "description": "Every limit an account has."
       },
       "Live": {
         "type": "object",
@@ -17148,6 +17161,10 @@
           "copyBytes": {
             "$ref": "#/components/schemas/Allowed",
             "description": "Encrypted copies of an account's artifacts."
+          },
+          "requestsPerMinute": {
+            "$ref": "#/components/schemas/Allowed",
+            "description": "Requests in one minute, counted by each service on its own. More is refused with slow_down."
           }
         },
         "description": "The values one person has instead of their plan's. A missing one follows the plan."

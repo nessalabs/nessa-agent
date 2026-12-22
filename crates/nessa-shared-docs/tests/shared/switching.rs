@@ -153,3 +153,12 @@ async fn spec_shareddoc_009_old_room_is_gone() {
     let text = all_the_same(&world, &mut [&mut late]).await;
     assert!(text.contains("a plan") && text.contains("ana"), "{text}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_009_asked_twice_at_once() {
+    let (mut world, mut zoe) = typed_while_away(Mode::Public).await;
+    world.switch(Mode::Private);
+    let (first, second) = tokio::join!(world.settle(), world.settle());
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    has_everything(&world, &mut zoe).await;
+}

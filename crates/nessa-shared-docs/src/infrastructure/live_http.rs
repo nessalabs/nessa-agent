@@ -1,10 +1,13 @@
 use super::live_socket::{run, Socket, MOST_MESSAGE_BYTES};
-use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
+use crate::application::{
+    Answer, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine, ServiceProblem,
+};
 use async_trait::async_trait;
 use nessa_account_key::application::Sessions;
 use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
 use nessa_cloud_contract::{
-    LivePage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    LivePage, MemberPage, MemberState, PageRole, Refused, ReplaceContentRequest, ReplacedContent,
+    RoomKeyRequest, UploadedContent,
 };
 use nessa_timer::clock;
 use reqwest::{Method, RequestBuilder};
@@ -23,6 +26,7 @@ const MOST_ANSWER_BYTES: usize = 256 * 1024;
 const MOST_CONTENT_BYTES: u64 = 64 * 1024 * 1024;
 const WAITING_TO_SEND: usize = 64;
 const WAITING_TO_BE_HEARD: usize = 256;
+const MOST_PEOPLE_PAGES: usize = 1_000;
 const BYTES: &str = "application/octet-stream";
 
 pub struct HttpLive {
@@ -98,8 +102,20 @@ impl HttpLive {
     }
 
     fn request(&self, method: Method, path: &[&str]) -> Answer<RequestBuilder> {
+        self.request_after(method, path, None)
+    }
+
+    fn request_after(
+        &self,
+        method: Method,
+        path: &[&str],
+        after: Option<&str>,
+    ) -> Answer<RequestBuilder> {
         let access = self.access()?;
-        let url = address(&access.base, path)?;
+        let mut url = address(&access.base, path)?;
+        if let Some(after) = after {
+            url.query_pairs_mut().append_pair("after", after);
+        }
         Ok(self
             .http
             .request(method, url)
@@ -134,6 +150,38 @@ impl HttpLive {
                 .body(body),
         )
         .await
+    }
+}
+
+#[async_trait]
+impl PagePeople for HttpLive {
+    async fn joined(&self, page: &str) -> Result<JoinedPeople, NotKnown> {
+        let mut found = JoinedPeople::default();
+        let mut after: Option<String> = None;
+        for _ in 0..MOST_PEOPLE_PAGES {
+            let path = ["pages", page, "people"];
+            let request = self.request_after(Method::GET, &path, after.as_deref());
+            let asked = self.asks(request.map_err(|_| NotKnown)?).await;
+            let people: MemberPage = asked.map_err(|_| NotKnown)?;
+            for member in people.items {
+                match (member.role, member.state, member.account) {
+                    (PageRole::Owner, ..) => {}
+                    (_, MemberState::Joined, Some(account)) => {
+                        found.accounts.insert(account);
+                    }
+                    (_, MemberState::Joined, None) => return Err(NotKnown),
+                    (_, MemberState::Invited, _) => found.still_invited += 1,
+                }
+            }
+            if people.next.is_none() {
+                return Ok(found);
+            }
+            if people.next == after {
+                break;
+            }
+            after = people.next;
+        }
+        Err(NotKnown)
     }
 }
 

@@ -1,6 +1,6 @@
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{DefaultBodyLimit, Path, State, WebSocketUpgrade};
+use axum::extract::{DefaultBodyLimit, Path, Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -8,12 +8,13 @@ use axum::{Json, Router};
 use nessa_account_key::application::{Session, Sessions};
 use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
 use nessa_cloud_contract::{
-    Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
+    MemberPage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
 };
 use nessa_shared_docs::application::{Answer, LiveService, NewContent, ServiceProblem};
 use nessa_shared_docs::infrastructure::HttpLive;
 use nessa_shared_docs::stand_ins::StandInLive;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::Arc;
 use url::Url;
 use zeroize::Zeroizing;
@@ -156,6 +157,35 @@ async fn socket(
     })
 }
 
+async fn people(
+    State(pages): State<Arc<Vec<MemberPage>>>,
+    Query(asked): Query<HashMap<String, usize>>,
+) -> Response {
+    let page = pages.get(asked.get("after").copied().unwrap_or_default());
+    page.map_or_else(
+        || StatusCode::BAD_GATEWAY.into_response(),
+        |page| Json(page).into_response(),
+    )
+}
+
+async fn serve(app: Router) -> Url {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    Url::parse(&base).unwrap()
+}
+
+pub async fn people_served(pages: Vec<MemberPage>) -> HttpLive {
+    let app = Router::new()
+        .route("/_api/v1/live/pages/{page}/people", get(people))
+        .with_state(Arc::new(pages));
+    let token = Arc::new(Token {
+        base: serve(app).await,
+        account: "owner".into(),
+    });
+    HttpLive::new(token.clone(), token).unwrap()
+}
+
 pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn LiveService>> {
     let routes = Router::new()
         .route("/pages/{page}", get(page))
@@ -166,10 +196,7 @@ pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn Liv
         .layer(DefaultBodyLimit::disable())
         .with_state(live.clone());
     let app = Router::new().nest("/_api/v1/live", routes);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let base = Url::parse(&base).unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let base = serve(app).await;
     let adapters = accounts.iter().map(|account| {
         let token = Arc::new(Token {
             base: base.clone(),

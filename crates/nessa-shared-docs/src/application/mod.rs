@@ -5,6 +5,7 @@ mod key_keeper;
 mod locked;
 mod ports;
 mod room;
+mod rooms;
 mod send;
 mod shared_docs;
 mod signal;

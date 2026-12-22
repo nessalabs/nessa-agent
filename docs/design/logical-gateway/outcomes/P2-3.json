@@ -198,7 +198,7 @@
   },
   {
     "id": "S17",
-    "item": "`vault/entries.enc` + `vault/audit`",
+    "item": "`vault/entries.enc`, `vault/tries.json` + `vault/audit`",
     "sites": [
       "crates/nessa-server/src/composition/vault.rs",
       "crates/nessa-vault/src/application/ports.rs"
@@ -359,7 +359,7 @@
   },
   {
     "id": "N3",
-    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
+    "item": "OS keychain secrets (`github-sign-in`, `github-inbox-key`, `vault-device-key`, voice key, remote gateways) via `nessa-gateway::secrets::SecretStore`",
     "sites": [
       "crates/nessa-gateway/src/secrets/mod.rs",
       "crates/nessa-server/src/composition/vault.rs",

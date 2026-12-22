@@ -7,7 +7,7 @@ decisions in `nessa-account-key-core`.
 | You need to | Use |
 |---|---|
 | Lock something new | Pick a key id with `new_id` and save it, then `AccountKeys::artifact_key_for`, with what the key is for, and `nessa_cloud_sealing::seal_content` |
-| Open something locked | `AccountKeys::open_artifact_key`, with the newest version and revision you have seen |
+| Open something locked | `AccountKeys::open_artifact_key`, for its newest version or a version you name |
 | Give someone access, or take it back | `share_artifact_key`, `stop_sharing_artifact_key` |
 | Show who has a key, and the code to compare with a person | `people_with_key`, `check_code` |
 | Sign or check a cloud copy | `sign_copy`, `copy_is_signed` |
@@ -29,8 +29,12 @@ A person whose key changed gives `PersonChanged` with the new code to compare.
 
 What a caller supplies is in `application/ports.rs`:
 
-- `KeyServices`, `ServiceAccesses`: a connection to the key service for one signed-in person.
-- `KeptStore`, `PeopleStore`, `RecoveryCodes`: the vault.
+- `KeyServices`: a connection to the key service for one signed-in person. `infrastructure/http.rs`
+  has the real one, and takes the address and token from `ServiceAccesses`.
+- `KeysSeen`: the newest version and revision seen of each artifact key. Saving keeps the newer
+  of the two, whatever the order.
+- `KeptStore`, `PeopleStore`, `RecoveryCodes`: the vault. `PeopleStore::trust` writes only when
+  what it holds is still what the caller read.
 - `LockedCopies`: the copies in the cloud. Sealing one again must be safe to repeat.
 - `KeyReaders`: whether a person still has access when a key is replaced. An error means
   "don't know", and the key stays as it is until someone can tell.
@@ -42,3 +46,7 @@ missed, at most 256.
 Tests use `StandInKeyService` (feature `stand-in`). `directory(account)` gives one
 device's connection. `fail_next` makes calls fail, `tell` makes the service lie, and
 `hold_answers` keeps an answer back.
+
+Inside, every call to the key service goes through `Line`. It checks that the vault is
+still open and the same person signed in, before the call and after it. A call that
+changes something takes a `Recorded`, which only `audited` hands out.

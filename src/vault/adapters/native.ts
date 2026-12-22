@@ -120,9 +120,9 @@ function reply(
     const state = Object.hasOwn(status, "state") ? status.state : undefined
     if (
       !Array.isArray(status) &&
-      Object.keys(status).length === 1 &&
-      Object.values(States).some((known) => known === state) &&
-      (operation !== "changePassphrase" || state === VaultPassphraseChangeState.Locked)
+      (operation === "changePassphrase"
+        ? Object.keys(status).length === 1 && state === VaultPassphraseChangeState.Locked
+        : Object.values(States).some((known) => known === state) && standing(status))
     )
       return state as VaultState
   }
@@ -137,5 +137,17 @@ function reply(
     Object.values(VaultErrorCode).some((known) => known === code)
       ? (code as VaultFailure)
       : unknown,
+  )
+}
+function standing(status: Record<string, unknown>): boolean {
+  const { shortPassword, retryAfterSeconds, recoveryCodeSetAt } = status
+  const has = (key: string) => Object.hasOwn(status, key)
+  return (
+    has("shortPassword") &&
+    typeof shortPassword === "boolean" &&
+    has("retryAfterSeconds") &&
+    Number.isSafeInteger(retryAfterSeconds) &&
+    (!has("recoveryCodeSetAt") || Number.isSafeInteger(recoveryCodeSetAt)) &&
+    Object.keys(status).length === (has("recoveryCodeSetAt") ? 4 : 3)
   )
 }

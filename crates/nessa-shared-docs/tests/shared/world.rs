@@ -94,7 +94,7 @@ impl World {
 
     pub async fn shared(mode: Mode, text: &str) -> Self {
         let world = Self::new(mode, text);
-        world.carrying.follow(world.shared.clone());
+        world.carrying.follow(world.shared.clone(), 0);
         world.in_step().await;
         world
     }
@@ -116,7 +116,7 @@ impl World {
 
     pub async fn restart(&mut self) {
         self.stop().await;
-        self.carrying.follow(self.shared.clone());
+        self.carrying.follow(self.shared.clone(), 0);
     }
 
     pub fn switch(&mut self, mode: Mode) {

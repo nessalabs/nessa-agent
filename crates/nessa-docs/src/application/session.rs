@@ -10,7 +10,7 @@ use crate::domain::{
 };
 use nessa_docs_core::admission::{
     adds_only_as, copy_is_due, fits, is_outside, MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS,
-    MAX_PRESENCE_BYTES,
+    MAX_OUTSIDE_SHOWN, MAX_PRESENCE_BYTES,
 };
 use nessa_docs_core::edits::{locate, replacement};
 use nessa_docs_core::saved_log::{
@@ -782,9 +782,7 @@ impl Session {
         if !presence_fits(data.as_deref()) {
             return Err(DocRefusal::TooLarge);
         }
-        if !self.has(id) {
-            return Err(DocRefusal::Ended);
-        }
+        let connection = self.connections.get_mut(&id).ok_or(DocRefusal::Ended)?;
         if !is_outside(writer.get()) {
             return Err(DocRefusal::InvalidChange);
         }
@@ -793,6 +791,15 @@ impl Session {
             person,
             surface: OUTSIDE_SURFACE.into(),
         };
+        if data.is_none() {
+            connection.outside.remove(&writer);
+        } else if connection.outside.len() < MAX_OUTSIDE_SHOWN
+            || connection.outside.contains_key(&writer)
+        {
+            connection.outside.insert(writer, by.clone());
+        } else {
+            return Err(DocRefusal::TooLarge);
+        }
         self.show_presence(id, &LiveEvent::Presence { writer, by, data });
         Ok(())
     }
@@ -825,17 +832,16 @@ impl Session {
     }
 
     pub(super) fn disconnect(&mut self, id: WriterId, reason: ConnectionEnd) {
-        let Some(gone) = self.connections.remove(&id) else {
+        let Some(mut gone) = self.connections.remove(&id) else {
             return;
         };
+        let mut shown = std::mem::take(&mut gone.outside);
         if gone.shows_presence {
-            for connection in self.connections.values() {
-                connection.show(LiveEvent::Presence {
-                    writer: gone.writer,
-                    by: gone.author.clone(),
-                    data: None,
-                });
-            }
+            shown.insert(gone.writer, gone.author.clone());
+        }
+        for (writer, by) in shown {
+            let data = None;
+            self.show_presence(id, &LiveEvent::Presence { writer, by, data });
         }
         gone.end(reason);
     }

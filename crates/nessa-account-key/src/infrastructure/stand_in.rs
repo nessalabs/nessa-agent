@@ -455,6 +455,7 @@ fn check_holders(
             KeyHolder::Account {
                 account,
                 account_key_version,
+                ..
             } if account == owner => Some(*account_key_version),
             _ => None,
         })
@@ -507,6 +508,7 @@ fn owned(record: &ArtifactKey) -> OwnedKey {
                 KeyHolder::Account {
                     account,
                     account_key_version,
+                    ..
                 } if *account == record.owner => Some(*account_key_version),
                 _ => None,
             })

@@ -1,10 +1,11 @@
 use super::ports::{KeyProblem, LiveService, PageKeys, PagePeople};
 use crate::domain::key_for_room;
+use nessa_account_key::application::{Caller, Initiator};
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs_core::readers::{next_key_step, KeyStep};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::{watch, OwnedMutexGuard};
 
 pub struct KeyTurn {
     page: String,
@@ -15,13 +16,17 @@ pub struct KeyTurn {
 pub struct KeysFollowed {
     pub failed: BTreeMap<String, KeyProblem>,
     pub still_invited: usize,
+    pub is_public: bool,
 }
+
+pub type KeyProblems = BTreeMap<String, BTreeMap<String, KeyProblem>>;
 
 pub struct KeyKeeper {
     live: Arc<dyn LiveService>,
     keys: Arc<dyn PageKeys>,
     people: Arc<dyn PagePeople>,
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    problems: watch::Sender<KeyProblems>,
 }
 
 impl KeyKeeper {
@@ -35,6 +40,7 @@ impl KeyKeeper {
             keys,
             people,
             turns: Mutex::default(),
+            problems: watch::Sender::default(),
         }
     }
 
@@ -54,9 +60,43 @@ impl KeyKeeper {
         Ok((page.mode == Mode::Private).then(|| key_for_room(&page.room)))
     }
 
-    pub async fn follow(&self, turn: &KeyTurn) -> Result<KeysFollowed, KeyProblem> {
+    pub fn problems(&self) -> watch::Receiver<KeyProblems> {
+        self.problems.subscribe()
+    }
+
+    pub(super) fn tell(&self, page: &str, failed: &BTreeMap<String, KeyProblem>) {
+        self.problems.send_if_modified(|problems| {
+            let before = problems.get(page);
+            let changed = before.map_or(!failed.is_empty(), |before| before != failed);
+            if failed.is_empty() {
+                problems.remove(page);
+            } else if changed {
+                problems.insert(page.to_owned(), failed.clone());
+            }
+            changed
+        });
+    }
+
+    pub async fn follow(
+        &self,
+        turn: &KeyTurn,
+        not_yet: &BTreeMap<String, KeyProblem>,
+    ) -> Result<KeysFollowed, KeyProblem> {
+        let followed = self.follow_people(turn, not_yet).await?;
+        self.tell(&turn.page, &followed.failed);
+        Ok(followed)
+    }
+
+    async fn follow_people(
+        &self,
+        turn: &KeyTurn,
+        not_yet: &BTreeMap<String, KeyProblem>,
+    ) -> Result<KeysFollowed, KeyProblem> {
         let Some(key) = self.key(&turn.page).await? else {
-            return Ok(KeysFollowed::default());
+            return Ok(KeysFollowed {
+                is_public: true,
+                ..KeysFollowed::default()
+            });
         };
         let people = self.people.joined(&turn.page).await;
         let people = people.map_err(|_| KeyProblem::Later)?;
@@ -66,11 +106,17 @@ impl KeyKeeper {
         loop {
             let (person, done) = match next_key_step(&joined, &readers) {
                 None => break,
+                Some(KeyStep::Give(person) | KeyStep::TakeBack(person))
+                    if not_yet.contains_key(person) =>
+                {
+                    (person.clone(), Err(not_yet[person]))
+                }
                 Some(KeyStep::Give(person)) => {
                     (person.clone(), self.keys.share(&key, person).await)
                 }
                 Some(KeyStep::TakeBack(person)) => {
-                    (person.clone(), self.keys.stop_sharing(&key, person).await)
+                    let stopped = self.keys.stop_sharing(Initiator::Upkeep, &key, person);
+                    (person.clone(), stopped.await)
                 }
             };
             if let Err(problem) = done {
@@ -84,12 +130,21 @@ impl KeyKeeper {
         Ok(KeysFollowed {
             failed,
             still_invited: people.still_invited,
+            is_public: false,
         })
     }
 
-    pub async fn take_back(&self, turn: &KeyTurn, account: &str) -> Result<(), KeyProblem> {
+    pub async fn take_back(
+        &self,
+        turn: &KeyTurn,
+        by: Caller,
+        account: &str,
+    ) -> Result<(), KeyProblem> {
         match self.key(&turn.page).await? {
-            Some(key) => self.keys.stop_sharing(&key, account).await,
+            Some(key) => {
+                let by = Initiator::Person(by);
+                self.keys.stop_sharing(by, &key, account).await
+            }
             None => Ok(()),
         }
     }
@@ -99,15 +154,15 @@ impl KeyKeeper {
         pages: &[String],
         key: &str,
         account: &str,
-    ) -> Result<bool, KeyProblem> {
+    ) -> Result<Option<bool>, KeyProblem> {
         for page in pages {
             if self.key(page).await?.as_deref() == Some(key) {
                 let joined = self.people.joined(page).await;
                 let joined = joined.map_err(|_| KeyProblem::Later)?;
-                return Ok(joined.accounts.contains(account));
+                return Ok(Some(joined.accounts.contains(account)));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     pub async fn has_key(&self, page: &str) -> Result<Option<Vec<String>>, KeyProblem> {

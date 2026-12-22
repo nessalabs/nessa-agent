@@ -150,6 +150,10 @@ impl Carry {
         true
     }
 
+    pub fn diverged(&mut self) {
+        self.unfit |= self.generation > 0;
+    }
+
     pub fn is_at_the_end(&self) -> bool {
         matches!(self.phase, Phase::Reading { head } if head == self.held)
     }

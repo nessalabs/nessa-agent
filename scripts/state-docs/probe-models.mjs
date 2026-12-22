@@ -53,6 +53,9 @@ import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as vaultGuesses } from "./probes/vault-guesses.mjs"
+import { probes as vaultCodeFollows } from "./probes/vault-code-follows.mjs"
+import { probes as vaultLocks } from "./probes/vault-locks.mjs"
 import { probes as appSetupGrants } from "./probes/app-setup-grants.mjs"
 import { probes as appProjectChats } from "./probes/app-project-chats.mjs"
 import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
@@ -124,6 +127,7 @@ import { probes as accountDeviceApproval } from "./probes/account-device-approva
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
 import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
+import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
@@ -235,6 +239,9 @@ const probes = [
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
+  ...vaultGuesses,
+  ...vaultCodeFollows,
+  ...vaultLocks,
   ...appSetupGrants,
   ...appProjectChats,
   ...permissionGrantGuide,
@@ -304,6 +311,7 @@ const probes = [
   ...accountIntroducedPhone,
   ...accountKeyChoices,
   ...accountKeyKeeping,
+  ...accountKeyPeople,
   ...admissionAnswers,
   ...githubInstallationTokens,
   ...githubAppRegistration,

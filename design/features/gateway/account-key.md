@@ -11,8 +11,9 @@ The formats and the service's own rules are in the
 [keys contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/keys/keys.md).
 This file holds what the gateway decides. The charts and models are in
 [Let a new device into the account key](../../../docs/state/services/gateway/account-device-approval.md),
-[Keep and replace the account key](../../../docs/state/services/gateway/account-key-keeping.md) and
-[Turn server access on and off](../../../docs/state/services/gateway/account-key-choices.md).
+[Keep and replace the account key](../../../docs/state/services/gateway/account-key-keeping.md),
+[Turn server access on and off](../../../docs/state/services/gateway/account-key-choices.md) and
+[Whose key an artifact key is locked for](../../../docs/state/services/gateway/account-key-people.md).
 
 ## Requirements
 
@@ -37,7 +38,7 @@ This file holds what the gateway decides. The charts and models are in
 - **ACCTKEY-010** [model]: A new recovery code is never lost to an older one, offline or after a crash, and a vault without the mark has a code the cloud has held.
   Model rules: gateway-account-key-keeping#UnmarkedMeansStored, gateway-account-key-keeping#NewCodeIsKept
 - **ACCTKEY-011**: Both devices show the same six digits. The new one is in only after the person entered them on both, within ten minutes. Either side can stop. Restarts, lost answers and slow answers lose nothing.
-  Required scenarios: both-devices-show-the-same-number-and-the-new-one-gets-in, a-wrong-number-lets-nobody-in, an-approval-ends-after-ten-minutes, either-side-can-stop, restarts-and-lost-answers-do-not-break-an-approval, a-device-let-in-twice-or-again-keeps-working, waiting-work-is-told-when-the-key-is-ready-and-when-it-is-gone
+  Required scenarios: both-devices-show-the-same-number-and-the-new-one-gets-in, a-wrong-number-lets-nobody-in, an-approval-ends-after-ten-minutes, either-side-can-stop, restarts-and-lost-answers-do-not-break-an-approval, a-device-let-in-twice-or-again-keeps-working, waiting-work-is-told-when-the-key-is-ready-and-when-it-is-gone, both-sides-end-an-approval-on-their-own-clock, an-approval-another-device-answered-is-not-shown, a-device-that-was-shut-out-forgets-its-approvals
 - **ACCTKEY-012**: When the service swaps a key or an answer, the numbers differ or no number is shown. A record of a stranger's account is refused even after the numbers matched. An approval is trusted once and ends by itself.
   Required scenarios: a-swapped-key-changes-the-number, a-key-that-breaks-its-promise-is-never-shown-a-number, a-strangers-account-is-refused-after-the-numbers-matched, a-promise-or-name-of-another-shape-is-not-kept, a-finished-approval-is-not-trusted-a-second-time, an-approval-that-met-a-stranger-ends-by-itself
 - **ACCTKEY-013**: The first account key needs a recovery code. Two devices making it at once end with one. A crash at any write, or a lost answer, still ends in a key this device can use.
@@ -47,28 +48,30 @@ This file holds what the gateway decides. The charts and models are in
 - **ACCTKEY-015**: Removing a device makes a new account key. The removed device drops what it holds at its next contact and can't open keys made later. The last device can't be removed. Each attempt uses its own new secret.
   Required scenarios: a-removed-device-is-out-and-things-made-later-stay-closed-to-it, a-crash-while-removing-a-device-finishes-with-one-new-key, the-last-or-an-unknown-device-is-not-removed, a-removal-the-service-held-back-helps-no-device-removed-later, a-removed-device-drops-the-key-when-the-audit-is-full
 - **ACCTKEY-016**: An older, unsigned, missing or strange record changes nothing on a device that is in, and gives a device that was shut out no older start.
-  Required scenarios: an-old-or-strange-record-is-refused, a-device-that-was-shut-out-does-not-start-from-an-older-record, another-record-in-the-place-of-an-accepted-one-is-refused, a-device-that-joins-again-does-not-start-from-an-older-record
-- **ACCTKEY-017**: A shared key opens for the person it is locked for and nobody else. A replaced key goes on to the people who still have access. A person whose key changed without a signature from the old one is not shared with until the person here enters the new code they compared.
-  Required scenarios: a-shared-key-opens-for-the-person-and-nobody-else, people-keep-access-when-keys-are-replaced-and-leave-when-removed, a-person-whose-key-was-swapped-is-not-shared-with-until-trusted-again, sharing-twice-leaves-one-entry-and-both-see-the-same-code, a-key-the-service-made-or-changed-is-never-used, a-persons-next-key-counts-only-when-the-old-one-signed-it, a-key-that-only-pretends-to-follow-is-not-shared-with
-- **ACCTKEY-018**: Nothing is sent or kept while the vault is locked, nobody is signed in or the audit can't be written. An answer that arrives after signing out is dropped. What a device does by itself is on record too, with how it ended.
-  Required scenarios: nothing-happens-while-locked-signed-out-or-unaudited, signing-out-while-waiting-keeps-nothing-for-the-next-person, an-answer-after-signing-out-gives-no-key-and-keeps-nobody, work-that-ends-after-signing-out-settles-nothing, what-a-device-does-by-itself-is-on-record-with-its-outcome, a-list-of-people-is-not-told-after-signing-out
+  Required scenarios: an-old-or-strange-record-is-refused, a-device-that-was-shut-out-does-not-start-from-an-older-record, another-record-in-the-place-of-an-accepted-one-is-refused, a-device-that-joins-again-does-not-start-from-an-older-record, an-answer-with-another-change-is-not-taken
+- **ACCTKEY-017** [model]: A shared key opens for the person it is locked for and nobody else. A replaced key goes on to the people who still have access, for the key the signed list names. No device takes a new person on the service's word unless the person here shares with them. A person whose key changed without a signature from the old one is not shared with until the person here enters the new code they compared. A person taken off stays off.
+  Model rules: gateway-account-key-people#ComparedStays, gateway-account-key-people#NothingInvented, gateway-account-key-people#TakenOffStaysOff, gateway-account-key-people#SharedMeansLocked
+  Required scenarios: a-shared-key-opens-for-the-person-and-nobody-else, people-keep-access-when-keys-are-replaced-and-leave-when-removed, a-person-whose-key-was-swapped-is-not-shared-with-until-trusted-again, sharing-twice-leaves-one-entry-and-both-see-the-same-code, a-key-the-service-made-or-changed-is-never-used, a-persons-next-key-counts-only-when-the-old-one-signed-it, a-key-that-only-pretends-to-follow-is-not-shared-with, another-device-never-locks-a-shared-key-for-a-key-the-service-made, a-late-answer-never-replaces-a-person-trusted-meanwhile, a-code-that-does-not-fit-is-refused-for-a-person-already-known, sharing-after-trusting-the-right-key-locks-for-the-right-key, sharing-never-signs-a-person-back-who-was-taken-off, an-older-key-of-a-person-changes-nothing, a-person-two-devices-know-by-different-keys-is-left-out, a-friends-next-key-is-followed-from-the-list
+- **ACCTKEY-018**: Nothing is asked, sent or kept while the vault is locked or nobody is signed in, and nothing is sent when the audit can't be written. An answer that arrives after signing out is dropped. What a device does by itself is on record too, with how it ended.
+  Required scenarios: nothing-happens-while-locked-signed-out-or-unaudited, signing-out-while-waiting-keeps-nothing-for-the-next-person, an-answer-after-signing-out-gives-no-key-and-keeps-nobody, work-that-ends-after-signing-out-settles-nothing, what-a-device-does-by-itself-is-on-record-with-its-outcome, a-list-of-people-is-not-told-after-signing-out, approvals-are-not-told-after-signing-out, nothing-is-removed-after-the-vault-was-locked, no-approval-is-answered-or-kept-while-the-audit-is-full, nothing-is-sent-when-the-vault-locks-after-the-audit
 - **ACCTKEY-019**: Turning server access on reaches every artifact key. Turning it off makes a new account key and gives each artifact key a new version without servers, and removes the old one only when nothing uses it. From then on nothing goes to the servers, and no device hands out a key they can open. Any device can finish it, and keys that fail do not stop the others. Work that uses a key is told when keys were replaced.
-  Required scenarios: server-access-reaches-every-key-and-leaves-with-a-new-one, a-version-a-copy-still-uses-is-never-lost, a-choice-made-while-keys-are-locked-again-is-not-lost, a-key-the-servers-can-open-is-not-given-out-once-access-is-off, a-key-made-while-access-is-turned-on-reaches-the-servers, a-device-that-gets-in-finishes-what-a-lost-one-started, one-key-that-fails-does-not-stop-the-others, an-old-list-does-not-bring-back-a-key-the-servers-had, nothing-more-goes-to-the-servers-once-access-is-off, a-run-that-missed-a-key-does-not-count-as-finished, keys-that-always-fail-do-not-keep-the-others-waiting, open-work-is-told-when-its-key-is-replaced-on-every-device
+  Required scenarios: server-access-reaches-every-key-and-leaves-with-a-new-one, a-version-a-copy-still-uses-is-never-lost, a-choice-made-while-keys-are-locked-again-is-not-lost, a-key-the-servers-can-open-is-not-given-out-once-access-is-off, a-key-made-while-access-is-turned-on-reaches-the-servers, a-device-that-gets-in-finishes-what-a-lost-one-started, one-key-that-fails-does-not-stop-the-others, an-old-list-does-not-bring-back-a-key-the-servers-had, nothing-more-goes-to-the-servers-once-access-is-off, a-run-that-missed-a-key-does-not-count-as-finished, keys-that-always-fail-do-not-keep-the-others-waiting, open-work-is-told-when-its-key-is-replaced-on-every-device, a-run-sends-no-key-to-the-servers-after-off-was-done, making-a-key-sends-nothing-to-the-servers-after-off-was-done, a-key-made-while-access-went-on-reaches-the-servers-when-the-audit-fails, a-key-the-service-hid-from-a-run-is-not-forgotten, a-choice-made-on-another-device-stops-a-run-here
 - **ACCTKEY-020**: One key id gives one artifact key, through crashes, races and two devices asking. The caller picks the id and keeps it. While keys are being replaced, the old one is not handed out for new things. Removing a key removes every version. A key is for copies or for a page, never both.
-  Required scenarios: one-key-id-gives-one-key-through-crashes-and-races, a-race-for-the-first-version-ends-with-the-stored-key, a-key-made-while-access-was-turned-off-is-made-again, a-key-for-copies-never-opens-as-a-key-for-a-page
+  Required scenarios: one-key-id-gives-one-key-through-crashes-and-races, a-race-for-the-first-version-ends-with-the-stored-key, a-key-made-while-access-was-turned-off-is-made-again, a-key-for-copies-never-opens-as-a-key-for-a-page, a-key-the-service-hides-is-not-made-again
 - **ACCTKEY-021**: A copy counts as the owner's only when the owner's account key signed exactly those words. While keys are being replaced, the owner's device also accepts the versions since it last finished. Once it finished, only the newest counts, so a removed device can sign nothing more. An older signature is not an answer: the copy still waits to be signed again.
-  Required scenarios: a-copy-is-the-owners-only-when-the-owner-signed-those-words, a-removed-device-signs-nothing-once-its-removal-is-finished
+  Required scenarios: a-copy-is-the-owners-only-when-the-owner-signed-those-words, a-removed-device-signs-nothing-once-its-removal-is-finished, a-run-for-an-older-account-key-never-brings-old-signatures-back, a-removed-device-can-not-make-a-key-for-the-owner
 - **ACCTKEY-022** [provable]: A device answers at most eight approvals in its own ten minutes, whatever the service says about them.
   Proof: `proof_acctkey_022`
   Required scenarios: ending-approvals-early-gives-the-service-no-more-guesses
-- **ACCTKEY-023** [model]: A choice that failed can't come back after the person made the opposite one: server access that was turned off stays off, and a device that was turned away stays out. Artifact keys count as finished only for the record they were locked for.
+- **ACCTKEY-023** [model]: A choice that failed, on this device or another, can't come back after the person made the opposite one: server access that was turned off stays off, and a device that was turned away stays out. Artifact keys count as finished only for the record they were locked for.
   Model rules: gateway-account-key-choices#ChoiceStays, gateway-account-key-choices#NothingSentAfterOff, gateway-account-key-choices#ServersCannotOpenNewThings, gateway-account-key-choices#SettledMeansLocked
-  Required scenarios: a-choice-that-failed-can-not-come-back-after-the-opposite-one, a-device-turned-away-after-a-failed-yes-stays-out
+  Required scenarios: a-choice-that-failed-can-not-come-back-after-the-opposite-one, a-device-turned-away-after-a-failed-yes-stays-out, a-failed-yes-can-be-taken-back-after-the-service-calls-the-approval-closed, a-failed-yes-can-be-taken-back-after-ten-minutes, off-on-another-device-also-stops-an-on-that-failed-here, on-also-stops-an-off-that-failed-on-another-device, a-failed-yes-is-over-once-the-account-key-changed, a-yes-is-not-sent-for-a-key-it-was-not-noted-for, no-more-yeses-are-sent-than-can-be-noted
 
 ## Known limits
 
 - Someone who gets in with only the recovery code can't tell a swapped account key from the real one until their old things fail to open. The contract accepts this.
-- The first time you share with a person, the service tells you their key. It is kept from then on.
+- The first time you share with a person, the service tells you their key. It is kept from then on. If it was a wrong one, what you shared until you compared codes stays open to the service.
+- Only the device where you said yes to another one can take a failed yes back before that one shows up in the list.
 - Nessa's servers may have seen a key they were given. Turning server access off protects what is made or sealed again afterwards.
 - A device follows at most 256 new versions of an account key at once, for at most a minute. One that was away for longer is let in again.
 - A device answers eight requests in ten minutes. A ninth person asking is not shown, and nobody is told why.
@@ -79,7 +82,7 @@ This file holds what the gateway decides. The charts and models are in
 ## Plan
 
 - [x] `formats` The locks, signatures and numbers, held to the contract's test values, in `nessa-cloud-sealing`.
-- [x] `models` Three TLA+ models with their controls.
+- [x] `models` Four TLA+ models with their controls.
 - [x] `rules` The decisions, without any I/O, in `nessa-account-key-core`.
 - [x] `service` What runs them, the calls to the key service and a stand-in for it, in `nessa-account-key`.
 - [ ] `gateway` The saved state in the vault, the `accountKey.*` methods, audit and wiring.
@@ -102,8 +105,22 @@ off makes a new account key, a run asks before every step, and "finished" names
 the record and the doubts it was for. The other cause was two ways to follow a
 chain of keys, one weaker than the other. There is one now.
 
+Round 3, at 65c934048, by a fresh reviewer and Codex: 13 findings. After three
+rounds the structure changed instead of the single places:
+
+- Whether the vault, the person and the audit still allow a call was asked by
+  hand at each place, and some places forgot. Every call now goes through one
+  type that asks before and after, and a call that changes something can't be
+  written without proof of its audit record.
+- Whether a failed choice may still land had two owners. Nobody tries to know
+  it now: every choice is written.
+- Whose key a person's entry has was known only to the device that shared. The
+  signed list says it now, for every device. The contract gained that field.
+- The newest list seen was the caller's to remember. The device remembers it.
+- Looking whether the servers may have a key, and giving it, were two steps.
+
 ## Verification
 
 - Kani proofs in `crates/nessa-account-key-core/src/*_proofs.rs`.
-- TLC on the three models, and every control in `scripts/state-docs/probes/`.
-- `crates/nessa-account-key/tests/approval.rs` and `keeping.rs` run whole devices against the stand-in key service. `directory.rs` holds the stand-in and the HTTP calls to the same answers.
+- TLC on the four models, and every control in `scripts/state-docs/probes/`.
+- `crates/nessa-account-key/tests/approval.rs`, `keeping.rs` and `interruptions.rs` run whole devices against the stand-in key service. `directory.rs` holds the stand-in and the HTTP calls to the same answers.

@@ -278,12 +278,18 @@ fn reply(pipe: &mut BufReader<ChildStdout>, operation: &str) -> Result<serde_jso
         serde_json::from_slice(&read_line(pipe)?).map_err(|_| Failure::VaultUnavailable)?;
     let valid = match &reply {
         Reply::Success(success) => {
-            let states = if operation == "changePassphrase" {
-                VAULT_PASSPHRASE_CHANGE_STATES
-            } else {
-                VAULT_STATES
-            };
-            success.ok && states.contains(&success.status.state.as_str())
+            let status = &success.status;
+            success.ok
+                && if operation == "changePassphrase" {
+                    VAULT_PASSPHRASE_CHANGE_STATES.contains(&status.state.as_str())
+                        && status.short_password.is_none()
+                        && status.retry_after_seconds.is_none()
+                        && status.recovery_code_set_at.is_none()
+                } else {
+                    VAULT_STATES.contains(&status.state.as_str())
+                        && status.short_password.is_some()
+                        && status.retry_after_seconds.is_some()
+                }
         }
         Reply::Refusal(refusal) => {
             !refusal.ok && VAULT_ERROR_CODES.contains(&refusal.code.as_str())
@@ -312,9 +318,15 @@ struct Success {
     status: ReplyStatus,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReplyStatus {
     state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    short_password: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_code_set_at: Option<u64>,
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]

@@ -1,13 +1,15 @@
-use crate::served::over_http;
+use crate::served::{over_http, people_served};
 use crate::world::{OWNER, PAGE};
 use nessa_cloud_contract::{
     ChangePart, EndReason, Held, KeyRef, LiveContent, LiveMessage, LiveMessageRequest, LiveRefusal,
-    Mode, PageRole, Refusal, RoomKeyRequest,
+    Member, MemberPage, MemberState, Mode, PageRole, Refusal, RoomKeyRequest,
 };
 use nessa_shared_docs::application::{
-    digest_of, LiveService, NewContent, RoomLine, ServiceProblem,
+    digest_of, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine,
+    ServiceProblem,
 };
 use nessa_shared_docs::stand_ins::{Fault, StandInLive};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 struct Case {
@@ -237,4 +239,48 @@ async fn spec_shareddoc_011_nobody_is_there() {
     assert_eq!(signed_out[0].page(PAGE).await, wanted);
     let dots = over_http(&live, &[OWNER]).await;
     assert_eq!(dots[0].page("..").await, Err(ServiceProblem::Malformed));
+}
+
+fn member(account: Option<&str>, role: PageRole) -> Member {
+    Member {
+        member: "member_1".into(),
+        revision: 1,
+        role,
+        state: account.map_or(MemberState::Invited, |_| MemberState::Joined),
+        account: account.map(Into::into),
+        name: String::new(),
+        email: None,
+        here: false,
+    }
+}
+
+#[tokio::test]
+async fn spec_shareddoc_010_people_are_read_to_the_end() {
+    let list = |next: Option<&str>| {
+        let first = MemberPage {
+            items: vec![
+                member(Some(OWNER), PageRole::Owner),
+                member(Some("max"), PageRole::View),
+                member(None, PageRole::Edit),
+            ],
+            next: Some("1".into()),
+        };
+        let second = MemberPage {
+            items: vec![member(Some("zoe"), PageRole::Edit)],
+            next: next.map(Into::into),
+        };
+        vec![first, second]
+    };
+    let whole = JoinedPeople {
+        accounts: BTreeSet::from(["max".into(), "zoe".into()]),
+        still_invited: 1,
+    };
+    assert_eq!(
+        people_served(list(None)).await.joined(PAGE).await,
+        Ok(whole)
+    );
+    for endless_or_cut_short in [Some("1"), Some("2")] {
+        let people = people_served(list(endless_or_cut_short)).await;
+        assert_eq!(people.joined(PAGE).await, Err(NotKnown));
+    }
 }

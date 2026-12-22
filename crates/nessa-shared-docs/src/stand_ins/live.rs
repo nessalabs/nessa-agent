@@ -28,6 +28,7 @@ struct Page {
     revision: u64,
     moved_from: Option<String>,
     waits: bool,
+    is_stopped: bool,
     roles: BTreeMap<String, PageRole>,
 }
 
@@ -79,7 +80,13 @@ impl World {
             key: room.key.clone(),
             generation: room.generation,
             role,
-            live_role: role.filter(|_| may_come),
+            live_role: role.filter(|_| may_come).map(|role| {
+                if page.is_stopped {
+                    PageRole::View
+                } else {
+                    role
+                }
+            }),
             keys_needed: None,
             moved_from: page.moved_from.clone().filter(|_| owns),
             waits_for_content: owns.then_some(page.waits),
@@ -125,6 +132,7 @@ impl StandInLive {
             revision: 1,
             moved_from: None,
             waits: false,
+            is_stopped: false,
             roles: BTreeMap::from([(self.account.clone(), PageRole::Owner)]),
         };
         world.pages.insert(page.id.clone(), page);
@@ -152,6 +160,12 @@ impl StandInLive {
             page.revision += 1;
         }
         room
+    }
+
+    pub fn stop(&self, page: &str) {
+        if let Some(page) = self.lock().pages.get_mut(page) {
+            page.is_stopped = true;
+        }
     }
 
     pub fn invite(&self, page: &str, account: &str, role: PageRole) {

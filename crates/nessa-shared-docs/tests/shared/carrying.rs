@@ -5,6 +5,9 @@ use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::Carried;
+use nessa_shared_docs::stand_ins::Fault;
+use nessa_timer::clock;
+use std::time::Duration;
 
 const BOTH: [Mode; 2] = [Mode::Private, Mode::Public];
 
@@ -247,13 +250,13 @@ async fn spec_shareddoc_007_replaced_while_someone_types() {
 async fn spec_shareddoc_007_waits_longer_each_time() {
     let world = World::shared(Mode::Public, "one").await;
     let mut zoe = Outsider::invited(&world, "zoe", 1).await;
-    let started = nessa_timer::clock::now();
+    let started = clock::now();
     for _ in 0..3_600 {
         zoe.stays().await;
         zoe.raw(b"not a change").await;
-        nessa_timer::clock::sleep(std::time::Duration::from_secs(1)).await;
+        clock::sleep(Duration::from_secs(1)).await;
     }
-    assert!((nessa_timer::clock::now() - started).as_secs() >= 3_600);
+    assert!((clock::now() - started).as_secs() >= 3_600);
     let replaced = world.live.times_replaced();
     assert!((3..=6).contains(&replaced), "replaced {replaced} times");
 }
@@ -309,4 +312,65 @@ async fn spec_shareddoc_002_nothing_stored_can_be_read() {
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains("secret") && !text.contains("from"));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_007_saved_copy_with_other_text() {
+    let mut world = World::shared(Mode::Private, "one").await;
+    let mut max = Outsider::invited(&world, "max", 2).await;
+    all_the_same(&world, &mut [&mut max]).await;
+    let mut forged = world.merge().open(WriterId::new((1 << 31) + 2)).unwrap();
+    forged.merge(&max.copy.lacking(None).unwrap()).unwrap();
+    max.adds("AAA").await;
+    all_the_same(&world, &mut [&mut max]).await;
+    world.stop().await;
+    clock::sleep(Duration::from_secs(1)).await;
+    let other = Splice {
+        at: 3,
+        delete: 0,
+        insert: "BBB".into(),
+    };
+    forged.splice(&[other]).unwrap().unwrap();
+    let head = world.live.head(&world.room);
+    max.saves(&forged.lacking(None).unwrap(), head).await;
+    world.restart().await;
+    clock::sleep(Duration::from_secs(60)).await;
+    assert_eq!(world.live.times_replaced(), 1);
+    assert!(world.live.head(&world.room) < head + 5);
+    let mut zoe = Outsider::invited(&world, "zoe", 3).await;
+    assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "oneAAA");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_007_a_failed_replacement_is_not_counted() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    for _ in 0..3 {
+        world.live.fail_next(Fault::Offline);
+    }
+    let started = clock::now();
+    zoe.raw(b"not a change").await;
+    zoe.adds(" two").await;
+    all_the_same(&world, &mut [&mut zoe]).await;
+    assert_eq!(world.live.times_replaced(), 1);
+    assert!((clock::now() - started).as_secs() < 30);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_005_cursors_leave_with_the_connection() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut ana = world.window().await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    world.in_step().await;
+    zoe.points(Some(vec![7])).await;
+    world.in_step().await;
+    ana.hears().await;
+    world.live.remove(PAGE, "zoe");
+    world.live.cut(&world.room);
+    world.in_step().await;
+    world.docs.tick().await;
+    let gone = ana.hears().await;
+    assert!(gone
+        .iter()
+        .any(|event| matches!(event, LiveEvent::Presence { data: None, .. })));
 }

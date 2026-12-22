@@ -30,9 +30,10 @@ impl Room {
         })
     }
 
-    pub(super) fn take(&mut self, change: Option<&[u8]>) {
+    pub(super) fn take(&mut self, change: Option<&[u8]>) -> bool {
         let fits = change.is_some_and(|change| self.mirror.merge(change).is_ok());
         self.carry.dealt(fits);
+        fits
     }
 
     pub(super) fn take_ours(&mut self) {

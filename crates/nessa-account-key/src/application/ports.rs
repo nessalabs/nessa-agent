@@ -64,8 +64,36 @@ pub trait PeopleStore: Send + Sync {
         generation: u64,
         account: &str,
         person: &str,
+        had: Option<&Person>,
         key: &Person,
-    ) -> Result<bool, StoreProblem>;
+    ) -> Result<Trust, StoreProblem>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trust {
+    Kept,
+    Changed,
+    Full,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct KeySeen {
+    pub version: u32,
+    pub revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeenKey<'a> {
+    pub account: &'a str,
+    pub owner: &'a str,
+    pub key: &'a str,
+}
+
+#[async_trait]
+pub trait KeysSeen: Send + Sync {
+    async fn newest(&self, key: SeenKey<'_>) -> Result<Option<KeySeen>, StoreProblem>;
+
+    async fn keep_the_newer(&self, key: SeenKey<'_>, seen: KeySeen) -> Result<(), StoreProblem>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,6 +253,14 @@ pub enum Action {
     LockForRecoveryCode,
     TakeRecoveryCode,
     ClearRecoveryMark,
+    AskForApproval,
+    ShowApproval {
+        approval: String,
+    },
+    AnswerApproval {
+        approval: String,
+        device: String,
+    },
     GetIn,
     DropAccountKey,
     LockKeyAgain {

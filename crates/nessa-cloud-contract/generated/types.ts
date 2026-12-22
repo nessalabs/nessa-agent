@@ -6,6 +6,8 @@ export type AccountHolder = {
   readonly kind: "account"
   readonly account: AccountId
   readonly accountKeyVersion: AccountKeyVersion
+  readonly sealing: Bytes32
+  readonly signing: Bytes32
 }
 
 export type AccountId = string
@@ -607,6 +609,7 @@ export type LimitValues = {
   readonly liveSecondsPerMonth: Allowed
   readonly liveBytes: Allowed
   readonly copyBytes: Allowed
+  readonly requestsPerMinute: Allowed
 }
 
 export type Live = {
@@ -915,6 +918,7 @@ export type PersonalLimits = {
   readonly liveSecondsPerMonth?: Allowed
   readonly liveBytes?: Allowed
   readonly copyBytes?: Allowed
+  readonly requestsPerMinute?: Allowed
 }
 
 export type PersonalSettings = {

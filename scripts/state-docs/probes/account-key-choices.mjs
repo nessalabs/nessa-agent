@@ -28,12 +28,14 @@ export const probes = [
     "Take another record in the place of the accepted one",
     ["ChoiceStays"],
   ),
-  without("WriteOverWhatFailed", "Call the opposite choice done without writing it", [
+  without("AlwaysWrite", "Call a choice done because the record says it already", [
     "ChoiceStays",
   ]),
-  without("AskBeforeEachKey", "Lock every key for the record the run started with", [
-    "NothingSentAfterOff",
-  ]),
+  without(
+    "AskWhenSending",
+    "Give a key to the servers for the record the work started with",
+    ["NothingSentAfterOff"],
+  ),
   without("CountDoubts", "Let a finished run overwrite a doubt raised meanwhile", [
     "SettledMeansLocked",
   ]),
@@ -41,7 +43,7 @@ export const probes = [
     "ServersCannotOpenNewThings",
   ]),
   without(
-    "SettleForWhatRan",
+    "FinishOnlyWhatIsWanted",
     "Call the newest record finished instead of the one started for",
     ["ServersCannotOpenNewThings", "SettledMeansLocked"],
   ),
