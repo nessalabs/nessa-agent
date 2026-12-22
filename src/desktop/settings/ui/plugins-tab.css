@@ -48,6 +48,14 @@
   margin-top: 20px;
 }
 
+.settings-installed-app > :not(.settings-group) + .settings-group {
+  margin-top: 32px;
+}
+
+.settings-installed-app [data-settings-surface="card"] [data-slot="settings-row"] {
+  padding-inline: 16px;
+}
+
 .settings-plugin-words {
   display: flex;
   flex: 1;
