@@ -12,6 +12,19 @@
   font-size: 13px;
   font-weight: 500;
 }
+.vault-dialog [role="alert"] {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.vault-dialog [role="alert"] + button {
+  margin-top: 10px;
+}
 .vault-dialog input:not([type="checkbox"]) {
   width: 100%;
 }

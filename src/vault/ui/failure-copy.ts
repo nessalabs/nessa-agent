@@ -10,7 +10,7 @@ export const vaultFailureCopy: Record<VaultFailure, string> = {
   vault_wrong_passphrase:
     "That passphrase didn't unlock the vault. Check it and try again.",
   vault_busy: "Secure storage is busy. Try again shortly.",
-  vault_cooldown: `Too many wrong passphrases. Wait, then try again. The wait starts at ${contract.cooldownSeconds} seconds and doubles each time.`,
+  vault_cooldown: `Too many wrong passphrases. Wait at least ${contract.cooldownSeconds} seconds, then try again. Each wrong one after that doubles the wait, up to an hour.`,
   vault_session_closed: "The app connection ended. Try again.",
   vault_session_owned:
     "Another app session has the vault unlocked. Close it and try again.",
@@ -30,15 +30,15 @@ export const vaultFailureCopy: Record<VaultFailure, string> = {
   vault_changed_audit_unavailable:
     "Your passphrase changed, but Nessa could not record the outcome. Your vault is locked; unlock with the new passphrase.",
   vault_device_key_missing:
-    "This computer no longer has its key for your vault. Open the vault with your recovery code.",
+    "This device no longer has its key for your vault, so your passphrase can't open it here.",
   vault_device_key_unavailable:
-    "This computer's key store isn't answering. Unlock your keychain, then try again.",
-  vault_recovery_code_needed: `Save a recovery code first, or use ${contract.minimumAloneCharacters} or more characters.`,
+    "This device's key store isn't answering. Unlock it, then try again.",
+  vault_recovery_code_needed: `Use ${contract.minimumAloneCharacters} or more characters.`,
   vault_recovery_code_invalid: "That recovery code has a typo. Check it and try again.",
   vault_wrong_recovery_code: "That recovery code doesn't open this vault.",
   vault_recovery_code_not_confirmed:
     "Nessa couldn't confirm the new recovery code. Your vault is locked. Keep your old and new codes, and make another code after you unlock.",
-  vault_password_change_needed: "Set a new passphrase first, then make a recovery code.",
+  vault_password_change_needed: "Change your passphrase first.",
   biometric_unavailable: "Touch ID isn't available right now. Enter your passphrase.",
   biometric_cancelled: "Enter your passphrase to unlock.",
   biometric_changed:
