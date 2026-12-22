@@ -1,7 +1,7 @@
 use crate::local_cloud::support::caller;
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
-use nessa_account_key::application::KeyReaders;
+use nessa_account_key::application::{KeyReaders, StillReads};
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{Carried, Follower, KeyKeeper, KeyProblem, SharedPages};
 use nessa_shared_docs::domain::key_for_room;
@@ -125,14 +125,17 @@ async fn spec_shareddoc_010_who_still_reads_a_key() {
     gateway.people.set(Some(&["zoe"]), 0);
     gateway.pages.set(Some(vec![gateway.world.shared.clone()]));
     seconds(1).await;
-    assert_eq!(readers.still_reads(&key, "zoe").await, Ok(true));
-    assert_eq!(readers.still_reads(&key, "max").await, Ok(false));
-    assert_eq!(readers.still_reads("key_other", "zoe").await, Ok(true));
+    assert_eq!(readers.still_reads(&key, "zoe").await, Ok(StillReads::Yes));
+    assert_eq!(readers.still_reads(&key, "max").await, Ok(StillReads::No));
+    assert_eq!(
+        readers.still_reads("key_other", "zoe").await,
+        Ok(StillReads::NotKnownHere)
+    );
     let mut deleted = gateway.world.shared.clone();
     deleted.page = "page_deleted".into();
     let records = vec![deleted, gateway.world.shared.clone()];
     gateway.pages.set(Some(records));
-    assert_eq!(readers.still_reads(&key, "max").await, Ok(false));
+    assert_eq!(readers.still_reads(&key, "max").await, Ok(StillReads::No));
     gateway.world.live.fail_next(Fault::Offline);
     assert!(readers.still_reads(&key, "zoe").await.is_err());
     gateway.people.set(None, 0);

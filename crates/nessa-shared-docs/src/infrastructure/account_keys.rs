@@ -1,6 +1,8 @@
 use crate::application::{KeyKeeper, KeyProblem, PageKeys, SharedPages};
 use async_trait::async_trait;
-use nessa_account_key::application::{AccountKeys, Initiator, KeyReaders, KeySecret, Sessions};
+use nessa_account_key::application::{
+    AccountKeys, Initiator, KeyReaders, KeySecret, Sessions, StillReads,
+};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_contract::{KeyRef, KeyUse, Mode};
 use std::collections::BTreeSet;
@@ -83,7 +85,7 @@ impl PageKeyReaders {
 
 #[async_trait]
 impl KeyReaders for PageKeyReaders {
-    async fn still_reads(&self, key: &str, person: &str) -> Result<bool, KeyServiceProblem> {
+    async fn still_reads(&self, key: &str, person: &str) -> Result<StillReads, KeyServiceProblem> {
         let shared = self.pages.shared().await;
         let private: Vec<String> = shared
             .map_err(|_| KeyServiceProblem::Unavailable)?
@@ -94,7 +96,11 @@ impl KeyReaders for PageKeyReaders {
         self.keeper
             .still_reads(&private, key, person)
             .await
-            .map(|known| known.unwrap_or(true))
+            .map(|known| match known {
+                Some(true) => StillReads::Yes,
+                Some(false) => StillReads::No,
+                None => StillReads::NotKnownHere,
+            })
             .map_err(|_| KeyServiceProblem::Unavailable)
     }
 }
