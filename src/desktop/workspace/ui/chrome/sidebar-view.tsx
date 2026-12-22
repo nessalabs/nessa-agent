@@ -7,7 +7,6 @@ import {
   useMemo,
   useReducer,
   useRef,
-  useState,
   type Dispatch,
   type ReactNode,
 } from "react"
@@ -35,6 +34,7 @@ import {
   type SidebarViewState,
 } from "../../model/sidebar-view"
 import type { AppViewEntry } from "../../model/app-view"
+import { useKeptApps } from "./kept-apps"
 import {
   AppContent,
   PaneViews,
@@ -322,25 +322,9 @@ export function PlaceView() {
   const views = useContext(PlaceContent)
   const appView = useAppContent()
   const mountedAppIds = useContext(MountedAppIds)
-  const [keptApps, setKeptApps] = useState<readonly string[]>([])
-  const activeAppId = view?.state.view === "app" ? view.state.appId : undefined
-
-  useEffect(() => {
-    if (!activeAppId) return
-    setKeptApps((prev) => (prev.includes(activeAppId) ? prev : [...prev, activeAppId]))
-  }, [activeAppId])
-
-  useEffect(() => {
-    if (mountedAppIds === undefined) return
-    const allowed = new Set(mountedAppIds)
-    setKeptApps((prev) => {
-      const next = prev.filter((id) => allowed.has(id))
-      return next.length === prev.length ? prev : next
-    })
-  }, [mountedAppIds])
-
-  const liveApps =
-    activeAppId && !keptApps.includes(activeAppId) ? [...keptApps, activeAppId] : keptApps
+  const activeAppId =
+    view?.state.view === "app" ? (view.state.appId ?? undefined) : undefined
+  const liveApps = useKeptApps(activeAppId, mountedAppIds)
 
   const activePlace =
     view?.state.view === "shared" ? (

@@ -342,6 +342,7 @@ pub struct AccountRoutes {
     pub pages: Option<Arc<nessa_publish::application::Pages>>,
     pub nessa_cloud_hooks:
         Option<Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>>,
+    pub account_key: Option<Arc<super::AccountKeyRoutes>>,
     pub nessa_cloud_usage: Option<Arc<crate::nessa_cloud::usage::CloudUsageReader>>,
     /// The owner's installed apps (`apps.starter` … `apps.uninstall`).
     /// `None` answers `apps_not_configured`.
@@ -996,6 +997,11 @@ impl ProductRouteState {
         hooks: Arc<crate::nessa_cloud::webhooks::application::NessaCloudWebhooks>,
     ) -> Self {
         self.accounts.nessa_cloud_hooks = Some(hooks);
+        self
+    }
+
+    pub fn with_account_key(mut self, account_key: Arc<super::AccountKeyRoutes>) -> Self {
+        self.accounts.account_key = Some(account_key);
         self
     }
 

@@ -704,6 +704,13 @@ for (const [published, constant] of [
       `The product schema's review bound drifted from the SDK's ${constant}`,
     )
 }
+const maxTabUrlBytes = Number(
+  readFileSync(resolve(root, "crates/nessa-gateway/src/product/app_tabs.rs"), "utf8")
+    .match(/pub const MAX_TAB_URL_BYTES: usize = ([0-9_]+);/)?.[1]
+    .replaceAll("_", ""),
+)
+if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlBytes)
+  throw new Error("The product schema's tab address bound drifted from MAX_TAB_URL_BYTES")
 // A plan's length has one owner: the SDK's `PlanProgress::MAX_STEPS`. The
 // schema publishes it on each count, and the client reads it from `bounds`.
 const planSteps = (() => {

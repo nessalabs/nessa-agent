@@ -1045,6 +1045,9 @@ pub(super) async fn product_state(
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
             .with_nessa_cloud_hooks(nessa_cloud.webhooks);
+        if let Some(account_key) = nessa_cloud.account_key {
+            product = product.with_account_key(account_key);
+        }
         if let Some(directory) = nessa_cloud.directory {
             product = product.with_nessa_cloud_directory(directory);
         }

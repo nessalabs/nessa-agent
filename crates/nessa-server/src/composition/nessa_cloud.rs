@@ -32,6 +32,7 @@ use nessa_gateway::nessa_cloud::{
     },
 };
 
+use nessa_gateway::product::AccountKeyRoutes;
 use url::Url;
 
 use super::local_auth::{conversation_root, SystemClock};
@@ -43,6 +44,7 @@ pub(super) struct NessaCloudComposition {
     pub(super) webhooks: Arc<NessaCloudWebhooks>,
     pub(super) admitter: Arc<EventBindingTurnAdmitter>,
     pub(super) pages_url: Url,
+    pub(super) account_key: Option<Arc<AccountKeyRoutes>>,
 }
 
 pub(super) fn compose(
@@ -116,12 +118,22 @@ pub(super) fn compose(
         clock.clone(),
     ));
 
+    let mut account_key = None;
     let directory = match SignedDevicesHttpClient::new(identity.clone(), clock.clone()) {
         Ok(client) => {
+            let client = Arc::new(client);
+            account_key = super::account_key::compose(super::account_key::Inputs {
+                namespace,
+                vault: vault.clone(),
+                connections: connections.clone(),
+                devices: client.clone(),
+                config: &config,
+                clock: clock.clone(),
+            });
             let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
                 connections: connections.clone(),
                 store: Arc::new(VaultDirectoryStore(vault.clone())),
-                client: Arc::new(client),
+                client,
                 signer: native.map(super::native_pairing::PreparedNative::record_signer),
                 linking: native.is_some(),
                 relay: native
@@ -197,5 +209,6 @@ pub(super) fn compose(
         webhooks,
         admitter,
         pages_url: config.pages_url,
+        account_key,
     })
 }

@@ -1,11 +1,346 @@
-use super::not_available::refuse;
-use nessa_protocol::product::generated::AccountKeyErrorCode;
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use std::sync::Arc;
 
-pub(super) fn dispatch(frame: RequestFrame) -> OutgoingMessage {
-    refuse(
-        frame,
-        AccountKeyErrorCode::InvalidRequest.as_str(),
-        AccountKeyErrorCode::NotAvailableYet.as_str(),
-    )
+use nessa_account_key::application::{
+    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Initiator, Status, StatusView,
+};
+use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
+use nessa_account_key::infrastructure::vault_codes::VaultCodes;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_protocol::product::generated::{
+    AccountApproval, AccountDevice, AccountDeviceKind, AccountKeyApprovalsResult,
+    AccountKeyChangeResult, AccountKeyDevicesResult, AccountKeyErrorCode, AccountKeyRequest,
+    AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use zeroize::Zeroizing;
+
+use super::{
+    id_page::page,
+    not_available::refuse,
+    socket::{failure, success},
+    state::ProductRouteState,
+};
+use crate::nessa_cloud::account_key::application::{KnownDevices, NamedKind};
+
+const PAGE_ROWS: usize = 50;
+
+pub struct AccountKeyRoutes {
+    pub keeper: Arc<AccountKeeper>,
+    pub codes: VaultCodes,
+    pub devices: Arc<KnownDevices>,
+}
+
+pub(super) async fn dispatch(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    if frame.method == ProductMethod::AccountKeyUnlocks.as_str() {
+        return refuse(
+            frame,
+            AccountKeyErrorCode::InvalidRequest.as_str(),
+            AccountKeyErrorCode::NotAvailableYet.as_str(),
+        );
+    }
+    let id = frame.id.clone();
+    match answer(state, session, frame).await {
+        Ok(response) => response,
+        Err(code) => failure(&id, code.as_str()),
+    }
+}
+
+async fn answer(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+    let RequestFrame {
+        id, method, params, ..
+    } = frame;
+    let params = ProductMethod::parse(&method)
+        .and_then(|method| method.decode_params(params).ok())
+        .ok_or(AccountKeyErrorCode::InvalidRequest)?;
+    let routes = state
+        .accounts
+        .account_key
+        .as_ref()
+        .ok_or(AccountKeyErrorCode::NessaCloudNotConfigured)?;
+    if let Some(lease) = state.accounts.vault_lease.clone() {
+        if routes.codes.lend(lease) {
+            routes.keeper.looks_soon();
+        }
+    }
+    match params {
+        ProductParams::AccountKeyStatus => {
+            let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
+            let view = routes.keeper.status(&order).await.map_err(code_of)?;
+            Ok(success(&id, &status(view)))
+        }
+        ProductParams::AccountKeyApprovals(asked) => {
+            approvals(routes, session, a_cursor(asked.cursor)?, &id).await
+        }
+        ProductParams::AccountKeyDevices(asked) => {
+            devices(routes, session, a_cursor(asked.cursor)?, &id).await
+        }
+        params => {
+            let (request_id, change) =
+                change_of(params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
+            let changed = makes(routes, caller(session), request_id.clone(), change).await?;
+            Ok(success(
+                &id,
+                &AccountKeyChangeResult {
+                    request_id,
+                    status: status(changed),
+                },
+            ))
+        }
+    }
+}
+
+async fn makes(
+    routes: &AccountKeyRoutes,
+    caller: Caller,
+    request: String,
+    change: Change,
+) -> Result<StatusView, AccountKeyErrorCode> {
+    let keeper = routes.keeper.clone();
+    let changing = tokio::spawn(async move { keeper.change(caller, &request, change).await });
+    let changed = changing
+        .await
+        .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
+    changed.map_err(|problem| match problem {
+        ChangeProblem::NotConfirmed => AccountKeyErrorCode::NotConfirmed,
+        ChangeProblem::RequestReused => AccountKeyErrorCode::RequestConflict,
+        ChangeProblem::Key(problem) => code_of(problem),
+    })
+}
+
+fn change_of(params: ProductParams) -> Option<(String, Change)> {
+    let (request, change) = match params {
+        ProductParams::AccountKeyCreate(asked) => (asked.request_id, Change::Create),
+        ProductParams::AccountKeyRequestApproval(asked) => (asked.request_id, Change::Ask),
+        ProductParams::AccountKeyConfirmRequest(asked) => (
+            asked.request_id,
+            Change::ConfirmNumber {
+                approval: a_token(asked.approval_id, 64)?,
+                number: a_number(asked.number)?,
+            },
+        ),
+        ProductParams::AccountKeyCancelRequest(asked) => (asked.request_id, Change::StopAsking),
+        ProductParams::AccountKeyApprove(asked) => (
+            asked.request_id,
+            Change::LetIn {
+                approval: a_token(asked.approval_id, 64)?,
+                number: a_number(asked.number)?,
+            },
+        ),
+        ProductParams::AccountKeyDeny(asked) => (
+            asked.request_id,
+            Change::TurnAway {
+                approval: a_token(asked.approval_id, 64)?,
+            },
+        ),
+        ProductParams::AccountKeyRecover(asked) => (
+            asked.request_id,
+            Change::Recover {
+                code: a_code(Zeroizing::new(asked.recovery_code))?,
+            },
+        ),
+        ProductParams::AccountKeyRemoveDevice(asked) => (
+            asked.request_id,
+            Change::RemoveDevice {
+                device: a_token(asked.device_id, 64)?,
+            },
+        ),
+        ProductParams::AccountKeySetServerAccess(asked) => (
+            asked.request_id,
+            Change::SetServerAccess {
+                on: asked.on,
+                confirmed: asked.confirmed,
+            },
+        ),
+        _ => return None,
+    };
+    let fits = !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES;
+    fits.then_some((request, change))
+}
+
+fn a_token(text: String, most: usize) -> Option<String> {
+    let fits = !text.is_empty()
+        && text.len() <= most
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+    fits.then_some(text)
+}
+
+fn a_number(text: String) -> Option<String> {
+    let fits = text.len() == 6 && text.bytes().all(|byte| byte.is_ascii_digit());
+    fits.then_some(text)
+}
+
+fn a_code(text: Zeroizing<String>) -> Option<Zeroizing<String>> {
+    let fits = (16..=64).contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b' ' || byte == b'-');
+    fits.then_some(text)
+}
+
+async fn approvals(
+    routes: &AccountKeyRoutes,
+    session: &AuthenticatedSession,
+    after: Option<String>,
+    id: &str,
+) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
+    let waiting = routes.keeper.approvals(&order).await.map_err(code_of)?;
+    let ids: Vec<&str> = waiting.iter().map(|one| one.device.as_str()).collect();
+    let names = routes.devices.named(&ids).await;
+    routes.keeper.still(&order).map_err(code_of)?;
+    let rows = waiting
+        .into_iter()
+        .zip(names)
+        .filter_map(|(one, named)| {
+            let place = format!("{:016x}-{}", one.expires_at_ms, one.approval);
+            let row = AccountApproval {
+                approval_id: one.approval,
+                device_name: named.name,
+                kind: kind(named.kind),
+                number: one.number?,
+                asked_at: one.expires_at_ms.saturating_sub(APPROVAL_LASTS_MS),
+                expires_at: one.expires_at_ms,
+            };
+            Some((place, row))
+        })
+        .collect();
+    let (approvals, next) = page(id, "approvals", rows, after.as_deref(), PAGE_ROWS)
+        .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
+    Ok(success(id, &AccountKeyApprovalsResult { approvals, next }))
+}
+
+async fn devices(
+    routes: &AccountKeyRoutes,
+    session: &AuthenticatedSession,
+    after: Option<String>,
+    id: &str,
+) -> Result<OutgoingMessage, AccountKeyErrorCode> {
+    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
+    let holding = routes.keeper.devices(&order).await.map_err(code_of)?;
+    let (rows, next) = the_page_after(holding, after.as_deref());
+    let others: Vec<&str> = rows
+        .iter()
+        .filter(|one| !one.this)
+        .map(|one| one.device.as_str())
+        .collect();
+    let mut names = routes.devices.named(&others).await.into_iter();
+    routes.keeper.still(&order).map_err(code_of)?;
+    let devices = rows
+        .iter()
+        .filter_map(|one| {
+            let named = if one.this {
+                routes.devices.this_one(&one.device)
+            } else {
+                names.next()?
+            };
+            Some(AccountDevice {
+                device_id: named.device,
+                name: named.name,
+                kind: kind(named.kind),
+                this_device: one.this,
+                added_at: None,
+            })
+        })
+        .collect();
+    Ok(success(id, &AccountKeyDevicesResult { devices, next }))
+}
+
+fn a_cursor(cursor: Option<String>) -> Result<Option<String>, AccountKeyErrorCode> {
+    cursor
+        .map(|cursor| a_token(cursor, 512).ok_or(AccountKeyErrorCode::InvalidRequest))
+        .transpose()
+}
+
+pub(super) fn the_page_after(
+    mut oldest_first: Vec<DeviceView>,
+    after: Option<&str>,
+) -> (Vec<DeviceView>, Option<String>) {
+    let is_after = |one: &DeviceView| Some(one.device.as_str()) == after;
+    let start = oldest_first
+        .iter()
+        .position(is_after)
+        .map_or(0, |at| at + 1);
+    let mut rows = oldest_first.split_off(start);
+    let more = rows.len() > PAGE_ROWS;
+    rows.truncate(PAGE_ROWS);
+    let next = rows.last().filter(|_| more).map(|one| one.device.clone());
+    (rows, next)
+}
+
+fn kind(kind: NamedKind) -> AccountDeviceKind {
+    match kind {
+        NamedKind::Computer => AccountDeviceKind::Computer,
+        NamedKind::Server => AccountDeviceKind::Server,
+    }
+}
+
+fn status(view: StatusView) -> AccountKeyStatus {
+    AccountKeyStatus {
+        state: match view.status {
+            Status::NoneYet => AccountKeyState::None,
+            Status::Missing => AccountKeyState::Missing,
+            Status::Waiting => AccountKeyState::Waiting,
+            Status::Ready => AccountKeyState::Ready,
+            Status::Changing => AccountKeyState::Changing,
+        },
+        server_access: view.server_access.unwrap_or(false),
+        request: view.joining.map(|joining| AccountKeyRequest {
+            approval_id: joining.approval,
+            number: joining.number,
+            confirmed: joining.confirmed,
+            expires_at: joining.expires_at_ms,
+        }),
+    }
+}
+
+fn by(session: &AuthenticatedSession) -> Initiator {
+    Initiator::Person(caller(session))
+}
+
+fn caller(session: &AuthenticatedSession) -> Caller {
+    let context = session.context();
+    Caller {
+        organization_id: context.organization_id().as_str().to_owned(),
+        principal_id: context.principal_id().as_str().to_owned(),
+        credential_id: context.credential_id().as_str().to_owned(),
+    }
+}
+
+fn code_of(problem: AccountKeyProblem) -> AccountKeyErrorCode {
+    use AccountKeyErrorCode as Code;
+    use AccountKeyProblem as Problem;
+    match problem {
+        Problem::VaultLocked | Problem::NeedsUnlock => Code::VaultLocked,
+        Problem::StorageUnavailable | Problem::NoRandomness => Code::AccountKeyStorageUnavailable,
+        Problem::AuditUnavailable => Code::AccountKeyAuditUnavailable,
+        Problem::NotConnected | Problem::Service(KeyServiceProblem::SignInRequired) => {
+            Code::NessaCloudNotConnected
+        }
+        Problem::AlreadyExists => Code::AccountKeyExists,
+        Problem::Missing => Code::AccountKeyMissing,
+        Problem::RecoveryCodeMissing => Code::RecoveryCodeMissing,
+        Problem::RecoveryCodeWrong => Code::RecoveryCodeWrong,
+        Problem::ApprovalNotFound => Code::ApprovalNotFound,
+        Problem::ApprovalNumberWrong => Code::ApprovalNumberWrong,
+        Problem::DeviceNotFound => Code::DeviceNotFound,
+        Problem::LastDevice => Code::LastDevice,
+        Problem::Service(_)
+        | Problem::KeyChanging
+        | Problem::NotTrusted
+        | Problem::PersonChanged { .. }
+        | Problem::PersonNotFound
+        | Problem::TooManyPeople
+        | Problem::KeyNotFound
+        | Problem::NotAllowed => Code::NessaCloudUpstreamUnavailable,
+    }
 }

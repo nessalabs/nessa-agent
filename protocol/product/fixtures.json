@@ -956,8 +956,15 @@
       }
     ]
   },
-  "ConversationExpectedSelection": { "agent": "claude", "model": "claude-haiku-4-5-20251001" },
-  "ConversationSwitchAgentResult": { "requestId": "switch", "applied": true, "approvalMode": "ask" },
+  "ConversationExpectedSelection": {
+    "agent": "claude",
+    "model": "claude-haiku-4-5-20251001"
+  },
+  "ConversationSwitchAgentResult": {
+    "requestId": "switch",
+    "applied": true,
+    "approvalMode": "ask"
+  },
   "ConversationSetModelParams": {
     "agent": "claude",
     "conversationId": "00000000-0000-4000-8000-000000000001",
