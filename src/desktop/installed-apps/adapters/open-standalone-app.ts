@@ -9,7 +9,11 @@ import {
   stopInstalledApp,
   type HostAppPackage,
 } from "../../../host"
-import type { AppChangeGateway } from "./installed-apps-gateway"
+import {
+  AppNotPlacedError,
+  GatewayReplacedError,
+  type AppChangeGateway,
+} from "./installed-apps-gateway"
 
 type OpeningGateway = Pick<AppChangeGateway, "read" | "issueCredential"> &
   Partial<Pick<AppChangeGateway, "ensureLive">>
@@ -45,6 +49,23 @@ export async function handAppCredential(
     await stopInstalledApp(appId)
     gateway.ensureLive?.()
     await openInstalledApp(appId, pkg, digest)
+  }
+}
+
+export async function signInAfterInstall(
+  gateway: Omit<OpeningGateway, "read">,
+  pkg: HostAppPackage,
+  review: AppReview,
+  requestId: () => string,
+): Promise<void> {
+  if (!appSignsIn(review)) return
+  const { appId, digest } = review
+  try {
+    if (await appMayRun(appId))
+      await handAppCredential(gateway, appId, pkg, digest, requestId)
+  } catch (cause) {
+    if (cause instanceof GatewayReplacedError) throw cause
+    throw new AppNotPlacedError(appId, cause)
   }
 }
 

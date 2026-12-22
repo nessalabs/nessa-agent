@@ -1628,6 +1628,12 @@ export function canInstallApps(): boolean {
   return inTauri
 }
 
+export async function chooseAppFolder(): Promise<HostAppPackage | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<HostAppPackage | null>("installed_app_from_folder")
+}
+
 export async function acceptAppSetup(
   review: { readonly appId: string; readonly digest: string },
   pkg: HostAppPackage,

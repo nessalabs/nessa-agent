@@ -86,6 +86,7 @@ export {
   type ReviewNoticeText,
   chooseAttachmentFiles,
   chooseAgentProgram,
+  chooseAppFolder,
   chooseChannelFolder,
   chooseChannelResources,
   homeFolder,

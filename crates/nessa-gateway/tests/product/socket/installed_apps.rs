@@ -1147,6 +1147,51 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_020_an_apps_permissions_are_what_it_asks_for_and_what_is_off() {
+        let fixture = fixture().await;
+        fixture
+            .install_off("notes", &["send", "list", "create"], &["create"])
+            .await;
+        let read = async || {
+            payload(
+                fixture
+                    .call("apps.permissions", json!({ "appId": "notes" }))
+                    .await,
+            )
+        };
+        assert_eq!(
+            read().await,
+            json!({ "appId": "notes", "requested": ["list", "create", "send"], "turnedOff": ["create"] })
+        );
+        for (permission, on) in [("send", false), ("create", true), ("artifacts", false)] {
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                    )
+                    .await,
+            );
+        }
+        assert_eq!(
+            read().await,
+            json!({ "appId": "notes", "requested": ["list", "create", "send"], "turnedOff": ["send"] })
+        );
+        assert_eq!(
+            code_of(
+                fixture
+                    .call("apps.permissions", json!({ "appId": "gone" }))
+                    .await
+            ),
+            "app_not_installed"
+        );
+        assert_eq!(
+            code_of(fixture.call("apps.permissions", json!({})).await),
+            "invalid_request"
+        );
+    }
+
+    #[tokio::test]
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
         let review = fixture.install("notes", &["send", "list", "create"]).await;
