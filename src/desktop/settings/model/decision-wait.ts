@@ -1,3 +1,5 @@
+import type { EasyChoices } from "../../workspace/model/decision-insights"
+
 /** The wait is a whole number of one of these; the gateway takes 60 s to a day. */
 export const units = {
   minutes: { seconds: 60, most: 1440 },
@@ -29,12 +31,33 @@ export function parse(
   return { seconds: amount * units[unit].seconds }
 }
 
+export function waitWords(seconds: number): string {
+  const wait = split(seconds)
+  return `${wait.amount} ${wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit}`
+}
+
+const waitPresets = [60, 300, 900, 1800, 3600, 14_400, 86_400]
+
+export function waitOptions(
+  current: number,
+): readonly { readonly id: string; readonly label: string }[] {
+  return [...new Set([...waitPresets, current])]
+    .sort((a, b) => a - b)
+    .map((seconds) => ({ id: String(seconds), label: waitWords(seconds) }))
+}
+
 export function autoPickWords(settings: {
-  readonly autoPick: boolean
-  readonly autoPickAfterSeconds: number
+  readonly easyChoices: EasyChoices
+  readonly easyAfterSeconds: number
+  readonly screen: boolean
 }): string {
-  if (!settings.autoPick) return "Auto-pick off"
-  const wait = split(settings.autoPickAfterSeconds)
-  const unit = wait.amount === 1 ? wait.unit.slice(0, -1) : wait.unit
-  return `Auto-pick after ${wait.amount} ${unit}`
+  switch (settings.easyChoices) {
+    case "you":
+      return "Auto-pick off"
+    case "helper":
+      if (settings.screen) return "Helper answers easy choices"
+      return `Auto-pick after ${waitWords(settings.easyAfterSeconds)}`
+    case "wait":
+      return `Auto-pick after ${waitWords(settings.easyAfterSeconds)}`
+  }
 }

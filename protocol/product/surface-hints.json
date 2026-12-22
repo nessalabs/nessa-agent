@@ -266,15 +266,7 @@
     "readOnly": true,
     "destructive": false
   },
-  "conversation.decisionSettings": {
-    "readOnly": true,
-    "destructive": false
-  },
   "conversation.pauseAutoPick": {
-    "readOnly": false,
-    "destructive": false
-  },
-  "conversation.setDecisionSettings": {
     "readOnly": false,
     "destructive": false
   },
@@ -287,6 +279,10 @@
     "destructive": false
   },
   "decision.overview": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decision.helperSettings": {
     "readOnly": true,
     "destructive": false
   },

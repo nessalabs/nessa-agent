@@ -2306,7 +2306,8 @@ describe("decision schema string validation", () => {
       defaults: {
         screen: true,
         sendBack: false,
-        answer: false,
+        easyChoices: "wait" as const,
+        easyAfterSeconds: 300,
         askWhy: true,
         ruleQuestions: true,
       },
@@ -2690,14 +2691,16 @@ describe("decision schema string validation", () => {
     const baseFlags = {
       screen: true,
       sendBack: false,
-      answer: false,
+      easyChoices: "wait" as const,
+      easyAfterSeconds: 300,
       askWhy: true,
       ruleQuestions: true,
     }
     const ownFlags = {
       screen: true,
       sendBack: true,
-      answer: false,
+      easyChoices: "wait" as const,
+      easyAfterSeconds: 300,
       askWhy: false,
       ruleQuestions: true,
       agent: "claude",

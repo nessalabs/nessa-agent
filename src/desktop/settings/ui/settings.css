@@ -1953,6 +1953,9 @@ html
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
+.settings-boat-note.settings-decisions-problem {
+  color: var(--destructive);
+}
 @media (max-width: 480px) {
   .settings-boat-fields {
     align-items: stretch;
@@ -1974,36 +1977,6 @@ html
 .settings-channel-placement {
   display: flex;
   flex-direction: column;
-}
-
-/* A row's choice in a menu (`ChoiceMenu`): the choice, then a chevron. */
-.choice-menu {
-  gap: 6px;
-  min-width: 112px;
-  justify-content: space-between;
-  font-size: var(--desktop-text-body);
-}
-
-.choice-menu > svg {
-  flex: none;
-  color: var(--desktop-muted, currentColor);
-}
-
-.choice-menu[data-tone="quiet"] {
-  min-width: 0;
-  margin-inline-start: -8px;
-  padding-inline: 8px;
-  color: var(--desktop-muted);
-}
-
-.choice-menu[data-tone="quiet"][data-state="open"] {
-  color: var(--foreground);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .choice-menu[data-tone="quiet"]:hover {
-    color: var(--foreground);
-  }
 }
 
 /* Apps: an app row's buttons side by side. */

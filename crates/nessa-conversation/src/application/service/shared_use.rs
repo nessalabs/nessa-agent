@@ -741,7 +741,7 @@ impl ConversationService {
             }
         }
         self.inner.live_changes.publish(id);
-        self.wake_thread_reports(id);
+        self.turns_ended(id);
     }
 
     /// Take down what the chat's agents asked `person` and is still

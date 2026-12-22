@@ -28,8 +28,8 @@ export const probes = [
       (spec) =>
         replaceOnce(
           spec,
-          "Bind(w, a, k) ==\n  /\\ ~lock\n  /\\ Allowed(w, a, k)\n",
-          'Bind(w, a, k) ==\n  /\\ (w = "auto" \\/ ~lock)\n  /\\ (IF w = "auto" THEN k = "decided" /\\ st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in shown /\\ a \\in due /\\ a \\notin held /\\ by[a] # "auto" ELSE Allowed(w, a, k))\n',
+          "Bind(w, a, k, easy) ==\n  /\\ ~lock\n  /\\ (easy => a \\in EasyAsks)\n  /\\ Allowed(w, a, k, easy)\n",
+          'Bind(w, a, k, easy) ==\n  /\\ (easy => a \\in EasyAsks)\n  /\\ (w = "auto" \\/ ~lock)\n  /\\ (IF w = "auto" THEN k = "decided" /\\ st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in shown /\\ a \\in due /\\ a \\notin held /\\ by[a] # "auto" ELSE Allowed(w, a, k, easy))\n',
         ),
       safetyOnly,
     ),
@@ -166,5 +166,23 @@ export const probes = [
     name: "Disable learn after a decision is confirmed",
     expectedRules: ["ConfirmedCanLearn"],
     mutate: both(off("LearnEnabled"), safetyOnly),
+  },
+  {
+    document: settlement,
+    name: "Let the helper answer with a choice that is hard to undo",
+    expectedRules: ["HelperOnlyEasyChoices"],
+    mutate: both(off("HelperAnswersOnlyEasyChoice"), safetyOnly),
+  },
+  {
+    document: settlement,
+    name: "Screen an access ask and let the helper settle it",
+    expectedRules: ["HelperOnlyEasyChoices", "AccessNeverScreened"],
+    mutate: both(both(off("SkipScreenDirect"), off("HelperSkipsDirect")), safetyOnly),
+  },
+  {
+    document: settlement,
+    name: "Send Change as a plain message that answers the newer ask",
+    expectedRules: ["FollowUpsSettleOnlyTheirAsk"],
+    mutate: both(off("FollowUpNamesItsAsk"), safetyOnly),
   },
 ]

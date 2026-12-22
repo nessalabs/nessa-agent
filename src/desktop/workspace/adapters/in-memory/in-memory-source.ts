@@ -160,6 +160,7 @@ export interface InMemorySource extends WorkspaceSource {
    */
   addChannel(channel: Omit<Channel, "sectionId">): Channel
   ownerDecisions(sessionId: string): readonly Decision[]
+  onFollowUp(listener: (askId: string) => void): void
 }
 
 export function inMemorySource(
@@ -170,6 +171,7 @@ export function inMemorySource(
   const archived = new Set<string>()
   const sessions = new Map(seed.index.sessions.map((session) => [session.id, session]))
   const answered = new Map<string, Decision[]>()
+  const followUps = new Set<(askId: string) => void>()
   const transcripts = new Map(seed.transcripts)
   // The seed's channels, then each made since, in the order they were.
   let channels: readonly Channel[] = seed.index.channels
@@ -458,7 +460,7 @@ export function inMemorySource(
       message.text,
       channelName(message.sessionId, message.start?.channelId),
     )
-    if (existing?.ask) {
+    if (existing?.ask && message.followUpOf === undefined) {
       const ask = existing.ask
       const text = message.text.trim()
       const choice = ask.choices.findIndex(
@@ -485,7 +487,7 @@ export function inMemorySource(
     // as the gateway lets an ask go on the person's next message.
     const session: SessionSummary = existing
       ? {
-          ...unasked(existing),
+          ...(message.followUpOf === undefined ? unasked(existing) : existing),
           status: "running",
           preview: message.text,
           now: reply.now.thinking,
@@ -508,6 +510,8 @@ export function inMemorySource(
         }
     stopScript(session.id)
     putSession(session)
+    if (message.followUpOf !== undefined)
+      for (const listener of followUps) listener(message.followUpOf)
     const transcript = transcriptOf(session.id)
     const written: Message = {
       id: message.messageId,
@@ -603,6 +607,7 @@ export function inMemorySource(
 
   return {
     ownerDecisions,
+    onFollowUp: (listener) => void followUps.add(listener),
     addChannel: (made) => {
       const held = channels.find((channel) => channel.id === made.id)
       if (held) return held

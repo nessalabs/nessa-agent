@@ -1706,25 +1706,6 @@ pub struct DecisionSettings {
     pub auto_pick_after_seconds: u32,
 }
 
-impl Default for DecisionSettings {
-    /// On, after five minutes.
-    fn default() -> Self {
-        Self {
-            auto_pick: true,
-            auto_pick_after_seconds: DEFAULT_AUTO_PICK_SECONDS,
-        }
-    }
-}
-
-impl DecisionSettings {
-    /// These settings, when the wait is one they allow.
-    pub fn checked(self) -> Option<Self> {
-        (MIN_AUTO_PICK_SECONDS..=MAX_AUTO_PICK_SECONDS)
-            .contains(&self.auto_pick_after_seconds)
-            .then_some(self)
-    }
-}
-
 /// Most bytes of an answer a decision keeps: the person's message, cut on a
 /// character boundary. The whole message is in the conversation.
 pub const MAX_DECISION_ANSWER_BYTES: usize = 1024;

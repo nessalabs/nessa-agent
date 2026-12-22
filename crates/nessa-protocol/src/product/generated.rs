@@ -2870,6 +2870,8 @@ pub struct DecisionLogRow {
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explained_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_reason: Option<String>,
     pub changes: Vec<DecisionChangeNote>,
     pub asked_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3099,7 +3101,8 @@ pub struct RuleChangeResult {
 pub struct DecisionHelperFlags {
     pub screen: bool,
     pub send_back: bool,
-    pub answer: bool,
+    pub easy_choices: String,
+    pub easy_after_seconds: u64,
     pub ask_why: bool,
     pub rule_questions: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3124,6 +3127,10 @@ pub struct DecisionHelperChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easy_choices: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easy_after_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
@@ -3135,6 +3142,12 @@ pub struct DecisionSetHelperParams {
     pub project_id: Option<String>,
     pub change: DecisionHelperChange,
     pub base_rev: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperSettingsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3314,6 +3327,8 @@ pub struct ConversationSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub returns_ask: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_grant_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_selection: Option<ConversationExpectedSelection>,
@@ -3424,6 +3439,8 @@ pub struct ConversationReceiptParams {
     pub expected_ask_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub returns_ask: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up_of: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3580,15 +3597,6 @@ pub struct ConversationPauseAutoPickParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPauseAutoPickResult {
     pub applied: bool,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationDecisionSettingsParams {}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DecisionSettings {
-    pub auto_pick: bool,
-    pub auto_pick_after_seconds: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12038,12 +12046,11 @@ pub mod product_method {
     pub const CONVERSATION_UNARCHIVE: &str = "conversation.unarchive";
     pub const CONVERSATION_RENAME: &str = "conversation.rename";
     pub const CONVERSATION_DECISIONS: &str = "conversation.decisions";
-    pub const CONVERSATION_DECISION_SETTINGS: &str = "conversation.decisionSettings";
     pub const CONVERSATION_PAUSE_AUTO_PICK: &str = "conversation.pauseAutoPick";
-    pub const CONVERSATION_SET_DECISION_SETTINGS: &str = "conversation.setDecisionSettings";
     pub const DECISION_EXPLAIN: &str = "decision.explain";
     pub const DECISION_LOG: &str = "decision.log";
     pub const DECISION_OVERVIEW: &str = "decision.overview";
+    pub const DECISION_HELPER_SETTINGS: &str = "decision.helperSettings";
     pub const DECISION_SET_HELPER: &str = "decision.setHelper";
     pub const DECISION_HELPER_QUEUE: &str = "decision.helperQueue";
     pub const DECISION_SHOW_ANYWAY: &str = "decision.showAnyway";
@@ -12569,7 +12576,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 372
+                items.len() <= 371
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12649,12 +12656,11 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.unarchive",
     "conversation.rename",
     "conversation.decisions",
-    "conversation.decisionSettings",
     "conversation.pauseAutoPick",
-    "conversation.setDecisionSettings",
     "decision.explain",
     "decision.log",
     "decision.overview",
+    "decision.helperSettings",
     "decision.setHelper",
     "decision.helperQueue",
     "decision.showAnyway",
@@ -13089,12 +13095,11 @@ pub enum ProductMethod {
     ConversationUnarchive,
     ConversationRename,
     ConversationDecisions,
-    ConversationDecisionSettings,
     ConversationPauseAutoPick,
-    ConversationSetDecisionSettings,
     DecisionExplain,
     DecisionLog,
     DecisionOverview,
+    DecisionHelperSettings,
     DecisionSetHelper,
     DecisionHelperQueue,
     DecisionShowAnyway,
@@ -13467,12 +13472,11 @@ impl ProductMethod {
         ProductMethod::ConversationUnarchive,
         ProductMethod::ConversationRename,
         ProductMethod::ConversationDecisions,
-        ProductMethod::ConversationDecisionSettings,
         ProductMethod::ConversationPauseAutoPick,
-        ProductMethod::ConversationSetDecisionSettings,
         ProductMethod::DecisionExplain,
         ProductMethod::DecisionLog,
         ProductMethod::DecisionOverview,
+        ProductMethod::DecisionHelperSettings,
         ProductMethod::DecisionSetHelper,
         ProductMethod::DecisionHelperQueue,
         ProductMethod::DecisionShowAnyway,
@@ -13846,14 +13850,11 @@ impl ProductMethod {
             "conversation.unarchive" => Some(ProductMethod::ConversationUnarchive),
             "conversation.rename" => Some(ProductMethod::ConversationRename),
             "conversation.decisions" => Some(ProductMethod::ConversationDecisions),
-            "conversation.decisionSettings" => Some(ProductMethod::ConversationDecisionSettings),
             "conversation.pauseAutoPick" => Some(ProductMethod::ConversationPauseAutoPick),
-            "conversation.setDecisionSettings" => {
-                Some(ProductMethod::ConversationSetDecisionSettings)
-            }
             "decision.explain" => Some(ProductMethod::DecisionExplain),
             "decision.log" => Some(ProductMethod::DecisionLog),
             "decision.overview" => Some(ProductMethod::DecisionOverview),
+            "decision.helperSettings" => Some(ProductMethod::DecisionHelperSettings),
             "decision.setHelper" => Some(ProductMethod::DecisionSetHelper),
             "decision.helperQueue" => Some(ProductMethod::DecisionHelperQueue),
             "decision.showAnyway" => Some(ProductMethod::DecisionShowAnyway),
@@ -14234,12 +14235,11 @@ impl ProductMethod {
             ProductMethod::ConversationUnarchive => "conversation.unarchive",
             ProductMethod::ConversationRename => "conversation.rename",
             ProductMethod::ConversationDecisions => "conversation.decisions",
-            ProductMethod::ConversationDecisionSettings => "conversation.decisionSettings",
             ProductMethod::ConversationPauseAutoPick => "conversation.pauseAutoPick",
-            ProductMethod::ConversationSetDecisionSettings => "conversation.setDecisionSettings",
             ProductMethod::DecisionExplain => "decision.explain",
             ProductMethod::DecisionLog => "decision.log",
             ProductMethod::DecisionOverview => "decision.overview",
+            ProductMethod::DecisionHelperSettings => "decision.helperSettings",
             ProductMethod::DecisionSetHelper => "decision.setHelper",
             ProductMethod::DecisionHelperQueue => "decision.helperQueue",
             ProductMethod::DecisionShowAnyway => "decision.showAnyway",
@@ -14616,12 +14616,11 @@ impl ProductMethod {
             ProductMethod::ConversationUnarchive => Some("conversation.write"),
             ProductMethod::ConversationRename => Some("conversation.write"),
             ProductMethod::ConversationDecisions => Some("conversation.write"),
-            ProductMethod::ConversationDecisionSettings => Some("conversation.write"),
             ProductMethod::ConversationPauseAutoPick => Some("conversation.write"),
-            ProductMethod::ConversationSetDecisionSettings => Some("conversation.write"),
             ProductMethod::DecisionExplain => Some("conversation.write"),
             ProductMethod::DecisionLog => Some("conversation.write"),
             ProductMethod::DecisionOverview => Some("conversation.write"),
+            ProductMethod::DecisionHelperSettings => Some("conversation.write"),
             ProductMethod::DecisionSetHelper => Some("conversation.write"),
             ProductMethod::DecisionHelperQueue => Some("conversation.write"),
             ProductMethod::DecisionShowAnyway => Some("conversation.write"),
@@ -14997,12 +14996,11 @@ impl ProductMethod {
             ProductMethod::ConversationUnarchive => false,
             ProductMethod::ConversationRename => false,
             ProductMethod::ConversationDecisions => true,
-            ProductMethod::ConversationDecisionSettings => false,
             ProductMethod::ConversationPauseAutoPick => false,
-            ProductMethod::ConversationSetDecisionSettings => false,
             ProductMethod::DecisionExplain => false,
             ProductMethod::DecisionLog => false,
             ProductMethod::DecisionOverview => false,
+            ProductMethod::DecisionHelperSettings => false,
             ProductMethod::DecisionSetHelper => false,
             ProductMethod::DecisionHelperQueue => false,
             ProductMethod::DecisionShowAnyway => false,
@@ -15376,12 +15374,11 @@ impl ProductMethod {
             ProductMethod::ConversationUnarchive => ProductLane::Controls,
             ProductMethod::ConversationRename => ProductLane::Controls,
             ProductMethod::ConversationDecisions => ProductLane::Requests,
-            ProductMethod::ConversationDecisionSettings => ProductLane::Requests,
             ProductMethod::ConversationPauseAutoPick => ProductLane::Requests,
-            ProductMethod::ConversationSetDecisionSettings => ProductLane::Requests,
             ProductMethod::DecisionExplain => ProductLane::Requests,
             ProductMethod::DecisionLog => ProductLane::Requests,
             ProductMethod::DecisionOverview => ProductLane::Requests,
+            ProductMethod::DecisionHelperSettings => ProductLane::Requests,
             ProductMethod::DecisionSetHelper => ProductLane::Requests,
             ProductMethod::DecisionHelperQueue => ProductLane::Requests,
             ProductMethod::DecisionShowAnyway => ProductLane::Requests,
@@ -15762,12 +15759,11 @@ impl ProductMethod {
             ProductMethod::ConversationUnarchive => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationRename => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationDecisions => Some(&["ConversationDecisionsResult"]),
-            ProductMethod::ConversationDecisionSettings => Some(&["DecisionSettings"]),
             ProductMethod::ConversationPauseAutoPick => Some(&["ConversationPauseAutoPickResult"]),
-            ProductMethod::ConversationSetDecisionSettings => Some(&["DecisionSettings"]),
             ProductMethod::DecisionExplain => Some(&["DecisionExplainResult"]),
             ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
             ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
+            ProductMethod::DecisionHelperSettings => Some(&["DecisionHelperSettingsState"]),
             ProductMethod::DecisionSetHelper => Some(&["DecisionSetHelperResult"]),
             ProductMethod::DecisionHelperQueue => Some(&["DecisionHelperQueueResult"]),
             ProductMethod::DecisionShowAnyway => Some(&["DecisionShowAnywayResult"]),
@@ -16275,19 +16271,9 @@ impl ProductMethod {
             ProductMethod::ConversationDecisions => ProductParams::ConversationDecisions(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::ConversationDecisionSettings => {
-                ProductParams::ConversationDecisionSettings(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
-            }
             ProductMethod::ConversationPauseAutoPick => ProductParams::ConversationPauseAutoPick(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
-            ProductMethod::ConversationSetDecisionSettings => {
-                ProductParams::ConversationSetDecisionSettings(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
-            }
             ProductMethod::DecisionExplain => ProductParams::DecisionExplain(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -16295,6 +16281,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::DecisionOverview => ProductParams::DecisionOverview(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DecisionHelperSettings => ProductParams::DecisionHelperSettings(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::DecisionSetHelper => ProductParams::DecisionSetHelper(
@@ -17371,12 +17360,11 @@ pub enum ProductParams {
     ConversationUnarchive(ConversationArchiveParams),
     ConversationRename(ConversationRenameParams),
     ConversationDecisions(ConversationDecisionsParams),
-    ConversationDecisionSettings(ConversationDecisionSettingsParams),
     ConversationPauseAutoPick(ConversationPauseAutoPickParams),
-    ConversationSetDecisionSettings(DecisionSettings),
     DecisionExplain(DecisionExplainParams),
     DecisionLog(DecisionLogParams),
     DecisionOverview(DecisionOverviewParams),
+    DecisionHelperSettings(DecisionHelperSettingsParams),
     DecisionSetHelper(DecisionSetHelperParams),
     DecisionHelperQueue(DecisionHelperQueueParams),
     DecisionShowAnyway(DecisionShowAnywayParams),
@@ -17756,16 +17744,11 @@ impl ProductParams {
             ProductParams::ConversationUnarchive(_) => ProductMethod::ConversationUnarchive,
             ProductParams::ConversationRename(_) => ProductMethod::ConversationRename,
             ProductParams::ConversationDecisions(_) => ProductMethod::ConversationDecisions,
-            ProductParams::ConversationDecisionSettings(_) => {
-                ProductMethod::ConversationDecisionSettings
-            }
             ProductParams::ConversationPauseAutoPick(_) => ProductMethod::ConversationPauseAutoPick,
-            ProductParams::ConversationSetDecisionSettings(_) => {
-                ProductMethod::ConversationSetDecisionSettings
-            }
             ProductParams::DecisionExplain(_) => ProductMethod::DecisionExplain,
             ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
             ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
+            ProductParams::DecisionHelperSettings(_) => ProductMethod::DecisionHelperSettings,
             ProductParams::DecisionSetHelper(_) => ProductMethod::DecisionSetHelper,
             ProductParams::DecisionHelperQueue(_) => ProductMethod::DecisionHelperQueue,
             ProductParams::DecisionShowAnyway(_) => ProductMethod::DecisionShowAnyway,

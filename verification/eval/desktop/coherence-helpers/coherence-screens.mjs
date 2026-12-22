@@ -798,6 +798,25 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
+  {
+    name: "settings-decisions",
+    page: "/settings-preview.html?view=decisions",
+    ready: "[data-auto-pick-amount]:enabled",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const wait = page.locator("[data-auto-pick-amount]")
+      await wait.fill("0")
+      await wait.press("Enter")
+      await page.locator(".settings-decisions-problem").waitFor()
+    },
+    sources: [
+      "settings-preview.html",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/decision-settings-rows.tsx",
+      "src/desktop/settings/model/decision-wait.ts",
+      "src/desktop/ui/choice-menu.",
+    ],
+  },
   ...[
     { name: "claude", label: "Claude" },
     { name: "codex", label: "Codex" },
