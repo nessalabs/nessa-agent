@@ -600,6 +600,25 @@ async fn spec_copy_021_a_change_of_the_key_wakes_copies_that_rest() {
 }
 
 #[tokio::test]
+async fn spec_copy_024_an_artifact_written_while_copies_rest_is_copied_soon() {
+    let (clouds, first, _, _) = a_computer_with_copies().await;
+    let keys = first.keeper.keys().await.unwrap();
+    let running = [
+        tokio::spawn(first.copies.clone().run(keys.ready(), keys.keys_replaced())),
+        tokio::spawn(first.copies.clone().follows_artifacts(first.artifacts.changes())),
+    ];
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let more = first.writes("more.md", "more").await;
+    let there = async {
+        while clouds.copies.copy_at(&first.device(), &more.to_string()).is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), there).await.unwrap();
+    running.iter().for_each(|one| one.abort());
+}
+
+#[tokio::test]
 async fn spec_copy_018_a_sign_out_waits_for_a_key_change_that_had_begun() {
     let (_, first, _, _) = a_computer_with_copies().await;
     first.writes("more.md", "more").await;

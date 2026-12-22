@@ -573,6 +573,51 @@ async fn spec_artstore_007_a_deletion_is_told_and_a_kept_artifact_is_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_024_a_lost_answer_is_told() {
+    for world in worlds() {
+        let told = world.store.changes();
+        world.records_faults.next(RecordsFault::OutcomeLost);
+        let write = asked(publish(1, "plan.txt"), "r1");
+        assert!(world.store.write(b"one".to_vec(), write).await.is_err());
+        assert!(told.has_changed().unwrap(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_024_every_change_is_told_and_a_read_is_not() {
+    for world in worlds() {
+        let mut told = world.store.changes();
+        let mut was_told = move || {
+            let is_told = told.has_changed().unwrap();
+            told.borrow_and_update();
+            is_told
+        };
+        let made = world.publish(1, "plan.txt", "one").await;
+        assert!(was_told(), "{}", world.kind);
+        world.publish(1, "plan.txt", "two").await;
+        assert!(was_told(), "{}", world.kind);
+        let store = &world.store;
+        store.link(made.id, chat(2), by("link"), 2).await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store.unlink(made.id, chat(2), by("link"), 3).await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+        assert_eq!(world.text(made.id, 2).await, "two");
+        store.versions(made.id).await.unwrap();
+        assert!(!was_told(), "{}", world.kind);
+        let released = store.release_chat(chat(1), ann(), ChatArtifacts::Keep, by("d"), 4);
+        released.await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store
+            .move_owner(chat(3), ann().owner, by("move"), 5)
+            .await
+            .unwrap();
+        assert!(was_told(), "{}", world.kind);
+        store.delete(made.id, by("d"), 6).await.unwrap();
+        assert!(was_told(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_007_an_artifact_in_another_chat_stays() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;

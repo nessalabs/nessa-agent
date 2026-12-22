@@ -21,7 +21,7 @@ use std::{
     slice,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 const REMOVALS_WAITING: usize = 1024;
 
@@ -132,10 +132,19 @@ async fn remove(bytes: &dyn ArtifactBytes, blob: BlobName) -> bool {
     }
 }
 
+struct TellsWhenOver(watch::Sender<u64>);
+
+impl Drop for TellsWhenOver {
+    fn drop(&mut self) {
+        self.0.send_modify(|told| *told = told.wrapping_add(1));
+    }
+}
+
 pub struct Placed {
     file: StoredFile,
     unrecorded: Unrecorded,
     records: Arc<dyn ArtifactRecords>,
+    changes: watch::Sender<u64>,
 }
 
 impl Placed {
@@ -153,7 +162,9 @@ impl Placed {
                 file,
                 unrecorded,
                 records,
+                changes,
             } = self;
+            let _tells = TellsWhenOver(changes);
             let unrecorded = unrecorded.asked();
             match records.write(write, file).await {
                 Ok(written) if written.added => {
@@ -191,6 +202,7 @@ pub struct ArtifactStore {
     bytes: Arc<dyn ArtifactBytes>,
     pins: Pins,
     removals: broadcast::Sender<ArtifactId>,
+    changes: watch::Sender<u64>,
 }
 
 impl ArtifactStore {
@@ -200,7 +212,16 @@ impl ArtifactStore {
             bytes,
             pins: Pins::default(),
             removals: broadcast::Sender::new(REMOVALS_WAITING),
+            changes: watch::Sender::new(0),
         }
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    fn tells_when_over(&self) -> TellsWhenOver {
+        TellsWhenOver(self.changes.clone())
     }
 
     pub fn removals(&self) -> broadcast::Receiver<ArtifactId> {
@@ -227,6 +248,7 @@ impl ArtifactStore {
             settled: false,
         };
         let (records, bytes) = (self.records.clone(), self.bytes.clone());
+        let changes = self.changes.clone();
         finish(async move {
             let digest = Sha256Digest::from_bytes(Sha256::digest(&content).into());
             match bytes.put(blob, content).await {
@@ -234,6 +256,7 @@ impl ArtifactStore {
                     file: StoredFile { blob, digest, size },
                     unrecorded,
                     records,
+                    changes,
                 }),
                 Err(error) => {
                     unrecorded.discard().await;
@@ -269,6 +292,7 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Changed, ArtifactStoreError> {
+        let _tells = self.tells_when_over();
         Ok(self.records.link(id, conversation, by, at_ms).await?)
     }
 
@@ -279,6 +303,7 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Changed, ArtifactStoreError> {
+        let _tells = self.tells_when_over();
         Ok(self.records.unlink(id, conversation, by, at_ms).await?)
     }
 
@@ -290,6 +315,7 @@ impl ArtifactStore {
     ) -> Result<Removal<RemovedArtifact>, ArtifactStoreError> {
         let store = self.clone();
         finish(async move {
+            let _tells = store.tells_when_over();
             let outcome = store.records.delete(id, by, at_ms).await?;
             store.tell_removed(slice::from_ref(&outcome));
             let files_cleared = store.cleared().await;
@@ -311,6 +337,7 @@ impl ArtifactStore {
     ) -> Result<Removal<Released>, ArtifactStoreError> {
         let store = self.clone();
         finish(async move {
+            let _tells = store.tells_when_over();
             let outcome = store
                 .records
                 .release_chat(conversation, owner, artifacts, by, at_ms)
@@ -332,6 +359,7 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, ArtifactStoreError> {
+        let _tells = self.tells_when_over();
         Ok(self.records.move_owner(conversation, to, by, at_ms).await?)
     }
 
@@ -415,6 +443,7 @@ impl ArtifactStore {
     }
 
     pub async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, ArtifactStoreError> {
+        let _tells = self.tells_when_over();
         Ok(self.records.comment(write).await?)
     }
 
