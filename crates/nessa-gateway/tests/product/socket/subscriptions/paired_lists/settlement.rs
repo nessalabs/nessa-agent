@@ -111,24 +111,6 @@ impl ConversationSummaries for HeldReplySummary {
         self.store.waiting_asks_for_person(organization, person)
     }
 
-    fn decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-    ) -> ConversationFuture<'_, nessa_protocol::conversation::view::DecisionSettings> {
-        self.store.decision_settings(organization, owner)
-    }
-
-    fn save_decision_settings(
-        &self,
-        organization: &nessa_auth::domain::OrganizationId,
-        owner: &nessa_auth::domain::PrincipalId,
-        settings: nessa_protocol::conversation::view::DecisionSettings,
-    ) -> ConversationFuture<'_, ()> {
-        self.store
-            .save_decision_settings(organization, owner, settings)
-    }
-
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
         self.store.erase(id)
     }

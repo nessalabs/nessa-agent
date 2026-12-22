@@ -245,6 +245,7 @@ export interface TurnMessage {
   readonly delivery?: Delivery
   readonly expectedAskId?: string
   readonly returnsAsk?: true
+  readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly selection?: ModelSelection
   readonly selectionIntent?: "guard" | "pick" | "retry"

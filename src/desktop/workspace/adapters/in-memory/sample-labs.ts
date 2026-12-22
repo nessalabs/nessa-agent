@@ -27,6 +27,7 @@ export const sampleWidgetSession = "widget-hosts"
  * composition registers the app with it while the sample workspace is in
  * use, and its conversation carries the call's widget.
  */
+export const sampleAnsweredSession = "gateway-token"
 export const sampleAppSession = "mcp-app-host"
 
 /**
@@ -327,7 +328,7 @@ export const labsSamples: readonly SampleSession[] = [
     ),
   },
   {
-    id: "gateway-token",
+    id: sampleAnsweredSession,
     channelId: "gateway",
     title: "Rotate the gateway token",
     model: models.sonnet,

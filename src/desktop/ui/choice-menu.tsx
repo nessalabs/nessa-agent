@@ -9,6 +9,7 @@ import {
   MenuRadioItem,
   MenuSeparator,
 } from "./menu"
+import "./choice-menu.css"
 
 /** One choice in a `ChoiceMenu`. Options sharing a `section` are listed under it. */
 export type ChoiceOption<T extends string> = {

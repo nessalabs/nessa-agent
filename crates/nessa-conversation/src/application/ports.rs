@@ -6,6 +6,7 @@ use crate::application::{SelectionRecord, SwitchAuditPhase};
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_conversation_core::selection::Cause;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
@@ -13,13 +14,15 @@ use nessa_protocol::conversation::domain::{
 };
 #[cfg(doc)]
 use nessa_protocol::conversation::view::MAX_DECISIONS_LISTED;
-use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision, Settlement};
+use nessa_protocol::conversation::view::{
+    DecisionSettings, OwnerDecision, Settlement, DEFAULT_AUTO_PICK_SECONDS,
+};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
-use std::{future::Future, num::NonZeroU64, pin::Pin};
+use std::{collections::HashMap, future::Future, num::NonZeroU64, pin::Pin};
 
 pub type ConversationFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, ConversationError>> + Send + 'a>>;
@@ -768,20 +771,6 @@ pub trait ConversationSummaries: Send + Sync {
         organization: &OrganizationId,
         person: &PrincipalId,
     ) -> ConversationFuture<'_, Vec<WaitingPersonAsk>>;
-    /// How `owner`'s decisions behave: what [`Self::save_decision_settings`]
-    /// last kept for them, or the default.
-    fn decision_settings(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-    ) -> ConversationFuture<'_, DecisionSettings>;
-    /// Keep `settings` for `owner`, durable before it returns.
-    fn save_decision_settings(
-        &self,
-        organization: &OrganizationId,
-        owner: &PrincipalId,
-        settings: DecisionSettings,
-    ) -> ConversationFuture<'_, ()>;
     fn decision_by_ask(
         &self,
         _conversation_id: Option<&ConversationId>,
@@ -996,6 +985,41 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
+    fn record_decision_change(
+        &self,
+        _conversation_id: &ConversationId,
+        _ask_id: &str,
+        _change: DecisionChangeRecord,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn changed_decisions(
+        &self,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, String>> {
+        Box::pin(async { Ok(HashMap::new()) })
+    }
+    fn record_follow_up(
+        &self,
+        _conversation_id: &ConversationId,
+        _execution: &str,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn follow_ups(
+        &self,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, HashMap<String, Vec<String>>> {
+        Box::pin(async { Ok(HashMap::new()) })
+    }
+    fn withdraw_decision_change(
+        &self,
+        _conversation_id: &ConversationId,
+        _execution: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
     fn owed_helper_turns(
         &self,
         _kind: HelperTurnKind,
@@ -1020,6 +1044,7 @@ pub trait ConversationSummaries: Send + Sync {
         _organization: &OrganizationId,
         _owner: &PrincipalId,
         _project_id: Option<&str>,
+        _answered_since_ms: u64,
     ) -> ConversationFuture<'_, StoredHelperQueue> {
         Box::pin(async { Ok(StoredHelperQueue::default()) })
     }
@@ -1138,11 +1163,25 @@ pub struct RuleQuestionResolution<'a> {
 pub struct HelperSettingsFlags {
     pub screen: bool,
     pub send_back: bool,
-    pub answer: bool,
+    pub easy_choices: EasyChoices,
+    pub easy_after_seconds: u32,
     pub ask_why: bool,
     pub rule_questions: bool,
     pub agent: Option<String>,
     pub model: Option<String>,
+}
+
+impl HelperSettingsFlags {
+    pub fn auto_pick(&self) -> DecisionSettings {
+        DecisionSettings {
+            auto_pick: self.easy_choices.picks_after_wait(),
+            auto_pick_after_seconds: self.easy_after_seconds,
+        }
+    }
+
+    pub fn helper_answers(&self) -> bool {
+        self.easy_choices.helper_answers(self.screen)
+    }
 }
 
 impl Default for HelperSettingsFlags {
@@ -1150,7 +1189,8 @@ impl Default for HelperSettingsFlags {
         Self {
             screen: true,
             send_back: false,
-            answer: false,
+            easy_choices: EasyChoices::Wait,
+            easy_after_seconds: DEFAULT_AUTO_PICK_SECONDS,
             ask_why: true,
             rule_questions: true,
             agent: None,
@@ -1176,17 +1216,26 @@ impl StoredHelperSettings {
 pub enum HelperSettingsKey {
     Screen,
     SendBack,
-    Answer,
     AskWhy,
     RuleQuestions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HelperSettingsChange {
-    Set { key: HelperSettingsKey, value: bool },
+    Set {
+        key: HelperSettingsKey,
+        value: bool,
+    },
+    SetEasyChoices {
+        level: EasyChoices,
+        after_seconds: u32,
+    },
     Inherit,
     Own,
-    SetModel { agent: String, model: String },
+    SetModel {
+        agent: String,
+        model: String,
+    },
     ClearModel,
 }
 
@@ -1318,6 +1367,7 @@ pub struct HelperNoteRulePointer {
 pub struct StoredHelperQueue {
     pub screening: u64,
     pub returned: Vec<StoredDecisionLogRow>,
+    pub answered: Vec<StoredDecisionLogRow>,
     pub truncated: bool,
 }
 
@@ -1391,6 +1441,8 @@ pub struct ProjectRuleWriteOutcome {
 pub struct DecisionChangeRecord {
     pub text: String,
     pub at_ms: u64,
+    pub by: String,
+    pub execution: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1414,7 +1466,27 @@ pub struct StoredDecisionLogRow {
     pub reopened_ask_id: Option<String>,
 }
 
+pub(crate) const HELPER_ANSWER_WORDS: &str = ". Answered for me by my decision helper: ";
+
 impl StoredDecisionLogRow {
+    pub fn helper_answer(&self) -> Option<(&str, &str)> {
+        match self.outcome.as_ref()? {
+            nessa_protocol::conversation::view::OwnerDecisionOutcome::Decided {
+                text,
+                choice: Some(choice),
+                settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
+                ..
+            } => {
+                let label = self.ask.choices.get(usize::from(*choice))?.label.trim();
+                let reason = text
+                    .strip_prefix(label)?
+                    .strip_prefix(HELPER_ANSWER_WORDS)?;
+                Some((label, reason))
+            }
+            _ => None,
+        }
+    }
+
     pub fn can_show_anyway(&self) -> bool {
         can_show_anyway(self.outcome.as_ref(), self.reopened_ask_id.is_some())
     }
@@ -1487,7 +1559,6 @@ pub struct WaitingAutoPick {
     pub organization: OrganizationId,
     pub owner: PrincipalId,
     pub ask: nessa_protocol::conversation::view::OwnerAsk,
-    pub settings: DecisionSettings,
 }
 
 /// An image as a caller submitted it, before any of it has been checked.
@@ -1507,6 +1578,7 @@ pub struct SubmittedImage {
 pub struct SubmittedMessage {
     pub expected_ask_id: Option<String>,
     pub returns_ask: bool,
+    pub follow_up_of: Option<String>,
     pub voice_grant_id: Option<String>,
     pub expected_selection: Option<(AgentId, ConversationModelId)>,
     /// Non-image uploads held by this conversation.

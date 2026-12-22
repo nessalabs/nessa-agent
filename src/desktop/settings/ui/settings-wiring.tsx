@@ -301,18 +301,13 @@ export function NessaCloudWebhooksProvider({
   )
 }
 
-/**
- * Auto-pick in a few words, for the decisions dialog's foot: "Auto-pick
- * after 5 minutes", or "Auto-pick off"; undefined until read, or with no
- * gateway. Read once each time the dialog opens.
- */
-export function useAutoPickWords(): string | undefined {
+export function useAutoPickWords(projectId: string | undefined): string | undefined {
   const gateway = useContext(DecisionSettingsContext)
   const [words, setWords] = useState<string>()
   useEffect(() => {
     if (!gateway) return
     let live = true
-    gateway.read().then(
+    gateway.read(projectId).then(
       (settings) => {
         if (live) setWords(autoPickWords(settings))
       },
@@ -321,7 +316,7 @@ export function useAutoPickWords(): string | undefined {
     return () => {
       live = false
     }
-  }, [gateway])
+  }, [gateway, projectId])
   return words
 }
 

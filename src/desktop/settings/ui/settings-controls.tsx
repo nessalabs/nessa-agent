@@ -494,12 +494,14 @@ export function Segmented<T extends string>({
  */
 export function Choice<T extends string>({
   label,
+  disabled,
   ...props
 }: {
   value: T | undefined
   options: readonly ChoiceOption<T>[]
   onChange: (next: T) => void
   label: string
+  disabled?: boolean
   placeholder?: string
 } & { [data: `data-${string}`]: string | boolean | undefined }) {
   const description = useContext(RowDescription)
@@ -508,7 +510,7 @@ export function Choice<T extends string>({
     <ChoiceMenu
       {...props}
       label={label}
-      disabled={!available}
+      disabled={!available || disabled}
       describedBy={description}
     />
   )

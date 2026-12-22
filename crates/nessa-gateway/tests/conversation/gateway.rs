@@ -826,6 +826,13 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
             assert_eq!(refused.error.unwrap().code, "invalid_request");
         }
+        for invalid in [json!(null), json!("A".repeat(32))] {
+            let mut malformed = reply("malformed", "a");
+            malformed.as_object_mut().unwrap().remove("expectedAskId");
+            malformed["followUpOf"] = invalid;
+            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            assert_eq!(refused.error.unwrap().code, "invalid_request");
+        }
         let queued = reply("queued", "a");
         service.ask_owner(&conversation, &person, ask("b")).await.unwrap();
         let before = decisions().await.payload.unwrap();
@@ -990,35 +997,43 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
 
     #[tokio::test]
-    async fn decision_settings_are_each_persons_own_and_hold_to_their_bounds() {
-        let (service, _, _, _) = chat_fixture();
-        let state = chat_state().with_conversations(Arc::new(service));
+    async fn easy_choices_are_each_persons_own_and_hold_to_their_bounds() {
+        let (_dir, service) = super::rule_changes_tests::stored_conversations();
+        let state = chat_state().with_conversations(service);
         let owner = chat_session(&state, "owner-phone").await;
         let other = chat_session(&state, "other").await;
-        let read = |session| chat_request(&state, session, "conversation.decisionSettings", json!({}));
-        let default = json!({"autoPick": true, "autoPickAfterSeconds": 300});
-        assert_eq!(read(&owner).await.payload, Some(default.clone()));
-        let hour = json!({"autoPick": false, "autoPickAfterSeconds": 3600});
-        let set = chat_request(&state, &owner, "conversation.setDecisionSettings", hour.clone()).await;
-        assert_eq!(set.payload, Some(hour.clone()));
-        assert_eq!(read(&owner).await.payload, Some(hour.clone()));
-        // Somebody else's are still the default.
-        assert_eq!(read(&other).await.payload, Some(default));
-        for refused in [
-            json!({"autoPick": true, "autoPickAfterSeconds": 59}),
-            json!({"autoPick": true, "autoPickAfterSeconds": 86_401}),
-            json!({"autoPick": true, "autoPickAfterSeconds": 4_294_967_356_u64}),
-            json!({"autoPick": true}),
-            json!({"autoPick": "yes", "autoPickAfterSeconds": 300}),
-            json!({"autoPick": true, "autoPickAfterSeconds": 300, "extra": 1}),
+        let easy = async |session: &_| {
+            let read = chat_request(&state, session, "decision.helperSettings", json!({})).await;
+            let kept = read.payload.unwrap()["defaults"].clone();
+            (kept["easyChoices"].clone(), kept["easyAfterSeconds"].clone())
+        };
+        let default = (json!("wait"), json!(300));
+        assert_eq!(easy(&owner).await, default);
+        let set = |level: serde_json::Value, seconds: serde_json::Value| {
+            json!({
+                "baseRev": 1,
+                "change": {"kind": "setEasyChoices", "easyChoices": level, "easyAfterSeconds": seconds}
+            })
+        };
+        let saved = chat_request(&state, &owner, "decision.setHelper", set(json!("helper"), json!(3600))).await;
+        assert!(saved.ok, "{:?}", saved.error);
+        let hour = (json!("helper"), json!(3600));
+        assert_eq!(easy(&owner).await, hour);
+        assert_eq!(easy(&other).await, default);
+        for (level, seconds) in [
+            (json!("wait"), json!(59)),
+            (json!("wait"), json!(86_401)),
+            (json!("wait"), json!(4_294_967_356_u64)),
+            (json!("always"), json!(300)),
+            (json!(true), json!(300)),
+            (json!("wait"), json!(null)),
         ] {
-            let reply =
-                chat_request(&state, &owner, "conversation.setDecisionSettings", refused.clone())
-                    .await;
+            let refused = set(level, seconds);
+            let reply = chat_request(&state, &owner, "decision.setHelper", refused.clone()).await;
             assert_eq!(reply.error.unwrap().code, "invalid_request", "{refused}");
         }
-        assert_eq!(read(&owner).await.payload, Some(hour));
-        let extra = chat_request(&state, &owner, "conversation.decisionSettings", json!({"x": 1})).await;
+        assert_eq!(easy(&owner).await, hour);
+        let extra = chat_request(&state, &owner, "decision.helperSettings", json!({"x": 1})).await;
         assert_eq!(extra.error.unwrap().code, "invalid_request");
     }
 

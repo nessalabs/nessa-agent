@@ -1,26 +1,20 @@
 import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
-import type { DecisionSettings } from "@nessa/client"
+import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
+import { easyChoiceOptions } from "../../workspace/model/decision-insights"
 import { setting } from "../model/settings-catalogue"
 import { useRefreshDecisions } from "../../workspace/ui/chrome/decisions-source"
-import { Choice, Group, ItemRow, Toggle } from "./settings-controls"
+import { Choice, Group, ItemRow } from "./settings-controls"
 import { DecisionSettingsContext } from "./settings-wiring"
 import { parse, split, unitOptions, type Unit } from "../model/decision-wait"
-
-/**
- * Settings › Chat settings › Decisions: whether an ask the agent allowed it
- * on is answered with its recommended choice when nobody answers in time,
- * and after how long. The gateway keeps it, for this person, and picks; this
- * only reads and saves it. With no gateway the rows rest.
- */
 
 type Phase =
   | { readonly kind: "reading" }
   | { readonly kind: "unread" }
   | {
       readonly kind: "ready"
-      readonly settings: DecisionSettings
+      readonly settings: EasyChoiceSettings
       readonly saving: boolean
     }
 
@@ -44,8 +38,8 @@ export function DecisionSettingsRows() {
       mounted.current = false
     }
   }, [])
-  const show = (settings: DecisionSettings) => {
-    const wait = split(settings.autoPickAfterSeconds)
+  const show = (settings: EasyChoiceSettings) => {
+    const wait = split(settings.easyAfterSeconds)
     setAmount(String(wait.amount))
     setUnit(wait.unit)
     setProblem("")
@@ -67,12 +61,12 @@ export function DecisionSettingsRows() {
       revision.current += 1
     }
   }, [gateway, retry])
-  const save = (next: DecisionSettings) => {
+  const save = (next: EasyChoiceSettings) => {
     if (!gateway || phase.kind !== "ready" || phase.saving) return
     const previous = phase.settings
     if (
-      next.autoPick === previous.autoPick &&
-      next.autoPickAfterSeconds === previous.autoPickAfterSeconds
+      next.easyChoices === previous.easyChoices &&
+      next.easyAfterSeconds === previous.easyAfterSeconds
     )
       return
     const current = ++revision.current
@@ -100,43 +94,45 @@ export function DecisionSettingsRows() {
       return
     }
     setProblem("")
-    save({ ...phase.settings, autoPickAfterSeconds: parsed.seconds })
+    save({ ...phase.settings, easyAfterSeconds: parsed.seconds })
   }
   const ready = !!gateway && phase.kind === "ready"
   const settings = phase.kind === "ready" ? phase.settings : undefined
   const busy = phase.kind === "ready" && phase.saving
-  const on = settings?.autoPick ?? false
+  const waits = settings !== undefined && settings.easyChoices !== "you"
   const status = !gateway
     ? "Connect a gateway"
     : phase.kind === "reading"
       ? "Loading…"
       : undefined
-  const toggle = setting("auto-pick")
+  const choices = setting("auto-pick")
   const after = setting("auto-pick-after")
   return (
     <Group title="Decisions">
       <ItemRow
-        label={toggle.label}
-        detail={status ?? toggle.detail}
+        label={choices.label}
+        detail={status ?? choices.detail}
         setting="auto-pick"
         unavailable={!ready}
-        data-auto-pick={settings ? String(settings.autoPick) : undefined}
+        data-auto-pick={settings?.easyChoices}
         control={
-          <Toggle
-            checked={on}
+          <Choice
+            label={choices.label}
+            value={settings?.easyChoices}
+            options={easyChoiceOptions}
+            placeholder="–"
             disabled={busy}
-            onChange={(next) => settings && save({ ...settings, autoPick: next })}
+            data-auto-pick-choice=""
+            onChange={(easyChoices) => settings && save({ ...settings, easyChoices })}
           />
         }
       />
       <ItemRow
         label={after.label}
         setting="auto-pick-after"
-        unavailable={!ready || !on}
+        unavailable={!ready || !waits}
         describedBy={problem ? problemId : undefined}
-        data-auto-pick-after={
-          settings ? String(settings.autoPickAfterSeconds) : undefined
-        }
+        data-auto-pick-after={settings ? String(settings.easyAfterSeconds) : undefined}
         control={
           // Keyed: the row maps a wrapper's children to name its controls.
           <span className="settings-decisions-wait">
@@ -149,7 +145,7 @@ export function DecisionSettingsRows() {
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? problemId : undefined}
               data-auto-pick-amount=""
-              disabled={!ready || !on}
+              disabled={!ready || !waits}
               readOnly={busy}
               value={amount}
               onChange={(event) => {
@@ -170,6 +166,7 @@ export function DecisionSettingsRows() {
               label={`${after.label}, unit`}
               value={unit}
               options={unitOptions}
+              disabled={busy}
               data-auto-pick-unit=""
               onChange={(next) => {
                 setUnit(next)
@@ -178,12 +175,17 @@ export function DecisionSettingsRows() {
             />
           </span>
         }
-      />
-      {problem && (
-        <p id={problemId} role="alert" className="settings-boat-note">
-          {problem}
-        </p>
-      )}
+      >
+        {problem ? (
+          <p
+            id={problemId}
+            role="alert"
+            className="settings-boat-note settings-decisions-problem"
+          >
+            {problem}
+          </p>
+        ) : null}
+      </ItemRow>
       {(phase.kind === "unread" || failed) && gateway && (
         <p role="alert" className="settings-boat-note">
           {failed ? "Couldn’t confirm the change." : "Couldn’t read this."}{" "}

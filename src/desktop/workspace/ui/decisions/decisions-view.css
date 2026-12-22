@@ -511,13 +511,16 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
   }
 }
 
+.decisions-view-lists {
+  min-height: 0;
+  overflow: auto;
+}
+
 .decisions-view-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  min-height: 0;
   margin-top: 14px;
-  overflow: auto;
 }
 
 .decisions-view-list-label {

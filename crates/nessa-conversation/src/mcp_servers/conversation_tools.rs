@@ -335,7 +335,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": DECISION_SCREEN_TOOL,
-                "description": "Record a single screening verdict (surface or return) and private prediction for an open ask in this project. Available only to the person's decision helper.",
+                "description": "Record a single screening verdict (surface, return or answer) and private prediction for an open ask in this project. Available only to the person's decision helper.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -344,10 +344,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "stakes": {"type": "string", "enum": ["low", "medium", "high"]},
                         "whyYou": {"type": "string", "minLength": 1, "maxLength": MAX_WHY_YOU_BYTES},
                         "returnReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
+                        "choice": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "With verdict answer: the index of the easy-to-undo choice to answer with."},
+                        "answerReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES, "description": "With verdict answer: one line on why, shown to the person."},
                         "prediction": {
                             "type": "object",
                             "properties": {
-                                "option": {"type": "integer", "minimum": 0, "maximum": 3},
+                                "option": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1},
                                 "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                             },
                             "required": ["option"],
@@ -1632,6 +1634,8 @@ async fn run(
                         stakes: args.stakes.map(|stakes| stakes.name().to_owned()),
                         why_you: args.why_you,
                         return_reason: args.return_reason,
+                        choice: args.choice,
+                        answer_reason: args.answer_reason,
                         prediction_option: args.prediction.as_ref().map(|p| p.option),
                         prediction_confidence: args.prediction.and_then(|p| p.confidence),
                         note: args.note,
@@ -1644,6 +1648,7 @@ async fn run(
                     json!({ "status": "surfaced", "shownAtMs": shown_at_ms })
                 }
                 DecisionScreenOutcome::Returned => json!({ "status": "returned" }),
+                DecisionScreenOutcome::Answered => json!({ "status": "answered" }),
                 DecisionScreenOutcome::NotAllowed => json!({
                     "status": "not_allowed",
                     "next": "Call decision_screen again with verdict surface.",

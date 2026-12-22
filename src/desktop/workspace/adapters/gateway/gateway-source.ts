@@ -2053,8 +2053,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       // Capture before connection/create: the caller may reuse its mutable
       // draft or model object while either effect is pending (PS16).
       const model = Object.freeze({ ...message.model })
-      const { sessionId, messageId, text, expectedAskId, returnsAsk, voiceGrantId } =
-        message
+      const {
+        sessionId,
+        messageId,
+        text,
+        expectedAskId,
+        returnsAsk,
+        followUpOf,
+        voiceGrantId,
+      } = message
       const start = message.start !== undefined
       const access = message.start?.access
       const channelId = message.start && gatewayChannelId(message.start.channelId)
@@ -2094,6 +2101,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             executionId: messageId,
             expectedAskId,
             ...(returnsAsk ? { returnsAsk: true as const } : {}),
+            ...(followUpOf === undefined ? {} : { followUpOf }),
             ...(voiceGrantId === undefined ? {} : { voiceGrantId }),
             expectedSelection: { agent, model: modelId },
             // Each send is a command of its own. A command the gateway refused
@@ -3056,6 +3064,7 @@ function reasonFor(
       return "unknown-session"
     // The review was answered, withdrawn, or never asked.
     case ConversationErrorCode.StalePermission:
+    case ConversationErrorCode.AskNotSettled:
       return "not-waiting"
     // Refused for good, whatever the timing: the gateway cannot do this here
     // (an SSH host it does not name, or one running another build, included),
@@ -3143,14 +3152,12 @@ function reasonFor(
     case ConversationErrorCode.OutputsFull:
     case ConversationErrorCode.CommentTargetGone:
     case ConversationErrorCode.RateLimited:
-    case ConversationErrorCode.AskNotSettled:
     case ConversationErrorCode.ExplainWindowExpired:
     case ConversationErrorCode.RuleNotFound:
     case ConversationErrorCode.RuleStale:
     case ConversationErrorCode.StaleRuleBasis:
     case ConversationErrorCode.RuleLimitReached:
     case ConversationErrorCode.RuleQuestionNotAllowed:
-    case ConversationErrorCode.HelperAnswerDisabled:
     case ConversationErrorCode.AskNotReturned:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before

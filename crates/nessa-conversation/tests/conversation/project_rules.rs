@@ -9,8 +9,8 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
 };
 use nessa_protocol::conversation::view::{
-    AskAssumption, AskUndo, AssumptionBasis, AutoPick, DecisionActor, DecisionSettings, OwnerAsk,
-    OwnerAskChoice, OwnerAskKind, Settlement,
+    AskAssumption, AskUndo, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
+    OwnerAskKind, Settlement,
 };
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 
@@ -1263,13 +1263,7 @@ async fn spec_prul_006_auto_pick_refused_after_rule_change() {
     let owner_caller = caller("org", "owner", "auto-check");
     assert!(h
         .service
-        .auto_pick_due(
-            &record,
-            &ask,
-            &owner_caller,
-            DecisionSettings::default(),
-            false
-        )
+        .auto_pick_due(&record, &ask, &owner_caller, false)
         .await
         .unwrap()
         .is_some());
@@ -1292,7 +1286,7 @@ async fn spec_prul_006_auto_pick_refused_after_rule_change() {
 
     assert!(
         h.service
-            .auto_pick_due(&record, &ask, &owner_caller, DecisionSettings::default(), false)
+            .auto_pick_due(&record, &ask, &owner_caller, false)
             .await
             .unwrap()
             .is_none(),

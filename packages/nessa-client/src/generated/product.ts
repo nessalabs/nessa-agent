@@ -2733,7 +2733,7 @@ export interface DecisionExplainResult {
 }
 /** A follow-up change note attached to a confirmed decision. */
 export interface DecisionChangeNote {
-  /** Follow-up change note text. */
+  /** The follow-up message, cut to 240 bytes. The whole message is in the conversation. */
   text: string
   /** Unix epoch milliseconds when the change note was recorded. */
   atMs: number
@@ -2765,7 +2765,9 @@ export interface DecisionLogRow {
   reason?: string
   /** Unix epoch milliseconds when the reason was recorded. */
   explainedAtMs?: number
-  /** Follow-up change notes attached after confirmation. */
+  /** Why the decision helper answered this ask, when it did. */
+  helperReason?: string
+  /** The newest changes sent to the agent after the decision, oldest first. */
   changes: DecisionChangeNote[]
   /** Unix epoch milliseconds when the agent asked. */
   askedAtMs: number
@@ -3022,8 +3024,10 @@ export interface DecisionHelperFlags {
   screen: boolean
   /** Whether the decision helper may return asks to the coding agent (off by default). */
   sendBack: boolean
-  /** Whether the decision helper may answer easy-to-undo asks automatically (off and disabled until phase 6). */
-  answer: boolean
+  /** Who settles an easy-to-undo ask: you (it waits for the person), wait (the recommended choice is picked after easyAfterSeconds, when the agent allowed it), or helper (the decision helper may answer at once; the wait applies when it does not). */
+  easyChoices: "you" | "wait" | "helper"
+  /** How long an easy-to-undo ask waits for an answer before its recommended choice is picked, from when it was shown. */
+  easyAfterSeconds: number
   /** Whether the decision page asks for a short reason after a correction. */
   askWhy: boolean
   /** Whether rule questions and post-reason rule offers are enabled. */
@@ -3044,12 +3048,16 @@ export interface DecisionHelperSettingsState {
 }
 /** Keyed change to helper settings applied with compare-and-set on baseRev. */
 export interface DecisionHelperChange {
-  /** set updates one boolean flag; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
-  kind: "set" | "inherit" | "own" | "setModel" | "clearModel"
+  /** set updates one boolean flag; setEasyChoices sets who settles easy-to-undo asks and the wait; inherit drops a project override; own forks defaults into a project override; setModel sets helper agent and model; clearModel resets helper model to gateway default. */
+  kind: "set" | "setEasyChoices" | "inherit" | "own" | "setModel" | "clearModel"
   /** Setting key to update when kind is set. */
-  key?: "screen" | "sendBack" | "answer" | "askWhy" | "ruleQuestions"
+  key?: "screen" | "sendBack" | "askWhy" | "ruleQuestions"
   /** New boolean value when kind is set. */
   value?: boolean
+  /** Who settles easy-to-undo asks, when kind is setEasyChoices. */
+  easyChoices?: "you" | "wait" | "helper"
+  /** The wait before the recommended choice is picked, when kind is setEasyChoices. */
+  easyAfterSeconds?: number
   /** Agent identifier when kind is setModel. */
   agent?: string
   /** Model identifier when kind is setModel. */
@@ -3063,6 +3071,11 @@ export interface DecisionSetHelperParams {
   change: DecisionHelperChange
   /** Expected helper settings revision for compare-and-set. */
   baseRev: number
+}
+/** Read the caller's decision helper settings. */
+export interface DecisionHelperSettingsParams {
+  /** Project whose settings to read, or omitted for the all-projects defaults. */
+  projectId?: string
 }
 /** Updated helper settings after a committed decision.setHelper call. */
 export interface DecisionSetHelperResult {
@@ -3097,7 +3110,7 @@ export interface DecisionHelperReturn {
   /** When the ask was returned, in Unix milliseconds. */
   atMs: number
 }
-/** One ask answered automatically by the decision helper (populated in phase 6). */
+/** One ask answered by the decision helper. */
 export interface DecisionHelperAnswered {
   /** Conversation where the ask was answered. */
   conversationId: string
@@ -3123,7 +3136,7 @@ export interface DecisionHelperQueueResult {
   screening: number
   /** Asks returned by the helper that have not been re-shown anyway. */
   returned: DecisionHelperReturn[]
-  /** Asks answered by the helper (always empty in phase 5). */
+  /** Asks the helper answered in the last seven days that the person has not changed. */
   answered: DecisionHelperAnswered[]
   /** Whether more returned or answered asks exist than the lists carry. */
   truncated: boolean
@@ -3275,6 +3288,8 @@ export interface ConversationSendParams {
   expectedAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
+  /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
+  followUpOf?: string
   /** With expectedAskId and spoken: the live Decisions voice session grant minted by voice.startCall({place: "decisions"}). Cedar decision.settle verifies it is live for this caller. */
   voiceGrantId?: string
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
@@ -3351,6 +3366,8 @@ export interface ConversationReceiptParams {
   expectedAskId?: string
   /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
+  /** The already decided question this message follows up on, such as a change of plan. The message settles no waiting question, and is kept as a change on that decision. Refused with ask_not_settled when that question was not decided in this conversation, and with expectedAskId. Repeat it on retries and receipt lookup. */
+  followUpOf?: string
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
   /** Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
@@ -3516,15 +3533,6 @@ export interface ConversationPauseAutoPickParams {
 export interface ConversationPauseAutoPickResult {
   /** True when the pause or resume was kept. */
   applied: boolean
-}
-/** Read how the caller's decisions behave. */
-export interface ConversationDecisionSettingsParams {}
-/** How the caller's decisions behave, kept on the gateway for them: whether an ask the agent allowed it on (autoPick allowed, recommended choice easy to undo) is answered with its recommended choice after autoPickAfterSeconds with no answer. Until set: on, after 300 seconds. */
-export interface DecisionSettings {
-  /** Whether the recommended choice is picked when nobody answers in time. */
-  autoPick: boolean
-  /** How long an ask waits for an answer first, from when it was shown. */
-  autoPickAfterSeconds: number
 }
 /** A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted. */
 export interface ConversationDecisionsResult {
@@ -4956,7 +4964,6 @@ export const ConversationErrorCode = {
   StaleRuleBasis: "stale_rule_basis",
   RuleLimitReached: "rule_limit_reached",
   RuleQuestionNotAllowed: "rule_question_not_allowed",
-  HelperAnswerDisabled: "helper_answer_disabled",
   AskNotReturned: "ask_not_returned",
 } as const
 export type ConversationErrorCode =
@@ -10784,7 +10791,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 373,
+  maxReadyMethods: 372,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11078,12 +11085,11 @@ export const ProductMethod = {
   ConversationUnarchive: "conversation.unarchive",
   ConversationRename: "conversation.rename",
   ConversationDecisions: "conversation.decisions",
-  ConversationDecisionSettings: "conversation.decisionSettings",
   ConversationPauseAutoPick: "conversation.pauseAutoPick",
-  ConversationSetDecisionSettings: "conversation.setDecisionSettings",
   DecisionExplain: "decision.explain",
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
+  DecisionHelperSettings: "decision.helperSettings",
   DecisionSetHelper: "decision.setHelper",
   DecisionHelperQueue: "decision.helperQueue",
   DecisionShowAnyway: "decision.showAnyway",
@@ -11477,12 +11483,11 @@ export const productReadyMethods = [
   "conversation.unarchive",
   "conversation.rename",
   "conversation.decisions",
-  "conversation.decisionSettings",
   "conversation.pauseAutoPick",
-  "conversation.setDecisionSettings",
   "decision.explain",
   "decision.log",
   "decision.overview",
+  "decision.helperSettings",
   "decision.setHelper",
   "decision.helperQueue",
   "decision.showAnyway",
@@ -11854,12 +11859,11 @@ export const productMethodGrants = {
   "conversation.unarchive": "conversation.write",
   "conversation.rename": "conversation.write",
   "conversation.decisions": "conversation.write",
-  "conversation.decisionSettings": "conversation.write",
   "conversation.pauseAutoPick": "conversation.write",
-  "conversation.setDecisionSettings": "conversation.write",
   "decision.explain": "conversation.write",
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
+  "decision.helperSettings": "conversation.write",
   "decision.setHelper": "conversation.write",
   "decision.helperQueue": "conversation.write",
   "decision.showAnyway": "conversation.write",
