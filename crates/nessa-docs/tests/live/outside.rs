@@ -1,4 +1,4 @@
-use crate::world::{all_agree, merges, person, World};
+use crate::world::{all_agree, merges, World};
 use nessa_docs::application::{AccessAsk, LiveEvent, Outside, OutsidePresence};
 use nessa_docs::domain::{Author, AuthorKind, ConnectionEnd, DocRefusal, PersonId, WriterId};
 use nessa_docs::stand_ins::Fault;
