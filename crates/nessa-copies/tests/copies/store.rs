@@ -1,8 +1,8 @@
 use crate::world::{by, sqlite};
 use nessa_copies::application::{CopiesStore, ItemsAfter};
 use nessa_copies::domain::{
-    AccountStanding, By, Cause, CopyNote, CopyRequest, FactsChange, Item, KeySeen, Place,
-    StandingChange, StoreProblem,
+    AccountStanding, By, Cause, CopyNote, CopyRequest, FactsChange, Item, Place, StandingChange,
+    StoreProblem,
 };
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies_core::artifact::Trouble;
@@ -122,14 +122,6 @@ async fn what_was_seen_only_goes_up(store: &SqlCopies) {
     for (revision, answer) in [(2, true), (2, true), (1, false), (3, true), (2, false)] {
         assert_eq!(store.saw(&place, revision).await, Ok(answer));
     }
-    let seen = |version, revision| KeySeen { version, revision };
-    assert_eq!(store.key_seen(ME, "k").await, Ok(None));
-    for one in [seen(2, 1), seen(1, 9), seen(2, 3), seen(2, 2)] {
-        store.saw_key(ME, "k", one).await.unwrap();
-    }
-    assert_eq!(store.key_seen(ME, "k").await, Ok(Some(seen(2, 3))));
-    store.forget_key(ME, "k").await.unwrap();
-    assert_eq!(store.key_seen(ME, "k").await, Ok(None));
 }
 
 macro_rules! rules {

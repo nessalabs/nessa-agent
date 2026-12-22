@@ -1,8 +1,6 @@
+use super::sealing::{contents_digest, open_details, open_part, SealedDetails};
 use super::{CopyKey, CopyPorts, Signature, Unsigned};
-use crate::domain::{
-    contents_digest, open_details, open_part, CloudProblem, KeyProblem, Place, SealedDetails,
-    SignedIn, StoreProblem,
-};
+use crate::domain::{CloudProblem, KeyProblem, Place, SignedIn, StoreProblem};
 use nessa_cloud_contract::{Copy, CopyEntry, KeyRef};
 use nessa_copies_core::files::PART_BYTES;
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};

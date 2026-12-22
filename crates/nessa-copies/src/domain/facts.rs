@@ -106,12 +106,6 @@ pub struct StandingChange {
     pub request: Option<CopyRequest>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct KeySeen {
-    pub version: u32,
-    pub revision: u64,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
     pub artifact: String,

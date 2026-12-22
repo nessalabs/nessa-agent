@@ -1,6 +1,6 @@
 use crate::domain::{
-    AccountStanding, CloudProblem, CopyEvent, CopyNote, CopyRequest, Item, KeyProblem, KeySeen,
-    Place, SignedIn, SourceProblem, StandingChange, StoreProblem,
+    AccountStanding, CloudProblem, CopyEvent, CopyNote, CopyRequest, Item, KeyProblem, Place,
+    SignedIn, SourceProblem, StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
 use nessa_cloud_contract::{
@@ -123,11 +123,7 @@ pub struct Signature {
 pub trait CopyKeys: Send + Sync {
     async fn ready(&self) -> Result<(), KeyProblem>;
 
-    async fn key_for(
-        &self,
-        key: &str,
-        seen: Option<KeySeen>,
-    ) -> Result<(CopyKey, KeySeen), KeyProblem>;
+    async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem>;
 
     async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem>;
 
@@ -229,12 +225,6 @@ pub trait CopiesStore: Send + Sync {
     ) -> Result<(), StoreProblem>;
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem>;
-
-    async fn key_seen(&self, owner: &str, key: &str) -> Result<Option<KeySeen>, StoreProblem>;
-
-    async fn saw_key(&self, owner: &str, key: &str, seen: KeySeen) -> Result<(), StoreProblem>;
-
-    async fn forget_key(&self, owner: &str, key: &str) -> Result<(), StoreProblem>;
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem>;
 }

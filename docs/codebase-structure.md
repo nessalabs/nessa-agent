@@ -3042,7 +3042,7 @@ A computer's encrypted copies in Nessa Cloud are made, removed and read by
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
 | `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
 | `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |
-| `crates/nessa-copies/src/domain/sealed.rs` | What a part and the details are sealed as |
+| `crates/nessa-copies/src/application/sealing` | What a part and the details are sealed as |
 | `crates/nessa-copies/src/infrastructure` | The cloud over HTTP, the SQL store and the wall clock |
 | `crates/nessa-copies/src/stand_ins` | A cloud that keeps the contract's shelf, keys and artifacts in memory, with faults a test can order |
 

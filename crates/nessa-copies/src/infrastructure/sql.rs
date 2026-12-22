@@ -1,6 +1,6 @@
 use crate::application::{CopiesStore, ItemsAfter};
 use crate::domain::{
-    AccountStanding, By, CopyEvent, CopyNote, CopyRequest, FactsChange, Item, KeySeen, Place,
+    AccountStanding, By, CopyEvent, CopyNote, CopyRequest, FactsChange, Item, Place,
     StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
@@ -49,12 +49,6 @@ CREATE TABLE seen(
     artifact TEXT NOT NULL,
     revision INTEGER NOT NULL,
     PRIMARY KEY(owner, gateway, artifact));
-CREATE TABLE keys_seen(
-    owner TEXT NOT NULL,
-    key_id TEXT NOT NULL,
-    version INTEGER NOT NULL,
-    revision INTEGER NOT NULL,
-    PRIMARY KEY(owner, key_id));
 CREATE TABLE events(
     seq INTEGER PRIMARY KEY,
     account TEXT NOT NULL,
@@ -100,12 +94,6 @@ CREATE TABLE seen(
     artifact text NOT NULL,
     revision bigint NOT NULL,
     PRIMARY KEY(owner, gateway, artifact));
-CREATE TABLE keys_seen(
-    owner text NOT NULL,
-    key_id text NOT NULL,
-    version bigint NOT NULL,
-    revision bigint NOT NULL,
-    PRIMARY KEY(owner, key_id));
 CREATE TABLE events(
     seq bigint PRIMARY KEY,
     account text NOT NULL,
@@ -580,59 +568,6 @@ impl CopiesStore for SqlCopies {
                     params![place.owner, place.gateway, place.artifact, revision],
                 )?;
                 Ok(written > 0)
-            })
-        })
-        .await
-    }
-
-    async fn key_seen(&self, owner: &str, key: &str) -> Result<Option<KeySeen>, StoreProblem> {
-        let (owner, key) = (owner.to_owned(), key.to_owned());
-        self.run(move |store| {
-            store.read(|tx| {
-                let row = tx.query_opt(
-                    "SELECT version, revision FROM keys_seen WHERE owner = ? AND key_id = ?",
-                    params![owner, key],
-                )?;
-                row.map(|row| {
-                    Ok(KeySeen {
-                        version: row.get(0)?,
-                        revision: row.get(1)?,
-                    })
-                })
-                .transpose()
-            })
-        })
-        .await
-    }
-
-    async fn saw_key(&self, owner: &str, key: &str, seen: KeySeen) -> Result<(), StoreProblem> {
-        let (owner, key) = (owner.to_owned(), key.to_owned());
-        self.run(move |store| {
-            store.write(|tx| {
-                tx.execute(
-                    "INSERT INTO keys_seen(owner, key_id, version, revision) VALUES (?, ?, ?, ?)
-                     ON CONFLICT(owner, key_id) DO UPDATE
-                         SET version = excluded.version, revision = excluded.revision
-                         WHERE keys_seen.version < excluded.version
-                             OR (keys_seen.version = excluded.version
-                                 AND keys_seen.revision < excluded.revision)",
-                    params![owner, key, seen.version, seen.revision],
-                )?;
-                Ok(())
-            })
-        })
-        .await
-    }
-
-    async fn forget_key(&self, owner: &str, key: &str) -> Result<(), StoreProblem> {
-        let (owner, key) = (owner.to_owned(), key.to_owned());
-        self.run(move |store| {
-            store.write(|tx| {
-                tx.execute(
-                    "DELETE FROM keys_seen WHERE owner = ? AND key_id = ?",
-                    params![owner, key],
-                )?;
-                Ok(())
             })
         })
         .await

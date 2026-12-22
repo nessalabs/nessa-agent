@@ -1,10 +1,11 @@
 use super::follower::Copies;
-use super::halt::{Halt, KEY_NOT_FOUND};
-use super::{CopyKey, NewPart, Signature, SourceArtifact, SourceVersion, Unsigned};
-use crate::domain::{
-    contents_digest, new_id, open_details, seal_details, seal_part, AccountStanding, CloudProblem,
-    Item, KeyProblem, Place, SealedDetails, SignedIn, OPENED_DETAILS_BYTES,
+use super::halt::Halt;
+use super::sealing::{
+    contents_digest, new_id, open_details, seal_details, seal_part, SealedDetails,
+    OPENED_DETAILS_BYTES,
 };
+use super::{CopyKey, NewPart, Signature, SourceArtifact, SourceVersion, Unsigned};
+use crate::domain::{AccountStanding, CloudProblem, Item, KeyProblem, Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyFile, CopyFileKind, CopyPart, SaveCopyRequest};
 use nessa_copies_core::artifact::Trouble;
 use nessa_copies_core::files::{first_that_fits, parts_of, Room, MOST_PARTS, PART_BYTES};
@@ -139,8 +140,8 @@ impl Copies {
             ..item.clone()
         };
         self.keep(account, run, &sending).await?;
-        let key = match self.ports.own_key(account, &key_id).await {
-            Err(Halt::Artifact(KEY_NOT_FOUND)) => {
+        let key = match self.ports.keys.key_for(&key_id).await {
+            Err(KeyProblem::NotFound) => {
                 let without_key = Item {
                     key: None,
                     ..sending

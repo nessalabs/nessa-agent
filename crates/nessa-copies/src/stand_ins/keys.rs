@@ -1,13 +1,13 @@
 use super::{Fault, Faults, SeededEntropy};
 use crate::application::{CopyKey, CopyKeys, Signature, Unsigned};
-use crate::domain::{KeyProblem, KeySeen};
+use crate::domain::KeyProblem;
 use async_trait::async_trait;
 use nessa_cloud_contract::KeyRef;
 use nessa_cloud_sealing::{
     copy_statement, from_text, signed_by, to_text, AccountKeys, AccountSecret, ArtifactSecret,
     CopyStatement,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 struct Kept {
@@ -15,6 +15,7 @@ struct Kept {
     problem: Option<KeyProblem>,
     account: Vec<AccountKeys>,
     artifacts: BTreeMap<String, Vec<(u32, ArtifactSecret)>>,
+    removed: BTreeSet<String>,
 }
 
 pub struct StandInKeys {
@@ -47,6 +48,7 @@ impl StandInKeys {
                 problem: None,
                 account: Vec::new(),
                 artifacts: BTreeMap::new(),
+                removed: BTreeSet::new(),
             }),
         };
         keys.replace_account_key();
@@ -89,7 +91,9 @@ impl StandInKeys {
     }
 
     pub fn lose(&self, key: &str) {
-        self.lock().artifacts.remove(key);
+        let mut kept = self.lock();
+        kept.artifacts.remove(key);
+        kept.removed.insert(key.to_owned());
     }
 
     pub fn count(&self) -> usize {
@@ -130,17 +134,6 @@ impl StandInKeys {
     }
 }
 
-fn seen_at(version: u32, seen: Option<KeySeen>) -> Result<KeySeen, KeyProblem> {
-    let now = KeySeen {
-        version,
-        revision: 1,
-    };
-    if seen.is_some_and(|seen| seen > now) {
-        return Err(KeyProblem::NotTrusted);
-    }
-    Ok(now)
-}
-
 async fn after<T>(fault: Option<Fault>, answer: T) -> Result<T, KeyProblem> {
     match fault {
         Some(Fault::HangAfter) => std::future::pending().await,
@@ -156,11 +149,7 @@ impl CopyKeys for StandInKeys {
         after(fault, ()).await
     }
 
-    async fn key_for(
-        &self,
-        key: &str,
-        seen: Option<KeySeen>,
-    ) -> Result<(CopyKey, KeySeen), KeyProblem> {
+    async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem> {
         let fault = self.check().await?;
         let newest = {
             let kept = self.lock();
@@ -175,11 +164,10 @@ impl CopyKeys for StandInKeys {
                 },
                 secret,
             },
-            None if seen.is_some() => return Err(KeyProblem::NotFound),
+            None if self.lock().removed.contains(key) => return Err(KeyProblem::NotFound),
             None => self.new_version(key),
         };
-        let now = seen_at(answer.key.version, seen)?;
-        after(fault, (answer, now)).await
+        after(fault, answer).await
     }
 
     async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem> {
@@ -202,7 +190,7 @@ impl CopyKeys for StandInKeys {
 
     async fn remove_key(&self, key: &str) -> Result<(), KeyProblem> {
         let fault = self.check().await?;
-        self.lock().artifacts.remove(key);
+        self.lose(key);
         after(fault, ()).await
     }
 

@@ -1,8 +1,7 @@
 use super::halt::{Halt, Waiting};
+use super::sealing::new_id;
 use super::{CopyPorts, ItemsAfter};
-use crate::domain::{
-    new_id, AccountStanding, By, Cause, CopyNote, FactsChange, Item, Place, SignedIn,
-};
+use crate::domain::{AccountStanding, By, Cause, CopyNote, FactsChange, Item, Place, SignedIn};
 use nessa_copies_core::artifact::{CopyStep, There, Trouble};
 use nessa_copies_core::standing::StandingStep;
 use nessa_copies_core::waits::Waits;

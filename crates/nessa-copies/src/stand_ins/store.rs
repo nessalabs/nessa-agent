@@ -1,8 +1,7 @@
 use super::{Fault, Faults};
 use crate::application::{CopiesStore, ItemsAfter};
 use crate::domain::{
-    AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, KeySeen, Place, StandingChange,
-    StoreProblem,
+    AccountStanding, CopyEvent, CopyNote, CopyRequest, Item, Place, StandingChange, StoreProblem,
 };
 use async_trait::async_trait;
 use std::future::Future;
@@ -90,18 +89,6 @@ impl<Store: CopiesStore> CopiesStore for FaultyStore<Store> {
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem> {
         self.call(self.store.saw(place, revision)).await
-    }
-
-    async fn key_seen(&self, owner: &str, key: &str) -> Result<Option<KeySeen>, StoreProblem> {
-        self.call(self.store.key_seen(owner, key)).await
-    }
-
-    async fn saw_key(&self, owner: &str, key: &str, seen: KeySeen) -> Result<(), StoreProblem> {
-        self.call(self.store.saw_key(owner, key, seen)).await
-    }
-
-    async fn forget_key(&self, owner: &str, key: &str) -> Result<(), StoreProblem> {
-        self.call(self.store.forget_key(owner, key)).await
     }
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem> {

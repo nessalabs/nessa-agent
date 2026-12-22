@@ -1,7 +1,8 @@
 use super::follower::Copies;
 use super::halt::Halt;
+use super::sealing::{open_part, seal_part};
 use super::CopyKey;
-use crate::domain::{open_part, seal_part, Place, SignedIn};
+use crate::domain::{Place, SignedIn};
 use nessa_cloud_contract::{Copy, CopyPart};
 
 const MOST_PAGES: usize = 10_000;

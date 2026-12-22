@@ -1,4 +1,5 @@
 use super::{SealedDetails, OPENED_DETAILS_BYTES};
+use crate::domain::Place;
 use nessa_cloud_contract::{CopyPart, KeyRef};
 use nessa_cloud_sealing::{
     from_text, open_content, seal_content, to_text, ArtifactSecret, Entropy, Field, SealingProblem,
@@ -6,33 +7,24 @@ use nessa_cloud_sealing::{
 use ring::digest::{digest, Context, SHA256};
 use zeroize::Zeroizing;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Place {
-    pub owner: String,
-    pub gateway: String,
-    pub artifact: String,
+fn part_fields(place: &Place) -> [Field<'_>; 4] {
+    [
+        Field::Text("copy_part"),
+        Field::Text(&place.owner),
+        Field::Text(&place.gateway),
+        Field::Text(&place.artifact),
+    ]
 }
 
-impl Place {
-    fn part_fields(&self) -> [Field<'_>; 4] {
-        [
-            Field::Text("copy_part"),
-            Field::Text(&self.owner),
-            Field::Text(&self.gateway),
-            Field::Text(&self.artifact),
-        ]
-    }
-
-    fn details_fields<'a>(&'a self, revision: u64, contents: &'a [u8]) -> [Field<'a>; 6] {
-        [
-            Field::Text("copy_details"),
-            Field::Text(&self.owner),
-            Field::Text(&self.gateway),
-            Field::Text(&self.artifact),
-            Field::Number(revision),
-            Field::Bytes(contents),
-        ]
-    }
+fn details_fields<'a>(place: &'a Place, revision: u64, contents: &'a [u8]) -> [Field<'a>; 6] {
+    [
+        Field::Text("copy_details"),
+        Field::Text(&place.owner),
+        Field::Text(&place.gateway),
+        Field::Text(&place.artifact),
+        Field::Number(revision),
+        Field::Bytes(contents),
+    ]
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -81,7 +73,7 @@ pub fn seal_part(
     key: (&KeyRef, &ArtifactSecret),
     plain: &[u8],
 ) -> Result<(CopyPart, Vec<u8>), SealingProblem> {
-    let sealed = seal_content(entropy, key.1, key.0, &place.part_fields(), plain)?;
+    let sealed = seal_content(entropy, key.1, key.0, &part_fields(place), plain)?;
     let part = CopyPart {
         digest: digest_of(&sealed),
         bytes: sealed.len() as u64,
@@ -98,7 +90,7 @@ pub fn open_part(
     if digest_of(sealed) != part.digest {
         return Err(SealingProblem::CannotOpen);
     }
-    open_content(key.1, key.0, &place.part_fields(), sealed)
+    open_content(key.1, key.0, &part_fields(place), sealed)
 }
 
 pub fn seal_details(
@@ -114,7 +106,7 @@ pub fn seal_details(
         return Err(SealingProblem::Malformed);
     }
     let contents = digest_bytes(contents)?;
-    let fields = place.details_fields(revision, &contents);
+    let fields = details_fields(place, revision, &contents);
     seal_content(entropy, key.1, key.0, &fields, &plain).map(|sealed| to_text(&sealed))
 }
 
@@ -126,7 +118,7 @@ pub fn open_details(
     sealed: &str,
 ) -> Result<SealedDetails, SealingProblem> {
     let contents = digest_bytes(contents)?;
-    let fields = place.details_fields(revision, &contents);
+    let fields = details_fields(place, revision, &contents);
     let plain = open_content(key.1, key.0, &fields, &from_text(sealed)?)?;
     serde_json::from_slice(&plain).map_err(|_| SealingProblem::Malformed)
 }
