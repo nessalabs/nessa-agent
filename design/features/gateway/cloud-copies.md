@@ -1,0 +1,189 @@
+# Encrypted copies in Nessa Cloud
+
+## User intent
+
+Your artifacts stay readable when the computer that made them is off, and Nessa
+can't read them. You turn this on yourself. When you turn it off or sign out,
+this computer's copies go, and the artifacts stay here.
+
+Saurav picked end-to-end encryption, and that copies are off until turned on.
+The formats and the cloud's rules are the
+[copies contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/copies/copies.md).
+This page is the gateway's side: deciding what to copy, sending it, and reading
+the copies of a computer that is off.
+
+## Observations and assumptions
+
+- The artifact store gives each artifact a `change` number that never goes back,
+  and sends a hint after a commit. A hint can be lost, so the numbers decide.
+- The cloud's shelf has a run, and each artifact an attempt and a revision. What
+  arrives for an earlier one is refused.
+- One gateway at a time owns the store.
+- The cloud remembers a request id for seven days. After that the same request
+  would count as a new one.
+- The gateway keeps its device id across sign-ins, because it comes from its own
+  key. The cloud lets only that device start its copies.
+- A removal ends the attempt in hand and counts as a revision, and a copy's sealed
+  details carry the artifact's `change` (COPIES-011 in nessa-pages).
+- A request can be done though its answer is lost, and can arrive after the
+  gateway gave up on it.
+- The sign-in token is gone after signing out, and the stop has at most 10
+  seconds before that.
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| What an artifact says, whose it is and its change number | The artifact store |
+| Whether this computer keeps copies, which artifacts are left out, and what each copy is known to say | The copies store, `crates/nessa-copies` |
+| What the cloud holds, its run, attempts and revisions | Nessa pages |
+| How much may be kept | Nessa cloud. The gateway only passes on the refusal |
+| Keys, and signing | The account key, `crates/nessa-account-key` |
+| Who may turn copies on or read them | Cedar, `copies.read` and `copies.manage` |
+
+## Decisions
+
+- **Follow state, not events.** The gateway compares change numbers and makes the
+  copy right. Nothing has to be replayed after a stop.
+- **One thing at a time.** One artifact is sent or removed at once, together with
+  locking copies again for a new key. So two of the gateway's own writes never
+  meet, and memory is one part at most.
+- **The cloud's copy says which parts are there.** Before saving, the gateway
+  reads the copy it made before and uses its parts again. It keeps no list of
+  parts of its own.
+- **Older versions come along if they fit.** The newest content and its comments
+  always come first. If the limit has no room for the older versions, the newest
+  is sent alone.
+- **Only the person's own artifacts.** Copied is what belongs to the person who
+  turned copies on. Artifacts of a team or shared by others are not.
+- **Signing out always finishes.** If the cloud can't be reached, the copies are
+  noted as still to be deleted, and are deleted when the same account signs in
+  here again. Any other device of the person can delete them sooner.
+- **Signing out shuts the door first.** From its first moment the only work left is
+  the stop: the follower rests, copies can't be turned on, and locking again is
+  put off. The door opens when the gateway says the sign-in changed, which it does
+  after every sign-out, also one that failed.
+- **Signing in as someone else counts as leaving.** That path runs no sign-out, so
+  the gateway looks at which account is signed in when the connection changes and
+  when it starts. What another account had on becomes a stop that is owed.
+- **The cloud's list is compared, not trusted.** At the start and every 6 hours
+  the gateway lists its copies. A missing one is sent again and one that shouldn't
+  be there is removed. A copy older than the one this computer made last counts as
+  missing, so a cloud restored from a backup is brought up to date. The computer
+  saves it again until its revision is past the last one it knows of, because
+  devices that saw a newer one refuse anything older. For `g` revisions behind, that
+  is O(g) small requests, and the parts are sent once. A device that saw a revision
+  made elsewhere, by locking the copy again, waits until the copy passes that one too. While copies are off the gateway doesn't ask the
+  cloud anything, so copies that a restored backup brings back after turning off stay
+  until they are turned on and off again. Nessa Cloud must not restore stopped shelves.
+
+## Requirements
+
+- **COPY-001**: Once copies are off or the person signed out, and the cloud answered, none of this computer's copies is there and nothing sent before can bring one back.
+  Model rules: gateway-copy-standing#NothingAfterOff, gateway-copy-standing#SignedOutIsOwed
+  Required scenarios: nothing-after-sign-out, a-late-save-after-stopping, turned-off-while-sending
+- **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten.
+  Model rules: gateway-copy-follower#CopiedIsThere, gateway-copy-follower#NoneForgotten
+  Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash
+- **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
+  Model rules: gateway-copy-follower#CatchesUp
+  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
+- **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
+  Model rules: gateway-copy-standing#StoppedElsewhereStays
+  Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request asked before or during the sign-out, or before another account signed in, changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
+  Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
+  Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
+- **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
+  Required scenarios: only-own-artifacts, only-sealed-leaves
+- **COPY-007** [provable]: For every set of versions that aren't empty, the files chosen fit the contract's 256 parts, 64 MiB for each file and the room for details, keep the newest content last with its comments after it, and leave out only the oldest versions. An artifact whose newest version is empty or over 64 MiB is `failed`.
+  Proof: `proof_copy_007`
+  Required scenarios: files-that-fit, too-large-to-copy, empty-version
+- **COPY-008**: A new version sends only the parts the last copy doesn't have, and its comments, which are sent whole each time. A copy that already says the artifact's change is not sent again.
+  Required scenarios: only-new-parts, already-there
+- **COPY-009**: When the limit is reached, older versions are left out first. If the newest doesn't fit either, that artifact waits, the others go on, and the status says full.
+  Required scenarios: limit-leaves-out-history, full
+- **COPY-010**: When the cloud can't be reached, the vault is locked or the account key is missing, nothing is lost: the status says waiting, and it goes on when that ends. Tries wait longer each time, up to 5 minutes, or up to the hour the cloud may ask for. A refusal about one artifact marks only that one failed. One that can't be read or sent now is tried again later while the others go on; after three in a row the computer waits, and next time begins after the last one tried.
+  Required scenarios: offline-then-back, vault-locked, key-missing, one-artifact-refused, one-artifact-unreadable, slow-down
+- **COPY-011**: A copy is shown only if its signature is right, its key belongs to its owner, each part has its digest, and it isn't older than one this computer has seen. Anything else is `copy_unreadable`, and a list says how many it left out. Locking again and sending trust a copy by the same rule.
+  Required scenarios: bad-signature, wrong-part, older-copy, unknown-key
+- **COPY-012**: Reading a version in pieces gives that version's bytes, 32 KiB each until the end, even if the copy is replaced in between, or says it is gone.
+  Required scenarios: replaced-while-reading, removed-while-reading
+- **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
+  Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
+- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, starting, stopping, and their failures are recorded with who asked and why. The gateway's own failures are recorded once until something changes. A change a person asked for that is refused is recorded each time, with what they asked, for which account and why; without a sign-in the account is not known. If that record can't be written, it goes to the log and the person still gets the refusal. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
+  Required scenarios: each-change-is-recorded, refused-change, no-record-no-change, failed-stop-recorded-once, failed-start, failed-removal, unwritten-sign-out
+- **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
+  Required scenarios: the-same-request, reused-request
+
+## Order
+
+| When | And | Then |
+| --- | --- | --- |
+| The gateway stops | after the cloud saved, before the record | The next start reads the copy, sees it says this change, and only records it |
+| The artifact changes | while its copy is being sent | The copy is recorded with the change that was read, so the newer one is sent next |
+| The artifact is deleted | while its copy is being sent | The copy is saved or not. Then a new attempt starts and the copy is removed |
+| A save arrives late | after a newer attempt or a removal | The cloud refuses it |
+| A removal arrives late | after the artifact is copied again | The copy has a newer revision, so the cloud refuses it |
+| The person signs out | while a part is on its way | The work is dropped and the run is stopped. The part is refused, or deleted with the run |
+| Another device locks the copy again | while it is being sent | One of the two is refused `attempt_replaced` or `changed` and reads again |
+| The person signs out | while a start is on its way | The same start is sent again to learn its run, which is then stopped. The late one opens nothing |
+| The cloud says `copies_stopped` | the shelf is open with another run | Start again. The copies are still there and are compared |
+| The cloud says `copies_stopped` | the shelf is closed | Another device stopped them. Copies turn off here |
+
+## Bounds
+
+With `a` artifacts and `p` parts of one (at most 256): following is O(a) time in
+pages of 200 of the artifacts and of what is kept about copies, with one page of each in memory, also after many were deleted. Comparing with the cloud's list, at the
+start and every 6 hours, first finds this computer among the `c` open shelves, O(c), and then is O(a) time and memory in pages of 50 from the cloud, and
+gives up after 2,000 pages or a cursor that repeats. Sending one artifact is O(p) time and one part of
+8 MiB in memory. A part may take 10 minutes to send, and is sent twice before the artifact waits. Choosing its files is O(v) for its `v` versions, at most 200.
+Reading a piece costs at most two parts, and the last one is kept.
+
+## Plan
+
+- [x] `model` `CopyFollower.tla` and `CopyStanding.tla` with the controls in
+  `scripts/state-docs/probes/copy-follower.mjs`.
+- [x] `core` `crates/nessa-copies-core`: the standing, one artifact's next step,
+  the files chosen and the waits, with Kani proofs.
+- [x] `follower` `crates/nessa-copies`: ports, stand-ins, SQL store, the service
+  over HTTP, and reading.
+- [ ] `gateway` `nessa_cloud/copies`: the `copies.*` methods, sign-out, and the
+  artifact store and account key behind their ports.
+
+## Verification
+
+- `scripts/state-docs/probes/copy-follower.mjs`: the models and what each rule catches.
+- `crates/nessa-copies-core/tests` and its proofs: COPY-007 and COPY-010's waits.
+- `crates/nessa-copies/tests/copies/broken.rs` breaks every call to the cloud, the
+  keys, the artifacts and the store in turn: refused, answer lost, arriving late,
+  nonsense, and stopping before or after it. It also signs out at every call.
+  COPY-001, COPY-002, COPY-003 and COPY-005.
+- `following.rs`: COPY-003, COPY-004, COPY-006, COPY-008, COPY-009 and COPY-010.
+- `leaving.rs`: signing out while the follower, a stop or locking again hangs, and
+  while copies are turned on. COPY-001 and COPY-005.
+- `changes.rs`: COPY-001, COPY-005, COPY-014 and COPY-015.
+- `reading.rs`: COPY-006, COPY-011 and COPY-012. `locking.rs`: COPY-013.
+- `http.rs` runs the story over HTTP, and `store.rs` holds SQLite and Postgres to
+  the same rules.
+
+## Adversarial review
+
+- The plan's review found that a removal and another device's late save could leave
+  a stray copy, and that switching accounts runs no sign-out. Both are in the models now.
+- Breaking every call showed that one hanging request used up a sign-out's whole
+  10 seconds. Each try has its own 2.5 seconds now, which leaves time to record that it failed.
+- The first code review found one cause behind most of its findings: the model
+  only lets a stop happen while signing out, and the code didn't hold that door
+  shut. `application/door.rs` does now, and `LeavingOnlyStops` states it. The other
+  causes were three places deciding whether to trust a copy, one artifact holding up
+  all others, and an older copy after a restore counting as there.
+- The second review found that a change asked during a sign-out could still land after
+  it, that one failed store call ended a sign-out before its first try, and that a part
+  had to be sent within 30 seconds. A pass can't be had while the door is shut now,
+  leaving an artifact out goes through the door too, and each try covers the write.
+- The outside review found failures that were answered or tried again but not
+  recorded. Each kind now has one place that records it: a person's request in
+  `control.rs`, a start or stop in `standing.rs` and an artifact in `follower.rs`.
+  It also found that a pass held across a switch of accounts, and that a stop from
+  another device went unseen while there was nothing to send.

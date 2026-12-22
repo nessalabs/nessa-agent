@@ -18,7 +18,7 @@ pub fn from_text_32(text: &str) -> Result<[u8; 32], SealingProblem> {
         .map_err(|_| SealingProblem::Malformed)
 }
 
-pub(crate) fn digest_bytes(digest: &str) -> Result<[u8; 32], SealingProblem> {
+pub fn digest_bytes(digest: &str) -> Result<[u8; 32], SealingProblem> {
     let hex = digest
         .strip_prefix("sha256:")
         .filter(|hex| {
