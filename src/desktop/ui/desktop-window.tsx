@@ -27,9 +27,11 @@ import {
 } from "../workspace"
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
+import type { ShownApp } from "../workspace/ui/app-content"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { paneViews } from "../installed-apps/model/app-views"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
@@ -82,10 +84,13 @@ const placeViews = {
   ),
 }
 
-const renderMountedApp = (appId: string) => (
-  <SurfaceBoundary key={appId} place="inline">
+const renderMountedApp = (shown: ShownApp) => (
+  <SurfaceBoundary
+    key={`${shown.place}:${shown.appId}:${shown.view ?? ""}`}
+    place="inline"
+  >
     <Suspense fallback={null}>
-      <mountedAppPage.Surface appId={appId} />
+      <mountedAppPage.Surface {...shown} />
     </Suspense>
   </SurfaceBoundary>
 )
@@ -154,6 +159,10 @@ export function DesktopWindow({
     () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
     [listing.kind, mountedApps],
   )
+  const appPaneViews = useMemo(
+    () => (listing.kind === "ready" ? paneViews(listing.apps) : []),
+    [listing],
+  )
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   usePagesInProjects(issues)
@@ -174,6 +183,7 @@ export function DesktopWindow({
           <PlaceContentProvider
             views={placeViews}
             appView={renderMountedApp}
+            paneViews={appPaneViews}
             mountedAppIds={mountedAppIds}
             rows={sidebarRows}
           >

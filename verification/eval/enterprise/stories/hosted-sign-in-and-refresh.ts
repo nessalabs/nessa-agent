@@ -13,6 +13,7 @@ import {
   waitForDirectorySync,
   type HostedIdentityProvider,
 } from "../../src/index.ts"
+import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { HOSTED_OIDC_CLIENT, HOSTED_OIDC_ORGANIZATION } from "../../src/hosted-oidc.ts"
 import { realTimer } from "../../src/time.ts"
@@ -282,10 +283,7 @@ export default story(
         await waitForDirectorySync(idp, timer)
         idp.signInAs("user_cli")
 
-        const gatewayBin =
-          process.env.NESSA_EVAL_BINARY ??
-          process.env.MCP_LIVE_NESSA ??
-          join(repoRoot, "target/debug/nessa")
+        const gatewayBin = gatewayExecutable(undefined, process.env, repoRoot)
         const loginChild = processes.spawn({
           command: gatewayBin,
           args: ["login", gatewayUrl],

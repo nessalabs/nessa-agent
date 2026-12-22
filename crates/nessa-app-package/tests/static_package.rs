@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use nessa_app_package::{
-    parse_manifest, verify_package, AppPlace, AssetIntegrityError, DesktopRequest, PackageError,
-    RequestedCapability, ServerRuntime, MAX_FILES, MAX_MANIFEST_BYTES,
+    parse_manifest, verify_package, AssetIntegrityError, DesktopRequest, PackageError,
+    RequestedCapability, ServerRuntime, ViewOpens, ViewPlace, MAX_FILES, MAX_MANIFEST_BYTES,
+    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use serde_json::{json, Value};
@@ -447,17 +448,96 @@ fn a_manifest_may_ask_for_notifications_and_a_tray_item_and_nothing_else() {
 }
 
 #[test]
-fn spec_plugin_007_a_manifest_may_ask_for_the_sidebar_and_nowhere_else() {
+fn spec_apppane_001_a_manifest_names_its_views_and_their_places() {
     let mut input = manifest(vec![declaration("index.html", b"abc")]);
-    assert_eq!(parse_manifest(encoded(&input)).unwrap().place(), None);
-    input["place"] = json!("sidebar");
+    let plain = parse_manifest(encoded(&input)).unwrap();
+    let [whole] = plain.views() else {
+        panic!("an app that declares no views has one")
+    };
     assert_eq!(
-        parse_manifest(encoded(&input)).unwrap().place(),
-        Some(AppPlace::Sidebar)
+        (whole.id(), whole.title(), whole.places(), whole.opens()),
+        ("main", None, &[ViewPlace::Pane][..], ViewOpens::Here)
     );
-    input["place"] = json!("dock");
+    assert!(!plain.asks_for_sidebar());
+
+    input["views"] = json!([
+        {"id": "home", "title": "Semester", "places": ["sidebar", "pane"]},
+        {"id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside"},
+    ]);
+    let parsed = parse_manifest(encoded(&input)).unwrap();
+    let named: Vec<_> = parsed
+        .views()
+        .iter()
+        .map(|view| {
+            (
+                view.id(),
+                view.title(),
+                view.places().to_vec(),
+                view.opens(),
+            )
+        })
+        .collect();
     assert_eq!(
-        parse_manifest(encoded(&input)).unwrap_err(),
-        PackageError::InvalidPlace
+        named,
+        [
+            (
+                "home",
+                Some("Semester"),
+                vec![ViewPlace::Sidebar, ViewPlace::Pane],
+                ViewOpens::Here
+            ),
+            (
+                "aside",
+                Some("Side chat"),
+                vec![ViewPlace::Pane],
+                ViewOpens::Beside
+            ),
+        ]
+    );
+    assert!(parsed.asks_for_sidebar());
+}
+
+#[test]
+fn spec_apppane_001_views_nessa_cannot_offer_are_refused() {
+    let view = |id: &str, title: &str, places: serde_json::Value| json!({"id": id, "title": title, "places": places});
+    let pane = || json!(["pane"]);
+    let long_title = "a".repeat(MAX_VIEW_TITLE_CHARS + 1);
+    let mut input = manifest(vec![declaration("index.html", b"abc")]);
+    for invalid in [
+        json!([]),
+        json!([view("a", "A", json!([]))]),
+        json!([view("a", "A", json!(["dock"]))]),
+        json!([view("a", "A", json!(["pane", "pane"]))]),
+        json!([view("a", "A", pane()), view("a", "B", pane())]),
+        json!([
+            view("a", "A", json!(["sidebar"])),
+            view("b", "B", json!(["sidebar"]))
+        ]),
+        json!([view("", "A", pane())]),
+        json!([view("A", "A", pane())]),
+        json!([view("a:b", "A", pane())]),
+        json!([view(&"a".repeat(33), "A", pane())]),
+        json!([view("a", "", pane())]),
+        json!([view("a", " A", pane())]),
+        json!([view("a", "A\u{202e}B", pane())]),
+        json!([view("a", &long_title, pane())]),
+        json!([{"id": "a", "title": "A", "places": ["pane"], "opens": "over"}]),
+        json!((0..=MAX_VIEWS)
+            .map(|at| view(&format!("v{at}"), "A", pane()))
+            .collect::<Vec<_>>()),
+    ] {
+        input["views"] = invalid.clone();
+        assert_eq!(
+            parse_manifest(encoded(&input)).unwrap_err(),
+            PackageError::InvalidViews,
+            "{invalid}"
+        );
+    }
+    input["views"] = json!((0..MAX_VIEWS)
+        .map(|at| view(&format!("v{at}"), &"é".repeat(MAX_VIEW_TITLE_CHARS), pane()))
+        .collect::<Vec<_>>());
+    assert_eq!(
+        parse_manifest(encoded(&input)).unwrap().views().len(),
+        MAX_VIEWS
     );
 }

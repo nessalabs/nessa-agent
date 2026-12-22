@@ -3,7 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 
 const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
 const BROWSER_TOOLBAR = ".workspace-browser-toolbar"
-const ADDRESS_BAR = 'button[aria-label="Web address"]'
+const ADDRESS_BAR = 'input[aria-label="Web address"]'
 
 export default story(
   {

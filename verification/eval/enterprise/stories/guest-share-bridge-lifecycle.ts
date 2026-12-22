@@ -10,6 +10,7 @@ import {
   waitForDirectorySync,
   type HostedIdentityProvider,
 } from "../../src/index.ts"
+import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { realTimer } from "../../src/time.ts"
 import {
@@ -50,10 +51,7 @@ export default story(
     },
   },
   async ({ world, agents, seed, abort }) => {
-    const gatewayBin =
-      process.env.NESSA_EVAL_BINARY ??
-      process.env.MCP_LIVE_NESSA ??
-      join(repoRoot, "target/debug/nessa")
+    const gatewayBin = gatewayExecutable(undefined, process.env, repoRoot)
 
     let admin: HostedSession | undefined
     let owner: HostedSession | undefined

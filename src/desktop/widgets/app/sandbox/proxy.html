@@ -155,6 +155,8 @@
               meta.setAttribute("http-equiv", "Content-Security-Policy")
               meta.setAttribute("content", policy)
               document.head.appendChild(meta)
+              if (params.scheme === "light" || params.scheme === "dark")
+                document.documentElement.style.colorScheme = params.scheme
               hostOrigin = event.origin
               window.addEventListener("securitypolicyviolation", function (violation) {
                 var origin

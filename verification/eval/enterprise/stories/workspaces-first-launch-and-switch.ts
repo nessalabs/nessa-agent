@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { join } from "node:path"
 import {
   closeSettings,
   gateway,
@@ -8,6 +7,7 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { startHostedOrgGateway, writeNativeConfig } from "../guest-topology.ts"
 import {
@@ -41,10 +41,7 @@ export default story(
     writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
     await world.server.restart()
 
-    const gatewayBin =
-      process.env.NESSA_EVAL_BINARY ??
-      process.env.MCP_LIVE_NESSA ??
-      join(repoRoot, "target/debug/nessa")
+    const gatewayBin = gatewayExecutable(undefined, process.env, repoRoot)
     const wallNow = () => world.clock.wallNow()
 
     const org = await startHostedOrgGateway(

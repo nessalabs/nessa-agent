@@ -120,6 +120,24 @@ describe("publishing what the window shows", () => {
     ])
   })
 
+  it("[APPPANE-006|unit|window-names-app-view] says an app's pane by its app and view", async () => {
+    const fake = fakeClient()
+    const app = { appId: "notes", view: "aside" }
+    publisherOver(fake).publisher.publish({
+      ...window(id),
+      columns: [
+        {
+          widthPercent: 100,
+          panes: [{ heightPercent: 100, focused: true, item: { kind: "app", app } }],
+        },
+      ],
+    })
+    await settle()
+    expect(fake.sent).toMatchObject([
+      { window: { columns: [{ panes: [{ item: { kind: "app", app } }] }] } },
+    ])
+  })
+
   it("says the focused chat's panel through each of its states", async () => {
     const subagents = { plugin: "subagents", id: "chat" }
     const app = { plugin: "mcp:huddle", id: "call-1" }

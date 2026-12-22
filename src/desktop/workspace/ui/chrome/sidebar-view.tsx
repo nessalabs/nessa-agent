@@ -29,6 +29,13 @@ import {
   type SidebarViewEvent,
   type SidebarViewState,
 } from "../../model/sidebar-view"
+import type { AppViewEntry } from "../../model/app-view"
+import {
+  AppContent,
+  PaneViews,
+  useAppContent,
+  type AppContentRenderer,
+} from "../app-content"
 import { SidebarRow } from "../source-list/sidebar-row"
 import "./sidebar-view.css"
 import { appName } from "../../../installed-apps/model/app-name"
@@ -122,9 +129,9 @@ export function useSidebarView(): SidebarView | null {
 export type PageId = SidebarPlaceId | "shared" | "library" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
-const AppContent = createContext<((appId: string) => ReactNode) | null>(null)
 const MountedAppIds = createContext<readonly string[] | undefined>(undefined)
 const TopRows = createContext<ReactNode>(null)
+const noPaneViews: readonly AppViewEntry[] = []
 
 export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
 
@@ -163,12 +170,14 @@ const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
 export function PlaceContentProvider({
   views,
   appView = null,
+  paneViews = noPaneViews,
   mountedAppIds,
   rows = null,
   children,
 }: {
   views: Readonly<Partial<Record<PageId, ReactNode>>>
-  appView?: ((appId: string) => ReactNode) | null
+  appView?: AppContentRenderer | null
+  paneViews?: readonly AppViewEntry[]
   mountedAppIds?: readonly string[]
   rows?: ReactNode
   children: ReactNode
@@ -176,9 +185,11 @@ export function PlaceContentProvider({
   return (
     <PlaceContent.Provider value={views}>
       <AppContent.Provider value={appView}>
-        <MountedAppIds.Provider value={mountedAppIds}>
-          <TopRows.Provider value={rows}>{children}</TopRows.Provider>
-        </MountedAppIds.Provider>
+        <PaneViews.Provider value={paneViews}>
+          <MountedAppIds.Provider value={mountedAppIds}>
+            <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+          </MountedAppIds.Provider>
+        </PaneViews.Provider>
       </AppContent.Provider>
     </PlaceContent.Provider>
   )
@@ -289,7 +300,7 @@ const besideTheSidebar = ".workspace-content, .workspace-overview-layer, .worksp
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
-  const appView = useContext(AppContent)
+  const appView = useAppContent()
   const mountedAppIds = useContext(MountedAppIds)
   const [keptApps, setKeptApps] = useState<readonly string[]>([])
   const activeAppId = view?.state.view === "app" ? view.state.appId : undefined
@@ -331,7 +342,7 @@ export function PlaceView() {
           label={appName(appId)}
           active={activeAppId === appId}
         >
-          {appView?.(appId)}
+          {appView?.({ appId, place: "sidebar" })}
         </PlacePage>
       ))}
     </>

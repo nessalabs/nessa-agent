@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
   pageListening,
+  pagePressed,
+  pageFocused,
+  pageKey,
   type FrameBridgeLink,
 } from "./sandboxed-document-frame"
 
@@ -148,5 +151,87 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     const second = recorder()
     render(second.link, () => {})
     expect(second.said).toEqual(["opened"])
+  })
+})
+
+describe("a press in the page (APPPANE-003)", () => {
+  function proofGiven(): string {
+    const view = container.querySelector("iframe")?.contentWindow
+    if (!view) throw new Error("no frame")
+    const post = vi.spyOn(view, "postMessage").mockImplementation(() => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    const sent = JSON.stringify(post.mock.calls)
+    const proof = /proof=\\+"([0-9a-f-]{36})/.exec(sent)?.[1]
+    if (!proof) throw new Error("the page was given no proof")
+    return proof
+  }
+
+  it("[APPPANE-003|unit|press-focuses-pane] is heard only from Nessa's own script in this page", () => {
+    let presses = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => (presses += 1)}
+        />,
+      ),
+    )
+    const proof = proofGiven()
+    const pressed = { jsonrpc: "2.0", method: pagePressed, params: { proof } }
+    say({ jsonrpc: "2.0", method: pagePressed })
+    say({ ...pressed, params: { proof: "guessed" } })
+    expect(presses).toBe(0)
+    say(pressed, window)
+    expect(presses).toBe(0)
+    say(pressed)
+    expect(presses).toBe(1)
+  })
+
+  it("[APPPANE-003|test|the-windows-key-leaves-the-page] hands the window its one key only while its own frame has the keyboard", () => {
+    let keys = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onHostKey={() => (keys += 1)}
+        />,
+      ),
+    )
+    const key = { jsonrpc: "2.0", method: pageKey, params: { proof: proofGiven() } }
+    say(key)
+    expect(keys).toBe(0)
+    container.querySelector("iframe")?.focus()
+    say({ jsonrpc: "2.0", method: pageKey })
+    say(key, window)
+    expect(keys).toBe(0)
+    say(key)
+    expect(keys).toBe(1)
+  })
+
+  it("[APPPANE-003|test|the-windows-key-leaves-the-page] ignores the key of a page that has just taken the keyboard", () => {
+    let keys = 0
+    act(() =>
+      root.render(
+        <SandboxedDocumentFrame
+          html="<p>app</p>"
+          title="App"
+          sandbox={sandbox}
+          onPressed={() => {}}
+          onHostKey={() => (keys += 1)}
+        />,
+      ),
+    )
+    const params = { proof: proofGiven() }
+    container.querySelector("iframe")?.focus()
+    say({ jsonrpc: "2.0", method: pageFocused })
+    say({ jsonrpc: "2.0", method: pageKey, params })
+    expect(keys).toBe(0)
+    say({ jsonrpc: "2.0", method: pagePressed, params })
+    say({ jsonrpc: "2.0", method: pageKey, params })
+    expect(keys).toBe(1)
   })
 })

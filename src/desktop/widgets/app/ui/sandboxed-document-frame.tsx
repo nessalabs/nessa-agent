@@ -3,10 +3,16 @@ import { appDocument, cspPolicy } from "../model/csp"
 import { copyJson } from "../model/json-rpc"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
+import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../application/ports"
+import type { ChordEvent } from "../../../model/keyboard"
 
 export const pageOpenLink = "ui/open-link"
 export const pageSaveFile = "ui/save-file"
+export const pagePressed = "ui/pressed"
+export const pageFocused = "ui/focused"
+export const pageKey = "ui/key"
+export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = "nessa/host-context"
 export const pageCall = "nessa/call"
 export const pageListening = "nessa/ready"
@@ -112,7 +118,42 @@ if(url.protocol!=="https:"&&url.protocol!=="http:"&&url.protocol!=="mailto:")ret
 if(url.host==="page.invalid")return;
 event.preventDefault();
 parent.postMessage({jsonrpc:"2.0",method:"${pageOpenLink}",params:{url:url.href}},"*")
-},true)})()</script>`
+},true);
+})()</script>`
+
+function pressScript(proof: string): string {
+  return `<script>(function(){
+document.currentScript.remove();
+var host=parent,proof=${JSON.stringify(proof)},field=null;
+window.addEventListener("focusin",function(event){field=event.target},true);
+window.addEventListener("message",function(event){
+if(event.source!==host||!event.data||event.data.method!=="${keyboardReturned}")return;
+event.stopImmediatePropagation();
+window.focus();
+if(field&&field.isConnected)field.focus({preventScroll:true})
+},true);
+window.addEventListener("pointerdown",function(event){
+field=null;
+if(event.isTrusted)host.postMessage({jsonrpc:"2.0",method:"${pagePressed}",params:{proof:proof}},"*")
+},true);
+window.addEventListener("focus",function(){
+host.postMessage({jsonrpc:"2.0",method:"${pageFocused}"},"*")
+})
+})()</script>`
+}
+
+function keyScript(key: ChordEvent, proof: string): string {
+  return `<script>(function(){
+document.currentScript.remove();
+var host=parent,key=${JSON.stringify(key)},read=Reflect.apply,parts=Object.keys(key).map(function(name){return{is:key[name],get:Object.getOwnPropertyDescriptor(KeyboardEvent.prototype,name).get}}),proof=${JSON.stringify(proof)};
+window.addEventListener("keydown",function(event){
+for(var at=0;at<parts.length;at+=1)if(read(parts[at].get,event,[])!==parts[at].is)return;
+event.preventDefault();
+event.stopImmediatePropagation();
+if(event.isTrusted&&!event.repeat)host.postMessage({jsonrpc:"2.0",method:"${pageKey}",params:{proof:proof}},"*")
+},true)
+})()</script>`
+}
 
 function sanitizeCssValue(value: string): string {
   return value.replace(/[<>};]/g, "").trim()
@@ -160,11 +201,12 @@ export function sandboxedDocument(
     readonly theme: "light" | "dark"
     readonly tokens: Readonly<Record<string, string>>
   },
+  host?: { readonly proof: string; readonly key?: ChordEvent },
 ): string {
-  const prefix = hostTheme
-    ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) + linkScript
-    : linkScript
-  return appDocument(prefix + html, noNetwork)
+  const tokens = hostTheme ? hostTokensStyle(hostTheme.theme, hostTheme.tokens) : ""
+  const presses = host ? pressScript(host.proof) : ""
+  const keys = host?.key ? keyScript(host.key, host.proof) : ""
+  return appDocument(tokens + linkScript + presses + keys + html, noNetwork)
 }
 
 export function openableLink(url: unknown): string | undefined {
@@ -195,6 +237,10 @@ export function SandboxedDocumentFrame({
   injectHostTokens = false,
   onOpenLink,
   onSaveFile,
+  onPressed,
+  onKeepsTakingKeys,
+  hostKey,
+  onHostKey,
   onReady,
   onTimeout,
   onCrashed,
@@ -208,6 +254,10 @@ export function SandboxedDocumentFrame({
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
   onSaveFile?: (file: ExportableFile) => void
+  onPressed?: () => void
+  onKeepsTakingKeys?: () => void
+  hostKey?: ChordEvent
+  onHostKey?: () => void
   onReady?: () => void
   onTimeout?: () => void
   onCrashed?: () => void
@@ -219,16 +269,48 @@ export function SandboxedDocumentFrame({
   const ready = useRef(false)
   const injectRef = useRef(injectHostTokens)
   injectRef.current = injectHostTokens
+  const hostKeyRef = useRef(hostKey)
+  hostKeyRef.current = hostKey
   const callbacks = useRef({
     onOpenLink,
     onSaveFile,
+    onPressed,
+    onKeepsTakingKeys,
+    onHostKey,
     onReady,
     onTimeout,
     onCrashed,
     bridge,
   })
-  callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed, bridge }
+  callbacks.current = {
+    onOpenLink,
+    onSaveFile,
+    onPressed,
+    onKeepsTakingKeys,
+    onHostKey,
+    onReady,
+    onTimeout,
+    onCrashed,
+    bridge,
+  }
   const poster = useRef<((message: unknown) => void) | undefined>(undefined)
+  const guard = useRef<FrameFocusGuard | undefined>(undefined)
+  const guarded = onPressed !== undefined
+  useEffect(() => {
+    if (!guarded || !frame.current) return
+    const made = guardFrameFocus(frame.current, {
+      held: () => callbacks.current.onPressed?.(),
+      returned: () =>
+        poster.current?.({ jsonrpc: "2.0", method: keyboardReturned, params: {} }),
+      keepsTaking: () => callbacks.current.onKeepsTakingKeys?.(),
+    })
+    guard.current = made
+    return () => {
+      guard.current = undefined
+      made.end()
+    }
+  }, [guarded, sandbox, html, remounts])
+
   const listening = useRef(false)
 
   useEffect(() => {
@@ -242,6 +324,9 @@ export function SandboxedDocumentFrame({
     const view = element?.ownerDocument.defaultView
     if (!element || !view) return
     ready.current = false
+    let proof = crypto.randomUUID()
+    const proven = (params: unknown) =>
+      (params as { proof?: unknown } | undefined)?.proof === proof
     const documentLeft = () => {
       if (!poster.current) return
       poster.current = undefined
@@ -261,6 +346,7 @@ export function SandboxedDocumentFrame({
       if (message.method === sandboxMethods.proxyReady) {
         view.clearTimeout(deadline)
         ready.current = true
+        proof = crypto.randomUUID()
         const hostTheme = injectRef.current
           ? readNessaHostTheme(element.ownerDocument)
           : undefined
@@ -269,9 +355,13 @@ export function SandboxedDocumentFrame({
             jsonrpc: "2.0",
             method: sandboxMethods.resourceReady,
             params: {
-              html: sandboxedDocument(html, hostTheme),
+              html: sandboxedDocument(html, hostTheme, {
+                proof,
+                key: hostKeyRef.current,
+              }),
               policy: cspPolicy(noNetwork),
               allow: "",
+              ...(hostTheme ? { scheme: hostTheme.theme } : {}),
               checkWithin: 10_000,
             },
           },
@@ -300,6 +390,15 @@ export function SandboxedDocumentFrame({
       ) {
         const file = exportableFile(message.params)
         if (file) callbacks.current.onSaveFile?.(file)
+      } else if (message.method === pagePressed) {
+        if (proven(message.params)) guard.current?.pressed()
+      } else if (message.method === pageFocused) {
+        guard.current?.focused(event.timeStamp)
+      } else if (message.method === pageKey) {
+        const held = guard.current
+          ? guard.current.holds()
+          : view.document.activeElement === element
+        if (held && proven(message.params)) callbacks.current.onHostKey?.()
       } else if (message.method === pageListening && poster.current) {
         listening.current = true
         callbacks.current.bridge?.listening()

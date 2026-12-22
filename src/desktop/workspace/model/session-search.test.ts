@@ -165,4 +165,34 @@ describe("the switcher's rows", () => {
     expect(match?.kind === "terminal" && match.hits).toEqual([6, 7, 8, 9, 10])
     expect(rows.at(-1)?.kind).toBe("new")
   })
+
+  it("[APPPANE-002|unit|view-in-switcher] offers each view a pane can show, by its title or its app's name", () => {
+    const appViews = [
+      {
+        appId: "notes",
+        view: "aside",
+        title: "Side chat",
+        appName: "Notes",
+        opens: "beside" as const,
+      },
+      {
+        appId: "maps",
+        view: "main",
+        title: "Maps",
+        appName: "Maps",
+        opens: "here" as const,
+      },
+    ]
+    const offered = (query: string) =>
+      switcherRows({ query, sessions: [], channels, channelId: "gateway", appViews })
+        .filter((row) => row.kind === "app")
+        .map((row) => [row.group, row.entry.view, row.hits.length])
+    expect(offered("")).toEqual([
+      ["Apps", "aside", 0],
+      ["Apps", "main", 0],
+    ])
+    expect(offered("side")).toEqual([["Apps", "aside", 4]])
+    expect(offered("notes")).toEqual([["Apps", "aside", 0]])
+    expect(offered("zzz")).toEqual([])
+  })
 })

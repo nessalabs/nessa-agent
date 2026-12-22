@@ -1,3 +1,4 @@
+import { isGeneral } from "../../model/general-tabs"
 import { createSelector, isAnyOf, type Action } from "@reduxjs/toolkit"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import {
@@ -82,8 +83,10 @@ const opens = isAnyOf(
   workspaceActions.focusPane,
   workspaceActions.openSession,
   workspaceActions.openTerminal,
+  workspaceActions.openApp,
   workspaceActions.openedBeside,
   workspaceActions.openedTerminalBeside,
+  workspaceActions.openedAppBeside,
   workspaceActions.openPage,
   workspaceActions.openedPageBeside,
   workspaceActions.pageDropped,
@@ -488,6 +491,14 @@ function coordinatorAlone(state: Root, action: Action): Action {
   return placesActions.splitToTab(target)
 }
 
+const opensApp = isAnyOf(workspaceActions.openApp, workspaceActions.openedAppBeside)
+
+function besideATab(state: Root, action: Action): Action {
+  if (!workspaceActions.openApp.match(action) || shownTab(state.issues.places) === null)
+    return action
+  return workspaceActions.openedAppBeside(action.payload)
+}
+
 function closedWith(state: Root, action: Action): Root {
   const key = placesActions.tabClosed.match(action)
     ? `${action.payload.project}/${action.payload.tab}`
@@ -558,8 +569,26 @@ function keepingPages(reducer: RootReducer): RootReducer {
 }
 
 function projectTabs(reducer: RootReducer): RootReducer {
-  return (state, given) => {
-    const action = state?.issues === undefined ? given : coordinatorAlone(state, given)
+  const reduce: RootReducer = (held, given) => {
+    const shown = held?.issues === undefined ? null : shownTab(held.issues.places)
+    const state =
+      held !== undefined &&
+      shown !== null &&
+      !isGeneral(shown.project) &&
+      opensApp(given) &&
+      drawnConversation(held.issues.places) === null
+        ? reduce(
+            held,
+            placesActions.leadShown({
+              project: shown.project,
+              draftId: given.payload.draftId,
+            }),
+          )
+        : held
+    const action =
+      state?.issues === undefined
+        ? given
+        : besideATab(state, coordinatorAlone(state, given))
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     const forgot = forgetGone(state, reduced)
@@ -597,6 +626,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     )
     return followPanes(state, next, moved, focused)
   }
+  return reduce
 }
 
 function leftBesidePage(

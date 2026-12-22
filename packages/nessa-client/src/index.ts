@@ -355,6 +355,7 @@ export {
   type AppDesktopRequest,
   type AppTrust,
   type AppSetupView,
+  type AppView,
   AppServerRuntime,
   type AppServer,
   type AppsIssueCredentialResult,

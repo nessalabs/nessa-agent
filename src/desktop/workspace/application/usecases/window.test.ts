@@ -5,7 +5,7 @@ import { roomyGrid, shownBy, testIndex, listedWorkspace } from "../../testing"
 import { type WorkspaceState } from "../workspace-state"
 import { closePanelTab, openWidgetInPanel, showPanelTab } from "./chat-panel"
 import { showContent, toggleSessionList, toggleSidebar } from "./navigation"
-import { createDraft, focusPane, openBeside } from "./panes"
+import { createDraft, focusPane, openApp, openBeside } from "./panes"
 import { indexLoaded } from "./updates"
 import { arrangementShown, panelShown, shownWindow } from "./window"
 
@@ -74,6 +74,12 @@ describe("what the window shows", () => {
       room: roomyGrid,
     })
     expect(shownWindow(drafted)?.columns[1].panes[0].item).toEqual({ kind: "draft" })
+  })
+
+  it("[APPPANE-006|unit|window-names-app-view] names an app's pane by its app and view", () => {
+    const app = { appId: "notes", view: "aside" }
+    const shown = shownWindow(openApp(inColumns(), { app }))
+    expect(shown?.columns[0]?.panes[0]?.item).toEqual({ kind: "app", app })
   })
 
   it("names a widget over the panes", () => {

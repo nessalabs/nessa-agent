@@ -62,6 +62,7 @@ import {
   type SettingsTab,
   type SettingsTabId,
 } from "../model/settings-catalogue"
+import { giveKeyboardBack } from "../../widgets/app/adapters/dom/frame-focus"
 import { isSettingsKey } from "../model/settings-keys"
 
 /** ⌘B shows and hides Settings' sidebar, as it does the window's. */
@@ -292,7 +293,7 @@ export function useSettingsSurface({
     rootRef.current?.focus()
     return () => {
       if (opener && opener !== document.body && opener.isConnected)
-        opener.focus({ preventScroll: true })
+        giveKeyboardBack(opener)
       else focusInFront(document, performanceFocusClock)
     }
   }, [])
