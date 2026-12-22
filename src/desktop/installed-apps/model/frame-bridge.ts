@@ -41,7 +41,6 @@ export interface BridgeState {
   readonly listening: boolean
   readonly pressed: boolean
   readonly tabsDrawn: boolean
-  readonly allowed: boolean
 }
 
 export type BridgeRefusal =
@@ -119,7 +118,6 @@ export function openBridge(
     listening: false,
     pressed: false,
     tabsDrawn: false,
-    allowed: false,
   }
 }
 
@@ -271,29 +269,21 @@ export function bridgeStep(
           waiting: [],
           sent: [],
           ended: state.ended || event.ended,
-          allowed: false,
         },
         [
           ...owed
             .filter((call) => call.document === state.document)
             .flatMap((call) => refuse(call, code)),
-          ...(state.allowed ? [{ kind: "tabsEnded" } as const] : []),
+          { kind: "tabsEnded" },
         ],
       ]
     }
     case "answered": {
       const held = state.sent.find((each) => sameCall(each, event.call))
       if (!held) return [state, []]
-      const sent = state.sent.filter((each) => each !== held)
-      if (held.document !== state.document) return [{ ...state, sent }, []]
-      const effects = answerTo(held, event.answer)
-      const opened = effects.some((effect) => effect.kind === "openTab")
-      const off = effects.some(
-        (effect) => effect.kind === "tabRefused" && effect.code === "app_tabs_off",
-      )
       return [
-        { ...state, sent, allowed: opened || (state.allowed && !off) },
-        off && state.allowed ? [...effects, { kind: "tabsEnded" }] : effects,
+        { ...state, sent: state.sent.filter((each) => each !== held) },
+        held.document === state.document ? answerTo(held, event.answer) : [],
       ]
     }
     case "documentLeft":

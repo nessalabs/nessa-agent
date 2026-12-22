@@ -117,8 +117,7 @@ export function frameBridge(
       if (ended) return
       ended = true
       post = undefined
-      if (state.allowed) tabs.ended()
-      sessions?.release(appId, holder)
+      if (sessions?.release(appId, holder)) tabs.ended()
     },
   }
 }

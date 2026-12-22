@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest"
-import { loadWorkspace } from "../../../workspace/adapters/store/commands"
+import { followWorkspace, loadWorkspace } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
-import { fakeSource, settle, testStore } from "../../../workspace/testing"
+import { fakeSource, settle, summary, testStore } from "../../../workspace/testing"
 import { leadTab } from "../../model/project-tabs"
 import { listedApps, placesEnded } from "../../model/app-places"
 import { appSpaceOf } from "../../model/space"
-import { openAppTab, type AppTabAsked } from "./app-tabs-commands"
+import { openAppTab, openAppTabOnceListed, type AppTabAsked } from "./app-tabs-commands"
 import { placesActions, selectHeldApps, tabsOf, type PlacesState } from "./places-slice"
-import { showProject } from "./project-tabs-commands"
+import { selectTab, showProject } from "./project-tabs-commands"
 
 const app = appSpaceOf("notes")
 const url = "https://a.test/"
@@ -55,6 +55,9 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     expect(pane && JSON.stringify(pane)).toContain(session)
     store.dispatch(workspaceActions.focusPane({ pane: pane?.focused ?? 0 }))
     expect(places().shown).toEqual({ kind: "project", project: app })
+    store.dispatch(selectTab(app, leadTab))
+    expect(places().shown).toEqual({ kind: "project", project: app })
+    expect(tabsOf(places(), app).front).toBe(leadTab)
   })
 
   it("says so when the chat is not loaded here", async () => {
@@ -63,6 +66,65 @@ describe("[APPTAB-004|unit|opens-in-the-apps-place] a tab an app was allowed", (
     const chat = { kind: "chat", conversationId: "gone" } as const
     expect(store.dispatch(openAppTab(ask({ tab: chat })))).toBe(false)
     expect(places()).toBe(before)
+  })
+})
+
+describe("[APPTAB-004|unit|opens-once-listed] a chat the window hasn't listed yet", () => {
+  const chat = { kind: "chat", conversationId: "new" } as const
+
+  async function asked() {
+    const source = fakeSource()
+    const store = testStore(source)
+    await store.dispatch(loadWorkspace())
+    store.dispatch(followWorkspace())
+    await settle()
+    store.dispatch(showProject(app))
+    const settled: boolean[] = []
+    const timers: (() => void)[] = []
+    const cancelled: true[] = []
+    const stop = openAppTabOnceListed(
+      store,
+      () => ask({ tab: chat }),
+      (_ms, run) => {
+        timers.push(run)
+        return () => cancelled.push(true)
+      },
+      (opened) => settled.push(opened),
+    )
+    const list = async () => {
+      source.emit({ kind: "session", session: summary("new", "desktop", 900) })
+      await settle()
+    }
+    const tabs = () =>
+      tabsOf(
+        (store.getState() as unknown as { issues: { places: PlacesState } }).issues
+          .places,
+        app,
+      ).tabs.map((tab) => tab.id)
+    return { settled, timers, cancelled, stop, list, tabs }
+  }
+
+  it("opens once, when it is listed", async () => {
+    const { settled, cancelled, list, tabs } = await asked()
+    expect([settled, tabs()]).toEqual([[], []])
+    await list()
+    expect([settled, tabs(), cancelled]).toEqual([[true], ["chat:new"], [true]])
+    await list()
+    expect(settled).toEqual([true])
+  })
+
+  it("is refused when it never is", async () => {
+    const { settled, timers, list, tabs } = await asked()
+    timers[0]?.()
+    await list()
+    expect([settled, tabs()]).toEqual([[false], []])
+  })
+
+  it("opens nothing once the app's page has gone", async () => {
+    const { settled, stop, list, tabs } = await asked()
+    stop()
+    await list()
+    expect([settled, tabs()]).toEqual([[], []])
   })
 })
 

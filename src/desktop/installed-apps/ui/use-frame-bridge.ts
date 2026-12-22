@@ -33,15 +33,31 @@ export function useFrameBridge(
     const { title, detail } = refusalWords(appName(appId), code)
     raise({ key: failure, title, body: detail })
   }
+  const covered = sidebar !== null && sidebar.state.view !== "tasks"
+  const inView = useRef<"home" | "pane" | null>(null)
+  inView.current = covered ? null : place === "pane" ? "pane" : "home"
+  const waits = useRef(new Set<{ stop: () => void }>())
+  const stopWaiting = () => {
+    for (const wait of waits.current) wait.stop()
+    waits.current.clear()
+  }
   tabs.current = {
     refused,
-    ended: () => appTabs.forget(appId),
+    ended: () => {
+      stopWaiting()
+      appTabs.forget(appId)
+    },
     open: (tab, opens) => {
-      const beside = place === "pane" ? "pane" : "home"
-      const covered = sidebar !== null && sidebar.state.view !== "tasks"
-      const inView = covered ? null : beside
-      if (appTabs.open({ appId, tab, opens, inView })) resolve(failure)
-      else refused("app_tab_not_loaded")
+      const wait = { stop: () => {} }
+      waits.current.add(wait)
+      wait.stop = appTabs.open(
+        () => ({ appId, tab, opens, inView: inView.current }),
+        (opened) => {
+          waits.current.delete(wait)
+          if (opened) resolve(failure)
+          else refused("app_tab_not_loaded")
+        },
+      )
     },
   }
   useEffect(() => {
@@ -51,7 +67,10 @@ export function useFrameBridge(
       ended: () => tabs.current?.ended(),
     })
     setBridge(made)
-    return () => made.end()
+    return () => {
+      stopWaiting()
+      made.end()
+    }
   }, [appId, view, place, appSessions])
   useEffect(() => {
     bridge?.project(projectId)

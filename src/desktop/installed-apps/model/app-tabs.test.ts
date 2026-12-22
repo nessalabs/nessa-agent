@@ -137,12 +137,7 @@ function advance(step: Step) {
       if (effect.kind === "openTab") allowed = true
       if (effect.kind === "tabsEnded") allowed = false
     }
-    const turnedOff =
-      event.type === "answered" &&
-      event.answer.kind === "error" &&
-      world.paid.some(is(event.call as Ask))
-    if (allowed && (bridge.session !== "open" || turnedOff))
-      broken.add("openingsEndWithTheirSession")
+    if (allowed && bridge.session !== "open") broken.add("openingsEndWithTheirSession")
     return {
       bridge,
       press,
@@ -222,7 +217,6 @@ describe("tabs an app opens", () => {
               {
                 ...state,
                 sent: state.sent.filter((call) => call !== event.call),
-                allowed: true,
               },
               [
                 {

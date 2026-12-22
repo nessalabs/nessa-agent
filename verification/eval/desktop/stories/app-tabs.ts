@@ -11,32 +11,48 @@ const SITE = "https://nessa.test/"
 
 const html = `<!doctype html><html><body>
 <output id="run"></output><output id="said"></output><output id="project"></output>
-<button id="page">Open the site</button><button id="chat">Open my chat</button>
+<button id="page">Open the site</button><button id="chat">Start a chat</button>
 <button id="other">Open another chat</button><button id="twice">Open two</button>
-<button id="late">Open by itself</button><input id="which" />
+<input id="which" />
 <script>
 var next = 0, asked = {}, said = document.getElementById("said")
 document.getElementById("run").textContent = Math.random().toString(36).slice(2)
-function open(tab) {
+function call(method, params) {
   next += 1
-  asked[next] = tab.kind
   parent.postMessage({ jsonrpc: "2.0", id: next, method: "nessa/call",
-    params: { method: "tab.open", params: tab } }, "*")
+    params: { method: method, params: params } }, "*")
+  return next
 }
+function open(tab) { asked[call("tab.open", tab)] = tab.kind }
 var site = { kind: "page", url: "${SITE}" }
 function chat() { return { kind: "chat", conversationId: document.getElementById("which").value } }
 document.getElementById("page").onclick = function () { open(site) }
-document.getElementById("chat").onclick = function () { open(chat()) }
+var made = 0, sent = 0, own = ""
+document.getElementById("chat").onclick = function () {
+  own = crypto.randomUUID()
+  made = call("conversation.create", { conversationId: own, requestId: crypto.randomUUID(),
+    agent: "claude", channelId: document.getElementById("project").textContent })
+}
 document.getElementById("other").onclick = function () { open(chat()) }
 document.getElementById("twice").onclick = function () { open(site); open(site) }
-document.getElementById("late").onclick = function () {
-  setTimeout(function () { open(site); setTimeout(function () { open(site) }, 50) }, 0)
-}
 addEventListener("message", function (event) {
   var told = event.data
   if (!told) return
   if (told.method === "nessa/app-context")
     document.getElementById("project").textContent = told.params.projectId || ""
+  if (told.id === made && made) {
+    made = 0
+    if (told.error) said.textContent += "create:" + told.error.message + " "
+    else sent = call("conversation.send", { conversationId: own, text: "Plan my week",
+      requestId: crypto.randomUUID(), executionId: crypto.randomUUID(), attachments: [], files: [] })
+    return
+  }
+  if (told.id === sent && sent) {
+    sent = 0
+    if (told.error) said.textContent += "send:" + told.error.message + " "
+    else open({ kind: "chat", conversationId: own })
+    return
+  }
   if (asked[told.id] === undefined) return
   said.textContent += told.error ? told.error.message + " " : told.result.opens.join("+") + " "
   delete asked[told.id]
@@ -51,7 +67,7 @@ function semesterNotes() {
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     icon: null,
-    requestedCapabilities: ["tabs"],
+    requestedCapabilities: ["create", "send", "tabs"],
     views: [{ id: "home", title: "Semester", places: ["sidebar"] }],
     assets: [
       {
@@ -75,7 +91,7 @@ export default story(
     world: appWorld(),
   },
   async ({ people, abort }) => {
-    const owner = await people.owner.client()
+    const owner = await people.owner.app()
     const pkg = semesterNotes()
     const review = await owner.apps.review(pkg)
     await owner.apps.install(pkg, review.digest, randomUUID())
@@ -83,12 +99,6 @@ export default story(
     const project = (await owner.apps.installed()).find((app) => app.appId === APP)?.setup
       ?.projectId
     assert.ok(project, "setup made the app's own project")
-    const own = randomUUID()
-    await owner.conversation.create({
-      conversationId: own,
-      agent: AGENT,
-      channelId: project,
-    })
     const elsewhere = randomUUID()
     await owner.conversation.create({ conversationId: elsewhere, agent: AGENT })
 
@@ -147,7 +157,6 @@ export default story(
     )
 
     await back()
-    await inside.locator("#which").fill(own)
     await press("chat")
     await home.waitFor({ state: "hidden" })
     await page.locator("article[data-pane-key] textarea").first().waitFor()
@@ -194,6 +203,7 @@ export default story(
     assert.equal(await tabs.count(), 3, "tabs already open stay")
     assert.equal(await inside.locator("#run").textContent(), run)
 
+    await row.click()
     await openAppPage(page, abort, APP)
     await uninstallApp(page, abort, APP)
     await closeSettings(page, abort)

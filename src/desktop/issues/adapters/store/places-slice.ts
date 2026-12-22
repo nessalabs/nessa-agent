@@ -474,7 +474,10 @@ const placesSlice = createSlice({
     appOpeningsAnswered: (
       state,
       { payload }: PayloadAction<{ appId: string; opens: readonly AppOpening[] }>,
-    ) => ({ ...state, apps: { ...state.apps, [payload.appId]: payload.opens } }),
+    ) =>
+      payload.opens.length === 0 && !Object.hasOwn(state.apps, payload.appId)
+        ? state
+        : { ...state, apps: { ...state.apps, [payload.appId]: payload.opens } },
     appTabOpened: (
       state,
       {

@@ -36,6 +36,9 @@ Sources:
   the app's place.
 - Tabs are drawn only in the Issues layout. In the others an opening is
   refused, and the person is told where tabs show.
+- A chat the app has just started may be allowed before the window has listed
+  it. The opening waits up to ten seconds for it, and stops waiting when the
+  app's page goes or its session ends.
 - An app's page is the first tab of its place and stays loaded behind the
   others, as a page the person left would be.
 
@@ -66,6 +69,7 @@ stateDiagram-v2
 | Press, ask, the page is replaced, yes | nothing opens |
 | Press, ask, the permission is turned off, answer | the app's session has ended, so the ask is refused; nothing opens |
 | Yes, then the permission is turned off or the app is removed | the place forgets what it may open; tabs already open stay until closed, and an app that was removed loses its place |
+| Yes to a chat the window hasn't listed | it opens once it is listed, or the person is told it hasn't loaded |
 | Yes to one kind, then no to it later | the later answer wins |
 
 ## Requirements
