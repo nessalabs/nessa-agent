@@ -1838,6 +1838,14 @@ describe("a list row as a summary", () => {
       recommended: 0,
       reason: "Checks passed.",
     })
+    const helped = (extra: { shownAtMs?: number }, running: boolean) =>
+      summaryFrom(
+        row("a", { running, ask: { ...ask, screeningDeadlineMs: 90, ...extra } }),
+        { model, waitingOnPerson: false, onWindowClock: (ms) => ms },
+      ).status
+    expect(helped({}, true)).toBe("running")
+    expect(helped({}, false)).toBe("idle")
+    expect(helped({ shownAtMs: 60 }, false)).toBe("needs-you")
     // The same ask says nothing new; a new one does.
     const again = summaryFrom(row("a", { running: true, ask }), {
       model,

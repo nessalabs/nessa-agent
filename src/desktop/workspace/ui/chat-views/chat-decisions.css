@@ -17,6 +17,11 @@
   background: var(--muted-foreground);
 }
 
+.decisions-dot[data-state="screening"] {
+  background: var(--muted-foreground);
+  opacity: 0.6;
+}
+
 .decisions-dot[data-state="replaced"] {
   border: 1px dashed var(--muted-foreground);
   background: none;
@@ -439,6 +444,11 @@ li[data-dim] > .decisions-choice {
 .auto-pick-change {
   align-self: flex-start;
   margin-inline-start: calc(var(--spacing) * -2);
+}
+
+.decisions-returned-action {
+  align-self: flex-start;
+  margin-inline-start: calc(var(--spacing) * -2.5);
 }
 
 .auto-pick-choices {

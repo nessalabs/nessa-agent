@@ -21,6 +21,7 @@ fn every_checked_in_policy_has_a_unique_id() {
             "app.own_server",
             "app.visible_tool",
             "tool.edits",
+            "tool.helper",
             "tool.owner",
             "tool.preset.all",
             "tool.preset.ask_everything",

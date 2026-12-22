@@ -2,6 +2,7 @@ mod acquisition;
 mod agent_switches;
 mod cached;
 mod creations;
+mod decision_helper;
 mod export;
 mod grant_database;
 use crate::application::SelectionRecord;
@@ -25,9 +26,12 @@ pub use export::{
 use super::catalogue_changes::CatalogueChanges;
 
 use crate::application::{
-    AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead, HelperSettingsChange,
-    ProjectRuleWrite, ProjectRuleWriteOutcome, StoredDecisionLogRow, StoredHelperSettings,
-    StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion, WaitingAutoPick,
+    can_show_anyway, AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead,
+    DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsChange,
+    HelperTurnKind, OwedHelperTurns, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
+    StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
+    StoredHelperSettings, StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion,
+    SurfaceScreeningUpdate, WaitingAutoPick,
 };
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
@@ -42,8 +46,8 @@ use crate::application::{
     OwnerTransfer, Reader, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, WatchCatalogue,
 };
 use crate::domain::{
-    Conversation, ConversationDeletion, Creation, DeletionContradiction, ProviderSessionErasure,
-    ProviderSessionLink,
+    Conversation, ConversationDeletion, ConversationRole, Creation, DeletionContradiction,
+    ProviderSessionErasure, ProviderSessionLink,
 };
 use cached::CachedSql;
 use nessa_auth::domain::{
@@ -165,7 +169,7 @@ pub fn list_query() -> String {
     FROM conversations AS c
     JOIN summaries AS s ON s.conversation_id = c.id
     WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
-      AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND s.archived = ?4
+      AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}' AND c.role = 'standard' AND s.archived = ?4
       AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
       AND (?6 IS NULL OR {})
     ORDER BY s.updated_at_ms DESC, c.id ASC
@@ -267,7 +271,7 @@ impl LocalConversationStore {
         agent_switches::validate_shape(&connection)?;
         connection
             .prepare(
-                "SELECT answer_attempt, call_pause_ended_at_ms, organization_id, project_id, asked_of, shown_at_ms, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, prediction_json FROM owner_decisions LIMIT 0",
+                "SELECT answer_attempt, call_pause_ended_at_ms, organization_id, project_id, asked_of, shown_at_ms, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, prediction_json, surface_cause, reopened_ask_id, reopened_by, reopened_at_ms, learn_closed_at_ms, reason_closed_at_ms FROM owner_decisions LIMIT 0",
             )
             .map_err(|error| {
                 OpenError::Damaged(format!(
@@ -732,16 +736,17 @@ pub(super) struct StoredConversation {
     creation_owner_kind: String,
     creation_owner: String,
     made_for: Option<String>,
+    role: String,
 }
 impl StoredConversation {
     pub(super) const COLUMNS: &'static str =
         "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
                                    approval_mode, app_namespace, creator_id, \
-                                   creation_owner_kind, creation_owner_id, made_for";
+                                   creation_owner_kind, creation_owner_id, made_for, role";
     /// How many columns [`Self::COLUMNS`] names: where a query's own
     /// columns after them start.
-    pub(super) const WIDTH: usize = 15;
+    pub(super) const WIDTH: usize = 16;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -759,10 +764,12 @@ impl StoredConversation {
             creation_owner_kind: row.get(12)?,
             creation_owner: row.get(13)?,
             made_for: row.get(14)?,
+            role: row.get(15)?,
         })
     }
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
+        let role = ConversationRole::parse(&self.role)?;
         let made_for = match self.made_for {
             Some(app) => Some(PrincipalId::new(app).ok()?),
             None => None,
@@ -792,6 +799,7 @@ impl StoredConversation {
             conversation
                 .with_app_namespace(app_namespace)
                 .in_project_made_for(made_for)
+                .with_role(role)
         })
     }
 }
@@ -1499,7 +1507,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1518,6 +1526,7 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.creation().owner().subject().kind(),
                         conversation.creation().owner().subject().id(),
                         conversation.made_for().map(PrincipalId::as_str),
+                        conversation.role().as_str(),
                         revision,
                     ],
                 )
@@ -2001,6 +2010,59 @@ fn settler_for_outcome<'a>(
     }
 }
 
+fn record_summary_in(
+    transaction: &rusqlite::Transaction<'_>,
+    id: &ConversationId,
+    summary: &ConversationSummary,
+    project_id: &str,
+    settled_by_principal: Option<&str>,
+) -> Result<Conversation, ConversationError> {
+    let ask = summary
+        .ask()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| ConversationError::InvalidInput)?;
+    let conversation = read(transaction, id)?.ok_or(ConversationError::Metadata)?;
+    if conversation.deletion().is_some() {
+        return Err(ConversationError::Deleted);
+    }
+    let revision = next_revision(transaction, conversation.owner(), false)?;
+    transaction
+        .cached_execute(
+            "INSERT INTO summaries (conversation_id, title, preview, updated_at_ms, archived, ask)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (conversation_id) DO UPDATE SET
+                 title = excluded.title,
+                 preview = excluded.preview,
+                 updated_at_ms = excluded.updated_at_ms,
+                 archived = excluded.archived,
+                 ask = excluded.ask",
+            params![
+                id.to_string(),
+                summary.title().map(ConversationTitle::as_str),
+                summary.preview().map(ConversationPreview::as_str),
+                stored_time(summary.updated_at_ms())?,
+                summary.archived(),
+                ask,
+            ],
+        )
+        .map_err(failed)?;
+    record_decisions(
+        transaction,
+        &conversation,
+        summary,
+        project_id,
+        settled_by_principal,
+    )?;
+    transaction
+        .cached_execute(
+            "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
+            params![revision, id.to_string()],
+        )
+        .map_err(failed)?;
+    Ok(conversation)
+}
+
 fn record_decisions(
     transaction: &rusqlite::Transaction<'_>,
     conversation: &Conversation,
@@ -2045,11 +2107,12 @@ fn record_decisions(
     if let Some(ask) = summary.ask() {
         let asked_of = decision_asked_of(conversation, ask);
         let shown_at_ms = ask.shown_at_ms.map(stored_time).transpose()?;
+        let screening_deadline_ms = ask.screening_deadline_ms.map(stored_time).transpose()?;
         transaction
             .cached_execute(
                 "INSERT INTO owner_decisions
-                    (conversation_id, ask_id, organization_id, project_id, asked_of, asked_at_ms, shown_at_ms, ask, outcome)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL)
+                    (conversation_id, ask_id, organization_id, project_id, asked_of, asked_at_ms, shown_at_ms, screening_deadline_ms, ask, outcome)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)
                  ON CONFLICT (conversation_id, ask_id) DO NOTHING",
                 params![
                     id.to_string(),
@@ -2059,6 +2122,7 @@ fn record_decisions(
                     asked_of,
                     stored_time(ask.asked_at_ms)?,
                     shown_at_ms,
+                    screening_deadline_ms,
                     to_json(ask)?,
                 ],
             )
@@ -2178,52 +2242,16 @@ impl ConversationSummaries for LocalConversationStore {
         let settled_by_principal = settled_by_principal.map(ToOwned::to_owned);
         let changes = self.changes.clone();
         self.run(move |connection| {
-            let ask = summary
-                .ask()
-                .map(serde_json::to_string)
-                .transpose()
-                .map_err(|_| ConversationError::InvalidInput)?;
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(failed)?;
-            let conversation = read(&transaction, &id)?.ok_or(ConversationError::Metadata)?;
-            if conversation.deletion().is_some() {
-                return Err(ConversationError::Deleted);
-            }
-            let revision = next_revision(&transaction, conversation.owner(), false)?;
-            transaction
-                .cached_execute(
-                    "INSERT INTO summaries (conversation_id, title, preview, updated_at_ms, archived, ask)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                     ON CONFLICT (conversation_id) DO UPDATE SET
-                         title = excluded.title,
-                         preview = excluded.preview,
-                         updated_at_ms = excluded.updated_at_ms,
-                         archived = excluded.archived,
-                         ask = excluded.ask",
-                    params![
-                        id.to_string(),
-                        summary.title().map(ConversationTitle::as_str),
-                        summary.preview().map(ConversationPreview::as_str),
-                        stored_time(summary.updated_at_ms())?,
-                        summary.archived(),
-                        ask,
-                    ],
-                )
-                .map_err(failed)?;
-            record_decisions(
+            let conversation = record_summary_in(
                 &transaction,
-                &conversation,
+                &id,
                 &summary,
                 &project_id,
                 settled_by_principal.as_deref(),
             )?;
-            transaction
-                .cached_execute(
-                    "UPDATE conversations SET change_revision = ?1 WHERE id = ?2",
-                    params![revision, id.to_string()],
-                )
-                .map_err(failed)?;
             transaction.commit().map_err(failed)?;
             changes.publish(conversation.owner());
             Ok(())
@@ -2234,7 +2262,7 @@ impl ConversationSummaries for LocalConversationStore {
         self.run(move |connection| {
             let mut statement = connection
                 .prepare_cached(
-                    "SELECT ask, outcome, auto_pick_paused_at_ms IS NOT NULL, call_pause_ended_at_ms
+                    "SELECT ask, outcome, auto_pick_paused_at_ms IS NOT NULL, call_pause_ended_at_ms, reopened_ask_id IS NOT NULL
                      FROM owner_decisions WHERE conversation_id = ?1
                      ORDER BY rowid DESC LIMIT ?2",
                 )
@@ -2248,6 +2276,7 @@ impl ConversationSummaries for LocalConversationStore {
                             row.get::<_, Option<String>>(1)?,
                             row.get::<_, bool>(2)?,
                             row.get::<_, Option<i64>>(3)?,
+                            row.get::<_, bool>(4)?,
                         ))
                     },
                 )
@@ -2259,7 +2288,7 @@ impl ConversationSummaries for LocalConversationStore {
                     complete = false;
                     break;
                 }
-                let (ask, outcome, paused, call_pause_ended) = row.map_err(failed)?;
+                let (ask, outcome, paused, call_pause_ended, reopened) = row.map_err(failed)?;
                 let Ok(mut ask) = serde_json::from_str::<OwnerAsk>(&ask) else {
                     unreadable("owner_decisions", &id.to_string());
                     continue;
@@ -2284,6 +2313,7 @@ impl ConversationSummaries for LocalConversationStore {
                     }
                 };
                 decisions.push(OwnerDecision {
+                    can_show_anyway: can_show_anyway(outcome.as_ref(), reopened),
                     ask,
                     auto_pick_paused: paused && outcome.is_none(),
                     outcome,
@@ -2622,6 +2652,12 @@ impl ConversationSummaries for LocalConversationStore {
             transaction
                 .cached_execute(
                     "DELETE FROM project_rule_questions WHERE conversation_id = ?1",
+                    [id.to_string()],
+                )
+                .map_err(failed)?;
+            transaction
+                .cached_execute(
+                    "DELETE FROM channel_helpers WHERE conversation_id = ?1",
                     [id.to_string()],
                 )
                 .map_err(failed)?;
@@ -3103,9 +3139,209 @@ impl ConversationSummaries for LocalConversationStore {
             )
         })
     }
+    fn channel_helper(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner: &PrincipalId,
+    ) -> ConversationFuture<'_, Option<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner = owner.as_str().to_owned();
+        self.run(move |connection| {
+            decision_helper::channel_helper(connection, &organization, &project_id, &owner)
+        })
+    }
+    fn register_channel_helper(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner: &PrincipalId,
+        conversation_id: &ConversationId,
+        created_at_ms: u64,
+    ) -> ConversationFuture<'_, ConversationId> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner = owner.as_str().to_owned();
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| {
+            decision_helper::register_channel_helper(
+                connection,
+                &organization,
+                &project_id,
+                &owner,
+                &conversation_id,
+                created_at_ms,
+            )
+        })
+    }
+    fn channel_helpers_in_project(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::channel_helpers_in_project(connection, &organization, &project_id)
+        })
+    }
+    fn helper_project_for_conversation(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, Option<HelperConversationBinding>> {
+        let conversation_id = conversation_id.clone();
+        self.run(move |connection| {
+            decision_helper::helper_project_for_conversation(connection, &conversation_id)
+        })
+    }
+    fn due_screening_asks(&self) -> ConversationFuture<'_, Vec<DueScreeningAsk>> {
+        self.run(move |connection| decision_helper::due_screening_asks(connection))
+    }
+    fn surface_screening_ask(
+        &self,
+        update: SurfaceScreeningUpdate,
+    ) -> ConversationFuture<'_, Option<OwnerAsk>> {
+        let changes = self.changes.clone();
+        self.run(move |connection| {
+            let surfaced = decision_helper::surface_screening_ask(connection, update)?;
+            Ok(surfaced.map(|(ask, owner)| {
+                changes.publish(&owner);
+                ask
+            }))
+        })
+    }
+    fn record_screening_prediction(
+        &self,
+        conversation_id: &ConversationId,
+        ask_id: &str,
+        screening_note: Option<&str>,
+        prediction_json: Option<&str>,
+    ) -> ConversationFuture<'_, bool> {
+        let conversation_id = conversation_id.clone();
+        let ask_id = ask_id.to_owned();
+        let screening_note = screening_note.map(ToOwned::to_owned);
+        let prediction_json = prediction_json.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            decision_helper::record_screening_prediction(
+                connection,
+                &conversation_id,
+                &ask_id,
+                screening_note.as_deref(),
+                prediction_json.as_deref(),
+            )
+        })
+    }
+    fn owed_helper_turns(
+        &self,
+        kind: HelperTurnKind,
+        after: i64,
+    ) -> ConversationFuture<'_, OwedHelperTurns> {
+        self.run(move |connection| decision_helper::owed_helper_turns(connection, kind, after))
+    }
+    fn close_helper_turn(
+        &self,
+        conversation_id: &ConversationId,
+        ask_id: &str,
+        kind: HelperTurnKind,
+        at_ms: u64,
+    ) -> ConversationFuture<'_, bool> {
+        let conversation_id = conversation_id.clone();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::close_helper_turn(connection, &conversation_id, &ask_id, kind, at_ms)
+        })
+    }
+    fn reopen_returned_ask(&self, reopen: ReopenReturnedAsk) -> ConversationFuture<'_, bool> {
+        let changes = self.changes.clone();
+        self.run(move |connection| {
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
+            if !decision_helper::claim_reopening(&transaction, &reopen)? {
+                return Ok(false);
+            }
+            let conversation = record_summary_in(
+                &transaction,
+                &reopen.conversation_id,
+                &reopen.summary,
+                &reopen.project_id,
+                None,
+            )?;
+            transaction.commit().map_err(failed)?;
+            changes.publish(conversation.owner());
+            Ok(true)
+        })
+    }
+    fn helper_queue(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        project_id: Option<&str>,
+    ) -> ConversationFuture<'_, StoredHelperQueue> {
+        let organization = organization.as_str().to_owned();
+        let owner = owner.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            decision_helper::helper_queue(connection, &organization, &owner, project_id.as_deref())
+        })
+    }
+    fn list_helper_notes(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        project_id: Option<&str>,
+    ) -> ConversationFuture<'_, StoredHelperNotes> {
+        let organization = organization.as_str().to_owned();
+        let owner = owner.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            decision_helper::list_helper_notes(
+                connection,
+                &organization,
+                &owner,
+                project_id.as_deref(),
+            )
+        })
+    }
+    fn upsert_helper_note(
+        &self,
+        write: HelperNoteWrite,
+    ) -> ConversationFuture<'_, StoredHelperNote> {
+        self.run(move |connection| decision_helper::upsert_helper_note(connection, write))
+    }
+    fn delete_helper_note(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        project_id: Option<&str>,
+        note_id: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        let organization = organization.as_str().to_owned();
+        let owner = owner.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        let note_id = note_id.to_owned();
+        self.run(move |connection| {
+            decision_helper::delete_helper_note(
+                connection,
+                &organization,
+                &owner,
+                project_id.as_deref(),
+                &note_id,
+            )
+        })
+    }
+    fn convert_notes_to_rule_pointer(
+        &self,
+        pointer: crate::application::HelperNoteRulePointer,
+    ) -> ConversationFuture<'_, u64> {
+        self.run(move |connection| {
+            decision_helper::convert_notes_to_rule_pointer(connection, &pointer)
+        })
+    }
 }
 
-const DECISION_LOG_COLUMNS: &str = "rowid, conversation_id, organization_id, project_id, asked_of, ask, outcome, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, asked_at_ms, shown_at_ms, call_pause_ended_at_ms";
+const DECISION_LOG_COLUMNS: &str = "rowid, conversation_id, organization_id, project_id, asked_of, ask, outcome, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, asked_at_ms, shown_at_ms, call_pause_ended_at_ms, prediction_json, surface_cause, reopened_ask_id";
 
 fn decode_decision_log_row(
     row: &Row<'_>,
@@ -3125,6 +3361,9 @@ fn decode_decision_log_row(
     let asked_at_ms: i64 = row.get(12).map_err(failed)?;
     let shown_at_ms: Option<i64> = row.get(13).map_err(failed)?;
     let call_pause_ended_at_ms: Option<i64> = row.get(14).map_err(failed)?;
+    let prediction_json: Option<String> = row.get(15).map_err(failed)?;
+    let surface_cause: Option<String> = row.get(16).map_err(failed)?;
+    let reopened_ask_id: Option<String> = row.get(17).map_err(failed)?;
 
     let Ok(conversation_id) = ConversationId::new(&conversation_str) else {
         unreadable("owner_decisions", &conversation_str);
@@ -3155,6 +3394,7 @@ fn decode_decision_log_row(
     };
     let changes =
         serde_json::from_str::<Vec<DecisionChangeRecord>>(&changes_json).unwrap_or_default();
+    let prediction_choice = decision_helper::parse_prediction_choice(prediction_json.as_deref());
     Ok(Some(StoredDecisionLogRow {
         rowid,
         conversation_id,
@@ -3170,6 +3410,9 @@ fn decode_decision_log_row(
         changes,
         asked_at_ms: u64::try_from(asked_at_ms).unwrap_or(0),
         shown_at_ms: shown_at_ms.and_then(|value| u64::try_from(value).ok()),
+        prediction_choice,
+        surface_cause,
+        reopened_ask_id,
     }))
 }
 
@@ -3190,6 +3433,7 @@ impl ConversationListing for LocalConversationStore {
                      FROM conversations AS c
                      JOIN summaries AS s ON s.conversation_id = c.id
                      WHERE c.id = ?1 AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                       AND c.role = 'standard'
                        AND s.archived = ?2
                        AND NOT EXISTS (SELECT 1 FROM deletions AS d WHERE d.conversation_id = c.id)
                        AND (?3 IS NULL OR {})",
@@ -3305,6 +3549,7 @@ impl ConversationListing for LocalConversationStore {
                      LEFT JOIN summaries AS s ON s.conversation_id = c.id
                      WHERE c.organization_id = ?1 AND c.owner_kind = ?2 AND c.owner_id = ?3
                        AND c.app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                       AND c.role = 'standard'
                        AND (c.change_revision > ?4 OR (c.change_revision = ?4 AND c.id > ?5))
                        AND c.change_revision <= ?8
                        AND (?7 IS NULL OR {})
@@ -3745,6 +3990,7 @@ impl ConversationCatalogue for LocalConversationStore {
                         {}
                  FROM conversations WHERE {OWNED_BY}
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                   AND role = 'standard'
                    AND creation_revision <= ?4 AND change_revision > ?5
                    AND (creation_revision > ?6 OR (creation_revision = ?6 AND id > ?7))
                    AND (?9 IS NULL OR {})
@@ -3798,6 +4044,7 @@ impl ConversationCatalogue for LocalConversationStore {
                  FROM conversations WHERE id = ?1 AND organization_id = ?2
                    AND owner_kind = ?3 AND owner_id = ?4
                    AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                   AND role = 'standard'
                    AND (?5 IS NULL OR {})",
                         share_grants::held_capabilities("conversations.id", "?5"),
                         share_grants::granted("conversations.id", "?5")
@@ -4015,6 +4262,9 @@ mod tests {
             shown_at_ms: Some(now_ms.saturating_sub(500)),
             call_pause_ended_at_ms: None,
             kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         };
         let asked_summary = ConversationSummary::after_asking(None, ask);
         ConversationSummaries::record(
@@ -4207,6 +4457,9 @@ mod tests {
             shown_at_ms: Some(LATEST_TIME_MS.saturating_sub(500)),
             call_pause_ended_at_ms: None,
             kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            screening_deadline_ms: None,
+            stakes: None,
+            why_you: None,
         };
         let asked_summary = ConversationSummary::after_asking(None, ask);
         ConversationSummaries::record(

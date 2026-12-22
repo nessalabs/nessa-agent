@@ -15,6 +15,13 @@ mod browser_reads;
 mod changes;
 mod channels;
 mod creation;
+mod decision_helper;
+pub use decision_helper::{
+    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
+    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
+    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
+};
 mod decision_log;
 pub use decision_log::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
@@ -1387,6 +1394,9 @@ struct Inner {
     /// Wakes auto-pick when an ask is kept, paused or resumed, or an owner's
     /// decision settings change (`auto_picks.rs`).
     auto_pick_wakeup: Notify,
+    screening_wakeup: Notify,
+    owed_helper_turns_wakeup: Notify,
+    helper_creation: tokio::sync::Mutex<()>,
     /// Asks auto-pick could not send, with when to try again and how many
     /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
@@ -2070,6 +2080,9 @@ impl ConversationService {
                 sign_in_reports: OnceLock::new(),
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
+                screening_wakeup: Notify::new(),
+                owed_helper_turns_wakeup: Notify::new(),
+                helper_creation: tokio::sync::Mutex::new(()),
                 auto_pick_failures: std::sync::Mutex::default(),
                 decision_traces: decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
@@ -2254,6 +2267,7 @@ impl ConversationService {
             account: None,
             initiator: caller.actor().ok(),
             conversation: Some(id.clone()),
+            is_decision_helper: false,
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -2926,6 +2940,7 @@ impl ConversationService {
                                     shared: Arc::new(shared_use::ServiceSharedCalls::new(
                                         Arc::downgrade(&service.inner),
                                     )),
+                                    is_helper: place.is_decision_helper,
                                 }));
                             }
                             if let Some(hold) = &opening.hold {
@@ -5940,6 +5955,7 @@ impl ConversationService {
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
+            self.surface_after_screen_turn(conversation, &id).await;
             return true;
         }
         if !live.watched.lock().await.insert(id.clone()) {
@@ -5963,6 +5979,7 @@ impl ConversationService {
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }
+            service.surface_after_screen_turn(&conversation, &id).await;
         });
         false
     }
@@ -6562,11 +6579,18 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<String, ConversationError> {
+        if let Some(channel) = self.channel_id_of(id).await? {
+            return Ok(channel.as_str().to_owned());
+        }
         Ok(self
-            .channel_id_of(id)
+            .inner
+            .summaries
+            .helper_project_for_conversation(id)
             .await?
-            .map(|channel| channel.as_str().to_owned())
-            .unwrap_or_else(|| crate::domain::ChannelId::DEFAULT.to_owned()))
+            .map_or_else(
+                || crate::domain::ChannelId::DEFAULT.to_owned(),
+                |binding| binding.project_id,
+            ))
     }
 
     async fn record_summary(
@@ -6587,6 +6611,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
                 .await;
+            self.after_ask_settled(id, &settled);
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);

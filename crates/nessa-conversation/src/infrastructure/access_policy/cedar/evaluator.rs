@@ -523,6 +523,7 @@ fn subject(
             principal,
             owner_initiated,
             conversation,
+            is_helper,
         } => member(
             "NessaConversation::AgentTurn",
             principal.as_str(),
@@ -534,6 +535,7 @@ fn subject(
                     RestrictedExpression::new_bool(owner_initiated),
                 ),
                 ("conversation", string(conversation)),
+                ("isHelper", RestrictedExpression::new_bool(is_helper)),
             ],
             groups.into_iter().chain([person_uid(principal)?]),
         ),
@@ -872,7 +874,24 @@ fn context(
                 "staleRuleBasis",
                 RestrictedExpression::new_bool(settle.stale_rule_basis),
             ),
+            (
+                "stillScreening",
+                RestrictedExpression::new_bool(settle.still_screening),
+            ),
         ];
+        if let Some(helper) = settle.helper {
+            fields.push((
+                "helper",
+                record([
+                    (
+                        "sendBackOn",
+                        RestrictedExpression::new_bool(helper.send_back_on),
+                    ),
+                    ("answerOn", RestrictedExpression::new_bool(helper.answer_on)),
+                    ("access", RestrictedExpression::new_bool(helper.access)),
+                ])?,
+            ));
+        }
         if let Some(pick) = settle.auto_pick {
             let mut facts = vec![
                 (
@@ -992,7 +1011,7 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
 /// The Nessa tools a turn a share started may call, each decided by the
 /// share of the person who started it (`share.turn_tools`), never by the
 /// name the chat was opened in.
-const SHARED_TURN_ACTIONS: [AccessAction; 7] = [
+const SHARED_TURN_ACTIONS: [AccessAction; 9] = [
     AccessAction::ReadTurns,
     AccessAction::AskOwner,
     AccessAction::PublishFile,
@@ -1000,11 +1019,11 @@ const SHARED_TURN_ACTIONS: [AccessAction; 7] = [
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
     AccessAction::ProjectRulesRead,
+    AccessAction::DecisionScreen,
+    AccessAction::HelperContextRead,
 ];
 
-/// The actions a share's use is asked for, which the chat's agent
-/// credential decides with it.
-const BILLED_ACTIONS: [AccessAction; 9] = [
+const BILLED_ACTIONS: [AccessAction; 10] = [
     AccessAction::Drive,
     AccessAction::Settle,
     AccessAction::ReadTurns,
@@ -1014,6 +1033,7 @@ const BILLED_ACTIONS: [AccessAction; 9] = [
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
     AccessAction::ProjectRulesRead,
+    AccessAction::DecisionScreen,
 ];
 
 fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind, String)> {
@@ -1026,6 +1046,17 @@ fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind,
             owner_initiated: false,
             ..
         } if SHARED_TURN_ACTIONS.contains(&ask.action) => organization,
+        AccessSubject::AgentTurn {
+            organization,
+            is_helper: true,
+            ..
+        } if matches!(
+            ask.action,
+            AccessAction::DecisionScreen | AccessAction::HelperContextRead
+        ) =>
+        {
+            organization
+        }
         _ => return None,
     };
     match ask.resource {

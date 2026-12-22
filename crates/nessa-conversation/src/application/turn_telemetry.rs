@@ -74,7 +74,7 @@ pub fn turn_submitted(
                 .attr("nessa.origin.app.server", server.clone())
                 .attr("nessa.origin.app.tool", tool.clone()),
             TurnOrigin::Plugin { app } => event.attr("nessa.origin.plugin", app.clone()),
-            TurnOrigin::AutoPick | TurnOrigin::Internal => event,
+            TurnOrigin::AutoPick | TurnOrigin::DecisionHelper | TurnOrigin::Internal => event,
         };
     }
     if let Some(sent) = sent_from {

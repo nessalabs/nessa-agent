@@ -3587,6 +3587,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DecisionLog
         | ProductMethod::DecisionOverview
         | ProductMethod::DecisionSetHelper
+        | ProductMethod::DecisionHelperQueue
+        | ProductMethod::DecisionShowAnyway
+        | ProductMethod::DecisionForgetNote
         | ProductMethod::ProjectRules
         | ProductMethod::RuleChange
         | ProductMethod::ConversationDelete

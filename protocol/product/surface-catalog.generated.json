@@ -579,6 +579,27 @@
       "destructive": false
     },
     {
+      "name": "decision.helperQueue",
+      "params": "DecisionHelperQueueParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "decision.showAnyway",
+      "params": "DecisionShowAnywayParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "decision.forgetNote",
+      "params": "DecisionForgetNoteParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "project.rules",
       "params": "ProjectRulesParams",
       "grant": "conversation.write",

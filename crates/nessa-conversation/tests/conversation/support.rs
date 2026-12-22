@@ -1535,6 +1535,7 @@ impl ConversationSummaries for MemorySummaries {
                 if let Some(ask) = summary.ask() {
                     if !kept.iter().any(|kept| kept.ask.ask_id == ask.ask_id) {
                         kept.push(OwnerDecision {
+                            can_show_anyway: false,
                             ask: ask.clone(),
                             outcome: None,
                             auto_pick_paused: false,
@@ -1554,6 +1555,7 @@ impl ConversationSummaries for MemorySummaries {
                         }
                         Some(_) => {}
                         None => kept.push(OwnerDecision {
+                            can_show_anyway: false,
                             ask: settled.ask.clone(),
                             outcome: Some(settled.outcome.clone()),
                             auto_pick_paused: false,

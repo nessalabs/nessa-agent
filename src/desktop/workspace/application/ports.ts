@@ -79,7 +79,10 @@ import type {
   ChangeAnswer,
   DecisionInsights,
   HelperChange,
+  ForgetAnswer,
   HelperQueue,
+  HelperSaved,
+  ShownAnyway,
   ProjectRulesList,
   ReasonAnswer,
   RuleAnswer,
@@ -455,16 +458,17 @@ export interface DecisionInsightsSource {
   read(projectId: string | null): Promise<DecisionInsights>
   rules(projectId: string): Promise<ProjectRulesList>
   queue(): HelperQueue
+  readQueueAgain(): void
   explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
   changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
   setHelper(
     projectId: string | null,
     change: HelperChange,
     baseRev: number,
-  ): Promise<RuleAnswer>
-  forgetNote(noteId: string): Promise<RuleAnswer>
+  ): Promise<HelperSaved>
+  forgetNote(noteId: string): Promise<ForgetAnswer>
   changeAnswer(sessionId: string, askId: string, words: string): Promise<ChangeAnswer>
-  showAnyway(sessionId: string, askId: string): Promise<ChangeAnswer>
+  showAnyway(sessionId: string, askId: string): Promise<ShownAnyway>
   subscribe(listener: () => void): () => void
 }
 

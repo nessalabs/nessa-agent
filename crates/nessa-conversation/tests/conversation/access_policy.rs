@@ -276,13 +276,14 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
-            AccessAction::ChannelUse | AccessAction::ChannelSettings | AccessAction::RuleChange => {
-                AccessResource::Channel {
-                    id: None,
-                    owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
-                    made_for: None,
-                }
-            }
+            AccessAction::ChannelUse
+            | AccessAction::ChannelSettings
+            | AccessAction::RuleChange
+            | AccessAction::HelperNotesWrite => AccessResource::Channel {
+                id: None,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
+            },
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
                 AccessResource::Workspace {
                     organization: &org,
@@ -323,11 +324,20 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
-            | AccessAction::ProjectRulesRead => AccessSubject::AgentTurn {
+            | AccessAction::ProjectRulesRead
+            | AccessAction::DecisionScreen
+            | AccessAction::HelperContextRead
+            | AccessAction::HelperNotesWrite => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
                 conversation: "creator",
+                is_helper: matches!(
+                    action,
+                    AccessAction::DecisionScreen
+                        | AccessAction::HelperContextRead
+                        | AccessAction::HelperNotesWrite
+                ),
             },
             AccessAction::ReviewNotice => AccessSubject::ReviewRecipient {
                 organization: &org,
@@ -389,6 +399,7 @@ fn a_setting_changes_as_far_as_its_level_lets_who_asks() {
         principal,
         owner_initiated,
         conversation: "thread",
+        is_helper: false,
     };
     let change = |subject, setting| {
         policy.evaluate(&AccessAsk {
@@ -1967,6 +1978,7 @@ fn agent_tools_require_an_owner_origin_and_matching_live_source_owner() {
                             principal: &owner,
                             owner_initiated,
                             conversation: "source",
+                            is_helper: false,
                         },
                         action: AccessAction::AgentTools,
                         resource: AccessResource::of(&source),
@@ -1998,6 +2010,7 @@ fn an_agent_started_turn_reads_turns_but_holds_no_other_agent_tool() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "source",
+                is_helper: false,
             },
             action,
             resource: on(conversation),
@@ -2045,6 +2058,7 @@ fn any_turn_of_the_owners_asks_the_owner() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "source",
+                is_helper: false,
             },
             action: AccessAction::AskOwner,
             resource: on(conversation),
@@ -2085,6 +2099,7 @@ fn only_a_turn_the_owner_started_asks_to_raise_access() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "source",
+                is_helper: false,
             },
             action: AccessAction::RequestAccess,
             resource: on(conversation),
@@ -2125,6 +2140,7 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "parent",
+                is_helper: false,
             },
             action: AccessAction::CloseCreated,
             resource: AccessResource::created(conversation, created_by),
@@ -2164,6 +2180,7 @@ fn a_turn_starts_a_thread_at_most_at_its_own_access() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "parent",
+                is_helper: false,
             },
             action: AccessAction::StartThread,
             resource: AccessResource::of(conversation),
@@ -2420,6 +2437,7 @@ fn changes_are_the_owners_and_the_owners_agents_and_nobody_elses() {
                     principal: &owner,
                     owner_initiated,
                     conversation: "source",
+                    is_helper: false,
                 },
                 action,
                 resource: on(conversation),
@@ -2476,6 +2494,7 @@ fn only_the_owners_agent_writes_the_plan() {
                 principal,
                 owner_initiated,
                 conversation: "source",
+                is_helper: false,
             },
             action,
             resource: on(conversation),
@@ -2516,6 +2535,7 @@ fn a_turn_publishes_a_file_only_to_its_owners_live_conversation() {
                 principal: &owner,
                 owner_initiated,
                 conversation: "source",
+                is_helper: false,
             },
             action: AccessAction::PublishFile,
             resource: on(conversation),
@@ -3372,6 +3392,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
                 principal: &kai,
                 owner_initiated,
                 conversation: "turn-chat",
+                is_helper: false,
             },
             action,
             resource: AccessResource::of(&chat),
@@ -3517,6 +3538,8 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
                     kind,
                     ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
                     stale_rule_basis: false,
+                    still_screening: false,
+                    helper: None,
                     auto_pick,
                     voice,
                 },
@@ -3525,7 +3548,11 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
             .is_some()
     };
     for actor in DecisionActor::ALL {
-        assert!(settles(actor, SettleKind::Decided), "{actor:?}");
+        assert_eq!(
+            settles(actor, SettleKind::Decided),
+            actor != DecisionActor::Helper,
+            "{actor:?}"
+        );
         assert_eq!(
             settles(actor, SettleKind::Returned),
             actor == DecisionActor::Pill,
@@ -3569,6 +3596,8 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
                                 ask_kind:
                                     nessa_protocol::conversation::view::OwnerAskKind::Decision,
                                 stale_rule_basis: false,
+                                still_screening: false,
+                                helper: None,
                                 auto_pick: (actor == DecisionActor::AutoPick).then_some(due),
                                 voice: (actor == DecisionActor::Voice).then_some(VoiceSettleFact {
                                     grant_live,
@@ -3582,6 +3611,7 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
                                 .unwrap()
                                 .is_some();
                             let expected = match (actor, kind) {
+                                (DecisionActor::Helper, _) => false,
                                 (DecisionActor::Voice, SettleKind::Decided) => {
                                     grant_live && choice_easy && !own_words && !access_ask
                                 }
@@ -3608,6 +3638,8 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
                 kind: SettleKind::Decided,
                 ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
                 stale_rule_basis: false,
+                still_screening: false,
+                helper: None,
                 auto_pick: None,
                 voice: None,
             },
@@ -3656,6 +3688,8 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                     kind: nessa_protocol::conversation::view::SettleKind::Decided,
                     ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
                     stale_rule_basis: false,
+                    still_screening: false,
+                    helper: None,
                     auto_pick,
                     voice,
                 },
@@ -3715,7 +3749,7 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
     assert!(!settles(DecisionActor::AutoPick, None));
     for actor in DecisionActor::ALL
         .into_iter()
-        .filter(|actor| *actor != DecisionActor::AutoPick)
+        .filter(|actor| *actor != DecisionActor::AutoPick && *actor != DecisionActor::Helper)
     {
         assert!(settles(actor, None), "{actor:?}");
         assert!(
@@ -3956,6 +3990,7 @@ fn spec_prul_002_rule_change_cedar_matrix() {
                         principal: &owner,
                         owner_initiated: true,
                         conversation: "conv-1",
+                        is_helper: true,
                     },
                     fact,
                 )
@@ -4029,8 +4064,10 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
                     kind: SettleKind::Decided,
                     ask_kind,
                     stale_rule_basis,
+                    still_screening: false,
                     auto_pick: (actor == DecisionActor::AutoPick).then_some(due),
                     voice: (actor == DecisionActor::Voice).then_some(live_voice),
+                    helper: None,
                 };
                 let allowed = access
                     .may_settle(&record, None, &caller, fact)
@@ -4040,7 +4077,9 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
                     actor,
                     DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
                 );
-                let expected = if ask_kind == OwnerAskKind::Rule {
+                let expected = if actor == DecisionActor::Helper {
+                    false
+                } else if ask_kind == OwnerAskKind::Rule {
                     is_person
                 } else {
                     !(stale_rule_basis && actor == DecisionActor::AutoPick)
@@ -4051,5 +4090,343 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn spec_dhlp_001_helper_access_and_tool_isolation() {
+    use crate::application::{
+        helper_tool_call, HelperSettleFact, RuleChangeActor, RuleChangeFact, RuleChangeOp,
+        SettleFact, ToolDecision, ToolInitiator, ToolPolicyEvaluator,
+    };
+    use crate::domain::{ChannelId, ToolSource};
+    use crate::infrastructure::CedarToolPolicyEvaluator;
+    use nessa_protocol::agents::AgentId;
+    use nessa_protocol::conversation::view::{OwnerAskKind, SettleKind};
+
+    let policy = policy();
+    let org = organization("org-1");
+    let owner = principal("person-1");
+    let caller = crate::application::ConversationCaller {
+        organization_id: org.clone(),
+        principal_id: owner.clone(),
+        surface_id: "desktop".into(),
+        action_id: "settle".into(),
+        person: None,
+    };
+    let record = conversation("org-1", "person-1", false);
+    let conv_str = record.id().to_string();
+
+    let helper_subject = AccessSubject::AgentTurn {
+        organization: &org,
+        principal: &owner,
+        owner_initiated: true,
+        conversation: &conv_str,
+        is_helper: true,
+    };
+    let regular_subject = AccessSubject::AgentTurn {
+        organization: &org,
+        principal: &owner,
+        owner_initiated: true,
+        conversation: &conv_str,
+        is_helper: false,
+    };
+    let owner_obj = Owner::person(org.clone(), owner.clone());
+    let channel_id = ChannelId::new("ch_aaaaaaaaaa").unwrap();
+
+    for forbidden_action in [
+        AccessAction::AskOwner,
+        AccessAction::RequestAccess,
+        AccessAction::PublishFile,
+        AccessAction::StartThread,
+        AccessAction::ChangesGuideWrite,
+        AccessAction::PlanWrite,
+        AccessAction::AgentTools,
+        AccessAction::CloseCreated,
+    ] {
+        let decision = policy.evaluate(&AccessAsk {
+            subject: helper_subject,
+            action: forbidden_action,
+            resource: AccessResource::of(&record),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        });
+        assert!(
+            matches!(decision, AccessDecision::Deny(_)),
+            "[DHLP-001|cedar] helper must be denied {forbidden_action:?}"
+        );
+    }
+
+    for allowed_conv_action in [
+        AccessAction::DecisionScreen,
+        AccessAction::HelperContextRead,
+        AccessAction::ReadTurns,
+        AccessAction::ChangesRead,
+        AccessAction::ProjectRulesRead,
+    ] {
+        let decision = policy.evaluate(&AccessAsk {
+            subject: helper_subject,
+            action: allowed_conv_action,
+            resource: AccessResource::of(&record),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        });
+        assert!(
+            matches!(decision, AccessDecision::Allow { .. }),
+            "[DHLP-001|cedar] helper must be allowed {allowed_conv_action:?}"
+        );
+    }
+
+    for helper_only_action in [
+        AccessAction::DecisionScreen,
+        AccessAction::HelperContextRead,
+    ] {
+        let decision = policy.evaluate(&AccessAsk {
+            subject: regular_subject,
+            action: helper_only_action,
+            resource: AccessResource::of(&record),
+            held: None,
+            request: RequestShape::default(),
+            target: None,
+        });
+        assert!(
+            matches!(decision, AccessDecision::Deny(_)),
+            "[DHLP-001|cedar] non-helper agent must be denied {helper_only_action:?}"
+        );
+    }
+
+    let helper_propose = policy.evaluate(&AccessAsk {
+        subject: helper_subject,
+        action: AccessAction::RuleChange,
+        resource: AccessResource::Channel {
+            owner: &owner_obj,
+            id: Some(&channel_id),
+            made_for: None,
+        },
+        held: None,
+        request: RequestShape {
+            rule_change: Some(RuleChangeFact {
+                actor: RuleChangeActor::Helper,
+                operation: RuleChangeOp::Propose,
+            }),
+            ..RequestShape::default()
+        },
+        target: None,
+    });
+    assert!(matches!(helper_propose, AccessDecision::Allow { .. }));
+
+    let regular_impersonating_helper = policy.evaluate(&AccessAsk {
+        subject: regular_subject,
+        action: AccessAction::RuleChange,
+        resource: AccessResource::Channel {
+            owner: &owner_obj,
+            id: Some(&channel_id),
+            made_for: None,
+        },
+        held: None,
+        request: RequestShape {
+            rule_change: Some(RuleChangeFact {
+                actor: RuleChangeActor::Helper,
+                operation: RuleChangeOp::Propose,
+            }),
+            ..RequestShape::default()
+        },
+        target: None,
+    });
+    assert!(matches!(
+        regular_impersonating_helper,
+        AccessDecision::Deny(_)
+    ));
+
+    let helper_confirm_forbidden = policy.evaluate(&AccessAsk {
+        subject: helper_subject,
+        action: AccessAction::RuleChange,
+        resource: AccessResource::Channel {
+            owner: &owner_obj,
+            id: Some(&channel_id),
+            made_for: None,
+        },
+        held: None,
+        request: RequestShape {
+            rule_change: Some(RuleChangeFact {
+                actor: RuleChangeActor::Helper,
+                operation: RuleChangeOp::Confirm,
+            }),
+            ..RequestShape::default()
+        },
+        target: None,
+    });
+    assert!(matches!(helper_confirm_forbidden, AccessDecision::Deny(_)));
+
+    let access = OwnerAccess::new(&policy);
+    let screening_voice = SettleFact {
+        actor: DecisionActor::Voice,
+        kind: SettleKind::Decided,
+        ask_kind: OwnerAskKind::Decision,
+        stale_rule_basis: false,
+        still_screening: true,
+        auto_pick: None,
+        voice: Some(crate::application::VoiceSettleFact {
+            grant_live: true,
+            choice_easy: true,
+            own_words: false,
+            access: false,
+        }),
+        helper: None,
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, screening_voice)
+        .unwrap()
+        .is_none());
+
+    let screening_auto_pick = SettleFact {
+        actor: DecisionActor::AutoPick,
+        voice: None,
+        auto_pick: Some(crate::application::AutoPickFact {
+            agent_allowed: true,
+            recommended_easy: true,
+            access: false,
+            setting_on: true,
+            paused: false,
+            now_ms: 400_000,
+            due_ms: Some(310_000),
+        }),
+        ..screening_voice
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, screening_auto_pick)
+        .unwrap()
+        .is_none());
+
+    let screening_chat = SettleFact {
+        actor: DecisionActor::Chat,
+        voice: None,
+        auto_pick: None,
+        ..screening_voice
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, screening_chat)
+        .unwrap()
+        .is_some());
+
+    let screening_pill = SettleFact {
+        actor: DecisionActor::Pill,
+        ..screening_chat
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, screening_pill)
+        .unwrap()
+        .is_none());
+
+    let helper_return_allowed = SettleFact {
+        actor: DecisionActor::Helper,
+        kind: SettleKind::Returned,
+        ask_kind: OwnerAskKind::Decision,
+        stale_rule_basis: false,
+        still_screening: true,
+        auto_pick: None,
+        voice: None,
+        helper: Some(HelperSettleFact {
+            send_back_on: true,
+            answer_on: false,
+            access: false,
+        }),
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, helper_return_allowed)
+        .unwrap()
+        .is_some());
+
+    let helper_return_off = SettleFact {
+        helper: Some(HelperSettleFact {
+            send_back_on: false,
+            answer_on: false,
+            access: false,
+        }),
+        ..helper_return_allowed
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, helper_return_off)
+        .unwrap()
+        .is_none());
+
+    let helper_return_access = SettleFact {
+        helper: Some(HelperSettleFact {
+            send_back_on: true,
+            answer_on: false,
+            access: true,
+        }),
+        ..helper_return_allowed
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, helper_return_access)
+        .unwrap()
+        .is_none());
+
+    let helper_return_after_shown = SettleFact {
+        still_screening: false,
+        ..helper_return_allowed
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, helper_return_after_shown)
+        .unwrap()
+        .is_none());
+
+    let helper_answer_disabled = SettleFact {
+        kind: SettleKind::Decided,
+        ..helper_return_allowed
+    };
+    assert!(access
+        .may_settle(&record, None, &caller, helper_answer_disabled)
+        .unwrap()
+        .is_none());
+
+    let tool_policy = CedarToolPolicyEvaluator::new().expect("tool policy");
+    let claude = ToolSource::Agent(AgentId::parse("claude").unwrap());
+    let codex = ToolSource::Agent(AgentId::parse("codex").unwrap());
+    for (src, name) in [
+        (claude, "Read"),
+        (claude, "Glob"),
+        (claude, "Grep"),
+        (claude, "LS"),
+        (claude, "ToolSearch"),
+        (codex, "read"),
+        (claude, "mcp__nessa-agents__decision_screen"),
+        (claude, "mcp__nessa-agents__helper_read_project_context"),
+        (claude, "mcp__nessa-agents__helper_notes_edit"),
+        (claude, "mcp__nessa-agents__helper_propose_rule"),
+        (codex, "nessa-agents/decision_screen"),
+    ] {
+        let decision = tool_policy
+            .evaluate(ToolInitiator::Helper, helper_tool_call(src, name))
+            .expect("evaluate");
+        assert!(
+            matches!(decision, ToolDecision::Allow { .. }),
+            "[DHLP-003|tool-cedar] helper must be allowed {name}"
+        );
+    }
+    for (src, name) in [
+        (claude, "Bash"),
+        (claude, "Edit"),
+        (claude, "Write"),
+        (claude, "WebFetch"),
+        (claude, "Agent"),
+        (codex, "shell"),
+        (codex, "write"),
+        (claude, "mcp__nessa-agents__ask_owner"),
+        (claude, "mcp__nessa-agents__start_thread"),
+        (claude, "mcp__nessa-agents__publish_file"),
+        (claude, "mcp__nessa-agents__request_access"),
+        (claude, "mcp__other__anything"),
+    ] {
+        let decision = tool_policy
+            .evaluate(ToolInitiator::Helper, helper_tool_call(src, name))
+            .expect("evaluate");
+        assert!(
+            matches!(decision, ToolDecision::Refuse { .. }),
+            "[DHLP-003|tool-cedar] helper must be refused {name}"
+        );
     }
 }

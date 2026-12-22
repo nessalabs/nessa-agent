@@ -9,9 +9,12 @@ import {
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
   decisionExplain,
+  decisionForgetNote,
+  decisionHelperQueue,
   decisionLog,
   decisionOverview,
   decisionSetHelper,
+  decisionShowAnyway,
   decisionWordsKept,
   maxPolicyRevision,
   minExpectedPolicyRevision,
@@ -2294,12 +2297,24 @@ describe("decision schema string validation", () => {
         answer: "Wait",
         by: "you",
         against: false,
+        canShowAnyway: false,
       },
     ],
     proposals: [],
     guesses: [],
-    helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 1 },
+    helper: {
+      defaults: {
+        screen: true,
+        sendBack: false,
+        answer: false,
+        askWhy: true,
+        ruleQuestions: true,
+      },
+      rev: 1,
+    },
+    notes: [],
     truncated: false,
+    notesTruncated: false,
     ...overrides,
   })
 
@@ -2334,6 +2349,7 @@ describe("decision schema string validation", () => {
               answer: "語".repeat(341),
               by: "you",
               against: false,
+              canShowAnyway: false,
             },
           ],
         }),
@@ -2350,12 +2366,44 @@ describe("decision schema string validation", () => {
                 answer,
                 by: "you",
                 against: false,
+                canShowAnyway: false,
               },
             ],
           }),
         ),
       ).toThrow("Invalid conversation answer")
     }
+  })
+
+  it("requires canShowAnyway on every recent row and notesTruncated on the overview", () => {
+    const parsed = decisionOverview(
+      overview({
+        recent: [
+          {
+            askId,
+            question: "Ship Friday?",
+            answer: "Read the rule",
+            by: "sent-back",
+            against: false,
+            canShowAnyway: true,
+          },
+        ],
+        notesTruncated: true,
+      }),
+    )
+    expect(parsed.recent[0]?.canShowAnyway).toBe(true)
+    expect(parsed.notesTruncated).toBe(true)
+    expect(parsed.truncated).toBe(false)
+    expect(() => decisionOverview(overview({ notesTruncated: undefined }))).toThrow()
+    expect(() =>
+      decisionOverview(
+        overview({
+          recent: [
+            { askId, question: "Q?", answer: "A", by: "sent-back", against: false },
+          ],
+        }),
+      ),
+    ).toThrow()
   })
 
   it("applies schema bounds and patterns across decision overview, log, and explain", () => {
@@ -2369,6 +2417,7 @@ describe("decision schema string validation", () => {
               answer: "Wait",
               by: "you",
               against: false,
+              canShowAnyway: false,
             },
           ],
         }),
@@ -2638,25 +2687,41 @@ describe("decision schema string validation", () => {
       }),
     ).toThrow("Invalid conversation askId")
 
+    const baseFlags = {
+      screen: true,
+      sendBack: false,
+      answer: false,
+      askWhy: true,
+      ruleQuestions: true,
+    }
+    const ownFlags = {
+      screen: true,
+      sendBack: true,
+      answer: false,
+      askWhy: false,
+      ruleQuestions: true,
+      agent: "claude",
+      model: "claude-sonnet-4",
+    }
     expect(
       decisionSetHelper({
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: false, ruleQuestions: true },
+          defaults: baseFlags,
+          own: ownFlags,
           rev: 2,
         },
       }),
     ).toEqual({
       helper: {
-        defaults: { askWhy: true, ruleQuestions: true },
-        own: { askWhy: false, ruleQuestions: true },
+        defaults: baseFlags,
+        own: ownFlags,
         rev: 2,
       },
     })
 
     expect(() =>
       decisionSetHelper({
-        helper: { defaults: { askWhy: true, ruleQuestions: true }, rev: 0 },
+        helper: { defaults: baseFlags, rev: 0 },
       }),
     ).toThrow("Invalid decision helper rev")
 
@@ -2670,16 +2735,63 @@ describe("decision schema string validation", () => {
           question: "Make refund delay a rule?",
         },
         helper: {
-          defaults: { askWhy: true, ruleQuestions: true },
-          own: { askWhy: true, ruleQuestions: false },
+          defaults: baseFlags,
+          own: { ...baseFlags, ruleQuestions: false },
           rev: 3,
         },
+        notes: [
+          {
+            id: "note_1",
+            text: "Prefers reversible changes.",
+            source: "Learned from your decisions",
+            projectId: "payments",
+          },
+        ],
       }),
     )
     expect(extended.proposals).toHaveLength(1)
     expect(extended.guesses).toEqual([{ text: "Refund delay", count: 3 }])
     expect(extended.nextQuestion?.askId).toBe(askId)
     expect(extended.helper.own?.ruleQuestions).toBe(false)
+    expect(extended.notes).toHaveLength(1)
+
+    expect(
+      decisionHelperQueue({
+        screening: 1,
+        returned: [
+          {
+            conversationId: CONVERSATION,
+            askId,
+            question: "Use Redis?",
+            why: "Already answered in rules.",
+            atMs: 5_000,
+          },
+        ],
+        answered: [],
+        truncated: false,
+      }),
+    ).toMatchObject({ screening: 1, truncated: false })
+
+    expect(
+      decisionShowAnyway({
+        ask: {
+          askId,
+          question: "Use Redis?",
+          choices: [
+            { label: "Redis", consequence: "Fast." },
+            { label: "Postgres", consequence: "Simple." },
+          ],
+          recommended: 0,
+          reason: "Fast.",
+          askedAtMs: 5_000,
+          shownAtMs: 5_000,
+          stakes: "medium",
+          whyYou: "Affects deployment footprint.",
+        },
+      }).ask.whyYou,
+    ).toBe("Affects deployment footprint.")
+
+    expect(decisionForgetNote({ deleted: true })).toEqual({ deleted: true })
 
     expect(() =>
       decisionOverview(
