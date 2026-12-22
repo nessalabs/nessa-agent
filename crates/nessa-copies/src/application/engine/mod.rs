@@ -23,6 +23,16 @@ use words::{asked_text, why_text};
 
 pub type Publisher = nessa_sync::publishing::application::Publisher<CopyHost>;
 
+pub(super) const SETTINGS: Settings = Settings {
+    look_again: Duration::from_secs(10 * 60),
+    compare_again: Duration::from_secs(6 * 60 * 60),
+    request_remembered: Duration::from_secs(6 * 24 * 60 * 60),
+    leaving: Duration::from_secs(10),
+    leaving_try: Duration::from_millis(2_500),
+    leaving_tries: 3,
+    leaving_pause: Duration::from_millis(500),
+};
+
 pub struct CopyHost;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,5 +114,5 @@ pub(super) fn publisher(ports: &CopyPorts) -> Publisher {
         requests: Arc::new(RandomIds(entropy.clone())),
         clock: Arc::new(EngineClock(ports.clock.clone())),
     };
-    Publisher::new(ports, Settings::default())
+    Publisher::new(ports, SETTINGS)
 }

@@ -40,6 +40,7 @@ CREATE TABLE items(
     tried INTEGER,
     again INTEGER NOT NULL CHECK(again IN (0, 1)),
     left_out INTEGER NOT NULL CHECK(left_out IN (0, 1)),
+    leaving_for TEXT CHECK(leaving_for IN ('left_out', 'artifact_gone')),
     version INTEGER NOT NULL,
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
@@ -93,6 +94,7 @@ CREATE TABLE items(
     tried bigint,
     again bigint NOT NULL CHECK(again IN (0, 1)),
     left_out bigint NOT NULL CHECK(left_out IN (0, 1)),
+    leaving_for text CHECK(leaving_for IN ('left_out', 'artifact_gone')),
     version bigint NOT NULL,
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
@@ -337,6 +339,15 @@ fn change_standing(
     facts: Facts,
 ) -> Result<u64, Failure> {
     let (to, account) = (&change.to, change.to.account.as_str());
+    let forgets = match facts {
+        Facts::Keep => None,
+        Facts::ForgetWhatTheySay => Some("says = NULL"),
+        Facts::ForgetEntries => Some("there = 'no', says = NULL"),
+    };
+    let forgets = match forgets {
+        Some(forgets) => Some((forgets, next_version(tx, &to.account)?)),
+        None => None,
+    };
     let asked = change.record.as_ref().and_then(|one| one.asked.as_ref());
     if let Some(asked) = asked {
         let (principal, request) = (&asked.by.principal, asked.request.as_str());
@@ -382,13 +393,7 @@ fn change_standing(
     if written == 0 {
         return Err(MOVED);
     }
-    let forgets = match facts {
-        Facts::Keep => None,
-        Facts::ForgetWhatTheySay => Some("says = NULL"),
-        Facts::ForgetEntries => Some("there = 'no', says = NULL"),
-    };
-    if let Some(forgets) = forgets {
-        let item_version = next_version(tx, &to.account)?;
+    if let Some((forgets, item_version)) = forgets {
         tx.execute(
             &format!(
                 "UPDATE items SET {forgets}, trouble = NULL, tried = NULL, again = 0, version = ?
@@ -493,6 +498,23 @@ fn put_item(tx: &mut dyn Tx, account: &Id, kept: &KeptItem) -> Result<(), Failur
     Ok(())
 }
 
+fn why_it_leaves(tx: &mut dyn Tx, account: &Id, kept: &KeptItem) -> Result<String, Failure> {
+    let now = if kept.left_out {
+        "left_out"
+    } else {
+        cause_text(Cause::NotWanted)
+    };
+    if kept.item.fact.there != There::Leaving {
+        return Ok(now.to_owned());
+    }
+    let row = tx.query_opt(
+        "SELECT leaving_for FROM items WHERE account = ? AND artifact = ?",
+        params![account.as_str(), kept.item.id.as_str()],
+    )?;
+    let began_for: Option<String> = row.map(|row| row.get(0)).transpose()?.flatten();
+    Ok(began_for.unwrap_or_else(|| now.to_owned()))
+}
+
 fn write_item(
     tx: &mut dyn Tx,
     account: &Id,
@@ -521,7 +543,14 @@ fn write_item(
         },
         left_out: before.left_out,
     };
+    let began_for = why_it_leaves(tx, account, &before)?;
     put_item(tx, account, &after)?;
+    if after.item.fact.there == There::Leaving {
+        tx.execute(
+            "UPDATE items SET leaving_for = ? WHERE account = ? AND artifact = ?",
+            params![began_for, account.as_str(), after.item.id.as_str()],
+        )?;
+    }
     let Some(because) = &change.record else {
         return Ok(version);
     };
@@ -533,8 +562,8 @@ fn write_item(
         became: fact_text(&after.item.fact),
     };
     let mut why = as_because(because, change.at_ms);
-    if because.cause == Cause::NotWanted && after.left_out {
-        why.cause = "left_out";
+    if because.cause == Cause::NotWanted {
+        why.cause = &began_for;
     }
     record(tx, what, why)?;
     Ok(version)

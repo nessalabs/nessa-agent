@@ -1,14 +1,11 @@
 use super::copies::Copies;
-use super::engine::{artifacts_failed, storage_failed, Session};
+use super::engine::{artifacts_failed, storage_failed, Session, SETTINGS};
 use super::sealing::digest_of;
 use super::{CopiesStatus, StatusProblem};
 use crate::domain::{
     ByPerson, Id, KeyProblem, LeaveOut, Phase, Refused, SignedIn, SourceProblem, StoreProblem,
 };
 use nessa_sync::publishing::application::{Left, Why};
-use std::time::Duration;
-
-const KEY_WORK_LASTS: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeProblem {
@@ -204,9 +201,10 @@ impl Copies {
         let Some(session) = Session::new(signed_in.clone()) else {
             return;
         };
+        let _departure = self.departure();
         let (left, _) = tokio::join!(
             self.publisher.leave(&session, Some(&by)),
-            nessa_timer::clock::timeout(KEY_WORK_LASTS, self.ports.keys.all_ended()),
+            nessa_timer::clock::timeout(SETTINGS.leaving, self.ports.keys.all_ended()),
         );
         if let Left::Owed(why) = left {
             tracing::warn!(?why, "cloud copies: the stop stays owed");

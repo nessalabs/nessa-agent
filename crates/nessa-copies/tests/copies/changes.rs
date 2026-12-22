@@ -2,7 +2,7 @@ use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
 use nessa_copies::application::{ChangeProblem, CopiesState, StatusProblem};
 use nessa_copies::domain::{CopyEvent, KeyProblem};
 use nessa_copies::stand_ins::Fault;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[tokio::test]
 async fn turning_off_stops_and_every_change_is_recorded() {
@@ -406,4 +406,42 @@ async fn a_sign_in_that_cannot_be_read_is_not_called_a_locked_vault() {
         world.sign_ins.set(Err(problem));
         assert_eq!(copies.status().await, Err(answer));
     }
+}
+
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().write(line)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_that_cannot_be_recorded_goes_to_the_log() {
+    let log = Log::default();
+    let writer = log.clone();
+    let lines = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _logs = tracing::subscriber::set_default(lines);
+    let world = World::new();
+    let copies = world.copies();
+    world.store.faults.always(Fault::Refuse);
+    let answer = copies.set(by(), "r", true).await;
+    assert_eq!(answer, Err(ChangeProblem::StorageUnavailable));
+    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let line = log
+        .lines()
+        .find(|line| line.contains("a refusal was not recorded"));
+    let line = line.unwrap();
+    assert!(
+        line.contains("cause=\"storage_unavailable\"") && line.contains("asked=\"on\""),
+        "{line}"
+    );
 }

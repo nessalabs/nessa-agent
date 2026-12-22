@@ -2,7 +2,7 @@ use super::{asked_text, shelf::place_of, storage_failed, why_text, CopyHost};
 use crate::application::{ChangeProblem, CopiesStore};
 use crate::domain::{self as copies, ByPerson, Item, Standing};
 use nessa_sync::publishing::application::{
-    Asked, Changed, Facts, Place, PublisherStore, Refused, StoreProblem,
+    Asked, Cause, Changed, Facts, Place, PublisherStore, Refused, StoreProblem,
 };
 use nessa_sync::publishing::domain::Id;
 use std::sync::Arc;
@@ -64,8 +64,22 @@ impl PublisherStore<CopyHost> for KeptCopies {
         run: u64,
         change: Changed<Item, ByPerson>,
     ) -> Result<u64, StoreProblem> {
-        let written = self.0.write_item(account, run, change);
-        written.await.map_err(failed)
+        let refused = change.record.as_ref().and_then(|one| match one.cause {
+            Cause::Refused(why) => Some(why_text(why)),
+            _ => None,
+        });
+        let artifact = change.to.id.clone();
+        let written = self.0.write_item(account, run, change).await;
+        if let (Some(cause), Err(unwritten)) = (refused, &written) {
+            let artifact = artifact.as_str();
+            tracing::warn!(
+                ?unwritten,
+                cause,
+                artifact,
+                "cloud copies: a failure was not recorded"
+            );
+        }
+        written.map_err(failed)
     }
 
     async fn refused(&self, refused: Refused<ByPerson>) -> Result<(), StoreProblem> {
@@ -82,7 +96,18 @@ impl PublisherStore<CopyHost> for KeptCopies {
             cause,
             at_ms: refused.at_ms,
         };
-        self.0.refused(refused).await.map_err(failed)
+        let (asked, account) = (refused.asked, refused.account.clone());
+        let written = self.0.refused(refused).await;
+        if let Err(unwritten) = &written {
+            tracing::warn!(
+                ?unwritten,
+                cause,
+                asked,
+                account,
+                "cloud copies: a refusal was not recorded"
+            );
+        }
+        written.map_err(failed)
     }
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem> {

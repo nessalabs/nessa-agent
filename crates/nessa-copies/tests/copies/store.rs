@@ -126,6 +126,39 @@ async fn leaving_out_survives_other_writes(store: &SqlCopies) {
     assert_eq!(causes, ["asked", "asked", "left_out", "asked"]);
 }
 
+async fn a_removal_keeps_the_reason_it_began_with(store: &SqlCopies) {
+    is_on(store).await;
+    let leave = |request: &str, left_out| {
+        store.leave_out(LeaveOut {
+            account: id(ME),
+            artifact: id("a"),
+            left_out,
+            by: by(),
+            request: request.into(),
+            at_ms: 5,
+        })
+    };
+    let write = |before, item: Item, cause| async move {
+        let change = change(before, item, cause);
+        store.write_item(&id(ME), 3, change).await.unwrap()
+    };
+    let mut item = Item::unknown(id("a"));
+    item.fact = item.fact.before_sending().sent(4);
+    let version = write(0, item.clone(), None).await;
+    leave("r5", true).await.unwrap();
+    item.fact = item.fact.before_removing();
+    let version = write(version, item.clone(), None).await;
+    leave("r6", false).await.unwrap();
+    let gone = Item::unknown(id("a"));
+    let version = write(version, gone.clone(), Some(Cause::NotWanted)).await;
+    item.fact = item.fact.before_removing();
+    let version = write(version, item, None).await;
+    write(version, gone, Some(Cause::NotWanted)).await;
+    let events = store.events(ME).await.unwrap();
+    let causes: Vec<_> = events[3..].iter().map(|one| one.cause.as_str()).collect();
+    assert_eq!(causes, ["left_out", "artifact_gone"]);
+}
+
 async fn leaving_out_does_not_stop_a_write_in_hand(store: &SqlCopies) {
     is_on(store).await;
     let mut item = Item::unknown(id("a"));
@@ -209,6 +242,7 @@ rules!(
     the_last_copy_time_moves_with_what_a_copy_says,
     leaving_out_survives_other_writes,
     leaving_out_does_not_stop_a_write_in_hand,
+    a_removal_keeps_the_reason_it_began_with,
     what_was_seen_only_goes_up_until_it_is_made_here,
     a_failed_stop_is_recorded
 );

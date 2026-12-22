@@ -236,3 +236,9 @@ Reading a piece costs at most two parts, and the last one is kept.
   a key problem names all of them. They also found that opening the vault woke nobody,
   and that stopping the copies could cut off a key change before its record. Every
   call to the account key runs to its end in one place now, and a sign-out waits for them.
+- The review of the move to the sync engine found that a removal took its reason
+  from the end instead of the start, that a refusal whose record failed was no longer
+  in the log, and that copies could be turned on once the stop was done while the key
+  work of the same sign-out went on. The counts still go over the artifacts and the
+  store here, not over the engine's `sides`, because a person sees left-out artifacts
+  apart from missing ones.
