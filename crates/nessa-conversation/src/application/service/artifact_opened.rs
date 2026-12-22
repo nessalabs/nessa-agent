@@ -1,8 +1,8 @@
+use super::artifact_readers::ArtifactReach;
 use super::artifacts::store_error;
-use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
+use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::AccessAction;
 use nessa_artifacts::application::{Marked, OpenedMark};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 pub const OPENED_MARK_FORWARD_MS: u64 = 60_000;
@@ -11,22 +11,14 @@ impl ConversationService {
     pub async fn artifact_opened(
         &self,
         caller: &ConversationCaller,
-        id: &ConversationId,
+        reach: &ArtifactReach,
         artifact: &ArtifactId,
     ) -> Result<bool, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
         let store = self.artifacts()?;
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit_to(
-            AccessAction::ArtifactRead,
-            &record,
-            &caller.organization_id,
-            &caller.principal_id,
-        )?;
-        self.linked_artifact(id, *artifact).await?;
+        self.reached_artifact(AccessAction::ArtifactRead, reach, caller, *artifact)
+            .await?;
         let marked = store
             .mark_opened(OpenedMark {
                 person: caller.principal_id.as_str().to_owned(),

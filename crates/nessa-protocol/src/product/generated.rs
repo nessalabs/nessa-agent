@@ -1437,7 +1437,10 @@ pub struct AttachmentBeginParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactReadParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_id: Option<ArtifactId>,
     pub digest: String,
     pub mime_type: String,
     pub size: u64,
@@ -1502,7 +1505,8 @@ pub struct ArtifactActor {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactGetParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
@@ -1666,7 +1670,8 @@ pub struct ArtifactLibraryResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactOpenedParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
@@ -1677,7 +1682,8 @@ pub struct ArtifactOpenedResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactVersionsParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
@@ -1730,13 +1736,6 @@ pub struct ArtifactSaveResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactUnpublishParams {
-    pub conversation_id: String,
-    pub request_id: String,
-    pub artifact_id: ArtifactId,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactAnchor {
     pub quote: String,
     pub prefix: String,
@@ -1773,7 +1772,8 @@ pub type ArtifactCommentCursor = String;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentsParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<ArtifactCommentCursor>,
@@ -1790,7 +1790,8 @@ pub struct ArtifactCommentsResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactRepliesParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
     pub before: ArtifactCommentCursor,
@@ -1808,7 +1809,8 @@ pub struct ArtifactRepliesResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactCommentParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
@@ -1819,7 +1821,8 @@ pub struct ArtifactCommentParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactReplyParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
@@ -1828,7 +1831,8 @@ pub struct ArtifactReplyParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactResolveParams {
-    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub request_id: String,
     pub artifact_id: ArtifactId,
     pub comment_id: ArtifactCommentId,
@@ -13789,7 +13793,6 @@ pub mod product_method {
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
-    pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ARTIFACT_GET: &str = "artifact.get";
     pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
     pub const ARTIFACT_LIBRARY: &str = "artifact.library";
@@ -14379,7 +14382,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 443
+                items.len() <= 442
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14474,7 +14477,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
-    "artifact.unpublish",
     "artifact.get",
     "artifact.versions",
     "artifact.library",
@@ -14985,7 +14987,6 @@ pub enum ProductMethod {
     ConversationDelete,
     ConversationReorder,
     ArtifactRead,
-    ArtifactUnpublish,
     ArtifactGet,
     ArtifactVersions,
     ArtifactLibrary,
@@ -15434,7 +15435,6 @@ impl ProductMethod {
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
-        ProductMethod::ArtifactUnpublish,
         ProductMethod::ArtifactGet,
         ProductMethod::ArtifactVersions,
         ProductMethod::ArtifactLibrary,
@@ -15886,7 +15886,6 @@ impl ProductMethod {
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
-            "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "artifact.get" => Some(ProductMethod::ArtifactGet),
             "artifact.versions" => Some(ProductMethod::ArtifactVersions),
             "artifact.library" => Some(ProductMethod::ArtifactLibrary),
@@ -16343,7 +16342,6 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
-            ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::ArtifactGet => "artifact.get",
             ProductMethod::ArtifactVersions => "artifact.versions",
             ProductMethod::ArtifactLibrary => "artifact.library",
@@ -16796,7 +16794,6 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
-            ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::ArtifactGet => Some("conversation.read"),
             ProductMethod::ArtifactVersions => Some("conversation.read"),
             ProductMethod::ArtifactLibrary => Some("conversation.read"),
@@ -17248,7 +17245,6 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => false,
             ProductMethod::ConversationReorder => false,
             ProductMethod::ArtifactRead => true,
-            ProductMethod::ArtifactUnpublish => false,
             ProductMethod::ArtifactGet => true,
             ProductMethod::ArtifactVersions => true,
             ProductMethod::ArtifactLibrary => false,
@@ -17698,7 +17694,6 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
-            ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
             ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
             ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
@@ -18155,7 +18150,6 @@ impl ProductMethod {
             ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
             ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
-            ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
             ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
             ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
             ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
@@ -18771,9 +18765,6 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRead => ProductParams::ArtifactRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactUnpublish => ProductParams::ArtifactUnpublish(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactGet => ProductParams::ArtifactGet(
@@ -20054,7 +20045,6 @@ pub enum ProductParams {
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
-    ArtifactUnpublish(ArtifactUnpublishParams),
     ArtifactGet(ArtifactGetParams),
     ArtifactVersions(ArtifactVersionsParams),
     ArtifactLibrary(ArtifactLibraryParams),
@@ -20514,7 +20504,6 @@ impl ProductParams {
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
-            ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
             ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
             ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,

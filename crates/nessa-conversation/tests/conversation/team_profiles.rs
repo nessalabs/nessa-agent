@@ -750,12 +750,12 @@ async fn spec_artstore_012_a_transfer_that_failed_halfway_is_finished_when_repea
 }
 
 #[tokio::test]
-async fn spec_artstore_012_an_unpublish_after_a_half_done_transfer_deletes_the_artifact() {
+async fn spec_artstore_012_a_delete_after_a_half_done_transfer_deletes_the_artifact() {
     let half = half_moved().await;
     let service = &half.team.stored.service;
     for _ in 0..2 {
         service
-            .unpublish(half.chat.clone(), owner(), half.artifact)
+            .delete_artifact(owner(), half.artifact)
             .await
             .unwrap();
         assert_eq!(half.owner().await, None);

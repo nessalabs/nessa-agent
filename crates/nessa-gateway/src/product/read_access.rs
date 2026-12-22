@@ -707,6 +707,9 @@ pub(super) async fn shared_standing(
     let Some(service) = state.conversation.service.as_ref() else {
         return Ok(Initiation::owner());
     };
+    if r#use == SharedUse::Comment && super::artifacts::names_no_chat(frame) {
+        return Ok(Initiation::owner());
+    }
     let id = drive_target(frame)?;
     let caller = super::conversation::caller(session, frame.id.clone());
     match service

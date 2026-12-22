@@ -36,7 +36,8 @@ pub(crate) fn read_named(
 impl HeldFileSource for GatewayConnection {
     fn read(&mut self, file: &HeldFile, range: HeldRange) -> Result<RangeAnswer, GatewayError> {
         let params = ArtifactReadParams {
-            conversation_id: file.conversation().to_string(),
+            conversation_id: Some(file.conversation().to_string()),
+            artifact_id: None,
             digest: file.digest().to_string(),
             mime_type: file.media_type().as_str().to_owned(),
             size: file.size(),

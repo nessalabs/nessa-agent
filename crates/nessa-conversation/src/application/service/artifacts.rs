@@ -1,4 +1,4 @@
-use super::artifact_comments::CommentReader;
+use super::artifact_readers::ArtifactReach;
 use super::publish_file::{fresh_id, unix_ms, PublishFileError, MAX_DOCUMENT_BYTES};
 use super::{load_conversation, supervised, ConversationService};
 use crate::application::{
@@ -453,23 +453,13 @@ impl ConversationService {
 
     pub async fn artifact_versions(
         &self,
-        id: &ConversationId,
+        reach: &ArtifactReach,
         caller: &ConversationCaller,
-        reader: CommentReader,
         artifact: &ArtifactId,
     ) -> Result<ArtifactListing, ConversationError> {
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        if reader == CommentReader::Checked {
-            self.access().admit_to(
-                AccessAction::ArtifactRead,
-                &record,
-                &caller.organization_id,
-                caller.answerer(),
-            )?;
-        }
-        let listed = self.linked_artifact(id, *artifact).await?;
+        let listed = self
+            .reached_artifact(AccessAction::ArtifactRead, reach, caller, *artifact)
+            .await?;
         let versions = self
             .artifacts()?
             .versions(*artifact)

@@ -4,9 +4,9 @@ mod library;
 use crate::application::{
     owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat,
-    Written,
+    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark,
+    Released, RemovedArtifact, RepliesRead, VersionAsk, VersionDraft, WriteRequest, WriteTarget,
+    WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -422,8 +422,15 @@ impl State {
         id: ArtifactId,
         conversation: ConversationId,
         event: &Event<'_>,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         let name = self.get(&id).map(|kept| kept.name.clone());
+        let before = self.asked_before(id, AuditAction::Linked, &conversation, event.by);
+        if let (Some(change), Some(_)) = (before, &name) {
+            return Ok(Linked {
+                changed: Changed { id, change },
+                applied: true,
+            });
+        }
         let decision = decide_link(LinkFacts {
             chat_gone: self.gone.contains_key(&conversation),
             artifact_there: name.is_some(),
@@ -435,9 +442,12 @@ impl State {
         });
         match decision {
             LinkDecision::Refused(refusal) => refused(refusal),
-            LinkDecision::Unchanged => Ok(Changed {
-                id,
-                change: self.get(&id).map_or(0, |kept| kept.change),
+            LinkDecision::Unchanged => Ok(Linked {
+                changed: Changed {
+                    id,
+                    change: self.get(&id).map_or(0, |kept| kept.change),
+                },
+                applied: false,
             }),
             LinkDecision::Link { named } => {
                 let name = name.filter(|_| named);
@@ -452,9 +462,30 @@ impl State {
                 ));
                 let changed = self.bump(&id)?;
                 self.keep(event, AuditAction::Linked, changed, None, shown);
-                Ok(changed)
+                Ok(Linked {
+                    changed,
+                    applied: true,
+                })
             }
         }
+    }
+
+    fn asked_before(
+        &self,
+        id: ArtifactId,
+        action: AuditAction,
+        conversation: &ConversationId,
+        by: &ActionContext,
+    ) -> Option<u64> {
+        let asked = self.audit.iter().rev().find(|entry| {
+            entry.artifact == id
+                && entry.action == action
+                && !entry.chat_deleted
+                && entry.conversation.as_ref() == Some(conversation)
+                && entry.by.principal_id() == by.principal_id()
+                && entry.by.request_id() == by.request_id()
+        });
+        asked.map(|entry| entry.change)
     }
 
     fn take_link(
@@ -686,7 +717,7 @@ impl ArtifactRecords for MemoryRecords {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         let event = Event {
             conversation: Some(&conversation),
             chat_deleted: false,
@@ -710,24 +741,14 @@ impl ArtifactRecords for MemoryRecords {
             at_ms,
         };
         let mut state = self.state();
+        if state.get(&id).is_none() {
+            return refused(Refusal::NotFound);
+        }
+        if let Some(change) = state.asked_before(id, AuditAction::Unlinked, &conversation, &by) {
+            return Ok(Changed { id, change });
+        }
         if state.link_of(&conversation, &id).is_none() {
-            return state
-                .audit
-                .iter()
-                .rev()
-                .find(|entry| {
-                    entry.artifact == id
-                        && entry.action == AuditAction::Unlinked
-                        && entry.conversation.as_ref() == Some(&conversation)
-                        && entry.by.principal_id() == by.principal_id()
-                        && entry.by.request_id() == by.request_id()
-                })
-                .filter(|_| state.get(&id).is_some())
-                .map(|entry| Changed {
-                    id,
-                    change: entry.change,
-                })
-                .ok_or(RecordsError::Refused(Refusal::NotFound));
+            return refused(Refusal::NotFound);
         }
         state.take_link(id, &conversation, &event)
     }

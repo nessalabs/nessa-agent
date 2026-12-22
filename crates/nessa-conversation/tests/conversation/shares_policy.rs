@@ -287,7 +287,7 @@ const ROWS: &[Row] = &[
         today: true,
         ..owner(
             "artifact-writes-stay-with-owner",
-            AccessAction::ArtifactUnpublish,
+            AccessAction::ArtifactUnlink,
         )
     },
     kai(
@@ -302,12 +302,12 @@ const ROWS: &[Row] = &[
     ),
     kai(
         "artifact-writes-stay-with-owner",
-        AccessAction::ArtifactUnpublish,
+        AccessAction::ArtifactUnlink,
         ShareRole::Use,
     ),
     kai(
         "artifact-writes-stay-with-owner",
-        AccessAction::ArtifactUnpublish,
+        AccessAction::ArtifactUnlink,
         ShareRole::Comment,
     ),
     Row {
@@ -328,7 +328,7 @@ const ROWS: &[Row] = &[
         asker: Asker::OtherApp("boss"),
         ..owner(
             "artifact-writes-stay-with-owner",
-            AccessAction::ArtifactUnpublish,
+            AccessAction::ArtifactUnlink,
         )
     },
     kai("nothing-past-reading", AccessAction::Act, ShareRole::Use),

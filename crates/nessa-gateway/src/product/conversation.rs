@@ -6,15 +6,15 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
-    CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, HelperSettingsChange, HelperSettingsKey, ListedPermissionRule,
-    ObservationPage, PermissionRuleCatalog, PreferenceUpdate, ProjectRuleProposalView,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest, RulePrincipal, SentFrom,
-    StoredHelperSettings, StoredProjectRule, StoredRuleSource, SubmissionMode, SubmittedArtifact,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    binding_of, error_code, rule_principal, ArtifactReach, ArtifactRevise, CatalogueHead,
+    CommandStanding, CommentReader, ConversationCaller, ConversationError, ConversationService,
+    FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
+    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
+    ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest,
+    RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule, StoredRuleSource,
+    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
@@ -69,11 +69,11 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::generated::{
     ArtifactActorKind, ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams,
     ArtifactGetResult, ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams,
-    ArtifactReviseParams, ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult,
-    ArtifactWriteResult, ConversationArtifact as WireArtifact, ConversationMessageDelivery,
-    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
-    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
-    OwnerAskAssumption, WorkOwner,
+    ArtifactReviseParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
+    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
+    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
+    ConversationMessageStatusParams, ConversationMessageStatusResult, OwnerAskAssumption,
+    ProductMethod, WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -231,8 +231,12 @@ async fn answer(
         ($kind:ty, $when_deleted:expr) => {{
             let value = params!($kind);
             let id = conversation_id(&value.conversation_id)?;
+            target_params!(@admit id, $when_deleted);
+            value
+        }};
+        (@admit $id:ident, $when_deleted:expr) => {{
             if let Err(code) =
-                super::read_access::admit_command_target(state, session, &id, $when_deleted).await
+                super::read_access::admit_command_target(state, session, &$id, $when_deleted).await
             {
                 return Ok(failure(&frame.id, code));
             }
@@ -248,9 +252,8 @@ async fn answer(
                     | "conversation.receipt"
                     | "conversation.messageStatus"
             ) {
-                super::shared_chat::refuse_write(state, session, &id).await?;
+                super::shared_chat::refuse_write(state, session, &$id).await?;
             }
-            value
         }};
     }
     // A device signs in as the binding owner, so its session already names
@@ -1241,7 +1244,7 @@ async fn answer(
             }
             "artifact.comments" => {
                 let params = params!(ArtifactCommentsParams);
-                let conversation = conversation_id(&params.conversation_id)?;
+                let conversation = named_chat(params.conversation_id.as_deref())?;
                 if let Err(code) =
                     super::read_access::admit_conversation(state, session, &conversation).await
                 {
@@ -1256,7 +1259,7 @@ async fn answer(
                         Err(code) => return Ok(failure(&frame.id, code)),
                     };
                 let target = super::artifact_comments::CommentTarget {
-                    conversation,
+                    reach: ArtifactReach::Chat(conversation, reader),
                     caller: caller(frame.id.clone()),
                     actor: session_caller(frame.id.clone()),
                     artifact: super::artifact_comments::artifact(&params.artifact_id)?,
@@ -1266,14 +1269,12 @@ async fn answer(
                     .as_deref()
                     .map(super::artifact_comments::cursor)
                     .transpose()?;
-                super::artifact_comments::read(
-                    state, session, service, &frame.id, target, reader, after,
-                )
-                .await
+                super::artifact_comments::read(state, session, service, &frame.id, target, after)
+                    .await
             }
             "artifact.replies" => {
                 let params = params!(ArtifactRepliesParams);
-                let conversation = conversation_id(&params.conversation_id)?;
+                let conversation = named_chat(params.conversation_id.as_deref())?;
                 if let Err(code) =
                     super::read_access::admit_conversation(state, session, &conversation).await
                 {
@@ -1288,7 +1289,7 @@ async fn answer(
                         Err(code) => return Ok(failure(&frame.id, code)),
                     };
                 let target = super::artifact_comments::CommentTarget {
-                    conversation,
+                    reach: ArtifactReach::Chat(conversation, reader),
                     caller: caller(frame.id.clone()),
                     actor: session_caller(frame.id.clone()),
                     artifact: super::artifact_comments::artifact(&params.artifact_id)?,
@@ -1299,7 +1300,6 @@ async fn answer(
                     service,
                     &frame.id,
                     target,
-                    reader,
                     (
                         super::artifact_comments::comment_id(&params.comment_id)?,
                         super::artifact_comments::cursor(&params.before)?,
@@ -1308,11 +1308,13 @@ async fn answer(
                 .await
             }
             "artifact.comment" => {
-                let params = target_params!(ArtifactCommentParams);
+                let params = params!(ArtifactCommentParams);
+                let chat = named_chat(params.conversation_id.as_deref())?;
+                target_params!(@admit chat, crate::conversation::application::AccessAction::Act);
                 let ask = super::artifact_comments::thread_ask(&params)?;
                 {
                     let target = super::artifact_comments::CommentTarget {
-                        conversation: conversation_id(&params.conversation_id)?,
+                        reach: ArtifactReach::Chat(chat, CommentReader::Checked),
                         caller: caller(params.request_id.clone()),
                         actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
@@ -1322,11 +1324,13 @@ async fn answer(
                 }
             }
             "artifact.reply" => {
-                let params = target_params!(ArtifactReplyParams);
+                let params = params!(ArtifactReplyParams);
+                let chat = named_chat(params.conversation_id.as_deref())?;
+                target_params!(@admit chat, crate::conversation::application::AccessAction::Act);
                 let ask = super::artifact_comments::reply_ask(&params)?;
                 {
                     let target = super::artifact_comments::CommentTarget {
-                        conversation: conversation_id(&params.conversation_id)?,
+                        reach: ArtifactReach::Chat(chat, CommentReader::Checked),
                         caller: caller(params.request_id.clone()),
                         actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
@@ -1336,11 +1340,13 @@ async fn answer(
                 }
             }
             "artifact.resolve" => {
-                let params = target_params!(ArtifactResolveParams);
+                let params = params!(ArtifactResolveParams);
+                let chat = named_chat(params.conversation_id.as_deref())?;
+                target_params!(@admit chat, crate::conversation::application::AccessAction::Act);
                 let ask = super::artifact_comments::resolve_ask(&params)?;
                 {
                     let target = super::artifact_comments::CommentTarget {
-                        conversation: conversation_id(&params.conversation_id)?,
+                        reach: ArtifactReach::Chat(chat, CommentReader::Checked),
                         caller: caller(params.request_id.clone()),
                         actor: session_caller(params.request_id.clone()),
                         artifact: super::artifact_comments::artifact(&params.artifact_id)?,
@@ -1348,25 +1354,6 @@ async fn answer(
                     super::artifact_comments::write(state, session, service, &frame.id, target, ask)
                         .await
                 }
-            }
-            "artifact.unpublish" => {
-                let params = target_params!(ArtifactUnpublishParams);
-                let artifact = ArtifactId::parse(&params.artifact_id)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                service
-                    .unpublish(
-                        conversation_id(&params.conversation_id)?,
-                        session_caller(params.request_id.clone()),
-                        artifact,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied: true,
-                    },
-                ))
             }
             "conversation.rename" => {
                 let params = target_params!(ConversationRenameParams);
@@ -2370,56 +2357,80 @@ async fn artifact_answer(
                 },
             ))
         }
-        method => {
-            let (conversation, artifact_id) = if method == "artifact.get" {
-                let params: ArtifactGetParams = serde_json::from_value(frame.params)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                (params.conversation_id, params.artifact_id)
-            } else {
-                let params: ArtifactVersionsParams = serde_json::from_value(frame.params)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                (params.conversation_id, params.artifact_id)
-            };
+        _ => {
+            let (conversation, artifact) = read_ask(&frame.method, frame.params)?;
+            let conversation = conversation.ok_or(ConversationError::InvalidInput)?;
             let (id, reader) = match admitted(state, session, &conversation, false).await? {
                 Ok(admitted) => admitted,
                 Err(code) => return Ok(failure(&frame.id, code)),
             };
-            let artifact =
-                ArtifactId::parse(&artifact_id).map_err(|_| ConversationError::InvalidInput)?;
-            let listing = service
-                .artifact_versions(&id, &caller(session, frame.id.clone()), reader, &artifact)
-                .await?;
-            let mut versions = listing
-                .versions
-                .iter()
-                .map(|version| wire_artifact(&listing.artifact, version))
-                .collect::<Result<Vec<_>, _>>()?;
-            let names = person_names(state, session, artifact_people(&versions)).await;
-            name_artifacts(&mut versions, &names);
-            if method == "artifact.get" {
-                let newest = versions
-                    .into_iter()
-                    .last()
-                    .ok_or(ConversationError::ArtifactNotFound)?;
-                Ok(success(
-                    &frame.id,
-                    &ArtifactGetResult {
-                        artifact: newest,
-                        change: listing.artifact.change,
-                    },
-                ))
-            } else {
-                Ok(success(
-                    &frame.id,
-                    &ArtifactVersionsResult {
-                        artifact_id,
-                        versions,
-                        change: listing.artifact.change,
-                    },
-                ))
-            }
+            let reach = ArtifactReach::Chat(id, reader);
+            artifact_read(
+                state,
+                session,
+                service,
+                (&frame.id, &frame.method),
+                &reach,
+                artifact,
+            )
+            .await
         }
     }
+}
+
+pub(super) fn read_ask(
+    method: &str,
+    params: Value,
+) -> Result<(Option<String>, ArtifactId), ConversationError> {
+    let invalid = |_| ConversationError::InvalidInput;
+    let (conversation, artifact) = if method == ProductMethod::ArtifactGet.as_str() {
+        let params: ArtifactGetParams = serde_json::from_value(params).map_err(invalid)?;
+        (params.conversation_id, params.artifact_id)
+    } else {
+        let params: ArtifactVersionsParams = serde_json::from_value(params).map_err(invalid)?;
+        (params.conversation_id, params.artifact_id)
+    };
+    Ok((conversation, super::artifact_comments::artifact(&artifact)?))
+}
+
+pub(super) async fn artifact_read(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    service: &ConversationService,
+    (frame_id, method): (&str, &str),
+    reach: &ArtifactReach,
+    artifact: ArtifactId,
+) -> Result<OutgoingMessage, ConversationError> {
+    let listing = service
+        .artifact_versions(reach, &caller(session, frame_id.to_owned()), &artifact)
+        .await?;
+    let mut versions = listing
+        .versions
+        .iter()
+        .map(|version| wire_artifact(&listing.artifact, version))
+        .collect::<Result<Vec<_>, _>>()?;
+    let names = person_names(state, session, artifact_people(&versions)).await;
+    name_artifacts(&mut versions, &names);
+    let change = listing.artifact.change;
+    if method == ProductMethod::ArtifactGet.as_str() {
+        let artifact = versions
+            .into_iter()
+            .last()
+            .ok_or(ConversationError::ArtifactNotFound)?;
+        return Ok(success(frame_id, &ArtifactGetResult { artifact, change }));
+    }
+    Ok(success(
+        frame_id,
+        &ArtifactVersionsResult {
+            artifact_id: artifact.to_string(),
+            versions,
+            change,
+        },
+    ))
+}
+
+pub(super) fn named_chat(chat: Option<&str>) -> Result<ConversationId, ConversationError> {
+    conversation_id(chat.ok_or(ConversationError::InvalidInput)?)
 }
 
 fn wire_artifact(

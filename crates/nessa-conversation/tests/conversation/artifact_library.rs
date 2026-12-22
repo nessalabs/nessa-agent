@@ -1357,11 +1357,7 @@ async fn spec_artstore_011_a_chat_shows_what_it_links_to_and_says_when_that_chan
     assert_eq!(read().await.revision, two.revision);
     library
         .service
-        .unpublish(
-            own.clone(),
-            person(OWNER, "remove"),
-            artifact_id(ARTIFACT_A),
-        )
+        .delete_artifact(person(OWNER, "remove"), artifact_id(ARTIFACT_A))
         .await
         .unwrap();
     let one = read().await;

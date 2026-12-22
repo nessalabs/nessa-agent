@@ -495,6 +495,12 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             break;
                         }
                     }
+                    "artifact.read" if super::artifacts::names_no_chat(&frame) => {
+                        let resp = failure(&frame.id, "invalid_request");
+                        if send_response(&mut socket, &resp).await.is_err() {
+                            break;
+                        }
+                    }
                     "artifact.read" => {
                         let resp =
                             super::attachment::dispatch_read(&state, &session.identity, frame)

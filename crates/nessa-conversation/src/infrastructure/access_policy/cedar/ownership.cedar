@@ -198,11 +198,10 @@ when {
     !resource.deleted
 };
 
-// The owner deletes a file its agent published, until the chat is deleted.
-@id("owner.artifact_unpublish")
+@id("owner.artifact_unlink")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"artifact.unpublish",
+    action == NessaConversation::Action::"artifact.unlink",
     resource is NessaConversation::Conversation
 )
 when {
@@ -227,7 +226,13 @@ when {
 @id("owner.artifact_edit")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"artifact.edit",
+    action in [
+        NessaConversation::Action::"artifact.edit",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"artifact.delete",
+        NessaConversation::Action::"artifact.link",
+        NessaConversation::Action::"artifact.unlink"
+    ],
     resource is NessaConversation::Artifact
 )
 when {

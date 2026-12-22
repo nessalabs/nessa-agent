@@ -843,13 +843,6 @@
       "destructive": false
     },
     {
-      "name": "artifact.unpublish",
-      "params": "ArtifactUnpublishParams",
-      "grant": "conversation.write",
-      "readOnly": false,
-      "destructive": true
-    },
-    {
       "name": "artifact.get",
       "params": "ArtifactGetParams",
       "grant": "conversation.read",
