@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { useVaultUnlock, VaultRecoveryCodeDialog } from "../../../vault"
+import { useVaultUnlock } from "../../../vault"
+import { VaultRecoveryCodeDialog } from "../../../vault/settings"
 import { useCloudSources, type CloudRefusal } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {

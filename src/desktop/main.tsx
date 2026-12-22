@@ -22,7 +22,7 @@ import { projectMockOn } from "./model/project-mock"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
-import { AgentSetupProvider } from "../onboarding"
+import { AgentSetupProvider } from "../onboarding/ui/selected-agent-setup"
 import {
   assignedAgentReadiness,
   refreshedAgentReadiness,
@@ -117,13 +117,12 @@ import { createCaptureArbiter } from "./capture"
 import {
   followCallWithPill,
   keepCallChat,
-  scriptedTransport,
+  lazyTransports,
   storeConversations,
   useVoiceStartDecisions,
   VoiceController,
   voiceDecisionsCallAdapter,
   VoiceProvider,
-  webrtcTransport,
 } from "./voice"
 import {
   bindConversationTitles,
@@ -153,6 +152,7 @@ import {
   type PathPicker,
 } from "./workspace"
 import { AccountKeyApprovals } from "./account-key"
+import { WindowVaultDialog } from "./ui/vault-dialog"
 import { CloudProvider } from "./cloud"
 import { LibraryProvider } from "./library"
 
@@ -421,10 +421,7 @@ function startWindow(
   const voice = dependencies.voice
     ? new VoiceController({
         gateway: dependencies.voice,
-        transports: {
-          webrtc: webrtcTransport(createCaptureArbiter()),
-          scripted: scriptedTransport(),
-        },
+        transports: lazyTransports(createCaptureArbiter()),
         conversations: storeConversations(store),
         timers: {
           setTimeout: (run, ms) => window.setTimeout(run, ms),
@@ -512,6 +509,7 @@ function startWindow(
         <StartupMounted />
         <VaultProvider
           source={dependencies.vault}
+          dialog={WindowVaultDialog}
           autoUnlock={hasNativeHost() && workspaceRead}
         >
           <AgentSetupProvider source={agentSetup}>

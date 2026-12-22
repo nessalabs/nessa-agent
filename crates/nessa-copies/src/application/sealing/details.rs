@@ -1,20 +1,18 @@
-use nessa_cloud_contract::{CopyFile, CopyFileKind};
+use nessa_cloud_contract::{CopyDetails, CopyFile, CopyFileKind};
 use nessa_copies_core::files::{parts_of, MOST_PARTS};
-use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SealedDetails {
-    pub change: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub chat_title: Option<String>,
-    pub files: Vec<CopyFile>,
+pub trait FilesOf {
+    fn part_ranges(&self) -> Vec<std::ops::Range<usize>>;
+
+    fn is_whole(&self, parts: usize) -> bool;
+
+    fn newest(&self) -> Option<&CopyFile>;
+
+    fn content(&self, version: u32) -> Option<(usize, &CopyFile)>;
 }
 
-impl SealedDetails {
-    pub fn part_ranges(&self) -> Vec<std::ops::Range<usize>> {
+impl FilesOf for CopyDetails {
+    fn part_ranges(&self) -> Vec<std::ops::Range<usize>> {
         let mut next = 0usize;
         self.files
             .iter()
@@ -26,7 +24,7 @@ impl SealedDetails {
             .collect()
     }
 
-    pub fn is_whole(&self, parts: usize) -> bool {
+    fn is_whole(&self, parts: usize) -> bool {
         parts <= MOST_PARTS as usize
             && self
                 .files
@@ -36,13 +34,13 @@ impl SealedDetails {
             && self.newest().is_some()
     }
 
-    pub fn newest(&self) -> Option<&CopyFile> {
+    fn newest(&self) -> Option<&CopyFile> {
         self.files
             .iter()
             .rfind(|file| file.kind == CopyFileKind::Content)
     }
 
-    pub fn content(&self, version: u32) -> Option<(usize, &CopyFile)> {
+    fn content(&self, version: u32) -> Option<(usize, &CopyFile)> {
         self.files
             .iter()
             .enumerate()

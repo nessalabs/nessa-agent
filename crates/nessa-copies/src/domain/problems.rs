@@ -46,6 +46,8 @@ pub enum KeyProblem {
     NotSignedIn,
     Changing,
     Unavailable,
+    SlowDown { seconds: u32 },
+    StorageUnavailable,
     NotFound,
     NotTrusted,
 }

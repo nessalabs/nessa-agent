@@ -15,7 +15,7 @@ import {
   type CopiesChange,
   type CopiesStanding,
 } from "../../cloud"
-import { AccountKeyStep } from "../../account-key"
+import { AccountKeyStep } from "../../account-key/ui/account-key-step"
 import { openLibrary, type LibraryOpening } from "../../library"
 import { ReadFailure, type Shown } from "../../teams"
 import { useVaultUnlock } from "../../../vault"
