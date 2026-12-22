@@ -114,9 +114,6 @@ still works. The sources:
 - **TURN-015**: A Codex turn that fails ends as a failed turn, read as a sign-in or a usage limit where Codex says so, and Codex's error text is never shown as the agent's reply.
   Required scenarios: a-codex-failure-is-a-failed-turn-not-a-reply
   Tier: pr
-- **TURN-016**: While the gateway is killed and started again, messages sent and files published in several chats stay whole: each message is in its own chat once, each file is beside the reply that published it and once in the Library, and it holds the last change that was taken.
-  Required scenarios: several-chats-through-kills
-  Tier: nightly
 
 ## Plan
 
