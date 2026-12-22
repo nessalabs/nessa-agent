@@ -39,6 +39,7 @@
 //! question and the write.
 use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
@@ -57,8 +58,8 @@ pub enum AccessSubject<'a> {
         organization: &'a OrganizationId,
         principal: &'a PrincipalId,
         owner_initiated: bool,
-        /// The thread the turn is in.
         conversation: &'a str,
+        is_helper: bool,
     },
     /// A person on one of their own surfaces, by the organization, principal,
     /// and app namespace their session is in.
@@ -187,6 +188,7 @@ pub enum AccessAction {
     /// Record the agent's plan for its own conversation (`update_plan`):
     /// any turn of the owner's agent. A person never writes it.
     PlanWrite,
+    AppRecords,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -214,11 +216,14 @@ pub enum AccessAction {
     ShareDrive,
     RuleChange,
     ProjectRulesRead,
+    DecisionScreen,
+    HelperContextRead,
+    HelperNotesWrite,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 59] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -255,6 +260,7 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::AppRecords,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -274,6 +280,9 @@ impl AccessAction {
         Self::ShareDrive,
         Self::RuleChange,
         Self::ProjectRulesRead,
+        Self::DecisionScreen,
+        Self::HelperContextRead,
+        Self::HelperNotesWrite,
     ];
 
     /// The action's name, as the policy spells it.
@@ -315,6 +324,7 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::AppRecords => "app.records",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -334,6 +344,9 @@ impl AccessAction {
             Self::ShareDrive => "conversation.share_drive",
             Self::RuleChange => "rule.change",
             Self::ProjectRulesRead => "project.rules",
+            Self::DecisionScreen => "decision.screen",
+            Self::HelperContextRead => "helper.context_read",
+            Self::HelperNotesWrite => "helper.notes_write",
         }
     }
 }
@@ -495,6 +508,7 @@ pub struct RequestShape<'a> {
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub rule_change: Option<RuleChangeFact>,
+    pub app_holds: Option<&'a [AppCapability]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -575,13 +589,22 @@ pub enum ExplainAdmission {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HelperSettleFact {
+    pub send_back_on: bool,
+    pub answer_on: bool,
+    pub access: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettleFact {
     pub actor: DecisionActor,
     pub kind: SettleKind,
     pub ask_kind: OwnerAskKind,
     pub stale_rule_basis: bool,
+    pub still_screening: bool,
     pub auto_pick: Option<AutoPickFact>,
     pub voice: Option<VoiceSettleFact>,
+    pub helper: Option<HelperSettleFact>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

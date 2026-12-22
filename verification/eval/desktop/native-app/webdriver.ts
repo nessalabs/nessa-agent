@@ -1,0 +1,110 @@
+import { waitFor } from "../../src/index.ts"
+
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+export const CONTROL = "\uE009"
+export const ENTER = "\uE007"
+
+const ANSWER_MS = 30_000
+
+type ElementReference = { readonly [ELEMENT]: string }
+
+export type NativePage = {
+  read<T>(script: string, ...args: readonly unknown[]): Promise<T>
+  until<T>(
+    script: string,
+    holds: (value: T) => boolean,
+    what: string,
+    ...args: readonly unknown[]
+  ): Promise<T>
+  click(selector: string, name?: string): Promise<void>
+  type(selector: string, text: string): Promise<void>
+  fill(selector: string, text: string): Promise<void>
+  press(modifier: string, key: string): Promise<void>
+  close(): Promise<void>
+}
+
+const FIND = `
+  const [selector, name] = arguments;
+  const said = (each) => (each.getAttribute("aria-label") ?? each.textContent ?? "").trim();
+  return Array.from(document.querySelectorAll(selector)).find((each) =>
+    each.checkVisibility() && !each.disabled && (name === null || said(each) === name)) ?? null;`
+
+export async function openNativePage(
+  origin: string,
+  binary: string,
+  abort: AbortSignal,
+): Promise<NativePage> {
+  const ask = async <T>(
+    method: "GET" | "POST" | "DELETE",
+    path: string,
+    body?: unknown,
+    signal: AbortSignal = abort,
+  ): Promise<T> => {
+    const response = await fetch(`${origin}${path}`, {
+      method,
+      ...(body === undefined
+        ? {}
+        : {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
+    })
+    const answer = (await response.json()) as { readonly value: T }
+    if (!response.ok)
+      throw new Error(`WebDriver refused ${method} ${path}: ${JSON.stringify(answer)}`)
+    return answer.value
+  }
+  const { sessionId } = await ask<{ readonly sessionId: string }>("POST", "/session", {
+    capabilities: {
+      alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } },
+    },
+  })
+  const session = `/session/${sessionId}`
+  const read = <T>(script: string, ...args: readonly unknown[]) =>
+    ask<T>("POST", `${session}/execute/sync`, { script, args })
+  const element = async (selector: string, name: string | null) => {
+    const found = await waitFor(
+      () => read<ElementReference | null>(FIND, selector, name),
+      (reference) => reference !== null,
+      abort,
+      `${selector}${name === null ? "" : ` named ${JSON.stringify(name)}`} to be usable`,
+    )
+    return `${session}/element/${(found as ElementReference)[ELEMENT]}`
+  }
+  const type = async (selector: string, text: string) => {
+    await ask("POST", `${await element(selector, null)}/value`, { text })
+  }
+  return {
+    read,
+    until: (script, holds, what, ...args) =>
+      waitFor(() => read(script, ...args), holds, abort, what),
+    click: async (selector, name) => {
+      await ask("POST", `${await element(selector, name ?? null)}/click`, {})
+    },
+    type,
+    fill: async (selector, text) => {
+      await ask("POST", `${await element(selector, null)}/clear`, {})
+      await type(selector, text)
+    },
+    press: async (modifier, key) => {
+      await ask("POST", `${session}/actions`, {
+        actions: [
+          {
+            type: "key",
+            id: "keyboard",
+            actions: [
+              { type: "keyDown", value: modifier },
+              { type: "keyDown", value: key },
+              { type: "keyUp", value: key },
+              { type: "keyUp", value: modifier },
+            ],
+          },
+        ],
+      })
+    },
+    close: async () => {
+      await ask("DELETE", session, undefined, AbortSignal.timeout(ANSWER_MS))
+    },
+  }
+}

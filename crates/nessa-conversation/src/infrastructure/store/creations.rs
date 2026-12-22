@@ -20,7 +20,7 @@ impl ConversationCreations for LocalConversationStore {
                 .prepare_cached(&format!(
                     "SELECT creation_owner_kind, creation_owner_id, creator_id, COUNT(*)
                      FROM conversations
-                     WHERE organization_id = ?1 AND app_namespace = '{DEFAULT_APP_NAMESPACE}'
+                     WHERE organization_id = ?1 AND app_namespace = '{DEFAULT_APP_NAMESPACE}' AND role = 'standard'
                        AND creation_requested_at_ms >= ?2 AND creation_requested_at_ms < ?3
                      GROUP BY creation_owner_kind, creation_owner_id, creator_id
                      ORDER BY creation_owner_kind, creation_owner_id, creator_id"

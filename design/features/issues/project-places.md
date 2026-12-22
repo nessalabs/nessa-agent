@@ -44,7 +44,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-003**: A ⌘-click on a task opens it in a tab behind the front one; Back on a task page inside Tasks shows the list; and ⌘N in a project opens New task in its Tasks tab.
   Required scenarios: cmd-click-opens-a-task-behind, back-shows-the-tasks-list, cmd-n-opens-new-task
   Tier: full
-- **PROJ-004**: Closing the front tab, by its close button or the close key for the surface, brings its neighbour forward with focus on that tab, never closes the lead or a pane under the page, and a held close key closes one tab; the address key selects a browser tab's address.
+- **PROJ-004**: Closing the front tab, by its close button or the close key for the surface, brings its neighbour forward with focus on that tab, never closes the lead or a pane under the page, and a held close key closes one tab; the address key selects a browser tab's address, also when its page is still loading as the key is pressed.
   Required scenarios: close-hands-the-front-to-the-neighbour, held-close-key-closes-one-tab, address-key-selects-the-browser-address
   Tier: full
 - **PROJ-005**: Tabs share one width, and closing a tab never widens the rest under the pointer.

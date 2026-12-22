@@ -35,7 +35,11 @@ use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
 };
-use nessa_protocol::conversation::{domain::ConversationId, nudge, view::AUTO_PICK_SURFACE};
+use nessa_protocol::conversation::{
+    domain::ConversationId,
+    nudge,
+    view::{AUTO_PICK_SURFACE, HELPER_SURFACE},
+};
 use nessa_sdk::{
     application::agent_execution::sessions::InvocationRecord,
     domain::agent_execution::{
@@ -123,6 +127,7 @@ pub enum TurnOrigin {
     /// Auto-pick sent the recommended choice of a decision for the owner,
     /// who had not answered in the time they set.
     AutoPick,
+    DecisionHelper,
     /// An app sent it on the person's behalf, from this tool call.
     App {
         server: String,
@@ -381,6 +386,7 @@ impl TurnOrigin {
             Self::Continued { .. } => "continued",
             Self::Event { .. } => "event",
             Self::AutoPick => "autoPick",
+            Self::DecisionHelper => "helper",
             Self::App { .. } => "app",
             Self::Internal => "internal",
             Self::Nudge { .. } => "nudge",
@@ -396,6 +402,7 @@ impl TurnOrigin {
             Self::Continued { .. } => OriginKind::Continued,
             Self::Event { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
+            Self::DecisionHelper => OriginKind::DecisionHelper,
             Self::App { .. } => OriginKind::App,
             Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }
@@ -503,6 +510,9 @@ impl<'a> Origins<'a> {
         }
         if surface == AUTO_PICK_SURFACE {
             return Ok(TurnOrigin::AutoPick);
+        }
+        if surface == HELPER_SURFACE {
+            return Ok(TurnOrigin::DecisionHelper);
         }
         let device = self.device(surface).await?;
         if device == Device::Unknown {

@@ -43,16 +43,14 @@ import {
   canToggle,
   initialLinkedDevicesState,
   linkedDevicesReducer,
-  linkingNoticeText,
   linkingShown,
-  noticeText,
-  sentences,
   type LinkedDevice,
   type LinkedDevicesEvent,
   type LinkedDevicesState,
   type ShownCode,
   type WaitingDevice,
 } from "../model/linked-devices"
+import { linkingNoticeText, noticeText, sentences } from "../model/linked-device-words"
 import { FoundSetting, SettingsGroupSurface } from "./settings-controls"
 import { TunnelGroup } from "./tunnel-group"
 import { LinkedDevicesContext } from "./settings-wiring"

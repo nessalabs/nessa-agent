@@ -23,7 +23,6 @@ import {
   previewLink,
   type LinkLanding,
 } from "../../adapters/store/link-commands"
-import { selectLinkPreview } from "../../adapters/store/selectors"
 import { workspaceActions } from "../../adapters/store/slice"
 import { useCloudBrowserSource } from "../chrome/cloud-browser-source"
 import { browserView } from "../chrome/panel-content"
@@ -39,14 +38,13 @@ const previewKeys: readonly Binding<PreviewCommand>[] = [
   { chord: { code: "Enter", command: true }, command: "keep" },
 ]
 
-export function LinkPreviewHost({ landing }: { landing: LinkLanding }) {
-  const preview = useWorkspaceSelector(selectLinkPreview)
-  return preview ? (
-    <LinkPreview key={preview.id} preview={preview} landing={landing} />
-  ) : null
-}
-
-function LinkPreview({ preview, landing }: { preview: Preview; landing: LinkLanding }) {
+export default function LinkPreview({
+  preview,
+  landing,
+}: {
+  preview: Preview
+  landing: LinkLanding
+}) {
   const dispatch = useWorkspaceDispatch()
   const source = useCloudBrowserSource(preview.sessionId)
   const keepable = useWorkspaceSelector(landing.offered)

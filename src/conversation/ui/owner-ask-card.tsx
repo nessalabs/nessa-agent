@@ -10,7 +10,34 @@ import {
 } from "@nessa-ui/react/questionnaire"
 import type { ReactNode } from "react"
 import "./owner-ask-card.css"
-import { type OwnerAskShown, undoDiffers, undoLabels } from "../model/owner-ask"
+import {
+  type OwnerAskShown,
+  screeningLabel,
+  undoDiffers,
+  undoLabels,
+} from "../model/owner-ask"
+
+export function OwnerAskScreening({
+  ask,
+}: {
+  ask: Pick<OwnerAskShown, "askId" | "question">
+}) {
+  return (
+    <Questionnaire
+      aria-label={ask.question}
+      className="conversation-owner-ask"
+      data-owner-ask={ask.askId}
+      data-owner-ask-screening=""
+    >
+      <QuestionnaireHeader>
+        <QuestionnaireTitle>{ask.question}</QuestionnaireTitle>
+        <QuestionnaireDescription role="status">
+          {screeningLabel}
+        </QuestionnaireDescription>
+      </QuestionnaireHeader>
+    </Questionnaire>
+  )
+}
 
 /**
  * A decision an agent asked the person (`ask_owner`), drawn where the

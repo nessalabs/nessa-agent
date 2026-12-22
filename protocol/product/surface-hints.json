@@ -411,6 +411,18 @@
     "readOnly": false,
     "destructive": false
   },
+  "decision.helperQueue": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "decision.showAnyway": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "decision.forgetNote": {
+    "readOnly": false,
+    "destructive": true
+  },
   "project.rules": {
     "readOnly": true,
     "destructive": false

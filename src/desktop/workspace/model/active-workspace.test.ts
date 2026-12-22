@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   belongsToActiveWorkspace,
+  gatewaysReadIn,
   initialActiveWorkspaceState,
   isWorkspaceGateway,
   reconcileActiveWorkspace,
@@ -245,4 +246,19 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
       }
     }
   })
+})
+
+it("reads the active gateway and only the connected ones its workspace holds", () => {
+  const gateways = [
+    snapshot(LOCAL_GATEWAY_ID),
+    snapshot("ssh"),
+    snapshot("asleep", { status: "disconnected" }),
+    snapshot("org"),
+  ]
+  const orgs = new Set(["org"])
+  expect(gatewaysReadIn(LOCAL_GATEWAY_ID, gateways, orgs)).toEqual([
+    LOCAL_GATEWAY_ID,
+    "ssh",
+  ])
+  expect(gatewaysReadIn("org", gateways, orgs)).toEqual(["org"])
 })

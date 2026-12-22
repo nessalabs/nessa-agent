@@ -8,6 +8,8 @@ import {
   decisionLine,
   left,
   stateLabel,
+  stateOf,
+  toDecide,
   decisionsFiltered,
   decisionsInOrder,
   filterFor,
@@ -74,6 +76,37 @@ describe("decisions", () => {
     expect(filterFor(undefined)).toBe("all")
   })
 
+  it("[DHLP-002|test|screening-not-to-decide] say a question the helper is still reading is Screening, and never count it to decide", () => {
+    const screening: Decision = {
+      ...waiting,
+      ask: { ...waiting.ask, askId: "s", screeningDeadlineMs: now + minute },
+    }
+    const shown: Decision = {
+      ...screening,
+      ask: { ...screening.ask, askId: "shown", shownAtMs: now },
+    }
+    const all = [decided, screening, shown]
+    expect(all.map(stateOf)).toEqual(["decided", "screening", "waiting"])
+    expect(toDecide(all)).toBe(1)
+    expect(decisionLine(screening, now)).toBe("Screening…")
+    expect(stateLabel(screening)).toBe("Screening…")
+    expect(stateLabel(shown)).toBe("Waiting on you")
+    expect(decisionsFiltered(all, "waiting")).toEqual([shown])
+    expect(decisionsFiltered(all, "decided")).toEqual([decided])
+    expect(decisionsInOrder(all)).toEqual([shown, screening, decided])
+    expect(filterFor(screening)).toBe("all")
+  })
+
+  it("name the helper as the one who sent a question back only when it did", () => {
+    const returned = (settledBy: "helper" | "pill") =>
+      decision("b", 90, { state: "returned", reason: "Rule.", settledBy, atMs: now })
+    expect(stateLabel(returned("helper"))).toBe("Sent back by the helper")
+    expect(decisionLine(returned("helper"), now)).toBe(
+      "Sent back by the helper · just now",
+    )
+    expect(stateLabel(returned("pill"))).toBe("Sent back")
+  })
+
   it("say the answer as the choice it named, or the person's own words", () => {
     expect(answerLabel(decided)).toBe("Wait")
     expect(answerLabel(ownWords)).toBe("Your own words")
@@ -104,8 +137,8 @@ describe("decisions", () => {
       },
     } as const
     expect(decisionLine(picked, now)).toBe("Auto-picked Wait · 1m ago")
-    expect(stateLabel(picked.outcome)).toBe("Auto-picked")
-    expect(stateLabel(decided.outcome)).toBe("Decided")
+    expect(stateLabel(picked)).toBe("Auto-picked")
+    expect(stateLabel(decided)).toBe("Decided")
   })
 
   it("count down in minutes and seconds, then hours, and stop at zero", () => {
