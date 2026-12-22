@@ -35,7 +35,8 @@ export const chat = {
   threadReport: '[data-role="thread-report"]',
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,
   approvalCard: ".workspace-approval",
-  reviewCard: (review: string) => `.workspace-approval[data-review="${review}"]`,
+  reviewCard: (review: string) =>
+    `:is(.workspace-approval, .publish-ask)[data-review="${review}"]`,
   needsYou: '[data-list-group="needs-you"]',
   accessShield: '[data-slot="composer-access-mode"]',
   accessMenu: '[data-slot="composer-access-mode-content"]',
