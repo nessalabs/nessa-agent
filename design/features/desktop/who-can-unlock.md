@@ -141,7 +141,7 @@ happened the first time.
 - **ACCOUNTKEY-010**: In the app's window with a real gateway, the recovery code opens things here, and Nessa's servers can be let in and locked out.
   Required scenarios: through-the-gateway
 - **ACCOUNTKEY-011** [property]: The step makes at most one key on its own, and ends as ready only when this computer holds the key. A lost answer is sent again under the same id. It always has a way on or a reason, and ends once.
-  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, locked-half-way, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused, slow-answer, reading-again, focus-returns
+  Required scenarios: every-order, is-caught, has-a-code, already-here, vault-stays-locked, locked-half-way, vault-opened, key-elsewhere, opening-closed, lost-answer, never-arrived, refused, slow-answer, reading-again, one-press, focus-returns
 - **ACCOUNTKEY-012**: Someone without a recovery code keeps one first. Closing it makes no key, it is asked for once, and a failed read never takes it away. A code is made only when the account is on the computer whose vault this window opens.
   Required scenarios: no-code, code-cancelled, one-code, another-computer, failed-read
 - **ACCOUNTKEY-013**: Turning on "Sync my artifacts" goes through the step, and syncs nothing unless it ended as ready.

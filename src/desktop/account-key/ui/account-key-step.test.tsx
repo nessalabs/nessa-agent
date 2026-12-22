@@ -252,6 +252,28 @@ describe("making the account key before something is kept private", () => {
     expect(ends).toEqual([{ kind: "ready" }])
   })
 
+  it("ACCOUNTKEY-011 one-press: makes the key with one press after the create and the read both failed", async () => {
+    let offline = false
+    let recovered = false
+    const guard = async <T,>(run: () => Promise<T>) => {
+      if (offline) throw new CloudRefused({ kind: "offline" })
+      return run()
+    }
+    const { ends } = await starts(none, (source) => ({
+      ...source,
+      standing: () => guard(source.standing),
+      change: async (id, change) => {
+        offline = !recovered
+        return guard(() => source.change(id, change))
+      },
+    }))
+    expect(said()).toContain("offline")
+    offline = false
+    recovered = true
+    await press("Try again")
+    expect(ends).toEqual([{ kind: "ready" }])
+  })
+
   it("ACCOUNTKEY-011 focus-returns: gives the keyboard back to what opened it", async () => {
     vault.codeSetAt = undefined
     const opener = document.createElement("button")

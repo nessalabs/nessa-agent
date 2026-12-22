@@ -25,6 +25,7 @@ interface World {
   readonly sends: number
   readonly codes: number
   readonly retries: number
+  readonly mayStart: boolean
 }
 
 const create = { kind: "create" } as const
@@ -48,6 +49,7 @@ const start = (key: World["key"], code: boolean, vaultHere = true): World => ({
   sends: 0,
   codes: 0,
   retries: 0,
+  mayStart: true,
 })
 
 function viewOf({ held, session, opening, vaultHere }: World, view: View): MakingView {
@@ -72,6 +74,7 @@ const asksToSend = (world: World, session: MakingSession): World => ({
   ...world,
   session,
   opening: true,
+  mayStart: false,
 })
 function vaultAnswers(world: World): readonly World[] {
   const opened = { ...world, opening: false }
@@ -133,7 +136,16 @@ function next(world: World, view: View): readonly World[] {
       })
   if (shown.kind === "problem" && world.retries < 2) {
     const pressed = { ...world, retries: world.retries + 1 }
-    if (shown.again === "read") all.push(reads(pressed))
+    if (shown.again === "read")
+      all.push(
+        change.kind === "refused"
+          ? reads({
+              ...hears(pressed, { type: "dismiss" }),
+              session: { ...world.session, sent: false },
+              mayStart: true,
+            })
+          : reads(pressed),
+      )
     if (shown.again === "send") all.push(asksToSend(pressed, world.session))
     if (shown.again === "retry") all.push(hears(pressed, { type: "retry" }))
   }
@@ -152,7 +164,7 @@ function faults(world: World, view: View): readonly string[] {
     change.kind !== "sending"
   )
     found.push("waits for nothing")
-  if (shown.kind === "send" && (world.sends > 0 || read.value?.kind !== "none"))
+  if (shown.kind === "send" && (!world.mayStart || read.value?.kind !== "none"))
     found.push("sends unasked")
   if (shown.kind === "make_code" && world.codes > 0) found.push("asks for a second code")
   if (shown.kind === "make_code" && !world.vaultHere)

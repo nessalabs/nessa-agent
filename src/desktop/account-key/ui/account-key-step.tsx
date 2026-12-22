@@ -75,7 +75,7 @@ function Making({ account, onEnd }: StepProps) {
       if (!opensHere.current) onEnd({ kind: "cancelled" })
     },
   })
-  const { heard, change, opening, send, retry, readAgain } = controls
+  const { heard, change, opening, send, retry, readAgain, dismiss } = controls
   const view = makingView(heard, change, session, {
     opening,
     vaultHere: vaultHere?.() ?? false,
@@ -118,6 +118,10 @@ function Making({ account, onEnd }: StepProps) {
   const rereading = again === "read" && askedOver === heard
   const read = () => {
     setAskedOver(heard)
+    if (change.kind === "refused") {
+      dismiss()
+      setSession((now) => ({ ...now, sent: false }))
+    }
     readAgain()
   }
   const actions = { read, retry, send: () => create.current() }
