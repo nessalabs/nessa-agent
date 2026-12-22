@@ -58,7 +58,6 @@ export type ProductShapeName =
   | "AppCatalogueEntry"
   | "AppCatalogueTrust"
   | "AppCommand"
-  | "AppCommandSubject"
   | "AppDesktopRequest"
   | "AppDigest"
   | "AppPackage"
@@ -1601,8 +1600,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"appId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"name":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"packageVersion":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"digest":{"$ref":"AppDigest"},"description":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"trust":{"$ref":"AppCatalogueTrust"},"requestedCapabilities":{"type":["array"],"items":{"$ref":"AppCapability"},"maxItems":14,"uniqueItems":true},"desktop":{"type":["array"],"items":{"$ref":"AppDesktopRequest"},"maxItems":3,"uniqueItems":true},"replaces":{"$ref":"AppDigest"}},"required":["appId","name","packageVersion","digest","trust","requestedCapabilities","desktop"]}',
   AppCatalogueTrust: '{"type":["string"],"enum":["nessa","team"]}',
   AppCommand:
-    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"title":{"type":["string"],"minLength":1,"maxLength":40},"on":{"type":["array"],"items":{"$ref":"AppCommandSubject"},"minItems":1,"maxItems":1,"uniqueItems":true},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"}},"required":["id","title","on","view"]}',
-  AppCommandSubject: '{"type":["string"],"enum":["chat"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"title":{"type":["string"],"minLength":1,"maxLength":40},"on":{"type":["array"],"items":{"$ref":"ReferenceKind"},"minItems":1,"maxItems":1,"uniqueItems":true},"view":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32,"pattern":"^[a-z0-9][a-z0-9_-]*$"}},"required":["id","title","on","view"]}',
   AppDesktopRequest: '{"type":["string"],"enum":["localCode","notifications","tray"]}',
   AppDigest: '{"type":["string"],"pattern":"^[0-9a-f]{64}$"}',
   AppPackage:

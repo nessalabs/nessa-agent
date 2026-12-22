@@ -28,7 +28,8 @@ Sources:
   the app's own session. So the setup sheet does not list commands, and an
   update that adds one asks for nothing again.
 - A plugin's commands come after everything of Nessa's in a menu, under the
-  plugin's name, so one cannot pass for Nessa's or come between two of them.
+  plugin's name, so none comes between two of them. An app cannot be named Nessa,
+  nor Nessa with separators after it.
 - What was picked waits in the window until the page listens, one for a view:
   a newer pick replaces one that still waits. It is never kept, so a page drawn
   again after a restart is told nothing.
@@ -52,16 +53,19 @@ Sources:
   each plugin's name, in the order the manifest names them. A chat that has not
   started, or is on another gateway, has none. A removed plugin's commands go
   with it.
-  Required scenarios: menu-lists-commands, no-commands-before-the-chat-starts,
+  Required scenarios: menu-lists-commands, nessas-own-items-come-first,
+  no-commands-before-the-chat-starts,
   other-gateways-chat-has-none
 - **PLUGCMD-003**: Picking one opens its view as the view `opens`, by the rules
   of [APPPANE-002](app-panes.md), and tells the page `nessa/command` with the
   command's `id` and the `reference` of the chat, once, after the page has said
   it is listening and has been told its view and place. A view already in a pane
   is focused and told, without a reload. A pick whose page closes before it
-  listened is dropped.
+  listened is dropped, and so is one the app no longer declares when the page
+  listens.
   Required scenarios: command-opens-view, open-view-is-told, told-once,
-  told-after-context, newest-pick-waits, closed-page-drops-its-pick
+  told-after-context, newest-pick-waits, closed-page-drops-its-pick,
+  removed-command-is-not-told, only-the-pane-is-told
 - **PLUGCMD-004**: A page told of a chat it may not read is refused that chat as
   if it did not exist.
   Required scenarios: told-chat-still-refused
@@ -73,9 +77,11 @@ Sources:
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs`.
 - PLUGCMD-002: `src/desktop/installed-apps/model/chat-commands.test.ts`,
   `src/desktop/workspace/ui/chat-commands.test.tsx`,
+  `crates/nessa-types/src/app_identity.rs`,
   `verification/eval/desktop/stories/plugin-command.ts`.
 - PLUGCMD-003: `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,
   `src/desktop/installed-apps/adapters/picked-commands.test.ts`,
+  `src/desktop/installed-apps/ui/use-frame-bridge.test.tsx`,
   `verification/eval/desktop/stories/plugin-command.ts`.
 - PLUGCMD-004: `verification/eval/desktop/stories/plugin-command.ts`.

@@ -4252,24 +4252,12 @@ pub struct AppView {
     pub places: Vec<AppViewPlace>,
     pub opens: AppViewOpens,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppCommandSubject {
-    #[serde(rename = "chat")]
-    Chat,
-}
-impl AppCommandSubject {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Chat => "chat",
-        }
-    }
-}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppCommand {
     pub id: String,
     pub title: String,
-    pub on: Vec<AppCommandSubject>,
+    pub on: Vec<ReferenceKind>,
     pub view: String,
 }
 #[derive(Deserialize, Serialize)]

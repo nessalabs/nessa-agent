@@ -322,6 +322,47 @@ export const screens = [
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
   },
   {
+    name: "chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.locator("[data-chat-commands]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/session-actions.tsx",
+    ],
+  },
+  {
+    name: "issues-chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      const rows = page.locator('[aria-labelledby="issues-side-tabs"] .issues-side-row')
+      for (let row = 0; row < (await rows.count()); row += 1) {
+        await rows.nth(row).click({ button: "right" })
+        const commands = page.locator("[data-chat-commands]")
+        if (
+          await commands.waitFor({ timeout: 500 }).then(
+            () => true,
+            () => false,
+          )
+        )
+          return
+        await page.keyboard.press("Escape")
+      }
+      throw new Error("no chat under Recents")
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/issues/ui/general-tabs.tsx",
+    ],
+  },
+  {
     name: "chat-image-tile",
     page: "/desktop.html",
     ready: css.workspace,

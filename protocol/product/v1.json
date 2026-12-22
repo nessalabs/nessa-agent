@@ -11069,11 +11069,6 @@
       },
       "required": ["id", "places", "opens"]
     },
-    "AppCommandSubject": {
-      "type": "string",
-      "enum": ["chat"],
-      "description": "The kind of thing in Nessa a command is for, by the kind of reference the page is told."
-    },
     "AppCommand": {
       "type": "object",
       "additionalProperties": false,
@@ -11096,11 +11091,11 @@
         "on": {
           "type": "array",
           "x-whole": "crates/nessa-app-package/src/domain/command.rs#CommandSubject",
-          "items": { "$ref": "#/$defs/AppCommandSubject" },
+          "items": { "$ref": "#/$defs/ReferenceKind" },
           "minItems": 1,
           "maxItems": 1,
           "uniqueItems": true,
-          "description": "The kinds of thing the command is for."
+          "description": "The kinds of thing the command is for, as the reference the page is told names it."
         },
         "view": {
           "type": "string",

@@ -4112,17 +4112,14 @@ export interface AppView {
   /** Where the view asks to open among the panes. */
   opens: AppViewOpens
 }
-/** The kind of thing in Nessa a command is for, by the kind of reference the page is told. */
-export const AppCommandSubject = { Chat: "chat" } as const
-export type AppCommandSubject = (typeof AppCommandSubject)[keyof typeof AppCommandSubject]
 /** Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing. */
 export interface AppCommand {
   /** The command's name within its app, which the page is told. */
   id: string
   /** What Nessa calls the command, under the app's name. */
   title: string
-  /** The kinds of thing the command is for. */
-  on: AppCommandSubject[]
+  /** The kinds of thing the command is for, as the reference the page is told names it. */
+  on: ReferenceKind[]
   /** The app's view that opens, one a pane can show. */
   view: string
 }

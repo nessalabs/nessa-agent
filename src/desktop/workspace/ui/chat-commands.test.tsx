@@ -1,15 +1,23 @@
 // @vitest-environment jsdom
-import { act } from "react"
+import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { loadWorkspace, newSession, openSession } from "../adapters/store/commands"
 import { selectFocusedSessionId, selectPanes } from "../adapters/store/selectors"
+import type { PaneKey } from "../../split-panes/model/pane-layout"
 import type { ChatCommandGroup } from "../model/chat-command"
 import { qualifyEntityId } from "../model/gateway-id"
 import { fakeSource, shownIn, summary, testIndex, testStore } from "../testing"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../ui/menu"
 import { ChatCommandItems, ChatCommandsProvider } from "./chat-commands"
+import { PaneMenuItems } from "./panes/pane-menu"
+import { SessionMenuItems } from "./session-actions"
 
 const groups: readonly ChatCommandGroup[] = [
   {
@@ -31,6 +39,8 @@ const groups: readonly ChatCommandGroup[] = [
     ],
   },
 ]
+
+const shownPane: PaneKey = 1
 
 let host: HTMLDivElement
 let root: Root
@@ -56,7 +66,12 @@ function at<T>(list: readonly T[], index: number): T {
 
 const remote = qualifyEntityId("cloud", "far")
 
-async function menuOf(session: string | "draft") {
+async function menuOf(
+  session: string | "draft",
+  content: (sessionId: string) => ReactNode = (sessionId) => (
+    <ChatCommandItems sessionId={sessionId} />
+  ),
+) {
   const index = testIndex()
   const { id: first, channelId } = at(index.sessions, 0)
   const store = testStore(
@@ -76,9 +91,7 @@ async function menuOf(session: string | "draft") {
         <ChatCommandsProvider commands={{ groups, pick }}>
           <DropdownMenu open>
             <DropdownMenuTrigger>More</DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <ChatCommandItems sessionId={sessionId as string} />
-            </DropdownMenuContent>
+            <DropdownMenuContent>{content(sessionId as string)}</DropdownMenuContent>
           </DropdownMenu>
         </ChatCommandsProvider>
       </Provider>,
@@ -101,6 +114,40 @@ it("[PLUGCMD-002|unit|menu-lists-commands] lists each plugin's commands under it
     /^Notes/,
   )
 })
+
+it.each<[string, (sessionId: string) => ReactNode, string]>([
+  [
+    "a chat's tab",
+    (sessionId) => (
+      <SessionMenuItems sessionId={sessionId} navigation={false}>
+        <MenuItem>Close tab</MenuItem>
+      </SessionMenuItems>
+    ),
+    "Close tab",
+  ],
+  [
+    "a pane",
+    (sessionId) => (
+      <PaneMenuItems
+        pane={shownPane}
+        sessionId={sessionId}
+        moves={false}
+        onChooseHeaderPicture={() => {}}
+      />
+    ),
+    "Close Pane",
+  ],
+])(
+  "[PLUGCMD-002|unit|nessas-own-items-come-first] puts them after everything of Nessa's in the menu of %s",
+  async (_menu, content, last) => {
+    await menuOf(at(testIndex().sessions, 0).id, content)
+    const names = [...document.querySelectorAll("[role=menuitem]")].map(
+      (item) => item.textContent ?? "",
+    )
+    expect(names.at(-3)).toContain(last)
+    expect(names.slice(-2)).toEqual(["Start side chat", "Summarize"])
+  },
+)
 
 it("[PLUGCMD-002|unit|no-commands-before-the-chat-starts] offers none for a chat that has not started", async () => {
   expect((await menuOf("draft")).items()).toEqual([])

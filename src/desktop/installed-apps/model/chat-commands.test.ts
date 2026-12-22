@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { chatCommandGroups } from "./chat-commands"
+import { chatCommandGroups, type DeclaredCommand } from "./chat-commands"
 import type { DeclaredView } from "./app-views"
 
 const aside: DeclaredView = {
@@ -14,10 +14,10 @@ const home: DeclaredView = {
   places: ["sidebar"],
   opens: "here",
 }
-const command = (id: string, view = "aside", on = ["chat"]) => ({
+const command = (id: string, view = "aside"): DeclaredCommand => ({
   id,
   title: `Do ${id}`,
-  on,
+  on: ["chat"],
   view,
 })
 
@@ -46,17 +46,13 @@ describe("the commands plugins add to a chat", () => {
     ])
   })
 
-  it("leaves out one for another kind of thing, and one whose page a pane cannot show", () => {
+  it("leaves out one whose page a pane cannot show", () => {
     expect(
       chatCommandGroups([
         {
           appId: "notes",
           views: [aside, home],
-          commands: [
-            command("a", "aside", ["issue"]),
-            command("b", "home"),
-            command("c", "gone"),
-          ],
+          commands: [command("b", "home"), command("c", "gone")],
         },
       ]),
     ).toEqual([])

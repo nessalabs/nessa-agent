@@ -1,11 +1,11 @@
-import type { ChatCommandGroup } from "../../workspace/model/chat-command"
+import type { ChatCommandGroup, ChatReference } from "../../workspace/model/chat-command"
 import { appName } from "./app-name"
 import type { DeclaredView } from "./app-views"
 
 export interface DeclaredCommand {
   readonly id: string
   readonly title: string
-  readonly on: readonly string[]
+  readonly on: readonly ChatReference["kind"][]
   readonly view: string
 }
 

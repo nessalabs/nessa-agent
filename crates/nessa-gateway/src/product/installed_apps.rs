@@ -45,9 +45,9 @@ use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand,
-    AppCommandSubject, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
-    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppView as WireAppView, AppViewOpens,
-    AppViewPlace, AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
+    AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
+    AppSetupView, AppTransfer, AppTrust, AppView as WireAppView, AppViewOpens, AppViewPlace,
+    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
     AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
     AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
     AppsIssueCredentialResult, AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult,
@@ -56,7 +56,7 @@ use nessa_protocol::product::generated::{
     AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
     AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
     AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
-    AppsUpdateParams, AppsUpdateResult, InstalledApp,
+    AppsUpdateParams, AppsUpdateResult, InstalledApp, ReferenceKind,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
@@ -882,7 +882,7 @@ fn wire_command(command: &AppCommand) -> WireAppCommand {
             .on()
             .iter()
             .map(|subject| match subject {
-                CommandSubject::Chat => AppCommandSubject::Chat,
+                CommandSubject::Chat => ReferenceKind::Chat,
             })
             .collect(),
         view: command.view().to_owned(),

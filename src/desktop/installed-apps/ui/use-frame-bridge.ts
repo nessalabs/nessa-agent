@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react"
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { frameBridge, type FrameBridge } from "../adapters/frame-bridge-driver"
 import { InstalledAppsContext } from "./installed-apps-context"
@@ -14,6 +14,16 @@ export function useFrameBridge(
     listing.kind === "ready"
       ? listing.apps.find((app) => app.appId === appId)?.setup?.projectId
       : undefined
+  const declared = useRef<readonly string[]>([])
+  useLayoutEffect(() => {
+    const app =
+      listing.kind === "ready"
+        ? listing.apps.find((each) => each.appId === appId)
+        : undefined
+    declared.current = (app?.commands ?? [])
+      .filter((command) => command.view === view)
+      .map((command) => command.id)
+  }, [listing, appId, view])
   useEffect(() => {
     const page = { appId, view }
     const inPane = place === "pane"
@@ -22,7 +32,10 @@ export function useFrameBridge(
       { view, place },
       appSessions,
       crypto.randomUUID(),
-      () => (inPane ? pickedCommands.take(page) : undefined),
+      () => {
+        const picked = inPane ? pickedCommands.take(page) : undefined
+        return picked && declared.current.includes(picked.id) ? picked : undefined
+      },
     )
     const unwatch = inPane
       ? pickedCommands.watch(page, () => made.commandWaiting())
