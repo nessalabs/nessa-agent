@@ -16,10 +16,13 @@
         color: var(--foreground, CanvasText);
         font: 13px/1.5 var(--nessa-font-sans, var(--font-sans, system-ui));
       }
-      main {
+      main,
+      [role="status"] {
         display: grid;
         justify-items: center;
         gap: 4px;
+      }
+      main {
         max-width: 320px;
         padding: 24px;
         text-align: center;
@@ -39,7 +42,7 @@
       }
       button {
         min-height: 32px;
-        margin-top: 12px;
+        margin-top: 16px;
         padding: 0 12px;
         border: 1px solid var(--border, currentColor);
         border-radius: 8.75px;
@@ -87,11 +90,11 @@
           failed: ["Couldn’t start the side chat", "Your chat is unchanged."],
           mayNotCopy: [
             "Side chat can’t copy your chats",
-            "Turn on “Use all your chats” for it in Settings › Plugins, then try again.",
+            "Turn on “Use all your chats” for it in Settings › Plugins, then try again.",
           ],
           mayNotOpen: [
             "Side chat can’t open chats",
-            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” in Settings › Plugins, then try again.",
+            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” in Settings › Plugins, then try again.",
           ],
           notShown: ["Couldn’t open the side chat here", "It’s in your list of chats."],
         }
@@ -139,6 +142,8 @@
                 return show(words.ready, "Open side chat", () => open(pick))
               else if (error.message === "forbidden")
                 return show(words.mayNotOpen, "Try again", () => open(pick))
+              else if (error.message === "not_found" && pick.unsure)
+                return show(words.failed, "Try again", () => start(pick.source))
               else return show(words.notShown, "Try again", () => open(pick))
             }
           }
@@ -172,6 +177,7 @@
                 () => start(source, same),
               )
             }
+            pick.unsure = true
           }
           await open(pick)
         }

@@ -241,6 +241,7 @@ export const screens = [
         .frameLocator("iframe")
         .getByRole("button", { name: "Try again" })
         .waitFor()
+      await page.mouse.move(900, 500)
       await page.waitForTimeout(400)
     },
     sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],

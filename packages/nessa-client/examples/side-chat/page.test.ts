@@ -172,11 +172,19 @@ describe("the side chat page", () => {
     ])
   })
 
-  it("[SIDECHAT-002|test|retry-makes-one-fork] opens a fork whose outcome the gateway cannot say", async () => {
+  it("[SIDECHAT-002|test|retry-makes-one-fork] opens a fork whose outcome the gateway cannot say, and starts over when there is none", async () => {
     const page = openPage()
     await page.pick("c1")
     await page.refuse("submission_unresolved")
     expect(page.last().params).toMatchObject({ conversationId: "id-1", opens: "here" })
+    for (let left = 50; left > 0; left -= 1) {
+      await page.refuse("not_found")
+      await vi.advanceTimersByTimeAsync(200)
+    }
+    await page.refuse("not_found")
+    expect(page.says()).toContain("Couldn’t start the side chat")
+    await page.press()
+    expect(page.last().params.params?.conversationId).toBe("id-3")
   })
 
   it("[SIDECHAT-002|test|picked-twice-makes-one] makes one side chat when the same chat is picked again while it starts", async () => {
