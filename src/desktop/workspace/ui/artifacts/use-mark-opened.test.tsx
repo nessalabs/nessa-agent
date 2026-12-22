@@ -52,9 +52,9 @@ it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the gat
         </Provider>,
       ),
     )
-  await show(artifactIn("local:chat", "plan"))
-  await show(artifactIn("local:chat", "plan"))
-  expect(opened).toEqual([artifactIn("local:chat", "plan")])
-  await show(artifactIn("local:chat", "notes"))
+  await show(artifactIn("chat", "plan"))
+  await show(artifactIn("chat", "plan"))
+  expect(opened).toEqual([artifactIn("chat", "plan")])
+  await show(artifactIn("chat", "notes"))
   expect(opened.map((key) => key.artifactId)).toEqual(["plan", "notes"])
 })

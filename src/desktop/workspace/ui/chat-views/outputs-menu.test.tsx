@@ -144,7 +144,10 @@ it("[TOAST-004|test|output-delete-fails] a delete that fails closes its dialog a
   expect(remove).toHaveBeenCalledOnce()
   expect(document.querySelector("[data-delete-output]")).toBeNull()
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
-    { key: `output:delete:local:${file.artifactId}`, title: "Couldn’t delete report.html" },
+    {
+      key: `output:delete:local:${file.artifactId}`,
+      title: "Couldn’t delete report.html",
+    },
   ])
 })
 
@@ -172,7 +175,10 @@ it("[TOAST-004|test|output-open-window-fails] a window that doesn’t open raise
   const toasts = quiet()
   await chooseWith("openWindow", kept(), toasts)
   expect(toasts.state().toasts).toMatchObject<Partial<Failure>[]>([
-    { key: `output:openWindow:local:${file.artifactId}`, title: "Couldn’t open a window" },
+    {
+      key: `output:openWindow:local:${file.artifactId}`,
+      title: "Couldn’t open a window",
+    },
   ])
   unmountAll()
   held.open.mockResolvedValueOnce(undefined)

@@ -167,7 +167,10 @@ export const probes = [
     owner,
     "Let a person delete by the artifact's own id before its chat's owner has it",
     ["OnlyItsOwner"],
-    ["DirectSettles(o) == IF gone THEN arts ELSE Follow(arts, o)", "DirectSettles(o) == arts"],
+    [
+      "DirectSettles(o) == IF gone THEN arts ELSE Follow(arts, o)",
+      "DirectSettles(o) == arts",
+    ],
   ),
   probe(
     owner,

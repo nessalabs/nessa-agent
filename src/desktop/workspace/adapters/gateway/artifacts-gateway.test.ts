@@ -209,7 +209,7 @@ describe("an artifact's newest version through the gateway adapter", () => {
         } as unknown as ArtifactsClient),
       () => Promise.resolve(),
     )
-  const key = artifactIn("local:c1", "a1")
+  const key = artifactIn("c1", "a1")
 
   it("[ARTIFACT-018] reads the newest version and every version made for a thread", async () => {
     const answer = await reading([
