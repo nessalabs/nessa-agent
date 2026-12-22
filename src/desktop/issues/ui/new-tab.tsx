@@ -352,13 +352,15 @@ function useOpenTasks(project: string): number {
   )
 }
 
-function Tile({
+export function Tile({
+  autoFocus,
   icon,
   label,
   count,
   disabled,
   onOpen,
 }: {
+  autoFocus?: boolean
   icon: ReactNode
   label: string
   count?: number
@@ -369,6 +371,7 @@ function Tile({
     <button
       type="button"
       className="project-new-tab-tile"
+      autoFocus={autoFocus}
       disabled={disabled}
       aria-label={count ? `${label}, ${count} open` : undefined}
       onClick={onOpen}

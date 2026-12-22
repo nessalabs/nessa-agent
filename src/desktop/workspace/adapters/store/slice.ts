@@ -1,3 +1,4 @@
+import type { ArtifactAsk } from "../../model/artifacts"
 import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
@@ -329,6 +330,7 @@ const workspaceSlice = createSlice({
         target?: PaneKey
         room?: PaneRoom
         restore?: boolean
+        about?: ArtifactAsk
       }>,
     ) => panes.createDraft(state, payload),
 

@@ -30,6 +30,7 @@ import { projectCounts } from "../model/every-project"
 import {
   issuesActions,
   selectIssuesShown,
+  selectProjectTabs,
   type IssuesShown,
   type IssuesState,
 } from "../adapters/store/issues-store"
@@ -40,6 +41,8 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
+import { librarySpace } from "../model/space"
+import { leadTab } from "../model/project-tabs"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
 import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
@@ -97,6 +100,10 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const sidebar = useSidebarView()
   const { mountedApps } = useContext(InstalledAppsContext)
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
+  const libraryFront = useWorkspaceSelector(
+    (root) =>
+      selectProjectTabs(root as unknown as { issues: IssuesState }, librarySpace).front,
+  )
   const general = useGeneralShown() && current !== null
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
@@ -169,7 +176,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             <PlaceRow
               glyph="library"
               label={pageNames.library}
-              current={sidebar.state.view === "library"}
+              current={
+                isPlace(current, { project: librarySpace }) && libraryFront === leadTab
+              }
               count=""
               onClick={() => sidebar.dispatch({ type: "showLibrary" })}
             />

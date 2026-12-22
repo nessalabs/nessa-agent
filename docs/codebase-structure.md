@@ -2998,8 +2998,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   trusted-window command. Host composition injects endpoint and credential ports.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   No UI or RPC exposes stored secrets. The `vault-*.ts` stories
-  in `verification/eval/desktop/stories/` drive the dialog in a browser with a
-  stand-in vault; they do not cover the native lease.
+  in `verification/eval/desktop/stories/` drive the dialog in a browser, with a
+  stand-in vault or a built gateway; they do not cover the native lease.
 
 ## Channel workspaces
 
@@ -3069,11 +3069,13 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
 | `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, and recovery at start |
 | `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
-| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log and the wall clock |
+| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
+| `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent |
+| `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |
 
 ```text
-doc.* handlers, agent tools
+product::docs ──▶ live_docs::DocDesk, agent tools
        │ call
        ▼
 application::LiveDocs ──one for each open document──▶ application::session
@@ -3082,7 +3084,7 @@ application::LiveDocs ──one for each open document──▶ application::ses
 application::ports                                    nessa-docs-core
   DocMerge     ◀── infrastructure::YrsMerge, stand_ins::PlainMerge
   DocLog       ◀── infrastructure::SqlDocLog, stand_ins::MemoryDocLog
-  DocVersions  ◀── stand_ins::MemoryVersions
+  DocVersions  ◀── infrastructure::ArtifactVersions, stand_ins::MemoryVersions
   DocAccess    ◀── stand_ins::MemoryAccess
   DocClock     ◀── infrastructure::WallClock, stand_ins::ManualClock
 ```
@@ -3097,7 +3099,8 @@ with, then `+` and the whole document.
 
 Versions stay with the artifact store and access with its policy; this crate
 only asks for them. Nothing constructs `LiveDocs` in a gateway yet: that waits
-for the artifact store and the `doc.*` methods.
+for the gateway to open the artifact store, and until then `doc.*` answers
+`not_available_yet`.
 
 ## Cloud copies
 

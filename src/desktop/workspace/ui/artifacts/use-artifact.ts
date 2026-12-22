@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState, useSyncExternalStore } from "react"
 import { artifactPorts, type ArtifactPorts } from "../../adapters/store/artifact-commands"
-import { useWorkspaceDispatch } from "../../adapters/store/hooks"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectSession } from "../../adapters/store/selectors"
 import {
   applyArtifactNews,
   artifactReadsWanted,
@@ -81,6 +82,9 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
   const [commentsAsked, askComments] = useReducer((count: number) => count + 1, 0)
   const [commentsRead, setCommentsRead] = useState(-1)
   const { sessionId, artifactId } = key
+  const chatListed = useWorkspaceSelector(
+    (root) => selectSession(root, sessionId) !== undefined,
+  )
   useEffect(() => {
     if (!source) return
     let live = true
@@ -100,7 +104,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     return () => {
       live = false
     }
-  }, [source, sessionId, artifactId, asked])
+  }, [source, sessionId, artifactId, asked, chatListed])
   useEffect(() => {
     if (!source) return
     let live = true

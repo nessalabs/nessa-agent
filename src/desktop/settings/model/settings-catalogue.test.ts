@@ -97,7 +97,7 @@ describe("the settings catalogue", () => {
     })
     expect(setting("vault-passphrase")).toMatchObject({
       tab: "security",
-      label: "Vault passphrase",
+      label: "Vault password",
     })
     expect(setting("reply-style")).toMatchObject({
       tab: "replies",

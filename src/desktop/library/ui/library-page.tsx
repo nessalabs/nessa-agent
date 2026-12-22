@@ -1,5 +1,12 @@
 import { artifactBounds } from "@nessa/client"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
@@ -17,12 +24,14 @@ import {
 import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
 import { browsingProjects, type LibraryTab } from "../model/library-place"
+import { useCopyFromLink } from "./copy-from-link"
 import { LibraryFilters, type LibraryLayout } from "./library-filters"
 import { FolderGrid, folderMaking, LibraryAdd, LibraryArea } from "./library-folders"
 import { LibraryResults } from "./library-gallery"
 import { useLibraryPlace } from "./library-provider"
 import type { RowActions } from "./library-row-menu"
 import { useLibraryFeed } from "./use-library-feed"
+import { LibraryHost } from "../library-host"
 import { useLibraryShelf } from "./use-library-shelf"
 import "./library.css"
 
@@ -60,10 +69,15 @@ export function useTypedQuery(
 
 export function useRowActions(refresh: () => void, leave: () => void): RowActions {
   const dispatch = useWorkspaceDispatch()
+  const { openTab } = useContext(LibraryHost)
   return useMemo(
     () => ({
       open: (row: LibraryRow) => {
-        dispatch(openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }))
+        if (openTab) openTab(row)
+        else
+          dispatch(
+            openArtifact({ sessionId: sessionOf(row), artifactId: row.artifactId }),
+          )
         leave()
       },
       goToChat: (row: LibraryRow) => {
@@ -72,7 +86,7 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
       },
       deleted: refresh,
     }),
-    [dispatch, refresh, leave],
+    [dispatch, openTab, refresh, leave],
   )
 }
 
@@ -86,7 +100,12 @@ export function LibraryPage() {
     setTyped("")
     setQuestion(everything)
   }, [setTyped])
-  const control = useLibraryPlace(sidebar?.state.library, clear)
+  const { opening, openingTaken } = useContext(LibraryHost)
+  const opened = useCallback(() => {
+    clear()
+    openingTaken()
+  }, [clear, openingTaken])
+  const control = useLibraryPlace(sidebar?.state.library ?? opening, opened)
   const [place, go] = control
   const { tab, project, folder } = place
   const [layout, setLayout] = layoutPreference.usePreference()
@@ -110,7 +129,11 @@ export function LibraryPage() {
   const actions = useRowActions(refresh, leave)
   const projectName = channels.find((channel) => channel.id === project)?.name
   const folderName = shelf.folders.nameOf(folder)
-  const making = folderMaking(shelf, clear)
+  const copying = useCopyFromLink(shelf, () => {
+    clear()
+    refresh()
+  })
+  const making = { ...folderMaking(shelf, clear), ...copying.making }
   return (
     <LibraryArea making={making}>
       <div className="library-page" data-library-page>
@@ -148,7 +171,7 @@ export function LibraryPage() {
             value={typed}
             onValueChange={setTyped}
           />
-          <LibraryAdd making={making} />
+          <LibraryAdd making={making} button={copying.add} />
         </div>
         {project === null && folder === null ? (
           <Tabs
@@ -192,6 +215,7 @@ export function LibraryPage() {
             />
           </>
         )}
+        {copying.box}
       </div>
     </LibraryArea>
   )

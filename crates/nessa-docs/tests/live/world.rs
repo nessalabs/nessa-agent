@@ -29,7 +29,8 @@ pub fn person(name: &str) -> Author {
 pub fn agent(person: &str) -> Author {
     Author {
         kind: AuthorKind::Agent {
-            execution: "exec-1".into(),
+            lease: "lease-1".into(),
+            turn: Some("turn-1".into()),
         },
         person: PersonId::new(person),
         surface: "agent".into(),
@@ -73,7 +74,21 @@ impl World {
         log: Arc<dyn DocLog>,
         text: &str,
     ) -> Self {
-        let doc = DocId::new("doc-1");
+        Self::of(DocId::new("doc-1"), merge, memory, log, text)
+    }
+
+    pub fn called(doc: DocId, merge: Arc<dyn DocMerge>, text: &str) -> Self {
+        let log = MemoryDocLog::default();
+        Self::of(doc, merge, log.clone(), Arc::new(log), text)
+    }
+
+    fn of(
+        doc: DocId,
+        merge: Arc<dyn DocMerge>,
+        memory: MemoryDocLog,
+        log: Arc<dyn DocLog>,
+        text: &str,
+    ) -> Self {
         let versions = MemoryVersions::new(CAP);
         versions.publish(&doc, text);
         let access = MemoryAccess::default();
@@ -133,7 +148,7 @@ impl World {
 
     pub async fn send(&self, window: &Window, change: &[u8]) -> Result<u64, DocRefusal> {
         let saved = self.live.change(window.live(), whole(change)).await;
-        saved.map(Option::unwrap)
+        saved.map(Option::unwrap_or_default)
     }
 
     pub async fn types(&self, window: &mut Window, after: &str, text: &str) -> u64 {
