@@ -10921,8 +10921,10 @@ export interface PageSummary {
   artifactVersion?: ArtifactVersion
   /** When that release went live. Present with release, in milliseconds since the Unix epoch. */
   publishedAt?: number
-  /** The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  /** Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   change: number
+  /** This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number. */
+  seen: number
 }
 /** What the owner allows on a page. */
 export interface PageOptions {
@@ -10940,17 +10942,10 @@ export interface PageLive {
   together: boolean
   /** What people who are not on the list may do. Absent when nothing, and always while private. A page has one address, which is also its invite link. */
   anyone?: PageAnyoneRole
-  /** The change number of these settings alone. The page's own does not count them. */
+  /** Counts changes to these settings alone at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   change: number
 }
-/** Whether Nessa's servers can unlock one private page. */
-export interface PageServerUnlock {
-  /** Whether they can. */
-  on: boolean
-  /** The change number of this setting alone, from the page's keys. */
-  change: number
-}
-/** One page as its owner and builders see it. Its parts change apart: compare live and serverUnlock by their own change numbers, and everything else by summary.change. */
+/** One page as its owner and builders see it. */
 export interface Page {
   /** What a list shows of it. */
   summary: PageSummary
@@ -10961,7 +10956,7 @@ export interface Page {
   /** Whether Nessa pages shows Made with Nessa on it, by the owner's plan. */
   badge: boolean
   /** Whether Nessa's servers can unlock it. Absent while public, when there is nothing to unlock. */
-  serverUnlock?: PageServerUnlock
+  serverUnlock?: boolean
   /** The draft open for testing. Absent when there is none. */
   draft?: PageDraft
 }
@@ -11023,7 +11018,7 @@ export interface PageChangeResult {
 }
 /** The page as it is after someone else changed it. */
 export interface PageChangedDetails {
-  /** The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown. */
+  /** Counts changes to the page at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen. */
   change: number
   /** The release people see now. Absent when none is live. */
   release?: CloudReleaseId
@@ -11544,6 +11539,11 @@ export interface CopiesFindResult {
   /** Their copies. */
   copies: ArtifactCopy[]
 }
+/** One range of a copy, opened and checked by the gateway. */
+export interface CopiesReadResult {
+  /** The bytes from offset, at most 32 KiB, standard base64 with padding. Fewer than that means the copy's end. */
+  data: string
+}
 /** Read one range of a copy. The gateway opens each part with the account key and checks it, and answers copy_unreadable for one that was changed; the caller reads range by range up to the size. */
 export interface CopiesReadParams {
   /** The computer. */
@@ -11783,8 +11783,8 @@ export interface CloudUsage {
   copiedBytes: CloudUsageAmount
   /** Releases and drafts published today, in UTC. */
   publishesToday: CloudUsageAmount
-  /** Bytes people saved in the account's pages. */
-  liveBytes: CloudUsageAmount
+  /** The most people may save in one page, in bytes. */
+  liveBytes: number
   /** The largest one page may be, in bytes. */
   pageBytes: number
   /** When Nessa Cloud was asked, in milliseconds since the Unix epoch. */

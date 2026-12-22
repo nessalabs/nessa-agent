@@ -12287,6 +12287,7 @@ pub struct PageSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at: Option<u64>,
     pub change: u64,
+    pub seen: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12322,19 +12323,13 @@ pub struct PageLive {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PageServerUnlock {
-    pub on: bool,
-    pub change: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     pub summary: PageSummary,
     pub options: PageOptions,
     pub live: PageLive,
     pub badge: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_unlock: Option<PageServerUnlock>,
+    pub server_unlock: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<PageDraft>,
 }
@@ -12930,6 +12925,11 @@ pub struct CopiesFindResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesReadResult {
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CopiesReadParams {
     pub computer_id: CloudDeviceId,
     pub artifact_id: ArtifactId,
@@ -13219,7 +13219,7 @@ pub struct CloudUsage {
     pub live_seconds: CloudUsageAmount,
     pub copied_bytes: CloudUsageAmount,
     pub publishes_today: CloudUsageAmount,
-    pub live_bytes: CloudUsageAmount,
+    pub live_bytes: u64,
     pub page_bytes: u64,
     pub read_at: u64,
 }
@@ -17985,7 +17985,7 @@ impl ProductMethod {
             ProductMethod::CopiesComputers => Some(&["CopiesComputersResult"]),
             ProductMethod::CopiesList => Some(&["CopiesListResult"]),
             ProductMethod::CopiesFind => Some(&["CopiesFindResult"]),
-            ProductMethod::CopiesRead => Some(&["ArtifactReadResult"]),
+            ProductMethod::CopiesRead => Some(&["CopiesReadResult"]),
             ProductMethod::AccountKeyStatus => Some(&["AccountKeyStatus"]),
             ProductMethod::AccountKeyCreate => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyRequestApproval => Some(&["AccountKeyChangeResult"]),

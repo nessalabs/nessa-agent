@@ -27772,10 +27772,26 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
+          "description": "Counts changes to the page's release, access and options, and not to people, live settings, its draft or its keys at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen."
+        },
+        "seen": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "This gateway's own count of what it learned about the page, whatever changed. It never goes down, also over a restart. Of two answers about one page, show the one with the higher number."
         }
       },
-      "required": ["pageId", "kind", "title", "url", "state", "access", "role", "change"]
+      "required": [
+        "pageId",
+        "kind",
+        "title",
+        "url",
+        "state",
+        "access",
+        "role",
+        "change",
+        "seen"
+      ]
     },
     "PageOptions": {
       "type": "object",
@@ -27815,30 +27831,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "The change number of these settings alone. The page's own does not count them."
+          "description": "Counts changes to these settings alone at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen."
         }
       },
       "required": ["together", "change"]
     },
-    "PageServerUnlock": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Whether Nessa's servers can unlock one private page.",
-      "properties": {
-        "on": { "type": "boolean", "description": "Whether they can." },
-        "change": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991,
-          "description": "The change number of this setting alone, from the page's keys."
-        }
-      },
-      "required": ["on", "change"]
-    },
     "Page": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page as its owner and builders see it. Its parts change apart: compare live and serverUnlock by their own change numbers, and everything else by summary.change.",
+      "description": "One page as its owner and builders see it.",
       "properties": {
         "summary": {
           "$ref": "#/$defs/PageSummary",
@@ -27854,7 +27855,7 @@
           "description": "Whether Nessa pages shows Made with Nessa on it, by the owner's plan."
         },
         "serverUnlock": {
-          "$ref": "#/$defs/PageServerUnlock",
+          "type": "boolean",
           "description": "Whether Nessa's servers can unlock it. Absent while public, when there is nothing to unlock."
         },
         "draft": {
@@ -28002,7 +28003,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "description": "The page's change number: the owner counts every change to it. Apply an answer only when its number is higher than the one shown."
+          "description": "Counts changes to the page at Nessa pages. Send it back as what was last read; to tell which of two answers is newer, compare seen."
         },
         "release": {
           "$ref": "#/$defs/CloudReleaseId",
@@ -29151,6 +29152,21 @@
       },
       "required": ["copies"]
     },
+    "CopiesReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One range of a copy, opened and checked by the gateway.",
+      "properties": {
+        "data": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 43692,
+          "contentEncoding": "base64",
+          "description": "The bytes from offset, at most 32 KiB, standard base64 with padding. Fewer than that means the copy's end."
+        }
+      },
+      "required": ["data"]
+    },
     "CopiesReadParams": {
       "type": "object",
       "additionalProperties": false,
@@ -29675,8 +29691,10 @@
           "description": "Releases and drafts published today, in UTC."
         },
         "liveBytes": {
-          "$ref": "#/$defs/CloudUsageAmount",
-          "description": "Bytes people saved in the account's pages."
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most people may save in one page, in bytes."
         },
         "pageBytes": {
           "type": "integer",

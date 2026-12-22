@@ -59,13 +59,18 @@ in that area's feature file.
   `PageSummary.url`. G8's `page.copy` drops everything from `#` on before the
   link is sent, logged or recorded, and G1 leaves the title out of everything
   it sends for a private page. Each brings a rule and a test for its half.
-- **Change numbers.** A page's own, its live settings', its server unlock's and each person's are
-  separate counts, because Nessa pages keeps separate records. Inviting someone never
-  makes a change to the page stale.
+- **Change numbers and order.** They answer two questions and are two numbers.
+  `change` is Nessa pages' own count, kept apart for a page, its live settings
+  and each person, and is only sent back to refuse a stale change. `seen` is
+  this gateway's count for a page and orders its answers in a window, whichever
+  part changed. G1 mints it, for the page's settings, draft and server unlock
+  alike.
 - **The recovery code (G2).** The vault owns it, when it was made and whether an
   older one still works. `accountKey.*` never answers one.
-- **Live doc capacity (G5).** `doc.*` waits in the ordinary request lane, so
-  people typing never use the room kept for Stop and permission answers. G5
-  gives live docs a lane of their own if its load check needs one.
+- **Live doc capacity (G5).** `doc.change`, `doc.presence`, `doc.done` and
+  `doc.leave` wait in the ordinary request lane, so people typing never use the
+  room kept for Stop and permission answers. `doc.join` and `doc.part` wait with
+  the artifact reads. G5 gives live docs a lane of their own if its load check
+  needs one.
 - **Words.** "Account key" here is the key to what a person keeps private in
   Nessa Cloud. It is not a gateway's own key or a model provider's key.
