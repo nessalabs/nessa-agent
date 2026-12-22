@@ -60,6 +60,9 @@ stateDiagram-v2
 - **A refusal can be acted on.** Typing in the way is made a version before
   the answer goes out. Reading the newest version then shows it. The same
   holds for an agent's edit whose words are not found.
+- **Every accepted save is one log write.** One that changes nothing writes
+  only its request and the version that already holds the text. Asked again
+  after later versions, it still gives that answer.
 - **Windows stay open.** The part that differs goes in as one change, so
   everyone sees it arrive like typing.
 

@@ -80,6 +80,7 @@ pub struct LogEntry {
     pub change: Option<Vec<u8>>,
     pub author: Option<Author>,
     pub request: Option<Request>,
+    pub answer: Option<u32>,
     pub thread: Option<ThreadId>,
     pub at_ms: u64,
     pub owes: Vec<OwedVersion>,

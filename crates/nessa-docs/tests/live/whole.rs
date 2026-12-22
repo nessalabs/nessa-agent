@@ -94,10 +94,59 @@ async fn spec_livedoc_017_an_older_or_unknown_version() {
 #[tokio::test]
 async fn spec_livedoc_017_an_unchanged_document() {
     for merge in merges() {
-        let world = World::new(merge, "one");
-        let save = replacement("r1", 1, "one");
-        assert_eq!(world.live.save(&world.doc, &save).await, Ok(1));
-        assert_eq!(world.versions.texts(&world.doc), ["one"]);
+        for save in [
+            replacement("r1", 1, "one"),
+            whole("r1", person("ana"), 1, "one"),
+        ] {
+            let mut world = World::new(merge.clone(), "one");
+            assert_eq!(world.live.save(&world.doc, &save).await, Ok(1));
+            assert_eq!(world.versions.texts(&world.doc), ["one"]);
+            assert_eq!(world.agent("r2", &[("one", "two")]).await, Ok(2));
+            let mut other = replacement("r1", 2, "three");
+            other.request.ask = "another ask".into();
+            for _ in 0..2 {
+                assert_eq!(world.live.save(&world.doc, &save).await, Ok(1));
+                let refused = world.live.save(&world.doc, &other).await;
+                assert_eq!(refused, Err(DocRefusal::RequestConflict));
+                assert_eq!(world.text().await, "two");
+                world.restart().await;
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_017_an_unchanged_document_after_typing() {
+    for merge in merges() {
+        let mut lost = 0;
+        for calls in 0..12 {
+            for in_the_log in [false, true] {
+                let mut world = World::new(merge.clone(), "one");
+                let mut ana = world.join("ana").await;
+                world.types(&mut ana, "one", " two").await;
+                let edits = &[("one two", "one two")];
+                let faults = match in_the_log {
+                    true => &world.log.faults,
+                    false => &world.versions.faults,
+                };
+                fails_after(faults, calls);
+                let first = world.agent("r1", edits).await;
+                if first.is_ok() {
+                    assert_eq!(first, Ok(2));
+                    continue;
+                }
+                lost += 1;
+                world.restart().await;
+                assert_eq!(world.agent("r1", edits).await, Ok(2));
+                assert_eq!(world.agent("r2", &[("two", "2")]).await, Ok(3));
+                assert_eq!(world.agent("r1", edits).await, Ok(2));
+                assert_eq!(
+                    world.versions.texts(&world.doc),
+                    ["one", "one two", "one 2"]
+                );
+            }
+        }
+        assert!(lost > 3, "{lost}");
     }
 }
 

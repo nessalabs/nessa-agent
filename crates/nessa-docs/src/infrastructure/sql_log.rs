@@ -322,13 +322,14 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
     if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
         tx.execute(
             "INSERT INTO receipts(doc, person, request, ask, seq, version)
-             VALUES (?, ?, ?, ?, ?, NULL)",
+             VALUES (?, ?, ?, ?, ?, ?)",
             params![
                 doc,
                 author.person.as_str(),
                 request.id.as_str(),
                 request.ask,
-                entry.head
+                entry.head,
+                entry.answer
             ],
         )?;
     }

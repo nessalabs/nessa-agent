@@ -114,7 +114,7 @@ impl DocLog for MemoryDocLog {
                 let receipt = Receipt {
                     ask: request.ask,
                     seq: entry.head,
-                    version: None,
+                    version: entry.answer,
                 };
                 log.receipts.insert(key, receipt);
             }

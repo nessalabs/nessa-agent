@@ -402,10 +402,8 @@ impl LiveDocs {
             self.settle_if_room(doc, &slot).await?;
             let mut session = slot.session.lock().await;
             let session = opened(&self.ports, doc, &slot, &mut session).await?;
-            let version = match receipt(&self.ports, doc, person, request).await? {
-                Some(receipt) => receipt.version,
-                None => session.version_of(head).ok(),
-            };
+            let receipt = receipt(&self.ports, doc, person, request).await?;
+            let version = receipt.and_then(|receipt| receipt.version);
             if version.is_some() || !session.owes(head) {
                 return version.ok_or(DocRefusal::SavedWithoutVersion);
             }

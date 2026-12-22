@@ -111,6 +111,24 @@ fn proof_livedoc_003_another_version_is_taken_only_when_settled() {
 
 #[kani::proof]
 #[kani::unwind(6)]
+fn proof_livedoc_003_an_unchanged_save_owes_only_typing() {
+    let mut log = any_log();
+    let before = log;
+    match log.unchanged() {
+        Ok(write) => {
+            log.saved();
+            assert!(!write.adds && !write.settles && write.owes[1].is_none());
+            assert!(log.is_valid() && !log.has_unversioned());
+            assert_eq!(log.head(), before.head());
+            assert_eq!(write.owes[0].is_some(), before.has_unversioned());
+            assert!(log.is_settled() || log.is_owed(log.head()));
+        }
+        Err(_) => assert_eq!(log, before),
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
 fn proof_livedoc_003_an_edit_owes_the_version_of_typing_first() {
     let mut log = any_log();
     let before = log;

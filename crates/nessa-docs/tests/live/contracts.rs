@@ -16,6 +16,7 @@ fn change(head: u64, author: Author) -> LogEntry {
         change: Some(vec![u8::try_from(head).unwrap()]),
         author: Some(author),
         request: None,
+        answer: None,
         thread: None,
         at_ms: head * 10,
         owes: Vec::new(),
@@ -92,6 +93,20 @@ async fn log_contract(log: &dyn DocLog) {
         log.receipt(&doc, &PersonId::new("ben"), &request).await,
         Ok(None)
     );
+    let unchanged = LogEntry {
+        change: None,
+        request: Some(asks("r0")),
+        answer: Some(1),
+        ..change(3, agent("ana"))
+    };
+    log.write(&doc, now.session, unchanged).await.unwrap();
+    let answered = Receipt {
+        ask: "ask of r0".into(),
+        seq: 3,
+        version: Some(1),
+    };
+    let r0 = RequestId::new("r0");
+    assert_eq!(log.receipt(&doc, &ana, &r0).await, Ok(Some(answered)));
     let unsettled = |unsettled| {
         Ok(vec![LoggedDoc {
             doc: DocId::new("d1"),

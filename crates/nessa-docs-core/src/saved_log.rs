@@ -167,14 +167,19 @@ impl SavedLog {
         if !self.has_unversioned() {
             return Ok(None);
         }
-        self.room_for(1)?;
+        self.unchanged().map(Some)
+    }
+
+    pub fn unchanged(&mut self) -> Result<LogWrite, StepRefusal> {
+        self.ready()?;
+        let typing = self.has_unversioned().then(|| self.typing());
+        self.room_for(usize::from(typing.is_some()))?;
         self.save(LogWrite {
             adds: false,
             head: self.head,
             settles: false,
-            owes: [Some(self.typing()), None],
+            owes: [typing, None],
         })
-        .map(Some)
     }
 
     pub fn edit(&mut self, by: VersionBy) -> Result<LogWrite, StepRefusal> {

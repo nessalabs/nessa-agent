@@ -615,11 +615,14 @@ impl Session {
             By::Typist(author) => (Some(author), None),
             By::Asked(save) => (Some(&save.author), Some(save)),
         };
+        let settled = !write.adds && self.log.in_a_version() == write.head;
+        let answer = (asked.is_some() && settled).then_some(self.version);
         let entry = LogEntry {
             head: write.head,
             change,
             author: author.cloned(),
             request: asked.map(|save| save.request.clone()),
+            answer,
             thread: asked.and_then(|save| save.thread.clone()),
             at_ms,
             owes: write.owes.iter().flatten().copied().collect(),
@@ -731,16 +734,20 @@ impl Session {
         if !self.log.has_unversioned() {
             return Ok(());
         }
+        self.save_unchanged(By::Nobody).await
+    }
+
+    async fn save_unchanged(&mut self, by: By<'_>) -> Result<(), DocRefusal> {
         let text: Arc<str> = self.merged.text().into();
-        let room = self.room_for_versions(&[&text]).await;
-        if let Err(DocRefusal::NoRoom(room)) = room {
-            self.is_without(room);
+        if self.log.has_unversioned() {
+            let room = self.room_for_versions(&[&text]).await;
+            if let Err(DocRefusal::NoRoom(room)) = room {
+                self.is_without(room);
+            }
+            room?;
         }
-        room?;
-        let Some(write) = self.log.version()? else {
-            return Ok(());
-        };
-        let at_ms = self.save(write, None, By::Nobody, None).await?;
+        let write = self.log.unchanged()?;
+        let at_ms = self.save(write, None, by, None).await?;
         for owed in write.owes.into_iter().flatten() {
             self.owe(owed, text.clone(), None, at_ms);
         }
@@ -809,7 +816,7 @@ impl Session {
         let before = self.merged.text();
         let located = self.located(save).await?;
         if located.text == before {
-            self.version_typing().await?;
+            self.save_unchanged(By::Asked(save)).await?;
             return Ok(self.log.head());
         }
         if !fits(0, located.text.len(), self.ports.document_bytes) {
