@@ -23,6 +23,10 @@ chat links to them.
   while the store does its transaction. The order is always the session's lock,
   then the store.
 - A person's own writes need no chat.
+- Every gateway of one store sees one directory of files, as attachments
+  already require.
+- On Postgres two transactions run side by side and see each other's commits
+  between statements, so whatever a transaction read must be locked.
 
 ## Decisions
 
@@ -42,6 +46,15 @@ chat links to them.
 - **A link carries the name the chat knows it by.** Publishing `plan.md` again
   in one chat finds the artifact through that name, also after someone renamed
   the artifact elsewhere.
+- **Locks in one order.** A transaction locks the chat's row, then artifacts'
+  rows in the order of their ids. It then reads, decides and writes.
+- **Deleting and unlinking are two things.** Deleting an artifact removes it
+  everywhere. Taking it out of one chat only unlinks it.
+- **Comments belong to the artifact.** They live in the store's database and go
+  with the artifact, not with a chat. Everyone who may read the artifact sees
+  them. ARTIFACT-011 changes with the cut-over.
+- **The same bytes add no version**, whoever sends them. Before this, another
+  turn publishing the same bytes added one.
 - **A write whose outcome is unknown keeps its file.** When the database does
   not say whether a transaction was made, the file stays until the next start,
   whose sweep reads what became of it.
@@ -54,19 +67,19 @@ chat links to them.
 - **ARTSTORE-002**: When a store opens it removes the files no version names, beside writes that have begun. A gateway that lost the store removes nothing.
   Model rules: gateway-artifact-sweep#VersionHasBytes, gateway-artifact-sweep#SweepRemovesLeftovers
   Required scenarios: a-sweep-removes-what-a-stop-left, a-sweep-spares-a-file-being-written, a-gateway-that-lost-the-store-sweeps-nothing
-- **ARTSTORE-003**: The same request sent again is given the first answer and adds nothing, for the newest 4,096 requests kept for its chat, or for its artifact when it names no chat.
+- **ARTSTORE-003**: The same request sent again is given the first answer and adds nothing, for the newest 4,096 requests kept for its chat, or for its artifact when it names no chat. A chat's kept answers outlive the artifact, so a publish sent again after a deletion does not bring it back; an artifact's own go with it.
   Model rules: gateway-artifact-store#OneVersionPerRequest
-  Required scenarios: the-same-request-is-answered-once, a-deleted-artifact-answers-a-request-that-names-it-not-found
-- **ARTSTORE-004**: A version is added only over the version its writer names as the newest. Bytes equal to the newest version add none. An artifact holds at most 200 versions; another is refused `version_cap` and changes nothing.
+  Required scenarios: the-same-request-is-answered-once, a-retried-publish-after-deletion-makes-no-new-artifact, a-deleted-artifact-answers-a-request-that-names-it-not-found
+- **ARTSTORE-004**: A version is added only over the version its writer names as the newest. Bytes equal to the newest version add none, whoever sends them. An artifact holds at most 200 versions; another is refused `version_cap` and changes nothing.
   Model rules: gateway-artifact-store#NoneOverwritten
   Required scenarios: two-writers-on-one-version, the-same-bytes-add-no-version, version-cap-changes-nothing
 - **ARTSTORE-005** [provable]: For every write and every standing of its artifact, the decision answers a kept request first, never records over a version other than the newest, never lets an agent replace a document without saying so, never records past the version or byte bound, and records only the next version.
   Proof: `proof_artstore_005`
-- **ARTSTORE-006**: Several chats may link to one artifact and all read the same versions. A chat holds at most 1,024 links; another is refused `links_full`. Linking twice changes nothing.
-  Required scenarios: two-chats-on-one-artifact, links-full, linking-twice-changes-nothing
-- **ARTSTORE-007**: Deleting a chat takes its links away and keeps its artifacts. When the person asked for its artifacts to go too, those no other chat links to are deleted. Doing it again after a stop changes nothing more.
+- **ARTSTORE-006**: Several chats may link to one artifact and all read the same versions. A chat holds at most 1,024 links; another is refused `links_full`. Linking twice changes nothing. A name is one artifact's in a chat: a link whose name is taken there has none, and publishing that name goes on writing to the artifact that had it. A write from a chat to an artifact it does not link to is not found.
+  Required scenarios: two-chats-on-one-artifact, links-full, linking-twice-changes-nothing, a-taken-name-stays-with-its-artifact, a-write-from-a-chat-with-no-link-is-not-found
+- **ARTSTORE-007**: Deleting a chat takes its links away and keeps its artifacts. When the person asked for its artifacts to go too, those with the chat's owner that no other chat links to are deleted. Links made at the same moment from another chat come before it or are refused. Doing it again after a stop changes nothing more.
   Model rules: gateway-artifact-links#GoneOnlyWhenAsked, gateway-artifact-links#AskedIsDone
-  Required scenarios: chat-deleted-keeps-artifacts, chat-deleted-with-its-artifacts, an-artifact-in-another-chat-stays, chat-deletion-told-twice
+  Required scenarios: chat-deleted-keeps-artifacts, chat-deleted-with-its-artifacts, an-artifact-in-another-chat-stays, an-artifact-of-another-owner-stays, chat-deletion-told-twice, a-link-racing-a-chat-deletion
 - **ARTSTORE-008** [provable]: For every choice and number of links, a chat's deletion deletes an artifact only when that was asked and no other chat links to it.
   Proof: `proof_artstore_008`
 - **ARTSTORE-009**: Once the store is told a chat is gone, it takes no write and no link from it. A deleted artifact has no version, link or file, and no write to it is taken.
@@ -74,12 +87,22 @@ chat links to them.
   Required scenarios: a-write-from-a-deleted-chat-is-refused, nothing-is-written-to-a-deleted-artifact
 - **ARTSTORE-010**: Every creation, version, link, unlink and deletion is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion).
   Required scenarios: each-change-is-kept-with-its-cause
+- **ARTSTORE-011**: The artifact's owner reads, writes and deletes it, with or without a chat. A person who may read a chat reads the artifacts it links to now, and loses that with the link or the share. Only the artifact's owner may link it, and only to a chat they may act in. Cedar decides each of these.
+  Required scenarios: kept-artifact-is-listed-and-opened-after-chat-deleted, a-share-reads-only-through-a-live-link, only-the-owner-links
+- **ARTSTORE-012**: When a chat gets a new owner, the artifacts made in it that had its old owner get the new one, in one transaction that can be repeated. Artifacts only linked to it keep theirs.
+  Required scenarios: a-moved-chat-takes-the-artifacts-made-in-it, moving-twice-changes-nothing
+- **ARTSTORE-013**: Every way a chat is deleted names its choice. A person's deletion keeps artifacts unless they ticked otherwise. Erasing an app's data and deleting its project remove the artifacts of the owner erased, with or without a chat. A deletion asked again with another choice than the recorded one is refused with `request_conflict`.
+  Required scenarios: erasing-an-app-removes-its-artifacts, another-choice-is-refused
+- **ARTSTORE-014**: A backup carries the store's rows and files. After a restore, a version whose bytes are missing is listed and says so when it is opened, and a chat that is there again takes writes again.
+  Required scenarios: a-restored-artifact-opens, a-restored-chat-takes-writes
+- **ARTSTORE-015**: One owner's artifacts hold at most 64 GiB together, linked or not, and one chat's or one artifact's at most 512 MiB; a write past that is refused and changes nothing. The owner's total is read without a lock, so writes at one moment can pass it by their own size.
+  Required scenarios: owner-bytes-full, chat-bytes-full
 
 ## Bounds
 
 With `v` versions of an artifact (at most 200), `l` links of a chat (at most
 1,024) and `n` files in all: a write is O(l) for the chat's byte total and
-O(log n) otherwise; deleting a chat is O(l·v); a sweep is O(n) time and
+O(a) for the `a` artifacts of its owner, and O(log n) otherwise; deleting a chat is O(l·v); a sweep is O(n) time and
 memory, once per start.
 
 ## Plan
@@ -90,8 +113,17 @@ memory, once per start.
   decisions with Kani proofs.
 - [ ] `store` `crates/nessa-artifacts`: the two ports, their database, file
   and in-memory adapters, and one set of tests over all of them.
-- [ ] `cut-over` Chats, comments, the Library and chat deletion read and write
-  the store; the session's artifact records go away.
+- [ ] `cut-over` In one pull request, because a half-moved artifact has two
+  owners: the agent's publish and edit, the person's revise and app saves;
+  the chat view's artifact rows and the notice that they changed; the nudge
+  about unpublished files; reads by chat and digest (phone, shared chats,
+  visitors), which find a published file through the chat's link; comments and
+  their change numbers; the Library and Recents; chat deletion, owner transfer
+  and app erase; backup and restore. The session's artifact records, the
+  comments database, the Library's own file and their state pages go away, and
+  LIBRARY-001, -002, -003, -005, -006, -008, -011 and ARTIFACT-001, -008,
+  -009, -010, -011, -018 are written again. ARTSTORE-011 to -014 hold from
+  here.
 - [ ] `methods` The artifact methods that need no chat, evaluation stories and
   the stress scenario.
 

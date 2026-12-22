@@ -15,10 +15,10 @@ model:
   config: tla/services/gateway/ArtifactSweep.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T08:17:34.703Z
+  date: 2026-12-22T08:23:46.618Z
   config: tla/services/gateway/ArtifactSweep.cfg
-  modelDigest: 9bf15a63e2029e22ee82d9b605a9617ed9e07f877085cd9430de9321d81b4226
-  states: 714
+  modelDigest: d877746bb9806c90e4f88d5552b3baeb9d71fc17af19f1ac1ce2738b4715381c
+  states: 1334
   held:
     - VersionHasBytes
     - SweepRemovesLeftovers
@@ -47,6 +47,10 @@ takes the pin away only after its transaction. A file that was listed and is
 no longer pinned has therefore already been named or given up when the names
 are read. A gateway that lost the store may still be running: its read of
 the names is refused, so it cannot remove a file the new gateway wrote.
+
+A write whose transaction has an unknown outcome keeps its pin for as long as
+the gateway runs, because the transaction can still land. Every gateway of one
+store must see one directory; a store whose gateways do not is not supported.
 
 ## Rules the model checks
 

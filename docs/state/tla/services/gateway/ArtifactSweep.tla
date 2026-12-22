@@ -3,7 +3,7 @@
 \* against writes that are putting files beside it, and against a second
 \* gateway that takes the store over while the first still runs. A
 \* transaction of a gateway that lost the store is refused; its steps on
-\* files are not.
+\* files are not. Every gateway of one store sees one directory.
 EXTENDS Naturals, FiniteSets, TLC
 
 Procs == {1, 2}
@@ -15,7 +15,7 @@ vars == <<cur, files, pins, named, w, sw>>
 \* left by a stop before gateway 1 started. pins[p]: files p is writing, in
 \* its memory. named: files a version names. w[p]: the one write of gateway
 \* p: idle, pinned, put, named (its transaction is done, its pin is not yet
-\* taken away), done. sw: one sweep, by gateway p: st (off, listed, pinned,
+\* taken away), unsure (its transaction's outcome is unknown), done. sw: one sweep, by gateway p: st (off, listed, pinned,
 \* read, refused, done), seen, held.
 
 Init ==
@@ -29,6 +29,7 @@ Runs(p) == p <= cur
 \* Controls replace these.
 Pinned(p) == {File(p)}
 RefusesSweep(p) == p # cur
+PinsWhenUnsure(p) == pins[p]
 
 Pin(p) ==
   /\ w[p] = "idle" /\ Runs(p)
@@ -46,6 +47,18 @@ Commit(p) ==
   /\ IF p = cur THEN named' = named \cup {File(p)} /\ UNCHANGED files
                 ELSE files' = files \ {File(p)} /\ UNCHANGED named
   /\ UNCHANGED <<cur, pins, sw>>
+
+\* The database never said what became of the transaction. It can still land
+\* while gateway p owns the store. The pin stays for as long as p runs.
+Unsure(p) ==
+  /\ w[p] = "put" /\ w' = [w EXCEPT ![p] = "unsure"]
+  /\ pins' = [pins EXCEPT ![p] = PinsWhenUnsure(p)]
+  /\ UNCHANGED <<cur, files, named, sw>>
+
+Land(p) ==
+  /\ w[p] = "unsure" /\ p = cur /\ w' = [w EXCEPT ![p] = "done"]
+  /\ named' = named \cup {File(p)}
+  /\ UNCHANGED <<cur, files, pins, sw>>
 
 Unpin(p) ==
   /\ w[p] = "named" /\ w' = [w EXCEPT ![p] = "done"]
@@ -81,7 +94,8 @@ Unlink ==
 
 Next ==
   \/ TakeOver \/ ReadPins \/ ReadNames \/ Unlink
-  \/ \E p \in Procs : Pin(p) \/ Put(p) \/ Commit(p) \/ Unpin(p) \/ List(p)
+  \/ \E p \in Procs : Pin(p) \/ Put(p) \/ Commit(p) \/ Unsure(p) \/ Land(p)
+                      \/ Unpin(p) \/ List(p)
 
 Spec == Init /\ [][Next]_vars
 

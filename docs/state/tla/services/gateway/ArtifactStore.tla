@@ -16,9 +16,9 @@ vars == <<files, rows, removed, receipt, w, dead, left>>
 \* files: files on disk. rows: the file each version names, in order.
 \* receipt[r]: the version r made (0: none). w[r]: st (idle, put, spare,
 \* done), t the try, base the version it was built on, ans the answer (0:
-\* none or refused). spare: decided, its own file still to be removed.
+\* none, refused or unknown). spare: decided, its own file still to be removed.
 \* dead: files of the deleted artifact still to be removed. left: files a
-\* stop left with nobody to remove them.
+\* stop or an unknown outcome left with nobody to remove them.
 
 Init ==
   /\ files = {} /\ rows = <<>> /\ removed = FALSE
@@ -54,6 +54,18 @@ Commit(r) ==
           /\ UNCHANGED <<rows, receipt>>
   /\ UNCHANGED <<files, removed, dead, left>>
 
+\* The database never said what became of the transaction. The writer cannot
+\* tell, so it leaves the file for the sweep at the next start.
+Unsure(r) ==
+  /\ w[r].st = "put"
+  /\ \/ /\ ~Answered(r) /\ ~Gone /\ OnNewest(r)
+        /\ rows' = Append(rows, Blob(r))
+        /\ receipt' = [receipt EXCEPT ![r] = Len(rows) + 1]
+     \/ UNCHANGED <<rows, receipt>>
+  /\ w' = [w EXCEPT ![r].st = "done"]
+  /\ left' = left \cup {Blob(r)} /\ files' = files
+  /\ UNCHANGED <<removed, dead>>
+
 \* A write that made no version removes its own file.
 Discard(r) ==
   /\ w[r].st = "spare"
@@ -87,7 +99,7 @@ Stop ==
   /\ UNCHANGED <<files, rows, removed, receipt>>
 
 Next ==
-  \/ \E r \in Reqs : Put(r) \/ Commit(r) \/ Discard(r) \/ Retry(r)
+  \/ \E r \in Reqs : Put(r) \/ Commit(r) \/ Unsure(r) \/ Discard(r) \/ Retry(r)
   \/ Delete \/ Unlink \/ Stop
 
 Spec == Init /\ [][Next]_vars
@@ -107,7 +119,7 @@ NoneOverwritten ==
 
 DeletedStaysDeleted == removed => rows = <<>>
 
-\* A file no version names is being written or removed, or a stop left it.
+\* A file no version names is being written or removed, or was left for the sweep.
 NoStrayBytes ==
   \A b \in files : \/ b \in Named \/ b \in dead \/ b \in left
                    \/ \E r \in Reqs : Held(r) /\ b = Blob(r)

@@ -15,10 +15,10 @@ model:
   config: tla/services/gateway/ArtifactStore.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T08:18:46.852Z
+  date: 2026-12-22T08:23:34.550Z
   config: tla/services/gateway/ArtifactStore.cfg
-  modelDigest: 23db7a59a4c0225256dd4dde596014a688d7977e4ba3439da7689341a4761ea3
-  states: 393
+  modelDigest: abd33499aeee821ea35d02502d6a4bc6f67995e849ef9e98b63f95e84b42259b
+  states: 884
   held:
     - VersionHasBytes
     - OneVersionPerRequest
@@ -44,7 +44,7 @@ stateDiagram-v2
     Spare --> [*]: its file removed
     Recorded --> Dropped: artifact deleted, rows first
     Dropped --> [*]: files removed
-    OnDisk --> Stray: gateway stops
+    OnDisk --> Stray: gateway stops / outcome unknown
     Spare --> Stray: gateway stops
     Dropped --> Stray: gateway stops
     Stray --> [*]: sweep at the next start
@@ -55,6 +55,8 @@ stateDiagram-v2
 - One transaction reads the receipt, then the artifact, then the newest
   version, and adds the version with its receipt. The same request again gets
   the first answer.
+- When the database does not say whether a transaction was made, the file
+  stays. Only the names read at the next start can tell.
 - What a stop leaves on disk is removed by
   [the sweep](artifact-sweep.md).
 
@@ -66,7 +68,7 @@ stateDiagram-v2
 | `OneVersionPerRequest` | A request makes one version however often it is sent, and its answers name that version. |
 | `NoneOverwritten` | A version is built on the one just before it. |
 | `DeletedStaysDeleted` | No write adds a version to a deleted artifact. |
-| `NoStrayBytes` | A file no version names is being written or removed, or was left by a stop. |
+| `NoStrayBytes` | A file no version names is being written or removed, or was left for the sweep. |
 
 The negative controls are in
 [artifact-store.mjs](../../../../scripts/state-docs/probes/artifact-store.mjs).

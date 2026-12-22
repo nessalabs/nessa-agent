@@ -62,6 +62,24 @@ export const probes = [
     ["dead' = dead \\cup Named", "dead' = dead"],
   ),
   probe(
+    store,
+    "Remove the file when the transaction's outcome is unknown",
+    ["VersionHasBytes"],
+    ["/\\ files' = files\n", "/\\ files' = files \\ {Blob(r)}\n"],
+  ),
+  probe(
+    sweep,
+    "Unpin a file when the transaction's outcome is unknown",
+    ["VersionHasBytes"],
+    ["PinsWhenUnsure(p) == pins[p]", "PinsWhenUnsure(p) == {}"],
+  ),
+  probe(
+    links,
+    "Read who else has the artifact without keeping other writes out",
+    ["GoneOnlyWhenAsked"],
+    ["Waits == tx.c # Nobody", "Waits == FALSE"],
+  ),
+  probe(
     sweep,
     "Pin nothing while a file is written",
     ["VersionHasBytes"],

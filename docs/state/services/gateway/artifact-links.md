@@ -14,10 +14,10 @@ model:
   config: tla/services/gateway/ArtifactLinks.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T08:17:27.026Z
+  date: 2026-12-22T08:24:30.380Z
   config: tla/services/gateway/ArtifactLinks.cfg
-  modelDigest: c567de0c693962e256a2bcf8d63232cd7d6d24e4169a0f5d1b02fd9904185cf5
-  states: 1219
+  modelDigest: 4c87c8ef8e5a9f317cc8db734bdf2f3cdae0bdb732151848201aeddb9a9d3f8a
+  states: 1211
   held:
     - GoneOnlyWhenAsked
     - AskedIsDone
@@ -35,8 +35,8 @@ those linked to no other chat.
 ```mermaid
 stateDiagram-v2
     [*] --> Linked: first version, published from a chat
-    Linked --> Linked: linked from another chat / one of several chats deleted
-    Linked --> Unlinked: its last chat deleted, artifacts kept
+    Linked --> Linked: linked from another chat / unlinked from one of several
+    Linked --> Unlinked: its last chat deleted, artifacts kept / unlinked by hand
     Unlinked --> Linked: linked from a chat
     Linked --> Gone: its last chat deleted, artifacts too / deleted by a person
     Unlinked --> Gone: deleted by a person
@@ -48,6 +48,9 @@ stateDiagram-v2
 - The store does its part in one transaction: it marks the chat gone, takes
   its links away, and deletes the artifacts the choice covers. Asked again
   it changes nothing.
+- Every transaction locks the chat's row first, then the artifacts' rows in
+  the order of their ids. A link from another chat therefore comes before the
+  deletion reads the links, or finds the artifact gone.
 - A write from a chat reads the store's mark in its own transaction, so one
   that checked the chat before the deletion is refused.
 - Each transaction gives the artifact its next change number, the removal
@@ -63,4 +66,4 @@ stateDiagram-v2
 | `NothingAfterGone` | A deleted artifact has no link and no comment. |
 
 The negative controls are in
-[artifact-links.mjs](../../../../scripts/state-docs/probes/artifact-links.mjs).
+[artifact-store.mjs](../../../../scripts/state-docs/probes/artifact-store.mjs).

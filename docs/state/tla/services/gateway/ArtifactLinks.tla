@@ -4,27 +4,34 @@
 \* recorded with the chat, together with whether its artifacts go too; a
 \* later step, repeated after a stop, tells the artifact store, which does
 \* its part in one transaction. A write from a chat checks the chat first
-\* and reaches the store later.
+\* and reaches the store later. A deletion reads who else has the artifact and
+\* removes it in one transaction, whose locks keep every other transaction on
+\* the artifact out until it ends.
 EXTENDS Naturals, FiniteSets, TLC
 
 Chats == {"c1", "c2"}
-Writes == {"publish", "link", "comment"}
+Writes == {"link", "write"}
+Nobody == "nobody"
 
-VARIABLES art, links, notes, tomb, del, req, unlinked, wanted, lateWrite
-vars == <<art, links, notes, tomb, del, req, unlinked, wanted, lateWrite>>
+VARIABLES art, links, notes, tomb, del, req, unlinked, wanted, lateWrite, tx
+vars == <<art, links, notes, tomb, del, req, unlinked, wanted, lateWrite, tx>>
 
-\* art: none, live, gone. links: chats linked. notes: comments (0..1).
+\* art: live, gone. links: chats linked. notes: 1 once a
+\* version or a comment was written after the first version.
 \* tomb: chats the store was told are gone. del[c]: the choice recorded with
-\* the chat's deletion (none, keep, drop). req[q]: idle, checked, done. Ghosts: unlinked: every link was taken away by
-\* a chat asked to keep, or by hand. wanted: a person asked for this removal.
+\* the chat's deletion (none, keep, drop). req[q]: checked (its chat was there),
+\* done. Ghosts: unlinked: the last link was taken away
+\* by a chat asked to keep, or by hand. wanted: a person asked for this removal.
 \* lateWrite: a transaction wrote for a chat the store was told is gone.
+\* tx: the chat whose deletion the store is making, and whether it read that
+\* no other chat has the artifact.
 
 Init ==
-  /\ art = "none" /\ links = {} /\ notes = 0 /\ tomb = {}
+  /\ art = "live" /\ links = {"c1"} /\ notes = 0 /\ tomb = {}
   /\ del = [c \in Chats |-> "none"]
-  /\ req = [q \in Writes |-> "idle"]
+  /\ req = [q \in Writes |-> "checked"]
   /\ unlinked = FALSE /\ wanted = FALSE
-  /\ lateWrite = FALSE
+  /\ lateWrite = FALSE /\ tx = [c |-> Nobody, alone |-> FALSE]
 
 From(q) == IF q = "link" THEN "c2" ELSE "c1"
 
@@ -32,29 +39,26 @@ From(q) == IF q = "link" THEN "c2" ELSE "c1"
 Refuses(c) == c \in tomb
 Choice(c) == del[c]
 Alone(c) == links = {c}
+Waits == tx.c # Nobody
 Again(c) == c \in tomb
 
-Check(q) ==
-  /\ req[q] = "idle"
-  /\ req' = [req EXCEPT ![q] = IF del[From(q)] = "none" THEN "checked" ELSE "done"]
-  /\ UNCHANGED <<art, links, notes, tomb, del, unlinked, wanted, lateWrite>>
-
-\* The first version of a name makes the artifact and its first link.
+\* A write to an artifact needs the chat's link to it.
 Apply(q) ==
-  /\ req[q] = "checked" /\ req' = [req EXCEPT ![q] = "done"]
+  /\ ~Waits /\ req[q] = "checked" /\ req' = [req EXCEPT ![q] = "done"]
   /\ LET c == From(q)
-         able == ~Refuses(c) /\ IF q = "publish" THEN art = "none" ELSE art = "live"
-     IN IF ~able THEN UNCHANGED <<art, links, notes, lateWrite>>
+         able == ~Refuses(c) /\ art = "live" /\ (q = "link" \/ c \in links)
+     IN IF ~able THEN UNCHANGED <<art, links, notes, unlinked, lateWrite>>
         ELSE /\ art' = "live"
-             /\ links' = IF q = "comment" THEN links ELSE links \cup {c}
-             /\ notes' = IF q = "comment" THEN 1 ELSE notes
+             /\ links' = links \cup {c}
+             /\ notes' = IF q = "write" THEN 1 ELSE notes
+             /\ unlinked' = FALSE
              /\ lateWrite' = (lateWrite \/ c \in tomb)
-  /\ UNCHANGED <<tomb, del, unlinked, wanted>>
+  /\ UNCHANGED <<tomb, del, wanted, tx>>
 
 \* The deletion and its choice are one record. A repeated request finds it.
 AskDelete(c, how) ==
   /\ del[c] = "none" /\ del' = [del EXCEPT ![c] = how]
-  /\ UNCHANGED <<art, links, notes, tomb, req, unlinked, wanted, lateWrite>>
+  /\ UNCHANGED <<art, links, notes, tomb, req, unlinked, wanted, lateWrite, tx>>
 
 Remove == art' = "gone" /\ links' = {} /\ notes' = 0
 
@@ -62,25 +66,35 @@ Remove == art' = "gone" /\ links' = {} /\ notes' = 0
 \* and the artifacts that had no other chat when the choice says so. A stop
 \* can come before the deletion records that the store was told, so it may be
 \* told again at any time.
+Open(c) ==
+  /\ del[c] # "none" /\ tx.c = Nobody
+  /\ tx' = [c |-> c, alone |-> Choice(c) = "drop" /\ Alone(c)]
+  /\ UNCHANGED <<art, links, notes, tomb, del, req, unlinked, wanted, lateWrite>>
+
 Tell(c) ==
-  /\ del[c] # "none" /\ tomb' = tomb \cup {c}
+  /\ tx.c = c /\ tx' = [c |-> Nobody, alone |-> FALSE] /\ tomb' = tomb \cup {c}
   /\ IF Again(c) \/ c \notin links
      THEN UNCHANGED <<art, links, notes, unlinked, wanted>>
-     ELSE IF Choice(c) = "drop" /\ Alone(c)
+     ELSE IF tx.alone
      THEN /\ Remove /\ wanted' = (del[c] = "drop" /\ links = {c})
           /\ UNCHANGED unlinked
      ELSE /\ links' = links \ {c}
-          /\ unlinked' = (unlinked \/ (links = {c} /\ del[c] = "keep"))
+          /\ unlinked' = (links = {c} /\ del[c] = "keep")
           /\ UNCHANGED <<art, notes, wanted>>
   /\ UNCHANGED <<del, req, lateWrite>>
 
+UnlinkByHand(c) ==
+  /\ ~Waits /\ c \in links
+  /\ links' = links \ {c} /\ unlinked' = (links = {c})
+  /\ UNCHANGED <<art, notes, tomb, del, req, wanted, lateWrite, tx>>
+
 DeleteArtifact ==
-  /\ art = "live" /\ Remove /\ wanted' = TRUE
-  /\ UNCHANGED <<tomb, del, req, unlinked, lateWrite>>
+  /\ ~Waits /\ art = "live" /\ Remove /\ wanted' = TRUE
+  /\ UNCHANGED <<tomb, del, req, unlinked, lateWrite, tx>>
 
 Next ==
-  \/ \E q \in Writes : Check(q) \/ Apply(q)
-  \/ \E c \in Chats : (\E how \in {"keep", "drop"} : AskDelete(c, how)) \/ Tell(c)
+  \/ \E q \in Writes : Apply(q)
+  \/ \E c \in Chats : (\E how \in {"keep", "drop"} : AskDelete(c, how)) \/ Open(c) \/ Tell(c) \/ UnlinkByHand(c)
   \/ DeleteArtifact
 
 Spec == Init /\ [][Next]_vars
