@@ -168,4 +168,40 @@ describe("the publishing stand-in", () => {
     await source.change("press-2", { ...reading, on: false })
     expect((await source.page(pageId)).serversCanRead).toBe(false)
   })
+
+  it("[BUILDUI-005|test|get-app] someone invited gets the app, and it is theirs to build from then on", async () => {
+    const { source } = worldOf("build-invited")
+    expect(await source.page(pageId)).not.toHaveProperty("artifact")
+    expect(await source.page(pageId)).not.toHaveProperty("ready")
+    const live = { kind: "live", pageId } as const
+    const { artifact, version } = await source.bring("press-1", live)
+    const page = await source.page(pageId)
+    expect(page).toMatchObject({ artifact, liveVersion: version })
+    expect(page).not.toHaveProperty("ready")
+    expect(await source.bring("press-1", live)).toEqual({ artifact, version })
+  })
+
+  it("[BUILDUI-005|test|unpublished-versions] the app is not brought over changes that were never published", async () => {
+    const { source } = worldOf("build-member")
+    const bringing = source.bring("press-1", { kind: "live", pageId })
+    expect(await refusalFrom(bringing)).toEqual({ kind: "unpublished_versions" })
+  })
+
+  it("[BUILDUI-004|test|old-draft] a draft from before the last publish cannot go live", async () => {
+    const { source } = worldOf("build-draft-old")
+    const { draft, change: over } = await source.page(pageId)
+    if (!draft) throw new Error("No draft")
+    expect(draft.hasLive).toBe(false)
+    const { releaseId } = draft
+    const live = source.change("press-1", { kind: "make_live", pageId, releaseId, over })
+    expect(await refusalFrom(live)).toEqual({ kind: "changed_since" })
+  })
+
+  it("[BUILDUI-002|test|merge-failed] a merge that failed can be asked for again", async () => {
+    const { source, passTime } = worldOf("build-merge-failed")
+    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    await source.change("press-1", { kind: "merge", pageId })
+    passTime()
+    expect((await source.clash(pageId))?.merge.kind).toBe("merged")
+  })
 })

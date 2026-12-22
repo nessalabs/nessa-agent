@@ -1,0 +1,113 @@
+# Building an app together
+
+## User intent
+
+Saurav asked for apps that people build together and publish as one link
+([plan](https://claude.ai/artifact/H6ju9RK5aBNpp3TDsjgxhR),
+[mock](https://claude.ai/artifact/EapuWRqJ8Jj4J6xq6pg6nw), states
+`build-builders`, `build-draft`, `build-merge` and `build-copy`). Each builder
+works in their own Nessa with their own agent. So two people can change the same
+app at once, and neither should have to think about it: what someone already
+published must still be there after the other publishes. They can try a change
+together before everyone sees it, and anyone the owner allows can take a copy
+and make it their own.
+
+## Sources
+
+- The port and its samples: [what the cloud screens read](cloud-contract.md).
+- The gateway's side: `page.people`, `page.publishDraft`, `page.closeDraft`,
+  `page.checkOut` and `page.copy`.
+- What a press does when its answer is lost: `src/desktop/cloud/model/held.ts`.
+  These screens add no second rule for it.
+
+## Observations
+
+- **Building** is one look at a page: the page, then whether someone published
+  in between (`clash`). The page is read first. A publish names the page's
+  change number from that look, so a publish by someone else after the look is
+  refused by the cloud. Read the other way round, the number could be newer than
+  the answer about the clash, and the publish would take the other one out.
+- A **draft** says whether the version people see is in it (`hasLive`).
+- A **copy** or the app itself is **brought** to this computer, and the answer
+  names the artifact to open.
+
+```mermaid
+stateDiagram-v2
+    [*] --> settled
+    settled --> behind: someone else publishes
+    behind --> merging: Merge with agent
+    merging --> merged: the agent saves a version with both
+    merging --> failed: the agent could not
+    failed --> merging: Try again
+    merged --> behind: someone else publishes again
+    merged --> settled: Publish
+    behind --> behind: someone else publishes again
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> none
+    none --> open: Test it first
+    open --> open: Update draft
+    open --> old: someone publishes after it
+    old --> open: Update draft, from a version with both
+    open --> none: Publish draft or Close draft
+    old --> none: Close draft
+```
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Whether a version has the live one in it | the gateway; `clash` and `draft.hasLive` carry its answer |
+| Which publish is offered, and over which change number | `publish/model/building.ts` |
+| Whether a press is open, lost or refused | `cloud/model/held.ts` |
+| Who may invite, remove and publish | the gateway, through Cedar; a screen leaves out what the person's role cannot do and shows a refusal |
+| The Share box, page settings and where these pieces are mounted | D3's screens in `publish/ui` |
+
+## Requirements
+
+- **BUILDUI-001** [property]: Publishing from these screens never takes out a change that people already saw, in any order of publishes, reads and merges by two people.
+  Required scenarios: two-builders, clash-read-first-is-caught, unmerged-is-caught, old-draft-is-caught, both-changes-go-live
+- **BUILDUI-002**: The two-changes box says who published first, then that the agent is merging, that both changes are in, or that merging failed. It publishes only the merged version, and closing the box does not stop the merge.
+  Required scenarios: behind, no-note, merging, merged, merge-failed, reopened, merged-again
+- **BUILDUI-003**: Builders are the owner and the people with the build role. The owner invites by email and removes; a builder sees the same list without either. The list is whole, and each person says whether they joined.
+  Required scenarios: owner-list, builder-list, whole-list, invite, already-invited, remove
+- **BUILDUI-004**: While a draft is open, the app shows a strip that names it and publishes it. A draft without the live version in it is not offered for publishing. A builder can start one from a version that is not published, update it and close it.
+  Required scenarios: strip, publish-draft, old-draft, start-draft, update-draft, close-draft, other-builders-draft
+- **BUILDUI-005**: Making a copy, or getting an app one was invited to build, brings one artifact, however often the answer is lost, and opens it once. A copy says that nothing people wrote comes along, and is asked for by the page's address alone: what follows `#` in a private link stays here.
+  Required scenarios: copy-opens, copy-lost-answer, copies-off, link-only, get-app, unpublished-versions, left-early
+- **BUILDUI-006**: Every refusal is said in words where the press was, and a lost answer offers the same press again. It never says that nothing changed.
+  Required scenarios: every-refusal, lost-answer
+
+## Alternatives
+
+- Choosing which change to keep, line by line. People build these apps by
+  asking an agent, so most have never read the code. The agent merges and the
+  person looks at the result.
+- Letting a second publish win. It is one press less, and it silently drops a
+  friend's work.
+- Putting drafts in the list of versions. A draft is not something people see,
+  and going back to one would publish it.
+
+## Plan
+
+- `src/desktop/publish/model/building.ts`: the decisions, pure. Each is O(1) but
+  picking builders, which is O(people).
+- `src/desktop/publish/application/building.ts`: reads a building in order, the
+  whole list of people (O(people) time and space), and brings a copy.
+- `src/desktop/publish/ui/builders/`: the Builders tab, the strip, the
+  two-changes box and the copy box.
+- `PublishSource.bring` and `PageDraft.hasLive` join the port, its stand-in and
+  the shared checks.
+
+Asking the agent to merge is one `merge` change here. The gateway's adapter turns
+it into a checkout and an ordinary message in the app's chat.
+
+## Verification
+
+`src/desktop/publish/model/building.test.ts` runs the production decisions
+against two builders and a cloud that checks only change numbers, in every
+order within its bounds. Three broken screens must each fail. The screens run
+against the stand-in in Vitest, and the sample window opens each state in
+Chromium.

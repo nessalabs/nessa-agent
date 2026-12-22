@@ -305,5 +305,44 @@ export function publishContract(
         })),
       )
     })
+
+    it("[BUILDUI-005|test|copy-opens] a copy is one new artifact, however often it is asked for", async () => {
+      const world = make("published")
+      const { source, artifact } = world
+      const { url, options } = await pageOf(world)
+      if (!options.copies)
+        await change(world, {
+          kind: "set_options",
+          options: { ...options, copies: true },
+        })
+      const before = await pageOf(world)
+      const id = nextId()
+      const copy = await source.bring(id, { kind: "copy", url })
+      expect(copy.artifact.artifactId).not.toBe(artifact.artifactId)
+      expect(await source.bring(id, { kind: "copy", url })).toEqual(copy)
+      expect(await pageOf(world)).toEqual(before)
+      const second = await source.bring(nextId(), { kind: "copy", url })
+      expect(second.artifact).not.toEqual(copy.artifact)
+    })
+
+    it("[BUILDUI-005|test|copies-off] nothing is copied when the owner does not allow it, or from a private page", async () => {
+      const world = make("published")
+      const { source } = world
+      const { url, options } = await pageOf(world)
+      await change(world, { kind: "set_options", options: { ...options, copies: false } })
+      const refused = source.bring(nextId(), { kind: "copy", url })
+      expect(await refusalFrom(refused)).toEqual({ kind: "copies_off" })
+      await change(world, { kind: "make_private" })
+      const { url: privateUrl } = await pageOf(world)
+      const hidden = source.bring(nextId(), { kind: "copy", url: privateUrl })
+      expect(await refusalFrom(hidden)).toEqual({ kind: "gone" })
+    })
+
+    it("[BUILDUI-005|test|get-app] the version people see comes to the artifact that is already here", async () => {
+      const world = make("published")
+      const { source, artifact, pageId } = world
+      const live = await source.bring(nextId(), { kind: "live", pageId })
+      expect(live).toEqual({ artifact, version: (await pageOf(world)).liveVersion })
+    })
   })
 }

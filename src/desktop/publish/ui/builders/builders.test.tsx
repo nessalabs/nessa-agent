@@ -1,0 +1,519 @@
+// @vitest-environment jsdom
+import { act, StrictMode, type ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../../clock"
+import {
+  sampleCloud,
+  sampleCloudScene,
+} from "../../../cloud/adapters/in-memory/sample-cloud"
+import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
+import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { CloudProvider } from "../../../cloud/ui/cloud-sources"
+import type { PublishSource } from "../../application/ports"
+import type { PageChange } from "../../model/page-change"
+import type { PublishedPage } from "../../model/page"
+import type { BringFrom, Brought } from "../../model/bring"
+import { refusalWords } from "../refusal-words"
+import { CopyPage, DraftBar, PageBuilders, PageClash } from "."
+
+const pageId = "page-trip-planner"
+const appUrl = "https://sprint-board-sam.nessa.page"
+
+let host: HTMLElement
+let root: Root
+let made = 0
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+const settle = async () => {
+  for (let turn = 0; turn < 12; turn += 1) await act(async () => Promise.resolve())
+}
+const shown = () => document.body.textContent ?? ""
+const button = (name: string | RegExp) =>
+  [...document.querySelectorAll("button")].find((each) => {
+    const label = each.getAttribute("aria-label") ?? each.textContent ?? ""
+    return typeof name === "string" ? label === name : name.test(label)
+  })
+const press = async (name: string) => {
+  const found = button(name)
+  if (!found) throw new Error(`No ${name} button in: ${shown()}`)
+  expect(found.disabled).toBe(false)
+  await act(async () => found.click())
+  await settle()
+}
+const type = (label: string, value: string) =>
+  act(() => {
+    const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+    if (!input) throw new Error(`No ${label} field`)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      input,
+      value,
+    )
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+
+function worldOf(name: string, change: Partial<PublishSource> = {}) {
+  const world = standInWorld()
+  const scene = sampleCloudScene(`?cloud=${name}`)
+  const publish = scene && sampleCloud(scene, world.ports).publish
+  if (!publish) throw new Error(`${name} has no publishing`)
+  const source: PublishSource = { ...publish, ...change }
+  const show = async (screen: ReactNode) => {
+    act(() =>
+      root.render(
+        <StrictMode>
+          <ClockProvider now={() => testNow} elapsed={() => 0}>
+            <CloudProvider
+              sources={{ publish: source }}
+              newId={() => `press-${(made += 1)}`}
+            >
+              {screen}
+            </CloudProvider>
+          </ClockProvider>
+        </StrictMode>,
+      ),
+    )
+    await settle()
+  }
+  return { ...world, source, publish, show }
+}
+
+const clashBox = (hooks: { onClose?: () => void; onSettled?: () => void } = {}) => (
+  <PageClash
+    page={{ pageId, name: "Trip planner" }}
+    onClose={hooks.onClose ?? (() => {})}
+    onSettled={hooks.onSettled ?? (() => {})}
+  />
+)
+
+const tab = (
+  page: PublishedPage,
+  hooks: Partial<Omit<Parameters<typeof PageBuilders>[0], "page">> = {},
+) => (
+  <PageBuilders
+    page={page}
+    onMerge={() => {}}
+    onOpenLink={() => {}}
+    onOpenArtifact={() => {}}
+    {...hooks}
+  />
+)
+
+const names = () =>
+  [...document.querySelectorAll(".building-row-name")].map((each) => each.textContent)
+
+describe("the two-changes box", () => {
+  it("[BUILDUI-002|test|behind] says who published first and offers the merge", async () => {
+    const { show } = worldOf("build-merge")
+    await show(clashBox())
+    expect(shown()).toContain("Maya published first")
+    expect(shown()).toContain("A map of the flat")
+    expect(shown()).toContain("Maya · 1h ago")
+    expect(button("Merge with agent")).toBeDefined()
+    expect(button(/^Publish/)).toBeUndefined()
+  })
+
+  it("[BUILDUI-002|test|no-note] names the person when nobody wrote what changed", async () => {
+    const { clash } = worldOf("build-merge").source
+    const quiet = worldOf("build-merge", {
+      clash: async (id) => {
+        const found = await clash(id)
+        return found && { ...found, theirs: { by: "Maya", at: found.theirs.at } }
+      },
+    })
+    await quiet.show(clashBox())
+    expect(names()).toEqual(["Maya", "Total cost per person"])
+  })
+
+  it("[BUILDUI-002|test|merging] merges, then publishes the version with both and is done", async () => {
+    const { source, show, passTime } = worldOf("build-merge")
+    const onSettled = vi.fn()
+    await show(clashBox({ onSettled }))
+    await press("Merge with agent")
+    expect(button("Merging…")?.disabled).toBe(true)
+    expect(shown()).toContain("You can close this.")
+    act(passTime)
+    await settle()
+    expect(shown()).toContain("Both changes are in")
+    expect(onSettled).not.toHaveBeenCalled()
+    await press("Publish version 5")
+    expect((await source.page(pageId)).liveVersion).toBe(5)
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it("[BUILDUI-002|test|merged] shows a finished merge without starting another", async () => {
+    const { show } = worldOf("build-merged")
+    await show(clashBox())
+    expect(shown()).toContain("Merged")
+    expect(button("Publish version 5")).toBeDefined()
+    expect(button(/Merge/)).toBeUndefined()
+  })
+
+  it("[BUILDUI-002|test|merge-failed] says that merging failed and merges again", async () => {
+    const { source, show } = worldOf("build-merge-failed")
+    await show(clashBox())
+    expect(shown()).toContain("couldn’t put the two changes together")
+    await press("Merge again")
+    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+  })
+
+  it("[BUILDUI-002|test|reopened] goes on merging while the box is closed", async () => {
+    const { show, passTime } = worldOf("build-merge")
+    await show(clashBox())
+    await press("Merge with agent")
+    await show(null)
+    act(passTime)
+    await show(clashBox())
+    expect(shown()).toContain("Both changes are in")
+  })
+
+  it("[BUILDUI-002|test|merged-again] goes back to merging when someone publishes again", async () => {
+    let again = false
+    const { show, publish } = worldOf("build-merged", {
+      change: async (id, change) => {
+        void id
+        void change
+        again = true
+        throw new CloudRefused({ kind: "changed_since" })
+      },
+      clash: async (id) => {
+        const found = await publish.clash(id)
+        return found && again ? { ...found, merge: { kind: "not_started" } } : found
+      },
+    })
+    await show(clashBox())
+    await press("Publish version 5")
+    expect(shown()).toContain(refusalWords({ kind: "changed_since" }))
+    expect(button("Merge with agent")?.disabled).toBe(false)
+  })
+})
+
+describe("the Builders tab", () => {
+  it("[BUILDUI-003|test|owner-list] lists the owner and the builders, and no one else", async () => {
+    const { source, show } = worldOf("build-builders")
+    await show(tab(await source.page(pageId)))
+    expect(names()).toEqual(["Sam", "Maya"])
+    expect(button("Remove Sam")).toBeUndefined()
+    expect(button("Remove Maya")).toBeDefined()
+  })
+
+  it("[BUILDUI-003|test|builder-list] a builder sees the list without inviting or removing", async () => {
+    const { source, show } = worldOf("build-member")
+    await show(tab(await source.page(pageId)))
+    expect(names()).toEqual(["Maya", "Sam"])
+    expect(document.querySelector("input")).toBeNull()
+    expect(button(/^Remove/)).toBeUndefined()
+  })
+
+  it("[BUILDUI-003|test|whole-list] reads every part of a long list, and refuses one that repeats", async () => {
+    const { source, publish } = worldOf("build-builders")
+    const [first] = (await publish.people(pageId)).people
+    if (!first) throw new Error("Nobody")
+    const some = (count: number, from = 0) =>
+      Array.from({ length: count }, (_, at) => ({
+        ...first,
+        personId: `builder-${from + at}`,
+        name: `Builder ${from + at}`,
+        role: "build" as const,
+      }))
+    const long = worldOf("build-builders", {
+      people: async (_, after) =>
+        after ? { people: some(3, 50) } : { people: some(50), next: "50" },
+    })
+    await long.show(tab(await source.page(pageId)))
+    expect(names()).toHaveLength(53)
+    const stuck = worldOf("build-builders", {
+      people: async () => ({ people: some(1), next: "50" }),
+    })
+    await stuck.show(tab(await source.page(pageId)))
+    expect(shown()).toContain("Builders couldn’t be read.")
+  })
+
+  it("[BUILDUI-003|test|invite] invites someone to build and clears the field", async () => {
+    const { source, show } = worldOf("build-builders")
+    await show(tab(await source.page(pageId)))
+    expect(button("Invite")?.disabled).toBe(true)
+    type("Invite a builder by email", "ana@example.com")
+    await press("Invite")
+    expect(names()).toContain("ana@example.com")
+    expect(shown()).toContain("Invited")
+    expect(document.querySelector("input")?.value).toBe("")
+    const { people } = await source.people(pageId)
+    expect(people.find((each) => each.email === "ana@example.com")?.role).toBe("build")
+  })
+
+  it("[BUILDUI-003|test|already-invited] keeps the address and says where to change the person", async () => {
+    const { source, show } = worldOf("build-builders")
+    await show(tab(await source.page(pageId)))
+    type("Invite a builder by email", "priya@example.com")
+    await press("Invite")
+    expect(shown()).toContain("Change what they can do under People.")
+    expect(document.querySelector("input")?.value).toBe("priya@example.com")
+  })
+
+  it("[BUILDUI-003|test|remove] removes a builder", async () => {
+    const { source, show } = worldOf("build-builders")
+    await show(tab(await source.page(pageId)))
+    await press("Remove Maya")
+    expect(names()).toEqual(["Sam"])
+  })
+})
+
+describe("a draft", () => {
+  const strip = (onMerge = () => {}) => <DraftBar page={{ pageId }} onMerge={onMerge} />
+
+  it("[BUILDUI-004|test|strip] is named above the app while it is open, and only then", async () => {
+    const open = worldOf("build-draft")
+    await open.show(strip())
+    expect(shown()).toContain("Draft 4 on test content")
+    await worldOf("publish-live").show(strip())
+    expect(shown()).toBe("")
+  })
+
+  it("[BUILDUI-004|test|publish-draft] goes live from the strip", async () => {
+    const { source, show } = worldOf("build-draft")
+    await show(strip())
+    await press("Publish draft")
+    const page = await source.page(pageId)
+    expect(page.liveVersion).toBe(4)
+    expect(page.draft).toBeUndefined()
+    expect(shown()).toBe("")
+  })
+
+  it("[BUILDUI-004|test|old-draft] is not published when it lacks the live version", async () => {
+    const { source, show } = worldOf("build-draft-old")
+    await show(strip())
+    expect(shown()).toContain("is older than what people see")
+    expect(button("Publish draft")).toBeUndefined()
+    const { draft, change: over } = await source.page(pageId)
+    const live = source.change("late", {
+      kind: "make_live",
+      pageId,
+      releaseId: draft?.releaseId ?? "",
+      over,
+    })
+    await expect(live).rejects.toMatchObject({ refusal: { kind: "changed_since" } })
+  })
+
+  it("[BUILDUI-004|test|start-draft] starts from a version that is not published", async () => {
+    const { source, show } = worldOf("publish-update")
+    const onOpenLink = vi.fn()
+    await show(tab(await source.page(pageId), { onOpenLink }))
+    expect(shown()).toContain("Version 4 isn’t published yet.")
+    await press("Test it first")
+    expect(shown()).toContain("Draft 4 is open for testing.")
+    await press("Open draft")
+    expect(onOpenLink).toHaveBeenCalledWith((await source.page(pageId)).draft?.url)
+  })
+
+  it("[BUILDUI-004|test|update-draft] an old draft is replaced by a version with both changes", async () => {
+    const { source, show, passTime } = worldOf("build-merge")
+    const { artifact } = await source.page(pageId)
+    if (!artifact) throw new Error("No artifact")
+    await source.change("draft-2", {
+      kind: "publish_draft",
+      pageId,
+      artifact,
+      version: 4,
+    })
+    const onMerge = vi.fn()
+    await show(tab(await source.page(pageId), { onMerge }))
+    expect(shown()).toContain("Draft 4 is older than what people see.")
+    expect(button("Update draft")).toBeUndefined()
+    await press("Merge…")
+    expect(onMerge).toHaveBeenCalled()
+    await act(async () => source.change("merge", { kind: "merge", pageId }))
+    act(passTime)
+    await settle()
+    await press("Update draft")
+    expect((await source.page(pageId)).draft).toMatchObject({ version: 5, hasLive: true })
+  })
+
+  it("[BUILDUI-004|test|close-draft] closes and leaves what people see alone", async () => {
+    const { source, show } = worldOf("build-draft")
+    const before = await source.page(pageId)
+    await show(tab(before))
+    await press("Close draft")
+    const after = await source.page(pageId)
+    expect(after.draft).toBeUndefined()
+    expect(after.releaseId).toBe(before.releaseId)
+  })
+
+  it("[BUILDUI-004|test|other-builders-draft] is named after its maker when its version is not here", async () => {
+    const { publish } = worldOf("build-draft")
+    const theirs = worldOf("build-draft", {
+      page: async (id) => {
+        const { draft, ...page } = await publish.page(id)
+        if (!draft) return page
+        const { version: _elsewhere, ...rest } = draft
+        return { ...page, draft: { ...rest, by: "Maya" } }
+      },
+    })
+    await theirs.show(strip())
+    expect(shown()).toContain("Maya’s draft on test content")
+  })
+})
+
+describe("bringing an app here", () => {
+  const spied = (name: string, options: { losesFirst?: boolean } = {}) => {
+    const { publish } = worldOf(name)
+    const ids: string[] = []
+    const answers: Brought[] = []
+    const world = worldOf(name, {
+      page: publish.page,
+      bring: async (id: string, from: BringFrom) => {
+        ids.push(id)
+        const brought = await publish.bring(id, from)
+        answers.push(brought)
+        if (options.losesFirst && ids.length === 1) throw new Error("lost")
+        return brought
+      },
+    })
+    return { ...world, publish, ids, answers }
+  }
+  const allowCopies = async (publish: PublishSource) => {
+    const page = await publish.page("page-sprint-board")
+    await publish.change("allow", {
+      kind: "set_options",
+      pageId: page.pageId,
+      over: page.change,
+      options: { ...page.options, copies: true },
+    })
+  }
+
+  it("[BUILDUI-005|test|copy-opens] a copy opens once, and says what does not come along", async () => {
+    const { publish, answers, show } = spied("publish-live")
+    await allowCopies(publish)
+    const onOpen = vi.fn()
+    await show(<CopyPage onClose={() => {}} onOpen={onOpen} />)
+    expect(shown()).toContain("Nothing people wrote comes along.")
+    expect(button("Make a copy")?.disabled).toBe(true)
+    type("Link to the app", `${appUrl}#sprint-board`)
+    await press("Make a copy")
+    expect(onOpen.mock.calls).toEqual([[answers[0]]])
+  })
+
+  it("[BUILDUI-005|test|copy-lost-answer] a lost answer is asked again and gives the same copy", async () => {
+    const { publish, answers, ids, show } = spied("publish-live", { losesFirst: true })
+    await allowCopies(publish)
+    const onOpen = vi.fn()
+    await show(<CopyPage url={appUrl} onClose={() => {}} onOpen={onOpen} />)
+    await press("Make a copy")
+    expect(shown()).toContain(refusalWords({ kind: "unanswered" }))
+    expect(onOpen).not.toHaveBeenCalled()
+    await press("Try again")
+    expect(new Set(ids).size).toBe(1)
+    expect(answers[1]).toEqual(answers[0])
+    expect(onOpen.mock.calls).toEqual([[answers[0]]])
+  })
+
+  it("[BUILDUI-005|test|copies-off] says that the owner does not allow copies", async () => {
+    const { show } = worldOf("publish-live")
+    await show(<CopyPage url={appUrl} onClose={() => {}} onOpen={() => {}} />)
+    await press("Make a copy")
+    expect(shown()).toContain(refusalWords({ kind: "copies_off" }))
+  })
+
+  it("[BUILDUI-005|test|left-early] closing the box opens nothing later", async () => {
+    let answer: (brought: Brought) => void = () => {}
+    const { show } = worldOf("publish-live", {
+      bring: () => new Promise((resolve) => (answer = resolve)),
+    })
+    const onOpen = vi.fn()
+    await show(<CopyPage url={appUrl} onClose={() => {}} onOpen={onOpen} />)
+    await press("Make a copy")
+    expect(button("Copying…")?.disabled).toBe(true)
+    await show(null)
+    answer({ artifact: { gatewayId: "local", artifactId: "late" }, version: 1 })
+    await settle()
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it("[BUILDUI-005|test|get-app] an invited builder gets the app and opens it", async () => {
+    const { source, show } = worldOf("build-invited")
+    const onOpenArtifact = vi.fn()
+    await show(tab(await source.page(pageId), { onOpenArtifact }))
+    expect(shown()).toContain("This app isn’t on this computer yet.")
+    await press("Get the app")
+    const { artifact } = await source.page(pageId)
+    expect(onOpenArtifact.mock.calls).toEqual([[{ artifact, version: 1 }]])
+  })
+
+  it("[BUILDUI-005|test|unpublished-versions] changes that were never published are not replaced", async () => {
+    const { publish } = worldOf("build-member")
+    const behind = worldOf("build-member", {
+      page: async (id) => {
+        const { liveVersion: _elsewhere, ...page } = await publish.page(id)
+        return page
+      },
+    })
+    const onOpenArtifact = vi.fn()
+    await behind.show(tab(await behind.source.page(pageId), { onOpenArtifact }))
+    await press("Get the app")
+    expect(shown()).toContain(refusalWords({ kind: "unpublished_versions" }))
+    expect(onOpenArtifact).not.toHaveBeenCalled()
+  })
+})
+
+describe("what a press says when it does not go through", () => {
+  it("[BUILDUI-006|test|every-refusal] every refusal has its own words and none says nothing changed", () => {
+    const refusals: readonly CloudRefusal[] = [
+      { kind: "not_available" },
+      { kind: "offline" },
+      { kind: "unanswered" },
+      { kind: "signed_out" },
+      { kind: "username_needed" },
+      { kind: "paused" },
+      { kind: "page_stopped" },
+      { kind: "locked" },
+      { kind: "not_allowed" },
+      { kind: "gone" },
+      { kind: "already_invited" },
+      { kind: "address_taken" },
+      { kind: "address_not_allowed" },
+      { kind: "changed_since" },
+      { kind: "not_publishable" },
+      { kind: "unpublished_versions" },
+      { kind: "copies_off" },
+      { kind: "wrong_code" },
+      { kind: "recovery_code_missing" },
+      { kind: "limit_reached", limit: "published_pages" },
+      { kind: "limit_reached", limit: "library" },
+    ]
+    const words = refusals.map(refusalWords)
+    expect(new Set(words).size).toBe(refusals.length)
+    expect(words.filter((each) => /nothing (was )?changed/i.test(each))).toEqual([])
+    for (const kind of ["malformed", "unavailable"] as const)
+      expect(refusalWords({ kind })).toBe(refusalWords({ kind: "unanswered" }))
+  })
+
+  it("[BUILDUI-006|test|lost-answer] a lost publish is sent again as the same press", async () => {
+    const { publish } = worldOf("build-draft")
+    const sent: { id: string; change: PageChange }[] = []
+    const flaky = worldOf("build-draft", {
+      page: publish.page,
+      clash: publish.clash,
+      change: async (id, change) => {
+        sent.push({ id, change })
+        await publish.change(id, change)
+        if (sent.length === 1) throw new Error("lost")
+      },
+    })
+    await flaky.show(<DraftBar page={{ pageId }} onMerge={() => {}} />)
+    const page = await publish.page(pageId)
+    await press("Publish draft")
+    expect(sent).toHaveLength(1)
+    expect((await publish.page(pageId)).releaseId).toBe(page.draft?.releaseId)
+  })
+})

@@ -38,7 +38,9 @@ interface Scene {
   readonly draft?: boolean
   readonly tripPrivate?: boolean
   readonly waitingPerson?: boolean
-  readonly building?: boolean
+  readonly building?: "here" | "not_here"
+  readonly draftIsOld?: boolean
+  readonly mergeFailed?: boolean
   readonly full?: boolean
   readonly paid?: boolean
   readonly stopped?: "signed_out" | "paused"
@@ -89,7 +91,10 @@ const scenes = {
   "page-private": { tripPrivate: true },
   "people-waiting": { tripPrivate: true, waitingPerson: true },
   "build-merged": { trip: "merged" },
-  "build-member": { trip: "ready", building: true },
+  "build-member": { trip: "ready", building: "here" },
+  "build-invited": { building: "not_here" },
+  "build-draft-old": { trip: "ready", draft: true, draftIsOld: true },
+  "build-merge-failed": { trip: "clash", mergeFailed: true },
   "library-copy-failed": { notesCopy: "failed" },
   "library-copy-waiting": { notesCopy: "waiting" },
   "library-asking": { key: "asking", asleep: true },
@@ -380,6 +385,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
     by: you,
     at: now - 5 * minute,
     url: `https://draft-trip-planner${ending}`,
+    over: scene.draftIsOld ? "trip-planner-2" : "trip-planner-3",
   }
   const clash = scene.trip === "clash" || scene.trip === "merged"
   const newest =
@@ -388,10 +394,12 @@ function tripPage(scene: Scene, now: number): HeldPage {
       : scene.trip === "ready" || clash
         ? mine
         : last
+  const { artifact, ...away } = base.page
   return {
     ...base,
     page: {
-      ...base.page,
+      ...away,
+      ...(scene.building === "not_here" || !artifact ? {} : { artifact }),
       state: scene.trip === "down" ? "down" : "live",
       change: 6,
       yourRole: scene.building ? "build" : "owner",
@@ -491,7 +499,9 @@ function tripClash(scene: Scene, now: number, mine: ReadyVersion): PageClash {
     theirs: { what: "A map of the flat", by: "Maya", at: now - hour },
     yours: { ...(mine.what === undefined ? {} : { what: mine.what }), at: mine.at },
     merge:
-      scene.trip === "merged" ? { kind: "merged", version: 5 } : { kind: "not_started" },
+      scene.trip === "merged"
+        ? { kind: "merged", version: 5 }
+        : { kind: scene.mergeFailed ? "failed" : "not_started" },
   }
 }
 

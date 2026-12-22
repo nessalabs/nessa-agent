@@ -123,6 +123,11 @@ and the screens do not depend on how:
   timer until there is one. `changed-elsewhere` in the shared checks holds it to
   that.
 - **Merging two versions.** `clash` and the `merge` change have no method yet.
+  An adapter turns `merge` into a `page.checkOut` over the newest version here
+  and an ordinary message to the agent in the app's chat.
+- **Bringing an app here.** `bring` is `page.copy` or `page.checkOut`. The same
+  request answers with the same artifact and version however often it is sent.
+- **Drafts.** `hasLive` says whether the version people see is in the draft.
 - **What an offer suggests.** No method answers it. An adapter makes the name
   from the title, takes the longest name from the schema of `page.publish`, and
   starts with the mock's first rules. Whether another computer is awake is
