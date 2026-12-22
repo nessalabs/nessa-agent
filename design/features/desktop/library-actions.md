@@ -86,7 +86,7 @@ wrapped in `DropdownMenuItems`.
 - **LIBACT-008**: The Library can be opened from elsewhere in the window on a tab with Where already chosen and nothing else narrowing it. Opened any other way, it starts on Recents each time.
   Required scenarios: open-filtered, opened-from-elsewhere
 - **LIBACT-009**: "Copy from a link…" is in the page's right-click menu and under the + button when the window can read published pages, and only on the Library's own tabs, since a copy goes to no project and no folder. Once the copy is made, the box closes and the Artifacts tab is listed again with nothing narrowing it. Closing the box puts focus on the + button.
-  Required scenarios: only-where-it-lands, copied-once, copy-box-by-pointer-and-keyboard
+  Required scenarios: only-where-it-lands, copied-once, copy-box-by-pointer-and-keyboard, copy-box-in-webkit
 
 ## Cost
 
