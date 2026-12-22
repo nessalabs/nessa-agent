@@ -27,13 +27,13 @@ pub fn decide_take<V: Copy + PartialEq>(here: Option<Here<V>>, ask: TakeAsk<V>) 
     let Some(here) = here else {
         return TakeDecision::Create;
     };
+    if here.has_live {
+        return TakeDecision::AlreadyIn(here.newest);
+    }
     if let TakeAsk::Over(version) = ask {
         if version != here.newest {
             return TakeDecision::Stale(here.newest);
         }
-    }
-    if here.has_live {
-        return TakeDecision::AlreadyIn(here.newest);
     }
     match (here.was_live, ask) {
         (true, _) => TakeDecision::Add {

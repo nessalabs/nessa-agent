@@ -1,0 +1,290 @@
+use std::collections::BTreeMap;
+
+use nessa_builders::application::{Handed, Outcome, PersonState};
+use nessa_builders::domain::{BuildersProblem, PagesProblem};
+use nessa_builders::infrastructure::stand_in::Fault;
+use nessa_cloud_contract::{InviteRole, PageRole};
+
+use super::support::{caller, two_builders, BOTH};
+
+#[tokio::test]
+async fn spec_pagebuild_014_who_waits_for_the_key() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        both.dana.keys.answer(Handed::To(BTreeMap::from([(
+            "user_maya".to_owned(),
+            "4821".to_owned(),
+        )])));
+        let first = both.dana.builders.people(&both.page, None).await.unwrap();
+        let rest = both
+            .dana
+            .builders
+            .people(&both.page, first.next.as_deref())
+            .await
+            .unwrap();
+        let shown: Vec<_> = first
+            .people
+            .iter()
+            .chain(&rest.people)
+            .map(|person| {
+                (
+                    person.member.name.as_str(),
+                    person.state,
+                    person.check_code.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Dana", PersonState::Joined, None),
+                ("Maya", PersonState::Joined, Some("4821")),
+                ("Ravi", PersonState::WaitingForKey, None),
+            ]
+        );
+        assert_eq!(rest.next, None);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_014_key_state_not_known() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        for handed in [Handed::NotKnown, Handed::NoKeyNeeded] {
+            both.dana.keys.answer(handed);
+            let listed = both.dana.builders.people(&both.page, None).await.unwrap();
+            assert_eq!(listed.people[1].state, PersonState::Joined);
+            assert_eq!(listed.people[1].check_code, None);
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_014_a_public_page_has_no_key() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let invited = both
+            .dana
+            .builders
+            .invite(
+                &caller(),
+                "one",
+                &both.page,
+                "ravi@example.com",
+                InviteRole::Build,
+            )
+            .await
+            .unwrap();
+        assert_eq!(invited.state, PersonState::Invited);
+        assert_eq!(invited.member.role, PageRole::Build);
+
+        let twice = both
+            .dana
+            .builders
+            .invite(
+                &caller(),
+                "two",
+                &both.page,
+                "ravi@example.com",
+                InviteRole::View,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(twice, BuildersProblem::Pages(PagesProblem::AlreadyInvited));
+
+        let not_hers = both
+            .maya
+            .builders
+            .invite(
+                &caller(),
+                "one",
+                &both.page,
+                "lee@example.com",
+                InviteRole::View,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(not_hers, BuildersProblem::Pages(PagesProblem::Forbidden));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_removed_then_the_key() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        let changed = both
+            .dana
+            .builders
+            .set_role(&caller(), "one", &both.page, &ravi, 1, InviteRole::Edit)
+            .await
+            .unwrap();
+        assert_eq!(changed.member.role, PageRole::Edit);
+        let stale = both
+            .dana
+            .builders
+            .remove_person(&caller(), "two", &both.page, &ravi, 1)
+            .await
+            .unwrap_err();
+        assert_eq!(stale, BuildersProblem::Pages(PagesProblem::Changed));
+        assert!(both.dana.keys.taken_back().is_empty());
+
+        both.dana
+            .builders
+            .remove_person(&caller(), "three", &both.page, &ravi, 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            both.dana.keys.taken_back(),
+            [(both.page.clone(), "user_ravi".to_owned())]
+        );
+        let everyone = both.dana.builders.everyone(&both.page).await.unwrap();
+        assert!(everyone.iter().all(|member| member.member != ravi));
+        let gone = both
+            .dana
+            .builders
+            .remove_person(&caller(), "four", &both.page, &ravi, 2)
+            .await
+            .unwrap_err();
+        assert_eq!(gone, BuildersProblem::PersonNotFound);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_the_key_cannot_be_taken_back() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        both.dana.keys.refuse("vault_locked");
+        both.dana
+            .builders
+            .remove_person(&caller(), "one", &both.page, &ravi, 1)
+            .await
+            .unwrap();
+        assert_eq!(
+            both.dana.audit.outcomes().pop(),
+            Some(Outcome::Done {
+                result: None,
+                left: Some("vault_locked")
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_015_removal_not_answered() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let ravi = both
+            .service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        both.dana.pages.fail_next("remove", [Fault::AnswerLost]);
+        let me = caller();
+        let remove = || {
+            both.dana
+                .builders
+                .remove_person(&me, "one", &both.page, &ravi, 1)
+        };
+        assert_eq!(
+            remove().await.unwrap_err(),
+            BuildersProblem::Pages(PagesProblem::Unconfirmed)
+        );
+        assert!(both.dana.keys.taken_back().is_empty());
+        remove().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_016_many_pages_of_people() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        for one in 0..5 {
+            both.service.join(
+                &both.page,
+                &format!("user_{one}"),
+                &format!("Person {one}"),
+                PageRole::View,
+            );
+        }
+        let everyone = both.dana.builders.everyone(&both.page).await.unwrap();
+        assert_eq!(everyone.len(), 7);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_016_a_page_of_the_list_fails() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.service
+            .join(&both.page, "user_ravi", "Ravi", PageRole::View);
+        for fault in [Fault::Offline, Fault::Malformed, Fault::SignedOut] {
+            both.dana.pages.fail_after("members", 1, fault);
+            assert_eq!(both.dana.builders.everyone(&both.page).await, None);
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_016_a_list_that_never_ends() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        for one in 0..500 {
+            both.service.join(
+                &both.page,
+                &format!("user_{one}"),
+                "Someone",
+                PageRole::View,
+            );
+        }
+        assert_eq!(both.dana.builders.everyone(&both.page).await, None);
+        let calls = both.dana.pages.calls();
+        let listed = calls.iter().filter(|(call, _)| *call == "members");
+        assert_eq!(listed.count(), 200);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_018_refused_is_recorded() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let _ = both
+            .maya
+            .builders
+            .remove_person(&caller(), "one", &both.page, "member_x", 1)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            both.maya.audit.outcomes(),
+            [Outcome::Requested, Outcome::Failed { cause: "forbidden" }]
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_018_no_email_in_the_audit() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana
+            .builders
+            .invite(
+                &caller(),
+                "one",
+                &both.page,
+                "ravi@example.com",
+                InviteRole::View,
+            )
+            .await
+            .unwrap();
+        assert!(both
+            .service
+            .emails(&both.page)
+            .contains(&"ravi@example.com".to_owned()));
+        assert!(!format!("{:?}", both.dana.audit.records()).contains("example.com"));
+    }
+}

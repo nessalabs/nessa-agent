@@ -4155,6 +4155,25 @@ name = "nessa-browser-policy-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-builders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-builders",
+ "nessa-builders-core",
+ "nessa-cloud-contract",
+ "nessa-deployment",
+ "nessa-local-storage",
+ "nessa-sql",
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "nessa-builders-core"
 version = "0.1.0"
 

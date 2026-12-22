@@ -68,7 +68,7 @@ The orders of steps are on two state pages:
 
 - **PAGEBUILD-001** [provable]: A version has a release in it exactly when it, or a version before it with none taken in between, has that release's digest.
   Proof: `proof_pagebuild_001`
-- **PAGEBUILD-002** [provable]: Taking the live version in never covers versions that were never live, unless the person named the newest of them. A version that is no longer the newest is refused with the one that is.
+- **PAGEBUILD-002** [provable]: Taking the live version in never covers versions that were never live, unless the person named the newest of them. A version that is no longer the newest is refused with the one that is. When the newest already has the live version in it, nothing is added, whatever was named.
   Proof: `proof_pagebuild_002`
 - **PAGEBUILD-003** [provable]: A merge waits exactly while the live version taken in over unpublished work is the newest version here.
   Proof: `proof_pagebuild_003`

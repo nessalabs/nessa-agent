@@ -24,6 +24,7 @@ fn proof_pagebuild_002_unpublished_work_is_only_covered_when_named() {
         }
         (TakeDecision::Stale(version), Some(here)) => {
             assert_eq!(version, here.newest);
+            assert!(!here.has_live);
             assert!(matches!(ask, TakeAsk::Over(named) if named != here.newest));
         }
     }

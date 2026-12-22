@@ -1,0 +1,253 @@
+use nessa_builders_core::{decide_release, has_release, merging, Known, ReleaseDecision};
+use nessa_cloud_contract::{Page, PageStanding, ReleaseSummary};
+
+use super::service::{PageBuilders, MOST_PAGES};
+use super::{Caller, ReleaseRecord, Source, VersionHere};
+use crate::domain::{BuildersProblem, PagesProblem, Published};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StandingHere {
+    pub artifact: Option<String>,
+    pub newest: Option<u32>,
+    pub has_live: bool,
+    pub published: bool,
+    pub merging: Option<u32>,
+}
+
+pub(super) fn of_page(problem: PagesProblem) -> BuildersProblem {
+    match problem {
+        PagesProblem::NotFound => BuildersProblem::PageNotFound,
+        PagesProblem::ReleaseGone => BuildersProblem::ReleaseNotFound,
+        other => BuildersProblem::Pages(other),
+    }
+}
+
+fn known(records: &[ReleaseRecord]) -> Vec<Known<&str>> {
+    records
+        .iter()
+        .map(|record| Known {
+            digest: record.digest.as_str(),
+            taken: record.taken,
+        })
+        .collect()
+}
+
+pub(super) fn has(
+    versions: &[VersionHere],
+    records: &[ReleaseRecord],
+    release: Option<&str>,
+) -> bool {
+    let digest = records
+        .iter()
+        .find(|record| Some(record.release.as_str()) == release)
+        .map(|record| record.digest.as_str());
+    has_release(
+        versions.iter().map(|version| version.digest.as_str()),
+        digest.as_ref(),
+        &known(records),
+    )
+}
+
+impl PageBuilders {
+    async fn every_release(&self, page: &str) -> Result<Vec<ReleaseSummary>, BuildersProblem> {
+        let mut found = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..MOST_PAGES {
+            let listed = self
+                .parts
+                .pages
+                .releases(page, after.as_deref())
+                .await
+                .map_err(of_page)?;
+            found.extend(listed.items);
+            if listed.next.is_none() {
+                return Ok(found);
+            }
+            after = listed.next;
+        }
+        Err(BuildersProblem::Pages(PagesProblem::Malformed))
+    }
+
+    pub(super) async fn live_release(
+        &self,
+        page: &Page,
+    ) -> Result<Option<String>, BuildersProblem> {
+        match &page.standing {
+            PageStanding::Unpublished => Ok(None),
+            PageStanding::Live { release, .. } => Ok(Some(release.clone())),
+            PageStanding::TakenDown { .. } => Ok(self
+                .every_release(&page.page)
+                .await?
+                .into_iter()
+                .filter_map(|release| Some((release.last_live_at_ms?, release.release)))
+                .max_by_key(|(at, _)| *at)
+                .map(|(_, release)| release)),
+        }
+    }
+
+    pub(super) async fn was_live(
+        &self,
+        page: &str,
+        version: &VersionHere,
+        records: &[ReleaseRecord],
+    ) -> Result<bool, BuildersProblem> {
+        let same: Vec<&str> = records
+            .iter()
+            .filter(|record| record.digest == version.digest)
+            .map(|record| record.release.as_str())
+            .collect();
+        if same.is_empty() {
+            return Ok(false);
+        }
+        Ok(self.every_release(page).await?.iter().any(|release| {
+            release.last_live_at_ms.is_some() && same.contains(&release.release.as_str())
+        }))
+    }
+
+    pub async fn standing(
+        &self,
+        caller: &Caller,
+        page_id: &str,
+    ) -> Result<StandingHere, BuildersProblem> {
+        let page = self.parts.pages.page(page_id).await.map_err(of_page)?;
+        let live = self.live_release(&page).await?;
+        let records = self.parts.records.of(page_id).await?;
+        let Some(artifact) = self.parts.shelf.artifact_of(caller, page_id).await? else {
+            return Ok(StandingHere {
+                artifact: None,
+                newest: None,
+                has_live: false,
+                published: false,
+                merging: None,
+            });
+        };
+        let versions = self.parts.shelf.versions(caller, &artifact).await?;
+        let newest = versions.first();
+        let taken_over = records.iter().find_map(|record| {
+            let version = record.merges?;
+            (Some(&record.digest) == newest.map(|newest| &newest.digest))
+                .then_some((&record.digest, version))
+        });
+        let published = match newest {
+            Some(newest) => self.was_live(page_id, newest, &records).await?,
+            None => false,
+        };
+        Ok(StandingHere {
+            newest: newest.map(|newest| newest.number),
+            has_live: live.is_none() || has(&versions, &records, live.as_deref()),
+            published,
+            merging: newest.and_then(|newest| merging(&newest.digest, taken_over)),
+            artifact: Some(artifact),
+        })
+    }
+
+    pub async fn may_go_live(
+        &self,
+        caller: &Caller,
+        page: &Page,
+        artifact: &str,
+        version: u32,
+    ) -> Result<(), BuildersProblem> {
+        let Some(live) = self.live_release(page).await? else {
+            return Ok(());
+        };
+        let records = self.parts.records.of(&page.page).await?;
+        let versions = self.up_to(caller, artifact, version).await?;
+        if has(&versions, &records, Some(&live)) {
+            return Ok(());
+        }
+        Err(self.behind(page, live).await)
+    }
+
+    pub async fn draft_may_go_live(
+        &self,
+        page: &Page,
+        release: &str,
+    ) -> Result<(), BuildersProblem> {
+        let live = self.live_release(page).await?;
+        let draft = page
+            .draft
+            .as_ref()
+            .map(|draft| (draft.release.as_str(), draft.over.as_deref()));
+        let decision = decide_release(
+            &release,
+            draft
+                .as_ref()
+                .map(|(release, over)| (release, over.as_ref())),
+            live.as_deref().as_ref(),
+        );
+        match (decision, live) {
+            (ReleaseDecision::Go, _) | (ReleaseDecision::Behind, None) => Ok(()),
+            (ReleaseDecision::Behind, Some(live)) => Err(self.behind(page, live).await),
+        }
+    }
+
+    pub async fn made(
+        &self,
+        page: &str,
+        release: &str,
+        digest: &str,
+        source: Source,
+    ) -> Result<(), BuildersProblem> {
+        self.parts
+            .records
+            .keep(
+                page,
+                &ReleaseRecord {
+                    release: release.to_owned(),
+                    digest: digest.to_owned(),
+                    taken: false,
+                    merges: None,
+                    source: Some(source),
+                },
+            )
+            .await
+    }
+
+    pub async fn records(&self, page: &str) -> Result<Vec<ReleaseRecord>, BuildersProblem> {
+        self.parts.records.of(page).await
+    }
+
+    pub async fn forget_page(&self, page: &str) -> Result<(), BuildersProblem> {
+        self.parts.records.forget(page).await
+    }
+
+    pub async fn who_published(&self, page: &Page) -> Option<Published> {
+        let live = self.live_release(page).await.ok()??;
+        Some(self.published(page, live).await)
+    }
+
+    async fn behind(&self, page: &Page, live: String) -> BuildersProblem {
+        BuildersProblem::Behind(Box::new(self.published(page, live).await))
+    }
+
+    async fn published(&self, page: &Page, live: String) -> Published {
+        let at_ms = match &page.standing {
+            PageStanding::Live { release, since_ms } if *release == live => Some(*since_ms),
+            _ => None,
+        };
+        let by = match self.parts.pages.release(&page.page, &live).await {
+            Ok(release) => self.name_of(&page.page, &release.created_by).await,
+            Err(_) => None,
+        };
+        Published {
+            release: live,
+            by,
+            at_ms,
+        }
+    }
+
+    pub(super) async fn up_to(
+        &self,
+        caller: &Caller,
+        artifact: &str,
+        version: u32,
+    ) -> Result<Vec<VersionHere>, BuildersProblem> {
+        let mut versions = self.parts.shelf.versions(caller, artifact).await?;
+        versions.retain(|one| one.number <= version);
+        match versions.first() {
+            Some(first) if first.number == version => Ok(versions),
+            _ => Err(BuildersProblem::ArtifactNotFound),
+        }
+    }
+}
