@@ -8,7 +8,7 @@ import { useAccountKey } from "./account-key"
 import { ReviewedApproval } from "./approvals"
 import { NewCodeDialog, NewCodeRow, useSwitching } from "./new-code-row"
 import { OpenHereDialog } from "./open-here-dialog"
-import { ReplacedDialog } from "./replaced-dialog"
+import ReplacedDialog from "./replaced-dialog"
 
 const name = "Who can unlock my things"
 const options = [

@@ -153,16 +153,20 @@ export function askingReplacedReducer(
       return asked({
         ...state,
         elsewhere: elsewhere - 1,
-        putOff: event.version ?? putOff,
+        putOff: newest(putOff, event.version),
       })
     case "close":
-      return { ...state, showing: false, putOff: version }
+      return { ...state, showing: false, putOff: newest(putOff, version) }
   }
 }
 
 function asked(state: AskingReplaced): AskingReplaced {
   const { elsewhere, showing, version, putOff } = state
-  return elsewhere === 0 && version !== undefined && version !== putOff
+  return elsewhere === 0 && version !== undefined && version > (putOff ?? 0)
     ? { ...state, showing: true }
     : { ...state, showing: showing && elsewhere === 0 }
+}
+
+function newest(one: number | undefined, other: number | undefined) {
+  return one === undefined || (other !== undefined && other > one) ? other : one
 }

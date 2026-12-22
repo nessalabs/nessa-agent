@@ -620,13 +620,15 @@ describe("a key somebody replaced", () => {
 
 describe("a replaced key beside other dialogs", () => {
   const dialogs = () => document.querySelectorAll('[role="dialog"]').length
+  let waits = false
+  beforeEach(() => void (waits = false))
   function told(first: AccountKeyStanding) {
     let now = first
     const tells = new Set<() => void>()
     const tries: string[] = []
     const wrap = (inner: AccountKeySource): AccountKeySource => ({
       ...inner,
-      standing: async () => now,
+      standing: () => (waits ? new Promise(() => {}) : Promise.resolve(now)),
       follow: (changed) => {
         tells.add(changed)
         return () => void tells.delete(changed)
@@ -668,6 +670,43 @@ describe("a replaced key beside other dialogs", () => {
     expect(button("Try again")).toBeUndefined()
     await press("Yes, it was me")
     expect(tries).toEqual(["approve", "accept_replaced"])
+    waits = true
+    await closes()
+    expect(dialog()).toBeNull()
+  })
+
+  it("ACCOUNTKEY-014 lost-approval: also ends one that was opened from the row", async () => {
+    const { wrap, becomes } = told({ ...onlyMe, requests: [air] })
+    await shows(replaced, wrap)
+    await closes()
+    await press("Review…")
+    await rest()
+    await press("Approve")
+    await becomes(replaced)
+    expect(dialogs()).toBe(1)
+    expect(said()).not.toContain("Approve MacBook Air?")
+  })
+
+  it("ACCOUNTKEY-014 lost-take-back: a code whose answer was lost is never sent for a newer key", async () => {
+    let answer = () => {}
+    const { wrap, becomes } = told(replaced)
+    await shows(replaced, (inner) => ({
+      ...wrap(inner),
+      change: () =>
+        new Promise((_, refuse) => {
+          answer = () => refuse(new CloudRefused({ kind: "unanswered" }))
+        }),
+    }))
+    await press("No, take it back")
+    await type(sampleRecoveryCode)
+    await press("Take it back")
+    await becomes(onlyMe)
+    expect(dialog()).toBeNull()
+    await act(async () => answer())
+    await becomes({ kind: "replaced", version: 3 })
+    await rest()
+    expect(button("Yes, it was me")).toBeDefined()
+    expect(button("Try again")).toBeUndefined()
   })
 
   it("ACCOUNTKEY-014 one-at-a-time: a newer key never opens a second question over the row's", async () => {

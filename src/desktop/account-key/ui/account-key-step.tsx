@@ -14,7 +14,7 @@ import {
 import type { HeardStanding } from "../model/who-can-unlock"
 import { useAccountKey } from "./account-key"
 import { OpenHere } from "./open-here-dialog"
-import CheckReplaced from "./replaced-dialog"
+import { CheckReplaced } from "./replaced-dialog"
 
 interface StepProps {
   readonly account: string

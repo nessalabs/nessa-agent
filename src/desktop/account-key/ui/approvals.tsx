@@ -15,7 +15,6 @@ import {
   approvingReducer,
   holdsRequest,
   noneApproving,
-  type Approving,
   type ApprovingEvent,
 } from "../model/approving"
 import {
@@ -79,9 +78,7 @@ function WaitingApprovals({
   replaced: AskingReplaced
   tellReplaced: Dispatch<AskingReplacedEvent>
 }) {
-  const [approving, dispatch] = useReducer(approvingReducer, noneApproving)
-  const controls = useAccountKey("replaced")
-  const { value, refusal } = controls.heard
+  const { value, refusal } = useAccountKey("window").heard
   const signedOut = refusal?.kind === "signed_out"
   useEffect(() => {
     if (signedOut) tellReplaced({ type: "signed_out" })
@@ -93,23 +90,22 @@ function WaitingApprovals({
   return replaced.showing ? (
     <SurfaceBoundary place="overlay" onClose={closeReplaced}>
       <Suspense fallback={null}>
-        <replacedDialogSurface.Surface controls={controls} onClose={closeReplaced} />
+        <replacedDialogSurface.Surface
+          account="replaced"
+          byItself
+          onClose={closeReplaced}
+        />
       </Suspense>
     </SurfaceBoundary>
   ) : (
-    <WaitingApproval approving={approving} dispatch={dispatch} />
+    <WaitingApproval />
   )
 }
 
-function WaitingApproval({
-  approving,
-  dispatch,
-}: {
-  approving: Approving
-  dispatch: Dispatch<ApprovingEvent>
-}) {
+function WaitingApproval() {
+  const [{ shown }, dispatch] = useReducer(approvingReducer, noneApproving)
   const controls = useAccountKey("approvals")
-  return <Approval controls={controls} shown={approving.shown} dispatch={dispatch} />
+  return <Approval controls={controls} shown={shown} dispatch={dispatch} />
 }
 
 export function ReviewedApproval({
@@ -153,7 +149,7 @@ function Approval({
 }) {
   const { value, refusal } = heard
   const signedOut = refusal?.kind === "signed_out"
-  const answering = holdsRequest(change, refusal)
+  const answering = value?.kind !== "replaced" && holdsRequest(change, refusal)
   useEffect(() => {
     if (value === undefined && !signedOut) return
     const asking = value?.kind === "open" && !signedOut ? value.requests : []

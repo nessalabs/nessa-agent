@@ -21,21 +21,26 @@ import "./account-key.css"
 
 const answersReplaced = ["accept_replaced", "use_recovery_code"] as const
 
-export function ReplacedDialog({
+export default function ReplacedDialog({
   account,
+  byItself = false,
   onClose,
 }: {
   account: string
+  byItself?: boolean
   onClose: () => void
 }) {
-  return <CheckReplaced controls={useAccountKey(account)} onClose={onClose} />
+  const controls = useAccountKey(account)
+  return <CheckReplaced controls={controls} byItself={byItself} onClose={onClose} />
 }
 
-export default function CheckReplaced({
+export function CheckReplaced({
   controls,
+  byItself = false,
   onClose,
 }: {
   controls: AccountKeyControls
+  byItself?: boolean
   onClose: () => void
 }) {
   const { heard, change, opening, send, retry, readAgain, dismiss } = onlyAbout(
@@ -56,13 +61,12 @@ export default function CheckReplaced({
     const ends = asks()
     return () => ends(latest.current)
   }, [here, asks])
-  useEffect(() => dismiss, [dismiss])
   const view = replacedView(heard, change, step)
   const done = view.kind === "done"
   useEffect(() => {
     if (done) onClose()
   }, [done, onClose])
-  if (view.kind === "done") return null
+  if (view.kind === "done" || (byItself && view.kind === "reading")) return null
   if (view.kind === "open_here") return <OpenHere controls={controls} onClose={onClose} />
 
   const asked = view.kind === "reading" || view.kind === "unread" ? undefined : view

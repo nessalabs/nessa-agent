@@ -370,12 +370,14 @@ describe("when the question comes up by itself", () => {
           expect(showing).toBe(false)
           expect(shows(2) || shows(3)).toBe(false)
         } else {
-          if (version !== undefined && version !== putOff) expect(showing).toBe(true)
+          if (version !== undefined && version > (putOff ?? 0)) expect(showing).toBe(true)
           if (event.type === "close" && version !== undefined)
             expect(shows(version)).toBe(false)
           if (event.type === "closed_elsewhere" && event.version !== undefined) {
-            expect(shows(5 - event.version)).toBe(true)
-            if (version === event.version) expect(showing).toBe(false)
+            expect(shows(4)).toBe(true)
+            if (version !== undefined && version <= event.version)
+              expect(showing).toBe(false)
+            if (!showing) expect(shows(event.version)).toBe(false)
           }
           if (["signed_out", "not_replaced"].includes(event.type))
             expect(shows(2)).toBe(true)

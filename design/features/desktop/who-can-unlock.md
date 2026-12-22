@@ -199,7 +199,7 @@ happened the first time.
 - **ACCOUNTKEY-013**: Turning on "Sync my artifacts" goes through the step, and syncs nothing unless it ended as ready.
   Required scenarios: sync-turned-on, no-key-no-sync, vault-stays-locked, sync-in-the-window
 - **ACCOUNTKEY-014** [property]: A yes goes only to the replaced key that was on the screen when it was pressed, and never to a later one. The question ends only when the key is no longer replaced, comes up once by itself for each key, and never twice at a time. A computer the new key leaves out is led on to opening things here.
-  Required scenarios: every-order, is-caught, asks-once, it-was-me, put-off, take-it-back, replaced-again, left-out, lost-yes, lost-approval, one-at-a-time, replaced-in-the-window
+  Required scenarios: every-order, is-caught, asks-once, it-was-me, put-off, take-it-back, replaced-again, left-out, lost-yes, lost-approval, lost-take-back, one-at-a-time, replaced-in-the-window
 - **ACCOUNTKEY-015** [property]: Until a new recovery code is in place, the screen says that the old one still counts. Switching without the old code is sent only from the screen that says that the other devices will ask.
   Required scenarios: every-order, is-caught, with-the-old-one, lost-the-old-one, after-a-new-code, locked-half-way, through-the-gateway
 
