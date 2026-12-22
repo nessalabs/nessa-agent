@@ -4158,7 +4158,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
+/** One thing an app may do with its own conversations. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: read the person's other projects and chats (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). An app sees only conversations it created, never the owner's. artifacts, tabs, readOthers and github are asked for on the setup sheet but no method honours them yet: holding one admits nothing more. */
 export const AppCapability = {
   List: "list",
   Read: "read",
@@ -4172,8 +4172,93 @@ export const AppCapability = {
   Tabs: "tabs",
   ReadOthers: "readOthers",
   Github: "github",
+  Records: "records",
 } as const
 export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
+/** Where a list of an app's records stopped. Give it back as it was answered. */
+export interface AppRecordCursor {
+  /** The revision reached. */
+  revision: number
+  /** How many records the app had deleted. */
+  deletions: number
+}
+/** One record an installed app keeps on this gateway. */
+export interface AppRecord {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** The record's value, as JSON text. */
+  json: string
+  /** The app's revision at this write. Each write takes the next one, and none is used twice. */
+  revision: number
+  /** The chat whose agent wrote this revision. Absent when the app's own page wrote it. */
+  conversationId?: string
+}
+/** List the app's records in the order they were last written, so that listing again after the answered cursor answers only what changed since. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordListParams {
+  /** Only records whose key begins with this, whole segments ending in `/`. Absent or empty lists every record. */
+  prefix?: string
+  /** Go on after this cursor. Absent starts at the first record. */
+  after?: AppRecordCursor
+}
+/** One page of an app's records. */
+export interface AppRecordListResult {
+  /** The records, oldest write first. */
+  records: AppRecord[]
+  /** Go on from here, for the next page now or for what changes later. */
+  cursor: AppRecordCursor
+  /** Whether more records are held after this page now. */
+  more: boolean
+  /** The cursor given was from before a record was deleted, so this page starts from the first record: forget what earlier pages answered. */
+  restarted: boolean
+}
+/** Read one of the app's records. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordReadParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+}
+/** The record held at the key. */
+export interface AppRecordReadResult {
+  /** The record. Absent when the key holds none. */
+  record?: AppRecord
+}
+/** Keep a value at a key, in place of what is there. When the answer is lost, read the record to learn whether it landed. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordWriteParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** The value, as JSON text of at most 24 KiB, so that the request fits one 64 KiB frame when each character is escaped. Refused invalid_request when it is not JSON. */
+  json: string
+  /** Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected. */
+  ifRevision?: number
+}
+/** The record was kept. */
+export interface AppRecordWriteResult {
+  /** The app's revision at this write. Each write takes the next one, and none is used twice. */
+  revision: number
+}
+/** Delete one of the app's records. It is in the apps audit before it happens and with its outcome. From an installed app's own session only, admitted by the app_call.records policy while the person leaves records on; a person's session is refused forbidden. */
+export interface AppRecordDeleteParams {
+  /** The record's key: one to 16 segments joined by `/`, unique in the app. */
+  key: string
+  /** Refuse app_record_conflict unless the key holds this revision now; 0 means that it holds no record. Absent, nothing is expected. */
+  ifRevision?: number
+}
+/** The key holds no record now. */
+export interface AppRecordDeleteResult {
+  /** Whether this call deleted a record. False when the key held none. */
+  deleted: boolean
+}
+/** Why the gateway refused a record write or delete. app_record_conflict: the key does not hold the revision the caller expected, and nothing changed; the error's details name the revision held now (AppRecordConflict). app_records_full: the app keeps 2,000 records or 16 MiB, as much as it may; delete some first. */
+export const AppRecordErrorCode = {
+  AppRecordConflict: "app_record_conflict",
+  AppRecordsFull: "app_records_full",
+} as const
+export type AppRecordErrorCode =
+  (typeof AppRecordErrorCode)[keyof typeof AppRecordErrorCode]
+/** The details of app_record_conflict. */
+export interface AppRecordConflict {
+  /** The revision the key holds now, 0 when it holds no record. */
+  revision: number
+}
 /** Make the starter app package for a new app (apps.starter): static, or dynamic with a server. Nothing is installed or kept. */
 export interface AppsStarterParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -10665,7 +10750,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 366,
+  maxReadyMethods: 370,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10980,6 +11065,10 @@ export const ProductMethod = {
   ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
   ArtifactSave: "artifact.save",
+  RecordList: "record.list",
+  RecordRead: "record.read",
+  RecordWrite: "record.write",
+  RecordDelete: "record.delete",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -11372,6 +11461,10 @@ export const productReadyMethods = [
   "artifact.opened",
   "artifact.revise",
   "artifact.save",
+  "record.list",
+  "record.read",
+  "record.write",
+  "record.delete",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -11742,6 +11835,10 @@ export const productMethodGrants = {
   "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.save": "conversation.write",
+  "record.list": "conversation.read",
+  "record.read": "conversation.read",
+  "record.write": "conversation.write",
+  "record.delete": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",

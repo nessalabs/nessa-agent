@@ -468,6 +468,30 @@
       "lane": "controls",
       "result": "ArtifactSaveResult"
     },
+    "record.list": {
+      "params": "AppRecordListParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "AppRecordListResult"
+    },
+    "record.read": {
+      "params": "AppRecordReadParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "AppRecordReadResult"
+    },
+    "record.write": {
+      "params": "AppRecordWriteParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "AppRecordWriteResult"
+    },
+    "record.delete": {
+      "params": "AppRecordDeleteParams",
+      "grant": "conversation.write",
+      "lane": "controls",
+      "result": "AppRecordDeleteResult"
+    },
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",

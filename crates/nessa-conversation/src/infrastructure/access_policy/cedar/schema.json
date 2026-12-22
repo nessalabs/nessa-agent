@@ -126,6 +126,13 @@
             "type": "RequestShape",
             "required": true
           },
+          "appHolds": {
+            "type": "Set",
+            "element": {
+              "type": "String"
+            },
+            "required": false
+          },
           "target": {
             "type": "ShareTarget",
             "required": false
@@ -1092,6 +1099,15 @@
         }
       },
       "plan.write": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.records": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

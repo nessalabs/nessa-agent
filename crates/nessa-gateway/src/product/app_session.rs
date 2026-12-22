@@ -54,7 +54,7 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 /// Every method the app dispatcher routes. Which of them a given app may
 /// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
 /// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 14] = [
+pub(super) const APP_METHODS: [&str; 18] = [
     "conversation.list",
     "conversation.read",
     "conversation.readEarlier",
@@ -69,6 +69,10 @@ pub(super) const APP_METHODS: [&str; 14] = [
     "issue.list",
     "issue.read",
     "artifact.save",
+    "record.list",
+    "record.read",
+    "record.write",
+    "record.delete",
 ];
 
 /// The app session `evidence` proves, when this gateway issues app
@@ -387,6 +391,9 @@ async fn dispatch(
 ) -> OutgoingMessage {
     if frame.method == "artifact.save" {
         return super::app_artifacts::save(state, session, frame).await;
+    }
+    if frame.method.starts_with("record.") {
+        return super::app_records::dispatch(state, session, frame).await;
     }
     if frame.method.starts_with("issue.") {
         let Some(project) = own_project else {

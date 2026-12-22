@@ -4,10 +4,11 @@ use super::owned_threads::CREATE_STEP;
 use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
-    RequestShape, StoredHelperSettings, ThreadAccess,
+    is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
+    AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
+    AppHoldings, DecisionsRead, RequestShape, StoredHelperSettings, ThreadAccess,
 };
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -84,6 +85,28 @@ pub(super) enum AnswerState {
 }
 
 impl ConversationService {
+    pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
+        let _ = self.inner.app_holdings.set(holdings);
+    }
+
+    async fn app_holds(
+        &self,
+        source: &ConversationId,
+    ) -> Result<Vec<AppCapability>, ConversationError> {
+        let record = load_conversation(self.inner.metadata.as_ref(), source)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        let Some(app) = record.made_for() else {
+            return Ok(Vec::new());
+        };
+        self.inner
+            .app_holdings
+            .get()
+            .ok_or(ConversationError::Unavailable)?
+            .holds(app)
+            .await
+    }
+
     pub(super) async fn recover_answer(
         &self,
         id: &ConversationId,
@@ -554,6 +577,11 @@ impl ConversationService {
             }
             None => true,
         };
+        let app_holds = if is_record_tool(&tool) {
+            Some(self.app_holds(&source).await?)
+        } else {
+            None
+        };
         // The snapshot fixes provenance; current metadata fixes resource
         // authority. In particular, a fence may have landed during live()
         // or snapshot(). Read it last, directly before synchronous Cedar.
@@ -609,11 +637,15 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
+                record if is_record_tool(record) => AccessAction::AppRecords,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
             held: None,
-            request: RequestShape::default(),
+            request: RequestShape {
+                app_holds: app_holds.as_deref(),
+                ..RequestShape::default()
+            },
             target: None,
         });
         let decision = match (decision, &closed) {
@@ -754,6 +786,7 @@ impl ConversationService {
             execution,
             lease,
             asked_of,
+            made_for: record.made_for().cloned(),
         })
     }
 }

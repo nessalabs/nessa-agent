@@ -25,6 +25,22 @@
       "reason": "Only an installed app's own session saves a file this way, into a chat in its own project; a person revises with artifact.revise and an agent publishes with publish_file."
     },
     {
+      "method": "record.list",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.read",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.write",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
+      "method": "record.delete",
+      "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },
