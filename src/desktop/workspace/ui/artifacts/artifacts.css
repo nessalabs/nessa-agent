@@ -332,6 +332,7 @@
   margin: 40px auto;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);
+  text-align: center;
 }
 
 .artifact-menu {
@@ -1018,6 +1019,45 @@
   font-size: var(--desktop-text-footnote);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.artifact-live-note {
+  animation: artifact-fade-in var(--desktop-fast) ease-out 1s backwards;
+}
+
+.artifact-toolbar-note.artifact-live-note {
+  flex: none;
+  margin-inline-end: 8px;
+}
+
+[data-artifact-people] {
+  --background: var(--card);
+  flex: none;
+  margin-inline: 8px 4px;
+}
+
+[data-artifact-people]:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+@container artifact-toolbar (max-width: 420px) {
+  [data-artifact-people] {
+    margin-inline: 2px;
+  }
+
+  [data-artifact-people] [data-slot="avatar-stack-faces"] ~ *,
+  [data-artifact-people] [data-slot="avatar-stack-faces"] > :not(:first-child) {
+    display: none;
+  }
+}
+
+@container artifact-toolbar (max-width: 320px) {
+  .artifact-toolbar:has(.artifact-live-note, [data-artifact-people])
+    .publish-action
+    > span {
+    display: none;
+  }
 }
 
 .artifact-merge {

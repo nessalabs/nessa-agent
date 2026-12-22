@@ -1,8 +1,10 @@
-use crate::world::{by, content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
+use crate::world::{
+    by, content, id, may_be_there, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON,
+};
 use nessa_copies::application::{
     ArtifactCopyState, CopiesState, CopiesStore, CopySource, OwnedArtifact, SourceArtifact, Turn,
 };
-use nessa_copies::domain::{Item, KeyProblem, SourceProblem};
+use nessa_copies::domain::{KeyProblem, SourceProblem};
 use nessa_copies::stand_ins::{Fault, MemorySource};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -157,9 +159,9 @@ async fn a_copy_may_be_there_from_before_the_first_request() {
     world.source.write(PERSON, "a", vec![1]);
     world.cloud.faults.always(Fault::Refuse);
     copies.work().await;
-    let item = nessa_copies::application::CopiesStore::item(&*world.store, ME, "a");
-    let there = item.await.unwrap().fact.there;
-    assert_eq!(there, nessa_copies_core::artifact::There::Maybe);
+    let kept = world.store.item(&id(ME), &id("a")).await;
+    let there = kept.unwrap().item.fact.there;
+    assert_eq!(there, nessa_copies::domain::There::Maybe);
 }
 
 #[tokio::test]
@@ -571,10 +573,7 @@ async fn many_deleted_artifacts_are_removed_a_page_at_a_time() {
     let world = World::new();
     let copies = turn_on(&world).await;
     for number in 0..450 {
-        let mut item = Item::new(&format!("a{number:03}"));
-        item.fact = item.fact.before_saving();
-        let written = world.store.write_item(ME, 1, &item, None, None).await;
-        written.unwrap();
+        may_be_there(&world, &format!("a{number:03}")).await;
     }
     for number in (0..450).step_by(50) {
         world
@@ -588,7 +587,10 @@ async fn many_deleted_artifacts_are_removed_a_page_at_a_time() {
     let status = copies.status().await.unwrap();
     assert_eq!((status.state, status.copied), (CopiesState::UpToDate, 9));
     assert_eq!(world.cloud.copies_held(), 9);
-    assert_eq!(world.store.items(ME, None, 1_000).await.unwrap().len(), 9);
+    assert_eq!(
+        world.store.items(&id(ME), None, 1_000).await.unwrap().len(),
+        9
+    );
 }
 
 #[tokio::test]
@@ -596,10 +598,7 @@ async fn no_page_of_what_is_kept_here_is_larger_than_200() {
     let world = World::new();
     let copies = turn_on(&world).await;
     for number in 0..450 {
-        let mut item = Item::new(&format!("a{number:03}"));
-        item.fact = item.fact.before_saving();
-        let written = world.store.write_item(ME, 1, &item, None, None).await;
-        written.unwrap();
+        may_be_there(&world, &format!("a{number:03}")).await;
     }
     world.clock.advance(7 * 60 * 60 * 1000);
     copies.status().await.unwrap();

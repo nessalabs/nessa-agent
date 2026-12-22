@@ -1,13 +1,14 @@
 use nessa_copies::application::{
     ArtifactCopyState, Copies, CopiesStore, CopyPorts, CopyReader, Turn,
 };
-use nessa_copies::domain::{ByPerson, CopyEvent, SignedIn, Span};
+use nessa_copies::domain::{ByPerson, CopyEvent, Id, Item, SignedIn, Span};
 use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
 use nessa_copies::stand_ins::{
     Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
     StandInSignIns,
 };
 use nessa_sql::{Epoch, SqlStore};
+use nessa_sync::publishing::application::Changed;
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Duration;
@@ -168,4 +169,21 @@ pub async fn content(reader: &CopyReader, computer: &str, artifact: &str, versio
         }
         all.extend(piece);
     }
+}
+
+pub fn id(text: &str) -> Id {
+    Id::new(text).unwrap()
+}
+
+pub async fn may_be_there(world: &World, artifact: &str) {
+    let mut item = Item::unknown(id(artifact));
+    item.fact = item.fact.before_sending();
+    let change = Changed {
+        before: 0,
+        to: item,
+        record: None,
+        at_ms: 1,
+    };
+    let written = world.store.write_item(&id(ME), 1, change).await;
+    written.unwrap();
 }
