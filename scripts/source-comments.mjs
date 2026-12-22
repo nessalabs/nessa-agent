@@ -11,6 +11,8 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-copies-core/",
+  "crates/nessa-copies/",
   "crates/nessa-github-provider/",
   "crates/nessa-server/src/composition/github_issue_provider.rs",
   "crates/nessa-catalog/",

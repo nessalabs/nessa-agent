@@ -1,0 +1,216 @@
+use crate::world::{by, settle, signed_in, turn_on, World, DESK, ME, PERSON};
+use nessa_copies::application::{ChangeProblem, CopiesState};
+use nessa_copies::domain::{By, KeyProblem};
+use nessa_copies::stand_ins::Fault;
+use std::sync::Arc;
+
+#[tokio::test]
+async fn turning_off_stops_and_every_change_is_recorded() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    copies.set_artifact(by(), "r1", "a", false).await.unwrap();
+    let status = copies.set(by(), "r2", false).await.unwrap();
+    assert_eq!(status.state, CopiesState::Stopping);
+    settle(&copies).await;
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+    assert!(!world.cloud.is_open(DESK));
+    assert_eq!(
+        world.causes().await,
+        [
+            "copies: off -> starting (asked)",
+            "copies: starting -> on (cloud_answered)",
+            "a: included -> left_out (asked)",
+            "copies: on -> stopping (asked)",
+            "copies: stopping -> off (cloud_answered)",
+        ]
+    );
+    let events = nessa_copies::application::CopiesStore::events(&*world.store, ME);
+    let events = events.await.unwrap();
+    assert_eq!(events[0].principal.as_deref(), Some(PERSON));
+    assert_eq!(events[1].principal, None);
+    assert!(matches!(copies_by(), By::Person(_)));
+}
+
+fn copies_by() -> By {
+    By::Person(by())
+}
+
+#[tokio::test]
+async fn the_same_request_gives_the_same_answer_and_a_reused_one_is_refused() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    copies.set(by(), "request-on", true).await.unwrap();
+    let reused = copies.set(by(), "request-on", false).await;
+    assert_eq!(reused, Err(ChangeProblem::RequestReused));
+    let reused = copies.set_artifact(by(), "request-on", "a", false).await;
+    assert_eq!(reused, Err(ChangeProblem::RequestReused));
+    copies.set_artifact(by(), "r1", "a", false).await.unwrap();
+    copies.set_artifact(by(), "r2", "a", true).await.unwrap();
+    let status = copies.set_artifact(by(), "r1", "a", false).await.unwrap();
+    assert_eq!(status.only_here, 0);
+}
+
+#[tokio::test]
+async fn turning_on_says_what_is_missing() {
+    let world = World::new();
+    let copies = world.copies();
+    world.keys.answer_with(Some(KeyProblem::Missing));
+    let answer = copies.set(by(), "r", true).await;
+    assert_eq!(answer, Err(ChangeProblem::AccountKeyMissing));
+    world.keys.answer_with(None);
+    let missing = copies.set_artifact(by(), "r", "nothing", false).await;
+    assert_eq!(missing, Err(ChangeProblem::ArtifactNotFound));
+    world.sign_ins.set(Ok(None));
+    let answer = copies.set(by(), "r", true).await;
+    assert_eq!(answer, Err(ChangeProblem::NotConnected));
+    world.sign_ins.set(Err(KeyProblem::VaultLocked));
+    let answer = copies.set(by(), "r", true).await;
+    assert_eq!(answer, Err(ChangeProblem::VaultLocked));
+}
+
+#[tokio::test]
+async fn a_change_that_cannot_be_recorded_is_not_made() {
+    let world = World::new();
+    let copies = world.copies();
+    world.store.faults.always(Fault::Refuse);
+    let answer = copies.set(by(), "r", true).await;
+    assert_eq!(answer, Err(ChangeProblem::StorageUnavailable));
+    world.store.faults.heal();
+    assert_eq!(world.causes().await, Vec::<String>::new());
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+}
+
+#[tokio::test]
+async fn nothing_is_there_after_signing_out_even_when_requests_arrive_late() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    world.source.write(PERSON, "a", vec![2]);
+    world.cloud.faults.always(Fault::ArriveLate);
+    copies.work().await;
+    world.cloud.faults.heal();
+    copies.departing(&signed_in(ME, DESK), by()).await;
+    world.sign_ins.set(Ok(None));
+    copies.sign_in_changed();
+    world.cloud.late_requests_arrive();
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+    assert!(!world.cloud.is_open(DESK));
+}
+
+#[tokio::test(start_paused = true)]
+async fn signing_out_drops_the_work_in_hand() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = Arc::new(turn_on(&world).await);
+    world.source.write(PERSON, "a", vec![2]);
+    let calls = 3;
+    world.cloud.faults.break_call(calls, Fault::HangAfter);
+    let working = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.work().await }
+    });
+    while world.cloud.faults.calls() <= calls {
+        tokio::task::yield_now().await;
+    }
+    copies.departing(&signed_in(ME, DESK), by()).await;
+    working.await.unwrap();
+    assert_eq!(world.cloud.copies_held(), 0);
+    assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_offline_sign_out_finishes_and_the_stop_waits_for_the_same_account() {
+    for fault in [Fault::Refuse, Fault::HangBefore] {
+        let world = World::new();
+        world.source.write(PERSON, "a", vec![1]);
+        let copies = turn_on(&world).await;
+        world.cloud.faults.always(fault);
+        let before = tokio::time::Instant::now();
+        copies.departing(&signed_in(ME, DESK), by()).await;
+        assert!(before.elapsed() <= std::time::Duration::from_secs(10));
+        world.cloud.faults.heal();
+        world.sign_ins.set(Ok(Some(signed_in("account_you", DESK))));
+        settle(&copies).await;
+        assert_eq!(world.says(DESK, "a"), Some(1));
+        assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+        world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+        settle(&copies).await;
+        assert_eq!(world.cloud.copies_held(), 0);
+        assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+    }
+}
+
+#[tokio::test]
+async fn signing_in_as_somebody_else_leaves_a_stop_that_is_owed() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    let calls = world.cloud.faults.calls();
+    world.sign_ins.set(Ok(Some(signed_in("account_you", DESK))));
+    settle(&copies).await;
+    assert_eq!(world.cloud.faults.calls(), calls);
+    let owed = "copies: on -> stopping (other_account)";
+    assert_eq!(world.causes().await.last().unwrap(), owed);
+    world.sign_ins.set(Ok(Some(signed_in(ME, DESK))));
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+}
+
+#[tokio::test]
+async fn signing_out_while_starting_leaves_no_open_shelf() {
+    for fault in [Fault::ArriveLate, Fault::LoseAnswer, Fault::Refuse] {
+        let world = World::new();
+        let copies = world.copies();
+        copies.set(by(), "r", true).await.unwrap();
+        world.cloud.faults.always(fault);
+        copies.work().await;
+        world.cloud.faults.heal();
+        copies.departing(&signed_in(ME, DESK), by()).await;
+        world.cloud.late_requests_arrive();
+        assert_eq!(copies.status().await.unwrap().state, CopiesState::Off);
+        assert!(!world.cloud.is_open(DESK));
+    }
+}
+
+#[tokio::test]
+async fn a_start_too_old_to_repeat_is_learned_from_the_shelf() {
+    for stopped_elsewhere in [true, false] {
+        let world = World::new();
+        let copies = world.copies();
+        copies.set(by(), "r", true).await.unwrap();
+        world.cloud.faults.always(Fault::LoseAnswer);
+        copies.work().await;
+        world.cloud.faults.heal();
+        if stopped_elsewhere {
+            let service = &world.ports.service;
+            let desk = signed_in(ME, DESK);
+            service.stop_copies(&desk, 1, "stop-it").await.unwrap();
+        }
+        world.clock.advance(8 * 24 * 60 * 60 * 1000);
+        world.cloud.forget_requests();
+        settle(&copies).await;
+        assert_eq!(world.cloud.is_open(DESK), !stopped_elsewhere);
+        let state = copies.status().await.unwrap().state;
+        let expected = if stopped_elsewhere {
+            CopiesState::Off
+        } else {
+            CopiesState::UpToDate
+        };
+        assert_eq!(state, expected);
+    }
+}
+
+#[tokio::test]
+async fn turning_on_again_while_stopping_stops_first() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    copies.set(by(), "r1", false).await.unwrap();
+    copies.set(by(), "r2", true).await.unwrap();
+    assert_eq!(world.cloud.copies_held(), 0);
+    settle(&copies).await;
+    assert_eq!(world.says(DESK, "a"), Some(2));
+}

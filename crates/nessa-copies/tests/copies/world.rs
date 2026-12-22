@@ -1,0 +1,154 @@
+use nessa_copies::application::{
+    ArtifactCopyState, Copies, CopiesStore, CopyPorts, CopyReader, Turn,
+};
+use nessa_copies::domain::{ByPerson, SignedIn};
+use nessa_copies::infrastructure::{SqlCopies, SCHEMA};
+use nessa_copies::stand_ins::{
+    Faults, FaultyStore, ManualClock, MemorySource, SeededEntropy, StandInCloud, StandInKeys,
+    StandInSignIns,
+};
+use nessa_sql::{Epoch, SqlStore};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const ME: &str = "account_me";
+pub const DESK: &str = "device_desk";
+pub const LAPTOP: &str = "device_laptop";
+pub const PERSON: &str = "person";
+
+pub fn signed_in(account: &str, gateway: &str) -> SignedIn {
+    SignedIn {
+        account: account.into(),
+        gateway: gateway.into(),
+        base: "https://pages.invalid".parse().unwrap(),
+        token: String::from("token").into(),
+    }
+}
+
+pub fn by() -> ByPerson {
+    ByPerson {
+        organization: "org".into(),
+        principal: PERSON.into(),
+        credential: "credential".into(),
+    }
+}
+
+pub fn sqlite() -> (tempfile::TempDir, SqlCopies) {
+    let dir = tempfile::tempdir().unwrap();
+    let private = dir.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("copies.db");
+    let store = SqlStore::sqlite(&path, SCHEMA, Epoch::new(1).unwrap()).unwrap();
+    (dir, SqlCopies::new(store))
+}
+
+pub struct World {
+    pub cloud: Arc<StandInCloud>,
+    pub keys: Arc<StandInKeys>,
+    pub source: Arc<MemorySource>,
+    pub store: Arc<FaultyStore<SqlCopies>>,
+    pub sign_ins: Arc<StandInSignIns>,
+    pub clock: Arc<ManualClock>,
+    pub ports: CopyPorts,
+    _dir: tempfile::TempDir,
+}
+
+impl World {
+    pub fn new() -> Self {
+        let keys = Arc::new(StandInKeys::new(ME));
+        let cloud = Arc::new(StandInCloud::new(ME, keys.clone()));
+        Self::beside(cloud, keys, DESK)
+    }
+
+    pub fn beside(cloud: Arc<StandInCloud>, keys: Arc<StandInKeys>, gateway: &str) -> Self {
+        let (dir, sql) = sqlite();
+        let source = Arc::new(MemorySource::default());
+        let store = Arc::new(FaultyStore {
+            faults: Faults::default(),
+            store: sql,
+        });
+        let sign_ins = Arc::new(StandInSignIns::new(Some(signed_in(ME, gateway))));
+        let clock = Arc::new(ManualClock::at(1_000));
+        let ports = CopyPorts {
+            sign_ins: sign_ins.clone(),
+            service: cloud.clone(),
+            keys: keys.clone(),
+            source: source.clone(),
+            store: store.clone(),
+            clock: clock.clone(),
+            entropy: Arc::new(SeededEntropy::seeded(gateway.len() as u32)),
+        };
+        Self {
+            cloud,
+            keys,
+            source,
+            store,
+            sign_ins,
+            clock,
+            ports,
+            _dir: dir,
+        }
+    }
+
+    pub fn copies(&self) -> Copies {
+        Copies::new(self.ports.clone())
+    }
+
+    pub fn reader(&self) -> CopyReader {
+        CopyReader::new(self.ports.clone())
+    }
+
+    pub fn says(&self, gateway: &str, artifact: &str) -> Option<u64> {
+        self.cloud
+            .copy_at(gateway, artifact)
+            .map(|copy| copy.revision)
+    }
+
+    pub async fn state(&self, copies: &Copies, artifact: &str) -> Option<ArtifactCopyState> {
+        let found = copies.find(PERSON, &[artifact.into()]).await.unwrap();
+        found.first().map(|one| one.1)
+    }
+
+    pub async fn causes(&self) -> Vec<String> {
+        let events = self.store.store.events(ME).await.unwrap();
+        events
+            .into_iter()
+            .map(|event| {
+                let what = event.artifact.unwrap_or_else(|| "copies".into());
+                format!(
+                    "{what}: {} -> {} ({})",
+                    event.before, event.after, event.cause
+                )
+            })
+            .collect()
+    }
+}
+
+pub async fn settle(copies: &Copies) {
+    for _ in 0..40 {
+        if matches!(copies.work().await, Turn::Rest(rest) if rest > Duration::ZERO) {
+            return;
+        }
+    }
+    panic!("the copies did not settle");
+}
+
+pub async fn turn_on(world: &World) -> Copies {
+    let copies = world.copies();
+    copies.set(by(), "request-on", true).await.unwrap();
+    settle(&copies).await;
+    copies
+}
+
+pub async fn content(reader: &CopyReader, computer: &str, artifact: &str, version: u32) -> Vec<u8> {
+    let mut all = Vec::new();
+    loop {
+        let offset = all.len() as u64;
+        let piece = reader.read(computer, artifact, version, offset).await;
+        let piece = piece.unwrap();
+        if piece.is_empty() {
+            return all;
+        }
+        all.extend(piece);
+    }
+}
