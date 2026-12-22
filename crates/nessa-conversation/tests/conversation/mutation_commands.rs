@@ -1587,6 +1587,8 @@ async fn a_conversation_placed_elsewhere_by_an_earlier_build_is_refused_never_ru
             id(),
             caller("fork"),
             source.clone(),
+            None,
+            false,
         )
         .await;
     assert!(

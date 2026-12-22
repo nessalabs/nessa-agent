@@ -833,6 +833,12 @@
       "lane": "requests",
       "result": "AppsSetMountedResult"
     },
+    "apps.permissions": {
+      "params": "AppsPermissionsParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsPermissionsResult"
+    },
     "apps.setPermission": {
       "params": "AppsSetPermissionParams",
       "grant": "credential.manage",

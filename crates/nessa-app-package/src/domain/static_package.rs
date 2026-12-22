@@ -4,6 +4,7 @@ use nessa_apps_core::source::AppSource;
 use nessa_types::app_identity::{ExtensionAppId, ExtensionAppIdError};
 
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
+use super::command::{validate_commands, AppCommand, CommandDeclaration};
 use super::desktop::DesktopRequest;
 use super::view::{validate_views, AppView, ViewDeclaration, ViewPlace};
 
@@ -37,6 +38,7 @@ pub enum PackageError {
     /// A `desktop` request Nessa does not know, or one named twice.
     InvalidDesktopRequests,
     InvalidViews,
+    InvalidCommands,
     InvalidSource,
     InvalidDigest,
     MissingAsset,
@@ -168,6 +170,7 @@ pub struct PackageManifest {
     requested_capabilities: BTreeSet<RequestedCapability>,
     desktop: BTreeSet<DesktopRequest>,
     views: Vec<AppView>,
+    commands: Vec<AppCommand>,
     source: Option<AppSource>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
@@ -219,6 +222,10 @@ impl PackageManifest {
 
     pub fn views(&self) -> &[AppView] {
         &self.views
+    }
+
+    pub fn commands(&self) -> &[AppCommand] {
+        &self.commands
     }
 
     pub fn asks_for_sidebar(&self) -> bool {
@@ -328,6 +335,7 @@ pub(crate) struct ManifestDeclarations {
     pub requested_capabilities: Vec<String>,
     pub desktop: Vec<String>,
     pub views: Option<Vec<ViewDeclaration>>,
+    pub commands: Option<Vec<CommandDeclaration>>,
     pub source: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
@@ -420,6 +428,7 @@ pub(crate) fn validate_declarations(
         desktop.insert(DesktopRequest::LocalCode);
     }
     let views = validate_views(input.views, server.is_some())?;
+    let commands = validate_commands(input.commands, &views)?;
     let source = input
         .source
         .map(AppSource::new)
@@ -435,6 +444,7 @@ pub(crate) fn validate_declarations(
         requested_capabilities,
         desktop,
         views,
+        commands,
         source,
         assets,
         json,

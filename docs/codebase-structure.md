@@ -385,10 +385,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   each card on to the page that owns it (`SettingsOpenTab`). What the person
   could add (PLUGIN-018) is read by `useAppCatalogue` in
   `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
-  sheet of `installed-apps/ui/installed-apps-context.tsx`. An installed app
-  Nessa made takes the version Nessa ships from the same hook (PLUGIN-020:
-  `updateFor` in `installed-apps/model/app-catalogue.ts`), and Update goes
-  through that context's `update`. A card's page
+  sheet of `installed-apps/ui/installed-apps-context.tsx`. An installed app's
+  page turns what it asked for in Nessa on or off (PLUGIN-019) through
+  `installed-apps/ui/app-permissions.tsx`, over the states in
+  `installed-apps/model/app-permissions.ts`; the cards it shares with the
+  setup sheet are `installed-apps/ui/ask-cards.tsx`. An installed app
+  Nessa made takes the version Nessa ships from `useAppCatalogue` too
+  (PLUGIN-020: `updateFor` in `installed-apps/model/app-catalogue.ts`), and
+  Update goes through the installed apps context's `update`. A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in

@@ -36,6 +36,14 @@ Sources:
   asking.
 - The page must still have the keyboard when the gateway has answered. A person
   who went elsewhere while it was asked is not pulled back.
+- Where it opens is the page's to say, in the words a view uses: `here`, in the
+  page's place, or `beside`. Said nothing, a page opens as its place always
+  has.
+- A person who picks a page's command has just asked that page for something,
+  as a press in it would. So the pick lets the page open one thing without the
+  keyboard. It ends when they press or type anywhere, so a page that was slow
+  never moves the window under someone who went on. Rejected: giving the page
+  the keyboard on a pick, which would take what the person types next.
 - Rejected: a permission of its own. `tabs` already says it.
 - Rejected: the window comparing the chat's project with the app's. That is a
   second owner of what an app may reach.
@@ -46,7 +54,7 @@ Sources:
   reference. The gateway admits it for a chat the app may read while `tabs` is on
   (`reference.open`, on the app's session), and then the window opens the chat
   and answers with an empty result: from the sidebar page in the focused pane, leaving the page;
-  from a pane, beside it, as the window opens any chat beside another. Anything
+  from a pane, beside it, as the window opens any chat beside another, unless the page says where (APPREF-003). Anything
   else opens nothing and is answered with a refusal: `not_focused`, also for a
   page that lost the keyboard while it was asked, `invalid_request` for what is
   not a reference, `forbidden` with `tabs` off, `not_found` for a chat the app
@@ -60,6 +68,19 @@ Sources:
   gives the keyboard to the chat in front. What the person types next reaches
   that chat and not the hidden page, and the page's next ask is `not_focused`.
   Required scenarios: left-page-gives-the-keyboard, hidden-page-may-not-ask, page-opens-its-chat
+- **APPREF-003**: `nessa/open` may carry `opens`. `here` shows the chat in the
+  page's place: in its pane, which the page leaves, or over the sidebar page as
+  before. `beside` opens it beside. Any other value is `invalid_request`. The
+  gateway is asked about the reference alone. In a project's tab the chat stays
+  in that tab beside what the tab shows.
+  Required scenarios: says-where, other-place-refused, takes-the-pages-pane, here-in-a-project-tab
+- **APPREF-004**: A page in a pane that was told of a picked command
+  ([PLUGCMD-003](plugin-commands.md)) may send `nessa/open` without the
+  keyboard until it has opened one thing, the person presses or types a key in
+  the window or goes into an embedded page, even when they come back out of it, picks another command, or its pane closes. The menu it was picked from may give
+  the keyboard back to the chat; the chat still opens where the page is. After that it is `not_focused` as any page is. The gateway's answer and
+  every other refusal stay as APPREF-001 says, and a refusal does not use it up. An ask made under one pick is never answered under a later one.
+  Required scenarios: pick-lets-its-page-open, newer-pick-stops-an-older-ask, one-pick-opens-once, acting-elsewhere-ends-it, takes-the-pages-pane
 
 ## Verification
 
@@ -75,3 +96,11 @@ Sources:
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`,
   `src/desktop/workspace/ui/chrome/sidebar-view.test.tsx`.
 - `verification/eval/desktop/stories/app-frame-open-chat.ts`.
+- APPREF-003: `src/desktop/widgets/app/model/open-ask.test.ts`,
+  `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`,
+  `src/desktop/issues/adapters/store/project-tabs-root.test.ts`,
+  `verification/eval/desktop/stories/side-chat.ts`.
+- APPREF-004: `src/desktop/installed-apps/adapters/picked-commands.test.ts`,
+  `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`,
+  `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`,
+  `verification/eval/desktop/stories/side-chat.ts`.

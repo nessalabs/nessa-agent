@@ -7,8 +7,8 @@ use nessa_types::app_identity::ExtensionAppId;
 use uuid::Uuid;
 
 use super::application::{
-    reason, requested_of, store_error, AppStore, AppsCaller, AppsError, AppsEvent, InstalledApps,
-    StoreRefusal,
+    reason, requested_of, store_error, AppPermissions, AppStore, AppsCaller, AppsError, AppsEvent,
+    InstalledApps, StoreRefusal,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,10 +97,7 @@ impl InstalledApps {
             return Ok(Vec::new());
         };
         let turned_off = setup.map(|setup| setup.turned_off).unwrap_or_default();
-        Ok(requested_of(&manifest)
-            .into_iter()
-            .filter(|capability| !turned_off.iter().any(|name| name == capability.as_str()))
-            .collect())
+        Ok(AppPermissions::of(requested_of(&manifest), &turned_off).on())
     }
 
     async fn with_records<T: Send + 'static>(

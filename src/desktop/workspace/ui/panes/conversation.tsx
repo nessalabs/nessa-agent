@@ -26,6 +26,8 @@ import {
   selectAtWork,
   selectCanChooseModel,
   selectComposerDraft,
+  selectOutbox,
+  selectTranscript,
 } from "../../adapters/store/selectors"
 import { offers, type Viewer } from "../../model/viewer"
 import { useAway, useOwnerName, useViewer } from "./use-viewer"
@@ -240,6 +242,14 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const access = useComposerAccess(sessionId)
   const images = useComposerImages(sessionId)
   const quotes = useComposerQuotes(sessionId)
+  const nothingSaid = useWorkspaceSelector((state) => {
+    const transcript = selectTranscript(state, sessionId)
+    return (
+      transcript?.messages.length === 0 &&
+      transcript.history === undefined &&
+      selectOutbox(state, sessionId).length === 0
+    )
+  })
   const modelChoiceLive = useWorkspaceSelector((state) =>
     entry(state.workspace.modelChoices, sessionId),
   )
@@ -285,7 +295,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         images={images}
         quotes={quotes}
         // In a conversation the field is a reply, and says so in fewer words than the home's question.
-        placeholder="Reply…"
+        placeholder={nothingSaid ? "Ask something…" : "Reply…"}
       />
     </>
   )

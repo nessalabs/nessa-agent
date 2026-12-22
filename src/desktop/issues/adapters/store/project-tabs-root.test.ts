@@ -630,6 +630,22 @@ describe("project tabs against random runs", () => {
     check(store, "app opened from a tab with no pane")
   })
 
+  it("[APPREF-003|unit|here-in-a-project-tab] shows a chat opened in a view's place beside the tab's chat", async () => {
+    const store = await start()
+    const app = { appId: "side-chat", view: "aside" }
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    fromNewTab(store, "desktop", { kind: "chat", sessionId: "a" })
+    const { front } = tabsOf(store.getState().issues.places, "desktop")
+    store.dispatch(workspaceActions.openedAppBeside({ app, room, draftId: "d" }))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(front)
+    const { panes } = store.getState().workspace
+    expect(paneIds(panes)).toEqual(["a", "b"])
+    expect(panes && paneShowingItem(panes, appItem(app))).toBeUndefined()
+    check(store, "a chat in a view's place")
+  })
+
   it("keeps a tab's split when another way of changing the front tab opens a browser", async () => {
     const store = await start()
     const room = { width: 1400, height: 900, spare: 240 }

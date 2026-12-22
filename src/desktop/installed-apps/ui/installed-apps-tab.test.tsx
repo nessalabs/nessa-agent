@@ -33,7 +33,6 @@ const host = vi.hoisted(() => ({
   runningInstalledApps: vi.fn(async () => [] as string[]),
   onInstalledAppsChanged: vi.fn(async (_handler: () => void) => () => undefined),
   handInstalledAppCredential: vi.fn(async (..._args: unknown[]) => undefined),
-  installedAppHasCredential: vi.fn(async (_appId: string) => false),
   installedAppGrants: vi.fn(async (_appId: string) => ({
     requested: [] as string[],
     granted: [] as string[],
@@ -69,7 +68,6 @@ beforeEach(() => {
   host.stopInstalledApp.mockReset().mockResolvedValue(undefined)
   host.runningInstalledApps.mockReset().mockResolvedValue([])
   host.handInstalledAppCredential.mockReset().mockResolvedValue(undefined)
-  host.installedAppHasCredential.mockReset().mockResolvedValue(false)
   // Dynamic apps here were installed with this computer's yes: their
   // program may run, so they are handed a credential.
   host.installedAppGrants
@@ -135,6 +133,7 @@ function keeping() {
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
+        commands: [],
       }
       installed.set(app.appId, app)
       return app
@@ -151,6 +150,7 @@ function keeping() {
           packageVersion: "1.1.0",
           digest: review.digest,
           views: [wholeAppView],
+          commands: [],
         }
         if (approval === undefined && !updating.onCheck)
           return { kind: "asked", review, turnedOff: updating.turnedOff, added: [] }
@@ -171,11 +171,13 @@ function keeping() {
         packageVersion: "1.0.0",
         digest: DIGEST,
         views: [wholeAppView],
+        commands: [],
       }
       const updated = { ...current, mountedSidebar: sidebar }
       installed.set(appId, updated)
       return updated
     }),
+    permissions: vi.fn(async () => ({ requested: [], turnedOff: [] })),
     setPermission: vi.fn(async () => [] as AppCapability[]),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
@@ -369,7 +371,7 @@ it("hands a new app with a server its credential, and only that app", async () =
     turnedOff: [],
     mountedSidebar: false,
   })
-  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req")
+  expect(gateway.issueCredential).toHaveBeenCalledWith("notes", "req", DIGEST)
   expect(host.handInstalledAppCredential).toHaveBeenCalledWith(
     "notes",
     "secret-for-notes",
@@ -379,16 +381,13 @@ it("hands a new app with a server its credential, and only that app", async () =
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
-  // Its launcher lost its credential: Open issues one before it runs.
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.handInstalledAppCredential.mock.invocationCallOrder[1]).toBeLessThan(
     host.openInstalledApp.mock.invocationCallOrder[0] ?? 0,
   )
-  // Still holding one, it is opened as it is.
-  host.installedAppHasCredential.mockResolvedValue(true)
   await press('[data-installed-app-open="notes"]')
-  expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
+  expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
   expect(host.openInstalledApp).toHaveBeenCalledTimes(2)
 })
 
@@ -436,9 +435,10 @@ it("starts again an app opened while its credential was replaced", async () => {
   type("[data-create-app-id]", "notes")
   await press("[data-create-app]")
   host.stopInstalledApp.mockClear()
-  // Not running when asked; opened from the Dock while the new one was
-  // issued, so it started with the one issuing ended.
-  host.runningInstalledApps.mockResolvedValueOnce([]).mockResolvedValueOnce(["notes"])
+  host.runningInstalledApps
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(["notes"])
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.stopInstalledApp).toHaveBeenCalledWith("notes")
@@ -461,7 +461,6 @@ it("hands a page no credential", async () => {
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).not.toHaveBeenCalled()
   expect(host.handInstalledAppCredential).not.toHaveBeenCalled()
-  expect(host.installedAppHasCredential).not.toHaveBeenCalled()
 })
 
 it("says the chats an app started, and Stop ends the ones still running", async () => {
@@ -471,6 +470,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 3,
     running: 2,
   })
@@ -479,6 +479,7 @@ it("says the chats an app started, and Stop ends the ones still running", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 0,
     running: 0,
   })
@@ -511,6 +512,7 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     conversations: 1,
     running: 0,
   })
@@ -578,12 +580,14 @@ it("shows switches only for what an app asks for on this computer, and turns the
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   gateway.installed_.set("todo", {
     appId: "todo",
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
@@ -621,6 +625,7 @@ it("says why a switch did not turn, and shows what the host holds after", async 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
@@ -654,6 +659,7 @@ it("hands no credential to a program this computer has not let run, and asks bef
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   gateway.servers_.set("notes", "node")
   let granted: string[] = []
@@ -766,6 +772,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
@@ -773,6 +780,7 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
     setup: { step: "live", trust: "local" },
   })
   draw(gateway)
@@ -813,6 +821,7 @@ it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.review = {
     requestedCapabilities: ["list", "send"],
@@ -875,6 +884,7 @@ it("installs a version on its check alone with no sheet, keeping this computer's
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   updating.review = { desktop: ["notifications"], trust: "team", digest: "c".repeat(64) }
@@ -905,6 +915,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   let releaseFirst: () => void = () => undefined
@@ -933,6 +944,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to t
         packageVersion: "1.1.0",
         digest: review.digest,
         views: [wholeAppView],
+        commands: [],
       },
       review,
     }
@@ -961,6 +973,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a rep
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   const answering = gateway.update.getMockImplementation()
   if (!answering) throw new Error("the gateway has no update")
@@ -994,6 +1007,7 @@ it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed 
     packageVersion: "1.0.0",
     digest: DIGEST,
     views: [wholeAppView],
+    commands: [],
   })
   updating.onCheck = true
   host.installedAppGrants.mockRejectedValue(new Error("disk"))

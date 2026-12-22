@@ -506,7 +506,7 @@ impl Shape {
             HandoffKind => matches!(key, "Switch" | "Restart" | "Fork"),
             Plan => matches!(key, "turn" | "sequence" | "steps"),
             TurnOutcome => matches!(key, "turn" | "outcome"),
-            HandoffFork => matches!(key, "source" | "root" | "history"),
+            HandoffFork => matches!(key, "source" | "root" | "history" | "side"),
             Carried => matches!(key, "turns" | "omitted"),
             HandoffSwitch => matches!(key, "before" | "after"),
             HandoffRestart => key == "identity",

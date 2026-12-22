@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { pickedCommands } from "../../installed-apps/adapters/picked-commands"
 import { act, useContext, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -528,10 +529,12 @@ describe("Plugins", () => {
   const installed: InstalledAppsContextValue = {
     gateway: {
       catalogue: async () => [],
+      permissions: async () => ({ requested: [], turnedOff: [] }),
     } as Partial<InstalledAppsGateway> as InstalledAppsGateway,
     outsideKeys: undefined,
     sandbox: undefined,
     appSessions: undefined,
+    pickedCommands: pickedCommands(),
     installable: true,
     requestId: () => "r",
     listing: {
@@ -542,6 +545,8 @@ describe("Plugins", () => {
           packageVersion: "1.3.0",
           digest: "a".repeat(64),
           setup: { step: "live", trust: "local" },
+          views: [],
+          commands: [],
         } as InstalledApp,
       ],
     },

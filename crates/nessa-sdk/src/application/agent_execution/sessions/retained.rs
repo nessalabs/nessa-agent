@@ -121,6 +121,7 @@ pub(super) fn handoff(record: &HandoffRecord) -> usize {
             source,
             root,
             history,
+            side: _,
         } => source
             .as_str()
             .len()

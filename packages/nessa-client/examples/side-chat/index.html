@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Side chat</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        place-items: center;
+        background: transparent;
+        color: var(--foreground, CanvasText);
+        font: 13px/1.5 var(--nessa-font-sans, var(--font-sans, system-ui));
+      }
+      main,
+      [role="status"] {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+      }
+      main {
+        max-width: 320px;
+        padding: 24px;
+        text-align: center;
+      }
+      h1,
+      p {
+        margin: 0;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 14.5px;
+        font-weight: 600;
+      }
+      p {
+        color: var(--desktop-muted, inherit);
+        font-size: 12px;
+      }
+      button {
+        min-height: 32px;
+        margin-top: 16px;
+        padding: 0 12px;
+        border: 1px solid var(--border, currentColor);
+        border-radius: 8.75px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      button:hover {
+        background: var(--desktop-hover, transparent);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--desktop-ink-2, Highlight);
+        outline-offset: 2px;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div role="status">
+        <h1 id="title"></h1>
+        <p id="detail"></p>
+      </div>
+      <button id="next" type="button" hidden></button>
+    </main>
+    <script>
+      ;(function () {
+        const title = document.getElementById("title")
+        const detail = document.getElementById("detail")
+        const next = document.getElementById("next")
+        const waiting = new Map()
+        const listingWaitMs = 200
+        const listingTries = 50
+        const mark = "Side chat"
+        const longestTitle = 48
+        const words = {
+          idle: [
+            "No side chat yet",
+            "Choose “Start side chat” in a chat’s menu to ask something on the side.",
+          ],
+          starting: ["Starting a side chat…", "It will know what was said so far."],
+          ready: ["Your side chat is ready", "It’s in your list of chats too."],
+          failed: ["Couldn’t start the side chat", "Your chat is unchanged."],
+          mayNotCopy: [
+            "Side chat can’t copy your chats",
+            "Turn on “Use all your chats” for it in Settings › Plugins, then try again.",
+          ],
+          mayNotOpen: [
+            "Side chat can’t open chats",
+            "Your side chat is in your list of chats. To open it here, turn on “Open tabs in its project” in Settings › Plugins, then try again.",
+          ],
+          notShown: ["Couldn’t open the side chat here", "It’s in your list of chats."],
+        }
+        const refusals = ["forbidden", "conversation_not_found"]
+        let asks = 0
+        let picked
+        let working = false
+
+        function ask(method, params) {
+          return new Promise(function (resolve, reject) {
+            asks += 1
+            waiting.set(asks, { resolve, reject })
+            parent.postMessage({ jsonrpc: "2.0", id: asks, method, params }, "*")
+          })
+        }
+
+        function show([says, more], label, act) {
+          working = false
+          title.textContent = says
+          detail.textContent = more
+          next.hidden = label === undefined
+          next.textContent = label ?? ""
+          next.onclick = act ?? null
+        }
+
+        function pause() {
+          return new Promise(function (resolve) {
+            setTimeout(resolve, listingWaitMs)
+          })
+        }
+
+        async function open(pick) {
+          for (let left = listingTries; pick === picked; left -= 1) {
+            try {
+              await ask("nessa/open", {
+                kind: "chat",
+                conversationId: pick.conversationId,
+                opens: "here",
+              })
+              return
+            } catch (error) {
+              if (pick !== picked) return
+              if (error.message === "not_found" && left > 0) await pause()
+              else if (error.message === "not_focused")
+                return show(words.ready, "Open side chat", () => open(pick))
+              else if (error.message === "forbidden")
+                return show(words.mayNotOpen, "Try again", () => open(pick))
+              else if (error.message === "not_found" && pick.unsure)
+                return show(words.failed, "Try again", () => start(pick.source))
+              else return show(words.notShown, "Try again", () => open(pick))
+            }
+          }
+        }
+
+        function titleFor(name) {
+          if (!name) return mark
+          if (name === mark || name.startsWith(`${mark}: `)) return name
+          const letters = Array.from(`${mark}: ${name}`)
+          if (letters.length <= longestTitle) return letters.join("")
+          const start = letters.slice(0, longestTitle - 1).join("")
+          return `${start.replace(/[\s\p{P}]+$/u, "")}…`
+        }
+
+        async function nameOf(conversationId) {
+          try {
+            const view = await ask("nessa/call", {
+              method: "conversation.read",
+              params: { conversationId },
+            })
+            return view.title
+          } catch {
+            return undefined
+          }
+        }
+
+        async function start(source, again) {
+          const pick = again ?? {
+            source,
+            conversationId: crypto.randomUUID(),
+            requestId: crypto.randomUUID(),
+          }
+          picked = pick
+          show(words.starting)
+          working = true
+          if (pick.title === undefined) {
+            pick.title = titleFor(await nameOf(source))
+            if (pick !== picked) return
+          }
+          try {
+            await ask("nessa/call", {
+              method: "conversation.fork",
+              params: {
+                conversationId: pick.conversationId,
+                requestId: pick.requestId,
+                sourceConversationId: source,
+                title: pick.title,
+                side: true,
+              },
+            })
+          } catch (error) {
+            if (pick !== picked) return
+            if (error.message !== "submission_unresolved") {
+              const same = refusals.includes(error.message) ? undefined : pick
+              return show(
+                error.message === "forbidden" ? words.mayNotCopy : words.failed,
+                "Try again",
+                () => start(source, same),
+              )
+            }
+            pick.unsure = true
+          }
+          await open(pick)
+        }
+
+        function wear({ theme, tokens }) {
+          const root = document.documentElement
+          root.style.colorScheme = theme
+          for (const [name, value] of Object.entries(tokens))
+            root.style.setProperty(name, value)
+        }
+
+        addEventListener("message", function (event) {
+          const message = event.data
+          if (event.source !== parent || message?.jsonrpc !== "2.0") return
+          if (message.method === "nessa/host-context") return wear(message.params)
+          if (message.method === "nessa/app-context") {
+            if (picked === undefined) show(words.idle)
+            return
+          }
+          if (message.method === "nessa/command") {
+            const { conversationId } = message.params.reference
+            if (!working || picked.source !== conversationId) void start(conversationId)
+            return
+          }
+          const asked = waiting.get(message.id)
+          if (asked === undefined) return
+          waiting.delete(message.id)
+          if (message.error) asked.reject(new Error(message.error.message))
+          else asked.resolve(message.result)
+        })
+        parent.postMessage({ jsonrpc: "2.0", method: "nessa/ready" }, "*")
+      })()
+    </script>
+  </body>
+</html>

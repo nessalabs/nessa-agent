@@ -358,6 +358,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "setup": { "step": "live", "trust": "local" },
         } })
     );
@@ -368,6 +369,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -402,6 +404,76 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         json!({ "apps": [] })
     );
     assert_eq!(kept.0.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    let (state, session, _kept, folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    let mut package = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "1",
+                "apps.starter",
+                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+            ),
+        )
+        .await,
+    )["package"]
+        .take();
+    let mut manifest: Value = serde_json::from_slice(
+        &STANDARD
+            .decode(package["manifest"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    let commands = json!([
+        { "id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "main" },
+        { "id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "main" },
+    ]);
+    manifest["commands"] = commands.clone();
+    package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
+    let reviewed = payload(
+        dispatch(
+            &state,
+            &session,
+            with("2", "apps.review", json!({ "package": package })),
+        )
+        .await,
+    );
+    let install = with(
+        "3",
+        "apps.install",
+        json!({
+            "requestId": "r1",
+            "package": package,
+            "reviewedDigest": reviewed["digest"],
+        }),
+    );
+    let installed = payload(dispatch(&state, &session, install).await);
+    assert_eq!(installed["app"]["commands"], commands);
+
+    let app = ExtensionAppId::new("notes").unwrap();
+    let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
+    let install_id = store.setup(&app).unwrap().unwrap().install_id;
+    let (conversations, _, _, _) = crate::conversation_test_support::fixture(
+        crate::conversation::application::ConversationLimits::default(),
+    );
+    let state = state.with_conversations(Arc::new(conversations));
+    for (step, listed) in [
+        (SetupStep::Project, json!([])),
+        (SetupStep::Live, commands),
+    ] {
+        store.record_step(&app, &install_id, step, None).unwrap();
+        let answer = payload(dispatch(&state, &session, request("4", "apps.installed")).await);
+        assert_eq!(answer["apps"][0]["commands"], listed, "{answer}");
+    }
 }
 
 #[tokio::test]
@@ -489,6 +561,25 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     }
     for (id, parses) in [("a", true), ("0-_", true), ("-a", false), ("A", false), ("a.b", false)] {
         assert_eq!(AppViewId::new(id).is_ok(), parses, "{id}");
+    }
+}
+
+#[test]
+fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let view = &schema["$defs"]["AppView"]["properties"];
+    let command = &schema["$defs"]["AppCommand"]["properties"];
+    for (checked, against) in [("id", "id"), ("view", "id"), ("title", "title")] {
+        for bound in ["maxLength", "pattern"] {
+            assert_eq!(command[checked][bound], view[against][bound], "{checked}");
+        }
     }
 }
 
@@ -887,6 +978,9 @@ mod credentials {
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
         }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
+        }
     }
 
     struct Fixture {
@@ -990,6 +1084,26 @@ mod credentials {
                 "{method}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
+        let fixture = fixture().await;
+        let review = fixture.install("notes", &["list"]).await;
+        let issue = |request: &str, digest: Value| {
+            fixture.call(
+                "apps.issueCredential",
+                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+            )
+        };
+        assert_eq!(
+            code_of(issue("c1", json!("0".repeat(64))).await),
+            "app_review_stale"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        let issued = payload(issue("c2", review["digest"].clone()).await);
+        assert_eq!(issued["capabilities"], json!(["list"]));
     }
 
     #[tokio::test]
@@ -1147,6 +1261,67 @@ mod credentials {
     }
 
     #[tokio::test]
+    async fn spec_plugin_019_permissions_answers_what_was_asked_for_and_what_is_off() {
+        let fixture = fixture().await;
+        fixture
+            .install_off("notes", &["send", "list", "allChats"], &["allChats"])
+            .await;
+        fixture.install("quiet", &[]).await;
+        let read = |app: &'static str| {
+            fixture.call("apps.permissions", json!({ "appId": app }))
+        };
+        assert_eq!(
+            payload(read("notes").await),
+            json!({ "requested": ["list", "send", "allChats"], "turnedOff": ["allChats"] })
+        );
+        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["allChats"]))] {
+            payload(
+                fixture
+                    .call(
+                        "apps.setPermission",
+                        json!({ "requestId": request, "appId": "notes", "permission": "allChats", "on": on }),
+                    )
+                    .await,
+            );
+            assert_eq!(payload(read("notes").await)["turnedOff"], off);
+            let issued = payload(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                    )
+                    .await,
+            );
+            let mut wanted = vec!["list", "send"];
+            wanted.extend(on.then_some("allChats"));
+            assert_eq!(issued["capabilities"], json!(wanted));
+        }
+        assert_eq!(
+            payload(read("quiet").await),
+            json!({ "requested": [], "turnedOff": [] })
+        );
+        assert_eq!(code_of(read("gone").await), "app_not_installed");
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list"]).await;
+        let recorded = fixture.kept.0.lock().unwrap().len();
+        for on in [true, false] {
+            let refused = fixture
+                .call(
+                    "apps.setPermission",
+                    json!({ "requestId": "p1", "appId": "notes", "permission": "allChats", "on": on }),
+                )
+                .await;
+            assert_eq!(code_of(refused), "app_permission_not_requested");
+        }
+        assert_eq!(fixture.kept.0.lock().unwrap().len(), recorded);
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn an_installed_app_is_issued_exactly_what_its_package_requests() {
         let fixture = fixture().await;
         let review = fixture.install("notes", &["send", "list", "create"]).await;
@@ -1267,6 +1442,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "conversations": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
@@ -1276,6 +1452,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "source": "apps.example.com",
                     "conversations": 0,
                     "running": 0,
@@ -1471,6 +1648,7 @@ mod credentials {
             "packageVersion": "1.0.0",
             "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -1684,7 +1862,7 @@ mod catalogue {
     }
 
     fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
-        ["experiments", "student-workspace"]
+        ["experiments", "side-chat", "student-workspace"]
             .iter()
             .map(|app| ((*app).to_owned(), "nessa".to_owned()))
             .chain(team.iter().map(|app| ((*app).to_owned(), "team".to_owned())))
@@ -1726,7 +1904,7 @@ mod catalogue {
         let (state, session, _kept, _folder) = admin().await;
         let entries = catalogue(&state, &session).await;
         assert_eq!(listed(&entries), with_shipped(&[]));
-        let shipped = &entries[1];
+        let shipped = &entries[2];
         assert_eq!(shipped["name"], json!(SHIPPED[0].name));
         assert_eq!(shipped["description"], json!(SHIPPED[0].description));
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
@@ -1784,6 +1962,14 @@ mod catalogue {
             json!({ "requestId": "a2", "changed": true })
         );
         let entries = catalogue(&state, &session).await;
+        let shipped = |index: usize| {
+            nessa_app_package::shipped_package(&SHIPPED[index])
+                .unwrap()
+                .manifest()
+                .package_version()
+                .to_string()
+        };
+        let (workspace, experiments, side_chat) = (shipped(0), shipped(1), shipped(2));
         assert_eq!(
             entries
                 .iter()
@@ -1794,14 +1980,15 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
-                (SHIPPED[1].name, "0.2.0", "nessa"),
-                (SHIPPED[0].name, "0.1.0", "nessa"),
+                (SHIPPED[1].name, experiments.as_str(), "nessa"),
+                (SHIPPED[2].name, side_chat.as_str(), "nessa"),
+                (SHIPPED[0].name, workspace.as_str(), "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
         );
-        assert!(entries[2].get("description").is_none());
-        assert_eq!(entries[2]["digest"], json!(digest));
+        assert!(entries[3].get("description").is_none());
+        assert_eq!(entries[3]["digest"], json!(digest));
         let read = payload(
             call(
                 &state,
@@ -1971,7 +2158,10 @@ mod catalogue {
             )
             .await,
         );
-        assert_eq!(listed(&catalogue(&state, &session).await).len(), 4);
+        assert_eq!(
+            listed(&catalogue(&state, &session).await).len(),
+            SHIPPED.len() + 2
+        );
         let read = payload(
             call(
                 &state,
@@ -2142,6 +2332,9 @@ mod admission {
             app: &ExtensionAppId,
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}", app.as_str()))
+        }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
         }
     }
 

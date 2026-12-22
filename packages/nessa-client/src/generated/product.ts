@@ -2336,6 +2336,8 @@ export interface ConversationView {
   modelChangeEffect?: ModelChangeEffect
   /** The conversation's selected catalog model, present whether or not an agent is open. */
   model: string
+  /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
+  sideOf?: string
   /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
@@ -4112,6 +4114,17 @@ export interface AppView {
   /** Where the view asks to open among the panes. */
   opens: AppViewOpens
 }
+/** Something a person can do to a thing in Nessa that an app adds. Nessa draws it. Picking it opens the view, whose page is told which thing. It allows the app nothing. */
+export interface AppCommand {
+  /** The command's name within its app, which the page is told. */
+  id: string
+  /** What Nessa calls the command, under the app's name. */
+  title: string
+  /** The kinds of thing the command is for, as the reference the page is told names it. */
+  on: ReferenceKind[]
+  /** The app's view that opens, one a pane can show. */
+  view: string
+}
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface AppReview {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
@@ -4341,6 +4354,8 @@ export interface InstalledApp {
   source?: AppSource
   /** The pages the app shows inside Nessa, as its package declares them. Empty for a dynamic app, which opens in a window of its own. */
   views: AppView[]
+  /** What the app adds to things in Nessa, as its package declares them. Empty until its setup has finished. */
+  commands: AppCommand[]
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
@@ -4358,6 +4373,18 @@ export interface AppsSetMountedParams {
   appId: string
   /** True to pin the app in the sidebar; false to unpin it. */
   sidebar: boolean
+}
+/** Read what one installed app asked for in Nessa and what the person turned off (apps.permissions). */
+export interface AppsPermissionsParams {
+  /** The installed app. */
+  appId: string
+}
+/** An installed app's permissions in Nessa, as they stand. */
+export interface AppsPermissionsResult {
+  /** What the installed package asks for, in a fixed order. Empty for an app that asks for nothing. */
+  requested: AppCapability[]
+  /** Which of those the person turned off. */
+  turnedOff: AppCapability[]
 }
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
 export interface AppsSetPermissionParams {
@@ -4514,12 +4541,14 @@ export interface AppsUninstallResult {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
 }
-/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. */
+/** Issue the credential an installed app signs in with (apps.issueCredential). It holds exactly the capabilities the installed package requests, and it ends any credential issued to that app before, in the same step. With a digest it is issued only for that version, so a program is never handed the sign-in of the version after it. */
 export interface AppsIssueCredentialParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
+  /** The version the sign-in is for. Another version installed is refused app_review_stale, and nothing is issued or revoked. Absent means the installed version. */
+  digest?: string
 }
 /** The credential apps.issueCredential issued. The secret is answered only here, once: a retry of the same request is refused app_credential_conflict. */
 export interface AppsIssueCredentialResult {
@@ -4623,7 +4652,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed, or was only half removed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or its removal began and has not finished (uninstall it again), or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. app_source_missing: apps.approveVersion was given a package whose manifest names no source, a local app the team can't vouch for; nothing was kept. app_request_conflict: apps.blockSource was given a request id already used for another domain or answer, or one that never finished and whose rule another change has replaced since; nothing was changed, so ask again with a new request id. app_permission_not_requested: apps.setPermission named a permission the installed package does not ask for; nothing was changed. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -4645,6 +4674,7 @@ export const AppsErrorCode = {
   AppTeamRulesFull: "app_team_rules_full",
   AppSourceMissing: "app_source_missing",
   AppRequestConflict: "app_request_conflict",
+  AppPermissionNotRequested: "app_permission_not_requested",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -7053,6 +7083,10 @@ export interface ConversationForkParams {
   requestId: string
   /** The conversation to copy, which must be the caller's own. */
   sourceConversationId: string
+  /** What the new conversation is called, as conversation.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
+  title?: string
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
 export interface ConversationSetModelResult {
@@ -10778,7 +10812,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 371,
+  maxReadyMethods: 372,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11153,6 +11187,7 @@ export const ProductMethod = {
   AppsApproveVersion: "apps.approveVersion",
   AppsBlockSource: "apps.blockSource",
   AppsSetMounted: "apps.setMounted",
+  AppsPermissions: "apps.permissions",
   AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
@@ -11550,6 +11585,7 @@ export const productReadyMethods = [
   "apps.approveVersion",
   "apps.blockSource",
   "apps.setMounted",
+  "apps.permissions",
   "apps.setPermission",
   "apps.issueCredential",
   "apps.revokeCredentials",
@@ -11925,6 +11961,7 @@ export const productMethodGrants = {
   "apps.approveVersion": "org.policy.set",
   "apps.blockSource": "org.policy.set",
   "apps.setMounted": "credential.manage",
+  "apps.permissions": "credential.manage",
   "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",

@@ -13,6 +13,8 @@ import { Button } from "@nessa-ui/react/button"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { AppCommands } from "../../installed-apps/ui/app-commands"
+import { AppPermissions } from "../../installed-apps/ui/app-permissions"
 import { useAppCatalogue } from "../../installed-apps/ui/use-app-catalogue"
 import { appName } from "../../installed-apps/model/app-name"
 import { setupIsLive } from "../../installed-apps/model/setup-sheet"
@@ -533,6 +535,36 @@ function PluginPage({
           ))}
         </section>
       ))}
+      {card.app === undefined ? null : (
+        <section className="settings-plugin-parts" data-plugin-commands="">
+          <AppCommands
+            key={card.app.appId}
+            appId={card.app.appId}
+            heading={(count) => (
+              <h3 className="settings-plugin-parts-heading">
+                Commands on a chat
+                <span>{count}</span>
+              </h3>
+            )}
+          />
+        </section>
+      )}
+      {card.app === undefined ? null : (
+        <section className="settings-plugin-parts">
+          <AppPermissions
+            key={card.app.appId}
+            appId={card.app.appId}
+            digest={card.app.digest}
+            name={card.name}
+            heading={(count) => (
+              <h3 className="settings-plugin-parts-heading">
+                {pluginPartWords.askInNessa}
+                {count === undefined ? null : <span>{count}</span>}
+              </h3>
+            )}
+          />
+        </section>
+      )}
     </div>
   )
 }

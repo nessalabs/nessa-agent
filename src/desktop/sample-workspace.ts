@@ -112,7 +112,7 @@ export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
     }),
     terminals: inMemoryTerminals({ now }),
     installedApps: sampleInstalledApps({
-      installed: ["student-workspace", "lab-notes"],
+      installed: ["student-workspace", "lab-notes", "side-chat"],
       pinned: ["student-workspace"],
     }),
   }

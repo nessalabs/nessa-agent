@@ -24,6 +24,7 @@ use crate::domain::{
 };
 use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
 use crate::mcp_servers::decision_helper_tools;
+use crate::mcp_servers::helper_answers;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
@@ -1681,6 +1682,7 @@ async fn run(
             service
                 .helper_read_project_context(source.conversation(), &source.caller(), asking_conv)
                 .await
+                .map(helper_answers::fitted_context)
                 .map_err(code)
         }
         HELPER_READ_CHAT_TOOL => {
@@ -1705,6 +1707,7 @@ async fn run(
             service
                 .helper_read_chat(source.conversation(), &source.caller(), target, args.limit)
                 .await
+                .map(helper_answers::fitted_chat)
                 .map_err(code)
         }
         HELPER_LIST_PROJECT_ARTIFACTS_TOOL => {
@@ -1762,6 +1765,7 @@ async fn run(
                     args.version,
                 )
                 .await
+                .map(helper_answers::fitted_artifact)
                 .map_err(code)
         }
         HELPER_NOTES_EDIT_TOOL => {
@@ -2150,7 +2154,11 @@ enum Page {
 
 /// The largest `n` in `low..=high` for which `fits(n)`, given `fits(low)`
 /// and that a larger `n` never fits once a smaller one does not.
-fn most_that_fits(mut low: usize, mut high: usize, fits: impl Fn(usize) -> bool) -> usize {
+pub(super) fn most_that_fits(
+    mut low: usize,
+    mut high: usize,
+    fits: impl Fn(usize) -> bool,
+) -> usize {
     while low < high {
         let middle = low + (high - low).div_ceil(2);
         if fits(middle) {

@@ -6,6 +6,13 @@ export type TabKind = ProjectTab["kind"] | "lead"
 
 export type TabCommand = "newTab" | "focusAddress" | "closeTab" | "parkTab"
 
+export const tabKeyNames: Readonly<Record<TabCommand, string>> = {
+  newTab: "New tab",
+  focusAddress: "Go to the address",
+  closeTab: "Close tab",
+  parkTab: "Park tab",
+}
+
 export type TabSurface = "window" | "browser"
 
 const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({

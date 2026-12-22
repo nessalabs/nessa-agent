@@ -173,6 +173,7 @@ async function openTerminal(page, within) {
 const appPaneSources = [
   "src/desktop/workspace/ui/panes/app-pane.",
   "src/desktop/installed-apps/ui/mounted-app-page.",
+  "src/desktop/installed-apps/ui/keeps-picks.tsx",
   "src/desktop/widgets/app/ui/sandboxed-document-frame.tsx",
 ]
 
@@ -186,16 +187,20 @@ async function openAppPane(page, query) {
   await page.waitForTimeout(400)
 }
 
-async function issuesLayout(page) {
+async function reloadedInTheme(page, ready = css.workspace) {
   const dark = await page.evaluate(() =>
     document.documentElement.classList.contains("dark"),
   )
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.locator(ready).waitFor()
+  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+}
+
+async function issuesLayout(page) {
   await page.evaluate(() =>
     localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
   )
-  await page.reload({ waitUntil: "domcontentloaded" })
-  await page.locator(".issues-side").waitFor()
-  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+  await reloadedInTheme(page, ".issues-side")
 }
 
 export const screens = [
@@ -213,6 +218,33 @@ export const screens = [
       "src/desktop/installed-apps/ui/mounted-app-rows.tsx",
       "src/desktop/installed-apps/ui/mounted-app-menu.tsx",
     ],
+  },
+  {
+    name: "side-chat-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openAppPane(page, "Side chat"),
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
+    name: "side-chat-refused",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Start side chat" }).click()
+      await page
+        .locator(".workspace-app-pane")
+        .frameLocator("iframe[data-mounted-app-frame]")
+        .frameLocator("iframe")
+        .getByRole("button", { name: "Try again" })
+        .waitFor()
+      await page.mouse.move(900, 500)
+      await page.waitForTimeout(400)
+    },
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
   },
   {
     name: "app-pane-narrow",
@@ -320,6 +352,84 @@ export const screens = [
       await page.getByRole("menuitem", { name: "Project settings…" }).waitFor()
     },
     sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
+  },
+  {
+    name: "chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.locator("[data-chat-commands]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/session-actions.tsx",
+    ],
+  },
+  {
+    name: "chat-header-plugin-button",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.evaluate(() =>
+        localStorage.setItem(
+          "nessa.desktop.plugin-commands",
+          JSON.stringify([
+            {
+              appId: "lab-notes",
+              command: "note",
+              button: true,
+              shortcut: { code: "KeyY", command: true, shift: true },
+            },
+          ]),
+        ),
+      )
+      await reloadedInTheme(page)
+      await page.locator("[data-session-row]").first().click()
+      await page.mouse.move(900, 500)
+      await page.locator("[data-chat-command-button]").first().focus()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/use-chat-commands.ts",
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/workspace/ui/panes/pane-header.tsx",
+    ],
+  },
+  {
+    name: "issues-chat-menu-plugin-commands",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page.locator(".issues-side-new").click()
+      const box = page.getByPlaceholder("Ask anything or enter a web address")
+      await box.fill("Tidy the release notes")
+      await box.press("Enter")
+      const row = page.locator(".issues-side-row[data-space]").first()
+      await row.waitFor()
+      for (let tries = 0; tries < 20; tries += 1) {
+        await row.click({ button: "right" })
+        const names = await page.getByRole("menuitem").allTextContents()
+        const commands = await page
+          .locator("[data-chat-commands] [role=menuitem]")
+          .allTextContents()
+        if (commands.length > 0) {
+          if (names.slice(-commands.length).join() !== commands.join())
+            throw new Error(`a plugin's command comes before ${names.at(-1)}`)
+          return
+        }
+        await page.keyboard.press("Escape")
+        await page.waitForTimeout(500)
+      }
+      throw new Error("the new chat's menu has no plugin commands")
+    },
+    sources: [
+      "src/desktop/workspace/ui/chat-commands.tsx",
+      "src/desktop/issues/ui/general-tabs.tsx",
+    ],
   },
   {
     name: "chat-image-tile",
@@ -1112,6 +1222,49 @@ export const screens = [
     ],
   },
   {
+    name: "settings-plugins-permissions",
+    page: "/settings-preview.html?view=plugins&apps=lab",
+    ready: '[data-plugin="app:lab-notes"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
+      await page.locator('[data-app-permission="allChats"]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/model/app-permissions.ts",
+      "src/desktop/installed-apps/ui/app-permissions.",
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/use-app-permissions.ts",
+      "src/desktop/settings/ui/plugins-tab.",
+    ],
+  },
+  {
+    name: "settings-plugins-commands",
+    page: "/settings-preview.html?view=plugins&apps=lab",
+    ready: '[data-plugin="app:lab-notes"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
+      await page.locator('[data-command-button="note"] [role=switch]').click()
+      const ask = async (command, chord) => {
+        await page
+          .locator(`[data-command-shortcut="${command}"] [data-command-shortcut-action]`)
+          .click()
+        await page.keyboard.press(chord)
+      }
+      await ask("note", "ControlOrMeta+Shift+KeyY")
+      await ask("compare", "ControlOrMeta+Shift+KeyA")
+      await page.locator('[data-command-shortcut="compare"] [role=alert]').waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/adapters/command-choices.ts",
+      "src/desktop/installed-apps/model/command-choices.ts",
+      "src/desktop/installed-apps/ui/app-commands.",
+      "src/desktop/installed-apps/ui/use-chat-commands.ts",
+      "src/desktop/settings/ui/plugins-tab.tsx",
+    ],
+  },
+  {
     name: "settings-plugins-catalogue",
     page: "/settings-preview.html?view=plugins&apps=none",
     ready: '[data-plugins-section="team"] [data-plugin-add]',
@@ -1175,6 +1328,7 @@ export const screens = [
     },
     sources: [
       "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/settings/ui/settings-layout.tsx",
@@ -1192,6 +1346,7 @@ export const screens = [
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/settings/ui/settings.css",
     ],
@@ -2602,6 +2757,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2614,6 +2770,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2626,6 +2783,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2638,6 +2796,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
@@ -2650,6 +2809,7 @@ export const screens = [
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
       "src/desktop/installed-apps/ui/setup-sheet.tsx",
       "src/desktop/installed-apps/ui/setup-sheet.css",
       "src/desktop/installed-apps/ui/setup-sheet.states.tsx",

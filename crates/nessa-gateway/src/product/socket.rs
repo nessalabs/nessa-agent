@@ -3545,6 +3545,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AppsApproveVersion
         | ProductMethod::AppsBlockSource
         | ProductMethod::AppsSetMounted
+        | ProductMethod::AppsPermissions
         | ProductMethod::AppsSetPermission
         | ProductMethod::AppsIssueCredential
         | ProductMethod::AppsRevokeCredentials

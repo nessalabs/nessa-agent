@@ -31,9 +31,7 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
   root = createRoot(host)
   act(() => root?.render(<SetupSheet state={state} dispatch={() => {}} />))
   const cards = [
-    ...document.querySelectorAll(
-      '.setup-sheet-critical [data-slot="settings-group-card"]',
-    ),
+    ...document.querySelectorAll('.ask-cards-critical [data-slot="settings-group-card"]'),
   ]
   expect(cards).toHaveLength(3)
   for (const card of cards) {
