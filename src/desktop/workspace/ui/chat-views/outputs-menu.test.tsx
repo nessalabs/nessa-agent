@@ -16,6 +16,7 @@ import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import type { FilePart } from "../../model/transcript"
 import { AppNotPlacedError } from "../../../installed-apps/adapters/installed-apps-gateway"
+import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "./outputs-menu"
 
 const held = vi.hoisted(() => ({
@@ -74,7 +75,9 @@ function Menu() {
     <>
       <DropdownMenu open modal={false}>
         <DropdownMenuTrigger>Menu</DropdownMenuTrigger>
-        <DropdownMenuContent>{menu}</DropdownMenuContent>
+        <DropdownMenuContent>
+          <DropdownMenuItems>{menu}</DropdownMenuItems>
+        </DropdownMenuContent>
       </DropdownMenu>
       {dialogs}
     </>

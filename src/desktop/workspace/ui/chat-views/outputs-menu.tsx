@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@nessa-ui/react/dropdown-menu"
 import { useReadHeldFile } from "../../../../conversation"
 import { openOutputWindow, toBase64 } from "../../../../host"
 import {
@@ -10,6 +9,7 @@ import {
 } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
+import { MenuItem, MenuSeparator } from "../../../ui/menu"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import "./outputs-menu.css"
 import {
@@ -120,7 +120,7 @@ export function useOutputsMenu({
         {groups.map((group, index) => (
           <Group key={group.join()} separated={index > 0}>
             {group.map((action) => (
-              <DropdownMenuItem
+              <MenuItem
                 key={action}
                 data-output-action={action}
                 variant={action === "delete" ? "destructive" : "default"}
@@ -131,7 +131,7 @@ export function useOutputsMenu({
                 {action === "installApp" ? (
                   <span className="outputs-menu-tag">Beta</span>
                 ) : null}
-              </DropdownMenuItem>
+              </MenuItem>
             ))}
           </Group>
         ))}
@@ -200,7 +200,7 @@ export function useOutputsMenu({
 function Group({ separated, children }: { separated: boolean; children: ReactNode }) {
   return (
     <>
-      {separated ? <DropdownMenuSeparator /> : null}
+      {separated ? <MenuSeparator /> : null}
       {children}
     </>
   )
