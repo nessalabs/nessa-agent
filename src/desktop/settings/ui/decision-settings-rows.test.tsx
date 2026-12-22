@@ -6,7 +6,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { DecisionSettings } from "@nessa/client"
 import type { DecisionSettingsGateway } from "../adapters/decision-settings-gateway"
 import { DecisionSettingsRows } from "./decision-settings-rows"
-import { DecisionSettingsProvider } from "./settings-wiring"
+import { environmentChatSettings } from "../adapters/environment-settings-gateway"
+import type { EnvironmentList } from "../application/environment-settings"
+import {
+  EnvironmentsProvider,
+  type WorkspaceSettingsGateways,
+} from "./environment-context"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -41,12 +46,33 @@ function keeping(
 
 const settle = () => act(async () => {})
 
+const environments: EnvironmentList = {
+  list: () => [{ id: "local", name: "This Mac", online: true, keepsPeople: true }],
+  subscribe: () => () => {},
+}
+
+function settingsOver(decisionSettings: DecisionSettingsGateway) {
+  const gatewaysOf = () => ({ decisionSettings }) as unknown as WorkspaceSettingsGateways
+  return {
+    environments,
+    descriptionsOf: undefined,
+    gatewaysOf,
+    chat: environmentChatSettings(environments, gatewaysOf),
+  }
+}
+
 async function draw(gateway: DecisionSettingsGateway | undefined) {
+  const source = gateway && settingsOver(gateway)
   act(() =>
     root.render(
-      <DecisionSettingsProvider gateway={gateway}>
+      <EnvironmentsProvider
+        source={source}
+        decisions={gateway}
+        host={{ kind: "local", name: "This Mac" }}
+        newId={() => "id"}
+      >
         <DecisionSettingsRows />
-      </DecisionSettingsProvider>,
+      </EnvironmentsProvider>,
     ),
   )
   await settle()

@@ -6,14 +6,10 @@ import {
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
-import { leadOf, selectHeldPages } from "./project-tabs-root"
+import { channelOfPlace, leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
 import { spaceOf } from "../../model/space"
-import {
-  defaultChannelOf,
-  type WorkspaceState,
-} from "../../../workspace/application/workspace-state"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -66,10 +62,6 @@ export function selectTab(project: string, tab: string): WorkspaceCommand {
 export function closeTab(project: string, tab: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
-}
-
-export function channelOfPlace(workspace: WorkspaceState, project: string): string {
-  return isProject(project) ? project : defaultChannelOf(workspace)
 }
 
 function mayOpenChat(state: unknown, space: string): boolean {

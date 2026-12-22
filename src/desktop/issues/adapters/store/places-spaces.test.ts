@@ -14,7 +14,7 @@ import {
   tabsOf,
   type PlacesState,
 } from "./places-slice"
-import { drawnConversation } from "./project-tabs-root"
+import { channelOfDraft, drawnConversation } from "./project-tabs-root"
 import {
   askInNewChat,
   newChatInNewTab,
@@ -501,5 +501,57 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
       }),
     )
     expect(tabsOf(store.getState().issues.places, librarySpace).front).toBe("history")
+  })
+})
+
+describe("[SPACE-005|property] where a new chat is filed", () => {
+  it.each([loose, librarySpace])(
+    "files a chat asked in %s with no project",
+    async (at) => {
+      const index = testIndex()
+      const source = fakeSource({
+        ...index,
+        channels: [
+          ...index.channels,
+          {
+            id: "gateway-conversations",
+            name: "Conversations",
+            sectionId: "labs",
+            private: false,
+            topic: "",
+          },
+        ],
+      })
+      const store = testStore(source)
+      await store.dispatch(loadWorkspace())
+      await settle()
+      store.dispatch(showProject("gateway"))
+      store.dispatch(showProject(at))
+      store.dispatch(placesActions.newTabAdded({ project: at }))
+      const { front } = tabsOf(store.getState().issues.places, at)
+      store.dispatch(askInNewChat(at, "hello", front))
+      await settle()
+      const sent = source.calls.filter(([method]) => method === "send")
+      expect(sent).toHaveLength(1)
+      expect(sent[0][1]).toMatchObject({ start: { channelId: "gateway-conversations" } })
+    },
+  )
+
+  it("makes a chat again on the computer it was started on", () => {
+    const sessionId = "gw:box:s-1"
+    const opened = [
+      placesActions.newTabAdded({ project: librarySpace }),
+      placesActions.newTabChosen({
+        project: librarySpace,
+        tab: "new:1",
+        choice: { kind: "chat", sessionId },
+        draftId,
+      }),
+    ].reduce<PlacesState>(placesReducer, start())
+    const drawn = drawnConversation(opened)
+    expect(drawn).toEqual({ kind: "chat", project: librarySpace, sessionId })
+    expect(channelOfDraft(librarySpace, sessionId)).toBe("gw:box:gateway-conversations")
+    expect(channelOfDraft(librarySpace, "s-1")).toBe("gateway-conversations")
+    expect(channelOfDraft(project, sessionId)).toBe(project)
   })
 })

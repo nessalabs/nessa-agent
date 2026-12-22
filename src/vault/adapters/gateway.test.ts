@@ -7,12 +7,20 @@ it("preserves committed-with-audit-failure without replay or status refresh", as
       new NessaRpcError("vault_changed_audit_unavailable", "synthetic secret"),
     )
   })
+  const at = async (state: "locked" | "unlocked") => ({
+    state,
+    shortPassword: true,
+    retryAfterSeconds: 0,
+  })
   const vault: VaultApi = {
     changePassphrase: request,
-    status: async () => ({ state: "locked" }),
-    setup: async () => ({ state: "unlocked" }),
-    unlock: async () => ({ state: "unlocked" }),
-    lock: async () => ({ state: "locked" }),
+    status: () => at("locked"),
+    setup: () => at("unlocked"),
+    unlock: () => at("unlocked"),
+    unlockWithRecoveryCode: () => at("unlocked"),
+    confirmRecoveryCode: () => at("unlocked"),
+    makeRecoveryCode: async () => ({ code: "" }),
+    lock: () => at("locked"),
   }
   const source = gatewayVault(async () => ({ vault }))
   await expect(

@@ -102,7 +102,7 @@ import {
   NativeHooksProvider,
   NessaCloudProvider,
   NessaCloudWebhooksProvider,
-  DecisionSettingsProvider,
+  EnvironmentsProvider,
   TerminalResumeProvider,
   PermissionRulesProvider,
   VoiceKeyProvider,
@@ -577,6 +577,9 @@ function startWindow(
                                                         available={environment.mockAgents}
                                                       >
                                                         <AgentRuntimesProvider
+                                                          descriptionsOf={
+                                                            dependencies.agentDescriptionsOf
+                                                          }
                                                           gateway={
                                                             dependencies.agentRuntimes
                                                           }
@@ -584,10 +587,16 @@ function startWindow(
                                                           pickFile={agentProgramPicker}
                                                           newId={dependencies.newId}
                                                         >
-                                                          <DecisionSettingsProvider
-                                                            gateway={
+                                                          <EnvironmentsProvider
+                                                            source={
+                                                              dependencies.settingsEnvironments
+                                                            }
+                                                            decisions={
                                                               dependencies.decisionSettings
                                                             }
+                                                            host={runtimeHost}
+                                                            pickFile={agentProgramPicker}
+                                                            newId={dependencies.newId}
                                                           >
                                                             <TerminalResumeProvider
                                                               gateway={
@@ -787,7 +796,7 @@ function startWindow(
                                                                 </PermissionGrantsProvider>
                                                               </PermissionRulesProvider>
                                                             </TerminalResumeProvider>
-                                                          </DecisionSettingsProvider>
+                                                          </EnvironmentsProvider>
                                                         </AgentRuntimesProvider>
                                                       </LaunchSourcesProvider>
                                                     </NativeHooksProvider>

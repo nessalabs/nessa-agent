@@ -19,5 +19,12 @@ pub const VAULT_ERROR_CODES: &[&str] = &[
     "vault_change_not_confirmed",
     "vault_change_not_confirmed_audit_unavailable",
     "vault_changed_audit_unavailable",
+    "vault_device_key_missing",
+    "vault_device_key_unavailable",
+    "vault_recovery_code_needed",
+    "vault_recovery_code_invalid",
+    "vault_wrong_recovery_code",
+    "vault_recovery_code_not_confirmed",
+    "vault_password_change_needed",
 ];
 pub const VAULT_PASSPHRASE_CHANGE_STATES: &[&str] = &["locked"];

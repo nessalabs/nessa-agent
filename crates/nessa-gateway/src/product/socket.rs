@@ -3706,6 +3706,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::VaultSetup
         | ProductMethod::VaultUnlock
         | ProductMethod::VaultChangePassphrase
+        | ProductMethod::VaultMakeRecoveryCode
+        | ProductMethod::VaultConfirmRecoveryCode
+        | ProductMethod::VaultUnlockWithRecoveryCode
         | ProductMethod::VaultLock => {
             Box::pin(async move { super::vault::dispatch(state, frame).await })
         }

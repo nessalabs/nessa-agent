@@ -1,6 +1,18 @@
 {
   "excluded": [
     {
+      "method": "vault.makeRecoveryCode",
+      "reason": "A recovery code is shown once, to the person, in Nessa's own window. No agent, CLI or MCP call is answered one."
+    },
+    {
+      "method": "vault.confirmRecoveryCode",
+      "reason": "Types back the code made on the same connection, which only Nessa's own window can hold. One call has no code to confirm."
+    },
+    {
+      "method": "vault.unlockWithRecoveryCode",
+      "reason": "A recovery code is typed by the person into Nessa's own window, never into an agent, a command line or an MCP call."
+    },
+    {
       "method": "issue.slot",
       "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read."
     },

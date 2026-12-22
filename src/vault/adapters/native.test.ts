@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 const host = vi.hoisted(() => ({ vaultCommand: vi.fn(), vaultBiometrics: vi.fn() }))
 vi.mock("../../host", () => host)
 import { nativeVault } from "./native"
+const standing = { shortPassword: true, retryAfterSeconds: 0 }
 describe("native vault transport", () => {
   it("coalesces mount replay reads without replaying passphrase commands", async () => {
     let resolve!: (value: unknown) => void
@@ -14,9 +15,12 @@ describe("native vault transport", () => {
     const second = nativeVault.status()
     expect(second).toBe(first)
     expect(host.vaultCommand).toHaveBeenCalledTimes(1)
-    resolve({ ok: true, status: { state: "unlocked" } })
+    resolve({ ok: true, status: { state: "unlocked", ...standing } })
     expect(await first).toBe("unlocked")
-    host.vaultCommand.mockResolvedValue({ ok: true, status: { state: "unlocked" } })
+    host.vaultCommand.mockResolvedValue({
+      ok: true,
+      status: { state: "unlocked", ...standing },
+    })
     await nativeVault.unlock("private passphrase words")
     await nativeVault.unlock("private passphrase words")
     expect(host.vaultCommand).toHaveBeenCalledTimes(3)
@@ -24,6 +28,17 @@ describe("native vault transport", () => {
   it("drops arbitrary native failure messages", async () => {
     host.vaultCommand.mockResolvedValue({ ok: false, code: "bad private payload" })
     await expect(nativeVault.status()).rejects.toThrow("vault_unavailable")
+  })
+  it.each([
+    { state: "locked" },
+    { state: "locked", ...standing, retryAfterSeconds: "30" },
+    { state: "locked", ...standing, recoveryCodeSetAt: null },
+    { state: "locked", ...standing, code: "synthetic" },
+  ])("refuses a status that is not exactly one", async (status) => {
+    host.vaultCommand.mockResolvedValueOnce({ ok: true, status })
+    await expect(nativeVault.status()).rejects.toMatchObject({
+      code: "vault_unavailable",
+    })
   })
   it("does not replay a change after native timeout or malformed response", async () => {
     host.vaultCommand.mockClear()
@@ -79,7 +94,10 @@ describe("native Touch ID transport", () => {
   const biometrics = nativeVault.biometrics!
   it("asks the host to remember only when told to", async () => {
     host.vaultCommand.mockClear()
-    host.vaultCommand.mockResolvedValue({ ok: true, status: { state: "unlocked" } })
+    host.vaultCommand.mockResolvedValue({
+      ok: true,
+      status: { state: "unlocked", ...standing },
+    })
     await nativeVault.unlock("private passphrase words")
     await nativeVault.unlock("private passphrase words", true)
     expect(host.vaultCommand.mock.calls).toEqual([
@@ -102,7 +120,7 @@ describe("native Touch ID transport", () => {
   it("answers a fingerprint unlock as the vault's reply, and keeps only known refusals", async () => {
     host.vaultBiometrics.mockResolvedValueOnce({
       ok: true,
-      status: { state: "unlocked" },
+      status: { state: "unlocked", ...standing },
     })
     expect(await biometrics.unlock()).toBe("unlocked")
     host.vaultBiometrics.mockResolvedValueOnce({

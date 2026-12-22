@@ -7400,6 +7400,12 @@ export type VaultState = (typeof VaultState)[keyof typeof VaultState]
 export interface VaultStatus {
   /** Whether protected local credentials are unconfigured, locked, or available to this app session. */
   state: VaultState
+  /** Whether this computer has a key store, so a password under minimumAloneCharacters (defaults/vault-contract.json) is taken once a recovery code is saved. */
+  shortPassword: boolean
+  /** Seconds until the gateway takes another password after wrong ones. A recovery code never waits. */
+  retryAfterSeconds: number
+  /** When the recovery code that opens this vault was set, in milliseconds since the Unix epoch. Absent when it has none. */
+  recoveryCodeSetAt?: number
 }
 /** A confirmed passphrase change seals the vault; explicitly unlock again with the new phrase. */
 export const VaultPassphraseChangeState = { Locked: "locked" } as const
@@ -7415,7 +7421,17 @@ export interface VaultPassphraseParams {
   /** Transient secret input, never logged or saved. Strength and byte bounds are owned by defaults/vault-contract.json. */
   passphrase: string
 }
-/** Redacted local-vault failures. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
+/** A new recovery code for the person to write down. It opens nothing until vault.confirmRecoveryCode is sent the same code on this connection. */
+export interface VaultRecoveryCode {
+  /** Seven groups of four letters and digits joined by dashes. Never logged or saved by the gateway. */
+  code: string
+}
+/** A recovery code the person typed. Case, spaces, dashes and look-alike letters are forgiven. */
+export interface VaultRecoveryCodeParams {
+  /** Transient secret input, never logged or saved. */
+  code: string
+}
+/** Redacted local-vault failures. vault_device_key_missing: this computer's key store has no key for this vault, so only the recovery code opens it. vault_device_key_unavailable: this computer has no key store, or it would not answer. vault_recovery_code_needed: a short password needs a recovery code made and typed back first. vault_recovery_code_invalid: the code was mistyped. vault_wrong_recovery_code: a well-formed code for something else. vault_recovery_code_not_confirmed: the new code may or may not open the vault, which is locked now. vault_password_change_needed: this vault was opened with a recovery code or has an older password, so set a password first. Wrong passphrase can also mean damaged authenticated ciphertext; no failure resets the vault. */
 export const VaultErrorCode = {
   VaultUnavailable: "vault_unavailable",
   VaultForbidden: "vault_forbidden",
@@ -7435,6 +7451,13 @@ export const VaultErrorCode = {
   VaultChangeNotConfirmed: "vault_change_not_confirmed",
   VaultChangeNotConfirmedAuditUnavailable: "vault_change_not_confirmed_audit_unavailable",
   VaultChangedAuditUnavailable: "vault_changed_audit_unavailable",
+  VaultDeviceKeyMissing: "vault_device_key_missing",
+  VaultDeviceKeyUnavailable: "vault_device_key_unavailable",
+  VaultRecoveryCodeNeeded: "vault_recovery_code_needed",
+  VaultRecoveryCodeInvalid: "vault_recovery_code_invalid",
+  VaultWrongRecoveryCode: "vault_wrong_recovery_code",
+  VaultRecoveryCodeNotConfirmed: "vault_recovery_code_not_confirmed",
+  VaultPasswordChangeNeeded: "vault_password_change_needed",
 } as const
 export type VaultErrorCode = (typeof VaultErrorCode)[keyof typeof VaultErrorCode]
 /** Connect a user-owned Boat account. The gateway validates the token and its release worker image, configures its dedicated agent environment, then encrypts the token in the unlocked vault. Does not authenticate a model subscription. */
@@ -11894,7 +11917,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 429,
+  maxReadyMethods: 432,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -12350,6 +12373,9 @@ export const ProductMethod = {
   VaultSetup: "vault.setup",
   VaultUnlock: "vault.unlock",
   VaultChangePassphrase: "vault.changePassphrase",
+  VaultMakeRecoveryCode: "vault.makeRecoveryCode",
+  VaultConfirmRecoveryCode: "vault.confirmRecoveryCode",
+  VaultUnlockWithRecoveryCode: "vault.unlockWithRecoveryCode",
   VaultLock: "vault.lock",
   BoatStatus: "boat.status",
   BoatSave: "boat.save",
@@ -12808,6 +12834,9 @@ export const productReadyMethods = [
   "vault.setup",
   "vault.unlock",
   "vault.changePassphrase",
+  "vault.makeRecoveryCode",
+  "vault.confirmRecoveryCode",
+  "vault.unlockWithRecoveryCode",
   "vault.lock",
   "boat.status",
   "boat.save",
@@ -13241,6 +13270,9 @@ export const productMethodGrants = {
   "vault.setup": "credential.manage",
   "vault.unlock": "credential.manage",
   "vault.changePassphrase": "credential.manage",
+  "vault.makeRecoveryCode": "credential.manage",
+  "vault.confirmRecoveryCode": "credential.manage",
+  "vault.unlockWithRecoveryCode": "credential.manage",
   "vault.lock": "credential.manage",
   "boat.status": "credential.manage",
   "boat.save": "credential.manage",

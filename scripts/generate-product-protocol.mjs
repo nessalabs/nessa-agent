@@ -705,10 +705,7 @@ for (const [published, constant] of [
     )
 }
 const maxTabUrlBytes = Number(
-  readFileSync(
-    new URL("../crates/nessa-gateway/src/product/app_tabs.rs", import.meta.url),
-    "utf8",
-  )
+  readFileSync(resolve(root, "crates/nessa-gateway/src/product/app_tabs.rs"), "utf8")
     .match(/pub const MAX_TAB_URL_BYTES: usize = ([0-9_]+);/)?.[1]
     .replaceAll("_", ""),
 )

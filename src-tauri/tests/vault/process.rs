@@ -29,7 +29,7 @@ fn timeout_reaps_a_stalled_child_and_a_stale_timeout_cannot_kill_its_replacement
     let starts = root.path().join("starts");
     let quote =
         |path: &std::path::Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
-    let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nwhile IFS= read -r command; do\nif [ ! -e {} ]; then\nprintf x > {}\nIFS= read -r stalled || exit 0\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\"}}}}\\n'\nfi\ndone\n",quote(&starts),quote(&marker),quote(&marker));
+    let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nwhile IFS= read -r command; do\nif [ ! -e {} ]; then\nprintf x > {}\nIFS= read -r stalled || exit 0\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\",\"shortPassword\":true,\"retryAfterSeconds\":0}}}}\\n'\nfi\ndone\n",quote(&starts),quote(&marker),quote(&marker));
     crate::test_executable::install(&binary, &script);
     let vault = Arc::new(NativeVault::new(
         binary,
@@ -96,7 +96,7 @@ fn only_status_reconnects_once_after_a_redacted_transport_failure() {
         let marker = root.path().join("first");
         let quote =
             |path: &std::path::Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
-        let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '{{\"ok\":false,\"code\":\"vault_unavailable\"}}\\n'\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\"}}}}\\n'\nfi\nIFS= read -r end\n",quote(&starts),quote(&marker),quote(&marker));
+        let script=format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '{{\"ok\":false,\"code\":\"vault_unavailable\"}}\\n'\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\",\"shortPassword\":true,\"retryAfterSeconds\":0}}}}\\n'\nfi\nIFS= read -r end\n",quote(&starts),quote(&marker),quote(&marker));
         crate::test_executable::install(&binary, &script);
         let vault = NativeVault::new(
             binary,
@@ -205,6 +205,7 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         "{\"ok\":true}",
         "{\"ok\":true,\"status\":{\"state\":\"unlocked\"}}",
         "{\"ok\":true,\"status\":{\"state\":\"unrecognized\"}}",
+        "{\"ok\":true,\"status\":{\"state\":\"locked\",\"shortPassword\":true}}",
         "{\"code\":\"vault_change_unchanged\"}",
         "{\"ok\":\"false\",\"code\":\"vault_change_unchanged\"}",
         "{\"ok\":false,\"code\":\"unrecognized-code\"}",
@@ -220,7 +221,7 @@ fn wrong_closed_change_replies_retire_the_child_before_late_answers_can_bleed() 
         let quote =
             |path: &std::path::Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
         let invalid = invalid.replace('\'', "'\\''");
-        let script = format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nprintf x >> {}\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '%s\\n' '{}'\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"unlocked\"}}}}\\n'\nIFS= read -r late || exit 0\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\"}}}}\\n'\nIFS= read -r end\nfi\n",quote(&starts),quote(&calls),quote(&first),quote(&first),invalid);
+        let script = format!("#!/bin/sh\nIFS= read -r init || exit 1\nprintf x >> {}\nprintf '{{\"ready\":true}}\\n'\nIFS= read -r command || exit 1\nprintf x >> {}\nif [ ! -e {} ]; then\nprintf x > {}\nprintf '%s\\n' '{}'\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"unlocked\"}}}}\\n'\nIFS= read -r late || exit 0\nelse\nprintf '{{\"ok\":true,\"status\":{{\"state\":\"locked\",\"shortPassword\":true,\"retryAfterSeconds\":0}}}}\\n'\nIFS= read -r end\nfi\n",quote(&starts),quote(&calls),quote(&first),quote(&first),invalid);
         crate::test_executable::install(&binary, &script);
         let vault = NativeVault::new(
             binary,
