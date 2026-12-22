@@ -79,6 +79,7 @@ export async function builtApp(world: World, abort: AbortSignal): Promise<BuiltA
       "#!/bin/sh",
       "set -eu",
       '[ "$#" -eq 3 ] && [ "$1" = dpkg ] && [ "$2" = -i ]',
+      'rm -rf "$NESSA_EVAL_INSTALLED/usr"',
       'dpkg-deb --extract "$3" "$NESSA_EVAL_INSTALLED"',
       'echo "$3" >> "$NESSA_EVAL_INSTALLED/installs"',
       "",

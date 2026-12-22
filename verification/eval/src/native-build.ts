@@ -107,7 +107,7 @@ async function signingKey(name: string) {
 }
 
 try {
-  rmSync(out, { recursive: true, force: true })
+  for (const path of Object.values(packages)) rmSync(path, { force: true })
   mkdirSync(out, { recursive: true })
   const own = await signingKey("own.key")
   const stranger = await signingKey("stranger.key")

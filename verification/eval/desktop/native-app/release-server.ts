@@ -1,5 +1,6 @@
 import { createReadStream, statSync } from "node:fs"
 import { createServer } from "node:http"
+import { pipeline } from "node:stream"
 import { requestedPath } from "../../../../scripts/desktop/request-target.mjs"
 import { releaseManifest } from "../../../../scripts/desktop/updater-manifest.mjs"
 import {
@@ -55,7 +56,7 @@ export async function serveRelease(release: {
         "content-type": "application/octet-stream",
         "content-length": statSync(release.package).size,
       })
-      createReadStream(release.package).pipe(response)
+      pipeline(createReadStream(release.package), response, () => {})
       return
     }
     response.writeHead(404).end()

@@ -66,28 +66,31 @@ export default story(
     })
     await new Promise<void>((resolve) => outside.listen(0, "127.0.0.1", resolve))
     const leak = `http://127.0.0.1:${(outside.address() as AddressInfo).port}/leak`
-    const app = await builtApp(world, abort)
     let kept: readonly string[]
     try {
-      await staticApp(
-        hostOf(world, app, abort, leak, "static-app", { "index.html": PAGE }),
-        abort,
-      )
-      await dynamicApp(
-        hostOf(
-          world,
-          app,
+      const app = await builtApp(world, abort)
+      try {
+        await staticApp(
+          hostOf(world, app, abort, leak, "static-app", { "index.html": PAGE }),
           abort,
-          leak,
-          "dynamic-app",
-          { "index.html": DYNAMIC_PAGE, "server/main.mjs": PROGRAM },
-          { entry: "server/main.mjs", runtime: "node" },
-        ),
-        abort,
-      )
-      assert.equal(reached, 0, "an app reached a server outside its own")
+        )
+        await dynamicApp(
+          hostOf(
+            world,
+            app,
+            abort,
+            leak,
+            "dynamic-app",
+            { "index.html": DYNAMIC_PAGE, "server/main.mjs": PROGRAM },
+            { entry: "server/main.mjs", runtime: "node" },
+          ),
+          abort,
+        )
+        assert.equal(reached, 0, "an app reached a server outside its own")
+      } finally {
+        kept = await app.stop()
+      }
     } finally {
-      kept = await app.stop()
       outside.close()
     }
     assert.deepEqual(kept, [], "an app host left a process behind")

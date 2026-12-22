@@ -118,7 +118,8 @@ export default story(
           `${marker} to show in both windows`,
         )
         assert.ok(first !== null, `${marker} never showed in the window that sent it`)
-        const shown = second === null ? Number.POSITIVE_INFINITY : second + there.offsetMs
+        const at = second === null ? Number.POSITIVE_INFINITY : second + there.offsetMs
+        const shown = at - sentAt > MISS_MS ? Number.POSITIVE_INFINITY : at
         sent.push(shown - sentAt)
         behind.push(shown - (first + here.offsetMs))
         await nextAnswer()
