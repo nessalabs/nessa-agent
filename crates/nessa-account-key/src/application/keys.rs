@@ -925,11 +925,12 @@ impl AccountKeys {
             if open.line.account_key().await?.is_some() {
                 return Err(AccountKeyProblem::AlreadyExists);
             }
-            let code = self
+            let halves = self
                 .vault_code(&line)
                 .await?
-                .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
-            let first = self.first_key(&mut open, code.halves).await?;
+                .ok_or(AccountKeyProblem::RecoveryCodeMissing)?
+                .halves;
+            let first = self.first_key(&mut open, halves).await?;
             let mine = open.kept.card(&line.session.device)?;
             let draft = first_record(
                 &*self.world.entropy,

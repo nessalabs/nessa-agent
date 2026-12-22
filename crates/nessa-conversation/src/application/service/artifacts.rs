@@ -265,7 +265,8 @@ pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> Conversa
 }
 
 impl ConversationService {
-    pub fn bind_artifacts(&self, store: ArtifactStore, incarnation: String) {
+    pub fn bind_artifacts(&self, store: ArtifactStore, store_identity: [u8; 16]) {
+        let incarnation = format!("{:032x}", u128::from_be_bytes(store_identity));
         let _ = self
             .inner
             .artifact_store

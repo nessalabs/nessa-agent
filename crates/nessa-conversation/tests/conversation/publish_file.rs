@@ -1403,7 +1403,7 @@ fn with_bytes_faults(
             Arc::new(MemoryRecords::default()),
             Arc::new(FaultyBytes::new(Arc::new(MemoryBytes::default()), faults)),
         );
-        service.bind_artifacts(store.clone(), "a".repeat(32));
+        service.bind_artifacts(store.clone(), [0xaa; 16]);
         store
     }
 }

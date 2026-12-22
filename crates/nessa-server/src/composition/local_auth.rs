@@ -2702,7 +2702,7 @@ async fn conversations(
             })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
-        service.bind_artifacts(store, leader.store_incarnation().to_string());
+        service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(
         crate::conversation::infrastructure::CedarUsageLimitPreferencePolicy::new().map_err(

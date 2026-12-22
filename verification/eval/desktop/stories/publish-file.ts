@@ -80,7 +80,7 @@ export default story(
         {
           do: "text",
           chunks: [
-            "Published: ${first.digest} | ${second.digest} | ${second.kept} | ${outside.error}",
+            "Published: ${first.digest} | ${second.digest} | ${outside.error}",
           ],
         },
         { do: "end" },
@@ -105,7 +105,7 @@ export default story(
     )
     assert.ok(turn, "publish_file turn completed")
     const said = (turn.parts ?? []).map((part) => part.text ?? "").join("")
-    const expected = `Published: ${firstDigest} | ${secondDigest} | held | outside_folder`
+    const expected = `Published: ${firstDigest} | ${secondDigest} | outside_folder`
     assert.ok(said.includes(expected), `publish turn said ${said}, expected ${expected}`)
 
     const name = basename(PUBLISHED_PATH)

@@ -1305,7 +1305,7 @@ async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
     );
     library
         .service
-        .bind_artifacts(library.store.clone(), "a".repeat(32));
+        .bind_artifacts(library.store.clone(), [0xaa; 16]);
     let own = library.chat(OWNER, "own").await;
     library
         .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])

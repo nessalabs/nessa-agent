@@ -3680,7 +3680,7 @@ pub fn bind_memory_artifacts(
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryRecords::default()),
         std::sync::Arc::new(nessa_artifacts::infrastructure::MemoryBytes::default()),
     );
-    service.bind_artifacts(store.clone(), "a".repeat(32));
+    service.bind_artifacts(store.clone(), [0xaa; 16]);
     store
 }
 

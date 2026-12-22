@@ -704,7 +704,7 @@ async fn half_moved() -> HalfMoved {
     );
     team.stored
         .service
-        .bind_artifacts(store.clone(), "a".repeat(32));
+        .bind_artifacts(store.clone(), [0xaa; 16]);
     let chat = stored_owned(&team.stored, "org", ("person", "person"), 1, false, |n| {
         n + 1
     })
