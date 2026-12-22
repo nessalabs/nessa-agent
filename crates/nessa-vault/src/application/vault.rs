@@ -142,9 +142,8 @@ impl ChangeReceipt {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Standing {
     pub status: Status,
-    /// This computer can keep the key a password under 15 characters needs.
-    pub short_password: bool,
-    pub recovery: Option<RecoveryLock>,
+    /// When the recovery code was set, if there is one.
+    pub recovery_code_set_at_unix_ms: Option<u64>,
     /// Seconds until another password is taken.
     pub retry_after_seconds: u64,
 }
@@ -247,10 +246,14 @@ impl Vault {
         };
         Ok(Standing {
             status,
-            short_password: self.repository.keeps_device_keys(),
-            recovery: self.repository.recovery()?,
+            recovery_code_set_at_unix_ms: self.repository.recovery_set_at()?,
             retry_after_seconds,
         })
+    }
+    /// Whether this computer can keep the key a password under 15 characters
+    /// needs. The key store can stall, and nothing else here waits for it.
+    pub fn takes_short_password(&self) -> bool {
+        self.repository.keeps_device_keys()
     }
     fn evidence(
         &self,
@@ -433,7 +436,7 @@ impl Vault {
         public_key: RecoveryPublicKey,
     ) -> Result<(), Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
-        if self.repository.recovery()?.map(|lock| lock.public_key) == Some(public_key) {
+        if self.owned(lease)?.map(|lock| lock.public_key) == Some(public_key) {
             return Ok(());
         }
         self.change_recovery(lease, RecoveryChange::Shared(public_key))
@@ -456,11 +459,12 @@ impl Vault {
         let open = (Status::Unlocked, Status::Unlocked);
         row(open, "requested")?;
         let mut state = self.state()?;
-        let owner = Self::live(&mut state).ok_or(Failure::Locked)?;
-        if !Arc::ptr_eq(&owner, &lease.0) {
-            return Err(Failure::SessionOwned);
-        }
-        let unlocked = state.unlocked.as_mut().ok_or(Failure::Locked)?;
+        let owns = Self::live(&mut state).is_some_and(|owner| Arc::ptr_eq(&owner, &lease.0));
+        let Some(unlocked) = state.unlocked.as_mut().filter(|_| owns) else {
+            drop(state);
+            row((Status::Locked, Status::Locked), "not_published")?;
+            return Err(Failure::Locked);
+        };
         let publication = catch_unwind(AssertUnwindSafe(|| {
             self.repository.change_recovery(&unlocked.key, change)
         }))
@@ -490,9 +494,22 @@ impl Vault {
         state.unlocked = None;
         state.generation = state.generation.wrapping_add(1);
     }
-    /// The vault's recovery lock, for the account key that has to follow it.
+    /// The open vault's recovery lock, for the account key that has to follow it.
     pub fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
-        self.repository.recovery()
+        self.access(None, |key| self.repository.recovery(key))
+    }
+    /// The recovery lock of a vault this connection has open.
+    fn owned(&self, lease: &Lease) -> Result<Option<RecoveryLock>, Failure> {
+        if !lease.is_active() {
+            return Err(Failure::SessionClosed);
+        }
+        let mut state = self.state()?;
+        let owner = Self::live(&mut state).ok_or(Failure::Locked)?;
+        if !Arc::ptr_eq(&owner, &lease.0) {
+            return Err(Failure::SessionOwned);
+        }
+        let key = &state.unlocked.as_ref().ok_or(Failure::Locked)?.key;
+        self.repository.recovery(key)
     }
     /// The cloud confirmed that the account key is locked to `public_key` and to
     /// no other code. The vault's mark is cleared only if that is its own code,
@@ -530,7 +547,10 @@ impl Vault {
         new_passphrase: Passphrase,
     ) -> Result<ChangeReceipt, Failure> {
         let _derivation = self.derivation.try_lock().map_err(|_| Failure::Busy)?;
-        self.admit_password(&new_passphrase, self.repository.recovery()?.is_some())?;
+        self.admit_password(
+            &new_passphrase,
+            self.repository.recovery_set_at()?.is_some(),
+        )?;
         if !lease.is_active() {
             return Err(Failure::SessionClosed);
         }

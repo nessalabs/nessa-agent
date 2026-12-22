@@ -26,6 +26,7 @@ fn composed(root: &std::path::Path) -> Arc<crate::product::VaultRoutes> {
         Arc::new(Time),
     );
     Arc::new(crate::product::VaultRoutes {
+        key_store: Default::default(),
         vault,
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             root.to_path_buf(),
@@ -214,6 +215,7 @@ fn with_key_store(
     keys: &Arc<nessa_vault::test_support::StandInDeviceKeys>,
 ) -> Arc<crate::product::VaultRoutes> {
     Arc::new(crate::product::VaultRoutes {
+        key_store: Default::default(),
         vault: Vault::new(
             Arc::new(
                 EncryptedFileVault::new(root.join("vault"), Arc::new(OsEntropy))
@@ -327,6 +329,34 @@ async fn spec_vaultshort_012_wire_lifecycle() {
     let kept = String::from_utf8_lossy(&kept).to_uppercase();
     assert!(kept.contains("RECOVERY_CODE_MADE"));
     assert!(!kept.contains(&code) && !kept.contains(&code.replace('-', "")));
+}
+
+#[tokio::test]
+async fn a_stalled_key_store_offers_no_short_password_and_holds_up_nothing() {
+    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
+    use nessa_vault::test_support::{KeyStoreMood, StandInDeviceKeys};
+    let root = tempfile::tempdir().unwrap();
+    let keys = Arc::new(StandInDeviceKeys::default());
+    let routes = with_key_store(root.path(), &keys);
+    let (mut window, task) = connect(&routes, MembershipRole::Admin).await;
+    keys.feels(KeyStoreMood::Slow);
+    let long = json!({"passphrase":"long disposable test passphrase"});
+    for (method, params, state) in [
+        ("vault.setup", long.clone(), "unlocked"),
+        ("vault.lock", json!({}), "locked"),
+        ("vault.unlock", long, "unlocked"),
+    ] {
+        let reply = ask(&mut window, method, method, params).await;
+        assert_eq!(reply["payload"]["state"], state);
+        assert_eq!(reply["payload"]["shortPassword"], false);
+    }
+    keys.feels(KeyStoreMood::Working);
+    assert_eq!(
+        ask(&mut window, "again", "vault.status", json!({})).await["payload"]["shortPassword"],
+        true
+    );
+    drop(window);
+    task.await.unwrap();
 }
 
 #[tokio::test]
@@ -590,6 +620,7 @@ async fn assert_failed_seal_retires_github(
         };
     let vault = Vault::new(repository, audit.clone(), Arc::new(Time));
     let routes = Arc::new(crate::product::VaultRoutes {
+        key_store: Default::default(),
         vault: vault.clone(),
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             root.path().to_owned(),
@@ -1084,6 +1115,7 @@ async fn change_wire_preserves_each_publication_fact_independently_of_audit_fail
             )
             .unwrap();
         let routes = Arc::new(crate::product::VaultRoutes {
+            key_store: Default::default(),
             vault: vault.clone(),
             migration: composed(root.path()).migration.clone(),
         });

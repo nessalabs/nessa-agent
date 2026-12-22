@@ -23,6 +23,35 @@ use zeroize::Zeroizing;
 pub struct VaultRoutes {
     pub vault: Arc<Vault>,
     pub migration: Arc<dyn Migration>,
+    pub key_store: KeyStoreProbe,
+}
+/// Asks the key store whether it answers, one question at a time.
+pub struct KeyStoreProbe(Arc<tokio::sync::Semaphore>);
+impl Default for KeyStoreProbe {
+    fn default() -> Self {
+        Self(Arc::new(tokio::sync::Semaphore::new(1)))
+    }
+}
+/// A key store that takes longer than this has none to offer now.
+const KEY_STORE_ANSWER: std::time::Duration = std::time::Duration::from_secs(1);
+/// The answer only offers a choice, so a stalled store reads as none. Its one
+/// blocked worker keeps the permit, and no other piles up behind it.
+async fn takes_short_password(routes: &VaultRoutes) -> bool {
+    let vault = routes.vault.clone();
+    let asked = async {
+        let permit = routes.key_store.0.clone().acquire_owned().await.ok()?;
+        tokio::task::spawn_blocking(move || {
+            let answer = vault.takes_short_password();
+            drop(permit);
+            answer
+        })
+        .await
+        .ok()
+    };
+    matches!(
+        nessa_timer::clock::timeout(KEY_STORE_ANSWER, asked).await,
+        Ok(Some(true))
+    )
 }
 /// Unique connection-owner guard. Request state contains only its non-owning lease.
 pub(super) struct ConnectionVault {
@@ -84,8 +113,8 @@ pub(super) async fn dispatch(
     };
     let opens = operation.opens();
     let locks = matches!(operation, Operation::Lock);
-    let routes = routes.clone();
-    let result = tokio::task::spawn_blocking(move || run(&routes, &lease, operation))
+    let vault = routes.clone();
+    let result = tokio::task::spawn_blocking(move || run(&vault, &lease, operation))
         .await
         .unwrap_or(Err(Failure::Unavailable));
     let sealed = locks || matches!(result, Err(Failure::RecoveryCodeNotConfirmed));
@@ -101,7 +130,7 @@ pub(super) async fn dispatch(
     }
     match result {
         Ok(Reply::Code(made)) => success(&frame.id, &made),
-        Ok(Reply::Status(status)) => {
+        Ok(Reply::Standing(standing)) => {
             if opens {
                 if let Some(github) = &state.accounts.github {
                     if github.connections.restore().await.is_err() {
@@ -111,23 +140,24 @@ pub(super) async fn dispatch(
                     }
                 }
             }
-            success(&frame.id, &status)
+            let short_password = takes_short_password(routes).await;
+            success(&frame.id, &status(&standing, short_password))
         }
         Err(problem) => failure(&frame.id, code(problem)),
     }
 }
-fn status(standing: &Standing) -> VaultStatus {
+fn status(standing: &Standing, short_password: bool) -> VaultStatus {
     VaultStatus {
         state: match standing.status {
             Status::Unconfigured => VaultState::Unconfigured,
             Status::Locked => VaultState::Locked,
             Status::Unlocked => VaultState::Unlocked,
         },
-        short_password: standing.short_password,
+        short_password,
         retry_after_seconds: standing
             .retry_after_seconds
             .min(nessa_vault::contract::MAXIMUM_COOLDOWN_SECONDS as u64),
-        recovery_code_set_at: standing.recovery.map(|lock| lock.set_at_unix_ms),
+        recovery_code_set_at: standing.recovery_code_set_at_unix_ms,
     }
 }
 /// Cleanup belongs to the blocking attempt, so dropping its response future does
@@ -244,7 +274,7 @@ fn typed_code(params: Value) -> Result<RecoveryCode, &'static str> {
     RecoveryCode::read(&Zeroizing::new(params.code)).map_err(code)
 }
 enum Reply {
-    Status(VaultStatus),
+    Standing(Standing),
     Code(VaultRecoveryCode),
 }
 fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Reply, Failure> {
@@ -255,9 +285,7 @@ fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Repl
     };
     let moved = match operation {
         Operation::Status => {
-            return vault
-                .standing()
-                .map(|standing| Reply::Status(status(&standing)))
+            return vault.standing().map(Reply::Standing);
         }
         Operation::Lock => vault.lock(lease),
         Operation::MakeCode => {
@@ -286,13 +314,10 @@ fn run(routes: &VaultRoutes, lease: &Lease, operation: Operation) -> Result<Repl
     moved?;
     // What was done stands. When its answer can't be read, the vault is left locked,
     // which is what the refusal means.
-    vault
-        .standing()
-        .map(|standing| Reply::Status(status(&standing)))
-        .map_err(|_| {
-            let _ = vault.lock(lease);
-            unread
-        })
+    vault.standing().map(Reply::Standing).map_err(|_| {
+        let _ = vault.lock(lease);
+        unread
+    })
 }
 fn open(
     routes: &VaultRoutes,

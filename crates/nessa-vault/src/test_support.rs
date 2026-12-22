@@ -108,10 +108,14 @@ macro_rules! passes_on_recovery {
         ) -> $crate::domain::RecoveryPublication {
             self.$inner.change_recovery(key, change)
         }
+        fn recovery_set_at(&self) -> Result<Option<u64>, $crate::domain::Failure> {
+            self.$inner.recovery_set_at()
+        }
         fn recovery(
             &self,
+            key: &$crate::domain::VaultKey,
         ) -> Result<Option<$crate::domain::RecoveryLock>, $crate::domain::Failure> {
-            self.$inner.recovery()
+            self.$inner.recovery(key)
         }
         fn account_locked(
             &self,

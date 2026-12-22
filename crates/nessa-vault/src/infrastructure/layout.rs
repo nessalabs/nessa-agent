@@ -46,6 +46,12 @@ pub(super) enum Header {
     TwoLocks(Box<Locks>),
 }
 impl Header {
+    pub(super) fn recovery(&self) -> Option<RecoveryLock> {
+        match self {
+            Self::PasswordOnly { .. } => None,
+            Self::TwoLocks(locks) => Some(locks.recovery),
+        }
+    }
     pub(super) fn encode(&self) -> Vec<u8> {
         match self {
             Self::PasswordOnly { salt } => [PASSWORD_ONLY, salt].concat(),

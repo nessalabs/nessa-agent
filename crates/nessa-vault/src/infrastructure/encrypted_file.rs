@@ -574,10 +574,7 @@ impl Repository for EncryptedFileVault {
             let previous = self.required()?;
             let entries =
                 Self::entries(&previous, &current_key.data).map_err(|_| Failure::Unavailable)?;
-            let recovery = match parse(&previous)?.header {
-                Header::PasswordOnly { .. } => None,
-                Header::TwoLocks(locks) => Some(locks.recovery),
-            };
+            let recovery = parse(&previous)?.header.recovery();
             let (header, key) = self.lock_password(new_passphrase, recovery)?;
             let prepared = self.prepared(&entries, &header, &key)?;
             self.start_count(&header)?;
@@ -625,14 +622,19 @@ impl Repository for EncryptedFileVault {
             },
         }
     }
-    fn recovery(&self) -> Result<Option<RecoveryLock>, Failure> {
+    fn recovery_set_at(&self) -> Result<Option<u64>, Failure> {
         let Some(bytes) = self.load()? else {
             return Ok(None);
         };
-        Ok(match parse(&bytes)?.header {
-            Header::PasswordOnly { .. } => None,
-            Header::TwoLocks(locks) => Some(locks.recovery),
-        })
+        Ok(parse(&bytes)?
+            .header
+            .recovery()
+            .map(|lock| lock.set_at_unix_ms))
+    }
+    fn recovery(&self, key: &VaultKey) -> Result<Option<RecoveryLock>, Failure> {
+        let bytes = self.required()?;
+        Self::entries(&bytes, &key.data).map_err(|_| Failure::Unavailable)?;
+        Ok(parse(&bytes)?.header.recovery())
     }
     fn account_locked(
         &self,
@@ -697,3 +699,7 @@ impl<'de> serde::Deserialize<'de> for SecretText {
         )))
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/data_key.rs"]
+mod data_key_tests;

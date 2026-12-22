@@ -32,10 +32,13 @@ impl Clock for Monotonic {
     }
 }
 pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
+    compose_with(namespace, device_keys(namespace))
+}
+fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<VaultRoutes> {
     let vault = Vault::new(
         Arc::new(
             EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
-                .with_recovery(device_keys(namespace), Arc::new(WallClock)),
+                .with_recovery(device_keys, Arc::new(WallClock)),
         ),
         Arc::new(FileAudit::new(
             namespace.join("vault/audit"),
@@ -45,6 +48,7 @@ pub(super) fn compose(namespace: &Path) -> Arc<VaultRoutes> {
     );
     Arc::new(VaultRoutes {
         vault,
+        key_store: Default::default(),
         migration: Arc::new(crate::vault::infrastructure::LegacyGithubMigration::new(
             namespace.to_path_buf(),
             KeychainSecret::new(namespace, "github-sign-in")
@@ -204,6 +208,9 @@ pub(super) fn bootstrap_headless(
             let mut raw = source.read()?;
             let passphrase =
                 Passphrase::new(std::mem::take(&mut *raw)).map_err(HeadlessVaultError::Vault)?;
+            if !passphrase.is_long() {
+                return Err(HeadlessVaultError::Vault(VaultFailure::PassphrasePolicy));
+            }
             let after = vault
                 .create(&lease, passphrase, &[])
                 .map_err(HeadlessVaultError::Vault)?;
@@ -261,7 +268,7 @@ mod tests {
     #[test]
     fn bootstrap_headless_initializes_then_unlocks_and_locks_on_close_or_drop() {
         let dir = tempfile::tempdir().unwrap();
-        let routes = compose(dir.path());
+        let routes = compose_with(dir.path(), Arc::new(NoDeviceKeys));
 
         // Weak passphrase on first boot fails closed with policy error.
         let weak = FixedPassphrase(Ok("short".into()));

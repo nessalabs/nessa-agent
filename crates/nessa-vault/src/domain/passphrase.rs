@@ -29,7 +29,8 @@ impl Passphrase {
     pub(crate) fn protection(&self) -> Result<Protection, Failure> {
         judge(&self.0, LENGTHS, COMMON_PASSPHRASES).map_err(|_| Failure::PassphrasePolicy)
     }
-    pub(crate) fn is_long(&self) -> bool {
+    /// Long enough to open a vault without this computer's key.
+    pub fn is_long(&self) -> bool {
         LENGTHS.protection(self.0.trim().chars().count()) == Ok(Protection::Alone)
     }
     pub(crate) fn bytes(&self) -> &[u8] {

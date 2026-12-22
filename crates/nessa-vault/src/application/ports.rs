@@ -80,7 +80,11 @@ pub trait Repository: Send + Sync {
     fn make_code(&self) -> Result<RecoveryCode, Failure>;
     /// Replace the recovery lock and the data key, keeping the password.
     fn change_recovery(&self, key: &VaultKey, change: RecoveryChange<'_>) -> RecoveryPublication;
-    fn recovery(&self) -> Result<Option<RecoveryLock>, Failure>;
+    /// When the recovery lock was set, for display: it is read without a key, so
+    /// whoever can write the file can choose it.
+    fn recovery_set_at(&self) -> Result<Option<u64>, Failure>;
+    /// The lock, once `key` proves nobody else wrote it.
+    fn recovery(&self, key: &VaultKey) -> Result<Option<RecoveryLock>, Failure>;
     /// The account key is locked to `public_key`. Says whether that is this
     /// vault's code, which is the only time its mark is cleared.
     fn account_locked(
@@ -88,7 +92,8 @@ pub trait Repository: Send + Sync {
         key: &VaultKey,
         public_key: &RecoveryPublicKey,
     ) -> Result<bool, Failure>;
-    /// Whether this computer can keep the key a short password needs.
+    /// Whether this computer can keep the key a short password needs. It asks the
+    /// key store, which can stall.
     fn keeps_device_keys(&self) -> bool;
     /// Kept across restarts for a vault with a short password.
     fn tries(&self) -> Result<Tries, Failure>;

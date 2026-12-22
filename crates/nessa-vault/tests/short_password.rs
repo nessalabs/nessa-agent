@@ -1,6 +1,7 @@
 use nessa_vault::{
     application::{
-        Audit, AuditRecord, Caller, Clock, Entropy, ObservationClock, Repository, Session, Vault,
+        Audit, AuditRecord, Caller, Clock, Entropy, ObservationClock, Repository, Session,
+        TriesChange, Vault,
     },
     domain::{
         ChangePublication, EntryName, Failure, Passphrase, RecoveryCode, RecoveryPublicKey, Secret,
@@ -21,6 +22,7 @@ use std::{
 };
 
 const SHORT: &str = "7391";
+const EARLIER: &str = "public vault format verification words";
 const OTHER_SHORT: &str = "8046";
 const LONG: &str = "cobalt orchard seven lanterns";
 
@@ -268,7 +270,7 @@ fn spec_vaultshort_004_key_store_refuses() {
     computer.vault.lock(&session.lease()).unwrap();
     for mood in [KeyStoreMood::Refuses, KeyStoreMood::Malformed] {
         computer.keys.feels(mood);
-        assert!(!computer.vault.standing().unwrap().short_password);
+        assert!(!computer.vault.takes_short_password());
         for _ in 0..6 {
             assert_eq!(
                 computer.open(&session, SHORT),
@@ -708,15 +710,20 @@ fn earlier(fixture: &[u8]) -> Computer {
 
 #[test]
 fn spec_vaultshort_011_earlier_file_gains_a_code() {
-    const EARLIER: &str = "public vault format verification words";
     let computer = earlier(include_bytes!("fixtures/format-one.enc"));
     let session = computer.connect("window");
     let lease = session.lease();
     let name = EntryName::new("example-secret").unwrap();
     let read = || computer.vault.read(&name).unwrap().unwrap().to_vec();
     computer.open(&session, EARLIER).unwrap();
-    assert_eq!(computer.vault.standing().unwrap().recovery, None);
-    let old_copy = computer.bytes("entries.enc");
+    assert_eq!(
+        computer
+            .vault
+            .standing()
+            .unwrap()
+            .recovery_code_set_at_unix_ms,
+        None
+    );
     let code = computer.code(&session);
     assert_eq!(read(), b"public fixture value");
     computer.vault.write(&name, b"new value").unwrap();
@@ -726,13 +733,110 @@ fn spec_vaultshort_011_earlier_file_gains_a_code() {
     computer.vault.lock(&lease).unwrap();
     computer.vault.unlock_with_code(&lease, code).unwrap();
     assert_eq!(read(), b"new value");
+}
+
+#[test]
+fn spec_vaultshort_011_earlier_file_opens() {
+    let computer = earlier(include_bytes!("fixtures/format-one.enc"));
+    let before = computer.bytes("entries.enc");
+    let session = computer.connect("window");
+    computer.open(&session, EARLIER).unwrap();
+    let name = EntryName::new("example-secret").unwrap();
+    assert_eq!(
+        computer.vault.read(&name).unwrap().unwrap().as_slice(),
+        b"public fixture value"
+    );
+    assert_eq!(computer.bytes("entries.enc"), before);
+}
+
+#[test]
+fn spec_vaultshort_011_old_copy_stays_old() {
+    let computer = earlier(include_bytes!("fixtures/format-one.enc"));
+    let session = computer.connect("window");
+    computer.open(&session, EARLIER).unwrap();
+    let old_copy = computer.bytes("entries.enc");
+    let code = computer.code(&session);
+    let name = EntryName::new("example-secret").unwrap();
+    computer.vault.write(&name, b"new value").unwrap();
     let old = earlier(&old_copy);
     let session = old.connect("old copy");
+    assert_eq!(
+        old.vault.unlock_with_code(&session.lease(), code),
+        Err(Failure::WrongRecoveryCode)
+    );
     old.open(&session, EARLIER).unwrap();
     assert_eq!(
         old.vault.read(&name).unwrap().unwrap().as_slice(),
         b"public fixture value"
     );
+}
+
+#[test]
+fn spec_vaultshort_007_a_cleared_run_takes_nothing_back() {
+    let (computer, session, _) = Computer::set_up(SHORT);
+    computer.vault.lock(&session.lease()).unwrap();
+    let process = || {
+        EncryptedFileVault::new(computer.directory.path().join("vault"), Arc::new(OsEntropy))
+            .with_recovery(computer.keys.clone(), Arc::new(Wall))
+    };
+    let (first, second) = (process(), process());
+    let unjudged = first.change_tries(TriesChange::Add).unwrap();
+    second.change_tries(TriesChange::Clear).unwrap();
+    let wrong = second.change_tries(TriesChange::Add).unwrap();
+    assert_eq!(
+        first.change_tries(TriesChange::GiveBack(unjudged)),
+        Ok(wrong)
+    );
+}
+
+#[test]
+fn spec_vaultshort_007_a_change_to_a_short_password_starts_a_count() {
+    let (mut computer, session, _) = Computer::set_up(LONG);
+    computer
+        .vault
+        .change_passphrase(&session.lease(), phrase(SHORT))
+        .unwrap();
+    drop(session);
+    computer.restart();
+    let session = computer.connect("window");
+    assert_eq!(computer.vault.standing().unwrap().retry_after_seconds, 0);
+    assert_eq!(computer.open(&session, SHORT), Ok(Status::Unlocked));
+}
+
+#[test]
+fn spec_vaultshort_010_only_an_authenticated_public_half_is_answered() {
+    let (computer, session, _) = Computer::set_up(LONG);
+    let lease = session.lease();
+    let other = RecoveryKey::of(&RecoveryCode::from_random([5; 16].into()))
+        .unwrap()
+        .public_key;
+    let mut bytes = computer.bytes("entries.enc");
+    bytes[117..149].copy_from_slice(&other.0);
+    computer.put("entries.enc", &bytes);
+    assert_eq!(computer.vault.recovery(), Err(Failure::Unavailable));
+    assert_eq!(
+        computer.vault.use_persons_code(&lease, other),
+        Err(Failure::Unavailable)
+    );
+    computer.vault.lock(&lease).unwrap();
+    let records = computer.records();
+    assert_eq!(computer.vault.recovery(), Err(Failure::Locked));
+    assert_eq!(
+        computer.vault.use_persons_code(&lease, other),
+        Err(Failure::Locked)
+    );
+    assert_eq!(computer.records(), records);
+}
+
+#[test]
+fn spec_vaultshort_005_a_stalled_key_store_holds_up_no_long_password() {
+    let (computer, session, _) = Computer::set_up(LONG);
+    computer.keys.feels(KeyStoreMood::Slow);
+    let lease = session.lease();
+    assert_eq!(computer.vault.lock(&lease), Ok(Status::Locked));
+    assert_eq!(computer.vault.standing().unwrap().status, Status::Locked);
+    assert_eq!(computer.open(&session, LONG), Ok(Status::Unlocked));
+    assert_eq!(computer.vault.standing().unwrap().status, Status::Unlocked);
 }
 
 #[test]
