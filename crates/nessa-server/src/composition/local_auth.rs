@@ -627,6 +627,7 @@ pub(super) async fn product_state(
     );
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
+    let record_tools = super::record_tools::RecordTools::new();
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -741,6 +742,7 @@ pub(super) async fn product_state(
                         github: github.as_ref().map(|github| github.connections.clone()),
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
+                        record_tools: record_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -874,6 +876,14 @@ pub(super) async fn product_state(
                 policy: policy.clone(),
             })),
         )
+    });
+    let apps_by_principal = apps.as_ref().map(|apps| {
+        Arc::new(super::record_tools::AppsByPrincipal {
+            apps: apps.clone(),
+            store: store.clone(),
+            organization: organization.clone(),
+            audience: audience.clone(),
+        })
     });
     let webhooks = super::webhooks::prepare(
         &settings,
@@ -1375,6 +1385,10 @@ pub(super) async fn product_state(
         record_reader = Some(reader.clone());
         catalogue_reader = Some(catalogue.clone());
         let shared_service = Arc::new(service);
+        if let Some(by_principal) = apps_by_principal {
+            shared_service.bind_app_holdings(by_principal.clone());
+            record_tools.attach((*shared_service).clone(), by_principal);
+        }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
             let _ = hooks.list_hooks().await;
@@ -1714,6 +1728,7 @@ struct ConversationSettings {
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
+    record_tools: Arc<super::record_tools::RecordTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2075,6 +2090,7 @@ async fn conversations(
         github,
         telemetry,
         issues,
+        record_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2098,8 +2114,11 @@ async fn conversations(
             nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
         ));
     let background_tools = super::background_tools::BackgroundTools::new();
-    let mut built_in: Vec<Arc<dyn BuiltInServer>> =
-        vec![conversation_tools.clone(), background_tools.clone()];
+    let mut built_in: Vec<Arc<dyn BuiltInServer>> = vec![
+        conversation_tools.clone(),
+        background_tools.clone(),
+        record_tools,
+    ];
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
     });

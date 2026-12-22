@@ -2,6 +2,7 @@
 
 pub mod catalogue;
 pub mod generation;
+pub mod record;
 pub mod setup;
 pub mod shipped;
 pub mod source;
@@ -12,6 +13,8 @@ pub mod update;
 mod catalogue_proofs;
 #[cfg(kani)]
 mod generation_proofs;
+#[cfg(kani)]
+mod record_proofs;
 #[cfg(kani)]
 mod setup_proofs;
 #[cfg(kani)]

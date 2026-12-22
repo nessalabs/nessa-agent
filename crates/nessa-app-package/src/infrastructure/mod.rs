@@ -12,3 +12,5 @@ pub(super) mod shipped;
 
 #[cfg(feature = "disposable-store")]
 pub(crate) mod installed_store;
+#[cfg(feature = "disposable-store")]
+pub(crate) mod record_store;

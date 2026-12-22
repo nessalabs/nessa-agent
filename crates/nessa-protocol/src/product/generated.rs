@@ -4343,6 +4343,8 @@ pub enum AppCapability {
     ReadOthers,
     #[serde(rename = "github")]
     Github,
+    #[serde(rename = "records")]
+    Records,
 }
 impl AppCapability {
     pub fn as_str(self) -> &'static str {
@@ -4359,8 +4361,96 @@ impl AppCapability {
             Self::Tabs => "tabs",
             Self::ReadOthers => "readOthers",
             Self::Github => "github",
+            Self::Records => "records",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordCursor {
+    pub revision: u64,
+    pub deletions: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecord {
+    pub key: String,
+    pub json: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<AppRecordCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordListResult {
+    pub records: Vec<AppRecord>,
+    pub cursor: AppRecordCursor,
+    pub more: bool,
+    pub restarted: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordReadParams {
+    pub key: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<AppRecord>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordWriteParams {
+    pub key: String,
+    pub json: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordWriteResult {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordDeleteParams {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_revision: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordDeleteResult {
+    pub deleted: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppRecordErrorCode {
+    #[serde(rename = "app_record_conflict")]
+    AppRecordConflict,
+    #[serde(rename = "app_records_full")]
+    AppRecordsFull,
+}
+impl AppRecordErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AppRecordConflict => "app_record_conflict",
+            Self::AppRecordsFull => "app_records_full",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppRecordConflict {
+    pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11933,6 +12023,10 @@ pub mod product_method {
     pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_SAVE: &str = "artifact.save";
+    pub const RECORD_LIST: &str = "record.list";
+    pub const RECORD_READ: &str = "record.read";
+    pub const RECORD_WRITE: &str = "record.write";
+    pub const RECORD_DELETE: &str = "record.delete";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
@@ -12437,7 +12531,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 367
+                items.len() <= 371
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12539,6 +12633,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.opened",
     "artifact.revise",
     "artifact.save",
+    "record.list",
+    "record.read",
+    "record.write",
+    "record.delete",
     "artifact.comments",
     "artifact.replies",
     "artifact.comment",
@@ -12974,6 +13072,10 @@ pub enum ProductMethod {
     ArtifactOpened,
     ArtifactRevise,
     ArtifactSave,
+    RecordList,
+    RecordRead,
+    RecordWrite,
+    RecordDelete,
     ArtifactComments,
     ArtifactReplies,
     ArtifactComment,
@@ -13347,6 +13449,10 @@ impl ProductMethod {
         ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactSave,
+        ProductMethod::RecordList,
+        ProductMethod::RecordRead,
+        ProductMethod::RecordWrite,
+        ProductMethod::RecordDelete,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
@@ -13723,6 +13829,10 @@ impl ProductMethod {
             "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.save" => Some(ProductMethod::ArtifactSave),
+            "record.list" => Some(ProductMethod::RecordList),
+            "record.read" => Some(ProductMethod::RecordRead),
+            "record.write" => Some(ProductMethod::RecordWrite),
+            "record.delete" => Some(ProductMethod::RecordDelete),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
@@ -14104,6 +14214,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactSave => "artifact.save",
+            ProductMethod::RecordList => "record.list",
+            ProductMethod::RecordRead => "record.read",
+            ProductMethod::RecordWrite => "record.write",
+            ProductMethod::RecordDelete => "record.delete",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
@@ -14481,6 +14595,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactSave => Some("conversation.write"),
+            ProductMethod::RecordList => Some("conversation.read"),
+            ProductMethod::RecordRead => Some("conversation.read"),
+            ProductMethod::RecordWrite => Some("conversation.write"),
+            ProductMethod::RecordDelete => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
@@ -14857,6 +14975,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactSave => false,
+            ProductMethod::RecordList => false,
+            ProductMethod::RecordRead => false,
+            ProductMethod::RecordWrite => false,
+            ProductMethod::RecordDelete => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
@@ -15231,6 +15353,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactSave => ProductLane::Controls,
+            ProductMethod::RecordList => ProductLane::Controls,
+            ProductMethod::RecordRead => ProductLane::Controls,
+            ProductMethod::RecordWrite => ProductLane::Controls,
+            ProductMethod::RecordDelete => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
@@ -15612,6 +15738,10 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
+            ProductMethod::RecordList => Some(&["AppRecordListResult"]),
+            ProductMethod::RecordRead => Some(&["AppRecordReadResult"]),
+            ProductMethod::RecordWrite => Some(&["AppRecordWriteResult"]),
+            ProductMethod::RecordDelete => Some(&["AppRecordDeleteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
@@ -16166,6 +16296,18 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordList => ProductParams::RecordList(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordRead => ProductParams::RecordRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordWrite => ProductParams::RecordWrite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RecordDelete => ProductParams::RecordDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
@@ -17201,6 +17343,10 @@ pub enum ProductParams {
     ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactSave(ArtifactSaveParams),
+    RecordList(AppRecordListParams),
+    RecordRead(AppRecordReadParams),
+    RecordWrite(AppRecordWriteParams),
+    RecordDelete(AppRecordDeleteParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
@@ -17585,6 +17731,10 @@ impl ProductParams {
             ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
+            ProductParams::RecordList(_) => ProductMethod::RecordList,
+            ProductParams::RecordRead(_) => ProductMethod::RecordRead,
+            ProductParams::RecordWrite(_) => ProductMethod::RecordWrite,
+            ProductParams::RecordDelete(_) => ProductMethod::RecordDelete,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,

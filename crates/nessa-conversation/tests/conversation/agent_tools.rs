@@ -18,6 +18,8 @@ use crate::mcp_servers::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     },
 };
+use nessa_auth::application::app_credential::AppCapability;
+use nessa_auth::domain::PrincipalId;
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::executions::SubmissionMode as InvocationSubmissionMode,
@@ -115,6 +117,79 @@ async fn source_admission_preserves_the_running_owner_actor_and_target() {
     }
     drop(release);
     retire(service, storage, metadata).await;
+}
+
+struct Holds(Mutex<Vec<AppCapability>>);
+impl crate::application::AppHoldings for Holds {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppCapability>> {
+        assert_eq!(app.as_str(), "app:lab");
+        let held = self.0.lock().unwrap().clone();
+        Box::pin(async move { Ok(held) })
+    }
+}
+
+#[tokio::test]
+async fn spec_plugrec_006_agent_writes_for_its_app_until_records_are_off() {
+    let (service, provider, metadata, _storage) =
+        crate::conversation_test_support::fixture(ConversationLimits::default());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    let release = hold_turn(&service, &provider, &source, "source-turn").await;
+    let audit = Arc::new(Audit::default());
+    service.bind_agent_tool_audit(audit.clone());
+    let holdings = Arc::new(Holds(Mutex::new(vec![AppCapability::Records])));
+    service.bind_app_holdings(holdings.clone());
+    let write = |call: &str| {
+        let (_, stop) = tokio::sync::watch::channel(false);
+        service.admit_agent_tool(
+            source.clone(),
+            call.into(),
+            crate::application::WRITE_RECORD_TOOL.into(),
+            None,
+            AgentToolRequest {
+                logical: call.into(),
+                command: call.into(),
+            },
+            stop,
+        )
+    };
+    assert!(matches!(
+        write("other-chat").await,
+        Err(ConversationError::NotFound)
+    ));
+    let app = PrincipalId::new("app:lab").unwrap();
+    {
+        let mut records = metadata.records.lock().unwrap();
+        let record = records.remove(&source).unwrap();
+        records.insert(
+            source.clone(),
+            record.in_project_made_for(Some(app.clone())),
+        );
+    }
+    let admitted = write("made-for").await.unwrap();
+    assert_eq!(admitted.made_for(), Some(&app));
+    assert_eq!(admitted.conversation(), &source);
+    holdings.0.lock().unwrap().clear();
+    assert!(matches!(
+        write("turned-off").await,
+        Err(ConversationError::NotFound)
+    ));
+    let answers: Vec<_> = audit
+        .records
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|record| (record.call.clone(), record.allowed))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            ("other-chat".to_owned(), false),
+            ("made-for".to_owned(), true),
+            ("turned-off".to_owned(), false),
+        ]
+    );
+    drop(release);
 }
 
 #[derive(Clone, Copy, Debug)]

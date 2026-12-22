@@ -10,6 +10,7 @@ summary: The person owns every chat in an app's project; the app acts on a chat
 sourceRevision: "7749aa58de049217e708dbe7638eb09648ea3314"
 sources:
   - design/features/gateway/plugins.md
+  - design/features/gateway/plugin-records.md
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-gateway/src/installed_apps/application.rs
   - crates/nessa-conversation/src/application/service/principals.rs
@@ -73,6 +74,12 @@ stateDiagram-v2
   `requestId`, so a retry finds the chat and the record its first attempt
   made instead of saving twice; if the record is refused, the chat stays, as
   a refused issue's lead does.
+- **Its agents may write the app's records.** A chat's `madeFor` also says
+  whose records its agent reaches (`list_records`, `read_record`,
+  `write_record`, [plugin records](../../../../design/features/gateway/plugin-records.md)),
+  while the app holds `records`. Each record names the chat that wrote it.
+  Uninstall removes the records with the package, after the project and its
+  chats are gone.
 - **Chat first, then the gate.** A save's chat and an issue's lead are each
   created as the app's own admitted create, under its gate, and the record
   or the issue is written afterwards in `while_unfenced`

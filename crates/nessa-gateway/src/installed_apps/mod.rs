@@ -19,6 +19,7 @@
 //! hands it, and installs only the bytes whose digest it showed the owner.
 pub mod application;
 pub mod infrastructure;
+pub mod records;
 pub mod transfer;
 
 #[cfg(test)]

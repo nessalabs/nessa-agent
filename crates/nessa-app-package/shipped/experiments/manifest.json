@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "appId": "experiments",
+  "packageVersion": "0.1.0",
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": [
+    "records",
+    "create",
+    "send",
+    "tabs"
+  ],
+  "views": [
+    {
+      "id": "home",
+      "title": "Experiments",
+      "places": [
+        "sidebar",
+        "pane"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "path": "index.html",
+      "sizeBytes": 460778,
+      "sha256": "472f37efc43f55e27387edfeef69b225b2007630b99db146e0c060fe26c07a94"
+    }
+  ]
+}

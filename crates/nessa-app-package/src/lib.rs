@@ -19,6 +19,10 @@ pub use domain::desktop::{
     TrayItem, TrayMenu, MAX_CALL_BYTES, MAX_LABEL_CHARS, MAX_NOTICES_UP, MAX_TAG_BYTES,
     MAX_TOOLTIP_CHARS, MAX_TRAY_ITEMS, NOTICES_PER_WINDOW, RATE_WINDOW, TRAY_CHANGES_PER_WINDOW,
 };
+pub use domain::record::{
+    AppRecord, RecordInputError, RecordKey, RecordPage, RecordPrefix, RecordValue, RecordWriter,
+    MAX_RECORD_KEY_BYTES,
+};
 pub use domain::static_package::{
     AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
     MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
@@ -58,3 +62,5 @@ pub use infrastructure::installed_store::{
     AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
     LoweredTrust, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };
+#[cfg(feature = "disposable-store")]
+pub use infrastructure::record_store::{MAX_PAGE_RECORDS, MAX_PAGE_WIRE_BYTES};

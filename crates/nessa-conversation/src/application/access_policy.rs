@@ -39,6 +39,7 @@
 //! question and the write.
 use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
+use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
@@ -187,6 +188,7 @@ pub enum AccessAction {
     /// Record the agent's plan for its own conversation (`update_plan`):
     /// any turn of the owner's agent. A person never writes it.
     PlanWrite,
+    AppRecords,
     /// Move a conversation or channel to another owner: asked on the work
     /// itself and on the catalogue of the owner it goes to.
     OwnerTransfer,
@@ -221,7 +223,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -258,6 +260,7 @@ impl AccessAction {
         Self::ChangesRead,
         Self::ChangesGuideWrite,
         Self::PlanWrite,
+        Self::AppRecords,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -321,6 +324,7 @@ impl AccessAction {
             Self::ChangesRead => "changes.read",
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
+            Self::AppRecords => "app.records",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -504,6 +508,7 @@ pub struct RequestShape<'a> {
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub rule_change: Option<RuleChangeFact>,
+    pub app_holds: Option<&'a [AppCapability]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
