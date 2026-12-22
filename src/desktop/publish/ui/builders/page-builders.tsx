@@ -215,23 +215,33 @@ function Drafts({
     isMissing || (getting.change.kind !== "none" && getting.change.kind !== "refused") ? (
       <GetApp page={page} isMissing={isMissing} getting={getting} />
     ) : null
-  if (isMissing) return getApp
+  if (isMissing)
+    return (
+      <>
+        {getApp}
+        <PressNote note={note} />
+      </>
+    )
   const step = draftStep(page)
   const mustMerge = needsMerge(building)
   const next = mustMerge ? undefined : nextDraft(page)
   const isWaiting = isBusy(change)
-  if (step.kind === "none" && !next && !mustMerge && change.kind === "none") return getApp
+  if (step.kind === "none" && !next && !mustMerge)
+    return (
+      <>
+        {getApp}
+        <PressNote note={note} />
+      </>
+    )
   return (
     <>
       {getApp}
       <div className="building-foot">
         <span>
           {step.kind === "none"
-            ? mustMerge
-              ? "Someone published while you were working."
-              : next
-                ? `Version ${next.version} isn’t published yet.`
-                : null
+            ? next
+              ? `Version ${next.version} isn’t published yet.`
+              : "Someone published while you were working."
             : step.kind === "old"
               ? `${draftName(step.draft)} is older than what people see.`
               : `${draftName(step.draft)} is open for testing.`}

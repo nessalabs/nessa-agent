@@ -735,6 +735,7 @@ describe("what a press says when it does not go through", () => {
     expect(document.querySelector("input")?.value).toBe("priya@example.com")
     await press("Try again")
     expect(shown()).toContain(refusalWords({ kind: "already_invited" }))
+    expect(button("Try again")).toBeUndefined()
   })
 
   it("[BUILDUI-006|test|not-read-again] a press that worked says so when the page cannot be read after it", async () => {
@@ -759,6 +760,77 @@ describe("what a press says when it does not go through", () => {
     await press("Try again")
     expect(names()).toEqual(["Sam"])
     expect(shown()).not.toContain("This couldn’t be read again")
+  })
+
+  it("[BUILDUI-006|test|not-read-again] one press asks again, for the press or for the page", async () => {
+    const tries = () =>
+      [...document.querySelectorAll("button")].filter(
+        (each) => each.textContent === "Try again",
+      )
+    const outOfDate = "This couldn’t be read again"
+    for (const [name, screen, label] of [
+      ["build-draft", strip, "Publish draft"],
+      ["build-merged", clashBox(), "Publish version 5"],
+    ] as const) {
+      const lost = losing(name, "is lost")
+      await lost.show(screen)
+      await press(label)
+      expect(tries()).toHaveLength(1)
+      const { publish } = worldOf(name)
+      let isOffline = false
+      const refused = worldOf(name, {
+        ...publish,
+        follow: () => () => {},
+        page: async (id) => {
+          if (isOffline) throw new CloudRefused({ kind: "offline" })
+          return publish.page(id)
+        },
+        change: async () => {
+          isOffline = true
+          throw new CloudRefused({ kind: "changed_since" })
+        },
+      })
+      await refused.show(screen)
+      await press(label)
+      expect(shown()).toContain(refusalWords({ kind: "changed_since" }))
+      expect(shown()).toContain(outOfDate)
+      expect(tries()).toHaveLength(1)
+      isOffline = false
+      await press("Try again")
+      expect(shown()).not.toContain(outOfDate)
+      expect(button(label)).toBeDefined()
+    }
+  })
+
+  it("[BUILDUI-006|test|not-read-again] a page with nothing to publish says when it is out of date", async () => {
+    const { publish } = worldOf("build-builders")
+    let changed = () => {}
+    let isOffline = false
+    const { show } = worldOf("build-builders", {
+      ...publish,
+      page: async (id) => {
+        const { draft: _closed, ready: _published, ...page } = await publish.page(id)
+        return page
+      },
+      follow: (heard) => {
+        const before = changed
+        changed = () => {
+          before()
+          heard()
+        }
+        return () => {}
+      },
+      clash: async (id) => {
+        if (isOffline) throw new CloudRefused({ kind: "offline" })
+        return publish.clash(id)
+      },
+    })
+    await show(tab(await publish.page(pageId)))
+    expect(shown()).not.toContain("This couldn’t be read again")
+    isOffline = true
+    act(() => changed())
+    await settle()
+    expect(shown()).toContain("This couldn’t be read again")
   })
 
   it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {

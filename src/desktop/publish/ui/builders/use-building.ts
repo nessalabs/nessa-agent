@@ -48,21 +48,30 @@ export interface Pressed<T, C> {
   readonly note?: PressedNote
 }
 
+const outOfDate = "This couldn’t be read again, so it may be out of date."
+
 function noteOf(
   change: HeldChange<unknown>,
   read: HeldView<unknown, unknown>["read"],
   retry: () => void,
 ): PressedNote | undefined {
-  if (change.kind === "unsure")
-    return { about: "press", words: refusalWords(change.refusal), again: retry }
-  if (change.kind === "refused")
-    return { about: "press", words: refusalWords(change.refusal) }
-  if (change.kind === "sending" || read.kind !== "read" || !read.stale) return undefined
-  return {
-    about: "read",
-    words: "This couldn’t be read again, so it may be out of date.",
-    again: read.stale.retry,
+  const stale = read.kind === "read" ? read.stale : undefined
+  if (change.kind === "unsure") {
+    const { refusal } = change
+    return {
+      about: "press",
+      words: refusalWords(refusal),
+      ...(refusal.kind === "already_invited" ? {} : { again: retry }),
+    }
   }
+  const refused = change.kind === "refused" ? refusalWords(change.refusal) : undefined
+  if (stale && change.kind !== "sending")
+    return {
+      about: "read",
+      words: refused ? `${refused} ${outOfDate}` : outOfDate,
+      again: stale.retry,
+    }
+  return refused === undefined ? undefined : { about: "press", words: refused }
 }
 
 function usePressed<T, C>(
