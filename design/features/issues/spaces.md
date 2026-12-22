@@ -35,11 +35,11 @@ answer to "what may this app open".
 | Open a tab, or choose one in a New tab | the tab opens and comes to the front | the whole step is dropped: same tabs, same front, same place shown |
 | Bring forward a tab that is already open | it comes to the front | the same, since opening was decided when it opened |
 | Close the front tab | right neighbour, else left, else the home | the same |
-| Move a tab to another Space, or take one off the pill | it moves | it stays where it is |
+| Move tabs to another Space, or take one off the pill | they move | each one not allowed stays where it is |
 | A new answer for an app | the next opening uses it | open tabs stay |
 | No answer yet for an app | | nothing opens |
 
-A page that a person puts in a split follows its pane, as it does today. That
+A page that a person puts in a split follows its pane into that pane's Space, as it does today. That
 is the person's act, so an app's allowance does not cover it.
 
 Every step is one synchronous change of the store, so there is no wait inside
@@ -50,11 +50,11 @@ the latest answer.
 
 - **SPACE-001** [property]: Every Space names exactly one home and, for every kind of tab, whether it may open there. A project, a set of loose tabs, the Library and an app never share an id, and an app's id reads back as that app.
 - **SPACE-002** [property]: In every state reached by opening, choosing, closing and selecting tabs in each kind of Space, a tab that arrives is of a kind that Space allows, no tab is open twice, and the front is an open tab or the home.
-- **SPACE-003** [property]: A step that would open something a Space does not allow changes nothing: not its tabs, its front, the place shown, the parked tabs or the tab numbering.
+- **SPACE-003** [property]: A step that opens a tab a Space does not allow changes nothing: not its tabs, its front, the place shown, the parked tabs, a parked tab on screen or the tab numbering. A new chat is not started for a Space that may not show it. Joining two Spaces moves the tabs the other one allows and leaves the rest where they are.
 - **SPACE-004** [property]: An app opens nothing until an answer names it. After an answer it opens the kinds named, web page history whenever web pages are named, and a New tab whenever anything is named. A later answer replaces the earlier one and closes no tab.
-- **SPACE-005**: Projects and loose tabs behave as they did before they shared the model.
-  Required scenarios: existing-checks-unchanged
-  Check: `src/desktop/issues/adapters/store/project-tabs-root.test.ts`, `src/desktop/issues/adapters/store/places-parking.test.ts`, `src/desktop/issues/adapters/store/page-panes-root.test.ts` and PROJ-001 to PROJ-019 in [project places](project-places.md).
+
+Projects and loose tabs keep the behaviour they had. PROJ-001 to PROJ-019 in
+[project places](project-places.md) own it, and their checks did not change.
 
 ## Cost
 

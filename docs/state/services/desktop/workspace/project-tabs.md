@@ -79,7 +79,8 @@ the loose tabs under Recents (no home), the Library and an app. All four keep
 their tabs in the same slice and change them with the same functions.
 `model/space.ts` is the one table of what each Space's home is and which kinds
 of tab may open in it, and the slice asks it on every step that adds a tab. A
-step it refuses changes no tab, front or place. An app opens nothing until it
+step it refuses changes nothing. The one exception is a page a person puts in
+a split, which follows its pane. An app opens nothing until it
 has an answer, which the slice keeps in `apps`.
 
 Only projects and loose tabs show this way today. The Library and apps still

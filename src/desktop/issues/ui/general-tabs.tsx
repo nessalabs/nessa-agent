@@ -25,11 +25,7 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
-import {
-  issuesActions,
-  selectIssuesShown,
-  type IssuesState,
-} from "../adapters/store/issues-store"
+import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
 import {
   openGeneralSpace,
   parkSpace,
@@ -44,9 +40,8 @@ import {
 } from "../model/project-tabs"
 import { useStripShown } from "./strip-shown"
 import { useTabLabel } from "./tab-label"
+import type { WithIssues } from "./issues-selector"
 import { dragRow, type RowDrop } from "./recents-drag"
-
-type WithIssues = { issues: IssuesState }
 
 export function GeneralTabs({ active }: { active: boolean }) {
   const dispatch = useWorkspaceDispatch()

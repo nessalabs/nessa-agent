@@ -11,10 +11,10 @@ import {
   noAppOpenings,
   spaceOf,
   type AppOpening,
-  type TabKind,
+  type OpenKind,
 } from "./space"
 
-const kinds: readonly TabKind[] = [
+const kinds: readonly OpenKind[] = [
   "tasks",
   "task",
   "chats",
@@ -77,7 +77,9 @@ describe("[SPACE-004|property] what an app may open", () => {
   it("opens nothing until an answer names the app, or for an id no app has", () => {
     for (const appId of appIds) expect(opened(appSpaceOf(appId))).toEqual([])
     expect(opened(appSpaceOf("notes"), { other: openings })).toEqual([])
-    expect(opened("~app/%zz", { "": [], "%zz": openings })).toEqual([])
+    const every = { "": openings, "%zz": openings }
+    for (const id of ["~app/", "~app/%zz", "~app/%0061"])
+      expect(opened(id, every)).toEqual([])
   })
 
   it("opens exactly what each possible answer names, with history and a New tab", () => {

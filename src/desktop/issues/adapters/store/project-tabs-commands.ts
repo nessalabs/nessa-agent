@@ -5,7 +5,7 @@ import {
 } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
-import { placesActions, type PlacesState } from "./places-slice"
+import { placesActions, selectMayOpen, type PlacesState } from "./places-slice"
 import { leadOf, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
@@ -68,12 +68,17 @@ export function channelOfPlace(workspace: WorkspaceState, project: string): stri
   return isProject(project) ? project : defaultChannelOf(workspace)
 }
 
+function mayOpenChat(state: unknown, space: string): boolean {
+  return selectMayOpen(state as { issues: { places: PlacesState } }, space, "chat")
+}
+
 function isProject(space: string): boolean {
   return spaceOf(space).kind === "project"
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
+    if (!mayOpenChat(getState(), project)) return
     const channelId = channelOfPlace(getState().workspace, project)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId || isProject(project)) return
@@ -174,6 +179,7 @@ export function askInNewChat(
   closing?: string,
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
+    if (!mayOpenChat(getState(), project)) return
     if (!isProject(project) && closing) {
       const channelId = channelOfPlace(getState().workspace, project)
       const sessionId = dispatch(newSession({ channelId, fresh: true }))

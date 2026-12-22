@@ -8,10 +8,15 @@ import {
   placesActions,
   placesReducer,
   projectsGone,
+  shownTab,
   tabsOf,
   type PlacesState,
 } from "./places-slice"
 import { drawnConversation } from "./project-tabs-root"
+import { askInNewChat, newChatTab, showProject } from "./project-tabs-commands"
+import { loadWorkspace } from "../../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
 
 const project = "desktop"
 const loose = generalSpaceOf("one")
@@ -35,6 +40,8 @@ const openers = (space: string): readonly Action[] => [
   placesActions.historyOpened({ project: space }),
   placesActions.taskOpened({ project: space, issueId: "i" }),
   placesActions.taskTabOpened({ project: space, issueId: "i" }),
+  placesActions.newTaskAsked(),
+  placesActions.splitToTab({ kind: "chat", project: space, lead: false, sessionId: "s" }),
 ]
 
 const answers = [
@@ -68,7 +75,7 @@ function actionsIn(space: string, most: number) {
             placesActions.browserOpened({ project, url: "https://p.test" }),
           ]
         : []),
-      ...answers,
+      ...(space === app ? answers : []),
       ...all.flatMap(({ space: home, tab }) => [
         placesActions.tabSelected({ project: home, tab: tab.id, draftId }),
         placesActions.tabClosed({ project: home, tab: tab.id, draftId }),
@@ -79,6 +86,7 @@ function actionsIn(space: string, most: number) {
             )
           : []),
       ]),
+      placesActions.projectShown({ project: space, draftId }),
       placesActions.spaceMerged({ from: elsewhere, into: space }),
       placesActions.spaceMerged({ from: space, into: elsewhere }),
       ...places.parking.parked.flatMap(({ key }) => [
@@ -99,13 +107,11 @@ function stepWith(reduce: Reduce) {
         (tab) => !held.has(tab.id) && !mayOpen(space, tab.kind, before.apps),
       )
     })
-    const settled = { ...after, parking: { ...after.parking, front: null } }
-    const same =
-      after.projects === before.projects &&
-      after.shown === before.shown &&
-      after.opened === before.opened &&
-      settled.parking.parked === before.parking.parked
-    return { places: after, strayed, refusedMoved: refused(before, action) && !same }
+    return {
+      places: after,
+      strayed,
+      refusedMoved: refused(before, action) && after !== before,
+    }
   }
 }
 
@@ -123,9 +129,17 @@ function refused(places: PlacesState, action: Action): boolean {
             : placesActions.newTabChosen.match(action) &&
                 action.payload.choice.kind !== "lead"
               ? action.payload.choice.kind
-              : null
+              : placesActions.newTaskAsked.match(action)
+                ? "tasks"
+                : placesActions.splitToTab.match(action)
+                  ? "chat"
+                  : null
   if (kind === null) return false
-  const { project: space } = (action as Action & { payload: { project: string } }).payload
+  const shown = places.shown.kind === "project" ? places.shown.project : null
+  const space = placesActions.newTaskAsked.match(action)
+    ? shown
+    : (action as Action & { payload: { project: string } }).payload.project
+  if (space === null) return false
   const arrives = !tabsOf(places, space).tabs.some((tab) => tab.kind === kind)
   return arrives && !mayOpen(space, kind, places.apps)
 }
@@ -180,12 +194,16 @@ function explore(space: string, reduce: Reduce) {
 }
 
 describe("[SPACE-002|property] [SPACE-003|property] every Space on one tab model", () => {
-  it.each(spaces)("holds in every state reached in %s", (space) => {
-    const result = explore(space, placesReducer)
-    expect(result.violation).toBeUndefined()
-    expect(result.truncated).toBe(false)
-    expect(result.visited).toBeGreaterThan(50)
-  })
+  it.each(spaces)(
+    "holds in every state reached in %s",
+    (space) => {
+      const result = explore(space, placesReducer)
+      expect(result.violation).toBeUndefined()
+      expect(result.truncated).toBe(false)
+      expect(result.visited).toBeGreaterThan(1_000)
+    },
+    20_000,
+  )
 
   it("catches a store that forgets what an app was allowed", () => {
     const lax: Reduce = (state, action) => ({
@@ -219,6 +237,8 @@ describe("[SPACE-003|property] refused moves", () => {
     const { key } = parked.parking.parked[0]
     const drop = placesActions.parkedUnparked({ project: app, key, draftId })
     expect(reduce(parked, drop)).toBe(parked)
+    const showing = reduce(parked, placesActions.parkedShown({ key }))
+    expect(reduce(showing, drop)).toBe(showing)
     const allowed = reduce(
       parked,
       placesActions.appOpeningsAnswered({ appId: "notes", opens: ["browser"] }),
@@ -226,6 +246,31 @@ describe("[SPACE-003|property] refused moves", () => {
     )
     expect(allowed.parking.parked).toEqual([])
     expect(tabsOf(allowed, app).tabs.map((tab) => tab.id)).toEqual(["web:1"])
+  })
+
+  it("keeps a parked page on screen through a refused step and a new answer", () => {
+    const showing = reduce(
+      start(),
+      placesActions.browserOpened({ project: librarySpace, url: "https://p.test" }),
+      placesActions.tabParked({ project: librarySpace, tab: "web:1" }),
+      placesActions.parkedShown({ key: `${librarySpace}/web:1` }),
+    )
+    expect(shownTab(showing)?.parked?.tab.id).toBe("web:1")
+    for (const refusal of [
+      placesActions.taskOpened({ project: librarySpace, issueId: "i" }),
+      placesActions.newTaskAsked(),
+      placesActions.splitToTab({
+        kind: "terminal",
+        project: librarySpace,
+        terminalId: "t",
+      }),
+    ])
+      expect(reduce(showing, refusal)).toBe(showing)
+    const answered = reduce(
+      showing,
+      placesActions.appOpeningsAnswered({ appId: "notes", opens: ["chat"] }),
+    )
+    expect(shownTab(answered)?.parked?.tab.id).toBe("web:1")
   })
 
   it("moves the tabs a Space takes and leaves the others with their front", () => {
@@ -278,5 +323,50 @@ describe("[SPACE-001|property] homes in the store", () => {
   it("keeps the Library and apps when projects go away", () => {
     const after = projectsGone(start(), new Set())
     expect(Object.keys(after.projects)).toEqual([loose, librarySpace, app])
+  })
+})
+
+describe("[SPACE-003|property] a new chat in a Space", () => {
+  async function shownIn(space: string) {
+    const store = testStore(fakeSource(testIndex()))
+    await store.dispatch(loadWorkspace())
+    await settle()
+    store.dispatch(showProject(space))
+    return store
+  }
+
+  it("starts none where chats may not open", async () => {
+    const store = await shownIn(app)
+    store.dispatch(
+      placesActions.appOpeningsAnswered({ appId: "notes", opens: ["browser"] }),
+    )
+    store.dispatch(placesActions.newTabAdded({ project: app }))
+    const before = store.getState()
+    const { front } = tabsOf(before.issues.places, app)
+    store.dispatch(newChatTab(app))
+    store.dispatch(askInNewChat(app, "hello", front))
+    store.dispatch(askInNewChat(app, "hello"))
+    expect(store.getState()).toBe(before)
+  })
+
+  it("opens it as a tab in the Library", async () => {
+    const store = await shownIn(librarySpace)
+    store.dispatch(newChatTab(librarySpace))
+    const { places } = store.getState().issues
+    expect(places.shown).toEqual({ kind: "project", project: librarySpace })
+    expect(shownTab(places)?.tab?.kind).toBe("chat")
+  })
+
+  it("keeps the Library's front tab when an app opens beside it", async () => {
+    const store = await shownIn(librarySpace)
+    store.dispatch(placesActions.historyOpened({ project: librarySpace }))
+    store.dispatch(
+      workspaceActions.openApp({
+        app: { appId: "notes", view: "main" },
+        room: { width: 1400, height: 900, spare: 240 },
+        draftId,
+      }),
+    )
+    expect(tabsOf(store.getState().issues.places, librarySpace).front).toBe("history")
   })
 })
