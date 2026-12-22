@@ -58,7 +58,7 @@ Sources:
 - **VAULTSHORT-006** [model]: Every try is counted before it is made, none is made while a wait is owed, and the recovery code never waits.
   Model rules: vault-guesses#EveryWrongTryIsCounted, vault-guesses#NoTryBeforeTheWaitEnds, vault-guesses#RecoveryNeverWaits
 - **VAULTSHORT-007**: The fifth wrong password starts a wait of 30 seconds that doubles with each later one up to an hour, across restarts for a vault that needs the computer's key; a missing or damaged count there is the longest wait.
-  Required scenarios: waits-double, waits-survive-restart, count-missing, count-shared-by-devices, right-password-resets, unjudged-try-given-back, setup-keeps-the-count
+  Required scenarios: waits-double, waits-survive-restart, count-missing, count-shared-by-devices, right-password-resets, unjudged-try-given-back, setup-keeps-the-count, many-processes-guessing-together
 - **VAULTSHORT-008**: The recovery code is 28 letters and digits in groups of four; case, spaces, dashes and the look-alikes O, I and L are forgiven, and a mistyped letter is refused before it is tried.
   Required scenarios: reads-back, one-wrong-letter, published-vectors
 - **VAULTSHORT-009**: The recovery code opens the vault without the computer's key, during a wait and while the key store stalls; the vault then asks for a new password before it makes a new code.
@@ -73,6 +73,10 @@ Sources:
   Required scenarios: new-code-not-confirmed
 - **VAULTSHORT-013**: A person who never had a vault makes a code, types it back, sets a four-digit password, restarts Nessa and opens the vault with it.
   Required scenarios: four-digits-end-to-end
+- **VAULTSHORT-015**: After failed or unconfirmed saves and restarts, in any order, one password the person was told may hold and one such recovery code open the vault, and what was kept is there.
+  Required scenarios: an-owner-always-gets-back-in
+- **VAULTSHORT-016**: A damaged journal of vault events never keeps the owner out. It is set aside beside the new one with its bytes unchanged. A journal that can't be read or written still refuses, and so does a wrong new record.
+  Required scenarios: damaged-records-are-set-aside-and-a-new-journal-starts, each-damaged-journal-is-kept, a-wrong-new-record-leaves-the-journal
 
 ## Plan
 

@@ -1,24 +1,49 @@
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useSyncExternalStore } from "react"
 import { useSharedHeld, type HeldControls } from "../../cloud"
+import type { HeldSource } from "../../cloud/application/held-source"
 import { artifactRefKey } from "../../cloud/model/artifact-ref"
+import { useRaiseFailure } from "../../toasts"
 import type { PublishSource } from "../application/ports"
 import { readSharing, type SharingSubject } from "../application/sharing"
+import { sharingPress, type SharingPress } from "../application/sharing-press"
 import type { PageChange } from "../model/page-change"
-import { pageAwaits, type ShareRead } from "../model/share"
+import { pageAwaits, type GoingPrivate, type ShareRead } from "../model/share"
+import { unseenWords } from "./refusal-words"
 
-export type Sharing = HeldControls<ShareRead, PageChange>
+type HeldSharing = HeldControls<ShareRead, PageChange>
+
+export interface Sharing extends Omit<HeldSharing, "held"> {
+  readonly going: GoingPrivate | null
+  readonly press: SharingPress
+}
+
+const presses = new WeakMap<HeldSource<ShareRead, PageChange>, SharingPress>()
+
+function pressOf(held: HeldSource<ShareRead, PageChange>): SharingPress {
+  const known = presses.get(held) ?? sharingPress(held)
+  presses.set(held, known)
+  return known
+}
 
 export function useSharing(source: PublishSource, subject: SharingSubject): Sharing {
   const key =
     "pageId" in subject
       ? `page:${subject.pageId}`
       : `artifact:${artifactRefKey(subject.artifact)}`
-  const held = useSharedHeld<ShareRead, PageChange>(key, {
+  const { held, ...controls } = useSharedHeld<ShareRead, PageChange>(key, {
     read: () => readSharing(source, subject),
     change: (requestId, change) => source.change(requestId, change),
     follow: (changed) => source.follow(changed),
   })
-  const { read, change, dismiss } = held
+  const { read, change, send, retry, dismiss, reread } = controls
+  const press = pressOf(held)
+  const going = useSyncExternalStore(press.subscribe, press.going)
+  const raise = useRaiseFailure()
+  useEffect(
+    () =>
+      press.tellUnseen((end) => raise({ key: `sharing:${key}`, ...unseenWords(end) })),
+    [press, raise, key],
+  )
   const isAnswered =
     change.kind === "unsure" &&
     read.kind === "read" &&
@@ -27,10 +52,28 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
     if (isAnswered) dismiss()
   }, [isAnswered, dismiss])
   return useMemo(
-    () => (isAnswered ? { ...held, change: { kind: "none" } } : held),
-    [held, isAnswered],
+    () => ({
+      read,
+      change: isAnswered ? { kind: "none" } : change,
+      send,
+      retry,
+      dismiss,
+      reread,
+      going,
+      press,
+    }),
+    [read, change, isAnswered, send, retry, dismiss, reread, going, press],
   )
 }
+
+export function useShowsPress(
+  { press }: Pick<Sharing, "press">,
+  shows: (change: PageChange) => boolean,
+): void {
+  useEffect(() => press.watch(shows), [press, shows])
+}
+
+export const showsEvery = () => true
 
 export function dropRefusal({ change, dismiss }: Sharing): void {
   if (change.kind === "refused") dismiss()

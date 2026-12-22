@@ -127,18 +127,38 @@ function drawn(
     : { gateways: current, shown: [...shown, ...added] }
 }
 
+function caughtUp(
+  gateways: readonly GatewayFeed[],
+  drawnRows: number,
+  held: readonly LibraryRow[],
+  wanted: number,
+): boolean {
+  if (
+    gateways.some(
+      ({ next, refused }) =>
+        refused === "stale-cursor" || (next === "first" && refused === null),
+    )
+  )
+    return false
+  return (
+    drawnRows >= Math.min(held.length, wanted) ||
+    gateways.every((gateway) => done(gateway) && gateway.waiting.length === 0)
+  )
+}
+
 function settled(state: LibraryFeed): LibraryFeed {
   const kinds = kindsOf(state.gateways)
   const apps = appsOf(state.gateways)
   const next = drawn(state.gateways, state.shown, state.question.sort)
-  const answeredAll = next.gateways.every(
-    (gateway) => gateway.next !== "first" || gateway.refused !== null,
-  )
+  const { held, wanted } = state
   return {
     ...state,
     gateways: next.gateways,
     shown: next.shown,
-    held: state.held !== null && answeredAll ? null : state.held,
+    held:
+      held !== null && caughtUp(next.gateways, next.shown.length, held, wanted)
+        ? null
+        : held,
     kinds: kinds === undefined ? state.kinds : kinds,
     apps: apps === undefined ? state.apps : apps,
   }
@@ -247,7 +267,7 @@ export function stepLibraryFeed(
       })
     }
     case "wantMore": {
-      const wanted = Math.max(state.wanted, state.shown.length + event.rows)
+      const wanted = Math.max(state.wanted, rowsDrawn(state).length + event.rows)
       return wanted === state.wanted ? state : { ...state, wanted }
     }
   }

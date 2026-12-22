@@ -135,11 +135,11 @@ export function gatewayPublish({
       )
       return new Map(links.flat())
     },
-    pages: (after) =>
-      on(LOCAL_GATEWAY_ID, async ({ pages }) => {
+    pages: (gatewayId, after) =>
+      on(gatewayId, async ({ pages }) => {
         const listed = await pages.list(from(after))
         return {
-          pages: listed.pages.map((each) => summaryOf(LOCAL_GATEWAY_ID, each)),
+          pages: listed.pages.map((each) => summaryOf(gatewayId, each)),
           ...(listed.next === undefined ? {} : { next: listed.next }),
         }
       }),
