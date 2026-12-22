@@ -1,3 +1,6 @@
+import { useContext } from "react"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
+import { OutsideApps } from "../../installed-apps/ui/outside-apps"
 import { useSubagentsPreview } from "../../adapters/window-preferences"
 import { Group, ItemRow, Row, Toggle } from "./settings-controls"
 import { LaunchSourceRows } from "./launch-source-rows"
@@ -12,6 +15,7 @@ import { Section } from "./settings-section"
 import { SetupTab } from "./setup-tab"
 
 export function AdvancedTab() {
+  const { outsideKeys, requestId } = useContext(InstalledAppsContext)
   return (
     <>
       <Section id="mode">
@@ -22,6 +26,9 @@ export function AdvancedTab() {
       </Section>
       <Section id="mock-agents">
         <LaunchSourceRows />
+      </Section>
+      <Section id="outside-apps">
+        <OutsideApps gateway={outsideKeys} requestId={requestId} />
       </Section>
       <Section id="setup">
         <SetupTab />

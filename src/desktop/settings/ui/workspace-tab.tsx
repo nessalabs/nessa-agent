@@ -1,4 +1,3 @@
-import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { useState } from "react"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
@@ -87,9 +86,6 @@ export function WorkspaceTab() {
       </Section>
       <Section id="keyboard">
         <ShortcutsPreview />
-      </Section>
-      <Section id="installed-apps">
-        <InstalledAppsTab />
       </Section>
     </>
   )

@@ -1,0 +1,145 @@
+import type { ArtifactRef } from "../../cloud/model/artifact-ref"
+import type { CloudRefusal } from "../../cloud/model/refusal"
+
+export type PageKind = "app" | "doc"
+
+export type PageAccess = "public" | "private"
+
+export type PageState = "unpublished" | "live" | "down" | "stopped"
+
+export type PersonRole = "build" | "edit" | "comment" | "view"
+
+export type AnyoneRole = Exclude<PersonRole, "build">
+
+export interface PageOptions {
+  readonly copies: boolean
+  readonly searchable: boolean
+}
+
+export interface PageTogether {
+  readonly on: boolean
+  readonly anyone?: AnyoneRole
+  readonly change: number
+}
+
+export interface PageRelease {
+  readonly releaseId: string
+  readonly version?: number
+  readonly what?: string
+  readonly by: string
+  readonly at: number
+  readonly live: boolean
+}
+
+export interface PageDraft {
+  readonly releaseId: string
+  readonly artifact?: ArtifactRef
+  readonly version?: number
+  readonly by: string
+  readonly at: number
+  readonly url: string
+}
+
+export interface ReadyVersion {
+  readonly version: number
+  readonly what?: string
+  readonly at: number
+}
+
+export interface PageSummary {
+  readonly pageId: string
+  readonly artifact?: ArtifactRef
+  readonly name: string
+  readonly kind: PageKind
+  readonly url: string
+  readonly state: PageState
+  readonly access: PageAccess
+  readonly releaseId?: string
+  readonly liveVersion?: number
+  readonly publishedAt?: number
+  readonly change: number
+  readonly yourRole: PersonRole | "owner"
+}
+
+export interface PublishedPage extends PageSummary {
+  readonly options: PageOptions
+  readonly together: PageTogether
+  readonly ready?: ReadyVersion
+  readonly draft?: PageDraft
+  readonly badge: boolean
+  readonly serversCanRead: boolean
+}
+
+export interface PageLink {
+  readonly pageId: string
+  readonly url: string
+}
+
+export type PublishedArtifacts = ReadonlyMap<string, PageLink>
+
+export interface PublishOffer {
+  readonly artifact: ArtifactRef
+  readonly name: string
+  readonly kind: PageKind
+  readonly version: number
+  readonly address: {
+    readonly suggested: string
+    readonly ending: string
+    readonly longest: number
+  }
+  readonly rules: PublishRules
+}
+
+export interface PublishRules {
+  readonly options: PageOptions
+  readonly together: boolean
+  readonly anyone: AnyoneRole
+}
+
+export type PublishStop = Extract<
+  CloudRefusal,
+  { readonly kind: "signed_out" | "paused" | "limit_reached" | "username_needed" }
+>
+
+export type PublishStanding =
+  | {
+      readonly kind: "no_page"
+      readonly offer: PublishOffer
+      readonly stopped?: PublishStop
+    }
+  | { readonly kind: "page"; readonly page: PublishedPage }
+
+export interface PublishedPages {
+  readonly pages: readonly PageSummary[]
+  readonly next?: string
+}
+
+export interface PageReleases {
+  readonly releases: readonly PageRelease[]
+  readonly next?: string
+}
+
+export interface ContentCopy {
+  readonly copyId: string
+  readonly at: number
+  readonly by?: string
+}
+
+export interface ContentCopies {
+  readonly copies: readonly ContentCopy[]
+  readonly next?: string
+}
+
+export type NameFault = "empty" | "too_long" | "characters"
+
+const nameShape = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+export function nameFault(name: string, longest: number): NameFault | undefined {
+  if (name === "") return "empty"
+  if (name.length > longest) return "too_long"
+  return nameShape.test(name) ? undefined : "characters"
+}
+
+export function tidyAddressName(typed: string): string {
+  return typed.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+}

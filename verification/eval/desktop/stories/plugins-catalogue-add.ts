@@ -13,8 +13,7 @@ const ADD_ON_PAGE = "[data-plugin-page] [data-plugin-add]"
 
 const inSection = (trust: string, plugin: string) =>
   `[data-plugins-section="${trust}"] [data-plugin="${plugin}"]`
-const addOf = (plugin: string) => `[data-plugin="${plugin}"] [data-plugin-add]`
-const openOf = (plugin: string) => `[data-plugin="${plugin}"] .settings-plugin-open`
+const openOf = (plugin: string) => `[data-plugin="${plugin}"] [data-slot="plugin-tile"]`
 
 async function focusedOn(page: Page, selector: string, abort: AbortSignal, how: string) {
   await waitFor(
@@ -117,18 +116,25 @@ export default story(
     await focusedOn(page, openOf(`app:${STUDENT}`), abort, "Back from the added app")
     assert.equal(await page.locator(inSection("nessa", student)).count(), 0)
 
-    await page.locator(addOf(labNotes)).click()
+    await page.locator(openOf(labNotes)).click()
+    await page.locator(ADD_ON_PAGE).click()
     assert.equal(await trustOnSheet(page, LAB), "Approved by your team")
     assert.equal(await answerSetup(page, abort, LAB, false), lab.review.digest)
-    await focusedOn(page, addOf(labNotes), abort, "Cancel on the setup sheet")
+    await focusedOn(page, ADD_ON_PAGE, abort, "Cancel on the setup sheet")
 
-    await page.locator(addOf(labNotes)).click()
+    await page.locator(ADD_ON_PAGE).click()
     await answerSetup(page, abort, LAB, true)
     assert.equal(
       await installedLive(owner, host, LAB, lab.review.digest, abort),
       "team",
       "it is installed as approved by the team",
     )
+    await page.locator(`[data-plugin-page="app:${LAB}"]`).waitFor()
+    await focusedOn(page, "#settings-heading", abort, "the page of the added app")
+    await page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("button", { name: "Plugins", exact: true })
+      .click()
     await focusedOn(page, openOf(`app:${LAB}`), abort, "the added card")
     assert.equal(await page.locator("[data-plugins-section]").count(), 0)
     assert.equal(await page.locator("[data-plugins-refused]").count(), 0)

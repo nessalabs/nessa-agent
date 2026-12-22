@@ -1200,6 +1200,11 @@ The [module map and operations runbook](../packages/github-webhooks/README.md),
 [receiver ADR](adr/todo/1107-github-webhook-receiver.md) and
 [relay ADR](adr/todo/1117-github-relay.md) own the boundaries and lifecycle.
 
+## Nessa Cloud formats
+
+`nessa-cloud-sealing` owns the bytes of Nessa Cloud's locks, sealed parts and signatures;
+it stores and sends nothing, and `nessa-cloud-contract` owns the shapes it works on.
+
 ## Local vault
 
 `nessa-vault` owns encrypted named entries and the connection-scoped unlock lifetime.

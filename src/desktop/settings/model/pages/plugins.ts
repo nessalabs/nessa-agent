@@ -10,7 +10,7 @@ export const pluginsPage = {
       id: "plugins",
       label: "Plugins",
       keywords:
-        "plugin plugins extensions installed apps mcp servers hooks cookie helpers add",
+        "plugin plugins extensions installed app apps open stop pin uninstall remove mcp servers hooks cookie helpers add",
       settings: [],
     },
   ],

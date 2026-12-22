@@ -527,7 +527,13 @@ const permissionRulesFixture: PermissionRulesGateway = {
 
 const pluginsPreview = view === "plugins"
 const pluginsAppsFixture = pluginsPreview
-  ? sampleInstalledApps(params.get("apps") === "none" ? { installed: [] } : {})
+  ? sampleInstalledApps(
+      params.get("apps") === "none"
+        ? { installed: [] }
+        : params.get("apps") === "unfinished"
+          ? { unfinished: ["student-workspace"] }
+          : {},
+    )
   : undefined
 if (pluginsPreview) learnAgents(describedAgents as AgentsDescribeResult)
 const pluginsMcpFixture: McpServersGateway = {
@@ -688,7 +694,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                   gateway={pluginsAppsFixture}
                                   installable={pluginsPreview ? true : undefined}
                                   outsideKeys={
-                                    view === "apps" ? outsideKeysFixture : undefined
+                                    view === "outside-apps"
+                                      ? outsideKeysFixture
+                                      : undefined
                                   }
                                   requestId={() => "preview-request"}
                                 >
@@ -736,8 +744,8 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                                 view ===
                                                                   "webhooks-disconnected"
                                                               ? "webhooks"
-                                                              : view === "apps"
-                                                                ? "installed-apps"
+                                                              : view === "outside-apps"
+                                                                ? "outside-apps"
                                                                 : view === "gateways"
                                                                   ? "gateways"
                                                                   : view === "privacy"

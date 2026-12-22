@@ -14,7 +14,9 @@ sources:
   - docs/state/tla/services/desktop/workspace/BrowserTabPreview.tla
   - src/desktop/issues/model/tab-card.ts
   - src/desktop/issues/model/tab-pages.ts
-  - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/browser-tab.tsx
+  - src/desktop/issues/ui/browser-tab-card.tsx
+  - src/desktop/issues/ui/tab-strip.tsx
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
   - src/desktop/browser/page-cover.ts

@@ -65,7 +65,7 @@ Once installed, pin `student-workspace` to the desktop sidebar from Settings or 
 
 ## Optional Live Gateway Bridge Usage
 
-To connect the TypeScript domain layer to a running Nessa gateway using an outside-app key (`Settings › Apps › Outside apps`):
+To connect the TypeScript domain layer to a running Nessa gateway using an outside-app key (`Settings › Advanced › Outside apps`):
 
 ```ts
 import {
