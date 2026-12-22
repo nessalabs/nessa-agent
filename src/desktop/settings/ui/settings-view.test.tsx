@@ -16,6 +16,7 @@ import {
   InstalledAppsProvider,
   type InstalledAppsContextValue,
 } from "../../installed-apps/ui/installed-apps-context"
+import { unownedAppChanges } from "../../installed-apps/ui/use-app-changes-owner"
 import type { InstalledAppsGateway } from "../../installed-apps/adapters/installed-apps-gateway"
 import { wholeAppView } from "../../installed-apps/model/app-views"
 
@@ -539,6 +540,7 @@ describe("Plugins", () => {
     setUp: async () => false,
     update: async () => false,
     showSheetIn: () => {},
+    changes: unownedAppChanges,
   }
   const navItem = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item")].find(
@@ -552,7 +554,7 @@ describe("Plugins", () => {
     act(async () =>
       document
         .querySelector<HTMLButtonElement>(
-          '[data-plugin="app:student-workspace"] .settings-plugin-open',
+          '[data-plugin="app:student-workspace"] [data-slot="plugin-tile"]',
         )
         ?.click(),
     )

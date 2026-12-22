@@ -12,6 +12,7 @@ import {
 } from "../../workspace/ui/chrome/sidebar-view"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
+import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
 import type { InstalledApp } from "@nessa/client"
 import { wholeAppView } from "../model/app-views"
@@ -365,6 +366,7 @@ describe("MountedAppPage (MNTAPP-003)", () => {
             setUp: vi.fn(),
             update: vi.fn(),
             showSheetIn: vi.fn(),
+            changes: unownedAppChanges,
           }}
         >
           <MountedAppPage appId={appId} {...shown} />

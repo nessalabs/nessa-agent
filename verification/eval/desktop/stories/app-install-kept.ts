@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { auditRecords } from "../records/audit.ts"
 import { audited } from "../apps.ts"
-import { createApp, hostWindow } from "../pages/apps.ts"
+import { addApp, appCard, hostWindow, offerApp } from "../pages/apps.ts"
 import { settingsPanel } from "../../src/window-settings.ts"
 
 export default story(
@@ -25,16 +25,17 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
-    const { window, host } = await hostWindow(people.owner, abort)
     const appId = `kept-${randomUUID().slice(0, 8)}`
-    const cancelled = await createApp(window.page, host, appId, false, abort)
-    const digest = await createApp(window.page, host, appId, true, abort)
+    const offered = await offerApp(owner, appId)
+    const { window, host } = await hostWindow(people.owner, abort)
+    const cancelled = await addApp(window.page, host, appId, offered, false, abort)
+    const digest = await addApp(window.page, host, appId, offered, true, abort)
     assert.equal(digest, cancelled, "the sheet names the same package after a Cancel")
-    await window.page.locator(`[data-installed-app="${appId}"]`).waitFor()
+    await window.page.locator(appCard(appId)).waitFor()
     assert.equal(
-      await window.page.locator(`${settingsPanel} [data-create-app]`).count(),
+      await window.page.locator(`${settingsPanel} [data-plugins]`).count(),
       1,
-      "the Apps tab is inside the Settings panel the iframe count looks in",
+      "the Plugins page is inside the Settings panel the iframe count looks in",
     )
     assert.equal(
       await window.page.locator(`${settingsPanel} iframe`).count(),

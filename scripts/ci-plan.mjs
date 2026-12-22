@@ -92,6 +92,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-sdk",
   "nessa-timer",
   "nessa-vault",
+  "nessa-cloud-contract",
+  "nessa-cloud-sealing",
   "nessa-https-archives",
   "nessa-attachments",
   "nessa-peer-gateways",

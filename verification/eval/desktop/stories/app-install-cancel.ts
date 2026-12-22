@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, story } from "../../src/index.ts"
-import { APPS_AUDIT, auditRecords } from "../records/audit.ts"
-import { createApp, hostWindow } from "../pages/apps.ts"
+import { APPS_AUDIT, auditRecords, type AuditRecord } from "../records/audit.ts"
+import { addApp, hostWindow, offerApp } from "../pages/apps.ts"
 import { settingsPanel } from "../../src/window-settings.ts"
 
 export default story(
@@ -14,14 +14,15 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const owner = await people.owner.client()
-    const { window, host } = await hostWindow(people.owner, abort)
     const appId = `cancelled-${randomUUID().slice(0, 8)}`
-    const digest = await createApp(window.page, host, appId, false, abort)
-    assert.match(digest, /^[0-9a-f]{64}$/, "the sheet names the package's digest")
+    const offered = await offerApp(owner, appId)
+    const { window, host } = await hostWindow(people.owner, abort)
+    const digest = await addApp(window.page, host, appId, offered, false, abort)
+    assert.equal(digest, offered, "the sheet names the offered package's digest")
     assert.equal(
-      await window.page.locator(`${settingsPanel} [data-create-app]`).count(),
+      await window.page.locator(`${settingsPanel} [data-plugins]`).count(),
       1,
-      "the Apps tab is inside the Settings panel the iframe count looks in",
+      "the Plugins page is inside the Settings panel the iframe count looks in",
     )
     assert.equal(
       await window.page.locator(`${settingsPanel} iframe`).count(),
@@ -34,9 +35,11 @@ export default story(
       "Cancel installs nothing",
     )
     assert.equal(
-      (await world.records.read(APPS_AUDIT)).length,
+      (await world.records.read<AuditRecord>(APPS_AUDIT)).filter(
+        ({ value }) => value.kind === "app_install",
+      ).length,
       0,
-      "Cancel records nothing",
+      "Cancel records no install",
     )
     assert.deepEqual((await host.asked()).appPlaced, [], "Cancel places no launcher")
     assert.deepEqual(window.errors(), [])

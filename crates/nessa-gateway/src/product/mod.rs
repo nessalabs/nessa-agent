@@ -147,6 +147,16 @@ pub use socket::HostProductFixture;
 mod trusted_apps;
 mod usage;
 pub use usage::UsageRoutes;
+mod account_key;
+mod artifacts;
+mod cloud_usage;
+mod copies;
+mod docs;
+mod folders;
+mod not_available;
+mod page_builds;
+mod page_people;
+mod publish;
 mod vault;
 pub use vault::VaultRoutes;
 

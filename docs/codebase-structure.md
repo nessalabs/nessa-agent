@@ -382,7 +382,9 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   servers uses too; `useNativeHooksChoice`; `useCookieHelpers`, over the
   source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
   composition only in the desktop app) and sends
-  each card on to the page that owns it (`SettingsOpenTab`). What the person
+  each card that is not an app on to the page that owns it
+  (`SettingsOpenTab`). An installed app's page (PLUGIN-019) is
+  `installed-apps/ui/app-settings.tsx`, over `installed-apps/model/app-changes.ts`. What the person
   could add (PLUGIN-018) is read by `useAppCatalogue` in
   `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
   sheet of `installed-apps/ui/installed-apps-context.tsx`. A card's page
@@ -2869,6 +2871,14 @@ routes without exposing stored tokens or keys;
 `src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
 and `Settings › Connections › Webhooks`.
 
+The app contract for Library items, live docs, pages, copies, the account key
+and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
+has one handler file per area in `product/`: `artifacts.rs`, `folders.rs`,
+`docs.rs`, `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
+`account_key.rs` and `cloud_usage.rs`. Until an area is built its file answers
+through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
+row per method.
+
 The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
 through nessa-cloud's phone page, the account key and account in one keychain
 item (`CloudKeychain` port), the signed device directory client (PUT/DELETE
@@ -2880,6 +2890,15 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 `crates/nessa-device-client/src/native_nessa_cloud.rs` is the UniFFI surface
 (`NativeNessaCloud`, `NativeCloudGateway`), with
 `NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
+
+## Nessa Cloud formats
+
+- `crates/nessa-cloud-contract`: the generated copy of the contract in nessa-pages
+  (types and test values). `generated/` is never edited; `tests/copy.rs` holds it to
+  its digest.
+- `crates/nessa-cloud-sealing`: the bytes of locks, sealed parts, signatures and
+  approval numbers, held to the contract's test values by `tests/vectors.rs`. Its
+  README maps each file to the library it uses.
 
 ## Reusable local vault
 

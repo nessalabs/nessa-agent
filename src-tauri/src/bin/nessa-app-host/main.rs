@@ -82,7 +82,7 @@ mod host {
     const SCHEME: &str = "nessa-app";
     /// What the window says when this computer has not let the app run its
     /// own program.
-    const NOT_ALLOWED: &str = "This computer has not allowed this app to run its own program. Turn on “Runs its own program” for it in Settings › Workspace › Apps.";
+    const NOT_ALLOWED: &str = "This computer has not allowed this app to run its own program. Turn on “Run programs on this computer” for it in Settings › Plugins.";
     const UNRECORDED: &str = "This computer could not keep its record of letting this app run its own program, so it did not run it.";
     /// Where the page asks for notifications and its tray item. A file path
     /// never starts with a dot, so no file of the app's is here.

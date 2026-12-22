@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { hostWindow, settledApps, sheetCoveredBy } from "../pages/apps.ts"
-
-const CREATE_APP_KIND = '[data-setting="create-app"] [data-create-app-kind]'
+import {
+  hostWindow,
+  offerApp,
+  pressAdd,
+  settledApps,
+  sheetCoveredBy,
+} from "../pages/apps.ts"
 
 export default story(
   {
@@ -14,14 +18,11 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
+    const appId = `sheet-${randomUUID().slice(0, 8)}`
+    const offered = await offerApp(owner, appId, "node")
     const { window, host } = await hostWindow(people.owner, abort)
     const { page } = window
-    const appId = `sheet-${randomUUID().slice(0, 8)}`
-
-    await page.locator(CREATE_APP_KIND).first().click()
-    await page.getByRole("menuitemradio", { name: /node/i }).first().click()
-    await page.locator("[data-create-app-id]").fill(appId)
-    await page.locator("[data-create-app]").click()
+    await pressAdd(page, appId, offered)
 
     const sheet = page.locator(`[data-setup-sheet="${appId}"]`)
     await sheet.waitFor()
@@ -31,8 +32,8 @@ export default story(
       "the sheet is drawn over Settings",
     )
     assert.equal(
-      await sheet.locator('[data-setup-trust="local"]').innerText(),
-      "Local app · not checked by Nessa",
+      await sheet.locator("[data-setup-trust]").innerText(),
+      "Approved by your team",
     )
     assert.equal(
       await sheet.locator('[data-setup-critical="localCode"]').count(),

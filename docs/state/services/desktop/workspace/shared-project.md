@@ -18,7 +18,9 @@ sources:
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/shares/ui/shared-project.tsx
-  - src/desktop/issues/ui/project-page.tsx
+  - src/desktop/issues/ui/tab-list.tsx
+  - src/desktop/issues/ui/tab-button.tsx
+  - src/desktop/issues/ui/tab-label.tsx
   - src/desktop/issues/ui/project-chats.tsx
   - src/desktop/issues/ui/issues-view.tsx
   - src/desktop/issues/model/board-key.ts
