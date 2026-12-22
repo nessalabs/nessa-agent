@@ -245,10 +245,15 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
     })
   })
 
-  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered", () => {
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered and the list is as long again", () => {
     explore(({ feed }) => {
-      const first = feed.gateways.some((gateway) => gateway.next === "first")
-      if (feed.held !== null) expect(first).toBe(true)
+      if (feed.held !== null) {
+        const first = feed.gateways.some((gateway) => gateway.next === "first")
+        const short = feed.shown.length < Math.min(feed.held.length, feed.wanted)
+        expect(first || short).toBe(true)
+        const onItsWay = feed.gateways.some((gateway) => gateway.loading)
+        expect(onItsWay || toFetch(feed).length > 0).toBe(true)
+      }
       if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
     })
   })

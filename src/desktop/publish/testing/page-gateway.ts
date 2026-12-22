@@ -10,6 +10,7 @@ import {
 import { createPagesApi } from "../../../../packages/nessa-client/src/presentation/pages-api"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { refusalOf, type CloudRefusalKind } from "../../cloud/model/refusal"
+import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import type { PublishClient } from "../adapters/gateway/page-calls"
 import type { AppChats } from "../adapters/gateway/merge-chat"
 import type { OutgoingMessage } from "../../workspace/application/ports"
@@ -304,7 +305,7 @@ export function pageGateway(
   })
   const methods: Readonly<Record<string, (params: Asked) => Promise<unknown>>> = {
     "page.list": async (params) => {
-      const { pages, next } = await source.pages(cursor(params))
+      const { pages, next } = await source.pages(LOCAL_GATEWAY_ID, cursor(params))
       return { pages: pages.map(summary), ...(next ? { next } : {}) }
     },
     "page.find": async ({ artifactId }) => {

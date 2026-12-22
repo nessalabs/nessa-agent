@@ -80,7 +80,13 @@ export class VaultController {
       if (!this.active || this.pending !== pending || revision !== this.readRevision)
         return
       const kind = standing.state === "unconfigured" ? "setup" : "unlock"
-      this.publish(formFor(standing, this.source.biometrics ? { biometric } : {}))
+      const failure = isOpen(this.view) && this.view.kind === kind && this.view.failure
+      this.publish(
+        formFor(standing, {
+          ...(this.source.biometrics ? { biometric } : {}),
+          ...(failure ? { failure } : {}),
+        }),
+      )
       // Asked once on its own per request: a dismissed prompt leaves the
       // form, and the window regaining focus from the prompt must not reopen it.
       const asks =
@@ -90,6 +96,7 @@ export class VaultController {
         void this.useBiometric()
       }
     } catch (cause) {
+      if (isOpen(this.view)) return
       if (this.active && this.pending === pending && revision === this.readRevision)
         this.publish({ kind: "unavailable", failure: reason(cause) })
     }

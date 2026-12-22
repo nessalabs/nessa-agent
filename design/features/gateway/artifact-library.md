@@ -96,9 +96,9 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway, merged-by-the-sorts-key
 - **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer (`default` for the computer's own Conversations), and a computer it is not on is not asked. A row with no `channelId` belongs to that computer's Conversations.
   Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
-- **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused.
+- **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused, and as many rows are read again or there are no more.
   Model rules: desktop-workspace-library-feed#Fresh
-  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-new-question-asks-page-one-only
+  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-refresh-keeps-its-length, a-new-question-asks-page-one-only
 - **LIBRARY-023**: The Library and the Artifacts tab ask for page one again when they open and when the window gains focus, so a chat whose share ended leaves the list.
   Required scenarios: library-drops-expired-share
 - **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats could not be checked." A page with fewer rows than asked is paged on `next`.

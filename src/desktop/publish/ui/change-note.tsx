@@ -2,7 +2,7 @@ import { maySend } from "../../cloud"
 import { ReadFailed } from "./read-shown"
 import { lostWords, refusalWords } from "./refusal-words"
 import { TryAgain } from "./try-again"
-import type { Sharing } from "./use-sharing"
+import { showsEvery, useShowsPress, type Sharing } from "./use-sharing"
 
 export function isBusy({ change }: Pick<Sharing, "change">): boolean {
   return !maySend(change)
@@ -61,6 +61,7 @@ export function SharingNote({
   onAside?: () => void
 }) {
   const { read, change, retry } = sharing
+  useShowsPress(sharing, showsEvery)
   const stale = read.kind === "read" ? read.stale : undefined
   return (
     <>

@@ -2,6 +2,10 @@
 import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { CloudRefused } from "../../cloud/model/refusal"
+import {
+  sampleCloud,
+  sampleCloudScene,
+} from "../../cloud/adapters/in-memory/sample-cloud"
 import type { PageChange } from "../model/page-change"
 import { tripArtifacts } from "../../workspace/sample"
 import {
@@ -193,6 +197,172 @@ describe("the Share box", () => {
     await settle()
     expect(maybe("button", "Ask my devices")).toBeDefined()
     expect(changes()).toHaveLength(1)
+  })
+
+  it("[PAGEUI-010|test|key-of-its-computer] asks the artifact's own computer for the key", async () => {
+    const asked: string[] = []
+    const elsewhere = sampleCloudScene("?cloud=publish-new-computer")
+    if (!elsewhere) throw new Error("the sample scene is missing")
+    const { publish: _publish, ...there } = sampleCloud(elsewhere, {
+      now: () => 0,
+      after: () => () => {},
+    })
+    window_ = shareWindow("publish-new", {
+      on: (gatewayId) => {
+        asked.push(gatewayId)
+        return there
+      },
+    })
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    await pick("Who can open it", "Only people you add")
+    await press("button", "Publish")
+    await settle()
+    expect(new Set(asked)).toEqual(new Set(["local"]))
+    expect(maybe("button", "Ask my devices")).toBeDefined()
+    expect(changes()).toEqual([])
+  })
+
+  describe("closed while a press is on its way", () => {
+    const closeQuestion = () =>
+      act(async () =>
+        [...document.querySelectorAll<HTMLElement>("[role=dialog] button")]
+          .find((each) => each.textContent === "Close")
+          ?.click(),
+      )
+    const leave = async () => {
+      for (let left = 0; left < 3 && document.querySelector("[role=dialog]"); left += 1)
+        await act(async () =>
+          document.activeElement?.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Escape",
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        )
+      expect(document.querySelector("[role=dialog]")).toBeNull()
+    }
+    const showBoth = () =>
+      window_.show(
+        <>
+          <ShareBoxHost />
+          <ArtifactSharing artifact={trip}>
+            <ShareAction name="Trip planner" onLeave={() => {}} />
+          </ArtifactSharing>
+        </>,
+      )
+    const refusing = () => {
+      let refuse = () => {}
+      window_.replace({
+        change: () =>
+          new Promise((_, reject) => {
+            refuse = () => reject(new CloudRefused({ kind: "not_allowed" }))
+          }),
+      })
+      return () => act(async () => refuse())
+    }
+
+    it.each(["chat", "toolbar"])(
+      "[PAGEUI-003|test|closed-on-the-way] still goes private when opened from the %s",
+      async (from) => {
+        window_ = shareWindow("app-unused")
+        await (from === "chat" ? window_.show(<ShareBoxHost />) : showBoth())
+        await (from === "chat"
+          ? act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+          : press("button", "Share"))
+        await pick("Who can open it", "Only people you add")
+        await press("checkbox", "Maya")
+        await press("checkbox", "Tom")
+        window_.setWeather({ kind: "slow" })
+        await press("button", "Make private")
+        for (let wait = 0; wait < 8 && window_.sent.length === 0; wait += 1)
+          await window_.passTime()
+        expect(changes().map(({ kind }) => kind)).toEqual(["remove_person"])
+        await closeQuestion()
+        await leave()
+        for (let wait = 0; wait < 12; wait += 1) await window_.passTime()
+        window_.setWeather({ kind: "fine" })
+        expect(changes().map(({ kind }) => kind)).toEqual([
+          "remove_person",
+          "remove_person",
+          "make_private",
+        ])
+        expect((await window_.source.page(tripPage)).access).toBe("private")
+        expect(window_.told()).toEqual([])
+      },
+    )
+
+    it("[PAGEUI-005|test|told-after-closing] tells a refusal that nothing on the screen shows, once", async () => {
+      window_ = shareWindow("app-unused")
+      await showBoth()
+      await press("button", "Share")
+      await pick("Who can open it", "Only people you add")
+      const refuse = refusing()
+      await press("button", "Make private")
+      await closeQuestion()
+      await leave()
+      expect(window_.told()).toEqual([])
+      await refuse()
+      expect(window_.told()).toEqual([
+        expect.objectContaining({
+          title: "Couldn’t make Trip planner private",
+          body: "You can’t do this here.",
+          repeats: 0,
+        }),
+      ])
+    })
+
+    it("[PAGEUI-005|test|told-after-closing] says nothing twice while the box shows the refusal", async () => {
+      window_ = shareWindow("app-unused")
+      await showBoth()
+      await press("button", "Share")
+      await pick("Who can open it", "Only people you add")
+      const refuse = refusing()
+      await press("button", "Make private")
+      await refuse()
+      expect(said()).toContain("You can’t do this here.")
+      expect(window_.told()).toEqual([])
+    })
+
+    it("[PAGEUI-005|test|told-after-closing] a lost answer says it may have gone through", async () => {
+      window_ = shareWindow("publish-live")
+      await window_.show(<ShareBoxHost />)
+      await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+      let lose = () => {}
+      window_.replace({
+        change: () =>
+          new Promise((_, reject) => {
+            lose = () => reject(new CloudRefused({ kind: "unanswered" }))
+          }),
+      })
+      await press("switch", "Let others make their own copy")
+      await leave()
+      await act(async () => lose())
+      expect(window_.told()).toEqual([
+        expect.objectContaining({
+          title: "Look at Trip planner again",
+          body: "Nessa Cloud didn’t answer, so a changed rule may have gone through.",
+        }),
+      ])
+    })
+
+    it("[PAGEUI-005|test|one-press-per-page] reopening from the chat shows the press that is on its way", async () => {
+      window_ = shareWindow("publish-new")
+      await window_.show(<ShareBoxHost />)
+      const open = () =>
+        act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+      await open()
+      window_.setWeather({ kind: "slow" })
+      await press("button", "Publish")
+      await leave()
+      await open()
+      expect(maybe("button", "Publish")).toBeUndefined()
+      expect(isOff("button", "Publishing…")).toBe(true)
+      for (let wait = 0; wait < 6; wait += 1) await window_.passTime()
+      expect(said()).toContain("Version 3 is live.")
+      expect(changes()).toHaveLength(1)
+    })
   })
 
   describe("with the vault locked", () => {

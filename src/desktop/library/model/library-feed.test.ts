@@ -47,6 +47,66 @@ const asked: LibraryFeedEvent = {
   keep: false,
 }
 
+describe("a refresh of a list that was scrolled", () => {
+  const kept: LibraryFeedEvent = { ...asked, gateways: targets(["a"]), keep: true }
+  const page = (at: number, asks: number, last: number): LibraryFeedEvent => ({
+    type: "answered",
+    asked: asks,
+    gatewayId: "a",
+    page: {
+      rows: [row(`r${at}`, 100 - at)],
+      ...(at < last ? { next: { incarnation: "i", seq: at } } : {}),
+      whole: true,
+    },
+  })
+  const read = (at: number, asks: number, last: number): LibraryFeedEvent[] => [
+    { type: "fetching", asked: asks, gatewayId: "a" },
+    page(at, asks, last),
+  ]
+  const scrolled = [
+    { ...asked, gateways: targets(["a"]) },
+    ...read(1, 1, 4),
+    { type: "wantMore", rows: 1 } as const,
+    ...read(2, 1, 4),
+    { type: "wantMore", rows: 1 } as const,
+    ...read(3, 1, 4),
+  ]
+  const drawnIds = (feed: LibraryFeed) => rowsDrawn(feed).map((each) => each.artifactId)
+
+  it("[LIBRARY-022|test|a-refresh-keeps-its-length] keeps every row on screen until as many are read again", () => {
+    expect(drawnIds(run(scrolled))).toEqual(["r1", "r2", "r3"])
+    let events = [...scrolled, kept]
+    for (const at of [1, 2, 3]) {
+      const before = run(events)
+      expect(before.held).not.toBeNull()
+      expect(drawnIds(before)).toEqual(["r1", "r2", "r3"])
+      expect(toFetch(before)).toHaveLength(1)
+      events = [...events, ...read(at, 2, 4)]
+    }
+    expect(run(events).held).toBeNull()
+    expect(drawnIds(run(events))).toEqual(["r1", "r2", "r3"])
+  })
+
+  it("[LIBRARY-022|test|a-refresh-keeps-its-length] shows a list that became shorter once there is no more", () => {
+    const feed = run([...scrolled, kept, ...read(1, 2, 2), ...read(2, 2, 2)])
+    expect(feed.held).toBeNull()
+    expect(drawnIds(feed)).toEqual(["r1", "r2"])
+  })
+
+  it("[LIBRARY-022|test|a-refresh-keeps-its-length] reads on when the end is reached during the refresh", () => {
+    const feed = run([
+      ...scrolled,
+      kept,
+      { type: "wantMore", rows: 1 },
+      ...read(1, 2, 4),
+      ...read(2, 2, 4),
+      ...read(3, 2, 4),
+    ])
+    expect(feed.held).toBeNull()
+    expect(toFetch(feed)).toHaveLength(1)
+  })
+})
+
 describe("the Library feed's refusals", () => {
   it("[LIBRARY-024|test|a-refusing-computer-is-named] shows the other computer's rows and names the one that refused", () => {
     const feed = run([

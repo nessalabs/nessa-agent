@@ -181,6 +181,8 @@ interface World {
   readonly presses: number
   readonly invited: boolean
   readonly aside: boolean
+  readonly closed: boolean
+  readonly stopped: boolean
   readonly byOthers: boolean
   readonly finished: Server | null
   readonly forNothing: boolean
@@ -194,6 +196,7 @@ type Step =
   | "refused"
   | "retry"
   | "put-aside"
+  | "close"
   | "read"
   | "others-invite"
   | "others-change-page"
@@ -216,6 +219,7 @@ const steps: readonly Step[] = [
   "refused",
   "retry",
   "put-aside",
+  "close",
   "read",
   "others-invite",
   "others-change-page",
@@ -241,6 +245,8 @@ const start: World = {
   presses: 0,
   invited: false,
   aside: false,
+  closed: false,
+  stopped: false,
   byOthers: false,
   finished: null,
   forNothing: false,
@@ -266,7 +272,7 @@ function perform(state: Server, step: PrivateStep): Server | undefined {
     : undefined
 }
 
-function worldWith(rule: Rule, putAsideStops = true) {
+function worldWith(rule: Rule, putAsideStops = true, closingStops = false) {
   const send = (state: World, change: PrivateStep): World => ({
     ...state,
     open: "sending",
@@ -302,6 +308,8 @@ function worldWith(rule: Rule, putAsideStops = true) {
           ...state,
           going,
           aside: false,
+          closed: false,
+          stopped: false,
           finished: null,
           presses: state.presses + 1,
         }
@@ -336,6 +344,13 @@ function worldWith(rule: Rule, putAsideStops = true) {
           seen: state.server,
           going: putAsideStops ? null : state.going,
         }
+      case "close":
+        if (state.closed || !state.going) return undefined
+        if (open === "unsure" || open === "refused")
+          return { ...state, closed: true, going: null }
+        return closingStops
+          ? { ...state, closed: true, going: null, stopped: true }
+          : { ...state, closed: true }
       case "read":
         return {
           ...state,
@@ -410,18 +425,23 @@ const nobodyRemovedForNothing: Invariant<World, Step> = {
   name: "nobody is removed from a page known to stay public",
   check: (state) => !state.forNothing,
 }
+const closingStopsNothing: Invariant<World, Step> = {
+  name: "closing the question stops nothing that is on its way",
+  check: (state) => !state.stopped,
+}
 const invariants = [
+  closingStopsNothing,
   nobodyLetIn,
   othersKept,
   onlyWhilePressed,
   doneIsDone,
   nobodyRemovedForNothing,
 ]
-const check = (rule: Rule, putAsideStops = true) =>
+const check = (rule: Rule, putAsideStops = true, closingStops = false) =>
   checkReachable<World, Step>({
     initial: start,
     actions: steps,
-    step: worldWith(rule, putAsideStops),
+    step: worldWith(rule, putAsideStops, closingStops),
     invariants,
     maxStates: 200_000,
   })
@@ -443,6 +463,12 @@ describe("making a page private", () => {
       maxStates: 200_000,
     })
     expect(reached.violation?.path).toContain("press")
+  })
+
+  it("[PAGEUI-003|test|closing-that-stops-is-caught] fails when closing the question leaves it halfway", () => {
+    expect(check(afterGoingPrivate, true, true).violation?.invariant).toBe(
+      closingStopsNothing.name,
+    )
   })
 
   it("[PAGEUI-003|test|private-first-is-caught] fails when the page goes private first", () => {

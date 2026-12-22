@@ -4,13 +4,7 @@ import { Checkbox } from "@nessa-ui/react/checkbox"
 import { maySend, type CloudRefusal } from "../../cloud"
 import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
-import {
-  accessFixed,
-  afterGoingPrivate,
-  nextStepToPrivate,
-  openChange,
-  type GoingPrivate as Going,
-} from "../model/share"
+import { accessFixed, nextStepToPrivate, openChange } from "../model/share"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { AddressField } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
@@ -90,31 +84,24 @@ const nobodyKnown: readonly PagePerson[] = []
 export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps) {
   const people = known ?? nobodyKnown
   const [leftOut, setLeftOut] = useState<readonly string[]>([])
-  const [going, setGoing] = useState<Going | null>(null)
-  const { change, send, dismiss } = sharing
+  const { change, dismiss, going, press } = sharing
   const next = nextStepToPrivate(page, people, leftOut)
   const isDone = next.kind === "done" && maySend(change)
-  useEffect(() => {
-    if (!going) return
-    const after = afterGoingPrivate(going, page, people, change.kind)
-    if (after.kind === "wait") return
-    if (after.kind === "send") send(after.change)
-    else setGoing(null)
-  }, [going, page, people, change.kind, send])
   useEffect(() => {
     if (isDone) onDone()
   }, [isDone, onDone])
   const isElsewhere =
     page.access === "private" && openChange(change)?.kind !== "make_private"
   const others = people.filter((each) => each.role !== "owner")
-  const aside = () => {
-    setGoing(null)
+  const putAside = () => {
+    press.stopGoing()
     dismiss()
+  }
+  const aside = () => {
+    if (!isMoving(sharing)) putAside()
     onDone()
   }
-  const start = () => {
-    if (next.kind === "send" && send(next.change)) setGoing({ leftOut })
-  }
+  const start = () => void press.goPrivate(leftOut)
   const keyFirst = useKeyFirst(parseQualifiedId(page.pageId).gatewayId, start)
   const busy = keyFirst.isAsking || going !== null || isBusy(sharing)
   return (
@@ -169,13 +156,7 @@ export function GoPrivate({ sharing, page, people: known, onDone }: ModeAskProps
         ))}
       </div>
       <Fixed why={next.kind === "cannot" ? next.why : undefined} />
-      <SharingNote
-        sharing={sharing}
-        onAside={() => {
-          setGoing(null)
-          dismiss()
-        }}
-      />
+      <SharingNote sharing={sharing} onAside={putAside} />
       {keyFirst.step}
     </ShareFrame>
   )

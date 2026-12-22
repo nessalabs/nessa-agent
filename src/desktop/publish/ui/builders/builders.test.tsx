@@ -836,7 +836,9 @@ describe("what a press says when it does not go through", () => {
     const page = await source.page(pageId)
     await show(tab(page, { onOpenArtifact }))
     await press("Get the app")
-    const [other] = (await source.pages()).pages.filter((each) => each.pageId !== pageId)
+    const [other] = (await source.pages("local")).pages.filter(
+      (each) => each.pageId !== pageId,
+    )
     if (!other) throw new Error("One page only")
     await show(tab({ ...page, pageId: other.pageId }, { onOpenArtifact }))
     arrive({ artifact: { gatewayId: "local", artifactId: "late" }, version: 1 })
