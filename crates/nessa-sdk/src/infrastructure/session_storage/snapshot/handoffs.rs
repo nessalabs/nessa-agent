@@ -42,6 +42,8 @@ enum WireKind {
         source: String,
         root: String,
         history: WireHistory,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        side: bool,
     },
 }
 #[derive(Serialize, Deserialize)]
@@ -78,7 +80,9 @@ impl From<&HandoffRecord> for WireHandoff {
                     source,
                     root,
                     history,
+                    side,
                 } => WireKind::Fork {
+                    side: *side,
                     source: source.as_str().into(),
                     root: root.as_str().into(),
                     history: WireHistory {
@@ -118,7 +122,9 @@ impl WireHandoff {
                     source,
                     root,
                     history,
+                    side,
                 } => HandoffKind::Fork {
+                    side,
                     source: SessionId::new(source).map_err(corrupt)?,
                     root: SessionId::new(root).map_err(corrupt)?,
                     history: CarriedHistory::new(
@@ -203,6 +209,7 @@ mod tests {
         HandoffRecord {
             id: HandoffId::of_request(&actor(request)),
             kind: HandoffKind::Fork {
+                side: true,
                 root: SessionId::new("family-root").unwrap(),
                 source: SessionId::new("source").unwrap(),
                 history: CarriedHistory::new(
@@ -326,6 +333,9 @@ mod tests {
             changed["kind"]["Fork"]["history"]["turns"][0]["agent"] = agent;
             cases.push(("invalid copied agent", changed));
         }
+        let mut named = wire.clone();
+        named["kind"]["Fork"]["side"] = serde_json::json!("source");
+        cases.push(("side that is no answer", named));
         let mut missing = wire.clone();
         missing["kind"]["Fork"]
             .as_object_mut()

@@ -2336,6 +2336,8 @@ export interface ConversationView {
   modelChangeEffect?: ModelChangeEffect
   /** The conversation's selected catalog model, present whether or not an agent is open. */
   model: string
+  /** The conversation this one is a side chat of (conversation.fork with `side`). Its agent was given that conversation's newest turns, as many as a copy holds, and `handoffs` does not list them. Absent for any other conversation. */
+  sideOf?: string
   /** The org sandbox this conversation runs in, carried by the existing conversation.view event. Absent for a conversation that does not run in an org sandbox. */
   sandbox?: ConversationSandbox
 }
@@ -7081,6 +7083,10 @@ export interface ConversationForkParams {
   requestId: string
   /** The conversation to copy, which must be the caller's own. */
   sourceConversationId: string
+  /** What the new conversation is called, as conversation.rename takes a title. Omitted, it has the source's title. A retry of the request does not change it. */
+  title?: string
+  /** Make it a side chat of the source: its agent is given the copied turns, and its view names the source as `sideOf` and shows only what is said in it. Omitted, it is false. A retry of the request does not change it. */
+  side?: boolean
 }
 /** Durably confirmed model and approval preset, with native effect timing. */
 export interface ConversationSetModelResult {

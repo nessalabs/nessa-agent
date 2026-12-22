@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { bounds } from "../../src/generated/product.js"
 
 const html = readFileSync(
   resolve(dirname(fileURLToPath(import.meta.url)), "index.html"),
@@ -14,7 +15,7 @@ interface Asked {
   readonly method: string
   readonly params: {
     readonly method?: string
-    readonly params?: Readonly<Record<string, string>>
+    readonly params?: Readonly<Record<string, string | boolean>>
     readonly conversationId?: string
     readonly opens?: string
   }
@@ -49,18 +50,26 @@ function openPage() {
     return ask
   }
   const button = view.document.querySelector("button")
+  const answer = (ask: Asked = last(), result: unknown = {}) =>
+    tell({ jsonrpc: "2.0", id: ask.id, result })
+  const choose = (conversationId: string) =>
+    tell({
+      jsonrpc: "2.0",
+      method: "nessa/command",
+      params: { id: "start", reference: { kind: "chat", conversationId } },
+    })
   return {
     asked,
     said,
     last,
     tell,
-    pick: (conversationId: string) =>
-      tell({
-        jsonrpc: "2.0",
-        method: "nessa/command",
-        params: { id: "start", reference: { kind: "chat", conversationId } },
-      }),
-    answer: (ask: Asked = last()) => tell({ jsonrpc: "2.0", id: ask.id, result: {} }),
+    choose,
+    pick: async (conversationId: string, title?: string) => {
+      const before = asked.length
+      await choose(conversationId)
+      if (asked.length > before) await answer(last(), { title })
+    },
+    answer,
     refuse: (code: string, ask: Asked = last()) =>
       tell({ jsonrpc: "2.0", id: ask.id, error: { code: -32000, message: code } }),
     press: () => {
@@ -100,7 +109,13 @@ describe("the side chat page", () => {
     expect(page.says()).toContain("Starting a side chat…")
     expect(page.last().params).toEqual({
       method: "conversation.fork",
-      params: { conversationId: "id-1", requestId: "id-2", sourceConversationId: "c1" },
+      params: {
+        conversationId: "id-1",
+        requestId: "id-2",
+        sourceConversationId: "c1",
+        title: "Side chat",
+        side: true,
+      },
     })
     await page.answer()
     expect(page.last()).toMatchObject({
@@ -108,7 +123,7 @@ describe("the side chat page", () => {
       params: { kind: "chat", conversationId: "id-1", opens: "here" },
     })
     await page.answer()
-    expect(page.asked).toHaveLength(2)
+    expect(page.asked).toHaveLength(3)
     expect(page.offers()).toBeUndefined()
   })
 
@@ -164,6 +179,7 @@ describe("the side chat page", () => {
     await page.press()
     await page.refuse("conversation_not_found")
     await page.press()
+    await page.answer()
     expect(forks(page.asked).map((ask) => ask.params.params?.conversationId)).toEqual([
       "id-1",
       "id-1",
@@ -184,6 +200,7 @@ describe("the side chat page", () => {
     await page.refuse("not_found")
     expect(page.says()).toContain("Couldn’t start the side chat")
     await page.press()
+    await page.answer()
     expect(page.last().params.params?.conversationId).toBe("id-3")
   })
 
@@ -196,6 +213,47 @@ describe("the side chat page", () => {
     await page.refuse("not_focused")
     await page.pick("c1")
     expect(forks(page.asked)).toHaveLength(2)
+  })
+
+  it("[SIDECHAT-001|test|named-after-its-chat] names the side chat after its chat, within the longest title", async () => {
+    const titleOf = async (title: string) => {
+      const page = openPage()
+      await page.choose("c1")
+      expect(page.last().params).toEqual({
+        method: "conversation.read",
+        params: { conversationId: "c1" },
+      })
+      await page.answer(page.last(), { title })
+      return forks(page.asked).at(-1)?.params.params?.title
+    }
+    expect(await titleOf("Fix the retry")).toBe("Side chat: Fix the retry")
+    expect(await titleOf("Side chat: Fix the retry")).toBe("Side chat: Fix the retry")
+    const room = bounds.maxConversationRenameCharacters - "Side chat: ".length
+    const exact = "😀".repeat(room)
+    expect(await titleOf(exact)).toBe(`Side chat: ${exact}`)
+    expect(await titleOf(`${exact}é`)).toBe(`Side chat: ${"😀".repeat(room - 1)}…`)
+    const word = "a".repeat(room - 2)
+    expect(await titleOf(`${word} bbbb`)).toBe(`Side chat: ${word}…`)
+    const sentence = "a".repeat(room - 3)
+    expect(await titleOf(`${sentence}. Can you`)).toBe(`Side chat: ${sentence}…`)
+  })
+
+  it("[SIDECHAT-001|test|named-after-its-chat] still starts one when the title cannot be read", async () => {
+    const page = openPage()
+    await page.choose("c1")
+    await page.refuse("conversation_storage_unavailable")
+    expect(page.last().params.params?.title).toBe("Side chat")
+  })
+
+  it("[SIDECHAT-002|test|newest-pick-opens] forks only the chat picked last while the first one's title is read", async () => {
+    const page = openPage()
+    await page.choose("c1")
+    const first = page.last()
+    await page.pick("c2")
+    await page.answer(first)
+    expect(
+      forks(page.asked).map((ask) => ask.params.params?.sourceConversationId),
+    ).toEqual(["c2"])
   })
 
   it("[SIDECHAT-002|test|newest-pick-opens] opens only the chat picked last", async () => {

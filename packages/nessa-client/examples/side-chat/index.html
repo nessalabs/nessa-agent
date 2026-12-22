@@ -80,12 +80,14 @@
         const waiting = new Map()
         const listingWaitMs = 200
         const listingTries = 50
+        const mark = "Side chat"
+        const longestTitle = 48
         const words = {
           idle: [
             "No side chat yet",
-            "Choose “Start side chat” in a chat’s menu to open a copy of that chat beside it.",
+            "Choose “Start side chat” in a chat’s menu to ask something on the side.",
           ],
-          starting: ["Starting a side chat…", "Copying what was said so far."],
+          starting: ["Starting a side chat…", "It will know what was said so far."],
           ready: ["Your side chat is ready", "It’s in your list of chats too."],
           failed: ["Couldn’t start the side chat", "Your chat is unchanged."],
           mayNotCopy: [
@@ -149,6 +151,27 @@
           }
         }
 
+        function titleFor(name) {
+          if (!name) return mark
+          if (name === mark || name.startsWith(`${mark}: `)) return name
+          const letters = Array.from(`${mark}: ${name}`)
+          if (letters.length <= longestTitle) return letters.join("")
+          const start = letters.slice(0, longestTitle - 1).join("")
+          return `${start.replace(/[\s\p{P}]+$/u, "")}…`
+        }
+
+        async function nameOf(conversationId) {
+          try {
+            const view = await ask("nessa/call", {
+              method: "conversation.read",
+              params: { conversationId },
+            })
+            return view.title
+          } catch {
+            return undefined
+          }
+        }
+
         async function start(source, again) {
           const pick = again ?? {
             source,
@@ -158,6 +181,10 @@
           picked = pick
           show(words.starting)
           working = true
+          if (pick.title === undefined) {
+            pick.title = titleFor(await nameOf(source))
+            if (pick !== picked) return
+          }
           try {
             await ask("nessa/call", {
               method: "conversation.fork",
@@ -165,6 +192,8 @@
                 conversationId: pick.conversationId,
                 requestId: pick.requestId,
                 sourceConversationId: source,
+                title: pick.title,
+                side: true,
               },
             })
           } catch (error) {

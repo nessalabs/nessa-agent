@@ -569,6 +569,14 @@ it("forks a conversation into the identity it was given", async () => {
     requestId: forked,
     sourceConversationId: conversationId,
   })
+  await api.fork(conversationId, { title: "Side chat: Lisbon", side: true })
+  expect(request).toHaveBeenLastCalledWith("conversation.fork", {
+    conversationId: forked,
+    requestId: forked,
+    sourceConversationId: conversationId,
+    title: "Side chat: Lisbon",
+    side: true,
+  })
   expect(() => api.fork("not-a-uuid")).toThrow(TypeError)
   // An answer naming another conversation is not this fork's.
   request.mockResolvedValueOnce({ conversationId })

@@ -2486,6 +2486,8 @@ pub struct ConversationView {
     pub model_change_effect: Option<ModelChangeEffect>,
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<ConversationSandbox>,
 }
 #[derive(Deserialize, Serialize)]
@@ -7412,6 +7414,10 @@ pub struct ConversationForkParams {
     pub conversation_id: String,
     pub request_id: String,
     pub source_conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

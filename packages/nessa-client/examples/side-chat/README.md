@@ -1,7 +1,8 @@
 # Side chat
 
-The plugin Nessa ships for starting a side chat: a copy of a chat that opens
-beside it, so a question can be asked without adding to the chat
+The plugin Nessa ships for starting a side chat: a chat that
+opens beside another and knows what was said in it, so a question can be asked
+without adding to the first chat
 ([rules](../../../../design/features/desktop/side-chat.md)).
 
 It is also the smallest example of a plugin that adds a command. Everything it
@@ -22,6 +23,8 @@ pnpm exec prettier --write packages/nessa-client/examples/side-chat
 node packages/nessa-client/examples/side-chat/pack.mjs
 ```
 
-`pack.mjs` writes the page's size and digest into `manifest.json`, and the
-manifest's digest into `crates/nessa-apps-core/src/shipped.rs`. Raise
-`packageVersion` when a version that was released changes.
+The page imports nothing, so `pack.mjs` writes the longest title a chat may have
+into it, from the client's generated bounds. It then writes the page's size and
+digest into `manifest.json`, and the manifest's digest into
+`crates/nessa-apps-core/src/shipped.rs`. Raise `packageVersion` when a version
+that was released changes.
