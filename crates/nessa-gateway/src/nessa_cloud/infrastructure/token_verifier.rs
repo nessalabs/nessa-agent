@@ -1,11 +1,9 @@
-use base64::Engine as _;
 use nessa_cloud_contract::TokenClaims;
 use nessa_protocol::nessa_cloud::tokens::{
     verify_admission_token, verify_token, TokenProblem, ACCOUNT_CONTEXT,
 };
 use nessa_protocol::relay::RelayAddress;
 use serde::Deserialize;
-use zeroize::Zeroizing;
 
 use super::config::{parse_service_base, NessaCloudConfig};
 use crate::nessa_cloud::application::{BundleProblem, CloudTokenVerifier};
@@ -14,7 +12,7 @@ use crate::nessa_cloud::domain::{
     VerifiedCloudConnection,
 };
 
-const MAX_ENCODED_BUNDLE_BYTES: usize = 16 * 1024;
+const MAX_ANSWER_BYTES: usize = 12 * 1024;
 
 pub struct Ed25519CloudTokenVerifier {
     issuer_key: IssuerPublicKey,
@@ -99,22 +97,16 @@ impl Ed25519CloudTokenVerifier {
 impl CloudTokenVerifier for Ed25519CloudTokenVerifier {
     fn verify_callback_bundle(
         &self,
-        encoded_bundle: &str,
+        answer: &[u8],
         expected_gateway: GatewayPublicKey,
         now_seconds: u64,
     ) -> Result<VerifiedCloudConnection, BundleProblem> {
-        if encoded_bundle.is_empty() || encoded_bundle.len() > MAX_ENCODED_BUNDLE_BYTES {
+        if answer.len() > MAX_ANSWER_BYTES {
             return Err(BundleProblem::Encoding);
         }
 
-        let decoded_bundle = Zeroizing::new(
-            base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(encoded_bundle)
-                .map_err(|_| BundleProblem::Encoding)?,
-        );
-
         let outer: CallbackBundleWire =
-            serde_json::from_slice(&decoded_bundle).map_err(|_| BundleProblem::MalformedJson)?;
+            serde_json::from_slice(answer).map_err(|_| BundleProblem::MalformedJson)?;
 
         let parsed_hooks_url =
             parse_service_base(&outer.hooks_url).map_err(|_| BundleProblem::EndpointMismatch)?;
