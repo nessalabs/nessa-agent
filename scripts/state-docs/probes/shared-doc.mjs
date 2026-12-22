@@ -58,6 +58,7 @@ export const probes = [
     ["CopyIsExact"],
     "taken' = [through |-> held, adds |-> mirror]",
     "taken' = [through |-> held, adds |-> doc]",
+    nothingFails,
   ),
   control(
     carry,
@@ -65,6 +66,7 @@ export const probes = [
     ["CopyIsExact"],
     "/\\ linked' = FALSE\n  /\\ taken' = NoCopy\n",
     "/\\ linked' = FALSE\n  /\\ taken' = taken\n",
+    nothingFails,
   ),
   control(
     carry,
