@@ -220,6 +220,33 @@ export const screens = [
     ],
   },
   {
+    name: "side-chat-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openAppPane(page, "Side chat"),
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
+    name: "side-chat-refused",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.locator("[data-session-row]").first().click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Start side chat" }).click()
+      await page
+        .locator(".workspace-app-pane")
+        .frameLocator("iframe[data-mounted-app-frame]")
+        .frameLocator("iframe")
+        .getByRole("button", { name: "Try again" })
+        .waitFor()
+      await page.mouse.move(900, 500)
+      await page.waitForTimeout(400)
+    },
+    sources: [...appPaneSources, "packages/nessa-client/examples/side-chat/index.html"],
+  },
+  {
     name: "app-pane-narrow",
     page: "/desktop.html",
     ready: css.workspace,

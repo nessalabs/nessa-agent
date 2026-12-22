@@ -13,7 +13,14 @@ import {
   type SidebarView,
 } from "../../workspace/ui/chrome/sidebar-view"
 import { prepareMountedPackage } from "../model/mounted-package"
-import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import {
+  focusPane,
+  loadWorkspace,
+  openAppView,
+  openSession,
+} from "../../workspace/adapters/store/commands"
+import { appItem, paneItemKey } from "../../workspace/model/pane-item"
+import { panesOf } from "../../split-panes/model/pane-layout"
 import { selectSession } from "../../workspace/adapters/store/selectors"
 import { fakeSource, testStore } from "../../workspace/testing"
 import { pageOpen } from "../../widgets/app/ui/sandboxed-document-frame"
@@ -402,6 +409,39 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     await flush()
   }
 
+  async function openedFrame() {
+    const frame = await vi.waitFor(() => {
+      const found = activeContainer?.querySelector("iframe")
+      if (!found) throw new Error("no frame yet")
+      return found
+    })
+    const answers: unknown[] = []
+    vi.spyOn(frame.contentWindow as Window, "postMessage").mockImplementation(
+      (message: unknown) => void answers.push(message),
+    )
+    const say = (data: unknown) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data,
+            source: frame.contentWindow,
+            origin: sandbox.origin,
+          }),
+        )
+      })
+    await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    const ask = async (id: number, asked: { conversationId: string; opens?: string }) => {
+      await say({
+        jsonrpc: "2.0",
+        id,
+        method: pageOpen,
+        params: { kind: "chat", ...asked },
+      })
+      return answers.at(-1)
+    }
+    return { frame, ask }
+  }
+
   it("[APPREF-001|test|window-opens-own-chat] shows the chat the gateway admits, and none it refuses", async () => {
     store = testStore(fakeSource())
     await store.dispatch(loadWorkspace())
@@ -423,49 +463,17 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       ],
     })
     const gateway = { read: vi.fn().mockResolvedValue(pkg) }
-    const loaded = async () => {
-      const frame = await vi.waitFor(() => {
-        const found = activeContainer?.querySelector("iframe")
-        if (!found) throw new Error("no frame yet")
-        return found
-      })
-      const answers: unknown[] = []
-      vi.spyOn(frame.contentWindow as Window, "postMessage").mockImplementation(
-        (message: unknown) => void answers.push(message),
-      )
-      const say = (data: unknown) =>
-        act(async () => {
-          window.dispatchEvent(
-            new MessageEvent("message", {
-              data,
-              source: frame.contentWindow,
-              origin: sandbox.origin,
-            }),
-          )
-        })
-      await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
-      const ask = async (id: number, conversationId: string) => {
-        await say({
-          jsonrpc: "2.0",
-          id,
-          method: pageOpen,
-          params: { kind: "chat", conversationId },
-        })
-        return answers.at(-1)
-      }
-      return { frame, ask }
-    }
     const shown = () => JSON.stringify(store.getState().workspace.panes)
     const before = shown()
     await mountPage("open-notes", gateway, listing(projectId))
     admitted.mockRejectedValueOnce(new NessaRpcError("not_found", "", undefined))
-    const page = await loaded()
-    expect(await page.ask(1, "b")).toMatchObject({
+    const page = await openedFrame()
+    expect(await page.ask(1, { conversationId: "b" })).toMatchObject({
       id: 1,
       error: { message: "not_focused" },
     })
     page.frame.focus()
-    expect(await page.ask(2, "b")).toMatchObject({
+    expect(await page.ask(2, { conversationId: "b" })).toMatchObject({
       id: 2,
       error: { message: "not_found" },
     })
@@ -475,7 +483,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     })
     expect(shown()).toBe(before)
     expect(left).not.toHaveBeenCalled()
-    expect(await page.ask(3, "b")).toEqual({ jsonrpc: "2.0", id: 3, result: {} })
+    expect(await page.ask(3, { conversationId: "b" })).toEqual({
+      jsonrpc: "2.0",
+      id: 3,
+      result: {},
+    })
     expect(shown()).toContain('"s:b"')
     expect(left).toHaveBeenCalledWith({ type: "workspaceMoved" })
 
@@ -485,12 +497,78 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     )
     if (other === undefined) throw new Error("no second chat in the project")
     await renderPage("open-notes", gateway, listing(projectId), { place: "pane" })
-    const pane = await loaded()
+    const pane = await openedFrame()
     pane.frame.focus()
-    expect(await pane.ask(4, other)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
+    expect(await pane.ask(4, { conversationId: other })).toEqual({
+      jsonrpc: "2.0",
+      id: 4,
+      result: {},
+    })
     expect(shown()).toContain('"s:b"')
     expect(shown()).toContain(`"s:${other}"`)
     expect(left).not.toHaveBeenCalled()
+  })
+
+  it("[APPREF-003|test|takes-the-pages-pane] [APPREF-004|test|acting-elsewhere-ends-it] shows a chat in the page's pane after a pick, until the person acts", async () => {
+    store = testStore(fakeSource())
+    await store.dispatch(loadWorkspace())
+    const [first, second] = Object.keys(store.getState().workspace.sessions)
+    if (first === undefined || second === undefined) throw new Error("two chats needed")
+    const page = { appId: "aside-notes", view: wholeAppView.id }
+    store.dispatch(openSession({ sessionId: first }))
+    store.dispatch(openAppView({ app: page, beside: true }))
+    const pkg = await buildStaticPackage("aside-notes", { "index.html": "<p>hi</p>" })
+    const listing: Listing = {
+      kind: "ready",
+      apps: [
+        {
+          appId: "aside-notes",
+          packageVersion: "1.0.0",
+          digest: pkg.review.digest,
+          views: [wholeAppView],
+          commands: [],
+          mountedSidebar: false,
+        },
+      ],
+    }
+    await mountPage("aside-notes", { read: vi.fn().mockResolvedValue(pkg) }, listing, {
+      place: "pane",
+    })
+    const { ask } = await openedFrame()
+    const items = () => {
+      const { panes } = store.getState().workspace
+      return panes ? panesOf(panes).map((pane) => pane.item) : []
+    }
+    const pick = () => {
+      commands.pick(page, {
+        id: "start",
+        reference: { kind: "chat", conversationId: first },
+      })
+      commands.take(page)
+    }
+    const here = { conversationId: second, opens: "here" }
+    const notFocused = { error: { message: "not_focused" } }
+    expect(await ask(1, here)).toMatchObject(notFocused)
+    pick()
+    commands.personActed()
+    expect(await ask(2, here)).toMatchObject(notFocused)
+    pick()
+    const { panes } = store.getState().workspace
+    const [chatPane, pagePane] = panes ? panesOf(panes) : []
+    if (!chatPane || !pagePane) throw new Error("two panes needed")
+    store.dispatch(focusPane({ pane: chatPane.key }))
+    expect(items()).toEqual([`s:${first}`, paneItemKey(appItem(page))])
+    expect(await ask(3, { ...here, opens: "over" })).toMatchObject({
+      error: { message: "invalid_request" },
+    })
+    expect(await ask(4, here)).toEqual({ jsonrpc: "2.0", id: 4, result: {} })
+    expect(admitted).toHaveBeenLastCalledWith("aside-notes", "reference.open", {
+      kind: "chat",
+      conversationId: second,
+    })
+    expect(items()).toEqual([`s:${first}`, `s:${second}`])
+    expect(store.getState().workspace.panes?.focused).toBe(pagePane.key)
+    expect(commands.openPass(page)).toBeUndefined()
   })
 
   it("reloads a mounted app when an update installs a new digest, and not otherwise", async () => {

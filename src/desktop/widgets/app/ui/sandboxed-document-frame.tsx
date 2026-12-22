@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
+import { openAsk } from "../model/open-ask"
 import { sandboxMethods } from "../model/sandbox-methods"
 import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import { guardFrameFocus, type FrameFocusGuard } from "../adapters/dom/frame-focus"
 import type { SandboxOrigin } from "../application/ports"
 import type { ChordEvent } from "../../../model/keyboard"
+import type { ViewOpens } from "../../../model/view-opens"
 
 export const pageOpenLink = "ui/open-link"
 export const pageOpen = "nessa/open"
@@ -240,6 +242,7 @@ export function SandboxedDocumentFrame({
   injectHostTokens = false,
   onOpenLink,
   onOpen,
+  openPass,
   onSaveFile,
   onPressed,
   onKeepsTakingKeys,
@@ -257,7 +260,8 @@ export function SandboxedDocumentFrame({
   className?: string
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
-  onOpen?: (reference: unknown) => string | undefined
+  onOpen?: (reference: unknown, opens: ViewOpens | undefined) => string | undefined
+  openPass?: () => object | undefined
   onSaveFile?: (file: ExportableFile) => void
   onPressed?: () => void
   onKeepsTakingKeys?: () => void
@@ -279,6 +283,7 @@ export function SandboxedDocumentFrame({
   const callbacks = useRef({
     onOpenLink,
     onOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -291,6 +296,7 @@ export function SandboxedDocumentFrame({
   callbacks.current = {
     onOpenLink,
     onOpen,
+    openPass,
     onSaveFile,
     onPressed,
     onKeepsTakingKeys,
@@ -349,6 +355,13 @@ export function SandboxedDocumentFrame({
       !underCover(element) &&
       (guard.current ? guard.current.holds() : view.document.activeElement === element)
 
+    const inAnotherFrame = () => {
+      const active = view.document.activeElement
+      return active instanceof HTMLIFrameElement && active !== element
+    }
+    const passToOpen = () =>
+      underCover(element) || inAnotherFrame() ? undefined : callbacks.current.openPass?.()
+
     const listener = (event: MessageEvent) => {
       if (event.source !== element.contentWindow || event.origin !== sandbox.origin)
         return
@@ -398,20 +411,23 @@ export function SandboxedDocumentFrame({
       } else if (message.method === pageOpen && poster.current) {
         const { id } = event.data as { id?: unknown }
         const { onOpen, bridge: link } = callbacks.current
-        const reference = copyJson(message.params)
+        const asked = openAsk(message.params)
+        const pass = passToOpen()
         const refused =
           !onOpen || !link
             ? "unavailable"
-            : !hasKeyboard()
+            : !hasKeyboard() && pass === undefined
               ? "not_focused"
-              : reference === undefined
+              : asked === undefined
                 ? "invalid_request"
                 : undefined
-        if (refused === undefined)
-          link?.open(id, reference, () =>
-            hasKeyboard() ? callbacks.current.onOpen?.(reference) : "not_focused",
+        if (refused === undefined && asked)
+          link?.open(id, asked.reference, () =>
+            hasKeyboard() || (pass !== undefined && passToOpen() === pass)
+              ? callbacks.current.onOpen?.(asked.reference, asked.opens)
+              : "not_focused",
           )
-        else if (typeof id === "string" || typeof id === "number")
+        else if (refused && (typeof id === "string" || typeof id === "number"))
           poster.current(refuseFor(id, refused))
       } else if (
         message.method === pageSaveFile &&

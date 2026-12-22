@@ -5,6 +5,8 @@ import {
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
+import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/index.html?raw"
+import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
@@ -70,6 +72,12 @@ async function pageManifest(
 const STUDENT = "student-workspace"
 const OLD_DIGEST = "0".repeat(64)
 const LAB = "lab-notes"
+const SIDE_CHAT = "side-chat"
+
+const commandsOf = new Map([
+  [LAB, labCommands],
+  [SIDE_CHAT, (JSON.parse(sideChatManifest) as Pick<InstalledApp, "commands">).commands],
+])
 
 async function buildPackage(manifest: string, html: string): Promise<CheckedAppPackage> {
   const parsed = JSON.parse(manifest) as {
@@ -127,6 +135,9 @@ export function sampleInstalledApps({
       pageManifest(LAB, labHtml, labViews, ["artifacts", "tabs", "allChats"]).then(
         (manifest) => buildPackage(manifest, labHtml),
       ),
+      ...(before.includes(SIDE_CHAT)
+        ? [buildPackage(sideChatManifest, sideChatHtml)]
+        : []),
     ]).then((built) => new Map(built.map((each) => [each.review.appId, each]))))
   const packageOf = async (appId: string): Promise<CheckedAppPackage> => {
     const found = (await packages()).get(appId)
@@ -146,7 +157,7 @@ export function sampleInstalledApps({
       packageVersion: old.has(appId) ? "0.0.9" : review.packageVersion,
       digest: old.has(appId) ? OLD_DIGEST : review.digest,
       views: review.views,
-      commands: appId === LAB ? labCommands : [],
+      commands: commandsOf.get(appId) ?? [],
       ...(outdated.includes(appId)
         ? { setup: { step: "live" as const, trust: "nessa" as const } }
         : {}),
