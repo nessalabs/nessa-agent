@@ -19,9 +19,9 @@ Sources:
   permission a verb, which asks a person seven questions about one choice.
 - `readOthers` stays the narrower ask, and this work makes it real: list, read
   and follow, never change. A plugin that only summarizes asks for less.
-- "Every chat" is every chat of the sign-in that opened the plugin, on this
-  gateway: the desktop window's, when it is open there. That is the person
-  its issues already name. It is never a group's chat, or one another person
+- "Every chat" is every chat of the person the plugin acts for, on this
+  gateway (PLUGIN-021): the desktop window's, whichever of the owner's
+  sign-ins opened the plugin. That is the person its issues already name. It is never a group's chat, or one another person
   shared.
 - The plugin acts as itself, for that person. A message it sends names the
   plugin, and never reads as the person's own.
@@ -120,7 +120,8 @@ Sources:
     `a_stop_ends_what_an_app_started_after_all_chats_is_off`.
 - APPCHATS-002: `the_owners_desktop_window_issues_and_no_other_surface_does`
   in `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`: a
-  plugin opened in the desktop window reaches that window's chats.
+  plugin reaches the desktop window's chats, whichever of the owner's sign-ins
+  issued its credential (PLUGIN-021).
 - APPCHATS-003: `app_chat_access_rows` in nessa-auth's `policy_table_tests.rs`
   holds each call a plugin may make against each permission.
 - APPCHATS-003, 004, 005: eval story

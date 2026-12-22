@@ -20,9 +20,11 @@
 use std::sync::Arc;
 
 use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 
-use crate::conversation::application::{ConversationCaller, ConversationService};
+use crate::conversation::application::{
+    ConversationCaller, ConversationError, ConversationService,
+};
 use crate::conversation::domain::{
     ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
@@ -109,10 +111,21 @@ impl AppConversations for ServiceAppConversations {
         project: String,
     ) -> PortFuture<'a, u64, ConversationsUnavailable> {
         Box::pin(async move {
-            let caller = owner_caller(owner, &request_id)?;
+            let asking =
+                PrincipalId::new(&owner.principal_id).map_err(|_| ConversationsUnavailable)?;
+            let mut caller = caller_as(owner, &asking, &request_id)?;
             let made_for =
                 PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
             let id = ChannelId::new(&project).map_err(|_| ConversationsUnavailable)?;
+            match self.service.channel_owner(&id).await {
+                Ok(Some(kept)) => {
+                    if let OwnerRef::Person(person) = kept.subject() {
+                        caller.principal_id = person.clone();
+                    }
+                }
+                Ok(None) | Err(ConversationError::ChannelNotFound) => {}
+                Err(_) => return Err(ConversationsUnavailable),
+            }
             self.service
                 .delete_app_project(caller, &id, &made_for)
                 .await
@@ -156,15 +169,15 @@ pub(super) fn projects(
     })
 }
 
-fn owner_caller(
+fn caller_as(
     owner: &AppsCaller,
+    principal: &PrincipalId,
     request_id: &str,
 ) -> Result<ConversationCaller, ConversationsUnavailable> {
     Ok(ConversationCaller {
         organization_id: OrganizationId::new(&owner.organization_id)
             .map_err(|_| ConversationsUnavailable)?,
-        principal_id: PrincipalId::new(&owner.principal_id)
-            .map_err(|_| ConversationsUnavailable)?,
+        principal_id: principal.clone(),
         surface_id: owner.credential_id.clone(),
         action_id: request_id.to_owned(),
         person: None,
@@ -180,7 +193,8 @@ impl AppProjects for ServiceAppProjects {
         name: String,
     ) -> PortFuture<'a, String, ConversationsUnavailable> {
         Box::pin(async move {
-            let caller = owner_caller(owner, &request_id)?;
+            let person = PrincipalId::new(&app.acts_for).map_err(|_| ConversationsUnavailable)?;
+            let caller = caller_as(owner, &person, &request_id)?;
             let made_for =
                 PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
             if let Some(kept) = self

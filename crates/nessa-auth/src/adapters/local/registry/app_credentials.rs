@@ -2,8 +2,8 @@
 //! Ordinary Product proof and session entry do not admit this issuance.
 
 use super::{
-    access_snapshot, check_secret, issue_fingerprint, parse_token, LocalCredentialStore,
-    LocalStoreError, Registry, StoredCredential, StoredProof,
+    access_snapshot, check_secret, issue_fingerprint, parse_token, windows::catalogue_membership,
+    LocalCredentialStore, LocalStoreError, Registry, StoredCredential, StoredProof,
 };
 use crate::{
     application::{
@@ -346,6 +346,11 @@ fn owner_principal(registry: &Registry) -> Result<PrincipalId, AccessError> {
     PrincipalId::new(&owner.principal_id).map_err(|_| AccessError::Unavailable)
 }
 
+fn catalogue_person(registry: &Registry) -> Result<PrincipalId, AccessError> {
+    let member = catalogue_membership(registry).map_err(|_| AccessError::Unavailable)?;
+    PrincipalId::new(&member.principal_id).map_err(|_| AccessError::Unavailable)
+}
+
 /// The owner's desktop window membership: the active panel surface in the
 /// owner's organization, when one is provisioned.
 fn owner_panel(registry: &Registry) -> Option<&MembershipInputDto> {
@@ -523,6 +528,7 @@ pub(super) fn approved_app_binding(
         audience: credential.audience_id().clone(),
         subject: credential.principal_id().clone(),
         approving_owner: approver,
+        person: catalogue_person(registry)?,
         origin: snapshot.origin.clone(),
     };
     AppCredentialBinding::lookup(snapshot, Some(&approved))
@@ -696,7 +702,11 @@ mod tests {
             again.app_identity().context().principal_id(),
             app.app_identity().context().principal_id()
         );
-        assert_eq!(&acts_for(&again), owner.context().principal_id());
+        assert_eq!(
+            &acts_for(&again),
+            panel.context().principal_id(),
+            "PLUGIN-021: it acts for the same person whichever sign-in approved it"
+        );
     }
 
     #[test]

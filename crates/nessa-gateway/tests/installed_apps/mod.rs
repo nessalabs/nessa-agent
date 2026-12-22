@@ -599,6 +599,9 @@ impl AppCredentialAuthority for Principals {
     ) -> Result<String, CredentialRefusal> {
         Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
     }
+    fn person(&self) -> Result<String, CredentialRefusal> {
+        Ok("owner".into())
+    }
 }
 
 /// Conversations kept per principal, each running or not; what was asked.
@@ -817,6 +820,7 @@ async fn the_owner_sees_and_stops_only_each_apps_own_conversations() {
         AppActor {
             organization_id: "org".into(),
             principal_id: "app:owner:calendar".into(),
+            acts_for: "owner".into(),
             surface_id: "desktop".into(),
         }
     );
@@ -1939,6 +1943,9 @@ impl AppCredentialAuthority for Receipts {
         app: &ExtensionAppId,
     ) -> Result<String, CredentialRefusal> {
         Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
+    }
+    fn person(&self) -> Result<String, CredentialRefusal> {
+        Ok("owner".into())
     }
 }
 
