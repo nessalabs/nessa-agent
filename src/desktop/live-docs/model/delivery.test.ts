@@ -693,6 +693,18 @@ describe("a document's delivery", () => {
     expect(run([changed(4, 8), gap], state)[0].phase.at).toBe("together")
   })
 
+  it("[DOCWIRE-004|test|answered-late] waits for its own save before it calls a change missing", () => {
+    const gap: DeliveryEvent = { type: "timer", timer: "gap", round: 0 }
+    const [state, waited] = run([typed(1), changed(5, 9), gap], together())
+    expect(state.phase.at).toBe("together")
+    expect(waited.at(-1)).toMatchObject({ do: "wait", timer: "gap" })
+    const mine: DeliveryEvent = { type: "saved", round: 0, seq: 4 }
+    expect(run([mine, gap], state)[0].phase.at).toBe("together")
+    const later: DeliveryEvent = { type: "saved", round: 0, seq: 6 }
+    const [still] = run([typed(2), later], state)
+    expect(run([gap], still)[1]).toContainEqual({ do: "join", round: 1, whole: false })
+  })
+
   it("[DOCWIRE-004|test|in-pieces] shows a long change once it is whole", () => {
     const pieces = [changed(4, 1, true), changed(4, 2, true), changed(4, 3)]
     const [, effects] = run(pieces, together())

@@ -41,6 +41,7 @@ export type Phase =
       readonly upTo: number
       readonly later: readonly number[]
       readonly sending: number
+      readonly mayFill: boolean
     })
   | { readonly at: "ended" }
 
@@ -271,7 +272,8 @@ function send(state: Delivery, before: readonly DeliveryEffect[]): Step {
     liveId: phase.liveId,
     updates: unsaved.slice(0, count),
   }
-  return [{ ...state, phase: { ...phase, sending: count } }, [...before, save]]
+  const mayFill = phase.later.length === 0
+  return [{ ...state, phase: { ...phase, sending: count, mayFill } }, [...before, save]]
 }
 
 function joined(before: Delivery, opened: Opened): Step {
@@ -287,7 +289,14 @@ function joined(before: Delivery, opened: Opened): Step {
   let together: Delivery = {
     ...state,
     startOver: undefined,
-    phase: { ...live, at: "together", upTo: opened.head, later: [], sending: 0 },
+    phase: {
+      ...live,
+      at: "together",
+      upTo: opened.head,
+      later: [],
+      sending: 0,
+      mayFill: false,
+    },
   }
   const effects: DeliveryEffect[] = [
     ...said,
@@ -415,7 +424,9 @@ function timer(
       return [{ ...state, tries: 0 }, []]
     case "gap":
       if (phase.at !== "together" || phase.later.length === 0) return [state, []]
-      if (phase.piece === undefined) return again(state, [])
+      if (phase.piece === undefined && !(phase.sending > 0 && phase.mayFill)) {
+        return again(state, [])
+      }
       return [state, [{ do: "wait", timer: "gap", round, ms: GAP_MS }]]
   }
 }

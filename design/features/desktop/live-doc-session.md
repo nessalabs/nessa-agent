@@ -58,7 +58,7 @@ but the last and shrinks only when a save is answered.
 | `too_large`, `invalid_change` | The same changes go out one by one. The refused one and what was typed after it can't be saved: the person is told, and the document starts over from what is saved. What is typed until it has started over goes with it, and the person is told again. |
 | The updates can't be merged | They go out one by one. |
 | `read_only` | The person is told that they can only read, and what was not saved. The document starts over. |
-| A change is missing before a later one | Wait two seconds for it, and on while it is arriving in pieces. Then join again. |
+| A change is missing before a later one | Wait two seconds for it, and on while it is arriving in pieces, or while a save that was sent before the gap has no answer, since the missing change can be that one. Then join again. |
 | A change or an ending can't be read | Join again, with the longer waits below. Presence that can't be read is passed over. |
 | The document ends with typing unsaved | The person is told what is lost, then that it ended. |
 | The editor's callback fails | It is logged, and everything else goes on. |
@@ -106,7 +106,7 @@ cross it.
 - **DOCWIRE-003**: A change that is refused for good takes nothing typed before it along, and the person is told why.
   Required scenarios: the-refused-one-only, read-only, refused-for-good, missing-twice, typed-while-starting-over, the-reason-it-was-refused
 - **DOCWIRE-004**: A change that stays missing makes the window join again, and a change in pieces is shown once it is whole.
-  Required scenarios: a-missing-change, in-pieces, still-arriving
+  Required scenarios: a-missing-change, in-pieces, still-arriving, answered-late
 - **DOCWIRE-005**: The window joins again by itself, with longer waits, unless the gateway says that it never can.
   Required scenarios: waits-longer, asks-again, told-to-join-again, no-such-document, unreadable, unreadable-while-typing, a-listener-that-fails
 - **DOCWIRE-006**: After it leaves or ends, the session tells the editor nothing and holds nothing open. What was typed last is saved first, or told as not saved.
