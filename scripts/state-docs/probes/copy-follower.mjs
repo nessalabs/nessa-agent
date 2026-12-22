@@ -88,6 +88,6 @@ export const probes = [
     "Work on a stop that is owed to an account that is signed out",
     ["OnlyTheSignedIn"],
     "WorksFor(a) == who = a",
-    "WorksFor(a) == who # None",
+    'WorksFor(a) == who # None /\\ (who = a \\/ phase[a] = "stopping")',
   ),
 ]
