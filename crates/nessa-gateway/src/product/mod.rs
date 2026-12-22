@@ -32,11 +32,6 @@
 //! `shared_chat` reads a peer cache into `conversation.list` and
 //! `conversation.read` for the owner's own surface. The cache stays its own
 //! database. A write on that chat is refused here; the grantor is not called.
-//!
-//! `artifacts`, `folders`, `docs`, `publish`, `page_people`, `page_builds`,
-//! `copies`, `account_key` and `cloud_usage` serve the app contract for Library
-//! items, live docs and Nessa Cloud, one file per area. An area that is not
-//! built answers through `not_available`.
 
 mod admission;
 pub(crate) mod agents_describe;
