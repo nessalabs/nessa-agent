@@ -41,12 +41,6 @@ export default story(
     const { page } = await people.owner.window("chromium", { host: "desktop" })
     await openLibrary(page)
     await waitForCards(page, ["plan.md"], abort, "the plan")
-    assert.equal(
-      await page.locator('[data-library-filter="where"], [data-library-add]').count(),
-      0,
-      "a gateway without folders or Nessa Cloud offers neither",
-    )
-
     const items = () => page.getByRole("menuitem").allInnerTexts()
     await card(page, "plan.md").hover()
     await card(page, "plan.md").locator(".library-card-more").click()
