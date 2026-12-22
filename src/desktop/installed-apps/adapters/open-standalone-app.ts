@@ -19,6 +19,18 @@ export async function appMayRun(appId: string): Promise<boolean> {
 }
 
 const handing = new Map<string, Promise<unknown>>()
+const owedRunning = new Set<string>()
+
+async function runsNow(appId: string): Promise<boolean> {
+  const running = (await runningInstalledApps()).includes(appId)
+  if (running) owedRunning.add(appId)
+  return running
+}
+
+export async function stopStandaloneApp(appId: string): Promise<void> {
+  owedRunning.delete(appId)
+  await stopInstalledApp(appId)
+}
 
 export function handAppCredential(
   gateway: Pick<InstalledAppsGateway, "issueCredential">,
@@ -26,10 +38,9 @@ export function handAppCredential(
   pkg: HostAppPackage,
   digest: string,
   requestId: () => string,
-  reopen = false,
 ): Promise<void> {
   const mine = (handing.get(appId) ?? Promise.resolve()).then(() =>
-    issueAndHand(gateway, appId, pkg, digest, requestId, reopen),
+    issueAndHand(gateway, appId, pkg, digest, requestId),
   )
   const settled = mine
     .catch(() => undefined)
@@ -46,7 +57,6 @@ async function issueAndHand(
   pkg: HostAppPackage,
   digest: string,
   requestId: () => string,
-  reopen: boolean,
 ): Promise<void> {
   const issued = await gateway
     .issueCredential(appId, requestId())
@@ -55,35 +65,28 @@ async function issueAndHand(
         return undefined
       throw cause
     })
-  if (issued === undefined) return
-  await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
-  if (reopen || (await runningInstalledApps()).includes(appId)) {
-    await stopInstalledApp(appId)
-    await openInstalledApp(appId, pkg, digest)
-  }
-}
-
-export interface SignInReplaced {
-  readonly signedIn: boolean
-  readonly wasRunning: boolean
+  if (issued) await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
+  const running = await runsNow(appId)
+  if (!owedRunning.has(appId)) return
+  if (issued && running) await stopInstalledApp(appId)
+  if (issued || !running) await openInstalledApp(appId, pkg, digest)
+  owedRunning.delete(appId)
 }
 
 export async function replaceAppCredential(
   gateway: Pick<InstalledAppsGateway, "read" | "issueCredential">,
   appId: string,
   requestId: () => string,
-  reopen: boolean,
-): Promise<SignInReplaced> {
-  let wasRunning = reopen
+): Promise<boolean> {
   try {
-    if (!(await appMayRun(appId))) return { signedIn: true, wasRunning }
-    wasRunning ||= (await runningInstalledApps()).includes(appId)
+    if (!(await appMayRun(appId))) return true
+    await runsNow(appId)
     const { package: pkg, review } = await gateway.read(appId)
     if (appSignsIn(review))
-      await handAppCredential(gateway, appId, pkg, review.digest, requestId, wasRunning)
-    return { signedIn: true, wasRunning }
+      await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+    return true
   } catch {
-    return { signedIn: false, wasRunning }
+    return false
   }
 }
 
@@ -102,4 +105,5 @@ export async function openStandaloneApp(
     await handAppCredential(gateway, appId, pkg, review.digest, requestId)
   }
   await openInstalledApp(appId, pkg, review.digest)
+  owedRunning.delete(appId)
 }

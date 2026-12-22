@@ -6,22 +6,36 @@ const host = vi.hoisted(() => ({
   did: [] as string[],
   granted: ["localCode"],
   breaks: false,
+  opening: undefined as Promise<void> | undefined,
 }))
 vi.mock("../../../host", () => ({
   runningInstalledApps: async () => host.running,
   installedAppGrants: async () => ({ requested: ["localCode"], granted: host.granted }),
-  stopInstalledApp: async () => void host.did.push("stop"),
+  stopInstalledApp: async () => {
+    host.did.push("stop")
+    host.running = []
+  },
   openInstalledApp: async () => {
+    await host.opening
     if (host.breaks) throw new Error("no host")
     host.did.push("open")
+    host.running = ["notes"]
   },
   handInstalledAppCredential: async (_appId: string, credential: string) => {
     host.kept.push(credential)
   },
 }))
 
-import type { AppsIssueCredentialResult, CheckedAppPackage } from "@nessa/client"
-import { handAppCredential, replaceAppCredential } from "./open-standalone-app"
+import {
+  NessaRpcError,
+  type AppsIssueCredentialResult,
+  type CheckedAppPackage,
+} from "@nessa/client"
+import {
+  handAppCredential,
+  replaceAppCredential,
+  stopStandaloneApp,
+} from "./open-standalone-app"
 
 it("[PLUGIN-019|test|off-ends-its-reach] keeps the newest sign-in when two are asked for at once", async () => {
   const answers: ((issued: string) => void)[] = []
@@ -60,19 +74,73 @@ it("[PLUGIN-019|test|on-again-gives-it-back] restarts a running plugin with its 
       async () => ({ credential: "again" }) as AppsIssueCredentialResult,
     ),
   }
-  await replaceAppCredential(gateway, "notes", () => "r", false)
+  await replaceAppCredential(gateway, "notes", () => "r")
   expect(host.kept).toEqual(["again"])
   expect(host.did).toEqual(["stop", "open"])
   host.breaks = true
-  const broken = await replaceAppCredential(gateway, "notes", () => "r", false)
-  expect(broken).toEqual({ signedIn: false, wasRunning: true })
+  const broken = await replaceAppCredential(gateway, "notes", () => "r")
+  expect(broken).toBe(false)
   host.running = []
   host.breaks = false
   host.did.length = 0
-  const mended = await replaceAppCredential(gateway, "notes", () => "r", true)
-  expect(mended).toEqual({ signedIn: true, wasRunning: true })
-  expect(host.did).toEqual(["stop", "open"])
+  const mended = await replaceAppCredential(gateway, "notes", () => "r")
+  expect(mended).toBe(true)
+  expect(host.did).toEqual(["open"])
   host.granted = []
-  await replaceAppCredential(gateway, "notes", () => "r", false)
+  await replaceAppCredential(gateway, "notes", () => "r")
   expect(gateway.issueCredential).toHaveBeenCalledTimes(3)
+})
+
+function runningPlugin() {
+  host.kept.length = 0
+  host.did.length = 0
+  host.running = ["notes"]
+  host.granted = ["localCode"]
+  host.breaks = false
+  const gateway = {
+    read: async () =>
+      ({
+        package: {},
+        review: { digest: "d", server: {}, requestedCapabilities: ["send"] },
+      }) as unknown as CheckedAppPackage,
+    issueCredential: vi.fn(
+      async () => ({ credential: "next" }) as AppsIssueCredentialResult,
+    ),
+  }
+  return { gateway, replace: () => replaceAppCredential(gateway, "notes", () => "r") }
+}
+
+it.each([
+  ["another sign-in follows", undefined],
+  ["the last permission went off", "app_requests_nothing"],
+])(
+  "[PLUGIN-019|test|on-again-gives-it-back] opens a plugin again that a change stopped and could not open, when %s",
+  async (_when, refusal) => {
+    const { gateway, replace } = runningPlugin()
+    let failOpening = () => {}
+    host.opening = new Promise((_resolve, reject) => {
+      failOpening = () => reject(new Error("no host"))
+    })
+    const first = replace()
+    await vi.waitFor(() => expect(host.did).toEqual(["stop"]))
+    if (refusal)
+      gateway.issueCredential.mockRejectedValueOnce(new NessaRpcError(refusal, "none"))
+    const second = replace()
+    failOpening()
+    expect(await first).toBe(false)
+    host.opening = undefined
+    expect(await second).toBe(true)
+    expect(host.did).toEqual(["stop", "open"])
+  },
+)
+
+it("[PLUGIN-019|test|on-again-gives-it-back] leaves a plugin stopped once the person stops it", async () => {
+  const { replace } = runningPlugin()
+  host.breaks = true
+  expect(await replace()).toBe(false)
+  await stopStandaloneApp("notes")
+  host.breaks = false
+  host.did.length = 0
+  expect(await replace()).toBe(true)
+  expect(host.did).toEqual([])
 })

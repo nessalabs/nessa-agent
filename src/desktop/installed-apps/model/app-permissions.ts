@@ -12,7 +12,6 @@ export type AppPermissions =
 export interface ProgramSignIn {
   readonly hand: number
   readonly kind: "replacing" | "failed" | "retrying"
-  readonly wasRunning: boolean
 }
 
 export interface PermissionsReader<Source> {
@@ -49,7 +48,6 @@ export type PermissionsEvent<Source> =
       readonly type: "handed"
       readonly hand: number
       readonly signedIn: boolean
-      readonly wasRunning: boolean
     }
 
 export const unaskedPermissions: PermissionsReader<never> = {
@@ -128,16 +126,13 @@ export function permissionsAfter<Source>(
             reader.signIn === undefined || reader.signIn.kind === "replacing"
               ? "replacing"
               : "retrying",
-          wasRunning: reader.signIn?.wasRunning ?? false,
         },
       }
     case "handed":
       if (reader.signIn?.hand !== event.hand) return reader
       return {
         ...reader,
-        signIn: event.signedIn
-          ? undefined
-          : { hand: event.hand, kind: "failed", wasRunning: event.wasRunning },
+        signIn: event.signedIn ? undefined : { hand: event.hand, kind: "failed" },
       }
   }
 }

@@ -68,11 +68,10 @@ export function useAppPermissions({
     if (!gateway) return
     const hand = ++hands.current
     if (!step({ type: "hand", source, hand })) return
-    const reopen = latest.current.signIn?.wasRunning ?? false
     step({
       type: "handed",
       hand,
-      ...(await replaceAppCredential(gateway, appId, requestId, reopen)),
+      signedIn: await replaceAppCredential(gateway, appId, requestId),
     })
   }, [gateway, source, appId, requestId, step])
   const signInNow = useRef(signInAgain)

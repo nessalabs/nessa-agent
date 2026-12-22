@@ -378,7 +378,6 @@ it("hands a new app with a server its credential, and only that app", async () =
     host.handInstalledAppCredential.mock.invocationCallOrder[0] ?? 0,
   )
 
-  // Open issues one before it runs, whatever its launcher still holds.
   await press('[data-installed-app-open="notes"]')
   expect(gateway.issueCredential).toHaveBeenCalledTimes(2)
   expect(host.handInstalledAppCredential.mock.invocationCallOrder[1]).toBeLessThan(
