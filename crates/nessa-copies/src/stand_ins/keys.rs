@@ -1,6 +1,6 @@
 use super::{Fault, Faults, SeededEntropy};
 use crate::application::{CopyKey, CopyKeys, Signature, Unsigned};
-use crate::domain::KeyProblem;
+use crate::domain::{KeyProblem, KeySeen};
 use async_trait::async_trait;
 use nessa_cloud_contract::KeyRef;
 use nessa_cloud_sealing::{
@@ -88,6 +88,10 @@ impl StandInKeys {
         kept.artifacts.get(key)?.last().map(|one| one.0)
     }
 
+    pub fn lose(&self, key: &str) {
+        self.lock().artifacts.remove(key);
+    }
+
     pub fn count(&self) -> usize {
         self.lock().artifacts.len()
     }
@@ -126,6 +130,17 @@ impl StandInKeys {
     }
 }
 
+fn seen_at(version: u32, seen: Option<KeySeen>) -> Result<KeySeen, KeyProblem> {
+    let now = KeySeen {
+        version,
+        revision: 1,
+    };
+    if seen.is_some_and(|seen| seen > now) {
+        return Err(KeyProblem::NotTrusted);
+    }
+    Ok(now)
+}
+
 async fn after<T>(fault: Option<Fault>, answer: T) -> Result<T, KeyProblem> {
     match fault {
         Some(Fault::HangAfter) => std::future::pending().await,
@@ -141,7 +156,11 @@ impl CopyKeys for StandInKeys {
         after(fault, ()).await
     }
 
-    async fn key_for(&self, key: &str) -> Result<CopyKey, KeyProblem> {
+    async fn key_for(
+        &self,
+        key: &str,
+        seen: Option<KeySeen>,
+    ) -> Result<(CopyKey, KeySeen), KeyProblem> {
         let fault = self.check().await?;
         let newest = {
             let kept = self.lock();
@@ -156,9 +175,11 @@ impl CopyKeys for StandInKeys {
                 },
                 secret,
             },
+            None if seen.is_some() => return Err(KeyProblem::NotFound),
             None => self.new_version(key),
         };
-        after(fault, answer).await
+        let now = seen_at(answer.key.version, seen)?;
+        after(fault, (answer, now)).await
     }
 
     async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem> {
@@ -169,10 +190,8 @@ impl CopyKeys for StandInKeys {
                 return Err(KeyProblem::NotTrusted);
             }
             let versions = kept.artifacts.get(&key.key).ok_or(KeyProblem::NotFound)?;
-            versions
-                .iter()
-                .find(|one| one.0 == key.version)
-                .map(|one| one.1.clone())
+            let one = versions.iter().find(|one| one.0 == key.version);
+            one.map(|one| one.1.clone())
         };
         let answer = CopyKey {
             key: key.clone(),

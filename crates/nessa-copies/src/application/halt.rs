@@ -2,6 +2,8 @@ use crate::domain::{CloudProblem, KeyProblem, SourceProblem, StoreProblem};
 use nessa_cloud_sealing::SealingProblem;
 use std::time::Duration;
 
+pub(super) const KEY_NOT_FOUND: &str = "key_not_found";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Waiting {
     Cloud,
@@ -71,7 +73,7 @@ impl From<KeyProblem> for Halt {
             KeyProblem::Missing => Self::wait(Waiting::KeyMissing),
             KeyProblem::NotSignedIn => Self::wait(Waiting::SignIn),
             KeyProblem::Changing | KeyProblem::Unavailable => Self::wait(Waiting::Cloud),
-            KeyProblem::NotFound => Self::Artifact("key_not_found"),
+            KeyProblem::NotFound => Self::Artifact(KEY_NOT_FOUND),
             KeyProblem::NotTrusted => Self::Artifact("key_not_trusted"),
         }
     }

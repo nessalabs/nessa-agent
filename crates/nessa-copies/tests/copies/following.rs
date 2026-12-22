@@ -182,6 +182,20 @@ async fn one_refused_artifact_does_not_hold_up_the_others() {
 }
 
 #[tokio::test]
+async fn a_key_the_cloud_lost_is_replaced() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = turn_on(&world).await;
+    let lost = world.cloud.copy_at(DESK, "a").unwrap().key;
+    world.keys.lose(&lost.key);
+    world.source.write(PERSON, "a", vec![2]);
+    settle(&copies).await;
+    let copy = world.cloud.copy_at(DESK, "a").unwrap();
+    assert_ne!(copy.key.key, lost.key);
+    assert_eq!(copy.parts.len(), 2);
+}
+
+#[tokio::test]
 async fn copies_stopped_from_another_device_turn_off_here() {
     let world = World::new();
     world.source.write(PERSON, "a", vec![1]);

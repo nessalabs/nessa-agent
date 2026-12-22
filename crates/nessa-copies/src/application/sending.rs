@@ -1,5 +1,5 @@
 use super::follower::Copies;
-use super::halt::Halt;
+use super::halt::{Halt, KEY_NOT_FOUND};
 use super::{CopyKey, NewPart, Signature, SourceArtifact, SourceVersion, Unsigned};
 use crate::domain::{
     contents_digest, new_id, open_details, seal_details, seal_part, AccountStanding, CloudProblem,
@@ -139,7 +139,17 @@ impl Copies {
             ..item.clone()
         };
         self.keep(account, run, &sending).await?;
-        let key = self.ports.keys.key_for(&key_id).await?;
+        let key = match self.ports.own_key(account, &key_id).await {
+            Err(Halt::Artifact(KEY_NOT_FOUND)) => {
+                let without_key = Item {
+                    key: None,
+                    ..sending
+                };
+                self.keep(account, run, &without_key).await?;
+                return Err(Halt::Again);
+            }
+            answer => answer?,
+        };
         let place = Self::place(signed_in, &item.artifact);
         let started = self
             .ports

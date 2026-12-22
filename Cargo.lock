@@ -4348,6 +4348,7 @@ dependencies = [
  "nessa-cloud-sealing",
  "nessa-copies-core",
  "nessa-local-storage",
+ "nessa-postgres",
  "nessa-sql",
  "nessa-timer",
  "reqwest 0.13.4",

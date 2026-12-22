@@ -485,7 +485,9 @@ impl CopyService for StandInCloud {
                 }
                 kept.copies.remove(&at);
                 kept.parts.remove(&at);
-                kept.attempts.entry(at).or_default().newest += 1;
+                let attempts = kept.attempts.entry(at).or_default();
+                attempts.newest += 1;
+                attempts.last_revision = Some(revision + 1);
                 Ok(())
             })
         })

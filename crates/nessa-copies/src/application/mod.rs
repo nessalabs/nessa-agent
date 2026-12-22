@@ -1,6 +1,7 @@
 mod control;
 mod follower;
 mod halt;
+mod keys;
 mod lock_again;
 mod ports;
 mod reading;

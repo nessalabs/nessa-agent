@@ -27,7 +27,7 @@ async fn another_computer_seals_the_copies_again() {
     let locked = other.locked_copies().await.unwrap();
     assert_eq!(locked.len(), 1);
     assert_eq!((&locked[0].place, locked[0].key_version), (&place("a"), 1));
-    let from = desk.keys.key_for(&locked[0].key).await.unwrap();
+    let from = desk.keys.key_for(&locked[0].key, None).await.unwrap().0;
     let to = desk.keys.new_version(&locked[0].key);
     other.seal_again(&place("a"), &from, &to).await.unwrap();
     other.seal_again(&place("a"), &from, &to).await.unwrap();
@@ -51,7 +51,7 @@ async fn another_computer_seals_the_copies_again() {
 async fn signing_again_uses_the_new_account_key() {
     let (desk, copies) = desk().await;
     let locked = copies.locked_copies().await.unwrap();
-    let key = desk.keys.key_for(&locked[0].key).await.unwrap();
+    let key = desk.keys.key_for(&locked[0].key, None).await.unwrap().0;
     desk.keys.replace_account_key();
     let sent = desk.cloud.parts_sent();
     copies.sign_again(&place("a"), &key).await.unwrap();
@@ -64,7 +64,7 @@ async fn signing_again_uses_the_new_account_key() {
 async fn locking_again_never_brings_a_removed_copy_back() {
     let (desk, copies) = desk().await;
     let locked = copies.locked_copies().await.unwrap();
-    let from = desk.keys.key_for(&locked[0].key).await.unwrap();
+    let from = desk.keys.key_for(&locked[0].key, None).await.unwrap().0;
     let to = desk.keys.new_version(&locked[0].key);
     desk.source.delete("a");
     settle(&copies).await;
@@ -91,7 +91,7 @@ async fn locking_again_can_break_anywhere_and_be_repeated() {
             desk.source.write(PERSON, "a", b"first".to_vec());
             let copies = turn_on(&desk).await;
             let locked = copies.locked_copies().await.unwrap();
-            let from = desk.keys.key_for(&locked[0].key).await.unwrap();
+            let from = desk.keys.key_for(&locked[0].key, None).await.unwrap().0;
             let to = desk.keys.new_version(&locked[0].key);
             let there = place("a");
             desk.cloud.faults.break_call(nth, fault);

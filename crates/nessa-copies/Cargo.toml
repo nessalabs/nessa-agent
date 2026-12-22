@@ -27,6 +27,7 @@ zeroize = "=1.9.0"
 axum = "0.8"
 getrandom = "0.3"
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "test-util"] }
 

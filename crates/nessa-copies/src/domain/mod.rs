@@ -7,7 +7,7 @@ mod signed_in;
 pub use details::{SealedDetails, OPENED_DETAILS_BYTES};
 pub use facts::{
     AccountStanding, By, ByPerson, Cause, CopyEvent, CopyNote, CopyRequest, FactsChange, Item,
-    StandingChange,
+    KeySeen, StandingChange,
 };
 pub use problems::{CloudProblem, KeyProblem, SourceProblem, StoreProblem};
 pub use sealed::{

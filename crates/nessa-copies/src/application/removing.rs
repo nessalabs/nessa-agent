@@ -1,6 +1,6 @@
 use super::follower::Copies;
 use super::halt::Halt;
-use crate::domain::{CloudProblem, Item, KeyProblem, SignedIn};
+use crate::domain::{CloudProblem, Item, SignedIn};
 
 impl Copies {
     pub(super) async fn remove(
@@ -30,10 +30,7 @@ impl Copies {
             }
         }
         if let Some(key) = &leaving.key {
-            match self.ports.keys.remove_key(key).await {
-                Ok(()) | Err(KeyProblem::NotFound) => {}
-                Err(problem) => return Err(problem.into()),
-            }
+            self.ports.remove_key(&signed_in.account, key).await?;
         }
         let gone = Item {
             key: None,

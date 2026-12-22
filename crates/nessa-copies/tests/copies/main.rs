@@ -4,5 +4,6 @@ mod following;
 mod http;
 mod locking;
 mod reading;
+mod served;
 mod store;
 mod world;
