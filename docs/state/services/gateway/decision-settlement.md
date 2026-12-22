@@ -9,10 +9,10 @@ summary: Every way an agent's ask to its owner ends goes through one settle
   screening until the person's decision helper surfaces, returns or answers them
   (each when the person turned it on, and an answer only with an easy choice) or
   the 20-second gateway deadline surfaces them; access asks and rule questions
-  bypass screening. A change to a decided ask never settles a newer one. Settling is two steps under the chat's
-  summary lock (bind, then confirm or take back), and confirmed outcomes trigger
-  learn-<askId> once, submitted under a stable id and closed only after the
-  helper accepted it.
+  bypass screening. A change to a decided ask never settles a newer one.
+  Settling is two steps under the chat's summary lock (bind, then confirm or
+  take back), and confirmed outcomes trigger learn-<askId> once, submitted under
+  a stable id and closed only after the helper accepted it.
 sources:
   - crates/nessa-conversation-core/src/decision_helper.rs
   - crates/nessa-conversation/src/application/service/settle.rs
@@ -29,18 +29,18 @@ sources:
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
   - design/features/agents/decision-helper.md
-sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
+sourceRevision: "fe675b738dd16ede4299a343afdfe3f217466544"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "efa066f891e6d03943f331eb5080ad711cbe2c8e"
+  sourceRevision: "fe675b738dd16ede4299a343afdfe3f217466544"
   checker: tlc-1.7.4
-  date: 2026-12-22T07:24:27.792Z
+  date: 2026-12-22T10:20:58.044Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: a955a1d9f8f57f48fc5fddfb5acb07149a1d5de349158361a036f73021845e15
-  states: 856
+  modelDigest: b393e0810049f744a31e83183b44fbba1ff36dbf8dbee7bb28d01220c29c85eb
+  states: 905
   held:
     - TypeOK
     - OneConfirmedOutcome
@@ -49,6 +49,8 @@ modelCheck:
     - OneLiveAsk
     - AutoPickOnlyWhenAllowed
     - ReturnedOnlyByPillOrHelper
+    - HelperOnlyEasyChoices
+    - FollowUpsSettleOnlyTheirAsk
     - LockNamesThePendingAsk
     - AccessNeverScreened
     - NobodyActsOnAnUnshownAsk
