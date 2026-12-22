@@ -2,13 +2,12 @@
 name = "nessa-hpke"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 description = "RFC 9180 base-mode sealing to an X25519 public key; no IO, the caller supplies the entropy"
 
 [dependencies]
-ring = "=0.17.14"
-x25519-dalek = { version = "2.0.1", default-features = false, features = ["static_secrets", "zeroize"] }
+hpke = { version = "=0.15.3", default-features = false, features = ["alloc", "chacha", "x25519"] }
 zeroize = "=1.9.0"
 
 [lints]
