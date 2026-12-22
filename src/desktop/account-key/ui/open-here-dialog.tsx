@@ -8,7 +8,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import { VaultCodeField } from "../../../vault"
+import { VaultCodeField } from "../../../vault/settings"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   anyOf,

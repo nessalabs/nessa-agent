@@ -34,9 +34,10 @@ import type { OutsideKeysGateway } from "../../installed-apps/adapters/outside-k
 import { InstalledAppsProvider } from "../../installed-apps/ui/installed-apps-context"
 import type { VoiceKeyGateway } from "../../voice/adapters/voice-gateway"
 import { VaultProvider } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault } from "../../../vault/testing/pretend-vault"
 import SettingsSurface from "../ui/settings-surface"
-import { EnvironmentsProvider } from "../ui/environment-context"
+import { EnvironmentsProvider } from "../ui/environments-provider"
 import { environmentsFixture } from "./environments-fixture"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
@@ -83,7 +84,7 @@ const vaultFixture = Object.assign(
   },
 )
 const Settings = (props: ComponentProps<typeof SettingsSurface>) => (
-  <VaultProvider source={vaultFixture}>
+  <VaultProvider dialog={VaultDialog} source={vaultFixture}>
     <AccountKeyApprovals>
       <SettingsSurface {...props} />
     </AccountKeyApprovals>

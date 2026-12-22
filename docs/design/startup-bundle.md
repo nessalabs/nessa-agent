@@ -3,7 +3,8 @@
 The desktop window should paint and list its chats from the least code that
 can do it. Everything a person reaches only by opening something — Settings,
 the Issues layout, Places › Devices, Decisions, a chat's Outputs, Changes and
-Decisions views, Share, New project, the link pop-up, the Agents overview —
+Decisions views, Share, New project, the link pop-up, the Agents overview,
+search (⌘K), the chat details card, the vault dialog, approving a computer —
 is a **lazy surface**: its code is a chunk of its own, fetched when it is
 first drawn or when the window preloads it.
 
@@ -11,6 +12,26 @@ What startup imports from Settings is its providers and gateways, never its
 views. A context, or words that startup also shows, therefore live beside the
 provider (`settings-wiring.tsx`) or in a module of their own
 (`linked-device-words.ts`), not in the file that draws the view.
+
+A module named in a vertical's `index.ts` is startup code as soon as startup
+imports anything from that `index.ts`, even when only a lazy surface uses it:
+Rollup places a module in the startup chunk when a startup module can reach
+it. So a view that only lazy code draws is not exported from the index. The
+code that draws it imports it from its own file, or from a second entry such
+as `src/vault/settings.ts` or `src/desktop/publish/artifact.ts`.
+
+Code with no view waits for its first use the same way. A voice call's
+transports load when a call connects
+(`src/desktop/voice/adapters/lazy-transports.ts`), and an MCP app's server
+and conversation ports load at the app's first request
+(`src/desktop/widgets/app/adapters/gateway/lazy-server-ports.ts`). Both are
+awaited inside a call that already answers a failure, so a chunk that does
+not load is a call that could not connect, or an app that could not load.
+
+The panel page (`index.html`) also draws first-run setup, but only in the
+setup window. `src/main.tsx` imports `src/composition/setup-window.tsx` for
+that window before it renders, so the panel never loads it. A failure to load
+it is shown by the page's own error screen.
 
 ## What loads when
 

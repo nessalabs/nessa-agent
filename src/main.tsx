@@ -1,4 +1,3 @@
-import { VaultProvider, nativeVault } from "./vault"
 import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -7,7 +6,7 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "./styles.css"
 
-import { AgentSetupProvider, SetupGate } from "./onboarding"
+import { AgentSetupProvider } from "./onboarding"
 import { nativeAgentApiKeys } from "./onboarding/adapters/agent-api-key"
 import { App } from "./panel"
 import { ClockProvider, monotonicElapsed } from "./clock"
@@ -126,28 +125,34 @@ void hostStartup()
       )
       return
     }
-    renderApplication()
+    if (windowSurface() !== "setup") return renderApplication(panelOrBrowser())
+    return import("./composition/setup-window").then(
+      ({ SetupWindow }) =>
+        renderApplication(<SetupWindow dependencies={dependencies} store={store} />),
+      (cause: unknown) => renderApplication(<NotLoaded cause={cause} />),
+    )
   })
 
-function renderApplication() {
+function NotLoaded({ cause }: { cause: unknown }): never {
+  throw cause
+}
+
+function panelOrBrowser() {
+  return !hasNativeHost() && environment.conversation.backend === "local" ? (
+    <ClipboardProvider write={writeClipboardText}>
+      <BrowserApplication environment={environment} />
+    </ClipboardProvider>
+  ) : (
+    panel
+  )
+}
+
+function renderApplication(window: React.ReactNode) {
   root.render(
     <React.StrictMode>
       <RootBoundary>
         <StartupMounted />
-        {windowSurface() === "setup" ? (
-          <Provider store={store}>
-            <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
-              <SetupGate agents={dependencies.agents} apiKeys={nativeAgentApiKeys} />
-            </VaultProvider>
-            <SessionLifecycle dependencies={dependencies} />
-          </Provider>
-        ) : !hasNativeHost() && environment.conversation.backend === "local" ? (
-          <ClipboardProvider write={writeClipboardText}>
-            <BrowserApplication environment={environment} />
-          </ClipboardProvider>
-        ) : (
-          panel
-        )}
+        {window}
       </RootBoundary>
     </React.StrictMode>,
   )

@@ -18,8 +18,10 @@ import {
 } from "../../cloud/adapters/in-memory/in-memory-account-key"
 import { standInWorld, testNow } from "../../cloud/testing/stand-in-world"
 import { VaultProvider } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { PretendVault } from "../../../vault/testing/pretend-vault"
-import { AccountKeyApprovals, WhoCanUnlockRow } from ".."
+import { AccountKeyApprovals } from ".."
+import { WhoCanUnlockRow } from "./who-can-unlock-row"
 
 let host: HTMLElement
 let root: Root
@@ -58,7 +60,7 @@ async function shows(seed: AccountKeyStanding, wrap = (s: AccountKeySource) => s
   const newId = () => `id-${++ids}`
   await act(async () =>
     root.render(
-      <VaultProvider source={vault}>
+      <VaultProvider dialog={VaultDialog} source={vault}>
         <CloudProvider sources={sources} newId={newId}>
           <AccountKeyApprovals>
             <WhoCanUnlockRow account="me" />
@@ -338,7 +340,7 @@ describe("approving another computer", () => {
     const newId = () => `id-${++ids}`
     await act(async () =>
       root.render(
-        <VaultProvider source={vault}>
+        <VaultProvider dialog={VaultDialog} source={vault}>
           <CloudProvider sources={ownSources} newId={newId}>
             <AccountKeyApprovals>
               <CloudSourcesOf sources={otherSources}>

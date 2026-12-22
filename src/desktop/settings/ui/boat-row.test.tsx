@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { NessaBoatError, type BoatStatus } from "@nessa/client"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import { VaultProvider, useVaultUnlock } from "../../../vault"
+import { VaultDialog } from "../../../vault/ui/dialog"
 import { BoatRow } from "./boat-row"
 import { BoatProvider } from "./settings-wiring"
 
@@ -175,7 +176,7 @@ it("reads again when a vault dialog elsewhere on the page closes", async () => {
   }
   await act(async () =>
     root.render(
-      <VaultProvider source={source}>
+      <VaultProvider dialog={VaultDialog} source={source}>
         <BoatProvider gateway={gateway}>
           <BoatRow />
           <Elsewhere />

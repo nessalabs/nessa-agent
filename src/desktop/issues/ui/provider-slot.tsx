@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
-import { AppView, appPlugin, useHostContext, type WidgetHost } from "../../widgets"
+import { appPlugin, useHostContext, type WidgetHost } from "../../widgets"
+import { AppView } from "../../widgets/app/ui/app-view"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
 import { useIssues } from "./issues-context"
