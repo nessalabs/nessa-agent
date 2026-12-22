@@ -443,6 +443,7 @@ unless {
         (resource has appCapabilities && resource has appMethod &&
             ((resource.appMethod == "conversation.create" && resource.appCapabilities.contains("tabs")) ||
              (resource.appMethod == "artifact.save" && resource.appCapabilities.contains("artifacts")) ||
+             (resource.appMethod == "tab.open" && resource.appCapabilities.contains("tabs")) ||
              (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
               resource.appCapabilities.contains("issues"))))) &&
     (!resource.appAsks.contains("otherProject") ||
@@ -450,6 +451,10 @@ unless {
             ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
             resource.appCapabilities.contains("issues") &&
             resource.appCapabilities.contains("allIssues"))) &&
+    (!resource.appAsks.contains("webPage") ||
+        (resource has appCapabilities && resource has appMethod &&
+            resource.appMethod == "tab.open" &&
+            resource.appCapabilities.contains("tabs"))) &&
     (!resource.appAsks.contains("startLead") ||
         (resource has appCapabilities && resource has appMethod &&
             resource.appMethod == "issue.create" &&
@@ -580,6 +585,21 @@ when {
     resource has appCapabilities && resource has appMethod &&
     resource.appCapabilities.contains("artifacts") &&
     resource.appMethod == "artifact.save"
+};
+
+@id("app_call.tabs")
+permit (
+    principal is Nessa::Actor,
+    action == Nessa::Action::"appCredential.call",
+    resource is Nessa::Resource
+)
+when {
+    principal.active &&
+    principal.issuance == "app_issue" &&
+    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
+    resource has appCapabilities && resource has appMethod &&
+    resource.appCapabilities.contains("tabs") &&
+    resource.appMethod == "tab.open"
 };
 
 @id("app_call.records")

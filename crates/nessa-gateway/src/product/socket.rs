@@ -3667,6 +3667,7 @@ fn dispatch_authorized<'a>(
             })
         }
         ProductMethod::ArtifactSave
+        | ProductMethod::TabOpen
         | ProductMethod::RecordList
         | ProductMethod::RecordRead
         | ProductMethod::RecordWrite

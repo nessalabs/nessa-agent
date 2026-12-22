@@ -40,6 +40,7 @@ mod app_artifacts;
 mod app_conversations;
 mod app_records;
 mod app_session;
+mod app_tabs;
 mod artifact_comments;
 mod artifact_library;
 mod artifact_opened;

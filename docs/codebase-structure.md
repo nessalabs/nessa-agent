@@ -387,7 +387,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `installed-apps/ui/app-settings.tsx`, over `installed-apps/model/app-changes.ts`. What the person
   could add (PLUGIN-018) is read by `useAppCatalogue` in
   `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
-  sheet of `installed-apps/ui/installed-apps-context.tsx`. A card's page
+  sheet of `installed-apps/ui/installed-apps-context.tsx`. The tabs an app's page
+  asks for (APPTAB) go through its frame bridge: `installed-apps/model/app-tabs.ts`
+  reads the ask and words a refusal, the gateway's `product/app_tabs.rs` answers
+  it, and `issues/ui/use-app-places.ts` puts an allowed one in the app's place.
+  A card's page
   takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in

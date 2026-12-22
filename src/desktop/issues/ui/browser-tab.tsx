@@ -15,6 +15,7 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import type { BrowserTab as BrowserTabEntry } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
+import { openTabFrom } from "../adapters/store/link-landing"
 import { askInNewChat, selectTab } from "../adapters/store/project-tabs-commands"
 import { SampleBrowser } from "../../browser/sample-browser"
 import { projectMockOn } from "../../model/project-mock"
@@ -160,13 +161,8 @@ function BrowserTabPage({
       privateTab={tab.private === true}
       pageAsk={tab.private === true ? null : <BrowserTabAsks tabId={tab.id} />}
       onOpenTab={(url, priv) =>
-        dispatch(
-          issuesActions.browserOpened({
-            project,
-            url,
-            private: priv === true,
-            origin: tab.origin,
-          }),
+        workspaceDispatch(
+          openTabFrom(project, { url, private: priv === true, origin: tab.origin }),
         )
       }
       onOpenPreview={(url, priv) =>
