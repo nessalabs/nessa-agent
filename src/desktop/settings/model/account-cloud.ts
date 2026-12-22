@@ -14,6 +14,7 @@ export interface UsageView {
   readonly usage: CloudUsage | undefined
   readonly reading: boolean
   readonly line: string | undefined
+  readonly signIn: boolean
 }
 
 export interface SyncView {
@@ -41,7 +42,7 @@ export function accountCloudView({
 }): AccountCloudView {
   const lostAccount = [usage?.refusal, standing?.refusal].find(accountRefused)
   const numbers = lostAccount ? undefined : usage?.value
-  const refusal = usage && (usage.refusal ?? lostAccount)
+  const refusal = usage && (lostAccount ?? usage.refusal)
   const failed = refusal && readReason(refusal)
   const line = usage?.asking && numbers ? undefined : failed
   const sync = standing && syncView(standing, change, opening, line)
@@ -55,6 +56,7 @@ export function accountCloudView({
       usage: numbers,
       reading: numbers === undefined && line === undefined,
       line: saidBelow && standing ? undefined : line,
+      signIn: refusal?.kind === "signed_out",
     },
     sync:
       sync && saidBelow
@@ -123,7 +125,7 @@ function changeReason(refusal: CloudRefusal): string | undefined {
     case "offline":
       return "You’re offline."
     case "signed_out":
-      return "Your Nessa Cloud session expired. Sign in again."
+      return "Your Nessa Cloud session expired."
     case "locked":
       return "Nessa is locked."
     case "limit_reached":

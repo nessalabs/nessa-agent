@@ -1049,6 +1049,9 @@ pub(super) async fn product_state(
         if let Some(directory) = nessa_cloud.directory {
             product = product.with_nessa_cloud_directory(directory);
         }
+        if let Some(usage) = nessa_cloud.usage {
+            product = product.with_nessa_cloud_usage(usage);
+        }
     }
     product = product.with_remote_gateways(remote_gateways);
     if let Some(apps) = apps {

@@ -193,7 +193,6 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
             json!({"computerId": "device_00000000000000000000000000000001", "artifactId": "00000000000000000000000000000001", "version": 1, "offset": 0}),
         ),
         ("accountKey.unlocks", json!({})),
-        ("nessaCloud.usage", json!({})),
     ]
 }
 

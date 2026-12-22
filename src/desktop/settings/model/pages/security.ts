@@ -10,12 +10,18 @@ export const securityPage = {
     {
       id: "security",
       label: "Security",
-      keywords: "vault passphrase password touch id biometric lock unlock",
+      keywords: "vault passphrase password recovery code touch id biometric lock unlock",
       settings: [
         {
           id: "vault-passphrase",
-          label: "Vault passphrase",
-          keywords: "change password security encryption unlock credentials",
+          label: "Vault password",
+          keywords: "change passphrase security encryption unlock credentials",
+        },
+        {
+          id: "vault-recovery-code",
+          label: "Recovery code",
+          detail: "Opens your vault if you forget your password.",
+          keywords: "vault backup forgot password reset restore new code",
         },
         {
           id: "vault-touch-id",

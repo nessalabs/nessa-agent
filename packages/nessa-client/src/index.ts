@@ -894,7 +894,10 @@ export { NessaBoatError } from "./presentation/boat-api.js"
 export type { AccountKeyApi } from "./presentation/account-key-api.js"
 export { NessaAccountKeyError } from "./presentation/account-key-api.js"
 export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
-export { NessaCloudAccountError } from "./presentation/nessa-cloud-api.js"
+export {
+  NessaCloudAccountError,
+  NessaCloudUsageError,
+} from "./presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
 export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export {
@@ -905,6 +908,7 @@ export {
   type AccountDevice,
   type AccountKeyChangeResult,
   type AccountKeyStatus,
+  CloudUsageErrorCode,
   NessaCloudDeadLetterReason,
   NessaCloudErrorCode,
   NessaCloudHookProvider,
@@ -913,6 +917,8 @@ export {
   NessaCloudProvider,
   NessaCloudSignInCause,
   NessaCloudTier,
+  type CloudUsage as NessaCloudUsage,
+  type CloudUsageAmount as NessaCloudUsageAmount,
   type NessaCloudAccount,
   type NessaCloudDeadLetter,
   type NessaCloudDeadLettersResult,

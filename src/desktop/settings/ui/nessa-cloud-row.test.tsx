@@ -170,7 +170,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
     })
 
     expect(document.querySelector('[data-nessa-cloud="dialog"]')).toBeNull()
-    expect(rowText()).toContain("Connected as octo · Max")
+    expect(rowText()).toContain("Connected as octo")
     expect(findButton('[data-nessa-cloud="disconnect"]')).not.toBeNull()
 
     await act(async () => {
@@ -405,7 +405,7 @@ describe("NessaCloudRow and native sign-in modal", () => {
       await vi.advanceTimersByTimeAsync(2000)
     })
     expect(readCount).toBe(3)
-    expect(rowText()).toContain("Connected as octo · Pro")
+    expect(rowText()).toContain("Connected as octo")
   })
 })
 

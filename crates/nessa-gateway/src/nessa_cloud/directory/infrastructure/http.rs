@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -16,7 +15,10 @@ use zeroize::Zeroizing;
 
 use crate::nessa_cloud::directory::application::{DevicesControlClient, DevicesError};
 use crate::nessa_cloud::domain::AdmissionToken;
-use crate::nessa_cloud::infrastructure::{parse_service_base, CloudGatewayIdentity};
+use crate::nessa_cloud::infrastructure::{
+    bounded_body, parse_service_base, service_client, CloudGatewayIdentity, UnreadBody,
+    SERVICE_ANSWERS_WITHIN,
+};
 
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
 const MAX_LIST_BYTES: usize = 256 * 1024;
@@ -32,12 +34,7 @@ impl SignedDevicesHttpClient {
         identity: Arc<CloudGatewayIdentity>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, DevicesError> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let http = reqwest::Client::builder()
-            .user_agent("Nessa-Devices-Client")
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let http = service_client("Nessa-Devices-Client", SERVICE_ANSWERS_WITHIN)
             .map_err(|_| DevicesError::Offline)?;
         Ok(Self {
             http,
@@ -208,15 +205,13 @@ fn code_slug(code: &str) -> &'static str {
     }
 }
 
-async fn bounded(mut response: reqwest::Response, most: usize) -> Result<Vec<u8>, DevicesError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| DevicesError::Offline)? {
-        if chunk.len() > most - bytes.len() {
-            return Err(DevicesError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+async fn bounded(response: reqwest::Response, most: usize) -> Result<Vec<u8>, DevicesError> {
+    bounded_body(response, most)
+        .await
+        .map_err(|unread| match unread {
+            UnreadBody::Lost => DevicesError::Offline,
+            UnreadBody::TooLarge => DevicesError::InvalidResponse,
+        })
 }
 
 fn nonce() -> Result<String, DevicesError> {
