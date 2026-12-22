@@ -71,16 +71,17 @@ async function mergeCall(
   const over = seenClash(standing, overClash)
   const here = await chatArtifact(client, standing.artifactId)
   const chat = await chatOf(chats, gatewayId, here)
-  if (!chat) throw new CloudRefused({ kind: "gone" })
+  if (!chat) throw new CloudRefused({ kind: "chat_put_away" })
   const { merging, hasLive } = standing
   if (merging !== undefined && hasLive) {
     if (isAtWork(chat)) throw new CloudRefused({ kind: "changed_since" })
     const words = mergeWords(here, { theirs: over, yours: merging })
     return (requestId) => askForMerge(chats, chat, words, requestId)
   }
+  const yours = merging ?? over
   return async (requestId) => {
     const { version: theirs } = await pages.checkOut({ requestId, pageId, over })
-    await askForMerge(chats, chat, mergeWords(here, { theirs, yours: over }), requestId)
+    await askForMerge(chats, chat, mergeWords(here, { theirs, yours }), requestId)
   }
 }
 

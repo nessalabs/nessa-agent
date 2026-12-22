@@ -76,6 +76,7 @@ export type PagesApi = {
 export type PagesFailure = "refused" | "not_sent" | "malformed" | "lost"
 
 export class NessaPagesError extends Error {
+  readonly code: string | undefined
   readonly refusal: PageErrorCode | undefined
   readonly failure: PagesFailure
 
@@ -84,12 +85,21 @@ export class NessaPagesError extends Error {
     const refusal = Object.values(PageErrorCode).find((entry) => entry === code)
     super(refusal ? `Nessa page refused (${refusal})` : "Nessa page unavailable")
     this.name = "NessaPagesError"
+    this.code = code
     this.refusal = refusal
     this.failure = refusal ? "refused" : failureOf(cause)
   }
 }
 
+const refusedBeforePages: ReadonlySet<string> = new Set([
+  "forbidden",
+  "unknown_method",
+  "temporarily_unavailable",
+])
+
 function failureOf(cause: unknown): PagesFailure {
+  if (cause instanceof NessaRpcError && refusedBeforePages.has(cause.code))
+    return "refused"
   if (cause instanceof NessaSessionUnavailableError) return "not_sent"
   return cause instanceof NessaAnswerShapeError ? "malformed" : "lost"
 }

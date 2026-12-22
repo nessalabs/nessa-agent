@@ -5,8 +5,10 @@ import {
   sampleCloudScene,
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
+import { artifactRefKey } from "../../../cloud/model/artifact-ref"
 import { refusalOf } from "../../../cloud/model/refusal"
 import { tripArtifacts } from "../../../workspace/sample"
+import { readSharing } from "../../application/sharing"
 import {
   pageGateway,
   usedLittle,
@@ -166,7 +168,7 @@ describe("what only a gateway can answer", () => {
     const { source, pageId } = world
     const clash = await source.clash(pageId)
     const merge = { kind: "merge", pageId, overClash: clash?.change ?? 0 } as const
-    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("gone")
+    expect((await refusedBy(source.change("press-1", merge)))?.kind).toBe("chat_put_away")
     expect(methodsOf(world)).not.toContain("page.checkOut")
   })
 
@@ -174,7 +176,16 @@ describe("what only a gateway can answer", () => {
     const world = gatewayWorld("build-merge", {
       standing: { hasLive: false, newest: 6, merging: 4 },
     })
-    expect((await world.source.clash(world.pageId))?.merge.kind).toBe("not_started")
+    const { source, gateway, pageId } = world
+    const clash = await source.clash(pageId)
+    expect(clash?.merge.kind).toBe("not_started")
+    await source.change("press-1", {
+      kind: "merge",
+      pageId,
+      overClash: clash?.change ?? 0,
+    })
+    expect(methodsOf(world)).toContain("page.checkOut")
+    expect(gateway.said[0]?.text).toContain("version 4 has my change")
   })
 
   it("[CLOUDUI-012|test|not-yet] a page still opens where the gateway cannot compare versions yet", async () => {
@@ -183,6 +194,55 @@ describe("what only a gateway can answer", () => {
     })
     expect(await source.clash(pageId)).toBeNull()
     expect((await source.page(pageId)).name).toBeTruthy()
+  })
+
+  it("[CLOUDUI-012|test|people-not-yet] a page opens before the gateway can say who is on it", async () => {
+    const { source, pageId } = gatewayWorld("publish-live", {
+      refuse: {
+        "page.people": PageErrorCode.NotAvailableYet,
+        "page.standing": PageErrorCode.NotAvailableYet,
+        "page.saves": PageErrorCode.NotAvailableYet,
+      },
+    })
+    for (const subject of [{ pageId }, { artifact: trip }]) {
+      const read = await readSharing(source, subject)
+      expect(read.standing.kind).toBe("page")
+      expect(read.people).toBeNull()
+    }
+  })
+
+  it("[CLOUDUI-012|test|refusals-told-apart] a refusal before the page code ran did not happen", async () => {
+    const kindOf = async (code: string) => {
+      const { source, pageId } = gatewayWorld("publish-live", {
+        refuse: { "page.takeDown": code },
+      })
+      return (
+        await refusedBy(source.change("press-1", { kind: "take_down", pageId, over: 1 }))
+      )?.kind
+    }
+    expect(await kindOf("forbidden")).toBe("not_allowed")
+    expect(await kindOf("unknown_method")).toBe("not_available")
+    expect(await kindOf("temporarily_unavailable")).toBe("unavailable")
+    expect(await kindOf("internal")).toBe("unanswered")
+  })
+
+  it("[CLOUDUI-012|test|one-gateway-signed-out] a gateway without Nessa Cloud leaves the others' published pages known", async () => {
+    const { gateway } = gatewayWorld()
+    const away = gatewayWorld("publish-live", {
+      refuse: { "page.list": PageErrorCode.NessaCloudNotConnected },
+    })
+    const source = gatewayPublish({
+      clientOf: async (gatewayId) =>
+        gatewayId === "local" ? gateway.client : away.gateway.client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const here = { ...trip, artifactId: gateway.wireArtifact(trip.artifactId) }
+    const box = { gatewayId: "box", artifactId: trip.artifactId }
+    expect([...(await source.publishedAmong([here, box])).keys()]).toEqual([
+      artifactRefKey(here),
+    ])
   })
 
   it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {

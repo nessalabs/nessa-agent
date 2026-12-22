@@ -55,13 +55,20 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.PageAuditUnavailable]: "unavailable",
   }
 
+const beforePages: ReadonlyMap<string | undefined, Plain> = new Map([
+  ["forbidden", "not_allowed"],
+  ["unknown_method", "not_available"],
+  ["temporarily_unavailable", "unavailable"],
+])
+
 export function refusalFrom(cause: unknown): CloudRefusal {
   if (cause instanceof CloudRefused) return cause.refusal
   if (cause instanceof NessaSessionUnavailableError) return { kind: "offline" }
   if (!(cause instanceof NessaPagesError)) return { kind: "unanswered" }
   if (cause.failure === "not_sent") return { kind: "offline" }
   if (cause.failure === "malformed") return { kind: "malformed" }
-  if (cause.refusal === undefined) return { kind: "unanswered" }
+  if (cause.refusal === undefined)
+    return { kind: beforePages.get(cause.code) ?? "unanswered" }
   const said = refusals[cause.refusal]
   return typeof said === "string"
     ? { kind: said }

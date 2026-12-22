@@ -37,6 +37,15 @@ describe("Nessa pages API", () => {
         refusal,
         failure: "refused",
       })
+    for (const code of ["forbidden", "unknown_method", "temporarily_unavailable"])
+      await expect(failing(new NessaRpcError(code, "No."))).rejects.toMatchObject({
+        code,
+        refusal: undefined,
+        failure: "refused",
+      })
+    await expect(failing(new NessaRpcError("internal", "No."))).rejects.toMatchObject({
+      failure: "lost",
+    })
     await expect(failing(new NessaSessionUnavailableError())).rejects.toMatchObject({
       refusal: undefined,
       failure: "not_sent",

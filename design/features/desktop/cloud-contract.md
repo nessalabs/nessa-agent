@@ -90,7 +90,7 @@ stateDiagram-v2
 - **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
   Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
 - **CLOUDUI-012**: Publishing through a gateway says why it is stopped before the press, gives each refusal of the gateway its own meaning, and sends a retry as the same call. A read follows a change made here, a return to the window and a timer.
-  Required scenarios: refusals-told-apart, stops, same-press, not-yet, no-client, follows
+  Required scenarios: refusals-told-apart, stops, same-press, not-yet, people-not-yet, one-gateway-signed-out, no-client, follows
 - **CLOUDUI-013**: Merging takes the live version over yours and asks the app's own chat, once for each press, to put both together and not to publish. When that chat stops without a merged version, the screen says so, and asking again takes nothing twice.
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat
 

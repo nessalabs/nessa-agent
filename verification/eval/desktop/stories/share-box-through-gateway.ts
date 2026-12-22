@@ -61,6 +61,12 @@ export default story(
         pages.map(({ url, state, access }) => ({ url, state, access })),
         [{ url: made.url, state: "live", access: "public" }],
       )
+      await shareBox(page)
+        .getByText("Version 1 is live.", { exact: true })
+        .waitFor()
+        .catch(async (problem: unknown) => {
+          throw new Error(await shareBox(page).innerText(), { cause: problem })
+        })
       assert.equal(cloud.switches.length, 1, "a lost answer does not publish twice")
       assert.deepEqual(errors(), [])
     } finally {

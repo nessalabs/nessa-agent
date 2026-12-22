@@ -5,7 +5,11 @@ import {
   type PagesApi,
 } from "@nessa/client"
 import { artifactRefKey, type ArtifactRef } from "../../../cloud/model/artifact-ref"
-import { CloudRefused, mayHaveHappened } from "../../../cloud/model/refusal"
+import {
+  CloudRefused,
+  mayHaveHappened,
+  type CloudRefusalKind,
+} from "../../../cloud/model/refusal"
 import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -22,7 +26,7 @@ import type {
 } from "../../model/page"
 import type { PageChange } from "../../model/page-change"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
-import { chatOf, isAtWork, type AppChats } from "./merge-chat"
+import { isChatAtWork, type AppChats } from "./merge-chat"
 import { gatewayOf, pageCall, type PageCall, type PublishClient } from "./page-calls"
 import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
@@ -52,6 +56,11 @@ export interface GatewayPublishPorts {
 }
 
 const mostPresses = 64
+const publishesNothing: ReadonlySet<CloudRefusalKind> = new Set([
+  "not_available",
+  "signed_out",
+  "username_needed",
+])
 const chatStartsWithinMs = 10_000
 
 const from = (cursor: string | undefined) => (cursor === undefined ? {} : { cursor })
@@ -124,7 +133,12 @@ export function gatewayPublish({
       const wanted = new Set(artifacts.map(artifactRefKey))
       const links = await Promise.all(
         gateways.map((gatewayId) =>
-          on(gatewayId, ({ pages }) => liveLinks(pages, gatewayId, wanted)),
+          on(gatewayId, ({ pages }) => liveLinks(pages, gatewayId, wanted)).catch(
+            (cause: unknown) => {
+              if (publishesNothing.has(refusalFrom(cause).kind)) return []
+              throw cause
+            },
+          ),
         ),
       )
       return new Map(links.flat())
@@ -167,7 +181,7 @@ export function gatewayPublish({
         const isMerging =
           isAsked &&
           (now() - (mergesAsked.get(pageId) ?? -Infinity) < chatStartsWithinMs ||
-            isAtWork(await chatOf(chats, parseQualifiedId(pageId).gatewayId, here)))
+            (await isChatAtWork(chats, parseQualifiedId(pageId).gatewayId, here)))
         return clashOf(standing, { here, lastLive, isMerging })
       }),
     visits: (pageId, span) =>

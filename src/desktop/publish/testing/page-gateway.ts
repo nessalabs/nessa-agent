@@ -27,6 +27,7 @@ export interface PageGateway {
   readonly said: readonly OutgoingMessage[]
   readonly sent: { readonly method: string; readonly params: Asked }[]
   readonly wirePage: (pageId: string) => string
+  readonly wireArtifact: (artifactId: string) => string
   readonly set: (over: Partial<PageGatewayAnswers>) => void
 }
 
@@ -491,6 +492,7 @@ export function pageGateway(
     },
     said,
     sent,
+    wireArtifact: (artifactId) => coded("", artifactId),
     wirePage: (pageId) => coded("page_", pageId),
     set: (over) => {
       answers = { ...answers, ...over }

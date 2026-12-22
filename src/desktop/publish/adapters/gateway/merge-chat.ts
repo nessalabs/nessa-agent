@@ -17,11 +17,26 @@ export async function chatOf(
   { conversationId }: ArtifactHere,
 ): Promise<SessionSummary | undefined> {
   const sessionId = qualifyEntityId(gatewayId, conversationId)
-  return (await chats.index()).sessions.find(({ id }) => id === sessionId)
+  const { sessions } = await chats.index().catch(() => {
+    throw new CloudRefused({ kind: "offline" })
+  })
+  return sessions.find(({ id }) => id === sessionId)
 }
 
 export function isAtWork(chat: SessionSummary | undefined): boolean {
   return chat !== undefined && chat.status !== "idle"
+}
+
+export async function isChatAtWork(
+  chats: AppChats,
+  gatewayId: string,
+  here: ArtifactHere,
+): Promise<boolean> {
+  try {
+    return isAtWork(await chatOf(chats, gatewayId, here))
+  } catch {
+    return true
+  }
 }
 
 export function mergeWords(
