@@ -1099,7 +1099,7 @@ async fn a_row_whose_text_is_not_utf8_costs_its_list_that_row_alone() {
         .unwrap();
     raw.pragma_update(None, "foreign_keys", false).unwrap();
     raw.execute(
-        "INSERT INTO deletions VALUES (CAST(x'ff' AS TEXT), 'org', 'alice', 'panel', 'delete', 50, 'unread', NULL, NULL, 0, 0)",
+        "INSERT INTO deletions VALUES (CAST(x'ff' AS TEXT), 'org', 'alice', 'panel', 'delete', 50, 0, 'unread', NULL, NULL, 0)",
         [],
     )
     .unwrap();
@@ -1492,7 +1492,7 @@ async fn unfinished_deletions_are_read_by_their_index_and_an_unnamed_one_is_coun
     )
     .unwrap();
     raw.execute(
-        "INSERT INTO deletions VALUES (?1, 'org', 'alice', 'panel', 'delete', 50, 'unread', NULL, NULL, 0, 0)",
+        "INSERT INTO deletions VALUES (?1, 'org', 'alice', 'panel', 'delete', 50, 0, 'unread', NULL, NULL, 0)",
         [unnamed],
     )
     .unwrap();

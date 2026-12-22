@@ -652,8 +652,8 @@ fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
                     "INSERT INTO deletions (
                         conversation_id, organization, initiator, surface, request,
                         requested_at_ms, provider_session, provider_session_id,
-                        provider_erasure, erased
-                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, NULL, ?5, ?6)",
+                        provider_erasure, erased, with_artifacts
+                     ) VALUES (?1, ?2, ?3, 'restore', 'backup.restore.accept', 0, ?4, NULL, ?5, ?6, 0)",
                     params![
                         row.id,
                         row.organization,

@@ -1416,17 +1416,17 @@ async fn spec_artstore_012_a_publish_during_a_transfer_stays_one_document() {
     let fixture = published_over(with_bytes_faults(faults.clone())).await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
-    let page = fixture.folder.path().join("page.html");
+    let page = fixture.folder.path().join("page.txt");
     fs::write(&page, b"<p>one</p>").unwrap();
     let first = tools
-        .call("publish_file", json!({"path": "page.html"}))
+        .call("publish_file", json!({"path": "page.txt"}))
         .await;
     let id = ArtifactId::parse(structured(&first)["artifactId"].as_str().unwrap()).unwrap();
 
     fs::write(&page, b"<p>two</p>").unwrap();
     let gate = Gate::default();
     faults.next(BytesFault::Slow(gate.clone()));
-    let arguments = json!({"path": "page.html"});
+    let arguments = json!({"path": "page.txt"});
     let mut publish = Box::pin(tools.call("publish_file", arguments));
     tokio::select! {
         early = &mut publish => panic!("the bytes are held: {early}"),
@@ -1473,7 +1473,7 @@ async fn spec_artstore_012_a_publish_during_a_transfer_stays_one_document() {
 async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the_file_changed() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
-    let page = fixture.folder.path().join("page.html");
+    let page = fixture.folder.path().join("page.txt");
     fs::write(&page, b"<p>one</p>").unwrap();
     let source = fixture.source.clone();
     let publish = |action: &str| {
@@ -1496,14 +1496,22 @@ async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the
                 )
                 .await
                 .unwrap();
-            live.publish_file(source, "page.html", None, None).await
+            live.publish_file(source, "page.txt", None, None).await
         }
     };
+    use crate::application::PublishedFileAnswer;
     let first = publish("publish-1").await.unwrap();
     fs::write(&page, b"<p>two</p>").unwrap();
-    assert_eq!(publish("publish-1").await.unwrap(), first);
+    let again = PublishedFileAnswer {
+        written: nessa_artifacts::application::Written {
+            added: false,
+            ..first.written.clone()
+        },
+        ..first
+    };
+    assert_eq!(publish("publish-1").await.unwrap(), again);
     fs::remove_file(&page).unwrap();
-    assert_eq!(publish("publish-1").await.unwrap(), first);
+    assert_eq!(publish("publish-1").await.unwrap(), again);
     assert_eq!(linked(&fixture).await[0].artifact.newest.number, 1);
     fs::write(&page, b"<p>two</p>").unwrap();
     assert_eq!(publish("publish-2").await.unwrap().written.version, 2);

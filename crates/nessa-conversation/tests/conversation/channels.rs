@@ -3660,7 +3660,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     let mine = held
         .upload(&chat.to_string(), b"# Cells\n\nmine\n", "text/markdown")
         .await;
-    held.ownership.give(&chat.to_string(), "org", "person");
+    held.ownership.give(&chat.to_string(), "org", app.as_str());
     let revised = fixture
         .service
         .revise(

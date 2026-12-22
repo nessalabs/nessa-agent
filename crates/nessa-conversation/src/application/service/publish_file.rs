@@ -22,7 +22,7 @@ pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
 pub const MAX_PUBLISHES: usize = 4;
 
-pub const PUBLISH_READ: Duration = Duration::from_secs(60);
+pub const PUBLISH_READ: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishedFileAnswer {
