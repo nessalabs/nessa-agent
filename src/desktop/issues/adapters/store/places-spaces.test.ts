@@ -5,6 +5,8 @@ import { generalSpaceOf } from "../../model/general-tabs"
 import { leadTab, type NewTabChoice } from "../../model/project-tabs"
 import { appSpaceOf, librarySpace, mayOpen } from "../../model/space"
 import {
+  followed,
+  frontsUnheld,
   placesActions,
   placesReducer,
   projectsGone,
@@ -13,7 +15,12 @@ import {
   type PlacesState,
 } from "./places-slice"
 import { drawnConversation } from "./project-tabs-root"
-import { askInNewChat, newChatTab, showProject } from "./project-tabs-commands"
+import {
+  askInNewChat,
+  newChatInNewTab,
+  newChatTab,
+  showProject,
+} from "./project-tabs-commands"
 import { loadWorkspace } from "../../../workspace/adapters/store/commands"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
@@ -116,6 +123,19 @@ function stepWith(reduce: Reduce) {
 }
 
 function refused(places: PlacesState, action: Action): boolean {
+  if (placesActions.spaceMerged.match(action)) {
+    const { from, into } = action.payload
+    const { tabs } = tabsOf(places, from)
+    return tabs.length > 0 && tabs.every((tab) => !mayOpen(into, tab.kind, places.apps))
+  }
+  if (placesActions.parkedUnparked.match(action)) {
+    const at = places.parking.parked.find(({ key }) => key === action.payload.key)
+    if (!at) return false
+    const stays = at.tab.kind === "chat" || at.tab.kind === "terminal"
+    const into = stays ? at.project : action.payload.project
+    const held = tabsOf(places, into).tabs.some(({ id }) => id === at.tab.id)
+    return !held && !mayOpen(into, at.tab.kind, places.apps)
+  }
   const kind = placesActions.newTabAdded.match(action)
     ? "new"
     : placesActions.browserOpened.match(action) || placesActions.pageAdded.match(action)
@@ -273,6 +293,36 @@ describe("[SPACE-003|property] refused moves", () => {
     expect(shownTab(answered)?.parked?.tab.id).toBe("web:1")
   })
 
+  it("keeps a parked page on screen when no tab may move in", () => {
+    const showing = reduce(
+      start(),
+      placesActions.newTabAdded({ project }),
+      placesActions.newTabChosen({
+        project,
+        tab: "new:1",
+        choice: { kind: "terminal", terminalId: "t" },
+        draftId,
+      }),
+      placesActions.browserOpened({ project: librarySpace, url: "https://p.test" }),
+      placesActions.tabParked({ project: librarySpace, tab: "web:3" }),
+      placesActions.parkedShown({ key: `${librarySpace}/web:3` }),
+    )
+    expect(shownTab(showing)?.parked?.tab.id).toBe("web:3")
+    const [terminal] = tabsOf(showing, project).tabs
+    expect(terminal.kind).toBe("terminal")
+    for (const refusal of [
+      placesActions.spaceMerged({ from: project, into: librarySpace }),
+      placesActions.tabSpunOff({ project, tab: terminal.id, into: librarySpace }),
+    ])
+      expect(reduce(showing, refusal)).toBe(showing)
+  })
+
+  it("stays where it is when what has focus may not open there", () => {
+    const at = { kind: "chat", project: app, lead: false, sessionId: "s" } as const
+    const state = start()
+    expect(followed(state, at)).toBe(state)
+  })
+
   it("moves the tabs a Space takes and leaves the others with their front", () => {
     const mixed = reduce(
       start(),
@@ -320,6 +370,17 @@ describe("[SPACE-001|property] homes in the store", () => {
     expect(at(app)).toBeNull()
   })
 
+  it("shows the home, not the last tab, when the home is in front", () => {
+    const atHome = [
+      placesActions.historyOpened({ project: librarySpace }),
+      placesActions.browserOpened({ project: librarySpace, url: "https://p.test" }),
+      placesActions.leadShown({ project: librarySpace, draftId }),
+    ].reduce<PlacesState>(placesReducer, start())
+    expect(tabsOf(atHome, librarySpace).tabs).toHaveLength(2)
+    expect(shownTab(atHome)).toMatchObject({ key: `${librarySpace}/lead`, tab: null })
+    expect(frontsUnheld(atHome, new Map([["web:1", `${project}/lead`]]))).toBe(atHome)
+  })
+
   it("keeps the Library and apps when projects go away", () => {
     const after = projectsGone(start(), new Set())
     expect(Object.keys(after.projects)).toEqual([loose, librarySpace, app])
@@ -346,6 +407,7 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
     store.dispatch(newChatTab(app))
     store.dispatch(askInNewChat(app, "hello", front))
     store.dispatch(askInNewChat(app, "hello"))
+    store.dispatch(newChatInNewTab(app, front))
     expect(store.getState()).toBe(before)
   })
 
@@ -354,6 +416,21 @@ describe("[SPACE-003|property] a new chat in a Space", () => {
     store.dispatch(newChatTab(librarySpace))
     const { places } = store.getState().issues
     expect(places.shown).toEqual({ kind: "project", project: librarySpace })
+    expect(shownTab(places)?.tab?.kind).toBe("chat")
+  })
+
+  it.each([
+    ["New chat", newChatInNewTab],
+    ["an ask", (space: string, tab: string) => askInNewChat(space, "hello", tab)],
+  ])("puts the chat of %s in the Library's own New tab", async (_, start) => {
+    const store = await shownIn(librarySpace)
+    store.dispatch(placesActions.newTabAdded({ project: librarySpace }))
+    const { front } = tabsOf(store.getState().issues.places, librarySpace)
+    store.dispatch(start(librarySpace, front))
+    await settle()
+    const { places } = store.getState().issues
+    expect(places.shown).toEqual({ kind: "project", project: librarySpace })
+    expect(tabsOf(places, librarySpace).tabs.map(({ kind }) => kind)).toEqual(["chat"])
     expect(shownTab(places)?.tab?.kind).toBe("chat")
   })
 

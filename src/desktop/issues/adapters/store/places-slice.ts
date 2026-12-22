@@ -132,10 +132,10 @@ export function tabsMovedBetween(
 ): PlacesState {
   if (from === into || !Object.hasOwn(state.projects, from)) return state
   const source = tabsOf(state, from)
-  const moving = source.tabs.filter(
-    (tab) => ids.includes(tab.id) && mayOpen(into, tab.kind, state.apps),
-  )
-  if (moving.length === 0) return state
+  const asked = source.tabs.filter((tab) => ids.includes(tab.id))
+  if (asked.length === 0) return state
+  const moving = asked.filter((tab) => mayOpen(into, tab.kind, state.apps))
+  if (moving.length === 0) throw new OpeningRefused()
   const landed = new Set(moving.map((tab) => tab.id))
   const target = tabsOf(state, into)
   const kept = source.tabs.filter((tab) => !landed.has(tab.id))

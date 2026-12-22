@@ -2306,6 +2306,19 @@ export const screens = [
     ],
   },
   {
+    name: "project-tab-card",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator('.project-tabs [role="tab"]').first().click()
+      await page.locator('.project-tabs [role="tab"][data-tab^="web:"]').hover()
+      await page.locator(".project-tab-card").waitFor()
+    },
+    sources: ["src/desktop/issues/ui/browser-tab-card.tsx"],
+  },
+  {
     name: "project-browser-split-narrow",
     page: "/desktop.html",
     ready: css.workspace,
@@ -2442,7 +2455,13 @@ export const screens = [
     sources: [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/issues/ui/project-page.css",
+      "src/desktop/issues/ui/browser-tab.tsx",
       "src/desktop/issues/ui/project-page.tsx",
+      "src/desktop/issues/ui/tab-button.tsx",
+      "src/desktop/issues/ui/tab-faces.tsx",
+      "src/desktop/issues/ui/tab-label.tsx",
+      "src/desktop/issues/ui/tab-list.tsx",
+      "src/desktop/issues/ui/tab-strip.tsx",
     ],
   },
   {
@@ -2846,6 +2865,7 @@ export const screens = [
       await page.locator(".project-park-row").first().waitFor()
     },
     sources: [
+      "src/desktop/issues/ui/parked-dock.tsx",
       "src/desktop/issues/model/parked-tabs.ts",
       "src/desktop/browser/address-bar.",
     ],

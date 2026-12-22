@@ -39,6 +39,9 @@ answer to "what may this app open".
 | A new answer for an app | the next opening uses it | open tabs stay |
 | No answer yet for an app | | nothing opens |
 
+A refused step may still put the keyboard focus back on what the Space shows,
+as a click on its tab does.
+
 A page that a person puts in a split follows its pane into that pane's Space, as it does today. That
 is the person's act, so an app's allowance does not cover it.
 
