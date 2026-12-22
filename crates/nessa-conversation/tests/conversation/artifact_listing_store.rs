@@ -94,6 +94,28 @@ async fn spec_library_001_a_drain_keeps_unchanged_heads_and_clears_only_its_own_
 }
 
 #[tokio::test]
+async fn an_artifact_is_located_by_its_id_in_the_chat_that_lists_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    store
+        .replace("c1", vec![head("a", "A.md", 1, "d1")], OwedToken(0))
+        .await
+        .unwrap();
+    store
+        .replace("c2", vec![head("b", "B.md", 1, "d2")], OwedToken(0))
+        .await
+        .unwrap();
+    let located = store.locate("b").await.unwrap().unwrap();
+    assert_eq!(
+        (located.conversation.as_str(), located.name.as_str()),
+        ("c2", "B.md")
+    );
+    assert_eq!(store.locate("c").await.unwrap(), None);
+    store.replace("c2", vec![], OwedToken(0)).await.unwrap();
+    assert_eq!(store.locate("b").await.unwrap(), None);
+}
+
+#[tokio::test]
 async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_once() {
     let directory = tempfile::tempdir().unwrap();
     let path = private(&directory).join("listing.sqlite3");
