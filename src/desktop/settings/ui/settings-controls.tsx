@@ -418,6 +418,7 @@ export function Toggle({
   onChange,
   label,
   disabled,
+  busy,
   "aria-labelledby": labelledBy,
 }: {
   checked: boolean
@@ -426,6 +427,7 @@ export function Toggle({
   label?: string
   /** Resting for now, such as while a request it sent is in flight. */
   disabled?: boolean
+  busy?: boolean
   "aria-labelledby"?: string
 }) {
   const description = useContext(RowDescription)
@@ -434,8 +436,11 @@ export function Toggle({
     <Switch
       className="settings-switch"
       checked={checked}
-      onCheckedChange={onChange}
+      onCheckedChange={(next) => {
+        if (!busy) onChange(next)
+      }}
       disabled={!available || disabled === true}
+      aria-disabled={busy || undefined}
       aria-label={label}
       aria-labelledby={label ? undefined : labelledBy}
       aria-describedby={label ? undefined : description}
