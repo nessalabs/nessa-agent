@@ -13,7 +13,7 @@ const safetyOnly = (spec) =>
       '\nNeverStuckScreening == \\A a \\in Ids : (st[a] = "screening") ~> (st[a] # "screening")',
       "\nNeverStuckScreening == []TypeOK",
     ),
-    '\nEveryDecisionLearned == \\A a \\in Ids : (st[a] \\in {"decided", "returned"}) ~> (learned[a] = 1)',
+    '\nEveryDecisionLearned == \\A a \\in LearnAsks : (st[a] \\in {"decided", "returned"}) ~> (learned[a] = 1 /\\ a \\in closed)',
     "\nEveryDecisionLearned == []TypeOK",
   )
 
@@ -145,9 +145,15 @@ export const probes = [
   },
   {
     document: settlement,
-    name: "Allow learn to run a second time on the same ask",
+    name: "Send learn again under a new id after a crash",
     expectedRules: ["LearnsOnce"],
-    mutate: both(off("LearnOnceFlag"), safetyOnly),
+    mutate: both(off("SubmitIsIdempotent"), safetyOnly),
+  },
+  {
+    document: settlement,
+    name: "Close learn before the helper accepted the turn",
+    expectedRules: ["ClosedMeansLearned"],
+    mutate: both(off("CloseOnlyAccepted"), safetyOnly),
   },
   {
     document: settlement,

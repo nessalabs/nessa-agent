@@ -1750,6 +1750,8 @@ pub struct OwnerDecision {
     /// the owner turned auto-pick off, or paused it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick_due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_show_anyway: bool,
 }
 
 /// How an ask stopped waiting.

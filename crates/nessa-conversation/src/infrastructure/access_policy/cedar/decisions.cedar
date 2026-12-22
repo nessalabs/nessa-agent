@@ -34,7 +34,7 @@ forbid (
 when {
     context has settle &&
     context.settle.stillScreening &&
-    ["voice", "auto_pick"].contains(context.settle.actor)
+    ["pill", "voice", "auto_pick"].contains(context.settle.actor)
 };
 
 @id("decision.helper_return_only_when_allowed")

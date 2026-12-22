@@ -7178,6 +7178,11 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it."
+        },
+        "canShowAnyway": {
+          "type": "boolean",
+          "const": true,
+          "description": "Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. Absent otherwise."
         }
       },
       "required": ["ask"]
@@ -7628,10 +7633,14 @@
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "Conversation holding this decision, used to offer Show me anyway on helper-returned rows."
+          "description": "Conversation holding this decision."
+        },
+        "canShowAnyway": {
+          "type": "boolean",
+          "description": "Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it."
         }
       },
-      "required": ["askId", "question", "answer", "by", "against"]
+      "required": ["askId", "question", "answer", "by", "against", "canShowAnyway"]
     },
     "DecisionOverviewResult": {
       "type": "object",
@@ -7695,8 +7704,13 @@
         },
         "truncated": {
           "type": "boolean",
-          "x-continues": "projects recent proposals guesses notes",
-          "description": "Whether projects, recent rows, proposals, guesses, or notes were capped to the protocol limit."
+          "x-continues": "projects recent proposals guesses",
+          "description": "Whether projects, recent rows, proposals, or guesses were capped to the protocol limit."
+        },
+        "notesTruncated": {
+          "type": "boolean",
+          "x-continues": "notes",
+          "description": "Whether more helper notes exist in this scope than notes carries."
         }
       },
       "required": [
@@ -7708,7 +7722,8 @@
         "guesses",
         "helper",
         "notes",
-        "truncated"
+        "truncated",
+        "notesTruncated"
       ]
     },
     "ProjectRuleSource": {
@@ -8405,7 +8420,7 @@
         "truncated": {
           "type": "boolean",
           "x-continues": "returned answered",
-          "description": "Whether returned or answered lists were capped to fit the frame payload limit."
+          "description": "Whether more returned or answered asks exist than the lists carry."
         }
       },
       "required": ["screening", "returned", "answered", "truncated"]

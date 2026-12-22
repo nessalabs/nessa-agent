@@ -5,7 +5,7 @@ import { modelChanging } from "../../adapters/store/model-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectAtWork, selectSession } from "../../adapters/store/selectors"
 import type { OwnerAsk as Ask } from "../../model/workspace-index"
-import { isScreeningAsk } from "../../model/waiting-decisions"
+import { isScreeningAsk, screeningLabel } from "../../model/waiting-decisions"
 import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 import { AutoPickLine } from "../chrome/auto-pick"
@@ -101,7 +101,7 @@ function DecisionPointer({ sessionId, ask }: { sessionId: string; ask: Ask }) {
               {ask.question}
             </span>
             <span className="decision-chat-pill-screening" role="status">
-              Screening…
+              {screeningLabel}
             </span>
           </>
         ) : (

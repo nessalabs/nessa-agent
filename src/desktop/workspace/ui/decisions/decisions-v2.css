@@ -81,6 +81,13 @@
   align-items: flex-start;
 }
 
+.decisions-view-helper-note {
+  margin: 4px 0 0;
+  padding: 0 8px 0 32px;
+  color: var(--decisions-muted);
+  font-size: 12px;
+}
+
 .decisions-view-helper-row .decisions-view-row-q {
   color: var(--decisions-muted);
 }

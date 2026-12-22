@@ -27,26 +27,33 @@ import {
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
   selectActiveGatewayId,
+  selectChannels,
   selectWaitingDecisions,
 } from "../../adapters/store/selectors"
 import { gatewayModels } from "../../application/workspace-state"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+import { sentBackByHelper } from "../../model/decisions"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
   agreementCopy,
   chartTop,
   dayTotal,
   helperFor,
+  helperSaveWords,
   helperSettingKeys,
   inherits,
   isHelperSettingEnabled,
+  latestHelper,
+  noteWords,
   percent,
   proposalStale,
-  type ChangeAnswer,
   type DecisionDay,
   type DecisionInsights,
+  type ForgetAnswer,
   type HelperSettingKey,
   type HelperChange,
+  type HelperNote,
+  type HelperScopeState,
   type ProjectRow,
   type ProjectRule,
   type RecentDecision,
@@ -59,6 +66,8 @@ import {
   useProjectRules,
   useProjectRulesRead,
 } from "./decision-ports"
+import { nearest, useRemovalFocus, type RemovalFocus } from "./removal-focus"
+import { ShowAnywayButton, ShowAnywayStatus, useShowAnyway } from "./show-anyway"
 
 const settingWords: Readonly<
   Record<
@@ -518,10 +527,14 @@ function AllParts({
   )
 }
 
-function useSaving() {
-  const [failure, setFailure] = useState<Exclude<RuleAnswer, "done">>()
+function useSaving<Failure extends string = Exclude<RuleAnswer, "done">>() {
+  const [failure, setFailure] = useState<Failure | "unavailable">()
   const [busy, setBusy] = useState(false)
-  const run = (promise: Promise<RuleAnswer>, after?: () => void, stale?: () => void) => {
+  const run = (
+    promise: Promise<Failure | "done">,
+    after?: () => void,
+    stale?: () => void,
+  ) => {
     setBusy(true)
     setFailure(undefined)
     promise.then(
@@ -551,6 +564,7 @@ function HelperSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
+  const [saved, setSaved] = useState<HelperScopeState>()
   const activeGatewayId = useWorkspaceSelector(selectActiveGatewayId)
   const targetGatewayId =
     insights.projectId === null
@@ -560,10 +574,16 @@ function HelperSection({
     gatewayModels(state.workspace, targetGatewayId),
   )
   if (!source) return null
-  const settings = helperFor(insights)
-  const inherited = projectName !== undefined && inherits(insights)
+  const helper = latestHelper(insights.helper, saved)
+  const settings = helperFor({ helper })
+  const inherited = projectName !== undefined && inherits({ helper })
   const set = (change: HelperChange) =>
-    saving.run(source.setHelper(insights.projectId, change, insights.helper.rev))
+    saving.run(
+      source.setHelper(insights.projectId, change, helper.rev).then((answer) => {
+        if (answer.status === "done") setSaved(answer.helper)
+        return answer.status
+      }),
+    )
   const flip = (key: HelperSettingKey, on: boolean) => set({ kind: "set", key, on })
   const fallbackProvider =
     settings.agent === undefined
@@ -595,11 +615,13 @@ function HelperSection({
       </h4>
       <SettingsGroup
         footnote={
-          saving.failed
-            ? "That did not save: the settings may have changed elsewhere. Try again."
-            : projectName
-              ? undefined
-              : "A hidden helper per project reads each ask and the project before it reaches you, and learns from your answers."
+          saving.failure ? (
+            <span role="status" data-decisions-helper-failure={saving.failure}>
+              {helperSaveWords[saving.failure]}
+            </span>
+          ) : projectName ? undefined : (
+            "A hidden helper per project reads each ask and the project before it reaches you, and learns from your answers."
+          )
         }
       >
         {projectName !== undefined ? (
@@ -658,7 +680,7 @@ function HelperSection({
                 />
               )
             })}
-            {models.length > 0 ? (
+            {models.length > 0 || settings.model ? (
               <SettingsRow
                 label="Helper model"
                 detail={
@@ -707,102 +729,139 @@ function HelperSection({
 
 function NotesSection({ insights }: { insights: DecisionInsights }) {
   const source = useInsightsSource()
-  const saving = useSaving()
+  const saving = useSaving<Exclude<ForgetAnswer, "done">>()
+  const channels = useWorkspaceSelector(selectChannels)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focus = useRemovalFocus(
+    insights.notes.map((note) => note.id),
+    (at) => nearest("[data-decisions-note-delete]", at) ?? heading.current,
+  )
   if (!source) return null
+  const projectOf = (note: HelperNote) =>
+    insights.projects.find((each) => each.projectId === note.projectId)?.name ??
+    channels.find((each) => each.id === note.projectId)?.name
   return (
     <section className="decisions-overview-section" aria-labelledby="decisions-notes">
-      <h4 id="decisions-notes">How you decide, in its notes</h4>
+      <h4 id="decisions-notes" ref={heading} tabIndex={-1}>
+        How you decide, in its notes
+      </h4>
       {insights.notes.length === 0 ? (
         <p className="decisions-overview-quiet">
           No notes yet. They come from your decisions.
         </p>
       ) : (
         <ul className="decisions-overview-list" data-decisions-notes="">
-          {insights.notes.map((note) => (
-            <li key={note.id}>
-              <span className="decisions-overview-item">
-                <span>{note.text}</span>
-                <span className="decisions-overview-faint">{note.source}</span>
-              </span>
-              <Button
-                variant="plain"
-                size="28"
-                disabled={saving.busy}
-                aria-label={`Delete: ${note.text}`}
-                data-decisions-note-delete={note.id}
-                onClick={() => saving.run(source.forgetNote(note.id))}
-              >
-                Delete
-              </Button>
-            </li>
-          ))}
+          {insights.notes.map((note) => {
+            const project = projectOf(note)
+            return (
+              <li key={note.id} {...focus(note.id)}>
+                <span className="decisions-overview-item">
+                  <span>{note.text}</span>
+                  <span className="decisions-overview-faint">
+                    {project === undefined ? "" : `#${project} · `}
+                    {note.source}
+                  </span>
+                </span>
+                {note.ruleId === undefined ? null : (
+                  <Badge
+                    variant="secondary"
+                    className="decisions-overview-tag"
+                    data-decisions-note-rule={note.ruleId}
+                  >
+                    Points to a rule
+                  </Badge>
+                )}
+                <Button
+                  variant="plain"
+                  size="28"
+                  disabled={saving.busy}
+                  aria-label={`Delete: ${note.text}`}
+                  data-decisions-note-delete={note.id}
+                  onClick={() => saving.run(source.forgetNote(note.id))}
+                >
+                  Delete
+                </Button>
+              </li>
+            )
+          })}
         </ul>
       )}
-      {saving.failed ? (
+      {insights.notesTruncated ? (
+        <p className="decisions-overview-faint" data-decisions-notes-truncated="">
+          Showing the latest {insights.notes.length} notes.
+        </p>
+      ) : null}
+      {saving.failure ? (
         <p className="decisions-overview-quiet" role="status">
-          That did not save. Try again.
+          {noteWords[saving.failure]}
         </p>
       ) : null}
     </section>
   )
 }
 
-function RecentDecisionItem({ each }: { each: RecentDecision }) {
-  const source = useInsightsSource()
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<Exclude<ChangeAnswer, "sent">>()
-  const showAnyway = () => {
-    if (!source || !each.sessionId) return
-    setBusy(true)
-    setFailed(undefined)
-    source.showAnyway(each.sessionId, each.askId).then(
-      (result) => {
-        setBusy(false)
-        if (result !== "sent") setFailed(result)
-      },
-      () => {
-        setBusy(false)
-        setFailed("unavailable")
-      },
-    )
-  }
+function RecentDecisionItem({
+  each,
+  focus,
+}: {
+  each: RecentDecision
+  focus: RemovalFocus
+}) {
+  const control = useShowAnyway(each.sessionId, each.askId)
   return (
-    <li data-decisions-recent-row={each.askId}>
+    <li data-decisions-recent-row={each.askId} {...focus}>
       <span className="decisions-overview-item">
         <span>{each.question}</span>
         <span className="decisions-overview-faint">
           {each.answer}
           {each.taught ? ` · ${each.taught}` : ""}
         </span>
-        {failed ? (
-          <span className="decisions-overview-faint" role="status">
-            {failed === "gone"
-              ? "That ask is no longer open."
-              : "Could not show that ask again."}
-          </span>
-        ) : null}
+        <ShowAnywayStatus control={control} className="decisions-overview-faint" />
       </span>
-      {each.by === "sent-back" && each.sessionId && source ? (
-        <Button
-          variant="plain"
-          size="24"
-          disabled={busy}
+      {canShowAgain(each) ? (
+        <ShowAnywayButton
+          control={control}
+          question={each.question}
           data-decisions-recent-show-anyway={each.askId}
-          onClick={showAnyway}
-        >
-          Show me anyway
-        </Button>
+        />
       ) : null}
       <Badge variant="secondary" className="decisions-overview-tag" data-by={each.by}>
-        {each.by === "helper"
-          ? "By the helper"
-          : each.by === "sent-back"
-            ? "Sent back"
-            : each.against
-              ? "Against the recommendation"
-              : "By you"}
+        {recentLabel(each)}
       </Badge>
     </li>
+  )
+}
+
+function canShowAgain(each: RecentDecision): boolean {
+  return each.canShowAnyway === true && each.sessionId !== undefined
+}
+
+function recentLabel(each: RecentDecision): string {
+  switch (each.by) {
+    case "helper":
+      return "By the helper"
+    case "sent-back":
+      return each.canShowAnyway ? sentBackByHelper : "Sent back"
+    case "you":
+      return each.against ? "Against the recommendation" : "By you"
+  }
+}
+
+function RecentList({ recent }: { recent: readonly RecentDecision[] }) {
+  const again = recent.filter(canShowAgain).map((each) => each.askId)
+  const focus = useRemovalFocus(
+    again,
+    (at) =>
+      nearest("[data-decisions-recent] [data-show-anyway-answer]", 0) ??
+      nearest("[data-decisions-recent-show-anyway]", at) ??
+      nearest("#decisions-recent", 0),
+  )
+  return (
+    <ul className="decisions-overview-list" data-decisions-recent="">
+      {recent.map((each) => (
+        <RecentDecisionItem key={each.askId} each={each} focus={focus(each.askId)} />
+      ))}
+    </ul>
   )
 }
 
@@ -820,16 +879,14 @@ function ProjectParts({
       <RulesSection insights={insights} project={project} />
       <GuessesSection insights={insights} project={project} onAnswer={onAnswer} />
       <section className="decisions-overview-section" aria-labelledby="decisions-recent">
-        <h4 id="decisions-recent">Recent decisions</h4>
+        <h4 id="decisions-recent" tabIndex={-1}>
+          Recent decisions
+        </h4>
         {insights.recent.length === 0 ? (
           <p className="decisions-overview-quiet">Nothing decided here yet.</p>
         ) : (
           <>
-            <ul className="decisions-overview-list" data-decisions-recent="">
-              {insights.recent.map((each) => (
-                <RecentDecisionItem key={each.askId} each={each} />
-              ))}
-            </ul>
+            <RecentList recent={insights.recent} />
             {insights.truncated && (
               <p className="decisions-overview-faint" data-decisions-recent-truncated="">
                 Showing the latest {insights.recent.length} decisions.
@@ -838,7 +895,11 @@ function ProjectParts({
           </>
         )}
       </section>
-      <HelperSection insights={insights} projectName={project.name} />
+      <HelperSection
+        key={project.projectId}
+        insights={insights}
+        projectName={project.name}
+      />
     </>
   )
 }

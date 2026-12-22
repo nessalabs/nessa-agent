@@ -1243,7 +1243,22 @@ impl ConversationService {
                 .channel_helpers_in_project(found.owner().organization(), id.as_str())
                 .await?
             {
-                match self.delete(helper_conv, caller.clone()).await {
+                let Some(record) =
+                    super::load_conversation(self.inner.metadata.as_ref(), &helper_conv).await?
+                else {
+                    continue;
+                };
+                let nessa_auth::domain::OwnerRef::Person(person) = record.owner().subject() else {
+                    return Err(ConversationError::Metadata);
+                };
+                let as_owner = ConversationCaller {
+                    organization_id: record.organization().clone(),
+                    principal_id: person.clone(),
+                    surface_id: super::decision_helper::HELPER_CLEANUP_SURFACE.to_owned(),
+                    action_id: caller.action_id.clone(),
+                    person: None,
+                };
+                match self.delete(helper_conv, as_owner).await {
                     Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
                     Err(ConversationError::NotFound | ConversationError::Deleted) => {}
                     Err(error) => return Err(error),

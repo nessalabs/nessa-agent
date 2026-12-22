@@ -13,6 +13,7 @@
  * An access request is not here: it is answered on its red card in the chat,
  * where Approve raises the chat's access first.
  */
+import { isScreeningAsk, screeningLabel } from "../../../conversation"
 import type { TranscriptAsked, TranscriptQuestion } from "./transcript"
 import {
   agentName,
@@ -64,11 +65,7 @@ export interface WaitingDecision {
   readonly blocking: boolean
 }
 
-export function isScreeningAsk(
-  ask: Pick<OwnerAsk, "screeningDeadlineMs" | "shownAtMs">,
-): boolean {
-  return ask.screeningDeadlineMs !== undefined && ask.shownAtMs === undefined
-}
+export { isScreeningAsk, screeningLabel }
 
 export function waitingDecisions(
   sessions: readonly SessionSummary[],

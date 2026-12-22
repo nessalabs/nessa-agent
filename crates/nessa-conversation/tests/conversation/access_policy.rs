@@ -4088,7 +4088,7 @@ fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
 }
 
 #[test]
-fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
+fn spec_dhlp_001_helper_access_and_tool_isolation() {
     use crate::application::{
         helper_tool_call, HelperSettleFact, RuleChangeActor, RuleChangeFact, RuleChangeOp,
         SettleFact, ToolDecision, ToolInitiator, ToolPolicyEvaluator,
@@ -4148,7 +4148,7 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         });
         assert!(
             matches!(decision, AccessDecision::Deny(_)),
-            "[DHLP-003|cedar] helper must be denied {forbidden_action:?}"
+            "[DHLP-001|cedar] helper must be denied {forbidden_action:?}"
         );
     }
 
@@ -4169,7 +4169,7 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         });
         assert!(
             matches!(decision, AccessDecision::Allow { .. }),
-            "[DHLP-003|cedar] helper must be allowed {allowed_conv_action:?}"
+            "[DHLP-001|cedar] helper must be allowed {allowed_conv_action:?}"
         );
     }
 
@@ -4187,7 +4187,7 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
         });
         assert!(
             matches!(decision, AccessDecision::Deny(_)),
-            "[DHLP-003|cedar] non-helper agent must be denied {helper_only_action:?}"
+            "[DHLP-001|cedar] non-helper agent must be denied {helper_only_action:?}"
         );
     }
 
@@ -4312,7 +4312,7 @@ fn dhlp_002_and_003_cedar_helper_isolation_screening_and_tool_allowlist() {
     assert!(access
         .may_settle(&record, None, &caller, screening_pill)
         .unwrap()
-        .is_some());
+        .is_none());
 
     let helper_return_allowed = SettleFact {
         actor: DecisionActor::Helper,

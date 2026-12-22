@@ -247,16 +247,6 @@ pub fn refusal(
     decision(drive, admitted, initiation, call).and_then(|decided| decided.refusal)
 }
 
-/// Checks every call a conversation's agent asks permission for against the
-/// tool policy of the Drive grant that started its turn, before a person is
-/// asked. A refused call is answered as the hook and the turn goes on; the
-/// refusal and its reason are saved with the review.
-///
-/// When the turn's subject holds or held a directory grant, every call but
-/// Nessa's own directory tools is decided first by that grant
-/// ([`directory_verdict`]): commands and native file and search tools are
-/// refused and recorded, whatever the Drive policy says, and the directory
-/// tools are left to decide each call themselves.
 pub fn helper_tool_call<'a>(source: ToolSource, raw_name: &'a str) -> ToolCall<'a> {
     let (server, tool) = mcp_tool(raw_name);
     if server == Some(DIRECTORY_TOOL_SERVER) {
@@ -291,6 +281,16 @@ pub fn helper_refusal(drive: &OnceLock<DriveTools>, call: ToolCall<'_>) -> Optio
     }
 }
 
+/// Checks every call a conversation's agent asks permission for against the
+/// tool policy of the Drive grant that started its turn, before a person is
+/// asked. A refused call is answered as the hook and the turn goes on; the
+/// refusal and its reason are saved with the review.
+///
+/// When the turn's subject holds or held a directory grant, every call but
+/// Nessa's own directory tools is decided first by that grant
+/// ([`directory_verdict`]): commands and native file and search tools are
+/// refused and recorded, whatever the Drive policy says, and the directory
+/// tools are left to decide each call themselves.
 pub struct DriveToolHook {
     pub drive: Arc<OnceLock<DriveTools>>,
     pub directory: Arc<OnceLock<Arc<DirectoryAccess>>>,

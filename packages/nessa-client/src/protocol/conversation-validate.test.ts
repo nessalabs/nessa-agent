@@ -2294,6 +2294,7 @@ describe("decision schema string validation", () => {
         answer: "Wait",
         by: "you",
         against: false,
+        canShowAnyway: false,
       },
     ],
     proposals: [],
@@ -2310,6 +2311,7 @@ describe("decision schema string validation", () => {
     },
     notes: [],
     truncated: false,
+    notesTruncated: false,
     ...overrides,
   })
 
@@ -2344,6 +2346,7 @@ describe("decision schema string validation", () => {
               answer: "語".repeat(341),
               by: "you",
               against: false,
+              canShowAnyway: false,
             },
           ],
         }),
@@ -2360,12 +2363,44 @@ describe("decision schema string validation", () => {
                 answer,
                 by: "you",
                 against: false,
+                canShowAnyway: false,
               },
             ],
           }),
         ),
       ).toThrow("Invalid conversation answer")
     }
+  })
+
+  it("requires canShowAnyway on every recent row and notesTruncated on the overview", () => {
+    const parsed = decisionOverview(
+      overview({
+        recent: [
+          {
+            askId,
+            question: "Ship Friday?",
+            answer: "Read the rule",
+            by: "sent-back",
+            against: false,
+            canShowAnyway: true,
+          },
+        ],
+        notesTruncated: true,
+      }),
+    )
+    expect(parsed.recent[0]?.canShowAnyway).toBe(true)
+    expect(parsed.notesTruncated).toBe(true)
+    expect(parsed.truncated).toBe(false)
+    expect(() => decisionOverview(overview({ notesTruncated: undefined }))).toThrow()
+    expect(() =>
+      decisionOverview(
+        overview({
+          recent: [
+            { askId, question: "Q?", answer: "A", by: "sent-back", against: false },
+          ],
+        }),
+      ),
+    ).toThrow()
   })
 
   it("applies schema bounds and patterns across decision overview, log, and explain", () => {
@@ -2379,6 +2414,7 @@ describe("decision schema string validation", () => {
               answer: "Wait",
               by: "you",
               against: false,
+              canShowAnyway: false,
             },
           ],
         }),

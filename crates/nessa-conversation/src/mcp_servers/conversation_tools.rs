@@ -26,6 +26,9 @@ use crate::mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServe
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
+use nessa_conversation_core::decision_helper::{
+    MAX_HELPER_NOTE_BYTES, MAX_SCREENING_REASON_BYTES, MAX_WHY_YOU_BYTES,
+};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::conversation::view::{
@@ -336,8 +339,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "askId": {"type": "string", "minLength": 32, "maxLength": 32},
                         "verdict": {"type": "string", "enum": ["surface", "return", "answer"]},
                         "stakes": {"type": "string", "enum": ["low", "medium", "high"]},
-                        "whyYou": {"type": "string", "minLength": 1, "maxLength": 160},
-                        "returnReason": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "whyYou": {"type": "string", "minLength": 1, "maxLength": MAX_WHY_YOU_BYTES},
+                        "returnReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
                         "prediction": {
                             "type": "object",
                             "properties": {
@@ -347,7 +350,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                             "required": ["option"],
                             "additionalProperties": false,
                         },
-                        "note": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "note": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
                     },
                     "required": ["askId", "verdict"],
                     "additionalProperties": false,
@@ -415,7 +418,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "properties": {
                         "action": {"type": "string", "enum": ["list", "upsert", "delete"]},
                         "noteId": {"type": "string", "minLength": 1, "maxLength": 64},
-                        "text": {"type": "string", "minLength": 1, "maxLength": 240},
+                        "text": {"type": "string", "minLength": 1, "maxLength": MAX_HELPER_NOTE_BYTES},
                         "source": {"type": "string", "minLength": 1, "maxLength": 128},
                         "topic": {"type": "string", "minLength": 1, "maxLength": 160},
                         "sourceAskId": {"type": "string", "minLength": 32, "maxLength": 32},
@@ -1669,6 +1672,10 @@ async fn run(
                     json!({ "status": "surfaced", "shownAtMs": shown_at_ms })
                 }
                 DecisionScreenOutcome::Returned => json!({ "status": "returned" }),
+                DecisionScreenOutcome::NotAllowed => json!({
+                    "status": "not_allowed",
+                    "next": "Call decision_screen again with verdict surface.",
+                }),
                 DecisionScreenOutcome::DroppedLate => json!({ "status": "dropped_late" }),
             })
         }

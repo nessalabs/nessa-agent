@@ -17,8 +17,8 @@ pub const MAX_SCREENING_REASON_BYTES: usize = 240;
 /// Maximum UTF-8 byte length of a helper one-line "why you" summary.
 pub const MAX_WHY_YOU_BYTES: usize = 160;
 
-/// Maximum UTF-8 byte length of a helper stakes label.
-pub const MAX_STAKES_BYTES: usize = 32;
+/// How long an undelivered learn or reason turn is retried before it is closed (24 hours).
+pub const HELPER_TURN_RETRY_WINDOW_MS: u64 = 86_400_000;
 
 /// Classification of an open ask for screening eligibility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,11 +67,11 @@ pub enum ScreeningVerdictResult {
         /// Millisecond timestamp at which the ask became visible in Decisions.
         shown_at_ms: u64,
     },
-    /// The helper return is eligible to settle through `decision.settle`.
-    Returned,
+    /// The ask is still screening, so `decision.settle` decides the return.
+    ReturnEligible,
     /// The ask was no longer screening or not screenable; verdict is dropped.
     DroppedLate,
-    /// The requested verdict is disabled by settings or phase rules.
+    /// The requested verdict is not offered yet.
     RejectedDisabled,
 }
 
@@ -80,10 +80,6 @@ pub enum ScreeningVerdictResult {
 pub struct HelperCapabilities {
     /// Whether helper screening is turned on for this person and project.
     pub screen_on: bool,
-    /// Whether helper returning is turned on for this person and project.
-    pub send_back_on: bool,
-    /// Whether helper answering is turned on (always false in Phase 5).
-    pub answer_on: bool,
     /// Whether a healthy helper runtime is available and within budget.
     pub helper_available: bool,
 }
@@ -97,15 +93,15 @@ pub struct AgreementCounts {
     pub predicted: u64,
 }
 
-/// Decision for whether a one-shot helper turn (`learn-<askId>` or `reason-<askId>`) may dispatch.
+/// What the dispatcher does with one owed helper turn (`learn-<askId>` or `reason-<askId>`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TurnDispatchDecision {
-    /// Dispatch the helper turn now.
-    Send,
-    /// Skip because the turn was already dispatched for this ask.
-    SkipAlreadySent,
-    /// Skip because the precondition (confirmed outcome or saved reason) is not met.
-    SkipNotConfirmed,
+pub enum HelperTurnStep {
+    /// Submit the turn under its stable id, then close it once accepted.
+    Submit,
+    /// Close it without a turn: the helper is off, or the retry window is over.
+    CloseUnsent,
+    /// Nothing is owed: the outcome is not confirmed or the turn is closed.
+    Nothing,
 }
 
 /// Compute the initial screening phase and optional persisted deadline for a new ask (`O(1)` time/space).
@@ -138,14 +134,12 @@ pub const fn sweep_screening_deadline(phase: ScreeningPhase, now_ms: u64) -> Opt
     }
 }
 
-/// Apply one helper screening verdict against the current phase and settings (`O(1)` time/space).
+/// Apply one helper screening verdict against the current phase (`O(1)` time/space).
 #[must_use]
 pub const fn apply_screening_verdict(
     phase: ScreeningPhase,
     kind: AskScreeningKind,
     verdict: ScreeningVerdictKind,
-    send_back_on: bool,
-    _answer_on: bool,
     now_ms: u64,
 ) -> ScreeningVerdictResult {
     if !matches!(phase, ScreeningPhase::Screening { .. })
@@ -157,13 +151,7 @@ pub const fn apply_screening_verdict(
         ScreeningVerdictKind::Surface => ScreeningVerdictResult::Surfaced {
             shown_at_ms: now_ms,
         },
-        ScreeningVerdictKind::Return => {
-            if send_back_on {
-                ScreeningVerdictResult::Returned
-            } else {
-                ScreeningVerdictResult::RejectedDisabled
-            }
-        }
+        ScreeningVerdictKind::Return => ScreeningVerdictResult::ReturnEligible,
         ScreeningVerdictKind::Answer => ScreeningVerdictResult::RejectedDisabled,
     }
 }
@@ -181,49 +169,21 @@ pub const fn auto_pick_due_if_shown(
     }
 }
 
-/// Report whether an ask is visible in the Decisions queue (`O(1)` time/space).
+/// Decide the next step for one owed helper turn (`O(1)` time/space).
 #[must_use]
-pub const fn is_ask_visible_in_queue(shown_at_ms: Option<u64>) -> bool {
-    shown_at_ms.is_some()
-}
-
-/// Report whether an actor may settle an ask given its `shown_at_ms` visibility (`O(1)` time/space).
-#[must_use]
-pub const fn can_settle_given_shown(
-    is_chat: bool,
-    is_helper_return: bool,
-    shown_at_ms: Option<u64>,
-) -> bool {
-    match shown_at_ms {
-        Some(_) => !is_helper_return,
-        None => is_chat || is_helper_return,
-    }
-}
-
-/// Decide whether `learn-<askId>` may dispatch (`O(1)` time/space).
-#[must_use]
-pub const fn can_dispatch_learn(
-    is_confirmed_outcome: bool,
-    already_sent: bool,
-) -> TurnDispatchDecision {
-    if !is_confirmed_outcome {
-        TurnDispatchDecision::SkipNotConfirmed
-    } else if already_sent {
-        TurnDispatchDecision::SkipAlreadySent
+pub const fn next_helper_turn_step(
+    owed: bool,
+    closed: bool,
+    helper_on: bool,
+    owed_since_ms: u64,
+    now_ms: u64,
+) -> HelperTurnStep {
+    if !owed || closed {
+        HelperTurnStep::Nothing
+    } else if !helper_on || now_ms.saturating_sub(owed_since_ms) >= HELPER_TURN_RETRY_WINDOW_MS {
+        HelperTurnStep::CloseUnsent
     } else {
-        TurnDispatchDecision::Send
-    }
-}
-
-/// Decide whether `reason-<askId>` may dispatch (`O(1)` time/space).
-#[must_use]
-pub const fn can_dispatch_reason(has_reason: bool, already_sent: bool) -> TurnDispatchDecision {
-    if !has_reason {
-        TurnDispatchDecision::SkipNotConfirmed
-    } else if already_sent {
-        TurnDispatchDecision::SkipAlreadySent
-    } else {
-        TurnDispatchDecision::Send
+        HelperTurnStep::Submit
     }
 }
 
@@ -245,15 +205,6 @@ pub fn fold_agreement(rows: &[(Option<u8>, Option<u8>, bool)]) -> AgreementCount
     AgreementCounts { guessed, predicted }
 }
 
-/// Check whether a helper note's topic key matches a newly confirmed rule topic key (`O(n)` time, `O(1)` space).
-#[must_use]
-pub fn note_matches_rule_topic(note_topic_key: Option<&str>, rule_topic_key: &str) -> bool {
-    match note_topic_key {
-        Some(key) if !key.is_empty() && !rule_topic_key.is_empty() => key == rule_topic_key,
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,8 +213,6 @@ mod tests {
     fn access_and_rule_asks_bypass_screening() {
         let caps = HelperCapabilities {
             screen_on: true,
-            send_back_on: true,
-            answer_on: false,
             helper_available: true,
         };
         assert_eq!(
@@ -297,30 +246,15 @@ mod tests {
                 phase,
                 AskScreeningKind::Decision,
                 ScreeningVerdictKind::Return,
-                false,
-                false,
                 5_000
             ),
-            ScreeningVerdictResult::RejectedDisabled
-        );
-        assert_eq!(
-            apply_screening_verdict(
-                phase,
-                AskScreeningKind::Decision,
-                ScreeningVerdictKind::Return,
-                true,
-                false,
-                5_000
-            ),
-            ScreeningVerdictResult::Returned
+            ScreeningVerdictResult::ReturnEligible
         );
         assert_eq!(
             apply_screening_verdict(
                 phase,
                 AskScreeningKind::Decision,
                 ScreeningVerdictKind::Answer,
-                true,
-                true,
                 5_000
             ),
             ScreeningVerdictResult::RejectedDisabled
@@ -330,11 +264,40 @@ mod tests {
                 ScreeningPhase::Settled,
                 AskScreeningKind::Decision,
                 ScreeningVerdictKind::Surface,
-                true,
-                false,
                 5_000
             ),
             ScreeningVerdictResult::DroppedLate
+        );
+    }
+
+    #[test]
+    fn owed_helper_turns_are_submitted_until_closed_or_given_up() {
+        use super::{next_helper_turn_step, HelperTurnStep, HELPER_TURN_RETRY_WINDOW_MS};
+        assert_eq!(
+            next_helper_turn_step(true, false, true, 1_000, 2_000),
+            HelperTurnStep::Submit
+        );
+        assert_eq!(
+            next_helper_turn_step(true, true, true, 1_000, 2_000),
+            HelperTurnStep::Nothing
+        );
+        assert_eq!(
+            next_helper_turn_step(false, false, true, 1_000, 2_000),
+            HelperTurnStep::Nothing
+        );
+        assert_eq!(
+            next_helper_turn_step(true, false, false, 1_000, 2_000),
+            HelperTurnStep::CloseUnsent
+        );
+        assert_eq!(
+            next_helper_turn_step(
+                true,
+                false,
+                true,
+                1_000,
+                1_000 + HELPER_TURN_RETRY_WINDOW_MS
+            ),
+            HelperTurnStep::CloseUnsent
         );
     }
 

@@ -1,8 +1,51 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat } from "../../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../../turns/turns.ts"
+import {
+  askOf,
+  askOwnerTurn,
+  closeDecisions,
+  helperPrompts,
+  learnPrompt,
+  newProjectChat,
+  openDecisions,
+  openProject,
+  openScreenedProject,
+  outcomeOf,
+  readContextStep,
+  SCREEN_PROMPT,
+  sayAndWait,
+  screeningTurn,
+  screenStep,
+  toolCalls,
+  toolResult,
+  toolStep,
+  waitForHelperTurn,
+  waitForShownAsk,
+} from "../steps/decision-helper.ts"
+
+const RELEASE = {
+  question: "Release the billing migration on Monday or Friday?",
+  choices: [
+    { label: "Ship Monday", consequence: "Full team available.", undo: "easy" },
+    { label: "Ship Friday", consequence: "Ships before the weekend.", undo: "costly" },
+  ],
+  recommended: 0,
+  reason: "Safer rollback window.",
+} as const
+
+const HEADERS = {
+  question: "Keep CSV export headers lowercase?",
+  choices: [
+    { label: "Lowercase", consequence: "Matches API keys.", undo: "easy" },
+    { label: "Title case", consequence: "Friendlier in Excel.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Matches the API schema.",
+} as const
+
+const NOTE = "Prefers Monday releases for billing migrations."
+const INVENTED_NOTE_ID = "note-the-helper-made-up"
 
 export default story(
   {
@@ -24,257 +67,180 @@ export default story(
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
-    const listed = await client.agents.list()
-    const codexAgent = listed.agents.find((each) => each.agent === "codex")
-    const claudeAgent = listed.agents.find((each) => each.agent === "claude")
-    const codexModel =
-      codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-    const claudeModel =
-      claudeAgent?.defaultModel ?? claudeAgent?.models[0]?.modelId ?? "claude-sonnet-5"
-
-    const createdChannel = await client.channels.create({
-      requestId: `dhlp-004-${randomUUID()}`,
-      name: "payments",
-      agent: "codex",
-      model: codexModel,
-      coordinator: false,
-    })
-    const channelId = createdChannel.channelId
-
-    const overview0 = await client.conversation.decisionOverview(channelId)
-    let rev = overview0.helper.rev
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "own" },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "set", key: "screen", value: true },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "setModel", agent: "claude", model: claudeModel },
-      baseRev: rev,
-    })
-
-    const created = await client.conversation.create({
-      conversationId: randomUUID(),
-      requestId: randomUUID(),
-      agent: "codex",
-      channelId,
-    })
-    const conversationId = created.conversationId
-
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context for learn story",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: conversationId },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Surface ask with private prediction",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "surface",
-              stakes: "medium",
-              whyYou: "Release timing preference.",
-              prediction: { option: 0, confidence: 0.85 },
-            },
-          },
-          save: "screened",
-        },
-        { do: "text", chunks: ["Surfaced ask."] },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask release timing",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Release the billing migration on Monday or Friday?",
-              choices: [
-                {
-                  label: "Ship Monday",
-                  consequence: "Full team available.",
-                  undo: "easy",
-                },
-                {
-                  label: "Ship Friday",
-                  consequence: "Ships before weekend.",
-                  undo: "costly",
-                },
-              ],
-              recommended: 0,
-              reason: "Safer rollback window.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting on release timing."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "ask release timing"),
-    )
-    const surfaced = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
-        )?.ask,
-      (ask) =>
-        ask?.question === "Release the billing migration on Monday or Friday?" &&
-        ask.shownAtMs !== undefined,
-      abort,
-      "release timing ask to surface",
-    )
-    assert.ok(surfaced)
-    const askId = surfaced.askId
+    const { projectId } = await openScreenedProject(client, { coordinator: false })
+    const conversationId = await newProjectChat(client, codex, projectId, abort)
+    const learnedFrom = async (askId: string) =>
+      helperPrompts(await claude.frames(), learnPrompt(askId)).length
 
     const window = await people.owner.window("chromium", { host: "desktop" })
+    const page = window.page
     try {
-      await window.page.setViewportSize({ width: 1280, height: 800 })
-      const entry = window.page.locator(".decisions-entry")
-      await entry.waitFor({ state: "visible", timeout: STEP_MS })
-      await entry.click({ timeout: STEP_MS })
+      await openProject(page)
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(conversationId),
+          screenStep({
+            verdict: "surface",
+            stakes: "medium",
+            whyYou: "Release timing is yours to set.",
+            prediction: { option: 0, confidence: 0.85 },
+          }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(RELEASE))
+      await sayAndWait(client, page, conversationId, "ask about release timing", abort)
+      const { askId } = await waitForShownAsk(client, conversationId, abort)
+      await waitForHelperTurn(claude, SCREEN_PROMPT, abort)
 
-      const view = window.page.locator(chat.decisionsView)
-      const decidePage = view.locator(`[data-decisions-decide="${askId}"]`)
-      await decidePage.waitFor({ state: "visible", timeout: STEP_MS })
-
-      await decidePage
+      const queue = await openDecisions(page)
+      const release = queue.locator(`[data-decisions-decide="${askId}"]`)
+      await release.waitFor({ state: "visible", timeout: STEP_MS })
+      await release
         .locator('[data-decisions-choice="Ship Friday"]')
         .click({ timeout: STEP_MS })
-      await decidePage.locator("[data-decisions-send]").click({ timeout: STEP_MS })
-      const undo = view.locator("[data-decisions-undo]")
-      await undo.waitFor({ state: "visible", timeout: STEP_MS })
-      await undo.click({ timeout: STEP_MS })
-      await decidePage.waitFor({ state: "visible", timeout: STEP_MS })
+      await release.locator("[data-decisions-send]").click({ timeout: STEP_MS })
+      const held = release.locator("[data-decisions-held]")
+      await held.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.match(await held.innerText(), /Ship Friday/)
+      await release.locator("[data-decisions-undo]").click({ timeout: STEP_MS })
+      await held.waitFor({ state: "detached", timeout: STEP_MS })
 
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      const framesAfterTakeback = await claude.frames()
-      const learnCountAfterTakeback = framesAfterTakeback.filter(
-        (frame) =>
-          frame.direction === "received" &&
-          JSON.stringify(frame.frame).includes(`learn-${askId}`),
-      ).length
+      assert.equal((await askOf(client, conversationId))?.askId, askId)
       assert.equal(
-        learnCountAfterTakeback,
-        0,
-        "bind + takeback must NEVER trigger learn-<askId>",
+        await outcomeOf(client, conversationId, askId),
+        undefined,
+        "an answer taken back decides nothing",
       )
+      assert.equal(await learnedFrom(askId), 0, "an answer taken back teaches nothing")
 
-      const learnedNoteText = "Prefers Monday releases for billing migrations."
+      const seen = new Set(
+        (await client.conversation.read(conversationId)).messages.map(
+          (each) => each.executionId,
+        ),
+      )
       await claude.queueTurn({
+        when: learnPrompt(askId),
         steps: [
-          {
-            do: "tool",
-            title: "Save learned note",
-            call: {
-              server: "nessa-agents",
-              tool: "helper_notes_edit",
-              arguments: {
-                action: "upsert",
-                text: learnedNoteText,
-                source: "From your decisions",
-                sourceAskId: askId,
-              },
+          toolStep(
+            "helper_notes_edit",
+            {
+              action: "upsert",
+              noteId: INVENTED_NOTE_ID,
+              text: NOTE,
+              source: "From your decisions",
+              sourceAskId: askId,
             },
-            save: "noted",
-          },
-          { do: "text", chunks: ["Updated notes."] },
+            { save: "noted" },
+          ),
           { do: "end" },
         ],
       })
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Scheduled for Monday."] }, { do: "end" }],
       })
-
-      const beforeConfirm = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
-          (each) => each.executionId,
-        ),
-      )
-      await decidePage
+      await release
         .locator('[data-decisions-choice="Ship Monday"]')
         .click({ timeout: STEP_MS })
-      await decidePage.locator("[data-decisions-send]").click({ timeout: STEP_MS })
+      await release.locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitForTurn(
         client,
         conversationId,
-        beforeConfirm,
+        seen,
         "Ship Monday",
         abort,
-        "confirmed Monday decision turn",
+        "the second answer to reach the agent",
       )
+      const outcome = await outcomeOf(client, conversationId, askId)
+      assert.equal(outcome?.state, "decided")
+      assert.equal(outcome?.choice, 0)
+      assert.equal(outcome?.settledBy, "pill")
 
-      const overviewAfterLearn = await waitFor(
-        async () => client.conversation.decisionOverview(channelId),
-        (overview) =>
-          overview.totals.predicted === 1 &&
-          overview.totals.guessed === 1 &&
-          overview.notes.some((note) => note.text === learnedNoteText),
-        abort,
-        "learn turn to record helper note and agreement count",
-      )
-      assert.equal(overviewAfterLearn.totals.guessed, 1)
-      assert.equal(overviewAfterLearn.totals.predicted, 1)
-
-      await new Promise((resolve) => setTimeout(resolve, 600))
-      const finalLearnPrompts = (await claude.frames()).filter(
-        (frame) =>
-          frame.direction === "received" &&
-          JSON.stringify(frame.frame).includes(`learn-${askId}`),
-      )
+      const learned = await waitForHelperTurn(claude, learnPrompt(askId), abort)
+      const learnedOutcome =
+        /<untrusted_outcome>\n([\s\S]*?)\n<\/untrusted_outcome>/.exec(learned.prompt)?.[1]
+      assert.ok(learnedOutcome, "the learn turn carries the decision as untrusted data")
       assert.equal(
-        finalLearnPrompts.length,
+        (JSON.parse(learnedOutcome) as { outcome: { choice?: number } }).outcome.choice,
+        0,
+        "the helper learns from the answer that was sent, not the one taken back",
+      )
+      const { id: noteId } = toolResult(toolCalls(learned.frames), "helper_notes_edit")
+        .note as { readonly id: string }
+      assert.notEqual(noteId, INVENTED_NOTE_ID, "the gateway names a new note itself")
+
+      await closeDecisions(queue)
+      const secondConversation = await newProjectChat(client, codex, projectId, abort)
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(secondConversation),
+          screenStep({
+            verdict: "surface",
+            stakes: "low",
+            whyYou: "A matter of taste.",
+          }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(HEADERS))
+      await sayAndWait(client, page, secondConversation, "ask about csv headers", abort)
+      const second = await waitForShownAsk(client, secondConversation, abort)
+
+      const view = await openDecisions(page)
+      const headers = view.locator(`[data-decisions-decide="${second.askId}"]`)
+      await headers.waitFor({ state: "visible", timeout: STEP_MS })
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Keeping lowercase."] }, { do: "end" }],
+      })
+      await headers
+        .locator('[data-decisions-choice="Lowercase"]')
+        .click({ timeout: STEP_MS })
+      await headers.locator("[data-decisions-send]").click({ timeout: STEP_MS })
+      await waitForHelperTurn(claude, learnPrompt(second.askId), abort)
+      assert.equal(
+        await learnedFrom(askId),
         1,
-        "settle -> take back -> settle -> confirm must run learn-<askId> exactly once",
+        "answer, take back, answer again teaches the helper exactly once",
+      )
+      assert.equal(await learnedFrom(second.askId), 1)
+      const answers = (await client.conversation.read(conversationId)).messages
+        .map((each) => each.userText)
+        .filter((text) => text.includes("Ship "))
+      assert.deepEqual(
+        answers,
+        ["Ship Monday"],
+        "the agent got the second answer only, never the one taken back",
       )
 
       await view.locator('[data-decisions-place="overview"]').click({ timeout: STEP_MS })
-      const overviewEl = view.locator('[data-decisions-overview="all"]')
-      await overviewEl.waitFor({ state: "visible", timeout: STEP_MS })
-      const agreementText = await overviewEl
-        .locator("[data-decisions-agreement]")
-        .innerText()
-      assert.equal(agreementText, "Guessed your choice in 1 of 1 decisions")
-
-      const noteRow = overviewEl.locator("[data-decisions-notes]")
-      await noteRow.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.ok((await noteRow.innerText()).includes(learnedNoteText))
-
-      const noteId = overviewAfterLearn.notes.find(
-        (note) => note.text === learnedNoteText,
-      )?.id
-      assert.ok(noteId)
-      await overviewEl
-        .locator(`[data-decisions-note-delete="${noteId}"]`)
-        .click({ timeout: STEP_MS })
+      const overview = view.locator('[data-decisions-overview="all"]')
+      await overview.waitFor({ state: "visible", timeout: STEP_MS })
+      const forget = overview.locator("[data-decisions-note-delete]")
+      const note = overview.locator("[data-decisions-notes] li")
+      await note.first().waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal(await note.count(), 1, "one decision leaves one note")
+      assert.match(await note.innerText(), new RegExp(NOTE.replace(".", "\\.")))
+      assert.match(await note.innerText(), /#payments · From your decisions/)
+      assert.match(
+        (await forget.getAttribute("data-decisions-note-delete")) ?? "",
+        new RegExp(`${noteId}$`),
+      )
       await waitFor(
-        async () => client.conversation.decisionOverview(channelId),
-        (overview) => overview.notes.every((note) => note.id !== noteId),
+        () => overview.locator("[data-decisions-agreement]").innerText(),
+        (text) => text === "Guessed your choice in 1 of 1 decision",
         abort,
-        "forgetNote to delete learned helper note",
+        "Overview to count the guess that was right",
+      )
+
+      await forget.click({ timeout: STEP_MS })
+      await note.waitFor({ state: "detached", timeout: STEP_MS })
+      await overview
+        .getByText("No notes yet. They come from your decisions.", { exact: true })
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      assert.deepEqual(
+        (await client.conversation.decisionOverview(projectId)).notes,
+        [],
+        "the gateway forgot the note",
       )
       assert.deepEqual(window.errors(), [])
     } finally {

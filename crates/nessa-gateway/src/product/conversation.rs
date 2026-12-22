@@ -1526,16 +1526,10 @@ async fn answer(
                     returned: queue
                         .returned
                         .into_iter()
-                        .map(|item| DecisionHelperReturn {
-                            conversation_id: item.conversation_id.to_string(),
-                            ask_id: item.ask_id,
-                            question: item.question,
-                            why: item.why,
-                            at_ms: item.at_ms,
-                        })
+                        .filter_map(wire_helper_return)
                         .collect(),
                     answered: Vec::new(),
-                    truncated: false,
+                    truncated: queue.truncated,
                 };
                 match fitted_helper_queue(&frame.id, raw) {
                     Ok(result) => Ok(success(&frame.id, &result)),
@@ -3176,6 +3170,7 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
         outcome: decision.outcome.map(wire_decision_outcome),
         auto_pick_paused: decision.auto_pick_paused.then_some(true),
         auto_pick_due_at_ms: decision.auto_pick_due_at_ms,
+        can_show_anyway: decision.can_show_anyway.then_some(true),
     }
 }
 
@@ -3263,6 +3258,7 @@ fn wire_decision_overview(
                 against: item.against,
                 taught: item.taught,
                 conversation_id: item.conversation_id.map(|id| id.to_string()),
+                can_show_anyway: item.can_show_anyway,
             })
             .collect(),
         proposals: overview
@@ -3297,6 +3293,7 @@ fn wire_decision_overview(
             })
             .collect(),
         truncated: overview.truncated,
+        notes_truncated: overview.notes_truncated,
     }
 }
 
@@ -3664,7 +3661,7 @@ fn fitted_decision_overview(
                         size = size.saturating_add(row_bytes);
                         result.notes.push(item);
                     } else {
-                        result.truncated = true;
+                        result.notes_truncated = true;
                         notes_done = true;
                     }
                 }
@@ -3682,6 +3679,26 @@ fn fitted_decision_overview(
     Ok(result)
 }
 
+fn wire_helper_return(
+    row: nessa_conversation::application::StoredDecisionLogRow,
+) -> Option<DecisionHelperReturn> {
+    let Some(nessa_protocol::conversation::view::OwnerDecisionOutcome::Returned {
+        reason,
+        at_ms,
+        ..
+    }) = row.outcome
+    else {
+        return None;
+    };
+    Some(DecisionHelperReturn {
+        conversation_id: row.conversation_id.to_string(),
+        ask_id: row.ask.ask_id,
+        question: row.ask.question,
+        why: reason,
+        at_ms,
+    })
+}
+
 fn fitted_helper_queue(
     request_id: &str,
     mut result: DecisionHelperQueueResult,
@@ -3689,7 +3706,6 @@ fn fitted_helper_queue(
     let limit = MAX_PAYLOAD_BYTES as usize;
     let returned = std::mem::take(&mut result.returned);
     let answered = std::mem::take(&mut result.answered);
-    result.truncated = false;
     let mut size = success(request_id, &result)
         .to_wire_text()
         .map_err(|_| "internal_error")?
@@ -3697,7 +3713,7 @@ fn fitted_helper_queue(
     if size > limit {
         return Err("response_too_large");
     }
-    for item in returned.into_iter().take(64) {
+    for item in returned {
         let row_bytes = serde_json::to_string(&item)
             .map_err(|_| "internal_error")?
             .len()
@@ -3710,7 +3726,7 @@ fn fitted_helper_queue(
             break;
         }
     }
-    for item in answered.into_iter().take(64) {
+    for item in answered {
         let row_bytes = serde_json::to_string(&item)
             .map_err(|_| "internal_error")?
             .len()
@@ -4365,9 +4381,8 @@ mod decision_frame_fit {
                 asked_at_ms: 1_000,
                 shown_at_ms: Some(1_000),
                 prediction_choice: None,
-                shown_anyway: false,
-                learned_at_ms: None,
-                reason_sent_at_ms: None,
+                surface_cause: None,
+                reopened_ask_id: None,
             },
             against_recommendation: false,
         }
@@ -4537,6 +4552,7 @@ mod decision_frame_fit {
             .map(|index| DecisionRecentRow {
                 ask_id: format!("{index:032x}"),
                 conversation_id: Some("00000000-0000-4000-8000-000000000001".into()),
+                can_show_anyway: false,
                 question: "q".repeat(500),
                 answer: "a".repeat(500),
                 by: DecisionRecentActor::You,
@@ -4568,6 +4584,7 @@ mod decision_frame_fit {
             },
             notes: Vec::new(),
             truncated: false,
+            notes_truncated: false,
         }
     }
 
@@ -4599,6 +4616,18 @@ mod decision_frame_fit {
         assert!(fitted.truncated);
         assert!(!fitted.returned.is_empty());
 
+        let already_cut = super::fitted_helper_queue(
+            "req-queue",
+            super::DecisionHelperQueueResult {
+                screening: 0,
+                returned: fitted.returned.into_iter().take(1).collect(),
+                answered: Vec::new(),
+                truncated: true,
+            },
+        )
+        .expect("one row fits");
+        assert!(already_cut.truncated);
+
         let mut overview = wide_overview(None);
         overview.notes = (0..64_usize)
             .map(|i| super::DecisionHelperNote {
@@ -4616,7 +4645,7 @@ mod decision_frame_fit {
             .to_wire_text()
             .expect("serialize");
         assert!(ov_wire.len() <= MAX_PAYLOAD_BYTES as usize);
-        assert!(fitted_ov.truncated);
+        assert!(fitted_ov.notes_truncated);
     }
 
     #[test]

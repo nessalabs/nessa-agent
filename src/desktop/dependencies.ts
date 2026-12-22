@@ -222,6 +222,7 @@ import {
   decisionsGateway,
   asDecisionInsightsClient,
   decisionInsightsGateway,
+  gatewaysReadIn,
   changesGateway,
   asChangesClient,
   type DecisionSource,
@@ -855,6 +856,15 @@ export function createDesktopDependencies(
             asDecisionInsightsClient(await clientOf(gatewayId)),
           activeWorkspaceId: () =>
             activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
+          workspaceGatewayIds:
+            gatewayRegistry && activeWorkspace
+              ? () =>
+                  gatewaysReadIn(
+                    activeWorkspace.snapshot().activeWorkspaceId,
+                    gatewayRegistry.list(),
+                    new Set(gatewayRegistry.organizations().map((org) => org.gatewayId)),
+                  )
+              : undefined,
           subscribeWorkspace: activeWorkspace
             ? (listener) => activeWorkspace.subscribe(() => listener())
             : undefined,

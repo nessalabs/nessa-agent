@@ -26,7 +26,7 @@ export function isHelperSettingEnabled(key: HelperSettingKey): boolean {
 
 export function agreementCopy(guessed: number, predicted: number): string {
   if (predicted <= 0) return "No predictions yet"
-  return `Guessed your choice in ${guessed} of ${predicted} decisions`
+  return `Guessed your choice in ${guessed} of ${predicted} decision${predicted === 1 ? "" : "s"}`
 }
 
 export const helperOff: HelperSettings = {
@@ -114,6 +114,7 @@ export interface RecentDecision {
   readonly answer: string
   readonly by: DecidedBy
   readonly against: boolean
+  readonly canShowAnyway?: true
   readonly taught?: string
 }
 
@@ -133,12 +134,9 @@ export interface DecisionInsights {
   readonly days: readonly DecisionDay[]
   readonly totals: DecisionTotals
   readonly projects: readonly ProjectRow[]
-  readonly helper: {
-    readonly defaults: HelperSettings
-    readonly own?: HelperSettings
-    readonly rev: number
-  }
+  readonly helper: HelperScopeState
   readonly notes: readonly HelperNote[]
+  readonly notesTruncated?: boolean
   readonly proposals: readonly RuleProposal[]
   readonly guesses: readonly AgentGuess[]
   readonly nextQuestion?: RuleQuestion
@@ -166,9 +164,27 @@ export interface HelperQueue {
   readonly screening: number
   readonly answered: readonly HelperAnswer[]
   readonly returned: readonly HelperReturn[]
+  readonly truncated: boolean
+  readonly failed: boolean
 }
 
-export const emptyHelperQueue: HelperQueue = { screening: 0, answered: [], returned: [] }
+export const emptyHelperQueue: HelperQueue = {
+  screening: 0,
+  answered: [],
+  returned: [],
+  truncated: false,
+  failed: false,
+}
+
+export function joinHelperQueues(queues: readonly HelperQueue[]): HelperQueue {
+  return {
+    screening: queues.reduce((all, each) => all + each.screening, 0),
+    answered: queues.flatMap((each) => each.answered),
+    returned: queues.flatMap((each) => each.returned),
+    truncated: queues.some((each) => each.truncated),
+    failed: queues.some((each) => each.failed),
+  }
+}
 
 export type RuleChange =
   | { readonly kind: "confirm"; readonly text: string; readonly from?: RuleOrigin }
@@ -207,6 +223,53 @@ export type RuleAnswer = "done" | "stale" | "refused" | "unavailable"
 export type ReasonAnswer = "saved" | "late" | "refused" | "unavailable"
 
 export type ChangeAnswer = "sent" | "gone" | "refused" | "unavailable"
+
+export type ForgetAnswer = "done" | "gone" | "refused" | "unavailable"
+
+export type HelperSaved =
+  | { readonly status: "done"; readonly helper: HelperScopeState }
+  | { readonly status: "stale" | "refused" | "unavailable" }
+
+export type ShowAnywayAnswer =
+  "shown" | "not-returned" | "another-open" | "deleted" | "refused" | "unavailable"
+
+export type ShownAnyway =
+  | { readonly answer: "shown"; readonly askId: string }
+  | { readonly answer: Exclude<ShowAnywayAnswer, "shown"> }
+
+export const showAnywayWords: Readonly<Record<ShowAnywayAnswer, string>> = {
+  shown: "It is back in Decisions.",
+  "not-returned": "This was already shown again.",
+  "another-open": "Another question is open in that chat. Answer it, then try again.",
+  deleted: "That chat is no longer there.",
+  refused: "That is not yours to change.",
+  unavailable: "Could not reach the gateway. Try again.",
+}
+
+export function canRetryShowAnyway(answer: ShowAnywayAnswer | undefined): boolean {
+  return answer === undefined || answer === "another-open" || answer === "unavailable"
+}
+
+export const helperSaveWords: Readonly<
+  Record<Exclude<HelperSaved["status"], "done">, string>
+> = {
+  stale: "Not saved: these settings changed elsewhere. Check them, then try again.",
+  refused: "Not saved: that change is not allowed here.",
+  unavailable: "Could not reach the gateway to save that. Try again.",
+}
+
+export const noteWords: Readonly<Record<Exclude<ForgetAnswer, "done">, string>> = {
+  gone: "That note was already gone.",
+  refused: "Not deleted: that note is not yours to change.",
+  unavailable: "Could not reach the gateway to delete that. Try again.",
+}
+
+export function latestHelper(
+  read: HelperScopeState,
+  saved: HelperScopeState | undefined,
+): HelperScopeState {
+  return saved !== undefined && saved.rev > read.rev ? saved : read
+}
 
 export function helperFor(insights: Pick<DecisionInsights, "helper">): HelperSettings {
   return insights.helper.own ?? insights.helper.defaults

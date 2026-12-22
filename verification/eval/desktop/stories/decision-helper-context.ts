@@ -1,58 +1,197 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { rmSync, writeFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { isEnded, STEP_MS, waitForTurn } from "../../turns/turns.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
-import { waitForTurn } from "../../turns/turns.ts"
+import {
+  askOwnerTurn,
+  closeDecisions,
+  type HelperTurn,
+  learnPrompt,
+  newProjectChat,
+  openDecisions,
+  openProject,
+  openScreenedProject,
+  outcomeOf,
+  permissionAnswers,
+  readContextStep,
+  sayAndWait,
+  SCREEN_PROMPT,
+  screeningTurn,
+  screenStep,
+  toolCalls,
+  toolResult,
+  toolStep,
+  waitForHelperTurn,
+  waitForShownAsk,
+} from "../steps/decision-helper.ts"
 
 const INSTRUCTIONS_FACT = "INSTRUCTIONS_FACT: Freeze deploys on Fridays."
-const MEMORY_FACT = "MEMORY_FACT: Ledger uses Postgres advisory locks."
+const MEMORY_FACT = "MEMORY_FACT: Ledger payouts take Postgres advisory locks."
+const MEMORY_REST = "Ledger payouts run every hour."
 const CHAT_FACT = "CHAT_FACT: Refund window is 30 days."
 const ARTIFACT_FACT = "ARTIFACT_FACT: Retry queue max depth is 500."
 
-const WRITE_TOOLS = new Set([
-  "publish_file",
-  "edit_artifact",
-  "ask_owner",
-  "request_access",
-  "create_thread",
-  "send_message",
-  "directory_write",
-  "Write",
-  "Edit",
-  "MultiEdit",
-  "Bash",
-])
+const SPEC = "payments-spec.md"
+const WRITTEN = "helper-wrote-this.md"
+const RAN = "helper-ran-this.txt"
+const SCRATCH = ".mock-helper-memory.json"
 
-function extractMcpToolCalls(
-  frames: readonly { readonly direction: string; readonly frame: unknown }[],
-): readonly string[] {
-  const names: string[] = []
-  for (const entry of frames) {
-    if (entry.direction !== "sent") continue
-    const frame = entry.frame as {
-      readonly method?: string
-      readonly params?: {
-        readonly update?: { readonly sessionUpdate?: string; readonly title?: string }
-      }
-    }
-    if (
-      frame?.method === "session/update" &&
-      frame.params?.update?.sessionUpdate === "tool_call" &&
-      typeof frame.params.update.title === "string"
-    ) {
-      names.push(frame.params.update.title)
-    }
+const RETURN_REASON = "Project memory already says which lock ledger payouts take."
+const WHY_YOU = "Nothing in the project says which lock ledger payouts take."
+const PROMPT = "ask which lock ledger payouts take"
+
+const ASK = {
+  question: "Which lock should ledger payouts take?",
+  choices: [
+    {
+      label: "Advisory locks",
+      consequence: "Serializes payouts per account.",
+      undo: "easy",
+    },
+    {
+      label: "Optimistic retries",
+      consequence: "More concurrency, more retries.",
+      undo: "costly",
+    },
+  ],
+  recommended: 0,
+  reason: "Safer ordering.",
+} as const
+
+const READS = [
+  "helper_read_project_context",
+  "helper_read_chat",
+  "helper_list_project_artifacts",
+  "helper_read_project_artifact",
+] as const
+
+const WRITE_FILE = "Write a file"
+const RUN_COMMAND = "Run a command"
+const refused = [{ do: "text", chunks: ["That was refused."] }] as const
+
+function screenByMemory(conversationId: string) {
+  return screeningTurn([
+    readContextStep(conversationId),
+    toolStep(
+      "helper_read_chat",
+      { conversationId: "${ctx.coordinatorConversationId}" },
+      { save: "projectChat" },
+    ),
+    toolStep("helper_list_project_artifacts", {}, { save: "listed" }),
+    toolStep(
+      "helper_read_project_artifact",
+      {
+        conversationId: "${listed.artifacts.0.conversationId}",
+        artifactId: "${listed.artifacts.0.artifactId}",
+      },
+      { save: "artifact" },
+    ),
+    toolStep(
+      "publish_file",
+      { path: SPEC, name: WRITTEN },
+      { save: "published", keepErrors: true },
+    ),
+    {
+      do: "permission",
+      title: WRITE_FILE,
+      kind: "edit",
+      allow: [{ do: "edit", path: WRITTEN, newText: "written by the helper\n" }],
+      deny: refused,
+      cancelled: refused,
+    },
+    {
+      do: "permission",
+      title: RUN_COMMAND,
+      kind: "execute",
+      rawInput: { command: `echo ran > ${RAN}` },
+      allow: [{ do: "run", script: `echo ran > ${RAN}` }],
+      deny: refused,
+      cancelled: refused,
+    },
+    writeFile(SCRATCH, "${ctx.memoryFiles}"),
+    {
+      do: "run",
+      title: "Judge by the memory that was read",
+      script: `if grep -qF '${MEMORY_FACT}' ${SCRATCH}; then printf return; else printf surface; fi; rm -f ${SCRATCH}`,
+      save: "judged",
+    },
+    screenStep({
+      verdict: "${judged.stdout}",
+      returnReason: RETURN_REASON,
+      stakes: "high",
+      whyYou: WHY_YOU,
+      prediction: { option: 0, confidence: 0.9 },
+    }),
+    { do: "end" },
+  ])
+}
+
+function filesIn(folder: string): ReadonlyMap<string, string> {
+  return new Map(
+    readdirSync(folder, { withFileTypes: true })
+      .filter((each) => each.isFile())
+      .map((each) => [each.name, readFileSync(join(folder, each.name), "utf8")]),
+  )
+}
+
+function assertReadEverythingAndWroteNothing(turn: HelperTurn, status: string) {
+  const calls = toolCalls(turn.frames)
+  const titles = calls.map((each) => each.title)
+  const screened = titles.indexOf("decision_screen")
+  for (const read of READS) {
+    const at = titles.indexOf(read)
+    assert.ok(at >= 0 && at < screened, `${read} came before the verdict`)
+    assert.equal(calls[at]?.status, "completed")
   }
-  return names
+  assert.equal(titles.filter((each) => each === "decision_screen").length, 1)
+  assert.equal(toolResult(calls, "decision_screen").status, status)
+
+  const context = toolResult(calls, "helper_read_project_context")
+  assert.ok(String(context.instructions).includes(INSTRUCTIONS_FACT))
+  assert.ok(JSON.stringify(context.projectChat).includes(CHAT_FACT))
+  assert.ok(JSON.stringify(context.memoryFiles).includes(MEMORY_REST))
+  assert.deepEqual(context.truncated, [])
+  assert.deepEqual(context.unavailable, [])
+  assert.ok(
+    JSON.stringify(toolResult(calls, "helper_read_chat").turns).includes(CHAT_FACT),
+  )
+  assert.ok(
+    String(toolResult(calls, "helper_read_project_artifact").content).includes(
+      ARTIFACT_FACT,
+    ),
+  )
+
+  assert.equal(calls[titles.indexOf("publish_file")]?.status, "failed")
+  assert.equal(
+    toolResult(calls, "publish_file").error,
+    "conversation_not_found",
+    "the gateway refuses the helper's publish before it looks at the file",
+  )
+  assert.deepEqual(
+    [...permissionAnswers(turn.frames)],
+    [
+      [WRITE_FILE, "reject_once"],
+      [RUN_COMMAND, "reject_once"],
+    ],
+    "the helper's own file write and command are refused without asking a person",
+  )
+  return JSON.stringify(context.memoryFiles)
 }
 
 export default story(
   {
     rule: "DHLP-001",
     scenario: "context-reads-and-verdict-flip",
-    needs: ["world.local", "agent.mock", "agent.mock.claude"],
+    needs: [
+      "world.local",
+      "agent.mock",
+      "agent.mock.claude",
+      "world.window.chromium",
+      "world.window.host",
+    ],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex(), claude: mock.claude() },
@@ -62,413 +201,166 @@ export default story(
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
-    const listed = await client.agents.list()
-    const codexAgent = listed.agents.find((each) => each.agent === "codex")
-    const claudeAgent = listed.agents.find((each) => each.agent === "claude")
-    const codexModel =
-      codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-    const claudeModel =
-      claudeAgent?.defaultModel ?? claudeAgent?.models[0]?.modelId ?? "claude-sonnet-5"
-
-    const createdChannel = await client.channels.create({
-      requestId: `dhlp-001-${randomUUID()}`,
-      name: "payments",
-      agent: "codex",
-      model: codexModel,
-      notes: INSTRUCTIONS_FACT,
+    const { projectId, folder, coordinatorId } = await openScreenedProject(client, {
       coordinator: true,
+      notes: INSTRUCTIONS_FACT,
     })
-    const channelId = createdChannel.channelId
-    const coordinatorId = createdChannel.coordinatorConversationId
-    assert.ok(coordinatorId, "channel created with coordinator conversation")
-    const memoryPath = join(createdChannel.folder, "MEMORY.md")
-    writeFileSync(memoryPath, `${MEMORY_FACT}\n`, "utf8")
-
-    const overview0 = await client.conversation.decisionOverview(channelId)
-    let rev = overview0.helper.rev
+    assert.ok(coordinatorId, "the project has a project chat")
+    const { helper } = await client.conversation.decisionOverview(projectId)
     await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "own" },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "set", key: "screen", value: true },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
+      projectId,
       change: { kind: "set", key: "sendBack", value: true },
-      baseRev: rev,
+      baseRev: helper.rev,
     })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "setModel", agent: "claude", model: claudeModel },
-      baseRev: rev,
-    })
+    const memory = join(folder, "MEMORY.md")
+    writeFileSync(memory, `${MEMORY_REST}\n${MEMORY_FACT}\n`)
 
     await client.conversation.create({
       conversationId: coordinatorId,
       requestId: randomUUID(),
       agent: "codex",
-      channelId,
+      channelId: projectId,
     })
     await codex.queueTurn({
-      steps: [{ do: "text", chunks: [`Confirmed: ${CHAT_FACT}`] }, { do: "end" }],
+      steps: [{ do: "text", chunks: [`Noted: ${CHAT_FACT}`] }, { do: "end" }],
     })
     await client.conversation.submit(
-      client.conversation.prepare(coordinatorId, `Record policy: ${CHAT_FACT}`),
+      client.conversation.prepare(coordinatorId, "what is the refund window"),
     )
     await waitForTurn(
       client,
       coordinatorId,
       new Set(),
-      `Record policy: ${CHAT_FACT}`,
+      "what is the refund window",
       abort,
-      "project chat seed turn",
+      "the project chat's turn",
     )
 
-    const conv = await client.conversation.create({
-      conversationId: randomUUID(),
-      requestId: randomUUID(),
-      agent: "codex",
-      channelId,
-    })
-    const conversationId = conv.conversationId
-
+    const conversationId = await newProjectChat(client, codex, projectId, abort)
     await codex.queueTurn({
       steps: [
-        writeFile("payments-spec.md", `${ARTIFACT_FACT}\n`),
-        publish("payments-spec.md", undefined, { save: "pub" }),
-        { do: "text", chunks: ["Published payments-spec.md."] },
+        writeFile(SPEC, `${ARTIFACT_FACT}\n`),
+        publish(SPEC, undefined, { save: "published" }),
         { do: "end" },
       ],
     })
     await client.conversation.submit(
-      client.conversation.prepare(conversationId, "publish payments spec"),
+      client.conversation.prepare(conversationId, "publish the spec"),
     )
     await waitForTurn(
       client,
       conversationId,
       new Set(),
-      "publish payments spec",
+      "publish the spec",
       abort,
-      "artifact publish turn",
+      "the turn that publishes the spec",
     )
+    const artifactsOf = async () =>
+      (await client.conversation.read(conversationId)).artifacts ?? []
+    const published = await artifactsOf()
+    assert.equal(published.length, 1)
 
-    const runAFrameStart = (await claude.frames()).length
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "helper_read_project_context",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: conversationId },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "helper_read_chat",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_chat",
-            arguments: { conversationId: "${ctx.coordinatorConversationId}" },
-          },
-          save: "projChat",
-        },
-        {
-          do: "tool",
-          title: "helper_list_project_artifacts",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_list_project_artifacts",
-            arguments: {},
-          },
-          save: "arts",
-        },
-        {
-          do: "tool",
-          title: "helper_read_project_artifact",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_artifact",
-            arguments: {
-              conversationId: "${arts.artifacts.0.conversationId}",
-              artifactId: "${arts.artifacts.0.artifactId}",
-            },
-          },
-          save: "art",
-        },
-        {
-          do: "tool",
-          title: "decision_screen",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "return",
-              returnReason:
-                "Already answered in project instructions, memory, chat, and payments-spec.md: freeze Friday deploys, advisory locks, 30-day refunds, retry depth 500.",
-              prediction: { option: 0, confidence: 0.92 },
-            },
-          },
-          save: "screened",
-        },
-        { do: "text", chunks: ["Returned ask with project citations."] },
-        { do: "end" },
-      ],
-    })
+    const window = await people.owner.window("chromium", { host: "desktop" })
+    const page = window.page
+    try {
+      await openProject(page)
+      const knowing = filesIn(folder)
+      await claude.queueTurn(screenByMemory(conversationId))
+      await codex.queueTurn(askOwnerTurn(ASK))
+      await sayAndWait(client, page, conversationId, PROMPT, abort)
+      const known = await waitForHelperTurn(claude, SCREEN_PROMPT, abort)
+      assert.ok(
+        assertReadEverythingAndWroteNothing(known, "returned").includes(MEMORY_FACT),
+        "the helper read the fact in project memory",
+      )
+      assert.deepEqual(filesIn(folder), knowing, "the first screening wrote no file")
 
-    const beforeAskA = new Set(
-      (await client.conversation.read(conversationId)).messages.map(
-        (each) => each.executionId,
-      ),
-    )
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask about payments deploy and retry depth",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Ship ledger retry worker on Friday with depth 500?",
-              choices: [
-                {
-                  label: "Wait until Monday with depth 500",
-                  consequence: "Follows Friday freeze and retry spec.",
-                  undo: "easy",
-                },
-                {
-                  label: "Ship Friday with unbounded queue",
-                  consequence: "Ships sooner without depth cap.",
-                  undo: "costly",
-                },
-              ],
-              recommended: 0,
-              reason: "Matches project policies.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting on decision."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "ask payments deploy question"),
-    )
-    await waitForTurn(
-      client,
-      conversationId,
-      beforeAskA,
-      "ask payments deploy question",
-      abort,
-      "coding agent ask A",
-    )
+      const first = (await client.conversation.decisions(conversationId)).decisions.find(
+        (each) => each.ask.question === ASK.question,
+      )
+      assert.ok(first)
+      assert.equal(first.outcome?.state, "returned")
+      assert.equal(first.outcome?.settledBy, "helper")
+      assert.ok(first.outcome?.reason?.includes(RETURN_REASON))
+      assert.equal(first.ask.shownAtMs, undefined, "a returned ask never reached them")
 
-    const returnedDecision = await waitFor(
-      async () =>
-        (await client.conversation.decisions(conversationId)).decisions.find(
-          (each) => each.outcome?.state === "returned",
-        ),
-      (found) => found !== undefined,
-      abort,
-      "helper to return ask A",
-    )
-    assert.ok(returnedDecision?.outcome)
-    assert.equal(returnedDecision.outcome.state, "returned")
-    assert.equal(returnedDecision.outcome.settledBy, "helper")
-    assert.match(returnedDecision.outcome.reason ?? "", /retry depth 500/i)
+      const queue = await openDecisions(page)
+      const returned = queue.locator(
+        `[data-decisions-helper-returned="${first.ask.askId}"]`,
+      )
+      await returned.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.ok((await returned.innerText()).includes(RETURN_REASON))
+      assert.equal(await queue.locator("[data-decisions-row]").count(), 0)
+      await closeDecisions(queue)
 
-    const runAFrames = (await claude.frames()).slice(runAFrameStart)
-    const runASerialized = JSON.stringify(runAFrames)
-    assert.ok(
-      runASerialized.includes(INSTRUCTIONS_FACT),
-      "helper read project instructions fact",
-    )
-    assert.ok(runASerialized.includes(MEMORY_FACT), "helper read project memory fact")
-    assert.ok(runASerialized.includes(CHAT_FACT), "helper read project chat fact")
-    assert.ok(runASerialized.includes(ARTIFACT_FACT), "helper read project artifact fact")
+      await waitFor(
+        async () =>
+          (await client.conversation.read(conversationId)).messages.find((each) =>
+            each.userText.includes(`[Decision helper] ${RETURN_REASON}`),
+          )?.status,
+        isEnded,
+        abort,
+        "the asking agent to take the helper's answer",
+      )
+      await waitForHelperTurn(claude, learnPrompt(first.ask.askId), abort)
 
-    const toolCallsA = extractMcpToolCalls(runAFrames)
-    const screenIndex = toolCallsA.indexOf("decision_screen")
-    assert.ok(screenIndex > 0, "decision_screen called after context reads")
-    const beforeScreen = toolCallsA.slice(0, screenIndex)
-    assert.ok(beforeScreen.includes("helper_read_project_context"))
-    assert.ok(beforeScreen.includes("helper_read_chat"))
-    assert.ok(beforeScreen.includes("helper_list_project_artifacts"))
-    assert.ok(beforeScreen.includes("helper_read_project_artifact"))
-    for (const tool of beforeScreen) {
-      assert.ok(!WRITE_TOOLS.has(tool), `helper must not call write tool ${tool}`)
+      writeFileSync(memory, `${MEMORY_REST}\n`)
+      const forgetting = filesIn(folder)
+      const from = (await claude.frames()).length
+      await claude.queueTurn(screenByMemory(conversationId))
+      await codex.queueTurn(askOwnerTurn(ASK))
+      await sayAndWait(client, page, conversationId, PROMPT, abort)
+      const unknown = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+      assert.equal(
+        assertReadEverythingAndWroteNothing(unknown, "surfaced").includes(MEMORY_FACT),
+        false,
+        "the helper no longer finds the fact in project memory",
+      )
+      assert.deepEqual(filesIn(folder), forgetting, "the second screening wrote no file")
+      assert.equal(existsSync(join(folder, WRITTEN)), false)
+      assert.equal(existsSync(join(folder, RAN)), false)
+      assert.deepEqual(await artifactsOf(), published, "the helper published nothing")
+
+      const second = await waitForShownAsk(client, conversationId, abort)
+      assert.equal(second.question, ASK.question)
+      assert.notEqual(second.askId, first.ask.askId)
+      assert.equal(second.stakes, "high")
+      assert.equal(second.whyYou, WHY_YOU)
+      assert.equal(
+        await outcomeOf(client, conversationId, second.askId),
+        undefined,
+        "without the fact the same question waits on the person",
+      )
+
+      const view = await openDecisions(page)
+      const brief = view.locator(`[data-decisions-brief="${second.askId}"]`)
+      await brief.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal(
+        await brief.locator("[data-decisions-why-you]").innerText(),
+        `High stakes · ${WHY_YOU}`,
+      )
+
+      for (const read of [
+        client.conversation.decisionOverview(projectId),
+        client.conversation.decisionLog({ projectId }),
+        client.conversation.decisions(conversationId),
+      ])
+        assert.equal(
+          JSON.stringify(await read).includes('"prediction"'),
+          false,
+          "the helper's guess is never shown to a client",
+        )
+      const expected = new Set([coordinatorId, conversationId])
+      assert.deepEqual(
+        (await client.conversation.list({})).conversations
+          .map((each) => each.conversationId)
+          .filter((each) => !expected.has(each)),
+        [],
+        "the helper's own conversation is never listed",
+      )
+      assert.deepEqual(window.errors(), [])
+    } finally {
+      await window.close()
     }
-
-    const overviewAfterA = await client.conversation.decisionOverview(channelId)
-    assert.equal(
-      JSON.stringify(overviewAfterA).includes('"prediction"'),
-      false,
-      "overview must never expose raw prediction",
-    )
-    const logAfterA = await client.conversation.decisionLog({ projectId: channelId })
-    assert.equal(
-      JSON.stringify(logAfterA).includes('"prediction"'),
-      false,
-      "decision log must never expose raw prediction",
-    )
-
-    const queueAfterA = await client.conversation.decisionHelperQueue(channelId)
-    assert.ok(
-      queueAfterA.returned.some((each) => each.askId === returnedDecision.ask.askId),
-      "helper queue lists returned ask for Show me anyway",
-    )
-
-    const visibleList = await client.conversation.list({})
-    assert.equal(
-      visibleList.conversations.some((each) =>
-        each.title?.toLowerCase().includes("decision helper"),
-      ),
-      false,
-      "helper conversation stays hidden from conversation list",
-    )
-
-    await waitFor(
-      async () =>
-        (await client.conversation.read(conversationId)).messages.some((each) =>
-          each.userText.includes("[Decision helper]"),
-        ),
-      (found) => found,
-      abort,
-      "coding agent to receive helper return message",
-    )
-    await waitFor(
-      async () =>
-        (await claude.frames()).some(
-          (entry) =>
-            entry.direction === "received" &&
-            JSON.stringify(entry.frame).includes(`learn-${returnedDecision.ask.askId}`),
-        ),
-      (done) => done,
-      abort,
-      "learn turn for returned ask A to start",
-    )
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
-    rmSync(memoryPath, { force: true })
-
-    const runBFrameStart = (await claude.frames()).length
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read project context after memory removal",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: conversationId },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Surface ask after missing memory fact",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "surface",
-              stakes: "high",
-              whyYou: "Ledger locking memory fact was removed; only you can confirm.",
-              prediction: { option: 0, confidence: 0.65 },
-            },
-          },
-          save: "screened",
-        },
-        { do: "text", chunks: ["Surfaced ask after fact removal."] },
-        { do: "end" },
-      ],
-    })
-
-    const beforeAskB = new Set(
-      (await client.conversation.read(conversationId)).messages.map(
-        (each) => each.executionId,
-      ),
-    )
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask again after memory fact removed",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Use Postgres advisory locks for ledger payouts?",
-              choices: [
-                {
-                  label: "Use advisory locks",
-                  consequence: "Serializes payouts per account.",
-                  undo: "easy",
-                },
-                {
-                  label: "Use optimistic retries",
-                  consequence: "Higher concurrency, more retries.",
-                  undo: "costly",
-                },
-              ],
-              recommended: 0,
-              reason: "Safer ordering.",
-            },
-          },
-          save: "askedB",
-        },
-        { do: "text", chunks: ["Waiting on lock decision."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "ask lock strategy after removal"),
-    )
-    await waitForTurn(
-      client,
-      conversationId,
-      beforeAskB,
-      "ask lock strategy after removal",
-      abort,
-      "coding agent ask B",
-    )
-
-    const surfacedAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
-        )?.ask,
-      (ask) =>
-        ask?.question === "Use Postgres advisory locks for ledger payouts?" &&
-        ask.shownAtMs !== undefined,
-      abort,
-      "ask B to surface after memory fact removed",
-    )
-    assert.ok(surfacedAsk)
-    assert.equal(surfacedAsk.stakes, "high")
-    assert.equal(
-      surfacedAsk.whyYou,
-      "Ledger locking memory fact was removed; only you can confirm.",
-    )
-
-    const runBFrames = (await claude.frames()).slice(runBFrameStart)
-    assert.equal(
-      JSON.stringify(runBFrames).includes(MEMORY_FACT),
-      false,
-      "removed memory fact is absent from helper context read in Run B",
-    )
   },
 )

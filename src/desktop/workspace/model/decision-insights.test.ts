@@ -1,7 +1,9 @@
 import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import {
+  agreementCopy,
   applyHelperSettingsChange,
+  canRetryShowAnyway,
   chartTop,
   findProjects,
   fitRuleText,
@@ -15,10 +17,12 @@ import {
   percent,
   proposalStale,
   ruleState,
+  showAnywayWords,
   type HelperChange,
   type HelperScopeState,
   type ProjectRow,
   type ProjectRule,
+  type ShowAnywayAnswer,
 } from "./decision-insights"
 import {
   acceptedByDefault,
@@ -140,6 +144,19 @@ it("does not infer retirement or staleness from absence when the rule list is tr
   expect(proposalStale({ ruleId: "omitted", baseRev: 1, stale: true }, rules, true)).toBe(
     true,
   )
+})
+
+it("says how often the helper guessed right in plain counts", () => {
+  expect(agreementCopy(0, 0)).toBe("No predictions yet")
+  expect(agreementCopy(1, 1)).toBe("Guessed your choice in 1 of 1 decision")
+  expect(agreementCopy(1, 2)).toBe("Guessed your choice in 1 of 2 decisions")
+})
+
+it("offers Show me anyway again only when another try could work", () => {
+  expect(
+    (Object.keys(showAnywayWords) as ShowAnywayAnswer[]).filter(canRetryShowAnyway),
+  ).toEqual(["another-open", "unavailable"])
+  expect(canRetryShowAnyway(undefined)).toBe(true)
 })
 
 it("scales the chart to a round top and gives no percent of nothing", () => {
@@ -472,7 +489,7 @@ it("[DHLP-002|test|screening-hides-from-queue] hides unshown screening asks from
     channelId: "payments",
     title: "Screening ask",
     model: { provider: "anthropic", modelId: "claude-sonnet-4" },
-    status: "needs-you" as const,
+    status: "idle" as const,
     startedAt: 1,
     updatedAt: 100,
     preview: "Waiting",
@@ -495,6 +512,7 @@ it("[DHLP-002|test|screening-hides-from-queue] hides unshown screening asks from
     ...screeningSession,
     id: "s-shown",
     title: "Surfaced ask",
+    status: "needs-you" as const,
     ask: {
       ...screeningSession.ask,
       askId: "b".repeat(32),
@@ -510,7 +528,7 @@ it("[DHLP-002|test|screening-hides-from-queue] hides unshown screening asks from
   expect(stakesOf(listed[0]!)).toBe(0)
 })
 
-it("[DHLP-010|model|helper-settings-bfs] checkReachable proves helper settings, model selection, and disabled answer invariant", () => {
+it("[DHLP-009|model|helper-settings-bfs] checkReachable proves helper settings, model selection, and disabled answer invariant", () => {
   expect(isHelperSettingEnabled("screen")).toBe(true)
   expect(isHelperSettingEnabled("sendBack")).toBe(true)
   expect(isHelperSettingEnabled("answer")).toBe(false)

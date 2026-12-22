@@ -993,28 +993,20 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn claim_learn_dispatch(
+    fn owed_helper_turns(&self) -> ConversationFuture<'_, Vec<OwedHelperTurn>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn close_helper_turn(
         &self,
         _conversation_id: &ConversationId,
         _ask_id: &str,
+        _kind: HelperTurnKind,
         _at_ms: u64,
     ) -> ConversationFuture<'_, bool> {
-        Box::pin(async { Ok(false) })
+        Box::pin(async { Err(ConversationError::Unavailable) })
     }
-    fn claim_reason_dispatch(
-        &self,
-        _conversation_id: &ConversationId,
-        _ask_id: &str,
-        _at_ms: u64,
-    ) -> ConversationFuture<'_, bool> {
-        Box::pin(async { Ok(false) })
-    }
-    fn mark_shown_anyway(
-        &self,
-        _conversation_id: &ConversationId,
-        _ask_id: &str,
-    ) -> ConversationFuture<'_, bool> {
-        Box::pin(async { Ok(false) })
+    fn reopen_returned_ask(&self, _reopen: ReopenReturnedAsk) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
     }
     fn helper_queue(
         &self,
@@ -1029,8 +1021,8 @@ pub trait ConversationSummaries: Send + Sync {
         _organization: &OrganizationId,
         _owner: &PrincipalId,
         _project_id: Option<&str>,
-    ) -> ConversationFuture<'_, Vec<StoredHelperNote>> {
-        Box::pin(async { Ok(Vec::new()) })
+    ) -> ConversationFuture<'_, StoredHelperNotes> {
+        Box::pin(async { Ok(StoredHelperNotes::default()) })
     }
     fn upsert_helper_note(
         &self,
@@ -1042,9 +1034,10 @@ pub trait ConversationSummaries: Send + Sync {
         &self,
         _organization: &OrganizationId,
         _owner: &PrincipalId,
+        _project_id: Option<&str>,
         _note_id: &str,
-    ) -> ConversationFuture<'_, bool> {
-        Box::pin(async { Ok(false) })
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
     fn convert_notes_to_rule_pointer(
         &self,
@@ -1206,11 +1199,56 @@ pub struct DueScreeningAsk {
     pub deadline_ms: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SurfaceCause {
+    Verdict,
+    Timeout,
+    HelperOff,
+    TurnEnded,
+    DispatchFailed,
+}
+
+impl SurfaceCause {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Verdict => "verdict",
+            Self::Timeout => "timeout",
+            Self::HelperOff => "helper_off",
+            Self::TurnEnded => "turn_ended",
+            Self::DispatchFailed => "dispatch_failed",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperTurnKind {
+    Learn,
+    Reason,
+}
+
+#[derive(Clone, Debug)]
+pub struct OwedHelperTurn {
+    pub kind: HelperTurnKind,
+    pub row: StoredDecisionLogRow,
+}
+
+#[derive(Clone, Debug)]
+pub struct ReopenReturnedAsk {
+    pub conversation_id: ConversationId,
+    pub ask_id: String,
+    pub reopened_ask_id: String,
+    pub reopened_by: PrincipalId,
+    pub reopened_at_ms: u64,
+    pub summary: ConversationSummary,
+    pub project_id: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SurfaceScreeningUpdate {
     pub conversation_id: ConversationId,
     pub ask_id: String,
     pub shown_at_ms: u64,
+    pub cause: SurfaceCause,
     pub stakes: Option<String>,
     pub why_you: Option<String>,
     pub screening_note: Option<String>,
@@ -1231,12 +1269,19 @@ pub struct StoredHelperNote {
     pub updated_at_ms: u64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoredHelperNotes {
+    pub notes: Vec<StoredHelperNote>,
+    pub truncated: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HelperNoteWrite {
     pub organization_id: OrganizationId,
     pub project_id: String,
     pub owner_id: PrincipalId,
-    pub note_id: String,
+    pub note_id: Option<String>,
+    pub new_note_id: String,
     pub text: String,
     pub source: String,
     pub topic_key: Option<String>,
@@ -1248,6 +1293,7 @@ pub struct HelperNoteWrite {
 pub struct HelperNoteRulePointer {
     pub organization_id: OrganizationId,
     pub project_id: String,
+    pub owner_id: Option<PrincipalId>,
     pub topic_key: String,
     pub rule_id: String,
     pub rule_rev: u64,
@@ -1255,19 +1301,11 @@ pub struct HelperNoteRulePointer {
     pub at_ms: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredHelperReturn {
-    pub conversation_id: ConversationId,
-    pub ask_id: String,
-    pub question: String,
-    pub why: String,
-    pub at_ms: u64,
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StoredHelperQueue {
     pub screening: u64,
-    pub returned: Vec<StoredHelperReturn>,
+    pub returned: Vec<StoredDecisionLogRow>,
+    pub truncated: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1359,9 +1397,30 @@ pub struct StoredDecisionLogRow {
     pub asked_at_ms: u64,
     pub shown_at_ms: Option<u64>,
     pub prediction_choice: Option<u8>,
-    pub shown_anyway: bool,
-    pub learned_at_ms: Option<u64>,
-    pub reason_sent_at_ms: Option<u64>,
+    pub surface_cause: Option<String>,
+    pub reopened_ask_id: Option<String>,
+}
+
+impl StoredDecisionLogRow {
+    pub fn can_show_anyway(&self) -> bool {
+        can_show_anyway(self.outcome.as_ref(), self.reopened_ask_id.is_some())
+    }
+}
+
+pub fn can_show_anyway(
+    outcome: Option<&nessa_protocol::conversation::view::OwnerDecisionOutcome>,
+    reopened: bool,
+) -> bool {
+    !reopened
+        && matches!(
+            outcome,
+            Some(
+                nessa_protocol::conversation::view::OwnerDecisionOutcome::Returned {
+                    settled_by: nessa_protocol::conversation::view::DecisionActor::Helper,
+                    ..
+                }
+            )
+        )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

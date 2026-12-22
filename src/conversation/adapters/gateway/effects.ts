@@ -201,6 +201,8 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   stale_rule_basis: "invalid-request",
   rule_limit_reached: "invalid-request",
   rule_question_not_allowed: "invalid-request",
+  helper_answer_disabled: "invalid-request",
+  ask_not_returned: "invalid-request",
   approval_request_conflict: "approval-request-conflict",
   turn_running: "turn-running",
   conversations_not_configured: "conversations-not-configured",

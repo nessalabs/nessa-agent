@@ -401,7 +401,8 @@ impl TurnOrigin {
             Self::Resumed { .. } => OriginKind::Resumed,
             Self::Continued { .. } => OriginKind::Continued,
             Self::Event { .. } => OriginKind::Event,
-            Self::AutoPick | Self::DecisionHelper => OriginKind::AutoPick,
+            Self::AutoPick => OriginKind::AutoPick,
+            Self::DecisionHelper => OriginKind::DecisionHelper,
             Self::App { .. } => OriginKind::App,
             Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }

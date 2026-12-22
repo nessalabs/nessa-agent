@@ -90,6 +90,7 @@ pub struct DecisionRecentRow {
     pub by: DecisionRecentActor,
     pub against: bool,
     pub taught: Option<String>,
+    pub can_show_anyway: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +118,7 @@ pub struct DecisionOverview {
     pub next_question: Option<DecisionRuleQuestionView>,
     pub helper: StoredHelperSettings,
     pub notes: Vec<StoredHelperNote>,
+    pub notes_truncated: bool,
     pub truncated: bool,
 }
 
@@ -343,6 +345,7 @@ fn recent_row(candidate: RecentCandidate<'_>) -> DecisionRecentRow {
         by,
         against: is_against_recommendation(&row.ask, row.outcome.as_ref()),
         taught,
+        can_show_anyway: row.can_show_anyway(),
     }
 }
 
@@ -457,6 +460,7 @@ pub fn fold_overview(
             rev: 1,
         },
         notes: Vec::new(),
+        notes_truncated: false,
         truncated: projects_truncated || recent_truncated || guesses_truncated,
     }
 }
@@ -498,7 +502,7 @@ fn fold_guesses(rows: &[&StoredDecisionLogRow]) -> (Vec<DecisionAgentGuess>, boo
 }
 
 impl ConversationService {
-    async fn admit_decision_rows(
+    pub(super) async fn admit_decision_rows(
         &self,
         caller: &ConversationCaller,
         rows: Vec<StoredDecisionLogRow>,
@@ -821,7 +825,7 @@ impl ConversationService {
                 project_id.as_deref(),
             )
             .await?;
-        overview.notes = self
+        let notes = self
             .inner
             .summaries
             .list_helper_notes(
@@ -830,6 +834,8 @@ impl ConversationService {
                 project_id.as_deref(),
             )
             .await?;
+        overview.notes = notes.notes;
+        overview.notes_truncated = notes.truncated;
 
         Ok(overview)
     }
@@ -978,9 +984,8 @@ mod tests {
                     asked_at_ms: at_ms.saturating_sub(500),
                     shown_at_ms: Some(at_ms.saturating_sub(500)),
                     prediction_choice: None,
-                    shown_anyway: false,
-                    learned_at_ms: None,
-                    reason_sent_at_ms: None,
+                    surface_cause: None,
+                    reopened_ask_id: None,
                 });
             }
 
@@ -1378,9 +1383,8 @@ mod tests {
             asked_at_ms: 50,
             shown_at_ms: Some(50),
             prediction_choice: None,
-            shown_anyway: false,
-            learned_at_ms: None,
-            reason_sent_at_ms: None,
+            surface_cause: None,
+            reopened_ask_id: None,
         }
     }
 

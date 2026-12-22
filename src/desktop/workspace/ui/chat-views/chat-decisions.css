@@ -17,6 +17,11 @@
   background: var(--muted-foreground);
 }
 
+.decisions-dot[data-state="screening"] {
+  background: var(--muted-foreground);
+  opacity: 0.6;
+}
+
 .decisions-dot[data-state="replaced"] {
   border: 1px dashed var(--muted-foreground);
   background: none;

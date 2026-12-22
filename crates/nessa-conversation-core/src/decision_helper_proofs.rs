@@ -1,8 +1,8 @@
 use crate::decision_helper::{
-    apply_screening_verdict, auto_pick_due_if_shown, can_dispatch_learn, can_dispatch_reason,
-    can_settle_given_shown, fold_agreement, initial_screening_state, is_ask_visible_in_queue,
-    sweep_screening_deadline, AskScreeningKind, HelperCapabilities, ScreeningPhase,
-    ScreeningVerdictKind, ScreeningVerdictResult, TurnDispatchDecision, SCREENING_TIMEOUT_MS,
+    apply_screening_verdict, auto_pick_due_if_shown, fold_agreement, initial_screening_state,
+    next_helper_turn_step, sweep_screening_deadline, AskScreeningKind, HelperCapabilities,
+    HelperTurnStep, ScreeningPhase, ScreeningVerdictKind, ScreeningVerdictResult,
+    HELPER_TURN_RETRY_WINDOW_MS, SCREENING_TIMEOUT_MS,
 };
 use crate::decision_voice_lease::auto_pick_due_ms;
 
@@ -25,8 +25,6 @@ fn any_verdict() -> ScreeningVerdictKind {
 fn any_caps() -> HelperCapabilities {
     HelperCapabilities {
         screen_on: kani::any(),
-        send_back_on: kani::any(),
-        answer_on: kani::any(),
         helper_available: kani::any(),
     }
 }
@@ -61,8 +59,6 @@ fn proof_access_and_rule_asks_never_screened() {
 fn proof_screening_deadline_always_surfaces_when_due() {
     let caps = HelperCapabilities {
         screen_on: true,
-        send_back_on: kani::any(),
-        answer_on: false,
         helper_available: true,
     };
     let asked_at_ms: u64 = kani::any();
@@ -85,31 +81,15 @@ fn proof_screening_deadline_always_surfaces_when_due() {
 fn proof_late_verdict_always_dropped_and_answer_disabled() {
     let kind = any_kind();
     let verdict = any_verdict();
-    let send_back_on: bool = kani::any();
-    let answer_on: bool = kani::any();
     let shown_at_ms: u64 = kani::any();
     let now_ms: u64 = kani::any();
 
     assert_eq!(
-        apply_screening_verdict(
-            ScreeningPhase::Shown { shown_at_ms },
-            kind,
-            verdict,
-            send_back_on,
-            answer_on,
-            now_ms,
-        ),
+        apply_screening_verdict(ScreeningPhase::Shown { shown_at_ms }, kind, verdict, now_ms,),
         ScreeningVerdictResult::DroppedLate
     );
     assert_eq!(
-        apply_screening_verdict(
-            ScreeningPhase::Settled,
-            kind,
-            verdict,
-            send_back_on,
-            answer_on,
-            now_ms,
-        ),
+        apply_screening_verdict(ScreeningPhase::Settled, kind, verdict, now_ms,),
         ScreeningVerdictResult::DroppedLate
     );
     let screening = ScreeningPhase::Screening {
@@ -119,57 +99,48 @@ fn proof_late_verdict_always_dropped_and_answer_disabled() {
         screening,
         AskScreeningKind::Decision,
         ScreeningVerdictKind::Answer,
-        send_back_on,
-        answer_on,
         now_ms,
     );
     assert_eq!(answer_res, ScreeningVerdictResult::RejectedDisabled);
-    kani::cover!(send_back_on && answer_on);
+    let return_res = apply_screening_verdict(
+        screening,
+        AskScreeningKind::Decision,
+        ScreeningVerdictKind::Return,
+        now_ms,
+    );
+    assert_eq!(return_res, ScreeningVerdictResult::ReturnEligible);
 }
 
 #[kani::proof]
-fn proof_unshown_ask_never_has_auto_pick_due_or_ui_settle() {
+fn proof_unshown_ask_never_has_auto_pick_due() {
     let pause_end_ms: Option<u64> = kani::any();
     let wait_ms: u64 = kani::any();
     assert_eq!(auto_pick_due_if_shown(None, pause_end_ms, wait_ms), None);
-    assert!(!is_ask_visible_in_queue(None));
-    assert!(!can_settle_given_shown(false, false, None));
-    assert!(can_settle_given_shown(true, false, None));
-    assert!(can_settle_given_shown(false, true, None));
 
     let shown_at_ms: u64 = kani::any();
-    assert!(is_ask_visible_in_queue(Some(shown_at_ms)));
     assert_eq!(
         auto_pick_due_if_shown(Some(shown_at_ms), pause_end_ms, wait_ms),
         Some(auto_pick_due_ms(shown_at_ms, pause_end_ms, wait_ms))
     );
-    assert!(!can_settle_given_shown(false, true, Some(shown_at_ms)));
 }
 
 #[kani::proof]
-fn proof_learn_and_reason_exactly_once_and_confirm_only() {
-    let is_confirmed: bool = kani::any();
-    let already_sent: bool = kani::any();
-    let decision = can_dispatch_learn(is_confirmed, already_sent);
+fn proof_owed_helper_turn_is_submitted_until_closed_and_never_unowed() {
+    let owed: bool = kani::any();
+    let closed: bool = kani::any();
+    let helper_on: bool = kani::any();
+    let owed_since_ms: u64 = kani::any();
+    let now_ms: u64 = kani::any();
+    let step = next_helper_turn_step(owed, closed, helper_on, owed_since_ms, now_ms);
+    let expired = now_ms.saturating_sub(owed_since_ms) >= HELPER_TURN_RETRY_WINDOW_MS;
+    assert_eq!(step == HelperTurnStep::Nothing, !owed || closed);
     assert_eq!(
-        decision == TurnDispatchDecision::Send,
-        is_confirmed && !already_sent
+        step == HelperTurnStep::Submit,
+        owed && !closed && helper_on && !expired
     );
-    assert_eq!(
-        can_dispatch_learn(is_confirmed, true) == TurnDispatchDecision::Send,
-        false
-    );
-
-    let has_reason: bool = kani::any();
-    let reason_sent: bool = kani::any();
-    let reason_decision = can_dispatch_reason(has_reason, reason_sent);
-    assert_eq!(
-        reason_decision == TurnDispatchDecision::Send,
-        has_reason && !reason_sent
-    );
-    kani::cover!(decision == TurnDispatchDecision::Send);
-    kani::cover!(decision == TurnDispatchDecision::SkipAlreadySent);
-    kani::cover!(decision == TurnDispatchDecision::SkipNotConfirmed);
+    kani::cover!(step == HelperTurnStep::Submit);
+    kani::cover!(step == HelperTurnStep::CloseUnsent);
+    kani::cover!(step == HelperTurnStep::Nothing);
 }
 
 #[kani::proof]

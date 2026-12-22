@@ -614,8 +614,8 @@ impl ConversationService {
                 | super::transcript::ATTACHMENT => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 super::PROJECT_RULES_TOOL => AccessAction::ProjectRulesRead,
-                super::DECISION_SCREEN_TOOL
-                | super::HELPER_READ_PROJECT_CONTEXT_TOOL
+                super::DECISION_SCREEN_TOOL => AccessAction::DecisionScreen,
+                super::HELPER_READ_PROJECT_CONTEXT_TOOL
                 | super::HELPER_READ_CHAT_TOOL
                 | super::HELPER_LIST_PROJECT_ARTIFACTS_TOOL
                 | super::HELPER_READ_PROJECT_ARTIFACT_TOOL

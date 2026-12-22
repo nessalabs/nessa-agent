@@ -10,7 +10,8 @@ summary: Every way an agent's ask to its owner ends goes through one settle
   returning is on) or the 20-second gateway deadline surfaces them; access asks
   and rule questions bypass screening. Settling is two steps under the chat's
   summary lock (bind, then confirm or take back), and confirmed outcomes trigger
-  learn-<askId> at most once.
+  learn-<askId> once, submitted under a stable id and closed only after the
+  helper accepted it.
 sources:
   - crates/nessa-conversation-core/src/decision_helper.rs
   - crates/nessa-conversation/src/application/service/settle.rs
@@ -35,10 +36,10 @@ model:
 modelCheck:
   sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
   checker: tlc-1.7.4
-  date: 2026-12-21T11:11:29.731Z
+  date: 2026-12-22T05:21:03.337Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: 5e68816d2b125c9667bdf0ee73d4990abaa4515a7b894773dee532d189af656e
-  states: 841
+  modelDigest: 6d3b49f25eaf8392b3020556e27b7d63cf5bc24492c8ce7859dd1ed758a0747c
+  states: 856
   held:
     - TypeOK
     - OneConfirmedOutcome
@@ -52,6 +53,7 @@ modelCheck:
     - NobodyActsOnAnUnshownAsk
     - LearnsOnlyConfirmed
     - LearnsOnce
+    - ClosedMeansLearned
     - ScreeningCanFinish
     - ConfirmedCanLearn
     - NeverStuckScreening
@@ -104,9 +106,11 @@ stateDiagram-v2
 
 - **Screening and 20-second deadline.** Normal asks enter `Screening` when the
   person's helper is enabled and healthy; `screening_deadline_ms` is persisted
-  so a gateway restart cannot strand an ask. A surface verdict, timeout, helper
-  failure, or budget exhaustion sets `shownAtMs = now` and moves the ask to
-  `Waiting`. Access asks and rule questions never enter `Screening`.
+  so a gateway restart cannot strand an ask. A surface verdict, the timeout,
+  the helper being turned off, its turn ending without a verdict, or a failed
+  dispatch sets `shownAtMs = now`, keeps which of these it was in
+  `surface_cause`, and moves the ask to `Waiting`. The timeout, the switch and a
+  chat reply also stop the helper's turn. Access asks and rule questions never enter `Screening`.
 - **Chat stays immediate; late verdicts drop.** Chat shows the agent's question
   right away, and a typed chat reply settles as `Decided by chat` even while
   `Screening`. Any late `decision_screen` verdict arriving after surfacing or
@@ -119,8 +123,14 @@ stateDiagram-v2
   screening, when `sendBack` is on in Cedar and the person still has drive
   standing) settles with kind `returned`.
 - **Learn once on confirm.** Only confirmed `Decided` and `Returned` outcomes
-  dispatch `learn-<askId>` (never bind or take-back), guarded by persisted state
-  so settle -> take back -> settle -> confirm runs at most one learn turn.
+  owe `learn-<askId>` (never bind or take-back). A background loop submits the
+  turn under that stable id and sets `learn_closed_at_ms` only after the helper
+  accepted it, so a crash in between submits the same id again and still runs
+  one turn. A failed send is retried for 24 hours. When the helper is off for
+  the person and project the row is closed without a turn. The model leaves out
+  the helper being off and the 24-hour limit, and follows the learn turn of one
+  ask, since each ask's turn is independent. `reason-<askId>` turns take the
+  same loop.
 
 ## Rules the model checks
 
@@ -137,10 +147,11 @@ stateDiagram-v2
 | `NobodyActsOnAnUnshownAsk` | Pill and auto-pick never settle an ask before it is shown. |
 | `LearnsOnlyConfirmed` | `learn-<askId>` runs only after an outcome is confirmed (`decided` or `returned`), never on bind. |
 | `LearnsOnce` | `learn-<askId>` runs at most once per ask. |
+| `ClosedMeansLearned` | A learn turn is closed only after the helper accepted it. |
 | `ScreeningCanFinish` | Every screening ask has the 20-second deadline timeout enabled. |
 | `ConfirmedCanLearn` | Every confirmed ask that has not yet learned has `Learn` enabled. |
 | `NeverStuckScreening` | Liveness: every screening ask eventually leaves screening. |
-| `EveryDecisionLearned` | Liveness: every confirmed decided or returned ask eventually runs `learn` once. |
+| `EveryDecisionLearned` | Liveness: every confirmed decided or returned ask eventually runs `learn` once and is closed. |
 
 The negative controls are in
 [decision-settlement.mjs](../../../../scripts/state-docs/probes/decision-settlement.mjs).

@@ -61,6 +61,7 @@ pub struct DecisionExplainedEvent {
 pub struct RuleConfirmedEvent {
     pub organization_id: OrganizationId,
     pub project_id: String,
+    pub personal_to: Option<PrincipalId>,
     pub rule_id: String,
     pub rev: u64,
     pub text: String,
@@ -325,9 +326,9 @@ impl ConversationService {
 
     pub(super) fn notify_decision_explained(&self, event: DecisionExplainedEvent) {
         if let Some(hook) = self.inner.decision_helper_hook.get() {
-            hook.on_decision_explained(event.clone());
+            hook.on_decision_explained(event);
         }
-        self.spawn_reason_if_explained(event);
+        self.inner.owed_helper_turns_wakeup.notify_one();
     }
 
     fn notify_rule_confirmed(&self, event: RuleConfirmedEvent) {
@@ -888,6 +889,8 @@ impl ConversationService {
                 self.notify_rule_confirmed(RuleConfirmedEvent {
                     organization_id: caller.organization_id.clone(),
                     project_id: resolved.project_id.clone(),
+                    personal_to: (resolved.project_id == ChannelId::DEFAULT)
+                        .then(|| caller.answerer().clone()),
                     rule_id: rule.id.clone(),
                     rev: rule.rev,
                     text: rule.text.clone(),
@@ -1541,6 +1544,7 @@ impl ConversationService {
                                 self.notify_rule_confirmed(RuleConfirmedEvent {
                                     organization_id: organization.clone(),
                                     project_id: project_id.to_owned(),
+                                    personal_to: notice_owner.clone(),
                                     rule_id: rule.id.clone(),
                                     rev: rule.rev,
                                     text: rule.text.clone(),
@@ -1646,6 +1650,7 @@ impl ConversationService {
                 base_rev,
             )
             .await?;
+        self.inner.screening_wakeup.notify_one();
         let notice_project = project_id.unwrap_or_else(|| ChannelId::DEFAULT.to_owned());
         self.broadcast_rule_change(
             &caller.organization_id,

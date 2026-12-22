@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -163,4 +164,40 @@ it("sends no Approve when the ask leaves before the access arrives", async () =>
   sayConversation(source, false, { mode: "full", modes: ["ask", "auto", "full"] })
   await act(async () => settle(10))
   expect(source.calls.filter((call) => call[0] === "send")).toEqual([])
+})
+
+it("[DHLP-002|test|screening-pill-is-not-a-button] draws a screening question as plain text: centered, with no pointer and no hover fill", async () => {
+  const css = readFileSync("src/desktop/workspace/ui/transcript/owner-ask.css", "utf8")
+  const style = document.createElement("style")
+  style.textContent = css
+  document.head.append(style)
+  const index = testIndex()
+  const source = fakeSource({
+    ...index,
+    sessions: index.sessions.map((session) =>
+      session.id === "c"
+        ? summary("c", "desktop", 100, "idle", {
+            ask: { ...ask, access: undefined, screeningDeadlineMs: 90 },
+          })
+        : session,
+    ),
+  })
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <OwnerAsk sessionId="c" />
+      </Provider>,
+    ),
+  )
+  const question = host.querySelector(".decision-chat-pill-question")
+  if (!question) throw new Error("no question")
+  expect(host.querySelector("button")).toBeNull()
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("Screening…")
+  const drawn = getComputedStyle(question)
+  expect(drawn.lineHeight).toBe(drawn.height)
+  expect(drawn.cursor).not.toBe("pointer")
+  expect(css).not.toMatch(/(^|[^n])\.decision-chat-pill-question:hover/)
+  style.remove()
 })

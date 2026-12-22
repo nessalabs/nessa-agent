@@ -2780,6 +2780,8 @@ pub struct OwnerDecision {
     pub auto_pick_paused: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_pick_due_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_show_anyway: Option<bool>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OwnerDecisionState {
@@ -2941,6 +2943,7 @@ pub struct DecisionRecentRow {
     pub taught: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
+    pub can_show_anyway: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2958,6 +2961,7 @@ pub struct DecisionOverviewResult {
     pub helper: DecisionHelperSettingsState,
     pub notes: Vec<DecisionHelperNote>,
     pub truncated: bool,
+    pub notes_truncated: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

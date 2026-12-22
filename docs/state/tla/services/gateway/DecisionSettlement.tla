@@ -16,14 +16,17 @@
 \*
 \* Settling is two steps under the chat's summary lock: bind (pending), then
 \* confirm (decided or returned, log written) or take back (back to waiting
-\* or screening). A confirmed decided/returned outcome triggers learn-<askId>
-\* exactly once (never on bind or take-back).
+\* or screening). A confirmed decided/returned outcome owes the helper one
+\* learn-<askId> turn (never on bind or take-back). Submitting it is
+\* idempotent by that id, and it is closed only after it was accepted, so a
+\* crash in between submits it again and still runs it once. Each ask's learn
+\* turn is independent of the others', so it is followed for LearnAsks only.
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Asks, EasyAsks, DirectAsks
+CONSTANTS Asks, EasyAsks, DirectAsks, LearnAsks
 
-VARIABLES st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad
-vars == <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
+VARIABLES st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad
+vars == <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
 
 Ids == 1..Asks
 Writers == {"chat", "pill", "auto", "helper"}
@@ -35,7 +38,8 @@ RequireShownForActor == TRUE
 ScreenTimeoutEnabled == TRUE
 LearnEnabled == TRUE
 LearnOnlyConfirmedFlag == TRUE
-LearnOnceFlag == TRUE
+SubmitIsIdempotent == TRUE
+CloseOnlyAccepted == TRUE
 
 TypeOK ==
   /\ st \in [Ids -> {"unasked", "screening", "waiting", "pending", "decided", "returned", "replaced", "withdrawn"}]
@@ -49,6 +53,7 @@ TypeOK ==
   /\ held \subseteq EasyAsks
   /\ confirmed \in [Ids -> 0..2]
   /\ learned \in [Ids -> 0..2]
+  /\ closed \subseteq Ids
   /\ bad \subseteq {"twoWriters"}
 
 Init ==
@@ -63,6 +68,7 @@ Init ==
   /\ held = {}
   /\ confirmed = [a \in Ids |-> 0]
   /\ learned = [a \in Ids |-> 0]
+  /\ closed = {}
   /\ bad = {}
 
 Allowed(w, a, k) ==
@@ -90,30 +96,30 @@ Ask ==
                              ELSE IF st[b] \in Live THEN "replaced" ELSE st[b]]
      /\ shown' = IF startsShown THEN shown \cup {a} ELSE shown
      /\ newest' = a
-  /\ UNCHANGED <<by, kind, lock, holder, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<by, kind, lock, holder, due, held, confirmed, learned, closed, bad>>
 
 ScreenSurface(a) ==
   /\ ~lock /\ st[a] = "screening"
   /\ st' = [st EXCEPT ![a] = "waiting"]
   /\ shown' = shown \cup {a}
-  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
 
 ScreenTimeout(a) ==
   /\ ScreenTimeoutEnabled
   /\ ~lock /\ st[a] = "screening"
   /\ st' = [st EXCEPT ![a] = "waiting"]
   /\ shown' = shown \cup {a}
-  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
 
 Pause(a) ==
   /\ ~lock /\ st[a] = "waiting" /\ a \in shown /\ a \in EasyAsks /\ a \notin held
   /\ held' = held \cup {a}
-  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, confirmed, learned, bad>>
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, confirmed, learned, closed, bad>>
 
 WaitOver(a) ==
   /\ st[a] = "waiting" /\ a \in shown /\ a \in EasyAsks /\ a \notin due
   /\ due' = due \cup {a}
-  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, held, confirmed, learned, closed, bad>>
 
 Bind(w, a, k) ==
   /\ ~lock
@@ -124,14 +130,14 @@ Bind(w, a, k) ==
   /\ lock' = TRUE
   /\ holder' = a
   /\ bad' = bad \cup (IF \E b \in Ids : st[b] = "pending" THEN {"twoWriters"} ELSE {})
-  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned>>
+  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, closed>>
 
 Confirm ==
   /\ lock /\ st[holder] = "pending"
   /\ st' = [st EXCEPT ![holder] = kind[holder]]
   /\ confirmed' = [confirmed EXCEPT ![holder] = @ + 1]
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<shown, by, kind, newest, due, held, learned, bad>>
+  /\ UNCHANGED <<shown, by, kind, newest, due, held, learned, closed, bad>>
 
 TakeBack ==
   /\ lock /\ st[holder] = "pending"
@@ -139,12 +145,12 @@ TakeBack ==
   /\ by' = [by EXCEPT ![holder] = "none"]
   /\ kind' = [kind EXCEPT ![holder] = "none"]
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, closed, bad>>
 
 Restart ==
   /\ lock
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<st, shown, by, kind, newest, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<st, shown, by, kind, newest, due, held, confirmed, learned, closed, bad>>
 
 Recover(a, delivered) ==
   /\ ~lock /\ st[a] = "pending"
@@ -156,27 +162,33 @@ Recover(a, delivered) ==
           /\ by' = [by EXCEPT ![a] = "none"]
           /\ kind' = [kind EXCEPT ![a] = "none"]
           /\ UNCHANGED confirmed
-  /\ UNCHANGED <<shown, lock, holder, newest, due, held, learned, bad>>
+  /\ UNCHANGED <<shown, lock, holder, newest, due, held, learned, closed, bad>>
 
 Withdraw(a) ==
   /\ ~lock /\ st[a] \in {"screening", "waiting"}
   /\ st' = [st EXCEPT ![a] = "withdrawn"]
-  /\ UNCHANGED <<shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
+  /\ UNCHANGED <<shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
 
 Learn(a) ==
-  /\ LearnEnabled
+  /\ LearnEnabled /\ a \in LearnAsks
+  /\ a \notin closed
   /\ IF LearnOnlyConfirmedFlag
      THEN st[a] \in {"decided", "returned"}
      ELSE st[a] \in {"pending", "decided", "returned"}
-  /\ IF LearnOnceFlag
-     THEN learned[a] = 0
-     ELSE learned[a] < 2
+  /\ learned[a] < (IF SubmitIsIdempotent THEN 1 ELSE 2)
   /\ learned' = [learned EXCEPT ![a] = @ + 1]
-  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, bad>>
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, closed, bad>>
+
+CloseLearn(a) ==
+  /\ a \in LearnAsks /\ a \notin closed
+  /\ st[a] \in {"decided", "returned"}
+  /\ (CloseOnlyAccepted => learned[a] > 0)
+  /\ closed' = closed \cup {a}
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
 
 Next ==
   \/ Ask
-  \/ \E a \in Ids : ScreenSurface(a) \/ ScreenTimeout(a) \/ WaitOver(a) \/ Withdraw(a) \/ Pause(a) \/ Learn(a)
+  \/ \E a \in Ids : ScreenSurface(a) \/ ScreenTimeout(a) \/ WaitOver(a) \/ Withdraw(a) \/ Pause(a) \/ Learn(a) \/ CloseLearn(a)
   \/ \E w \in Writers, a \in Ids, k \in Kinds : Bind(w, a, k)
   \/ Confirm \/ TakeBack \/ Restart
   \/ \E a \in Ids, d \in BOOLEAN : Recover(a, d)
@@ -184,6 +196,7 @@ Next ==
 Fairness ==
   /\ \A a \in Ids : WF_vars(ScreenTimeout(a))
   /\ \A a \in Ids : WF_vars(Learn(a))
+  /\ \A a \in Ids : WF_vars(CloseLearn(a))
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 
@@ -206,11 +219,13 @@ LearnsOnlyConfirmed ==
   \A a \in Ids : learned[a] > 0 => st[a] \in {"decided", "returned"}
 LearnsOnce ==
   \A a \in Ids : learned[a] <= 1
+ClosedMeansLearned ==
+  \A a \in closed : learned[a] = 1
 ScreeningCanFinish ==
   \A a \in Ids : st[a] = "screening" => ENABLED ScreenTimeout(a)
 ConfirmedCanLearn ==
-  \A a \in Ids : (st[a] \in {"decided", "returned"} /\ learned[a] = 0) => ENABLED Learn(a)
+  \A a \in LearnAsks : (st[a] \in {"decided", "returned"} /\ learned[a] = 0) => ENABLED Learn(a)
 
 NeverStuckScreening == \A a \in Ids : (st[a] = "screening") ~> (st[a] # "screening")
-EveryDecisionLearned == \A a \in Ids : (st[a] \in {"decided", "returned"}) ~> (learned[a] = 1)
+EveryDecisionLearned == \A a \in LearnAsks : (st[a] \in {"decided", "returned"}) ~> (learned[a] = 1 /\ a \in closed)
 ====

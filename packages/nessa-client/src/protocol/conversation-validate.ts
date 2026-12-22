@@ -1841,7 +1841,11 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     const ask = ownerAsk(entry.ask)
     if (seen.has(ask.askId)) throw new Error("Conversation decision listed twice")
     seen.add(ask.askId)
+    const reopens = entry.canShowAnyway
+    if (reopens !== undefined && reopens !== true)
+      throw new Error("Invalid conversation canShowAnyway")
     if (entry.outcome === undefined) {
+      if (reopens) throw new Error("Invalid conversation canShowAnyway")
       const paused = entry.autoPickPaused
       if (paused !== undefined && paused !== true)
         throw new Error("Invalid conversation autoPickPaused")
@@ -1853,7 +1857,10 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     if (entry.autoPickPaused !== undefined || entry.autoPickDueAtMs !== undefined)
       throw new Error("Invalid conversation decision")
-    return { ask, outcome: decisionOutcome(ask, entry.outcome) }
+    const outcome = decisionOutcome(ask, entry.outcome)
+    if (reopens && (outcome.state !== "returned" || outcome.settledBy !== "helper"))
+      throw new Error("Invalid conversation canShowAnyway")
+    return { ask, outcome, ...(reopens ? { canShowAnyway: true as const } : {}) }
   })
   if (typeof item.complete !== "boolean")
     throw new Error("Invalid conversation decisions complete")
@@ -2002,6 +2009,7 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     if (by !== "you" && by !== "helper" && by !== "sent-back")
       throw new Error("Invalid decision recent actor")
     flag(entry, "against")
+    flag(entry, "canShowAnyway")
     const taught = optionalSchemaText(entry, "taught", "DecisionRecentRow")
     const convId = optionalSchemaText(entry, "conversationId", "DecisionRecentRow")
     if (convId !== undefined && !conversationIdPattern.test(convId)) {
@@ -2013,6 +2021,7 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
       answer: schemaText(entry, "answer", "DecisionRecentRow"),
       by: by as DecisionRecentActor,
       against: entry.against as boolean,
+      canShowAnyway: entry.canShowAnyway as boolean,
       ...(taught === undefined ? {} : { taught }),
       ...(convId === undefined ? {} : { conversationId: convId }),
     }
@@ -2060,6 +2069,7 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     return note
   })
   flag(item, "truncated")
+  flag(item, "notesTruncated")
   return {
     ...(projectId === undefined ? {} : { projectId }),
     days,
@@ -2072,6 +2082,7 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     helper,
     notes,
     truncated: item.truncated as boolean,
+    notesTruncated: item.notesTruncated as boolean,
   }
 }
 

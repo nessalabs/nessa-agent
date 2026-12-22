@@ -1,8 +1,109 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
+import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat } from "../../turns/pages/chat.ts"
-import { STEP_MS, waitForTurn } from "../../turns/turns.ts"
+import { isEnded, STEP_MS } from "../../turns/turns.ts"
+import {
+  type AskArguments,
+  askOf,
+  askOwnerTurn,
+  closeDecisions,
+  DECISIONS_ENTRY,
+  learnPrompt,
+  newProjectChat,
+  openDecisions,
+  openProject,
+  openScreenedProject,
+  outcomeOf,
+  PROJECT,
+  readContextStep,
+  sayAndWait,
+  sayInChat,
+  SCREEN_PROMPT,
+  screenedAskIds,
+  screeningTurn,
+  screenStep,
+  toolCalls,
+  toolResult,
+  toolStep,
+  waitForHelperTurn,
+  waitForShownAsk,
+} from "../steps/decision-helper.ts"
+
+const REFUND = {
+  question: "Delay refund webhook retries by 5 minutes?",
+  choices: [
+    { label: "Delay 5m", consequence: "Smooths bursts.", undo: "easy" },
+    { label: "Retry now", consequence: "Immediate.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Smooths load.",
+  assumptions: [{ text: "A refund can wait 5 minutes.", basis: "guess" }],
+} as const satisfies AskArguments
+
+const FAILOVER = {
+  question: "Fail over Stripe webhooks to the secondary region?",
+  choices: [
+    { label: "Fail over now", consequence: "Cuts over traffic.", undo: "costly" },
+    { label: "Stay primary", consequence: "Waits for recovery.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "The primary region has 40% errors.",
+} as const satisfies AskArguments
+
+const LINT = {
+  question: "Fix the clippy warning in billing.rs?",
+  choices: [
+    { label: "Fix it", consequence: "Clean build.", undo: "easy" },
+    { label: "Leave it", consequence: "Keeps the warning.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Trivial fix.",
+} as const satisfies AskArguments
+
+const BATCH = {
+  question: "Keep webhook batch size at 50?",
+  choices: [
+    { label: "Keep 50", consequence: "Matches the limit.", undo: "easy" },
+    { label: "Raise to 100", consequence: "Faster drain.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Safe default.",
+} as const satisfies AskArguments
+
+const HEADERS = {
+  question: "Keep CSV export headers lowercase?",
+  choices: [
+    { label: "Lowercase", consequence: "Matches API keys.", undo: "easy" },
+    { label: "Title case", consequence: "Friendlier in Excel.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Matches the API schema.",
+} as const satisfies AskArguments
+
+const RULE_QUESTION = "Refunds can wait five minutes during peak load"
+const LINT_REASON = "Already covered: fix touched clippy warnings directly."
+const FAILOVER_WHY = "Affects live billing failover."
+
+async function queueRows(view: Locator): Promise<Readonly<Record<string, string[]>>> {
+  const rows = await view.locator(".decisions-view-list > *").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      label: node.classList.contains("decisions-view-list-label")
+        ? (node.textContent ?? "")
+        : undefined,
+      askId:
+        node.getAttribute("data-decisions-row") ??
+        node.getAttribute("data-decisions-helper-returned") ??
+        undefined,
+    })),
+  )
+  const groups: Record<string, string[]> = {}
+  let group = ""
+  for (const { label, askId } of rows) {
+    if (label !== undefined) groups[(group = label)] = []
+    else if (askId !== undefined) (groups[group] ??= []).push(askId)
+  }
+  return groups
+}
 
 export default story(
   {
@@ -24,662 +125,309 @@ export default story(
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
-    const listed = await client.agents.list()
-    const codexAgent = listed.agents.find((each) => each.agent === "codex")
-    const claudeAgent = listed.agents.find((each) => each.agent === "claude")
-    const codexModel =
-      codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-    const claudeModel =
-      claudeAgent?.defaultModel ?? claudeAgent?.models[0]?.modelId ?? "claude-sonnet-5"
-
-    const createdChannel = await client.channels.create({
-      requestId: `dhlp-002-${randomUUID()}`,
-      name: "payments",
-      agent: "codex",
-      model: codexModel,
-      coordinator: true,
-    })
-    const channelId = createdChannel.channelId
-
-    const overview0 = await client.conversation.decisionOverview(channelId)
-    let rev = overview0.helper.rev
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "own" },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "set", key: "screen", value: true },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "set", key: "sendBack", value: true },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "setModel", agent: "claude", model: claudeModel },
-      baseRev: rev,
-    })
-
-    const makeConv = async () =>
-      (
-        await client.conversation.create({
-          conversationId: randomUUID(),
-          requestId: randomUUID(),
-          agent: "codex",
-          channelId,
-        })
-      ).conversationId
-
-    const seedConv = await makeConv()
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context for guess ask",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: seedConv },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Surface guess ask",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "surface",
-              stakes: "medium",
-              whyYou: "Needs confirmation of refund assumption.",
-              prediction: { option: 0, confidence: 0.7 },
-            },
-          },
-          save: "s",
-        },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask with guess assumption",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Delay refund webhook retries by 5 minutes?",
-              choices: [
-                { label: "Delay 5m", consequence: "Smooths bursts.", undo: "easy" },
-                { label: "Retry now", consequence: "Immediate.", undo: "easy" },
-              ],
-              recommended: 0,
-              reason: "Smooths load.",
-              assumptions: [{ text: "A refund can wait 5 minutes.", basis: "guess" }],
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(seedConv, "ask about refund delay"),
-    )
-    const guessAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === seedConv,
-        )?.ask,
-      (ask) => ask?.shownAtMs !== undefined,
-      abort,
-      "guess ask to surface",
-    )
-    assert.ok(guessAsk)
-
-    await claude.queueTurn({
-      steps: [{ do: "text", chunks: ["Learned."] }, { do: "end" }],
-    })
-    await codex.queueTurn({
-      steps: [{ do: "text", chunks: ["Got it."] }, { do: "end" }],
-    })
-    const beforeSettleGuess = new Set(
-      (await client.conversation.read(seedConv)).messages.map((each) => each.executionId),
-    )
-    await client.conversation.submit(client.conversation.prepare(seedConv, "Delay 5m"))
-    await waitForTurn(
-      client,
-      seedConv,
-      beforeSettleGuess,
-      "Delay 5m",
-      abort,
-      "guess ask settlement",
-    )
-    await waitFor(
-      async () =>
-        (await claude.frames()).some((frame) =>
-          JSON.stringify(frame.frame).includes(`learn-${guessAsk.askId}`),
-        ),
-      (done) => done,
-      abort,
-      "learn turn for guess ask",
-    )
-
-    const framesBeforeDirect = (await claude.frames()).length
-    const ruleQuestionRes = await client.conversation.changeRule({
-      projectId: channelId,
-      action: "ask_question",
-      text: "Refunds can wait five minutes during peak load",
-      source: {
-        kind: "confirmed_assumption",
-        label: "From settled guess",
-        askId: guessAsk.askId,
-        assumption: 0,
-      },
-    })
-    assert.ok(ruleQuestionRes.askId, "rule question opened")
-
-    const accessConv = await makeConv()
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Request auto access",
-          call: {
-            server: "nessa-agents",
-            tool: "request_access",
-            arguments: {
-              access: "auto",
-              reason: "Run integration test suite without prompts.",
-            },
-          },
-          save: "acc",
-        },
-        { do: "text", chunks: ["Waiting on access."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(accessConv, "request access"),
-    )
-    const accessAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === accessConv,
-        )?.ask,
-      (ask) => ask?.access !== undefined,
-      abort,
-      "access ask to appear",
-    )
-    assert.ok(accessAsk)
-    assert.notEqual(
-      accessAsk.shownAtMs,
-      undefined,
-      "access ask must be shown immediately without screening",
-    )
-    assert.equal(accessAsk.screeningDeadlineMs, undefined)
-
-    const ruleAsk = (await client.conversation.list({})).conversations.find(
-      (each) => each.ask?.askId === ruleQuestionRes.askId,
-    )?.ask
-    assert.ok(ruleAsk, "rule question ask is listed")
-    assert.equal(ruleAsk.kind, "rule")
-    assert.notEqual(ruleAsk.shownAtMs, undefined, "rule question must never be screened")
-    assert.equal(ruleAsk.screeningDeadlineMs, undefined)
-    const framesAfterDirect = (await claude.frames()).slice(framesBeforeDirect)
-    assert.equal(
-      framesAfterDirect.some((frame) =>
-        JSON.stringify(frame.frame).includes("Screen this ask"),
-      ),
-      false,
-      "neither access ask nor rule question triggered helper screening",
-    )
-
-    const blockingConv = await makeConv()
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context for blocking ask",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: blockingConv },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Surface blocking ask",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "surface",
-              stakes: "high",
-              whyYou: "Affects live billing failover.",
-              prediction: { option: 0, confidence: 0.8 },
-            },
-          },
-          save: "s",
-        },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask blocking question",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Fail over Stripe webhooks to secondary region?",
-              choices: [
-                {
-                  label: "Fail over now",
-                  consequence: "Cuts over traffic.",
-                  undo: "costly",
-                },
-                {
-                  label: "Stay primary",
-                  consequence: "Waits for recovery.",
-                  undo: "easy",
-                },
-              ],
-              recommended: 0,
-              reason: "Primary region has 40% errors.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Blocked on failover decision."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(blockingConv, "ask blocking failover"),
-    )
-    const blockingAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === blockingConv,
-        )?.ask,
-      (ask) => ask?.shownAtMs !== undefined,
-      abort,
-      "blocking ask to surface",
-    )
-    assert.ok(blockingAsk)
-
-    const returnedConv = await makeConv()
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context for returned ask",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: returnedConv },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Return trivial lint ask",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "return",
-              returnReason: "Already covered: fix touched clippy warnings directly.",
-              prediction: { option: 0, confidence: 0.95 },
-            },
-          },
-          save: "ret",
-        },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask trivial lint question",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Fix the clippy warning in billing.rs?",
-              choices: [
-                { label: "Fix it", consequence: "Clean build.", undo: "easy" },
-                { label: "Leave it", consequence: "Keeps warning.", undo: "easy" },
-              ],
-              recommended: 0,
-              reason: "Trivial fix.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(returnedConv, "ask trivial lint"),
-    )
-    const returnedDec = await waitFor(
-      async () =>
-        (await client.conversation.decisions(returnedConv)).decisions.find(
-          (each) => each.outcome?.state === "returned",
-        ),
-      (found) => found !== undefined,
-      abort,
-      "helper to return lint ask",
-    )
-    assert.ok(returnedDec)
-    await waitFor(
-      async () =>
-        (await client.conversation.read(returnedConv)).messages.some((each) =>
-          each.userText.includes("[Decision helper]"),
-        ),
-      (done) => done,
-      abort,
-      "returned ask follow-up message",
-    )
-    await waitFor(
-      async () =>
-        (await claude.frames()).some(
-          (entry) =>
-            entry.direction === "received" &&
-            JSON.stringify(entry.frame).includes(`learn-${returnedDec.ask.askId}`),
-        ),
-      (done) => done,
-      abort,
-      "learn turn for returned lint ask",
-    )
-    await new Promise((resolve) => setTimeout(resolve, 300))
-
-    const chatRaceConv = await makeConv()
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context before slow verdict",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: chatRaceConv },
-          },
-          save: "ctx",
-        },
-        { do: "pause", ms: 2500 },
-        {
-          do: "tool",
-          title: "Late return verdict",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "return",
-              returnReason: "Late verdict that must be dropped.",
-            },
-          },
-          save: "late",
-        },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask while screening",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Keep webhook batch size at 50?",
-              choices: [
-                { label: "Keep 50", consequence: "Matches limit.", undo: "easy" },
-                { label: "Raise to 100", consequence: "Faster drain.", undo: "easy" },
-              ],
-              recommended: 0,
-              reason: "Safe default.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(chatRaceConv, "ask batch size"),
-    )
-    const screeningAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === chatRaceConv,
-        )?.ask,
-      (ask) =>
-        ask?.question === "Keep webhook batch size at 50?" &&
-        ask.shownAtMs === undefined &&
-        ask.screeningDeadlineMs !== undefined,
-      abort,
-      "batch size ask to enter screening",
-    )
-    assert.ok(screeningAsk)
-
-    const beforeChatReply = new Set(
-      (await client.conversation.read(chatRaceConv)).messages.map(
-        (each) => each.executionId,
-      ),
-    )
-    await codex.queueTurn({
-      steps: [{ do: "text", chunks: ["Keeping 50."] }, { do: "end" }],
-    })
-    await client.conversation.submit(client.conversation.prepare(chatRaceConv, "Keep 50"))
-    await waitForTurn(
-      client,
-      chatRaceConv,
-      beforeChatReply,
-      "Keep 50",
-      abort,
-      "chat reply while screening",
-    )
-    const chatOutcome = await waitFor(
-      async () =>
-        (await client.conversation.decisions(chatRaceConv)).decisions.find(
-          (each) => each.ask.askId === screeningAsk.askId,
-        )?.outcome,
-      (outcome) => outcome?.state === "decided",
-      abort,
-      "chat reply to settle screening ask",
-    )
-    assert.equal(chatOutcome?.state, "decided")
-    assert.equal(chatOutcome?.settledBy, "chat")
-
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    const afterLateVerdict = (
-      await client.conversation.decisions(chatRaceConv)
-    ).decisions.find((each) => each.ask.askId === screeningAsk.askId)?.outcome
-    assert.equal(
-      afterLateVerdict?.state,
-      "decided",
-      "late helper verdict must be dropped after chat settlement",
-    )
-    assert.equal(afterLateVerdict?.settledBy, "chat")
-
-    const calmConv = await makeConv()
-    await claude.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Read context for calm ask",
-          call: {
-            server: "nessa-agents",
-            tool: "helper_read_project_context",
-            arguments: { askingConversationId: calmConv },
-          },
-          save: "ctx",
-        },
-        {
-          do: "tool",
-          title: "Surface non-blocking ask",
-          call: {
-            server: "nessa-agents",
-            tool: "decision_screen",
-            arguments: {
-              askId: "${ctx.openAskId}",
-              verdict: "surface",
-              stakes: "low",
-              whyYou: "Non-urgent formatting preference.",
-              prediction: { option: 0, confidence: 0.6 },
-            },
-          },
-          save: "s",
-        },
-        { do: "end" },
-      ],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask non-blocking question while still running",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Keep CSV export headers lowercase?",
-              choices: [
-                { label: "Lowercase", consequence: "Matches API keys.", undo: "easy" },
-                {
-                  label: "Title case",
-                  consequence: "Friendlier in Excel.",
-                  undo: "easy",
-                },
-              ],
-              recommended: 0,
-              reason: "Matches API schema.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "pause", ms: 25_000 },
-        { do: "text", chunks: ["Still running."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(calmConv, "ask non-blocking csv header question"),
-    )
-    const calmAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === calmConv,
-        )?.ask,
-      (ask) =>
-        ask?.question === "Keep CSV export headers lowercase?" &&
-        ask.shownAtMs !== undefined,
-      abort,
-      "non-blocking calm ask to surface",
-    )
-    assert.ok(calmAsk)
+    const { projectId } = await openScreenedProject(client, { coordinator: true })
 
     const window = await people.owner.window("chromium", { host: "desktop" })
+    const page = window.page
     try {
-      await window.page.setViewportSize({ width: 1280, height: 800 })
-      const entry = window.page.locator(".decisions-entry")
-      await entry.waitFor({ state: "visible", timeout: STEP_MS })
-      await entry.click({ timeout: STEP_MS })
+      await openProject(page)
 
-      const view = window.page.locator(chat.decisionsView)
-      await view.waitFor({ state: "visible", timeout: STEP_MS })
-
-      const blockingBrief = view.locator(`[data-decisions-brief="${blockingAsk.askId}"]`)
-      await blockingBrief.waitFor({ state: "visible", timeout: STEP_MS })
-      const whyYouText = await blockingBrief
-        .locator("[data-decisions-why-you]")
-        .innerText()
-      assert.match(whyYouText, /High stakes/i)
-      assert.ok(whyYouText.includes("Affects live billing failover."))
-
-      const ruleGroup = view.locator("[data-decisions-rule-questions]")
-      await ruleGroup.waitFor({ state: "visible", timeout: STEP_MS })
-
-      const returnedRow = view.locator(
-        `[data-decisions-helper-returned="${returnedDec.ask.askId}"]`,
+      const refundChat = await newProjectChat(client, codex, projectId, abort)
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(refundChat),
+          screenStep(
+            { verdict: "return", returnReason: "The agent can decide." },
+            "tried",
+          ),
+          screenStep({
+            verdict: "surface",
+            stakes: "medium",
+            whyYou: "Needs your word on the refund assumption.",
+          }),
+          { do: "end" },
+        ]),
       )
-      await returnedRow.waitFor({ state: "visible", timeout: STEP_MS })
-
-      const groupLabels = await view.locator(".decisions-view-list-label").allInnerTexts()
-      assert.deepEqual(groupLabels.slice(0, 4), [
-        "Waiting on you",
-        "Rule questions",
-        "Not urgent",
-        "Sent back by the helper",
-      ])
-      assert.equal(
-        await view.locator(`[data-decisions-row="${accessAsk.askId}"]`).count(),
-        0,
-        "access ask must not appear in Decisions queue",
+      await codex.queueTurn(askOwnerTurn(REFUND))
+      await sayAndWait(client, page, refundChat, "ask about refund delay", abort)
+      const refund = await waitForShownAsk(client, refundChat, abort)
+      const refundTurn = await waitForHelperTurn(claude, SCREEN_PROMPT, abort)
+      assert.deepEqual(
+        toolCalls(refundTurn.frames)
+          .filter((each) => each.title === "decision_screen")
+          .map((each) => (JSON.parse(each.output) as { status: string }).status),
+        ["not_allowed", "surfaced"],
+        "with sending back off, a return is refused and the ask stays screened",
       )
 
-      const viewText = await view.innerText()
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Delaying."] }, { do: "end" }],
+      })
+      await sayAndWait(client, page, refundChat, "Delay 5m", abort)
+      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "chat")
+      await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
+
+      const asked = await client.conversation.changeRule({
+        projectId,
+        action: "ask_question",
+        text: RULE_QUESTION,
+        source: {
+          kind: "confirmed_assumption",
+          label: "From a settled guess",
+          askId: refund.askId,
+          assumption: 0,
+        },
+      })
+      const rule = (await client.conversation.list({})).conversations.find(
+        (each) => each.ask?.askId === asked.askId,
+      )?.ask
+      assert.ok(rule, "the rule question is asked")
+      assert.equal(rule.kind, "rule")
+      assert.equal(rule.shownAtMs, rule.askedAtMs, "a rule question is shown at once")
+      assert.equal(rule.screeningDeadlineMs, undefined)
+
+      const accessChat = await newProjectChat(client, codex, projectId, abort)
+      await codex.queueTurn({
+        steps: [
+          toolStep(
+            "request_access",
+            { access: "auto", reason: "Run the integration tests without prompts." },
+            { save: "asked" },
+          ),
+          { do: "text", chunks: ["Waiting on access."] },
+          { do: "end" },
+        ],
+      })
+      await sayAndWait(client, page, accessChat, "request access", abort)
+      const access = await askOf(client, accessChat)
+      assert.ok(access?.access, "the access request is asked")
       assert.equal(
-        /\btenets?\b/i.test(viewText),
+        access.shownAtMs,
+        access.askedAtMs,
+        "an access request is shown at once",
+      )
+      assert.equal(access.screeningDeadlineMs, undefined)
+
+      const settings = await openDecisions(page)
+      await settings
+        .locator('[data-decisions-place="overview"]')
+        .click({ timeout: STEP_MS })
+      await settings
+        .locator("[data-decisions-projects]")
+        .getByRole("button", { name: `#${PROJECT}`, exact: true })
+        .click({ timeout: STEP_MS })
+      await settings
+        .getByRole("heading", { name: `Decision helper in #${PROJECT}` })
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      const answer = settings.locator('[data-decisions-helper-setting="answer"]')
+      assert.equal(
+        await answer.isDisabled(),
+        true,
+        "answering for the person is not on offer",
+      )
+      assert.equal(await answer.getAttribute("aria-checked"), "false")
+      const sendBack = settings.locator('[data-decisions-helper-setting="sendBack"]')
+      assert.equal(await sendBack.getAttribute("aria-checked"), "false")
+      await sendBack.click({ timeout: STEP_MS })
+      await waitFor(
+        async () =>
+          (await client.conversation.decisionOverview(projectId)).helper.own?.sendBack,
+        (on) => on === true,
+        abort,
+        "the gateway to keep the sending back setting",
+      )
+      await waitFor(
+        () => sendBack.getAttribute("aria-checked"),
+        (checked) => checked === "true",
+        abort,
+        "the sending back switch to show on",
+      )
+      await closeDecisions(settings)
+
+      const failoverChat = await newProjectChat(client, codex, projectId, abort)
+      let from = (await claude.frames()).length
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(failoverChat),
+          screenStep({ verdict: "surface", stakes: "high", whyYou: FAILOVER_WHY }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(FAILOVER))
+      await sayAndWait(client, page, failoverChat, "ask about failover", abort)
+      const failover = await waitForShownAsk(client, failoverChat, abort)
+      await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+
+      const lintChat = await newProjectChat(client, codex, projectId, abort)
+      from = (await claude.frames()).length
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(lintChat),
+          screenStep({ verdict: "return", returnReason: LINT_REASON }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(LINT))
+      await sayAndWait(client, page, lintChat, "ask about the lint", abort)
+      const lintTurn = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+      assert.equal(
+        toolResult(toolCalls(lintTurn.frames), "decision_screen").status,
+        "returned",
+        "the switch in the window lets the helper send an ask back",
+      )
+      const lintDecision = async () =>
+        (await client.conversation.decisions(lintChat)).decisions.find(
+          (each) => each.outcome?.state === "returned",
+        )
+      const lint = await lintDecision()
+      assert.ok(lint)
+      assert.equal(lint.outcome?.settledBy, "helper")
+      assert.equal(lint.canShowAnyway, true)
+      await waitFor(
+        async () =>
+          (await client.conversation.read(lintChat)).messages.find((each) =>
+            each.userText.includes(`[Decision helper] ${LINT_REASON}`),
+          )?.status,
+        isEnded,
+        abort,
+        "the asking agent to take the helper's answer",
+      )
+      await waitForHelperTurn(claude, learnPrompt(lint.ask.askId), abort)
+
+      const batchChat = await newProjectChat(client, codex, projectId, abort)
+      from = (await claude.frames()).length
+      await claude.queueTurn(screeningTurn([readContextStep(batchChat), { do: "hang" }]))
+      await codex.queueTurn(askOwnerTurn(BATCH))
+      const entry = page.locator(DECISIONS_ENTRY)
+      const counted = await entry.getAttribute("aria-label")
+      await sayAndWait(client, page, batchChat, "ask about batch size", abort)
+      await page
+        .locator("[data-owner-ask][data-owner-ask-screening]")
+        .filter({ hasText: "Screening…" })
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      const batch = await askOf(client, batchChat)
+      assert.ok(batch)
+      assert.equal(
+        batch.shownAtMs,
+        undefined,
+        "the chat shows the ask while it is screened",
+      )
+      assert.equal(
+        await entry.getAttribute("aria-label"),
+        counted,
+        "the Decisions count leaves out the ask being screened",
+      )
+      await waitFor(
+        async () => toolCalls((await claude.frames()).slice(from)),
+        (calls) =>
+          calls.some(
+            (each) =>
+              each.title === "helper_read_project_context" && each.status === "completed",
+          ),
+        abort,
+        "the helper to be reading the project",
+      )
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Keeping 50."] }, { do: "end" }],
+      })
+      await sayAndWait(client, page, batchChat, "Keep 50", abort)
+      const settled = await outcomeOf(client, batchChat, batch.askId)
+      assert.equal(settled?.state, "decided")
+      assert.equal(settled?.settledBy, "chat")
+      assert.equal(settled?.choice, 0)
+      const stopped = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+      assert.equal(
+        toolCalls(stopped.frames).some((each) => each.title === "decision_screen"),
         false,
-        "UI must never contain the word tenet",
+        "the chat reply stops the helper before it gives a verdict",
+      )
+      assert.deepEqual(await outcomeOf(client, batchChat, batch.askId), settled)
+      await waitForHelperTurn(claude, learnPrompt(batch.askId), abort)
+
+      const headersChat = await newProjectChat(client, codex, projectId, abort)
+      from = (await claude.frames()).length
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(headersChat),
+          screenStep({
+            verdict: "surface",
+            stakes: "low",
+            whyYou: "A matter of taste.",
+          }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(HEADERS, [{ do: "hang" }]))
+      await sayInChat(client, page, headersChat, "ask about csv headers")
+      const headers = await waitForShownAsk(client, headersChat, abort)
+      await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+
+      const view = await openDecisions(page)
+      await view
+        .locator(`[data-decisions-row="${headers.askId}"]`)
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      await view
+        .locator(`[data-decisions-helper-returned="${lint.ask.askId}"]`)
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      const groups = await queueRows(view)
+      assert.deepEqual(
+        Object.entries(groups),
+        [
+          ["Waiting on you", [failover.askId]],
+          ["Rule questions", [rule.askId]],
+          ["Not urgent", [headers.askId]],
+          ["Sent back by the helper", [lint.ask.askId]],
+        ],
+        "each ask is in its own group, and the access request in none",
       )
 
       await view
-        .locator(`[data-decisions-helper-show="${returnedDec.ask.askId}"]`)
+        .locator(`[data-decisions-row="${failover.askId}"]`)
         .click({ timeout: STEP_MS })
-      await waitFor(
-        async () =>
-          (await client.conversation.list({})).conversations.find(
-            (each) => each.conversationId === returnedConv,
-          )?.ask,
-        (ask) =>
-          ask?.question === "Fix the clippy warning in billing.rs?" &&
-          ask.shownAtMs !== undefined,
-        abort,
-        "Show me anyway to re-surface returned ask",
+      const brief = view.locator(`[data-decisions-brief="${failover.askId}"]`)
+      await brief.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal(
+        await brief.locator("[data-decisions-why-you]").innerText(),
+        `High stakes · ${FAILOVER_WHY}`,
       )
 
-      await view.locator('[data-decisions-place="overview"]').click({ timeout: STEP_MS })
-      const overviewEl = view.locator('[data-decisions-overview="all"]')
-      await overviewEl.waitFor({ state: "visible", timeout: STEP_MS })
-      const answerSwitch = overviewEl.locator('[data-decisions-helper-setting="answer"]')
-      await answerSwitch.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.equal(
-        await answerSwitch.isDisabled(),
-        true,
-        "answer toggle disabled in Phase 5",
+      const returned = view.locator(
+        `[data-decisions-helper-returned="${lint.ask.askId}"]`,
       )
+      assert.ok((await returned.innerText()).includes(LINT_REASON))
+      await returned
+        .getByRole("button", { name: `Show me anyway: ${LINT.question}`, exact: true })
+        .click({ timeout: STEP_MS })
+      await returned.waitFor({ state: "detached", timeout: STEP_MS })
+      const reopened = view
+        .locator("[data-decisions-row]")
+        .filter({ hasText: LINT.question })
+      await reopened.waitFor({ state: "visible", timeout: STEP_MS })
+      const shown = await waitForShownAsk(client, lintChat, abort)
+      assert.equal(shown.question, LINT.question)
       assert.equal(
-        await answerSwitch.getAttribute("aria-checked"),
-        "false",
-        "answer toggle off in Phase 5",
+        shown.shownAtMs,
+        shown.askedAtMs,
+        "it is shown without a second screening",
       )
+      const after = await queueRows(view)
+      assert.deepEqual(
+        [...(after["Waiting on you"] ?? [])].sort(),
+        [failover.askId, shown.askId].sort(),
+        "the ask the person asked for now waits on them",
+      )
+      assert.equal(after["Sent back by the helper"], undefined)
+      assert.equal((await lintDecision())?.canShowAnyway, undefined)
+      await reopened.click({ timeout: STEP_MS })
+      await view
+        .locator(`[data-decisions-decide="${shown.askId}"] [data-decisions-send]`)
+        .waitFor({ state: "visible", timeout: STEP_MS })
 
+      assert.deepEqual(
+        screenedAskIds(await claude.frames()),
+        [refund.askId, failover.askId, lint.ask.askId, batch.askId, headers.askId],
+        "each decision is screened once, and no access request or rule question ever is",
+      )
       assert.deepEqual(window.errors(), [])
     } finally {
       await window.close()

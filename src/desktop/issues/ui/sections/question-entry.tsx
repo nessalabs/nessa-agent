@@ -25,6 +25,7 @@ import {
   type WaitingDecision,
 } from "../../../workspace"
 import { useWorkspaceSelector } from "../../../workspace/adapters/store/hooks"
+import { screeningLabel } from "../../../workspace/model/waiting-decisions"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { decidedRows, questionView, type DecidedRow } from "../../model/question-entry"
 import { useAge } from "../issue-card"
@@ -207,6 +208,12 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
       return (
         <p className="issue-question-line" data-question-state="forgotten">
           This question is no longer kept
+        </p>
+      )
+    case "screening":
+      return (
+        <p className="issue-question-line" data-question-state="screening">
+          {screeningLabel}
         </p>
       )
     case "elsewhere":

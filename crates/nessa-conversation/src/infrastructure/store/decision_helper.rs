@@ -3,12 +3,19 @@ use nessa_conversation_core::decision_explain::cut_utf8_prefix;
 use nessa_conversation_core::decision_helper::{MAX_HELPER_NOTES, MAX_HELPER_NOTE_BYTES};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome};
+use nessa_protocol::conversation::view::OwnerAsk;
+
+use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_LOG_COLUMNS};
+use nessa_auth::domain::Owner;
 
 use crate::application::{
-    ConversationError, DueScreeningAsk, HelperConversationBinding, HelperNoteWrite,
-    StoredHelperNote, StoredHelperQueue, StoredHelperReturn, SurfaceScreeningUpdate,
+    ConversationError, DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperTurnKind,
+    OwedHelperTurn, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
+    SurfaceScreeningUpdate,
 };
+
+const MAX_OWED_TURNS_READ: usize = 32;
+const MAX_RETURNED_LISTED: usize = 64;
 
 fn failed(error: nessa_local_database::rusqlite::Error) -> ConversationError {
     tracing::warn!(%error, "decision helper store query failed");
@@ -175,16 +182,13 @@ pub(super) fn due_screening_asks(
         .map_err(failed)?;
     let mut out = Vec::with_capacity(raw.len());
     for (conv_id, org_id, project_id, ask_json, deadline_ms) in raw {
-        let Ok(conversation_id) = ConversationId::new(&conv_id) else {
-            continue;
-        };
-        let Ok(organization_id) = OrganizationId::new(org_id) else {
-            continue;
-        };
-        let Ok(ask) = serde_json::from_str::<OwnerAsk>(&ask_json) else {
-            continue;
-        };
-        let Ok(deadline_ms) = from_i64(deadline_ms) else {
+        let (Ok(conversation_id), Ok(organization_id), Ok(ask), Ok(deadline_ms)) = (
+            ConversationId::new(&conv_id),
+            OrganizationId::new(org_id),
+            serde_json::from_str::<OwnerAsk>(&ask_json),
+            from_i64(deadline_ms),
+        ) else {
+            unreadable("owner_decisions", &conv_id);
             continue;
         };
         out.push(DueScreeningAsk {
@@ -201,7 +205,7 @@ pub(super) fn due_screening_asks(
 pub(super) fn surface_screening_ask(
     connection: &mut Connection,
     update: SurfaceScreeningUpdate,
-) -> Result<Option<OwnerAsk>, ConversationError> {
+) -> Result<Option<(OwnerAsk, Owner)>, ConversationError> {
     let tx = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(failed)?;
@@ -241,7 +245,7 @@ pub(super) fn surface_screening_ask(
         .prepare_cached(
             "UPDATE owner_decisions
              SET shown_at_ms = ?3,
-                 screening_deadline_ms = NULL,
+                 surface_cause = ?9,
                  screening_stakes = COALESCE(?4, screening_stakes),
                  screening_why_you = COALESCE(?5, screening_why_you),
                  screening_note = COALESCE(?6, screening_note),
@@ -260,29 +264,34 @@ pub(super) fn surface_screening_ask(
             update.screening_note.as_deref(),
             update.prediction_json.as_deref(),
             &next_ask_json,
+            update.cause.as_str(),
         ])
         .map_err(failed)?;
     if changed == 0 {
         return Ok(None);
     }
-    let current_summary_ask: Option<Option<String>> = tx
-        .prepare_cached("SELECT ask FROM summaries WHERE conversation_id = ?1")
-        .map_err(failed)?
-        .query_row([&conv_str], |row| row.get(0))
-        .optional()
-        .map_err(failed)?;
-    if let Some(Some(summary_ask_json)) = current_summary_ask {
-        if let Ok(summary_ask) = serde_json::from_str::<OwnerAsk>(&summary_ask_json) {
-            if summary_ask.ask_id == update.ask_id {
-                tx.prepare_cached("UPDATE summaries SET ask = ?2 WHERE conversation_id = ?1")
-                    .map_err(failed)?
-                    .execute(params![&conv_str, &next_ask_json])
-                    .map_err(failed)?;
-            }
-        }
+    let conversation = read(&tx, &update.conversation_id)?.ok_or(ConversationError::Metadata)?;
+    if conversation.deletion().is_some() {
+        return Err(ConversationError::Deleted);
     }
+    let shown = tx
+        .prepare_cached(
+            "UPDATE summaries SET ask = ?2
+             WHERE conversation_id = ?1 AND json_extract(ask, '$.askId') = ?3",
+        )
+        .map_err(failed)?
+        .execute(params![&conv_str, &next_ask_json, &update.ask_id])
+        .map_err(failed)?;
+    if shown != 1 {
+        return Err(ConversationError::Metadata);
+    }
+    let revision = next_revision(&tx, conversation.owner(), false)?;
+    tx.prepare_cached("UPDATE conversations SET change_revision = ?1 WHERE id = ?2")
+        .map_err(failed)?
+        .execute(params![revision, &conv_str])
+        .map_err(failed)?;
     tx.commit().map_err(failed)?;
-    Ok(Some(ask))
+    Ok(Some((ask, conversation.owner().clone())))
 }
 
 pub(super) fn record_screening_prediction(
@@ -310,59 +319,101 @@ pub(super) fn record_screening_prediction(
     Ok(changed > 0)
 }
 
-pub(super) fn claim_learn_dispatch(
+fn owed_where(kind: HelperTurnKind) -> (&'static str, &'static str) {
+    match kind {
+        HelperTurnKind::Learn => (
+            "learn_closed_at_ms",
+            "learn_closed_at_ms IS NULL AND outcome IS NOT NULL
+             AND json_extract(outcome, '$.state') IN ('decided', 'returned')",
+        ),
+        HelperTurnKind::Reason => (
+            "reason_closed_at_ms",
+            "reason_closed_at_ms IS NULL AND reason IS NOT NULL",
+        ),
+    }
+}
+
+fn decision_rows(
+    connection: &Connection,
+    sql: &str,
+    values: impl nessa_local_database::rusqlite::Params,
+) -> Result<Vec<StoredDecisionLogRow>, ConversationError> {
+    let mut statement = connection.prepare_cached(sql).map_err(failed)?;
+    let mut rows = statement.query(values).map_err(failed)?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next().map_err(failed)? {
+        found.extend(decode_decision_log_row(row)?);
+    }
+    Ok(found)
+}
+
+pub(super) fn owed_helper_turns(
+    connection: &Connection,
+) -> Result<Vec<OwedHelperTurn>, ConversationError> {
+    let mut owed = Vec::new();
+    for (kind, since) in [
+        (HelperTurnKind::Learn, "settled_at_ms"),
+        (HelperTurnKind::Reason, "explained_at_ms"),
+    ] {
+        let (_, still_owed) = owed_where(kind);
+        let mut rows = decision_rows(
+            connection,
+            &format!(
+                "SELECT {DECISION_LOG_COLUMNS}
+                 FROM owner_decisions
+                 WHERE {still_owed}
+                   AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
+                 ORDER BY {since} DESC, rowid DESC
+                 LIMIT {MAX_OWED_TURNS_READ}"
+            ),
+            [],
+        )?;
+        rows.reverse();
+        owed.extend(rows.into_iter().map(|row| OwedHelperTurn { kind, row }));
+    }
+    Ok(owed)
+}
+
+pub(super) fn close_helper_turn(
     connection: &Connection,
     conversation_id: &ConversationId,
     ask_id: &str,
+    kind: HelperTurnKind,
     at_ms: u64,
 ) -> Result<bool, ConversationError> {
+    let (closed, still_owed) = owed_where(kind);
     let changed = connection
-        .prepare_cached(
-            "UPDATE owner_decisions
-             SET learned_at_ms = ?3
-             WHERE conversation_id = ?1 AND ask_id = ?2
-               AND learned_at_ms IS NULL
-               AND outcome IS NOT NULL",
-        )
+        .prepare_cached(&format!(
+            "UPDATE owner_decisions SET {closed} = ?3
+             WHERE conversation_id = ?1 AND ask_id = ?2 AND {still_owed}"
+        ))
         .map_err(failed)?
         .execute(params![conversation_id.to_string(), ask_id, to_i64(at_ms)?])
         .map_err(failed)?;
     Ok(changed > 0)
 }
 
-pub(super) fn claim_reason_dispatch(
+pub(super) fn claim_reopening(
     connection: &Connection,
-    conversation_id: &ConversationId,
-    ask_id: &str,
-    at_ms: u64,
+    reopen: &crate::application::ReopenReturnedAsk,
 ) -> Result<bool, ConversationError> {
     let changed = connection
         .prepare_cached(
             "UPDATE owner_decisions
-             SET reason_sent_at_ms = ?3
+             SET reopened_ask_id = ?3, reopened_by = ?4, reopened_at_ms = ?5
              WHERE conversation_id = ?1 AND ask_id = ?2
-               AND reason_sent_at_ms IS NULL
-               AND reason IS NOT NULL",
+               AND reopened_ask_id IS NULL
+               AND json_extract(outcome, '$.state') = 'returned'
+               AND json_extract(outcome, '$.settledBy') = 'helper'",
         )
         .map_err(failed)?
-        .execute(params![conversation_id.to_string(), ask_id, to_i64(at_ms)?])
-        .map_err(failed)?;
-    Ok(changed > 0)
-}
-
-pub(super) fn mark_shown_anyway(
-    connection: &Connection,
-    conversation_id: &ConversationId,
-    ask_id: &str,
-) -> Result<bool, ConversationError> {
-    let changed = connection
-        .prepare_cached(
-            "UPDATE owner_decisions
-             SET shown_anyway = 1
-             WHERE conversation_id = ?1 AND ask_id = ?2",
-        )
-        .map_err(failed)?
-        .execute(params![conversation_id.to_string(), ask_id])
+        .execute(params![
+            reopen.conversation_id.to_string(),
+            &reopen.ask_id,
+            &reopen.reopened_ask_id,
+            reopen.reopened_by.as_str(),
+            to_i64(reopen.reopened_at_ms)?,
+        ])
         .map_err(failed)?;
     Ok(changed > 0)
 }
@@ -387,59 +438,30 @@ pub(super) fn helper_queue(
         .map_err(failed)?
         .query_row(params![organization, owner, project_id], |row| row.get(0))
         .map_err(failed)?;
-    let mut statement = connection
-        .prepare_cached(
-            "SELECT d.conversation_id, d.ask_id, d.ask, d.outcome
-             FROM owner_decisions AS d
-             WHERE d.organization_id = ?1
-               AND d.asked_of = ?2
-               AND (?3 IS NULL OR d.project_id = ?3)
-               AND d.outcome IS NOT NULL
-               AND d.shown_anyway = 0
-               AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = d.conversation_id)
-             ORDER BY d.settled_at_ms DESC, d.rowid DESC
-             LIMIT 128",
-        )
-        .map_err(failed)?;
-    let rows = statement
-        .query_map(params![organization, owner, project_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-            ))
-        })
-        .map_err(failed)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(failed)?;
-    let mut returned = Vec::new();
-    for (conv_id, ask_id, ask_json, outcome_json) in rows {
-        let Ok(conversation_id) = ConversationId::new(&conv_id) else {
-            continue;
-        };
-        let Ok(ask) = serde_json::from_str::<OwnerAsk>(&ask_json) else {
-            continue;
-        };
-        let Ok(OwnerDecisionOutcome::Returned {
-            reason,
-            settled_by: DecisionActor::Helper,
-            at_ms,
-        }) = serde_json::from_str::<OwnerDecisionOutcome>(&outcome_json)
-        else {
-            continue;
-        };
-        returned.push(StoredHelperReturn {
-            conversation_id,
-            ask_id,
-            question: ask.question,
-            why: reason,
-            at_ms,
-        });
-    }
+    let mut returned = decision_rows(
+        connection,
+        &format!(
+            "SELECT {DECISION_LOG_COLUMNS}
+             FROM owner_decisions
+             WHERE organization_id = ?1
+               AND asked_of = ?2
+               AND (?3 IS NULL OR project_id = ?3)
+               AND reopened_ask_id IS NULL
+               AND json_extract(outcome, '$.state') = 'returned'
+               AND json_extract(outcome, '$.settledBy') = 'helper'
+               AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
+             ORDER BY settled_at_ms DESC, rowid DESC
+             LIMIT {}",
+            MAX_RETURNED_LISTED + 1
+        ),
+        params![organization, owner, project_id],
+    )?;
+    let truncated = returned.len() > MAX_RETURNED_LISTED;
+    returned.truncate(MAX_RETURNED_LISTED);
     Ok(StoredHelperQueue {
         screening: from_i64(screening)?,
         returned,
+        truncated,
     })
 }
 
@@ -448,7 +470,7 @@ pub(super) fn list_helper_notes(
     organization: &str,
     owner: &str,
     project_id: Option<&str>,
-) -> Result<Vec<StoredHelperNote>, ConversationError> {
+) -> Result<StoredHelperNotes, ConversationError> {
     let mut statement = connection
         .prepare_cached(
             "SELECT project_id, note_id, text, source, topic_key, rule_id, rule_rev,
@@ -463,7 +485,7 @@ pub(super) fn list_helper_notes(
         .map_err(failed)?;
     let rows = statement
         .query_map(
-            params![organization, owner, project_id, MAX_HELPER_NOTES as i64],
+            params![organization, owner, project_id, MAX_HELPER_NOTES as i64 + 1],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -509,7 +531,9 @@ pub(super) fn list_helper_notes(
             updated_at_ms: from_i64(updated_at_ms)?,
         });
     }
-    Ok(notes)
+    let truncated = notes.len() > MAX_HELPER_NOTES;
+    notes.truncate(MAX_HELPER_NOTES);
+    Ok(StoredHelperNotes { notes, truncated })
 }
 
 pub(super) fn upsert_helper_note(
@@ -522,18 +546,13 @@ pub(super) fn upsert_helper_note(
     let source = cut_utf8_prefix(&write.source, 128)
         .ok_or(ConversationError::InvalidInput)?
         .to_owned();
-    if write.note_id.is_empty() || write.note_id.len() > 64 {
-        return Err(ConversationError::InvalidInput);
-    }
     let tx = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(failed)?;
-    let exists: bool = tx
+    let existing: Option<String> = tx
         .prepare_cached(
-            "SELECT EXISTS(
-                SELECT 1 FROM helper_notes
-                WHERE organization_id = ?1 AND project_id = ?2 AND owner_id = ?3 AND note_id = ?4
-             )",
+            "SELECT note_id FROM helper_notes
+             WHERE organization_id = ?1 AND project_id = ?2 AND owner_id = ?3 AND note_id = ?4",
         )
         .map_err(failed)?
         .query_row(
@@ -541,12 +560,15 @@ pub(super) fn upsert_helper_note(
                 write.organization_id.as_str(),
                 &write.project_id,
                 write.owner_id.as_str(),
-                &write.note_id,
+                write.note_id.as_deref(),
             ],
             |row| row.get(0),
         )
+        .optional()
         .map_err(failed)?;
-    if !exists {
+    let is_new = existing.is_none();
+    let note_id = existing.unwrap_or(write.new_note_id);
+    if is_new {
         let count: i64 = tx
             .prepare_cached(
                 "SELECT COUNT(*) FROM helper_notes
@@ -600,7 +622,7 @@ pub(super) fn upsert_helper_note(
         write.organization_id.as_str(),
         &write.project_id,
         write.owner_id.as_str(),
-        &write.note_id,
+        &note_id,
         &text,
         &source,
         write.topic_key.as_deref(),
@@ -621,7 +643,7 @@ pub(super) fn upsert_helper_note(
                 write.organization_id.as_str(),
                 &write.project_id,
                 write.owner_id.as_str(),
-                &write.note_id,
+                &note_id,
             ],
             |row| {
                 Ok((
@@ -658,17 +680,22 @@ pub(super) fn delete_helper_note(
     connection: &Connection,
     organization: &str,
     owner: &str,
+    project_id: Option<&str>,
     note_id: &str,
-) -> Result<bool, ConversationError> {
-    let removed = connection
+) -> Result<Option<String>, ConversationError> {
+    connection
         .prepare_cached(
             "DELETE FROM helper_notes
-             WHERE organization_id = ?1 AND owner_id = ?2 AND note_id = ?3",
+             WHERE organization_id = ?1 AND owner_id = ?2 AND note_id = ?3
+               AND (?4 IS NULL OR project_id = ?4)
+             RETURNING project_id",
         )
         .map_err(failed)?
-        .execute(params![organization, owner, note_id])
-        .map_err(failed)?;
-    Ok(removed > 0)
+        .query_row(params![organization, owner, note_id, project_id], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(failed)
 }
 
 pub(super) fn convert_notes_to_rule_pointer(
@@ -694,7 +721,8 @@ pub(super) fn convert_notes_to_rule_pointer(
                  rule_rev = ?5,
                  text = ?6,
                  updated_at_ms = ?7
-             WHERE organization_id = ?1 AND project_id = ?2 AND topic_key = ?3",
+             WHERE organization_id = ?1 AND project_id = ?2 AND topic_key = ?3
+               AND (?8 IS NULL OR owner_id = ?8)",
         )
         .map_err(failed)?
         .execute(params![
@@ -705,6 +733,7 @@ pub(super) fn convert_notes_to_rule_pointer(
             to_i64(pointer.rule_rev)?,
             &pointer_text,
             to_i64(pointer.at_ms)?,
+            pointer.owner_id.as_ref().map(PrincipalId::as_str),
         ])
         .map_err(failed)?;
     Ok(u64::try_from(changed).unwrap_or(0))

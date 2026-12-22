@@ -6,6 +6,7 @@
  * them (`conversation.decisions`); this is how the window says them.
  */
 import type { OwnerAsk } from "./workspace-index"
+import { isScreeningAsk, screeningLabel } from "./waiting-decisions"
 import { clockTime, dayLabel } from "../../model/day-label"
 
 export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick" | "helper"
@@ -42,9 +43,20 @@ export interface Decision {
    */
   readonly autoPick?:
     { readonly state: "due"; readonly atMs: number } | { readonly state: "paused" }
+  readonly canShowAnyway?: true
 }
 
-export type DecisionState = DecisionOutcome["state"]
+export type DecisionState = DecisionOutcome["state"] | "screening"
+
+export function stateOf(decision: Pick<Decision, "ask" | "outcome">): DecisionState {
+  return decision.outcome.state === "waiting" && isScreeningAsk(decision.ask)
+    ? "screening"
+    : decision.outcome.state
+}
+
+export function toDecide(decisions: readonly Decision[]): number {
+  return decisions.filter((decision) => stateOf(decision) === "waiting").length
+}
 
 /** The decisions dialog's filter: what waits on the person, everything, or what is settled. */
 export type DecisionsFilter = "waiting" | "all" | "decided"
@@ -58,7 +70,8 @@ export const decisionsShown = 3
  */
 export function decisionsInOrder(decisions: readonly Decision[]): readonly Decision[] {
   return [
-    ...decisions.filter((decision) => decision.outcome.state === "waiting"),
+    ...decisions.filter((decision) => stateOf(decision) === "waiting"),
+    ...decisions.filter((decision) => stateOf(decision) === "screening"),
     ...decisions.filter((decision) => decision.outcome.state !== "waiting"),
   ]
 }
@@ -71,7 +84,7 @@ export function decisionsFiltered(
   if (filter === "all") return decisions
   return decisions.filter((decision) =>
     filter === "waiting"
-      ? decision.outcome.state === "waiting"
+      ? stateOf(decision) === "waiting"
       : decision.outcome.state !== "waiting",
   )
 }
@@ -81,7 +94,7 @@ export function decisionsFiltered(
  * and on All otherwise, so the chosen one is always in the list.
  */
 export function filterFor(decision: Decision | undefined): DecisionsFilter {
-  return decision?.outcome.state === "waiting" ? "waiting" : "all"
+  return decision && stateOf(decision) === "waiting" ? "waiting" : "all"
 }
 
 /** The chosen choice's label, or "Your own words". */
@@ -98,6 +111,7 @@ export function decisionLine(decision: Decision, now: number): string {
   const outcome = decision.outcome
   switch (outcome.state) {
     case "waiting": {
+      if (stateOf(decision) === "screening") return screeningLabel
       const pick = decision.autoPick
       if (pick?.state === "due")
         return `Waiting on you · auto-picks in ${left(pick.atMs, now)}`
@@ -107,7 +121,7 @@ export function decisionLine(decision: Decision, now: number): string {
     case "decided":
       return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
     case "returned":
-      return `${outcome.settledBy === "helper" ? "Sent back by the helper" : "Sent back"} · ${ago(outcome.atMs, now)}`
+      return `${stateLabel(decision)} · ${ago(outcome.atMs, now)}`
     case "replaced":
       return "Replaced by a newer question"
     case "withdrawn":
@@ -115,15 +129,18 @@ export function decisionLine(decision: Decision, now: number): string {
   }
 }
 
+export const sentBackByHelper = "Sent back by the helper"
+
 /** The state as a label: Waiting on you, Decided, Auto-picked, Replaced, Withdrawn. */
-export function stateLabel(outcome: DecisionOutcome): string {
+export function stateLabel(decision: Pick<Decision, "ask" | "outcome">): string {
+  const outcome = decision.outcome
   switch (outcome.state) {
     case "waiting":
-      return "Waiting on you"
+      return stateOf(decision) === "screening" ? screeningLabel : "Waiting on you"
     case "decided":
       return outcome.settledBy === "auto_pick" ? "Auto-picked" : "Decided"
     case "returned":
-      return "Sent back"
+      return outcome.settledBy === "helper" ? sentBackByHelper : "Sent back"
     case "replaced":
       return "Replaced"
     case "withdrawn":

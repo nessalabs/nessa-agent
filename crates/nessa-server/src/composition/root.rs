@@ -685,6 +685,11 @@ impl CompositionRoot {
                 "helper_screening_sweeper",
                 Box::pin(async move { screening.run_screening_sweeper().await }),
             );
+            let owed_turns = service.clone();
+            scheduler.spawn(
+                "helper_owed_turns",
+                Box::pin(async move { owed_turns.run_owed_helper_turns().await }),
+            );
             if let Some(voice) = shutdown_product.accounts.voice.clone() {
                 let conversations = service.clone();
                 scheduler.spawn(

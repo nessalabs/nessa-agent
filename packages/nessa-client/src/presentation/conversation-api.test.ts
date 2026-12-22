@@ -2009,12 +2009,20 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     settledBy: "auto_pick",
     atMs: 9,
   }
+  const sentBack = {
+    state: "returned",
+    reason: "The rule covers it.",
+    settledBy: "helper",
+    atMs: 4,
+  }
   for (const decisions of [
     [{ ask, autoPickDueAtMs: 300_005 }],
     [{ ask, autoPickPaused: true }],
     [{ ask, outcome: picked }],
     [{ ask, outcome: { ...picked, choice: 1, settledBy: "pill" } }],
     [{ ask, outcome: { state: "withdrawn", atMs: 3 } }],
+    [{ ask, outcome: sentBack, canShowAnyway: true }],
+    [{ ask, outcome: sentBack }],
   ])
     await expect(reading(decisions)).resolves.toEqual({ decisions, complete: true })
   const { autoPick: _, ...unallowed } = ask
@@ -2025,6 +2033,13 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     ["due once decided", [{ ask, outcome: picked, autoPickDueAtMs: 1 }]],
     ["picked not the recommended", [{ ask, outcome: { ...picked, choice: 1 } }]],
     ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
+    ["shown anyway while open", [{ ask, canShowAnyway: true }]],
+    ["shown anyway once decided", [{ ask, outcome: picked, canShowAnyway: true }]],
+    [
+      "shown anyway from a person's return",
+      [{ ask, outcome: { ...sentBack, settledBy: "pill" }, canShowAnyway: true }],
+    ],
+    ["shown anyway when not", [{ ask, outcome: sentBack, canShowAnyway: false }]],
     ["no settler", [{ ask, outcome: { ...picked, settledBy: undefined } }]],
     ["an unknown settler", [{ ask, outcome: { ...picked, settledBy: "robot" } }]],
     [
@@ -3275,6 +3290,7 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
         by: "you",
         against: true,
         taught: "Said “Keep Fridays quiet”",
+        canShowAnyway: false,
       },
     ],
     proposals: [],
@@ -3291,6 +3307,7 @@ it("sends and validates decision.explain, decision.log, and decision.overview", 
     },
     notes: [],
     truncated: false,
+    notesTruncated: false,
   }
   const request = vi
     .fn()

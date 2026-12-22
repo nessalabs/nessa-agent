@@ -11,6 +11,9 @@ import type {
   DecisionSource,
   DecisionsCallSource,
 } from "../../application/ports"
+import { fixtureCatalog } from "../../adapters/in-memory/fixture-catalog"
+import { workspaceActions } from "../../adapters/store/slice"
+import type { ModelCatalog } from "../../../model/model-catalog"
 import { sampleDecisionInsights } from "../../adapters/in-memory/sample-decision-insights"
 import {
   callIdle,
@@ -21,10 +24,14 @@ import {
   type CallNotice,
   type CallState,
 } from "../../model/decisions-call"
-import type {
-  ProjectRule,
-  ProjectRulesList,
-  ReasonAnswer,
+import {
+  emptyHelperQueue,
+  type HelperNote,
+  type HelperQueue,
+  type ProjectRule,
+  type ProjectRulesList,
+  type ReasonAnswer,
+  type ShownAnyway,
 } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
 import { DecisionsProvider } from "../chrome/decisions-source"
@@ -163,6 +170,7 @@ async function open({
   confirms = true,
   extra = [],
   customSessions,
+  catalog,
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
@@ -171,6 +179,7 @@ async function open({
   confirms?: boolean
   extra?: readonly { readonly sessionId: string; readonly askId: string }[]
   customSessions?: readonly ReturnType<typeof summary>[]
+  catalog?: ModelCatalog
 } = {}) {
   const index = testIndex()
   const sessions = customSessions ?? [
@@ -216,6 +225,8 @@ async function open({
   await store.dispatch(loadWorkspace())
   store.dispatch(followWorkspace())
   await settle()
+  if (catalog)
+    store.dispatch(workspaceActions.catalogListed({ gatewayId: "local", catalog }))
   showHost = async (shown: boolean) => {
     await act(async () =>
       root.render(
@@ -1860,4 +1871,274 @@ it("useInsights clears prior insights when the source detaches or changes identi
     await settle(10)
   })
   expect(latest?.read.state).toBe("read")
+})
+
+function controlled(
+  overrides: Partial<DecisionInsightsSource> = {},
+  queue: Partial<HelperQueue> = {},
+) {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const listeners = new Set<() => void>()
+  let shown: HelperQueue = { ...emptyHelperQueue, ...queue }
+  const source: DecisionInsightsSource = {
+    ...sample,
+    queue: () => shown,
+    ...overrides,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      const off = sample.subscribe(listener)
+      return () => {
+        listeners.delete(listener)
+        off()
+      }
+    },
+  }
+  return {
+    source,
+    tell: async (next: Partial<HelperQueue> = {}) => {
+      shown = { ...shown, ...next }
+      await act(async () => listeners.forEach((listener) => listener()))
+      await act(async () => settle(10))
+    },
+  }
+}
+
+const returnedAsk = (askId: string) => ({
+  sessionId: "a",
+  askId,
+  question: `Returned ${askId}?`,
+  why: "A rule covers it.",
+})
+
+const status = (selector: string) =>
+  document.querySelector(`${selector} [role="status"]`)?.textContent
+
+it("[DHLP-010|test|show-anyway-says-why] says why a returned question was not shown, offers another try only when one can work, and names the question", async () => {
+  let answer: ShownAnyway = { answer: "unavailable" }
+  const showAnyway = vi.fn(() => Promise.resolve(answer))
+  const { source } = controlled({ showAnyway }, { returned: [returnedAsk("r1")] })
+  await open({ insights: source })
+  const button = () => find<HTMLButtonElement>('[data-decisions-helper-show="r1"]')
+  expect(button().getAttribute("aria-label")).toBe("Show me anyway: Returned r1?")
+  await click('[data-decisions-helper-show="r1"]')
+  expect(status("[data-decisions-helper-returned]")).toBe(
+    "Could not reach the gateway. Try again.",
+  )
+  expect(button().textContent).toBe("Try again")
+  expect(button().getAttribute("aria-label")).toBe("Try again: Returned r1?")
+  answer = { answer: "another-open" }
+  await click('[data-decisions-helper-show="r1"]')
+  expect(status("[data-decisions-helper-returned]")).toContain(
+    "Another question is open in that chat",
+  )
+  expect(button().disabled).toBe(false)
+  answer = { answer: "not-returned" }
+  await click('[data-decisions-helper-show="r1"]')
+  expect(status("[data-decisions-helper-returned]")).toBe("This was already shown again.")
+  expect(button().disabled).toBe(true)
+  expect(showAnyway).toHaveBeenCalledTimes(3)
+})
+
+it("[DHLP-010|test|show-anyway-back] says the question is back once it waits, and moves focus to the next row that was sent back", async () => {
+  const { source, tell } = controlled(
+    { showAnyway: () => Promise.resolve({ answer: "shown", askId: "one" }) },
+    { returned: [returnedAsk("r1"), returnedAsk("r2")] },
+  )
+  await open({ insights: source })
+  find('[data-decisions-helper-show="r1"]').focus()
+  await click('[data-decisions-helper-show="r1"]')
+  await tell({ returned: [returnedAsk("r2")] })
+  expect(find("[data-decisions-helper-back]").textContent).toBe(
+    "It is back in Decisions.",
+  )
+  expect(document.activeElement).toBe(find('[data-decisions-helper-show="r2"]'))
+  await tell({ returned: [] })
+  expect(document.activeElement).toBe(find("[data-decisions-row]"))
+})
+
+it("[DHLP-010|test|queue-failed-and-truncated] says the helper's list is cut short, and that it could not be read, with a retry", async () => {
+  const readQueueAgain = vi.fn()
+  const { source, tell } = controlled(
+    { readQueueAgain },
+    { returned: [returnedAsk("r1"), returnedAsk("r2")], truncated: true },
+  )
+  await open({ insights: source })
+  expect(find("[data-decisions-helper-truncated]").textContent).toBe(
+    "Showing the latest 2.",
+  )
+  expect(document.querySelector("[data-decisions-helper-failed]")).toBeNull()
+  await tell({ returned: [], failed: true })
+  expect(find("[data-decisions-helper-failed]").textContent).toContain("Could not read")
+  await click("[data-decisions-helper-failed] button")
+  expect(readQueueAgain).toHaveBeenCalledTimes(1)
+})
+
+it("[DHLP-010|test|recent-show-anyway] offers Show me anyway in the log only for a question that can still be shown", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const row = {
+    by: "sent-back",
+    against: false,
+    sessionId: "a",
+    answer: "Rule.",
+  } as const
+  let first = true
+  const { source, tell } = controlled({
+    read: async (projectId) => ({
+      ...(await sample.read(projectId)),
+      recent: [
+        {
+          ...row,
+          askId: "can",
+          question: "Can?",
+          ...(first ? { canShowAnyway: true as const } : {}),
+        },
+        { ...row, askId: "cannot", question: "Cannot?" },
+      ],
+    }),
+    showAnyway: () => Promise.resolve({ answer: "shown", askId: "again" }),
+  })
+  await open({ insights: source })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-project-row="payments"] button')
+  const button = find('[data-decisions-recent-show-anyway="can"]')
+  expect(button.getAttribute("aria-label")).toBe("Show me anyway: Can?")
+  expect(find('[data-decisions-recent-row="can"]').textContent).toContain(
+    "Sent back by the helper",
+  )
+  expect(
+    document.querySelector('[data-decisions-recent-show-anyway="cannot"]'),
+  ).toBeNull()
+  button.focus()
+  await click('[data-decisions-recent-show-anyway="can"]')
+  first = false
+  await tell()
+  expect(document.querySelector("[data-decisions-recent-show-anyway]")).toBeNull()
+  expect(document.activeElement?.textContent).toBe("It is back in Decisions.")
+})
+
+it("[DHLP-009|test|helper-rev-from-save] a second toggle right after the first saves against the revision the first returned", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const stale = await sample.read(null)
+  const setHelper = vi.fn(sample.setHelper)
+  const { source } = controlled({ read: () => Promise.resolve(stale), setHelper })
+  await open({ insights: source })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-helper-setting="askWhy"]')
+  const askWhy = find('[data-decisions-helper-setting="askWhy"]')
+  expect(askWhy.getAttribute("aria-checked")).toBe("false")
+  await click('[data-decisions-helper-setting="screen"]')
+  expect(setHelper.mock.calls.map(([, , rev]) => rev)).toEqual([
+    stale.helper.rev,
+    stale.helper.rev + 1,
+  ])
+  expect(document.querySelector("[data-decisions-helper-failure]")).toBeNull()
+})
+
+it("[DHLP-009|test|helper-save-says-why] says why a helper setting was not saved, aloud", async () => {
+  let failure: "stale" | "refused" | "unavailable" = "stale"
+  const { source } = controlled({
+    setHelper: () => Promise.resolve({ status: failure }),
+  })
+  await open({ insights: source })
+  await click('[data-decisions-place="overview"]')
+  const said = async () => {
+    await click('[data-decisions-helper-setting="askWhy"]')
+    const note = find("[data-decisions-helper-failure]")
+    expect(note.getAttribute("role")).toBe("status")
+    return note.textContent
+  }
+  expect(await said()).toContain("changed elsewhere")
+  failure = "refused"
+  expect(await said()).toContain("not allowed")
+  failure = "unavailable"
+  expect(await said()).toContain("Could not reach the gateway")
+})
+
+it("[DHLP-009|test|notes-say-where-from] notes name their project and rule, say when more exist, and deleting one keeps focus in the list", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  let notes: readonly HelperNote[] = [
+    { id: "n1", text: "Prefers order.", source: "6 decisions", projectId: "payments" },
+    { id: "n2", text: "Small steps.", source: "A rule", ruleId: "r", ruleRev: 1 },
+  ]
+  let answer: "done" | "gone" = "done"
+  const { source, tell } = controlled({
+    read: async (projectId) => ({
+      ...(await sample.read(projectId)),
+      notes,
+      notesTruncated: true,
+    }),
+    forgetNote: (noteId) => {
+      notes = notes.filter((each) => each.id !== noteId)
+      return Promise.resolve(answer)
+    },
+  })
+  await open({ insights: source })
+  await click('[data-decisions-place="overview"]')
+  const items = [...document.querySelectorAll("[data-decisions-notes] li")]
+  expect(items[0]?.textContent).toContain("#payments · 6 decisions")
+  expect(items[0]?.querySelector("[data-decisions-note-rule]")).toBeNull()
+  expect(items[1]?.textContent).toContain("Points to a rule")
+  expect(find("[data-decisions-notes-truncated]").textContent).toBe(
+    "Showing the latest 2 notes.",
+  )
+  find('[data-decisions-note-delete="n1"]').focus()
+  await click('[data-decisions-note-delete="n1"]')
+  await tell()
+  expect(document.activeElement).toBe(find('[data-decisions-note-delete="n2"]'))
+  answer = "gone"
+  await click('[data-decisions-note-delete="n2"]')
+  expect(document.body.textContent).toContain("That note was already gone.")
+  await tell()
+  expect(document.activeElement).toBe(find("#decisions-notes"))
+})
+
+it("[DHLP-009|test|helper-model-selectable] offers only models an agent can run, and keeps Reset with no models listed", async () => {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const setHelper = vi.fn(sample.setHelper)
+  const read = async (projectId: string | null) => {
+    const insights = await sample.read(projectId)
+    return {
+      ...insights,
+      helper: {
+        ...insights.helper,
+        defaults: { ...insights.helper.defaults, agent: "claude", model: "old-model" },
+      },
+    }
+  }
+  const { source } = controlled({ read, setHelper })
+  const claude = fixtureCatalog.agents.find((each) => each.agent === "claude")
+  const model = claude?.models[0]
+  if (!claude || !model) throw new Error("no Claude model in the fixture")
+  await open({
+    insights: source,
+    catalog: {
+      ...fixtureCatalog,
+      agents: [
+        { ...claude, models: [model] },
+        {
+          agent: "nobody",
+          models: [{ ...model, modelId: "orphan", displayName: "Orphan model" }],
+        },
+      ],
+    },
+  })
+  await click('[data-decisions-place="overview"]')
+  await click("[data-decisions-helper-model] button")
+  const offered = [
+    ...document.querySelectorAll('[data-slot="model-level-picker-row-label"]'),
+  ].map((row) => row.textContent)
+  expect(offered).toHaveLength(1)
+  expect(offered[0]).not.toContain("Orphan")
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  resetOverviewProject()
+
+  await open({ insights: source })
+  await click('[data-decisions-place="overview"]')
+  await click("[data-decisions-helper-model-reset]")
+  expect(setHelper).toHaveBeenLastCalledWith(
+    null,
+    { kind: "clearModel" },
+    expect.any(Number),
+  )
 })

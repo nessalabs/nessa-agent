@@ -2680,6 +2680,8 @@ export interface OwnerDecision {
   autoPickPaused?: true
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
+  /** Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. Absent otherwise. */
+  canShowAnyway?: true
 }
 /** How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
@@ -2841,8 +2843,10 @@ export interface DecisionRecentRow {
   against: boolean
   /** Short summary of what the decision taught, if a reason was given. */
   taught?: string
-  /** Conversation holding this decision, used to offer Show me anyway on helper-returned rows. */
+  /** Conversation holding this decision. */
   conversationId?: string
+  /** Whether decision.showAnyway can still reopen this ask: the decision helper sent it back and nobody has reopened it. */
+  canShowAnyway: boolean
 }
 /** Overview statistics computed from the caller's project decision log. */
 export interface DecisionOverviewResult {
@@ -2866,8 +2870,10 @@ export interface DecisionOverviewResult {
   helper: DecisionHelperSettingsState
   /** Notes the decision helper keeps about how the person decides in this scope. */
   notes: DecisionHelperNote[]
-  /** Whether projects, recent rows, proposals, guesses, or notes were capped to the protocol limit. */
+  /** Whether projects, recent rows, proposals, or guesses were capped to the protocol limit. */
   truncated: boolean
+  /** Whether more helper notes exist in this scope than notes carries. */
+  notesTruncated: boolean
 }
 /** Structured origin of a project rule or proposal; never carries a person's private decision reason. */
 export interface ProjectRuleSource {
@@ -3115,7 +3121,7 @@ export interface DecisionHelperQueueResult {
   returned: DecisionHelperReturn[]
   /** Asks answered by the helper (always empty in phase 5). */
   answered: DecisionHelperAnswered[]
-  /** Whether returned or answered lists were capped to fit the frame payload limit. */
+  /** Whether more returned or answered asks exist than the lists carry. */
   truncated: boolean
 }
 /** Parameters for re-surfacing a helper-returned ask to the person. */

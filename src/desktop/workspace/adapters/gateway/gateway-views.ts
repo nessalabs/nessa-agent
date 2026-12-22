@@ -75,6 +75,7 @@ import type {
   TurnMessage,
   TurnTerminal,
 } from "../../model/transcript"
+import { isScreeningAsk } from "../../model/waiting-decisions"
 import type { BrowserAsk } from "../../model/browser-ask"
 import {
   type AgentStart,
@@ -302,7 +303,9 @@ export function summaryFrom(
     // An ask waits on the person whether or not the window follows it: the
     // row says so, unlike a review, which only a followed view shows.
     status:
-      context.waitingOnPerson || row.ask || row.questions?.length
+      context.waitingOnPerson ||
+      (row.ask && !isScreeningAsk(row.ask)) ||
+      row.questions?.length
         ? "needs-you"
         : row.running
           ? "running"

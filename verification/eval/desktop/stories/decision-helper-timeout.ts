@@ -1,8 +1,34 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat, openChat } from "../../turns/pages/chat.ts"
-import { STEP_MS, waitForTurn } from "../../turns/turns.ts"
+import { chat } from "../../turns/pages/chat.ts"
+import { STEP_MS } from "../../turns/turns.ts"
+import {
+  askOf,
+  askOwnerTurn,
+  closeDecisions,
+  DECISIONS_ENTRY,
+  newProjectChat,
+  openDecisions,
+  openProject,
+  openScreenedProject,
+  outcomeOf,
+  sayInChat,
+  screeningTurn,
+  waitForShownAsk,
+} from "../steps/decision-helper.ts"
+
+const SCREENING_MS = 20_000
+const LATEST_AFTER_DUE_MS = 5_000
+
+const ASK = {
+  question: "Switch billing webhooks to batch mode?",
+  choices: [
+    { label: "Batch mode", consequence: "Lower write load.", undo: "easy" },
+    { label: "Keep single", consequence: "Lower latency.", undo: "easy" },
+  ],
+  recommended: 0,
+  reason: "Reduces database contention.",
+} as const
 
 export default story(
   {
@@ -24,161 +50,132 @@ export default story(
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const claude = world.agent("claude")
-    const listed = await client.agents.list()
-    const codexAgent = listed.agents.find((each) => each.agent === "codex")
-    const claudeAgent = listed.agents.find((each) => each.agent === "claude")
-    const codexModel =
-      codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-    const claudeModel =
-      claudeAgent?.defaultModel ?? claudeAgent?.models[0]?.modelId ?? "claude-sonnet-5"
+    const { projectId } = await openScreenedProject(client, { coordinator: false })
+    const conversationId = await newProjectChat(client, codex, projectId, abort)
 
-    const createdChannel = await client.channels.create({
-      requestId: `dhlp-003-${randomUUID()}`,
-      name: "payments",
-      agent: "codex",
-      model: codexModel,
-      coordinator: false,
-    })
-    const channelId = createdChannel.channelId
-
-    const overview0 = await client.conversation.decisionOverview(channelId)
-    let rev = overview0.helper.rev
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "own" },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "set", key: "screen", value: true },
-      baseRev: rev,
-    })
-    rev += 1
-    await client.conversation.setDecisionHelper({
-      projectId: channelId,
-      change: { kind: "setModel", agent: "claude", model: claudeModel },
-      baseRev: rev,
-    })
-
-    const created = await client.conversation.create({
-      conversationId: randomUUID(),
-      requestId: randomUUID(),
-      agent: "codex",
-      channelId,
-    })
-    const conversationId = created.conversationId
-
-    await claude.queueTurn({
-      steps: [{ do: "hang" }],
-    })
-    await codex.queueTurn({
-      steps: [
-        {
-          do: "tool",
-          title: "Ask question while helper hangs",
-          call: {
-            server: "nessa-agents",
-            tool: "ask_owner",
-            arguments: {
-              question: "Switch billing webhooks to batch mode?",
-              choices: [
-                { label: "Batch mode", consequence: "Lower write load.", undo: "easy" },
-                { label: "Keep single", consequence: "Lower latency.", undo: "easy" },
-              ],
-              recommended: 0,
-              reason: "Reduces database contention.",
-            },
-          },
-          save: "asked",
-        },
-        { do: "text", chunks: ["Waiting on batch mode decision."] },
-        { do: "end" },
-      ],
-    })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, "ask batch mode question"),
-    )
-    await waitForTurn(
-      client,
-      conversationId,
-      new Set(),
-      "ask batch mode question",
-      abort,
-      "coding agent ask turn",
-    )
-
-    const screeningAsk = await waitFor(
-      async () =>
-        (await client.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
-        )?.ask,
-      (ask) =>
-        ask?.question === "Switch billing webhooks to batch mode?" &&
-        ask.shownAtMs === undefined &&
-        ask.screeningDeadlineMs !== undefined,
-      abort,
-      "ask to enter screening state",
-    )
-    assert.ok(screeningAsk)
-
-    const queueDuringScreen = await client.conversation.decisionHelperQueue(channelId)
-    assert.equal(queueDuringScreen.screening, 1)
-
-    const before = await people.owner.window("chromium", { host: "desktop" })
+    const window = await people.owner.window("chromium", { host: "desktop" })
+    const page = window.page
     try {
-      await before.page.setViewportSize({ width: 1280, height: 800 })
-      await before.page
-        .locator(".workspace-sidebar nav")
-        .getByText("payments", { exact: true })
-        .first()
-        .click({ timeout: STEP_MS })
-      await openChat(before.page, conversationId)
-      const screeningPill = before.page.locator(
-        `[data-owner-ask="${screeningAsk.askId}"][data-owner-ask-screening]`,
-      )
-      await screeningPill.waitFor({ state: "visible", timeout: STEP_MS })
+      const entry = page.locator(DECISIONS_ENTRY)
+      const waitingRow = page.locator(`${chat.needsYou} ${chat.row(conversationId)}`)
+      await openProject(page)
+      await claude.queueTurn(screeningTurn([{ do: "hang" }]))
+      await codex.queueTurn(askOwnerTurn(ASK))
+      await sayInChat(client, page, conversationId, "ask about batch mode")
+
+      const pill = page.locator("[data-owner-ask][data-owner-ask-screening]")
+      await pill.waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(
-        await screeningPill.locator("[data-owner-ask-decide]").count(),
-        0,
-        "Decide button hidden while screening",
+        (await pill.innerText()).replace(/\s+/g, " ").trim(),
+        `${ASK.question} Screening…`,
       )
-      assert.deepEqual(before.errors(), [])
+      assert.equal(
+        await pill.locator("[data-owner-ask-decide]").count(),
+        0,
+        "the chat offers no Decide while the ask is screened",
+      )
+
+      const screening = await askOf(client, conversationId)
+      assert.ok(screening)
+      const { askId, askedAtMs } = screening
+      const deadline = askedAtMs + SCREENING_MS
+      assert.equal(await pill.getAttribute("data-owner-ask"), askId)
+      assert.equal(screening.shownAtMs, undefined, "a screened ask is not shown yet")
+      assert.equal(screening.screeningDeadlineMs, deadline)
+      assert.equal(
+        await entry.getAttribute("aria-label"),
+        "Decisions",
+        "the Decisions count leaves out an ask being screened",
+      )
+      assert.equal(
+        await waitingRow.count(),
+        0,
+        "the chat is not listed under Needs you while its ask is screened",
+      )
+
+      const view = await openDecisions(page)
+      await view
+        .locator('[data-decisions-screening="1"]')
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      await view
+        .locator("[data-decisions-empty]")
+        .waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal(await view.locator("[data-decisions-row]").count(), 0)
+      assert.deepEqual(window.errors(), [])
+
+      let loads = 0
+      page.on("load", () => {
+        loads += 1
+      })
+      await world.server.restart({
+        whileStopped: () => claude.queueTurn(screeningTurn([{ do: "hang" }])),
+      })
+      const backAtMs = world.clock.wallNow()
+      const restarted = await people.owner.app()
+      const resumed = await askOf(restarted, conversationId)
+      assert.ok(
+        world.clock.wallNow() < deadline,
+        "the gateway came back too late to see the ask still screened",
+      )
+      assert.equal(resumed?.askId, askId)
+      assert.equal(
+        resumed?.shownAtMs,
+        undefined,
+        "a restart does not show the ask before its deadline",
+      )
+      assert.equal(
+        resumed?.screeningDeadlineMs,
+        deadline,
+        "a restart keeps the deadline the ask was given",
+      )
+      assert.equal(
+        await view.locator(`[data-decisions-decide="${askId}"]`).count(),
+        0,
+        "Decisions still holds the ask back after the restart",
+      )
+
+      const shown = await waitForShownAsk(restarted, conversationId, abort)
+      assert.equal(shown.askId, askId)
+      const shownAtMs = shown.shownAtMs ?? 0
+      const dueAtMs = Math.max(deadline, backAtMs)
+      assert.ok(
+        shownAtMs >= deadline,
+        `shown ${deadline - shownAtMs} ms before its deadline`,
+      )
+      assert.ok(
+        shownAtMs <= dueAtMs + LATEST_AFTER_DUE_MS,
+        `shown ${shownAtMs - dueAtMs} ms after it was due`,
+      )
+
+      const decide = view.locator(`[data-decisions-decide="${askId}"]`)
+      await decide.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.equal(
+        await decide.locator("[data-decisions-question]").innerText(),
+        ASK.question,
+      )
+      await waitFor(
+        () => entry.getAttribute("aria-label"),
+        (label) => label === "Decisions 1 waiting on you",
+        abort,
+        "the Decisions count to include the ask",
+      )
+      await view
+        .locator("[data-decisions-screening]")
+        .waitFor({ state: "detached", timeout: STEP_MS })
+      assert.equal(loads, 0, "the ask arrived in the open window without a reload")
+      assert.equal(
+        await outcomeOf(restarted, conversationId, askId),
+        undefined,
+        "the deadline shows the ask and decides nothing",
+      )
+
+      await closeDecisions(view)
+      await waitingRow.first().waitFor({ state: "visible", timeout: STEP_MS })
+      await page
+        .locator(`[data-owner-ask="${askId}"] [data-owner-ask-decide]`)
+        .waitFor({ state: "visible", timeout: STEP_MS })
     } finally {
-      await before.close()
-    }
-
-    await world.server.restart()
-    const restarted = await people.owner.app()
-
-    const surfacedAsk = await waitFor(
-      async () =>
-        (await restarted.conversation.list({})).conversations.find(
-          (each) => each.conversationId === conversationId,
-        )?.ask,
-      (ask) => ask?.askId === screeningAsk.askId && ask.shownAtMs !== undefined,
-      abort,
-      "20s screening deadline to surface ask after restart",
-    )
-    assert.ok(surfacedAsk)
-    assert.ok(
-      (surfacedAsk.shownAtMs ?? 0) > (screeningAsk.screeningDeadlineMs ?? 0) - 1,
-      "surfaced shownAtMs is at or after the 20s deadline",
-    )
-
-    const after = await people.owner.window("chromium", { host: "desktop" })
-    try {
-      await after.page.setViewportSize({ width: 1280, height: 800 })
-      const entry = after.page.locator(".decisions-entry")
-      await entry.waitFor({ state: "visible", timeout: STEP_MS })
-      await entry.click({ timeout: STEP_MS })
-
-      const view = after.page.locator(chat.decisionsView)
-      const decidePage = view.locator(`[data-decisions-decide="${screeningAsk.askId}"]`)
-      await decidePage.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.deepEqual(after.errors(), [])
-    } finally {
-      await after.close()
+      await window.close()
     }
   },
 )

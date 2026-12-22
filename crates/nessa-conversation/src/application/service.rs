@@ -1391,6 +1391,8 @@ struct Inner {
     /// decision settings change (`auto_picks.rs`).
     auto_pick_wakeup: Notify,
     screening_wakeup: Notify,
+    owed_helper_turns_wakeup: Notify,
+    helper_creation: tokio::sync::Mutex<()>,
     /// Asks auto-pick could not send, with when to try again and how many
     /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
@@ -2076,6 +2078,8 @@ impl ConversationService {
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
                 screening_wakeup: Notify::new(),
+                owed_helper_turns_wakeup: Notify::new(),
+                helper_creation: tokio::sync::Mutex::new(()),
                 auto_pick_failures: std::sync::Mutex::default(),
                 decision_traces: decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
@@ -5947,9 +5951,7 @@ impl ConversationService {
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
-            if let Some(ask_id) = id.as_str().strip_prefix("screen-") {
-                self.surface_screening_if_still_unshown(ask_id).await;
-            }
+            self.surface_after_screen_turn(conversation, &id).await;
             return true;
         }
         if !live.watched.lock().await.insert(id.clone()) {
@@ -5973,9 +5975,7 @@ impl ConversationService {
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }
-            if let Some(ask_id) = id.as_str().strip_prefix("screen-") {
-                service.surface_screening_if_still_unshown(ask_id).await;
-            }
+            service.surface_after_screen_turn(&conversation, &id).await;
         });
         false
     }
@@ -6570,11 +6570,18 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<String, ConversationError> {
+        if let Some(channel) = self.channel_id_of(id).await? {
+            return Ok(channel.as_str().to_owned());
+        }
         Ok(self
-            .channel_id_of(id)
+            .inner
+            .summaries
+            .helper_project_for_conversation(id)
             .await?
-            .map(|channel| channel.as_str().to_owned())
-            .unwrap_or_else(|| crate::domain::ChannelId::DEFAULT.to_owned()))
+            .map_or_else(
+                || crate::domain::ChannelId::DEFAULT.to_owned(),
+                |binding| binding.project_id,
+            ))
     }
 
     async fn record_summary(
@@ -6595,7 +6602,7 @@ impl ConversationService {
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
                 .await;
-            self.spawn_learn_if_confirmed(id.clone(), project_id, settled);
+            self.after_ask_settled(id, &settled);
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);
