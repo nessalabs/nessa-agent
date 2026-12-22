@@ -308,7 +308,7 @@ fn files(directory: &Path) -> Vec<PathBuf> {
 
 async fn two_computers() -> (Computer, Computer, String) {
     let time = Time::at(NOW_MS);
-    let cloud = StandInKeyService::new(Arc::new(KeyClock(time.clone())));
+    let cloud = StandInKeyService::new(Arc::new(KeyClock(time.clone())), Arc::new(OsEntropy));
     let first = Computer::new(&cloud, &time, 1).await;
     first.signs_in().await;
     let code = first.makes_a_code();

@@ -3,7 +3,7 @@ use hpke::{kem::X25519HkdfSha256, Deserializable, Kem, Serializable};
 use ring::hkdf::{self, HKDF_SHA256};
 use zeroize::Zeroizing;
 
-use crate::{AccountSecret, SealingProblem, SealingSecret};
+use crate::{AccountSecret, SealingProblem, SealingSecret, SigningSecret};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Halves {
@@ -71,6 +71,18 @@ impl AccountKeys {
     pub fn sign(&self, statement: &[u8]) -> [u8; 64] {
         self.signer.sign(statement).to_bytes()
     }
+}
+
+pub fn signing_half(secret: &SigningSecret) -> [u8; 32] {
+    SigningKey::from_bytes(secret.expose())
+        .verifying_key()
+        .to_bytes()
+}
+
+pub fn sign_as_device(secret: &SigningSecret, statement: &[u8]) -> [u8; 64] {
+    SigningKey::from_bytes(secret.expose())
+        .sign(statement)
+        .to_bytes()
 }
 
 pub fn signed_by(signing: &[u8; 32], statement: &[u8], signature: &[u8]) -> bool {

@@ -81,6 +81,7 @@ export declare const isDeletePageRequest: Validator<Contract.DeletePageRequest>
 export declare const isDeleteSaveRequest: Validator<Contract.DeleteSaveRequest>
 export declare const isDeviceHolder: Validator<Contract.DeviceHolder>
 export declare const isDeviceId: Validator<Contract.DeviceId>
+export declare const isDeviceIntroduction: Validator<Contract.DeviceIntroduction>
 export declare const isDigest: Validator<Contract.Digest>
 export declare const isDraft: Validator<Contract.Draft>
 export declare const isDraftChanged: Validator<Contract.DraftChanged>

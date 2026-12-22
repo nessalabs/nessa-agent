@@ -133,6 +133,7 @@ export type Approval = ApprovalAsked | ApprovalAnswered | ApprovalComplete | App
 
 export type ApprovalAnswer = {
   readonly by: DeviceId
+  readonly signing: Bytes32
   readonly nonce: Bytes32
   readonly accountKey: AccountKeyHalves
 }
@@ -181,6 +182,7 @@ export type ApprovalPage = {
 
 export type ApprovalShown = {
   readonly sealing: Bytes32
+  readonly signing: Bytes32
   readonly nonce: Bytes32
 }
 
@@ -420,9 +422,16 @@ export type DeviceHolder = {
   readonly kind: "device"
   readonly device: DeviceId
   readonly sealing: Bytes32
+  readonly signing: Bytes32
+  readonly introductions: readonly (DeviceIntroduction)[]
 }
 
 export type DeviceId = `device_${string}`
+
+export type DeviceIntroduction = {
+  readonly by: Bytes32
+  readonly signature: Signature
+}
 
 export type Digest = string
 

@@ -8,10 +8,22 @@ use crate::{bound, from_text, text::digest_bytes, Field, SealingProblem};
 fn lock_fields(lock: &AccountKeyLock) -> Result<Vec<u8>, SealingProblem> {
     let locked = from_text(&lock.locked)?;
     Ok(match &lock.holder {
-        AccountKeyHolder::Device { device, sealing } => bound(&[
+        AccountKeyHolder::Device {
+            device,
+            sealing,
+            signing,
+            introductions,
+        } => bound(&[
             Field::Text("device"),
             Field::Text(device),
             Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&from_text(signing)?),
+            Field::Bytes(&each(introductions, |one| {
+                Ok(bound(&[
+                    Field::Bytes(&from_text(&one.by)?),
+                    Field::Bytes(&from_text(&one.signature)?),
+                ]))
+            })?),
             Field::Bytes(&locked),
         ]),
         AccountKeyHolder::Recovery { sealing } => bound(&[
@@ -86,6 +98,24 @@ pub fn next_account_key_statement(next: &AccountPublicKey) -> Result<Vec<u8>, Se
         Field::Bytes(&from_text(&next.sealing)?),
         Field::Bytes(&from_text(&next.signing)?),
     ]))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct DeviceStatement<'a> {
+    pub account: &'a str,
+    pub device: &'a str,
+    pub sealing: &'a [u8; 32],
+    pub signing: &'a [u8; 32],
+}
+
+pub fn device_statement(one: DeviceStatement<'_>) -> Vec<u8> {
+    bound(&[
+        Field::Text("nessa-device/v1"),
+        Field::Text(one.account),
+        Field::Text(one.device),
+        Field::Bytes(one.sealing),
+        Field::Bytes(one.signing),
+    ])
 }
 
 fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
