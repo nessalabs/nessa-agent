@@ -584,6 +584,36 @@ async fn spec_artstore_027_a_lost_answer_is_told() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_027_a_change_whose_caller_left_is_told_when_it_lands() {
+    for world in worlds() {
+        let made = world.publish(1, "plan.txt", "one").await;
+        for change in ["link", "move", "unlink"] {
+            let mut told = world.store.changes();
+            let gate = Gate::default();
+            world.records_faults.next(RecordsFault::Slow(gate.clone()));
+            let store = world.store.clone();
+            let caller = tokio::spawn(async move {
+                let (chat, by) = (chat(2), by(change));
+                match change {
+                    "link" => store.link(made.id, chat, by, 2).await.is_ok(),
+                    "move" => store.move_owner(chat, ann().owner, by, 3).await.is_ok(),
+                    _ => store.unlink(made.id, chat, by, 4).await.is_ok(),
+                }
+            });
+            gate.reached().await;
+            caller.abort();
+            assert!(caller.await.unwrap_err().is_cancelled());
+            assert!(!told.has_changed().unwrap(), "{} {change}", world.kind);
+            gate.open();
+            told.changed().await.unwrap();
+            let is_linked = !world.store.chats(made.id).await.unwrap().is_empty();
+            assert!(is_linked, "{} {change}", world.kind);
+        }
+        assert_eq!(world.store.chats(made.id).await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_027_every_change_is_told_and_a_read_is_not() {
     for world in worlds() {
         let mut told = world.store.changes();

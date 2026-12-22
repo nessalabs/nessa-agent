@@ -157,14 +157,13 @@ impl Placed {
     }
 
     pub async fn record(self, write: ArtifactWrite) -> Result<Written, ArtifactStoreError> {
-        finish(async move {
-            let Self {
-                file,
-                unrecorded,
-                records,
-                changes,
-            } = self;
-            let _tells = TellsWhenOver(changes);
+        let Self {
+            file,
+            unrecorded,
+            records,
+            changes,
+        } = self;
+        change(changes, async move {
             let unrecorded = unrecorded.asked();
             match records.write(write, file).await {
                 Ok(written) if written.added => {
@@ -220,8 +219,15 @@ impl ArtifactStore {
         self.changes.subscribe()
     }
 
-    fn tells_when_over(&self) -> TellsWhenOver {
-        TellsWhenOver(self.changes.clone())
+    async fn change<T, F>(
+        &self,
+        work: impl FnOnce(Self) -> F + Send + 'static,
+    ) -> Result<T, ArtifactStoreError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, ArtifactStoreError>> + Send + 'static,
+    {
+        change(self.changes.clone(), work(self.clone())).await
     }
 
     pub fn removals(&self) -> broadcast::Receiver<ArtifactId> {
@@ -292,8 +298,10 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Changed, ArtifactStoreError> {
-        let _tells = self.tells_when_over();
-        Ok(self.records.link(id, conversation, by, at_ms).await?)
+        self.change(move |store| async move {
+            Ok(store.records.link(id, conversation, by, at_ms).await?)
+        })
+        .await
     }
 
     pub async fn unlink(
@@ -303,8 +311,10 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Changed, ArtifactStoreError> {
-        let _tells = self.tells_when_over();
-        Ok(self.records.unlink(id, conversation, by, at_ms).await?)
+        self.change(move |store| async move {
+            Ok(store.records.unlink(id, conversation, by, at_ms).await?)
+        })
+        .await
     }
 
     pub async fn delete(
@@ -313,9 +323,7 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Removal<RemovedArtifact>, ArtifactStoreError> {
-        let store = self.clone();
-        finish(async move {
-            let _tells = store.tells_when_over();
+        self.change(move |store| async move {
             let outcome = store.records.delete(id, by, at_ms).await?;
             store.tell_removed(slice::from_ref(&outcome));
             let files_cleared = store.cleared().await;
@@ -335,9 +343,7 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Removal<Released>, ArtifactStoreError> {
-        let store = self.clone();
-        finish(async move {
-            let _tells = store.tells_when_over();
+        self.change(move |store| async move {
             let outcome = store
                 .records
                 .release_chat(conversation, owner, artifacts, by, at_ms)
@@ -359,8 +365,13 @@ impl ArtifactStore {
         by: ActionContext,
         at_ms: u64,
     ) -> Result<Vec<Changed>, ArtifactStoreError> {
-        let _tells = self.tells_when_over();
-        Ok(self.records.move_owner(conversation, to, by, at_ms).await?)
+        self.change(move |store| async move {
+            Ok(store
+                .records
+                .move_owner(conversation, to, by, at_ms)
+                .await?)
+        })
+        .await
     }
 
     pub async fn owned(
@@ -443,8 +454,8 @@ impl ArtifactStore {
     }
 
     pub async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, ArtifactStoreError> {
-        let _tells = self.tells_when_over();
-        Ok(self.records.comment(write).await?)
+        self.change(move |store| async move { Ok(store.records.comment(write).await?) })
+            .await
     }
 
     pub async fn walk(&self, walk: LibraryWalk) -> Result<LibraryPage, ArtifactStoreError> {
@@ -552,6 +563,17 @@ impl ArtifactStore {
         }
         Ok(cleared)
     }
+}
+
+async fn change<T: Send + 'static>(
+    changes: watch::Sender<u64>,
+    work: impl Future<Output = Result<T, ArtifactStoreError>> + Send + 'static,
+) -> Result<T, ArtifactStoreError> {
+    finish(async move {
+        let _tells = TellsWhenOver(changes);
+        work.await
+    })
+    .await
 }
 
 async fn finish<T: Send + 'static>(
