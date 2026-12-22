@@ -5,6 +5,7 @@ use super::ports::{AppChange, MovingProblem, SharedDocPorts};
 use super::rooms::Rooms;
 use crate::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest, LivePage, Mode};
+use nessa_shared_docs_core::carry::Welcome;
 use nessa_shared_docs_core::switch::Step;
 use nessa_timer::clock;
 use std::sync::Arc;
@@ -158,6 +159,7 @@ impl AppMover {
             LiveMessage::Joined {
                 page,
                 saved,
+                start_over,
                 after,
                 head,
                 ..
@@ -165,8 +167,14 @@ impl AppMover {
                 if page.room != room || !self.side.may_be(page.mode) {
                     return Err(Then::Rest(Rest::NotAllowed));
                 }
-                let through = saved.as_ref().map_or(0, |saved| saved.through);
-                if after != through {
+                let welcome = Welcome {
+                    generation: page.generation,
+                    start_over,
+                    saved: saved.as_ref().map(|saved| saved.through),
+                    after,
+                    head,
+                };
+                if !welcome.adds_up(0) {
                     return Err(Then::AGAIN);
                 }
                 let saved = match saved {

@@ -251,7 +251,11 @@ impl Builders for NobodyElse {
 pub trait SharedContent: Send + Sync {
     fn stays(&self, page: &Page, live: &LivePage) -> bool;
 
+    async fn ready(&self, page: &PageRecord) -> Result<(), PageProblem>;
+
     async fn settle(&self, session: &Session, page: &PageRecord) -> Result<(), PageProblem>;
+
+    fn live_changed(&self, page: &str);
 }
 
 pub struct AppsStay;
@@ -262,9 +266,15 @@ impl SharedContent for AppsStay {
         page.kind == PageKind::App && live.has_content.unwrap_or(true)
     }
 
+    async fn ready(&self, _page: &PageRecord) -> Result<(), PageProblem> {
+        Ok(())
+    }
+
     async fn settle(&self, _session: &Session, _page: &PageRecord) -> Result<(), PageProblem> {
         Ok(())
     }
+
+    fn live_changed(&self, _page: &str) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

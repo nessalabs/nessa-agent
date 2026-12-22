@@ -3,7 +3,9 @@ use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
 use nessa_account_key::application::{KeyReaders, StillReads};
 use nessa_cloud_contract::Mode;
-use nessa_shared_docs::application::{Carried, Follower, KeyKeeper, KeyProblem, SharedPages};
+use nessa_shared_docs::application::{
+    Carried, Follower, KeyKeeper, KeyProblem, SharedNow, SharedPages,
+};
 use nessa_shared_docs::domain::key_for_room;
 use nessa_shared_docs::infrastructure::PageKeyReaders;
 use nessa_shared_docs::stand_ins::{Fault, StandInPages, StandInPeople};
@@ -280,4 +282,27 @@ async fn spec_shareddoc_010_a_public_page_has_no_key_problems() {
     assert_eq!(taken, Err(KeyProblem::Later));
     seconds(10).await;
     assert!(gateway.keeper.problems().borrow().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_010_a_page_whose_document_is_gone_keeps_its_key_followed() {
+    let gateway = gateway(Mode::Private);
+    let key = key_for_room(&gateway.world.room);
+    let shared = vec![gateway.world.shared.clone().into()];
+    gateway.people.set(Some(&["zoe"]), 0);
+    gateway.pages.set(Some(shared));
+    seconds(10).await;
+    assert_eq!(gateway.holders(), ["zoe"]);
+    gateway.pages.set_now(Some(SharedNow {
+        carried: Vec::new(),
+        private_without_content: vec![PAGE.into()],
+    }));
+    seconds(1).await;
+    assert!(gateway.world.carrying.status(PAGE).is_none());
+    let reads = gateway.readers.still_reads(&key, "zoe").await;
+    assert_eq!(reads, Ok(StillReads::Yes));
+    gateway.people.set(Some(&[]), 0);
+    gateway.follower.people_changed();
+    seconds(1).await;
+    assert!(gateway.holders().is_empty());
 }

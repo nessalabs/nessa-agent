@@ -10,7 +10,7 @@ use nessa_gateway::nessa_cloud::{
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_publish::{
-    application::{AppsStay, NobodyElse, Pages, World},
+    application::{Ledger, NobodyElse, Pages, SharedContent, World},
     infrastructure::SqliteLedger,
 };
 use url::Url;
@@ -24,6 +24,7 @@ pub(super) fn compose(
     pages_url: Url,
     conversations: Arc<ConversationService>,
     approvers: Approvers,
+    shared: impl FnOnce(Arc<dyn Ledger>) -> Arc<dyn SharedContent>,
 ) -> Option<Arc<Pages>> {
     let folder = directory.join("pages");
     if let Err(error) = nessa_local_storage::create_directory(&folder) {
@@ -31,7 +32,7 @@ pub(super) fn compose(
         return None;
     }
     let ledger = match SqliteLedger::open(&folder.join("pages.sqlite3")) {
-        Ok(ledger) => ledger,
+        Ok(ledger) => Arc::new(ledger),
         Err(error) => {
             tracing::error!(
                 ?error,
@@ -54,8 +55,8 @@ pub(super) fn compose(
             account_key.map(|routes| routes.keeper.clone()),
         )),
         builders: Arc::new(NobodyElse),
-        shared: Arc::new(AppsStay),
-        ledger: Arc::new(ledger),
+        shared: shared(ledger.clone()),
+        ledger,
         audit: Arc::new(DurablePagesAudit::new(
             directory.join("audit").join("pages"),
             Arc::new(SystemClock),

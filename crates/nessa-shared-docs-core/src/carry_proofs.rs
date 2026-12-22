@@ -110,14 +110,18 @@ fn proof_shareddoc_004_another_generation_starts_over() {
         kani::cover!(joined.start_over);
         kani::cover!(!joined.start_over);
         let order = carry.place().map(|place| place.order);
+        let held = before
+            .filter(|_| !joined.start_over)
+            .map_or(0, |place| place.order);
         if joined.start_over {
-            assert_eq!(order, Some(0));
             assert!(!carry.waits_for_answer());
-        } else {
-            assert_eq!(order, before.map(|place| place.order));
         }
-        if !joined.load {
+        if joined.load {
+            assert_eq!(order, Some(held));
+        } else {
             assert_eq!(order, Some(welcome.after));
+            kani::cover!(held != welcome.after);
+            assert!(held == welcome.after || (held == 0 && welcome.generation > 1));
         }
     }
 }

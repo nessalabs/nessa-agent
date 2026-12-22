@@ -353,7 +353,7 @@ describe("the Share box", () => {
   })
 
   it("[PAGEUI-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
-    const why = "Changing this isn’t available yet for apps with shared content."
+    const why = "This can’t be changed right now for an app with shared content."
     await opened("publish-live")
     expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
     expect(said()).toContain(why)

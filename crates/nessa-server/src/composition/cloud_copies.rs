@@ -15,12 +15,12 @@ use nessa_gateway::nessa_cloud::{
 };
 use nessa_sql::SqlStore;
 
-use super::account_key::Composed;
+use super::account_key::AccountKey;
 
 pub(super) struct Inputs<'a> {
     pub(super) store: SqlStore,
     pub(super) connections: &'a NessaCloudConnections,
-    pub(super) account: &'a Composed,
+    pub(super) account: &'a AccountKey,
     pub(super) locks: &'a CloudCopyLocks,
     pub(super) artifacts: Arc<StoredArtifacts>,
     pub(super) config: &'a NessaCloudConfig,

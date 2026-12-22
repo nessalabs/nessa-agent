@@ -1,12 +1,14 @@
 use crate::support::*;
 use nessa_cloud_contract::{
-    AnyoneMay, Feature, Mode, PageAccess, PageOptions, PageStanding, Refusal, ReleaseContent,
+    AnyoneMay, Feature, LivePage, Mode, Page, PageAccess, PageOptions, PageStanding, Refusal,
+    ReleaseContent,
 };
 use nessa_publish::{
     application::{
-        After, ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, SetAccess,
+        After, ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, Session,
+        SetAccess, SharedContent, Want,
     },
-    domain::PageProblem,
+    domain::{PageProblem, PageRecord},
     infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
@@ -1482,4 +1484,99 @@ async fn spec_pagepub_007_a_record_says_what_was_there_before_and_after() {
             release: Some(live(&old)),
         })
     );
+}
+
+#[derive(Default)]
+struct Told(std::sync::Mutex<Vec<String>>);
+
+#[async_trait::async_trait]
+impl SharedContent for Told {
+    fn stays(&self, _page: &Page, _live: &LivePage) -> bool {
+        false
+    }
+
+    async fn ready(&self, record: &PageRecord) -> Result<(), PageProblem> {
+        match record.artifact.as_str() {
+            "plan" => Err(PageProblem::ArtifactNotFound),
+            _ => Ok(()),
+        }
+    }
+
+    async fn settle(&self, _session: &Session, record: &PageRecord) -> Result<(), PageProblem> {
+        let told = format!("{} is {:?}", record.artifact, record.mode);
+        self.0.lock().unwrap().push(told);
+        Ok(())
+    }
+
+    fn live_changed(&self, page: &str) {
+        self.0.lock().unwrap().push(format!("{page} is live"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_013_shared_content_hears_of_a_move_and_of_live_settings() {
+    let mut fixture = fixture();
+    let told = std::sync::Arc::new(Told::default());
+    fixture.world.shared = told.clone();
+    fixture.restart();
+    let view = fixture.published("planner", public("trip")).await;
+    let mut change = ask("request_live", &view);
+    change.change = view.live.as_ref().unwrap().revision;
+    let settings = LiveSettings {
+        together: true,
+        anyone: None,
+    };
+    let pages = &fixture.pages;
+    let live = pages.set_live(&caller(), &change, settings).await.unwrap();
+    fixture.cloud.write_content(&view.page.page);
+    let set = SetAccess {
+        ask: ask("request_access", &live),
+        access: PageAccess::Private,
+    };
+    pages.set_access(&caller(), &set).await.unwrap();
+    let live = format!("{} is live", view.page.page);
+    assert_eq!(
+        *told.0.lock().unwrap(),
+        [live, "planner is Private".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn spec_pagepub_013_content_that_cannot_be_settled_refuses_before_the_page_moves() {
+    let mut fixture = fixture();
+    fixture.world.shared = std::sync::Arc::new(Told::default());
+    fixture.restart();
+    let view = fixture.published("plan", public("plan")).await;
+    let set = SetAccess {
+        ask: ask("request_access", &view),
+        access: PageAccess::Private,
+    };
+    assert_eq!(
+        fixture.pages.set_access(&caller(), &set).await,
+        Err(PageProblem::ArtifactNotFound)
+    );
+    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+}
+
+#[tokio::test]
+async fn spec_pagepub_013_lost_live_settings_are_still_heard_of() {
+    let mut fixture = fixture();
+    let told = std::sync::Arc::new(Told::default());
+    fixture.world.shared = told.clone();
+    fixture.restart();
+    let mut publish = first("request_first", "planner", public("trip"));
+    let Want::First(wanted) = &mut publish.want else {
+        panic!("a first release")
+    };
+    wanted.together = true;
+    for _ in 0..3 {
+        fixture
+            .cloud
+            .next(Operation::LiveSettings, Fault::AnswerLost);
+    }
+    let lost = fixture.pages.publish(&caller(), &publish).await;
+    assert_eq!(lost, Err(PageProblem::Unconfirmed));
+    assert_eq!(told.0.lock().unwrap().len(), 1);
+    fixture.pages.publish(&caller(), &publish).await.unwrap();
+    assert_eq!(told.0.lock().unwrap().len(), 2);
 }

@@ -752,3 +752,22 @@ async fn spec_keyrun_003_what_was_known_before_the_vault_locked_is_not_told() {
     laptop.vault.lock(false);
     assert!(gateway.status().await.is_err());
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_001_a_sign_in_is_told_once_it_can_be_read() {
+    let device = Cloud::new().device(1, 1, Some(1));
+    let gateway = Gateway::over(&device);
+    let account = device.account.as_str();
+    let mut known = gateway.signed_in.known_again();
+    gateway.signs_in(Some(account));
+    assert!(!known.has_changed().unwrap());
+    gateway.runs();
+    known.changed().await.unwrap();
+    assert_eq!(gateway.present().as_deref(), Some(account));
+
+    gateway.vault.generation.store(0, Ordering::SeqCst);
+    assert_eq!(gateway.present(), None);
+    gateway.vault.generation.store(2, Ordering::SeqCst);
+    known.changed().await.unwrap();
+    assert_eq!(gateway.present().as_deref(), Some(account));
+}
