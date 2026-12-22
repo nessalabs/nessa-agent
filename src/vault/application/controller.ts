@@ -3,20 +3,28 @@ import {
   type BiometricStatus,
   type VaultSource,
   type VaultFailure,
+  type VaultStatus,
 } from "./ports"
 export type VaultDialog =
   | { readonly kind: "closed" }
   | { readonly kind: "checking" }
   | { readonly kind: "unavailable"; readonly failure: VaultFailure }
-  | {
-      readonly kind: "setup" | "unlock"
-      readonly busy: boolean
-      readonly failure?: VaultFailure
-      /** Touch ID on this device: offered when available, used when saved. */
-      readonly biometric?: BiometricStatus
+  | (Open & { readonly kind: "setup"; readonly needsCode?: true })
+  | (Open & {
+      readonly kind: "unlock"
+      readonly way: "password" | "code"
       /** The system's Touch ID prompt is up. */
       readonly fingerprint?: boolean
-    }
+    })
+  | (Open & { readonly kind: "new-password" })
+interface Open {
+  readonly standing: VaultStatus
+  readonly busy: boolean
+  readonly failure?: VaultFailure
+  /** Touch ID on this device: offered when available, used when saved. */
+  readonly biometric?: BiometricStatus
+}
+type OpenDialog = Extract<VaultDialog, Open>
 const none: BiometricStatus = { available: false, saved: false }
 /** Coalesces protected-use requests into one dialog. It stores lifecycle only;
  * passphrase input belongs to the transient form and is not retained here. */
@@ -61,10 +69,10 @@ export class VaultController {
     if (!pending) return
     if (showLoading) this.publish({ kind: "checking" })
     try {
-      const state = await this.source.status()
+      const standing = await this.source.status()
       if (!this.active || this.pending !== pending || revision !== this.readRevision)
         return
-      if (state === "unlocked") {
+      if (standing.state === "unlocked") {
         this.finish(true)
         return
       }
@@ -72,12 +80,8 @@ export class VaultController {
       const biometric = this.source.biometrics ? await this.biometricStatus() : none
       if (!this.active || this.pending !== pending || revision !== this.readRevision)
         return
-      const kind = state === "unconfigured" ? "setup" : "unlock"
-      this.publish({
-        kind,
-        busy: false,
-        ...(this.source.biometrics ? { biometric } : {}),
-      })
+      const kind = standing.state === "unconfigured" ? "setup" : "unlock"
+      this.publish(formFor(standing, this.source.biometrics ? { biometric } : {}))
       // Asked once on its own per request: a dismissed prompt leaves the
       // form, and the window regaining focus from the prompt must not reopen it.
       if (kind === "unlock" && biometric.saved && this.prompted !== pending.promise) {
@@ -89,20 +93,28 @@ export class VaultController {
         this.publish({ kind: "unavailable", failure: reason(cause) })
     }
   }
+  /** A code being saved, a code being typed or a new password is not started
+   * over because the person looked at another window. */
   refreshPending = () => {
-    if (
-      this.pending &&
-      !((this.view.kind === "setup" || this.view.kind === "unlock") && this.view.busy)
-    )
-      void this.read()
+    const { view } = this
+    if (!this.pending || (isOpen(view) && view.busy)) return
+    if (view.kind === "setup" && view.needsCode) return
+    if (view.kind === "unlock" && view.way === "code") return
+    if (view.kind === "new-password") return
+    void this.read()
   }
   retry = () => {
     if (this.pending) void this.read(true)
   }
   cancel = () => {
-    if ((this.view.kind === "setup" || this.view.kind === "unlock") && this.view.busy)
-      return
-    this.finish(false)
+    if (isOpen(this.view) && this.view.busy) return
+    this.finish(this.view.kind === "new-password")
+  }
+  use = (way: "password" | "code") => {
+    const { view } = this
+    if (view.kind !== "unlock" || view.busy || view.way === way) return
+    this.readRevision += 1
+    this.publish({ ...view, way, failure: undefined })
   }
   private finish(accepted: boolean) {
     const pending = this.pending
@@ -120,65 +132,121 @@ export class VaultController {
   /** Touch ID instead of typing: the host shows its prompt and unlocks with
    * the passphrase it kept. Any refusal leaves the passphrase form. */
   useBiometric = async () => {
-    const view = this.view
-    const pending = this.pending
-    const biometrics = this.source.biometrics
+    const { view } = this
+    const { biometrics } = this.source
     if (view.kind !== "unlock" || view.busy || !view.biometric?.saved || !biometrics)
       return
-    const revision = ++this.readRevision
-    this.publish({ ...view, busy: true, fingerprint: true, failure: undefined })
-    try {
-      const state = await biometrics.unlock()
-      if (!this.active || this.pending !== pending) return
-      if (state !== "unlocked") throw new VaultRefusal("vault_unavailable")
-      this.finish(true)
-    } catch (cause) {
-      if (!this.active || this.pending !== pending) return
-      const failure = reason(cause)
-      const biometric = await this.biometricStatus()
-      if (!this.active || this.pending !== pending || revision !== this.readRevision)
-        return
-      this.publish({
-        kind: "unlock",
-        busy: false,
-        biometric,
-        ...(failure === "biometric_cancelled" ? {} : { failure }),
-      })
-    }
+    await this.attempt({ ...view, busy: true, fingerprint: true }, async () => {
+      if ((await biometrics.unlock()) !== "unlocked")
+        throw new VaultRefusal("vault_unavailable")
+      return "open"
+    })
   }
   submit = async (passphrase: string, remember = false) => {
-    const view = this.view
-    const pending = this.pending
+    const { view } = this
     if ((view.kind !== "setup" && view.kind !== "unlock") || view.busy) return
+    const keep = remember && view.biometric?.available === true
+    await this.attempt({ ...view, busy: true }, async () => {
+      if ((await this.source[view.kind](passphrase, keep)) !== "unlocked")
+        throw new VaultRefusal("vault_unavailable")
+      return "open"
+    })
+  }
+  submitCode = async (code: string) => {
+    const { view } = this
+    if (view.kind !== "unlock" || view.way !== "code" || view.busy) return
+    await this.attempt({ ...view, busy: true }, async () => {
+      if ((await this.source.unlockWithRecoveryCode(code)) !== "unlocked")
+        throw new VaultRefusal("vault_unavailable")
+      return "new-password"
+    })
+  }
+  submitNew = async (passphrase: string) => {
+    const { view } = this
+    if (view.kind !== "new-password" || view.busy) return
+    await this.attempt({ ...view, busy: true }, async () => {
+      if ((await this.source.changePassphrase(passphrase)) !== "locked")
+        throw new VaultRefusal("vault_change_not_confirmed")
+      if ((await this.source.unlock(passphrase)) !== "unlocked")
+        throw new VaultRefusal("vault_unavailable")
+      return "open"
+    })
+  }
+  private async attempt(
+    trying: OpenDialog,
+    send: () => Promise<"open" | "new-password">,
+  ): Promise<void> {
+    const pending = this.pending
     const revision = ++this.readRevision
-    this.publish({ ...view, busy: true, failure: undefined })
+    const current = () =>
+      this.active && this.pending === pending && revision === this.readRevision
+    this.publish({ ...trying, failure: undefined })
+    let failure: VaultFailure
     try {
-      const state = await this.source[view.kind](
-        passphrase,
-        remember && view.biometric?.available === true,
-      )
-      if (!this.active || this.pending !== pending) return
-      if (state !== "unlocked") throw new VaultRefusal("vault_unavailable")
-      this.finish(true)
+      const next = await send()
+      if (!current()) return
+      if (next === "open") return this.finish(true)
+      this.publish({
+        kind: "new-password",
+        busy: false,
+        standing: { ...trying.standing, state: "unlocked" },
+        ...(trying.biometric ? { biometric: trying.biometric } : {}),
+      })
+      return
     } catch (cause) {
-      if (!this.active || this.pending !== pending) return
-      const failure = reason(cause)
-      let kind = view.kind
-      try {
-        if ((await this.source.status()) === "locked") kind = "unlock"
-      } catch {
-        /* The original refusal remains useful if status is unavailable. */
-      }
-      if (!this.active || this.pending !== pending || revision !== this.readRevision)
-        return
-      this.publish({ kind, busy: false, failure, biometric: view.biometric })
+      if (!current()) return
+      failure = reason(cause)
     }
+    let standing = trying.standing
+    try {
+      standing = await this.source.status()
+    } catch {
+      /* The original refusal remains useful if status is unavailable. */
+    }
+    const biometric =
+      trying.kind === "unlock" && trying.fingerprint
+        ? await this.biometricStatus()
+        : trying.biometric
+    if (!current()) return
+    this.publish(refused(trying, standing, failure, biometric))
   }
   dispose() {
     this.finish(false)
     this.active = false
     this.listeners.clear()
   }
+}
+function isOpen(view: VaultDialog): view is OpenDialog {
+  return view.kind === "setup" || view.kind === "unlock" || view.kind === "new-password"
+}
+function formFor(
+  standing: VaultStatus,
+  rest: Pick<Open, "failure" | "biometric">,
+): OpenDialog {
+  return standing.state === "unconfigured"
+    ? { kind: "setup", busy: false, standing, ...rest }
+    : { kind: "unlock", busy: false, standing, way: "password", ...rest }
+}
+function refused(
+  tried: OpenDialog,
+  standing: VaultStatus,
+  failure: VaultFailure,
+  biometric: BiometricStatus | undefined,
+): OpenDialog {
+  const kept = biometric ? { biometric } : {}
+  if (tried.kind === "new-password" && standing.state === "unlocked")
+    return { kind: "new-password", busy: false, standing, failure, ...kept }
+  if (standing.state === "unconfigured" && failure === "vault_recovery_code_needed")
+    return { kind: "setup", busy: false, standing, needsCode: true, ...kept }
+  const form = formFor(standing, {
+    ...(failure === "biometric_cancelled" ? {} : { failure }),
+    ...kept,
+  })
+  if (form.kind !== "unlock") return form
+  const byCode =
+    failure === "vault_device_key_missing" ||
+    (tried.kind === "unlock" && tried.way === "code")
+  return byCode ? { ...form, way: "code" } : form
 }
 function reason(cause: unknown): VaultFailure {
   return cause instanceof VaultRefusal ? cause.code : "vault_unavailable"

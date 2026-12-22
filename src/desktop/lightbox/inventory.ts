@@ -191,7 +191,7 @@ export const inventory: Inventory = {
     "Shared work",
     "Lead not listed",
   ],
-  "Onboarding/Setup gate": ["Agents mixed", "Vault passphrase", "Touch ID"],
+  "Onboarding/Setup gate": ["Agents mixed", "Vault password", "Touch ID"],
   "Panel/Tray": ["Tray", "Quiet"],
   "Chat artifacts/Artifact view": [
     "Opened from a chat",

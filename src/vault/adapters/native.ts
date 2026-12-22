@@ -7,28 +7,47 @@ import {
   type VaultSource,
   type VaultFailure,
   type VaultState,
+  type VaultStatus,
 } from "../application/ports"
 import {
   VaultErrorCode,
   VaultState as States,
   VaultPassphraseChangeState,
 } from "@nessa/client"
-let statusRead: Promise<VaultState> | undefined
+let statusRead: Promise<VaultStatus> | undefined
 /** Native windows share the host's retained child, across onboarding/reloads. */
 export const nativeVault: VaultSource = {
   status: () => {
     // React mount replay and focus can ask together. Only this secret-free read
     // is coalesced; setup/unlock/lock are never queued or replayed.
     if (!statusRead)
-      statusRead = call("status").finally(() => {
-        statusRead = undefined
-      })
+      statusRead = call("status")
+        .then(standing)
+        .finally(() => {
+          statusRead = undefined
+        })
     return statusRead
   },
-  setup: (passphrase, remember) => call("setup", passphrase, remember),
-  unlock: (passphrase, remember) => call("unlock", passphrase, remember),
-  changePassphrase: (passphrase) => call("changePassphrase", passphrase),
-  lock: () => call("lock"),
+  setup: (passphrase, remember) => moved("setup", { passphrase }, remember),
+  unlock: (passphrase, remember) => moved("unlock", { passphrase }, remember),
+  changePassphrase: async (passphrase) => {
+    const status = await call("changePassphrase", { passphrase })
+    if (
+      Object.keys(status).length !== 1 ||
+      status.state !== VaultPassphraseChangeState.Locked
+    )
+      throw new VaultRefusal(lost("changePassphrase"))
+    return status.state
+  },
+  makeRecoveryCode: async () => {
+    const { code } = await call("makeRecoveryCode")
+    if (typeof code !== "string" || code === "")
+      throw new VaultRefusal("vault_unavailable")
+    return code
+  },
+  confirmRecoveryCode: (code) => moved("confirmRecoveryCode", { code }),
+  unlockWithRecoveryCode: (code) => moved("unlockWithRecoveryCode", { code }),
+  lock: () => moved("lock"),
   biometrics: {
     status: () => biometricStatus("status"),
     unlock: async () => {
@@ -40,29 +59,48 @@ export const nativeVault: VaultSource = {
           throw new VaultRefusal(cause as (typeof biometricFailures)[number])
         refuse(cause, "vault_unavailable")
       }
-      return reply(raw, "unlock", "vault_unavailable")
+      return standing(reply(raw, "status", "vault_unavailable")).state
     },
     forget: () => biometricStatus("forget"),
   } satisfies VaultBiometrics,
 }
-async function call(
-  operation: "status" | "setup" | "unlock" | "lock" | "changePassphrase",
-  passphrase?: string,
+type Operation = Parameters<typeof vaultCommand>[0]["operation"]
+type Typed = { readonly passphrase: string } | { readonly code: string }
+type Fields = Record<string, unknown>
+
+function lost(operation: Operation): VaultFailure {
+  switch (operation) {
+    case "changePassphrase":
+      return "vault_change_not_confirmed"
+    case "confirmRecoveryCode":
+      return "vault_recovery_code_not_confirmed"
+    default:
+      return "vault_unavailable"
+  }
+}
+async function moved(
+  operation: Operation,
+  typed?: Typed,
   remember?: boolean,
 ): Promise<VaultState> {
+  return standing(await call(operation, typed, remember), lost(operation)).state
+}
+async function call(
+  operation: Operation,
+  typed?: Typed,
+  remember?: boolean,
+): Promise<Fields> {
   let raw: unknown
-  const unknown =
-    operation === "changePassphrase" ? "vault_change_not_confirmed" : "vault_unavailable"
   try {
     raw = await vaultCommand({
       operation,
-      ...(passphrase === undefined ? {} : { passphrase }),
+      ...typed,
       ...(remember ? { remember: true } : {}),
     })
   } catch (cause) {
-    refuse(cause, unknown)
+    refuse(cause, lost(operation))
   }
-  return reply(raw, operation, unknown)
+  return reply(raw, operation === "makeRecoveryCode" ? "made" : "status", lost(operation))
 }
 /** Only the native command's closed serialized refusal codes are trusted;
  * arbitrary errors can follow delivery and must remain unconfirmed. */
@@ -76,6 +114,8 @@ function refuse(cause: unknown, unknown: VaultFailure): never {
       throw new VaultRefusal("vault_unavailable")
     case "vault_change_not_confirmed":
       throw new VaultRefusal("vault_change_not_confirmed")
+    case "vault_recovery_code_not_confirmed":
+      throw new VaultRefusal("vault_recovery_code_not_confirmed")
     default:
       throw new VaultRefusal(unknown)
   }
@@ -100,54 +140,46 @@ async function biometricStatus(operation: "status" | "forget"): Promise<Biometri
     ? { available, saved: available && saved }
     : { available: false, saved: false }
 }
-function reply(
-  raw: unknown,
-  operation: "status" | "setup" | "unlock" | "lock" | "changePassphrase",
-  unknown: VaultFailure,
-): VaultState {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+function isFields(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+function reply(raw: unknown, holds: "status" | "made", unknown: VaultFailure): Fields {
+  if (!isFields(raw) || Object.keys(raw).length !== 2 || !Object.hasOwn(raw, "ok"))
     throw new VaultRefusal(unknown)
-  const value = raw as Record<string, unknown>
-  if (
-    Object.hasOwn(value, "ok") &&
-    value.ok === true &&
-    Object.keys(value).length === 2 &&
-    Object.hasOwn(value, "status") &&
-    typeof value.status === "object" &&
-    value.status !== null
-  ) {
-    const status = value.status as Record<string, unknown>
-    const state = Object.hasOwn(status, "state") ? status.state : undefined
-    if (
-      !Array.isArray(status) &&
-      (operation === "changePassphrase"
-        ? Object.keys(status).length === 1 && state === VaultPassphraseChangeState.Locked
-        : Object.values(States).some((known) => known === state) && standing(status))
-    )
-      return state as VaultState
-  }
-  const code = Object.hasOwn(value, "code") ? value.code : undefined
-  if (
-    !Object.hasOwn(value, "ok") ||
-    value.ok !== false ||
-    Object.keys(value).length !== 2
-  )
-    throw new VaultRefusal(unknown)
+  if (raw.ok === true && Object.hasOwn(raw, holds) && isFields(raw[holds]))
+    return raw[holds]
+  const code = raw.ok === false && Object.hasOwn(raw, "code") ? raw.code : undefined
   throw new VaultRefusal(
     Object.values(VaultErrorCode).some((known) => known === code)
       ? (code as VaultFailure)
       : unknown,
   )
 }
-function standing(status: Record<string, unknown>): boolean {
-  const { shortPassword, retryAfterSeconds, recoveryCodeSetAt } = status
+function standing(
+  status: Fields,
+  unknown: VaultFailure = "vault_unavailable",
+): VaultStatus {
   const has = (key: string) => Object.hasOwn(status, key)
-  return (
-    has("shortPassword") &&
-    typeof shortPassword === "boolean" &&
-    has("retryAfterSeconds") &&
-    Number.isSafeInteger(retryAfterSeconds) &&
-    (!has("recoveryCodeSetAt") || Number.isSafeInteger(recoveryCodeSetAt)) &&
-    Object.keys(status).length === (has("recoveryCodeSetAt") ? 4 : 3)
+  const state = Object.values(States).find(
+    (known) => has("state") && known === status.state,
   )
+  const { shortPassword, retryAfterSeconds, recoveryCodeSetAt } = status
+  if (
+    state === undefined ||
+    typeof shortPassword !== "boolean" ||
+    typeof retryAfterSeconds !== "number" ||
+    !Number.isSafeInteger(retryAfterSeconds) ||
+    !(
+      recoveryCodeSetAt === undefined ||
+      (typeof recoveryCodeSetAt === "number" && Number.isSafeInteger(recoveryCodeSetAt))
+    ) ||
+    Object.keys(status).length !== (has("recoveryCodeSetAt") ? 4 : 3)
+  )
+    throw new VaultRefusal(unknown)
+  return {
+    state,
+    shortPassword,
+    retryAfterSeconds,
+    ...(recoveryCodeSetAt === undefined ? {} : { recoveryCodeSetAt }),
+  }
 }

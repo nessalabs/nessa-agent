@@ -16,7 +16,7 @@ describe("native vault transport", () => {
     expect(second).toBe(first)
     expect(host.vaultCommand).toHaveBeenCalledTimes(1)
     resolve({ ok: true, status: { state: "unlocked", ...standing } })
-    expect(await first).toBe("unlocked")
+    expect(await first).toEqual({ state: "unlocked", ...standing })
     host.vaultCommand.mockResolvedValue({
       ok: true,
       status: { state: "unlocked", ...standing },
@@ -136,5 +136,45 @@ describe("native Touch ID transport", () => {
     })
     host.vaultBiometrics.mockRejectedValueOnce("a private native message")
     await expect(biometrics.unlock()).rejects.toMatchObject({ code: "vault_unavailable" })
+  })
+})
+
+describe("the recovery code", () => {
+  const status = { state: "unlocked", ...standing, recoveryCodeSetAt: 1_798_000_000_000 }
+  it("[VAULTSCREEN-008|test|native-operations] passes each step to the app once", async () => {
+    host.vaultCommand.mockClear()
+    host.vaultCommand.mockResolvedValueOnce({ ok: true, made: { code: "AAAA-BBBB" } })
+    expect(await nativeVault.makeRecoveryCode()).toBe("AAAA-BBBB")
+    host.vaultCommand.mockResolvedValue({ ok: true, status })
+    await nativeVault.confirmRecoveryCode("AAAA-BBBB")
+    expect(await nativeVault.unlockWithRecoveryCode("AAAA-BBBB")).toBe("unlocked")
+    expect(await nativeVault.status()).toEqual(status)
+    expect(host.vaultCommand.mock.calls).toEqual([
+      [{ operation: "makeRecoveryCode" }],
+      [{ operation: "confirmRecoveryCode", code: "AAAA-BBBB" }],
+      [{ operation: "unlockWithRecoveryCode", code: "AAAA-BBBB" }],
+      [{ operation: "status" }],
+    ])
+    host.vaultCommand.mockResolvedValueOnce({
+      ok: false,
+      code: "vault_wrong_recovery_code",
+    })
+    await expect(nativeVault.unlockWithRecoveryCode("AAAA")).rejects.toMatchObject({
+      code: "vault_wrong_recovery_code",
+    })
+  })
+  it("[VAULTSCREEN-008|test|native-lost-confirmation] never sends a lost confirmation again", async () => {
+    host.vaultCommand.mockReset()
+    host.vaultCommand.mockRejectedValueOnce(new Error("synthetic lost response"))
+    host.vaultCommand.mockResolvedValueOnce({ ok: true, status: { state: "unlocked" } })
+    for (let i = 0; i < 2; i += 1)
+      await expect(nativeVault.confirmRecoveryCode("AAAA-BBBB")).rejects.toMatchObject({
+        code: "vault_recovery_code_not_confirmed",
+      })
+    expect(host.vaultCommand).toHaveBeenCalledTimes(2)
+    host.vaultCommand.mockResolvedValueOnce({ ok: true, made: {} })
+    await expect(nativeVault.makeRecoveryCode()).rejects.toMatchObject({
+      code: "vault_unavailable",
+    })
   })
 })

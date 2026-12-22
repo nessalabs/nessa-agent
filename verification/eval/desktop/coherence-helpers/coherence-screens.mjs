@@ -837,11 +837,16 @@ export const screens = [
   })),
   ...[
     "setup",
+    "setup-long",
+    "setup-code",
     "unlock",
+    "unlock-code",
     "waiting",
     "key-missing",
+    "new-password",
     "unavailable",
     "change",
+    "change-code",
     "change-finished",
   ].map((view) => ({
     name: `vault-${view}`,
