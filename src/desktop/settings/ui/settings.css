@@ -1907,9 +1907,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .settings-decisions-wait .settings-decisions-amount[aria-invalid="true"] {
   border-color: var(--destructive);
 }
-.settings-decisions-problem {
-  color: var(--destructive);
-}
 /* Terminal › Resume: a program rule's fields, under its row's name. */
 .settings-terminal-rule-form {
   display: flex;
@@ -1947,6 +1944,9 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   /* A dialog is portaled outside the desktop surface that defines its tones. */
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
+}
+.settings-boat-note.settings-decisions-problem {
+  color: var(--destructive);
 }
 @media (max-width: 480px) {
   .settings-boat-fields {
