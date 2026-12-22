@@ -1,5 +1,6 @@
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import type { CloudPart } from "../../cloud/application/ports"
+import type { BringFrom, Brought } from "../model/bring"
 import type { PageClash } from "../model/clash"
 import type {
   ContentCopies,
@@ -23,4 +24,5 @@ export interface PublishSource extends CloudPart<PageChange> {
   clash(pageId: string): Promise<PageClash | null>
   visits(pageId: string, span: VisitSpan): Promise<readonly VisitDay[]>
   contentCopies(pageId: string, after?: string): Promise<ContentCopies>
+  bring(requestId: string, from: BringFrom): Promise<Brought>
 }

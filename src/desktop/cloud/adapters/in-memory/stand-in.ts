@@ -19,6 +19,7 @@ export interface StandInPorts {
 export interface StandIn<Change> {
   readonly answer: <T>(read: () => T) => Promise<T>
   readonly change: (requestId: string, change: Change) => Promise<void>
+  readonly once: <T>(requestId: string, asked: unknown, run: () => T) => Promise<T>
   readonly follow: (changed: () => void) => () => void
   readonly tell: () => void
 }
@@ -41,7 +42,7 @@ export function standIn<Change>(
   { after, weather = () => fine }: StandInPorts,
   apply: (change: Change) => void,
 ): StandIn<Change> {
-  const done = new Map<string, string>()
+  const done = new Map<string, { readonly asked: string; readonly gave: unknown }>()
   const listeners = new Set<() => void>()
   const tell = () => {
     for (const listener of [...listeners]) listener()
@@ -55,18 +56,21 @@ export function standIn<Change>(
     afterwards(met)
     return value
   }
+  const once = <T>(requestId: string, wanted: unknown, run: () => T) =>
+    inWeather(() => {
+      const asked = JSON.stringify(wanted)
+      const already = done.get(requestId)
+      if (already?.asked === asked) return already.gave as T
+      if (already !== undefined) throw new CloudRefused({ kind: "not_allowed" })
+      const gave = run()
+      done.set(requestId, { asked, gave })
+      tell()
+      return gave
+    })
   return {
     answer: inWeather,
-    change: (requestId, change) =>
-      inWeather(() => {
-        const asked = JSON.stringify(change)
-        const already = done.get(requestId)
-        if (already === asked) return
-        if (already !== undefined) throw new CloudRefused({ kind: "not_allowed" })
-        apply(change)
-        done.set(requestId, asked)
-        tell()
-      }),
+    once,
+    change: (requestId, change) => once(requestId, change, () => apply(change)),
     follow: (changed) => {
       listeners.add(changed)
       return () => listeners.delete(changed)

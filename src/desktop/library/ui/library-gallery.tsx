@@ -1,169 +1,26 @@
-import { useEffect, useRef, type ReactNode } from "react"
-import { DropdownMenuItem, DropdownMenuSeparator } from "@nessa-ui/react/dropdown-menu"
-import {
-  SegmentedControl,
-  SegmentedControlOption,
-} from "@nessa-ui/react/segmented-control"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNow } from "../../../clock"
-import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  MenuRadioGroup,
-  MenuRadioItem,
-} from "../../ui/menu"
+import { DesktopIcon } from "../../ui/icons"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectGateways } from "../../workspace/adapters/store/selectors"
-import { pageNames } from "../../workspace/model/sidebar-view"
+import type { LibraryKind } from "../../workspace/model/artifact-library"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
-import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
-import {
-  appChoiceName,
-  appOfChoice,
-  appOffers,
-  anyApp,
-  fromChoices,
-  fromNames,
-  kindNames,
-  projectOf,
-  typeNames,
-  typeOffers,
-  type LibraryFrom,
-  type LibraryQuestion,
-  type LibraryType,
-} from "../model/library-ask"
+import { pageNames } from "../../workspace/model/sidebar-view"
+import { kindNames, projectOf, type LibraryQuestion } from "../model/library-ask"
 import {
   hasMore,
   reading,
   refusedGateways,
-  rowsDrawn,
   stillAdding,
   type LibraryFeed,
 } from "../model/library-feed"
-import { fileOf, rowKey, sessionOf, whenOf, type LibraryRow } from "../model/library-row"
-import type { LibraryKind } from "../../workspace/model/artifact-library"
-
-export type LibraryLayout = "grid" | "list"
-
-export interface RowActions {
-  readonly open: (row: LibraryRow) => void
-  readonly goToChat: (row: LibraryRow) => void
-  readonly deleted: () => void
-}
-
-export function LibraryFilters({
-  question,
-  onQuestion,
-  feed,
-  layout,
-  onLayout,
-}: {
-  question: LibraryQuestion
-  onQuestion: (question: LibraryQuestion) => void
-  feed: LibraryFeed
-  layout: LibraryLayout
-  onLayout: (layout: LibraryLayout) => void
-}) {
-  const apps = appOffers(feed.apps, rowsDrawn(feed), question.app)
-  return (
-    <div className="library-filters">
-      <FilterMenu
-        label={typeNames[question.type]}
-        name="Type"
-        value={question.type}
-        choices={typeOffers(feed.kinds, question.type)}
-        nameOf={(type) => typeNames[type]}
-        icons={typeIcons}
-        onChoose={(type: LibraryType) => onQuestion({ ...question, type })}
-      />
-      {apps.length > 0 ? (
-        <FilterMenu
-          label={appChoiceName(question.app ?? anyApp)}
-          name="App"
-          value={question.app ?? anyApp}
-          choices={apps}
-          nameOf={appChoiceName}
-          onChoose={(choice: string) =>
-            onQuestion({ ...question, app: appOfChoice(choice) })
-          }
-        />
-      ) : null}
-      <FilterMenu
-        label={fromNames[question.from]}
-        name="From"
-        value={question.from}
-        choices={fromChoices}
-        nameOf={(from) => fromNames[from]}
-        onChoose={(from: LibraryFrom) => onQuestion({ ...question, from })}
-      />
-      <SegmentedControl
-        mode="radio"
-        aria-label="Show artifacts as"
-        className="library-layout"
-        value={layout}
-        onValueChange={(value) => onLayout(value === "list" ? "list" : "grid")}
-      >
-        <SegmentedControlOption value="grid" aria-label="Grid">
-          <GridGlyph />
-        </SegmentedControlOption>
-        <SegmentedControlOption value="list" aria-label="List">
-          <ListGlyph />
-        </SegmentedControlOption>
-      </SegmentedControl>
-    </div>
-  )
-}
-
-function FilterMenu<T extends string>({
-  label,
-  name,
-  value,
-  choices,
-  nameOf,
-  icons,
-  onChoose,
-}: {
-  label: string
-  name: string
-  value: T
-  choices: readonly T[]
-  nameOf: (choice: T) => string
-  icons?: Readonly<Record<T, DesktopIconRole>>
-  onChoose: (value: T) => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="library-filter"
-          aria-label={`${name}: ${label}`}
-          data-library-filter={name.toLowerCase()}
-        >
-          <span>{label}</span>
-          <DesktopIcon name="chevronDown" size={12} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="library-filter-menu">
-        <MenuRadioGroup
-          value={value}
-          onValueChange={(next) => {
-            const picked = choices.find((choice) => choice === next)
-            if (picked !== undefined) onChoose(picked)
-          }}
-        >
-          {choices.map((choice) => (
-            <MenuRadioItem key={choice} value={choice}>
-              {icons ? <DesktopIcon name={icons[choice]} /> : null}
-              {nameOf(choice)}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
+import { rowKey, whenOf, type LibraryRow } from "../model/library-row"
+import { whereNote } from "../model/library-where"
+import { kindIcons } from "./kind-icons"
+import type { LibraryLayout } from "./library-filters"
+import { RowShell, type RowActions } from "./library-row-menu"
+import { useFocusKept } from "./use-focus-kept"
+import type { LibraryShelf } from "./use-library-shelf"
 
 export function LibraryResults({
   question,
@@ -171,6 +28,7 @@ export function LibraryResults({
   layout,
   scoped,
   actions,
+  shelf,
   onMore,
 }: {
   question: LibraryQuestion
@@ -178,9 +36,10 @@ export function LibraryResults({
   layout: LibraryLayout
   scoped: boolean
   actions: RowActions
+  shelf: LibraryShelf
   onMore: () => void
 }) {
-  const rows = rowsDrawn(feed)
+  const { rows, places, place } = shelf
   const now = useNow(60_000)
   const channels = useWorkspaceSelector(selectChannels)
   const whereOf = (row: LibraryRow) =>
@@ -193,53 +52,84 @@ export function LibraryResults({
     const where = whereOf(row)
     return where ? `${where} · ${when}` : when
   }
+  const noteOf = (row: LibraryRow) => {
+    const note = whereNote(row, places.known, place.where)
+    return note === undefined ? "" : `${note} · `
+  }
+  const focus = useFocusKept(useMemo(() => rows.map(rowKey), [rows]))
   const loading = reading(feed)
+  const unread = places.unread && (place.where !== "any" || places.busy)
   return (
     <>
-      {rows.length === 0 && !loading && !hasMore(feed) ? (
-        <p className="library-empty">
-          {question.query !== "" ||
-          question.type !== "any" ||
-          question.from !== "anyone" ||
-          question.app !== null
-            ? "Nothing matches."
-            : "Nothing published yet."}
+      {rows.length === 0 &&
+      shelf.tiles.length === 0 &&
+      !loading &&
+      !hasMore(feed) &&
+      !shelf.whereUnknown ? (
+        <p className="library-empty">{emptyWords(shelf)}</p>
+      ) : null}
+      {unread ? (
+        <p className="library-note library-unread">
+          Couldn’t read where your artifacts are.{" "}
+          <button type="button" className="library-again" onClick={places.retry}>
+            Try again
+          </button>
         </p>
       ) : null}
       {layout === "grid" ? (
-        <ul role="list" className="library-grid" data-library-results="grid">
+        <ul role="list" className="library-grid" data-library-results="grid" {...focus}>
           {rows.map((row) => (
             <li key={rowKey(row)}>
-              <ArtifactCard row={row} meta={metaOf(row)} actions={actions} />
+              <ArtifactCard
+                row={row}
+                meta={`${noteOf(row)}${metaOf(row)}`}
+                actions={actions}
+                shelf={shelf}
+              />
             </li>
           ))}
         </ul>
       ) : (
-        <ul role="list" className="library-list" data-library-results="list">
+        <ul role="list" className="library-list" data-library-results="list" {...focus}>
           {rows.map((row) => (
             <li key={rowKey(row)}>
               <ArtifactListRow
                 row={row}
+                note={noteOf(row)}
                 project={whereOf(row)}
                 when={whenOf(row, question.sort, now)}
                 actions={actions}
+                shelf={shelf}
               />
             </li>
           ))}
         </ul>
       )}
-      <FeedFoot feed={feed} onMore={onMore} />
+      <FeedFoot feed={feed} waiting={shelf.whereUnknown} onMore={onMore} />
     </>
   )
 }
 
-function FeedFoot({ feed, onMore }: { feed: LibraryFeed; onMore: () => void }) {
+function emptyWords({ narrowed, place }: LibraryShelf): string {
+  if (narrowed) return "Nothing matches."
+  return place.folder === null ? "No artifacts yet." : "This folder is empty."
+}
+
+export function FeedFoot({
+  feed,
+  waiting,
+  onMore,
+}: {
+  feed: LibraryFeed
+  waiting: boolean
+  onMore: () => void
+}) {
   const sentinel = useRef<HTMLDivElement>(null)
   const more = hasMore(feed)
   const gateways = useWorkspaceSelector(selectGateways)
   useEffect(() => {
     const node = sentinel.current
-    if (!node || !more) return
+    if (!node || !more || waiting) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) onMore()
@@ -248,7 +138,7 @@ function FeedFoot({ feed, onMore }: { feed: LibraryFeed; onMore: () => void }) {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [more, onMore, feed.shown.length])
+  }, [more, waiting, onMore, feed.shown.length])
   const refused = refusedGateways(feed)
   const label = (gatewayId: string) =>
     gateways.find((gateway) => gateway.gatewayId === gatewayId)?.label ?? gatewayId
@@ -275,14 +165,23 @@ function ArtifactCard({
   row,
   meta,
   actions,
+  shelf,
 }: {
   row: LibraryRow
   meta: string
   actions: RowActions
+  shelf: LibraryShelf
 }) {
   const title = artifactTitleOf(row.name)
   return (
-    <div className="library-card" data-library-card={row.name}>
+    <RowShell
+      row={row}
+      actions={actions}
+      shelf={shelf}
+      className="library-card"
+      data-library-card={row.name}
+      moreClassName="library-card-more"
+    >
       <button
         type="button"
         className="library-card-open"
@@ -297,25 +196,35 @@ function ArtifactCard({
           <span className="library-card-meta">{meta}</span>
         </span>
       </button>
-      <RowMenu row={row} actions={actions} className="library-card-more" />
-    </div>
+    </RowShell>
   )
 }
 
 function ArtifactListRow({
   row,
+  note,
   project,
   when,
   actions,
+  shelf,
 }: {
   row: LibraryRow
+  note: string
   project: string
   when: string
   actions: RowActions
+  shelf: LibraryShelf
 }) {
   const title = artifactTitleOf(row.name)
   return (
-    <div className="library-row" data-library-row={row.name}>
+    <RowShell
+      row={row}
+      actions={actions}
+      shelf={shelf}
+      className="library-row"
+      data-library-row={row.name}
+      moreClassName="library-row-more"
+    >
       <button
         type="button"
         className="library-row-open"
@@ -326,62 +235,15 @@ function ArtifactListRow({
         </span>
         <span className="library-row-text">
           <span className="library-row-title">{title}</span>
-          <span className="library-row-chat">{row.chatTitle ?? kindNames[row.kind]}</span>
+          <span className="library-row-chat">
+            {note}
+            {row.chatTitle ?? kindNames[row.kind]}
+          </span>
         </span>
         <span className="library-row-project">{project}</span>
         <span className="library-row-when">{when}</span>
       </button>
-      <RowMenu row={row} actions={actions} className="library-row-more" />
-    </div>
-  )
-}
-
-function RowMenu({
-  row,
-  actions,
-  className,
-}: {
-  row: LibraryRow
-  actions: RowActions
-  className: string
-}) {
-  const sessionId = sessionOf(row)
-  const { menu, dialogs } = useOutputsMenu({
-    sessionId,
-    file: fileOf(row),
-    refresh: false,
-    onDeleted: actions.deleted,
-  })
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className={className}
-            aria-label={`More for ${artifactTitleOf(row.name)}`}
-          >
-            <DesktopIcon name="moreHorizontal" size={15} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="library-row-menu">
-          <DropdownMenuItem data-library-action="open" onSelect={() => actions.open(row)}>
-            <DesktopIcon name="open" size={16} aria-hidden="true" />
-            <span>Open</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-library-action="chat"
-            onSelect={() => actions.goToChat(row)}
-          >
-            <DesktopIcon name="newSession" size={16} aria-hidden="true" />
-            <span>Go to chat</span>
-          </DropdownMenuItem>
-          {menu ? <DropdownMenuSeparator /> : null}
-          {menu}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {dialogs}
-    </>
+    </RowShell>
   )
 }
 
@@ -457,65 +319,6 @@ function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode
   }
 }
 
-const kindIcons: Readonly<Record<LibraryKind, DesktopIconRole>> = {
-  document: "file",
-  page: "site",
-  dashboard: "dashboardKind",
-  text: "textKind",
-  word: "wordKind",
-  spreadsheet: "spreadsheetKind",
-  slides: "slidesKind",
-  pdf: "pdfKind",
-  image: "picture",
-  video: "videoKind",
-  audio: "audioKind",
-  code: "codeKind",
-  data: "dataKind",
-  archive: "archiveKind",
-  other: "otherKind",
-}
-
-const typeIcons: Readonly<Record<LibraryType, DesktopIconRole>> = {
-  any: "library",
-  ...kindIcons,
-}
-
 function KindIcon({ kind, size = 15 }: { kind: LibraryKind; size?: number }) {
   return <DesktopIcon name={kindIcons[kind]} size={size} aria-hidden="true" />
-}
-
-function GridGlyph() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      aria-hidden="true"
-    >
-      <rect x="4" y="4" width="7" height="7" rx="1.5" />
-      <rect x="13" y="4" width="7" height="7" rx="1.5" />
-      <rect x="4" y="13" width="7" height="7" rx="1.5" />
-      <rect x="13" y="13" width="7" height="7" rx="1.5" />
-    </svg>
-  )
-}
-
-function ListGlyph() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" />
-    </svg>
-  )
 }

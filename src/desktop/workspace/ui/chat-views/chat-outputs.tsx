@@ -22,6 +22,7 @@ import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
 import type { FilePart } from "../../model/transcript"
 import { ListRow } from "../../../ui/list-row"
 import { publishedKeys } from "../chrome/chat-context"
+import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
 import { SaveHeldFile } from "./save-held-file"
@@ -120,7 +121,7 @@ export function ChatOutputs({
                 hidden: frame.sidebarHidden,
                 onHiddenChange: frame.onSidebarHiddenChange,
               }}
-              menu={menu}
+              menu={menu ? <DropdownMenuItems>{menu}</DropdownMenuItems> : null}
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">

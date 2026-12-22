@@ -38,6 +38,7 @@ export interface LibraryWireRow {
   readonly app?: string
   readonly reach: LibraryReach
   readonly channelId?: string
+  readonly folderId?: string
   readonly chatTitle?: string
   readonly openedAt?: number
   readonly recentAt?: number
@@ -56,6 +57,7 @@ export interface LibraryAsk {
   readonly limit: number
   readonly cursor?: LibraryCursor
   readonly channelId?: string
+  readonly folderId?: string
   readonly reach?: LibraryReach
   readonly kind?: LibraryKind
   readonly app?: string
