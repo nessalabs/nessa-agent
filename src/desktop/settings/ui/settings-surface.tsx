@@ -13,9 +13,6 @@ export default function SettingsSurface({
   tab?: unknown
   onClose: () => void
 }) {
-  // Only a tab Settings has: anything else — a click's event handed on
-  // as the tab, say — opens it where it opens by default, rather than
-  // throwing as it renders and taking the window with it.
   const tab = isSettingsTab(asked) ? asked : undefined
   return (
     <LeaveSettings.Provider value={props.onClose}>

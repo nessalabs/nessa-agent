@@ -1,6 +1,5 @@
 import type { CallPicture } from "./call-pill"
 
-/** The pill's one line of words for a picture. */
 export function pillWords(picture: CallPicture): string {
   if (!picture.microphoneOn && picture.phase === "listening") return "Muted"
   switch (picture.phase) {

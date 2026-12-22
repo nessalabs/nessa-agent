@@ -41,7 +41,6 @@ interface SettingsHostProps {
  */
 export function useSettingsOpening(): {
   open: boolean
-  /** What it was asked to open on; `SettingsSurface` decides whether it is a tab. */
   tab: unknown
   close: () => void
 } {
