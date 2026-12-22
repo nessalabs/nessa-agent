@@ -55,6 +55,7 @@ const FAILOVER = {
 const REASON = "The project fixes warnings it touches."
 const ANSWER = `Fix it. Answered for me by my decision helper: ${REASON}`
 const PLAN = "leave billing.rs alone this week"
+const SENT = `Change of plan: ${PLAN}\n\nAbout “${LINT.question}”, answered “Fix it”.`
 
 export default story(
   {
@@ -206,7 +207,7 @@ export default story(
       await waitFor(
         async () =>
           (await client.conversation.read(lintChat)).messages.find(
-            (each) => each.userText === `Change of plan: ${PLAN}`,
+            (each) => each.userText === SENT,
           )?.status,
         isEnded,
         abort,
@@ -219,7 +220,7 @@ export default story(
       assert.equal(kept?.helperReason, REASON)
       assert.deepEqual(
         kept?.changes.map((each) => each.text),
-        [`Change of plan: ${PLAN}`],
+        [SENT],
         "the change is kept once, on the decision it follows",
       )
       assert.deepEqual(kept?.outcome, lint.outcome, "the decision is settled once")

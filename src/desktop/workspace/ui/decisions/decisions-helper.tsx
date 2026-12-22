@@ -11,6 +11,7 @@ import {
   type HelperReturn,
 } from "../../model/decision-insights"
 import { useHelperQueue, useInsightsSource } from "./decision-ports"
+import { changeOfPlan } from "../../model/follow-up"
 import { useFollowUp, type FollowUp } from "../chrome/follow-up"
 import { nearest, useRemovalFocus, type RemovalFocus } from "./removal-focus"
 import { ShowAnywayButton, ShowAnywayStatus, useShowAnyway } from "./show-anyway"
@@ -154,7 +155,7 @@ function AnsweredRow({
   const send = () => {
     const text = words.trim()
     if (!text || followUp.busy) return
-    void followUp.send(`Change of plan: ${text}`).then((sent) => {
+    void followUp.send(changeOfPlan(text, answer)).then((sent) => {
       if (!sent) return
       setChanging(false)
       if (sent === "delivered") delivered()

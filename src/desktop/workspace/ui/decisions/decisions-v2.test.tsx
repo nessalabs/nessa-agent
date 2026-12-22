@@ -1019,7 +1019,7 @@ it("[DHLP-012|test|change-follows-its-decision] Change names the decision it fol
   expect(sends(fake).map(([, message]) => message)).toEqual([
     expect.objectContaining({
       sessionId: "a",
-      text: "Change of plan: Keep the old layout",
+      text: "Change of plan: Keep the old layout\n\nAbout “Answered h1?”, answered “Yes”.",
       followUpOf: "h1",
     }),
   ])

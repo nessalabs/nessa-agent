@@ -3,6 +3,13 @@ import { messageText, type Delivery, type TurnMessage } from "./transcript"
 
 export type FollowUpProblem = "gone" | "unconfirmed" | "refused"
 
+export function changeOfPlan(
+  words: string,
+  decided: { readonly question: string; readonly answer: string },
+): string {
+  return `Change of plan: ${words}\n\nAbout “${decided.question}”, answered “${decided.answer}”.`
+}
+
 export function followUpDelivery(
   outbox: readonly TurnMessage[],
   askId: string,
