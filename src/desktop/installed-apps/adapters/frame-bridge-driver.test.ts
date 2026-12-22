@@ -71,6 +71,54 @@ function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
+  it("[APPREF-001|test|gateway-admits-before-the-window-shows] asks on the app's session before the window shows a reference", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    const reference = { kind: "chat", conversationId: "c1" }
+    const shows: number[] = []
+    const show = (id: number, code?: string) =>
+      bridge.open(id, reference, () => {
+        shows.push(id)
+        return code
+      })
+    show(1)
+    expect(shows).toEqual([])
+    await settle()
+    expect(clients[0]?.calls).toEqual([["reference.open", reference]])
+    expect(posted).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }])
+    show(2, "not_focused")
+    await settle()
+    expect(posted.at(-1)).toMatchObject({ id: 2, error: { message: "not_focused" } })
+    expect(shows).toEqual([1, 2])
+    bridge.heard(3, "reference.open", { ...reference })
+    await settle()
+    expect(shows).toEqual([1, 2])
+    show(4)
+    bridge.left()
+    await settle()
+    expect(shows).toEqual([1, 2])
+  })
+
+  it("[APPREF-001|test|gateway-admits-before-the-window-shows] shows nothing the gateway refuses", async () => {
+    const show = vi.fn()
+    const posted: unknown[] = []
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      {
+        want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
+        release: () => {},
+        call: () => Promise.reject(new NessaRpcError("not_found", "", undefined)),
+      },
+      "a",
+    )
+    bridge.opened((message) => posted.push(message))
+    bridge.open(1, { kind: "chat", conversationId: "c1" }, show)
+    await settle()
+    expect(posted).toMatchObject([{ id: 1, error: { message: "not_found" } }])
+    expect(show).not.toHaveBeenCalled()
+  })
+
   it("issues the app's credential, relays the call on the app's session, and posts the answer", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")

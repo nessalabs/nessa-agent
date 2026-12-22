@@ -1187,19 +1187,27 @@ worked example.
 
 The `state-models` job runs `scripts/spec-scope.mjs` and
 `scripts/spec-evidence.sh` on diff-affected feature files, `*_proofs.rs` crates,
-and state pages. Kani proofs are a required cached CI check (not advisory). A
-feature that predates its feature file needs one only when it changes.
+and state pages. Kani proofs and models are a required cached CI check (not
+advisory); their negative controls run on the schedule and when a model changes.
+A feature that predates its feature file needs one only when it changes.
 
 ## Adding a check to CI
 
 `.github/workflows/local-auth.yml` is the gate every pull request waits on, and
 most of its time is `rustc`. Every new check is paid on every push (and across
-three runners if placed in the matrix).
+three runners if placed in the platform steps).
 
+- **A check blocks a merge when it can find a break in what we ship.**
+  `required-checks` names those jobs, and `every-check` names all of them. A
+  slow check is split or narrowed to the changes that reach it, not dropped.
+- **Do not repeat the release build.** Work `release.yml` already does runs here
+  only when the change is to that work.
+- **One failure hides nothing.** A step that does not need the step before it
+  runs under `!cancelled()`.
 - **Reuse existing jobs.** Add Linux-only or platform-independent checks to
-  `gateway-contract`; reserve the `local-auth` matrix for platform-dependent
-  checks. Only checks triggered on PR title/body edits need a standalone
-  workflow on `edited` (`phase-lane.yml`, `visual-review.yml`,
+  `gateway-contract`; reserve the `local-auth` platform steps for
+  platform-dependent checks. Only checks triggered on PR title/body edits need a
+  standalone workflow on `edited` (`phase-lane.yml`, `visual-review.yml`,
   `pr-misses.yml`).
 - **One runner per fact ([gate 13](#gates)).** `cargo fmt --all` in
   `gateway-contract` covers every platform. Lint before test so `-D warnings`
@@ -1213,8 +1221,9 @@ three runners if placed in the matrix).
     reverse dependents; non-Rust files reach a crate only when a Rust string
     literal names them; `Cargo.toml` and shared configs reach everything. Every
     leg compiles the workspace for feature unification; Linux runs only reached
-    crates' tests. macOS/Windows always run clippy and run tests only when a
-    reached file touches platform code. When adding a new server-reaching
+    crates' tests. macOS always runs clippy and runs tests only when a
+    reached file touches platform code. Windows only has to compile; its tests
+    run nightly. When adding a new server-reaching
     `nessa-*-core` crate, register it in `RUST_TEST_PACKAGES` in
     `scripts/ci-plan.mjs` and `.github/workflows/local-auth.yml`.
   - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected

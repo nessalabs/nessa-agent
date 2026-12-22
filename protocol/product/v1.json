@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 370,
+          "maxItems": 371,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11209,7 +11209,7 @@
         "github",
         "records"
       ],
-      "description": "One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: open tabs and chats in the app's own project. readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more."
+      "description": "One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more."
     },
     "AppRecordCursor": {
       "type": "object",
@@ -11411,6 +11411,49 @@
         }
       },
       "required": ["deleted"]
+    },
+    "ReferenceKind": {
+      "type": "string",
+      "enum": ["chat"],
+      "description": "What an app's reference may name. chat: a conversation, by conversationId."
+    },
+    "ReferenceOpenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A thing the app asks the person's window to show. From an installed app's own session only, admitted by the app_call.references policy while the person leaves tabs on; a person's session is refused forbidden. A chat the app may not read and one that does not exist are both not_found.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ReferenceKind",
+          "description": "What kind of thing it names."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        }
+      },
+      "required": ["kind", "conversationId"]
+    },
+    "ReferenceOpenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The thing the app may have opened. The window that asked opens it; the gateway opens nothing.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ReferenceKind",
+          "description": "What kind of thing it names."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
+        }
+      },
+      "required": ["kind", "conversationId"]
     },
     "AppRecordErrorCode": {
       "type": "string",

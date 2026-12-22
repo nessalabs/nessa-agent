@@ -62,7 +62,6 @@ pub use infrastructure::installed_store::{
     AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
     LoweredTrust, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };
-#[cfg(feature = "disposable-store")]
 pub use infrastructure::record_json::read_record_value;
 #[cfg(feature = "disposable-store")]
 pub use infrastructure::record_store::{MAX_PAGE_RECORDS, MAX_PAGE_WIRE_BYTES};

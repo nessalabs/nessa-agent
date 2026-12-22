@@ -14,6 +14,7 @@ import {
 import { coverRegion } from "../../../ui/cover"
 import { IconButton } from "../../../ui/icon-button"
 import type { DesktopIconRole } from "../../../ui/icons"
+import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
 import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
@@ -369,6 +370,13 @@ function PlacePage({
       (region) => coverRegion(region),
     )
     return () => coverings.forEach((covering) => covering.release())
+  }, [active])
+  useLayoutEffect(() => {
+    if (active) return
+    const held = document.activeElement
+    if (!(held instanceof HTMLElement) || !layer.current?.contains(held)) return
+    held.blur()
+    return focusInFront(document, performanceFocusClock)
   }, [active])
   const name =
     label ??

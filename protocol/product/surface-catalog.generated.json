@@ -41,6 +41,10 @@
       "reason": "Only an installed app's own session reaches the app's records this way; an agent in the app's project uses its record tools."
     },
     {
+      "method": "reference.open",
+      "reason": "Only an installed app's own session asks this way, for the window that shows its page; a person or an agent names a chat to the methods that use it."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },
