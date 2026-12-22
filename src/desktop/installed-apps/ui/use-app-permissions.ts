@@ -59,6 +59,10 @@ export function useAppPermissions({
       () => step({ type: "answered", ask, reading: { kind: "unread" } }),
     )
   }, [gateway, source, appId, step])
+  const gatewayNow = useRef(gateway)
+  useLayoutEffect(() => {
+    gatewayNow.current = gateway
+  }, [gateway])
   const readNow = useRef(read)
   useLayoutEffect(() => {
     readNow.current = read
@@ -94,6 +98,7 @@ export function useAppPermissions({
           return permissionUntouched(cause)
         },
       )
+      if (gatewayNow.current !== gateway) return
       readNow.current()
       if (untouched) return
       await signInNow.current()

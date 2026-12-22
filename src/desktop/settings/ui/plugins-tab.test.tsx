@@ -1184,6 +1184,23 @@ it("[PLUGIN-019|test|off-ends-its-reach] leaves a plugin's own program alone whe
   expect(hostWindow.installedAppGrants).not.toHaveBeenCalled()
 })
 
+it("[PLUGIN-019|test|off-ends-its-reach] asks a new gateway for no sign-in when a change made on the one before it is answered late", async () => {
+  const late = held<readonly "send"[]>()
+  const read = async () => ({ requested: ["send" as const], turnedOff: [] })
+  await openStudent(permitting(read, () => late.promise))
+  await press("send")
+  const second = permitting(read)
+  await drawCatalogue(second)
+  await settle()
+  const asked = vi.mocked(second.permissions).mock.calls.length
+  hostWindow.installedAppGrants.mockClear()
+  await act(async () => late.answer(["send"]))
+  await settle()
+  expect(hostWindow.installedAppGrants).not.toHaveBeenCalled()
+  expect(second.permissions).toHaveBeenCalledTimes(asked)
+  expect(isOn("send")).toBe("true")
+})
+
 it("[PLUGIN-019|test|unread-is-not-off] says it could not read them, and reads again when asked", async () => {
   let fails = true
   await openStudent(
