@@ -11,6 +11,7 @@ fn head(artifact: &str, name: &str, version: u32, digest: &str) -> ListedArtifac
         digest: digest.to_owned(),
         recorded_at_ms: 7,
         actor: crate::application::ListedActor::Agent,
+        app: None,
         turn: None,
     }
 }
@@ -483,4 +484,187 @@ async fn spec_library_005_a_row_whose_publisher_is_no_known_kind_fails_the_walk(
         )
         .unwrap();
     assert!(store.walk(walk(None, 10)).await.is_err());
+}
+
+#[tokio::test]
+async fn spec_plugin_010_an_apps_artifact_keeps_its_app_in_the_listing() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = private(&directory).join("listing.sqlite3");
+    let store = LocalArtifactListing::open(&file).unwrap();
+    let app = nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap();
+    let saved = ListedArtifact {
+        actor: crate::application::ListedActor::Person,
+        app: Some(app.clone()),
+        ..head("b", "Sheet.md", 1, "d1")
+    };
+    publish(&store, "c1", vec![head("a", "Plan.md", 1, "d0"), saved]).await;
+    let walked = store.walk(walk(None, 10)).await.unwrap();
+    assert_eq!(
+        walked
+            .iter()
+            .map(|row| (row.artifact.artifact.as_str(), row.artifact.app.clone()))
+            .collect::<Vec<_>>(),
+        vec![("b", Some(app.clone())), ("a", None)]
+    );
+    let recents = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(recents[0].artifact.app, Some(app.clone()));
+    let facets = store
+        .chat_facets(
+            None,
+            crate::application::KindsBound {
+                chats: 10,
+                artifacts: 10,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(facets.len(), 1);
+    assert_eq!(
+        facets[0]
+            .facets
+            .iter()
+            .map(|facet| facet.app.clone())
+            .collect::<Vec<_>>(),
+        vec![None, Some(app)]
+    );
+    nessa_local_database::rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA ignore_check_constraints = ON; \
+             UPDATE artifact_listing SET app = 'Not An App' WHERE artifact = 'b';",
+        )
+        .unwrap();
+    assert!(store.walk(walk(None, 10)).await.is_err());
+}
+
+fn columns(store: &LocalArtifactListing) -> Vec<(String, String, bool)> {
+    let connection = store.connection.lock().unwrap();
+    let mut statement = connection
+        .prepare("SELECT name, type, \"notnull\" FROM pragma_table_info('artifact_listing')")
+        .unwrap();
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+const VERSION_3: &str = "CREATE TABLE listing_identity (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    incarnation TEXT NOT NULL,
+    seeded INTEGER NOT NULL CHECK (seeded IN (0, 1)),
+    last_seq INTEGER NOT NULL CHECK (last_seq >= 0),
+    last_token INTEGER NOT NULL CHECK (last_token >= 0)
+) STRICT;
+INSERT INTO listing_identity (id, incarnation, seeded, last_seq, last_token)
+VALUES (1, lower(hex(randomblob(16))), 0, 0, 0);
+CREATE TABLE artifact_owed (
+    conversation TEXT PRIMARY KEY NOT NULL,
+    token INTEGER NOT NULL
+) STRICT;
+CREATE INDEX artifact_owed_token ON artifact_owed (token);
+CREATE TABLE artifact_listing (
+    conversation TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_folded TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    size INTEGER NOT NULL CHECK (size > 0),
+    version INTEGER NOT NULL CHECK (version > 0),
+    digest TEXT NOT NULL,
+    recorded_at_ms INTEGER NOT NULL,
+    actor_kind TEXT NOT NULL CHECK (actor_kind IN ('agent', 'person')),
+    turn TEXT,
+    seq INTEGER NOT NULL UNIQUE,
+    recent_ms INTEGER NOT NULL,
+    PRIMARY KEY (conversation, artifact)
+) STRICT;
+CREATE INDEX artifact_listing_recent ON artifact_listing (recent_ms, seq);
+CREATE TABLE artifact_opened (
+    person TEXT NOT NULL,
+    conversation TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    opened_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (person, conversation, artifact)
+) STRICT;
+CREATE INDEX artifact_opened_recent ON artifact_opened (person, opened_at_ms);
+CREATE INDEX artifact_opened_row ON artifact_opened (conversation, artifact);
+PRAGMA user_version = 3;";
+
+#[tokio::test]
+async fn spec_plugin_010_a_version_3_listing_keeps_its_opened_marks_and_is_owed_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = private(&directory).join("listing.sqlite3");
+    drop(LocalArtifactListing::open(&path).unwrap());
+    {
+        let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "DROP TABLE listing_identity; DROP TABLE artifact_owed; \
+                 DROP TABLE artifact_listing; DROP TABLE artifact_opened;",
+            )
+            .unwrap();
+        connection.execute_batch(VERSION_3).unwrap();
+        connection
+            .execute_batch(
+                "UPDATE listing_identity SET incarnation = 'kept', seeded = 1, last_seq = 3, \
+                 last_token = 5; \
+                 INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
+                 media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
+                 recent_ms) VALUES \
+                 ('c1', 'a', 'A.md', 'a.md', 'text/markdown', 3, 1, 'd0', 7, 'agent', NULL, 1, 7), \
+                 ('c1', 'b', 'Sheet.md', 'sheet.md', 'text/markdown', 3, 1, 'd1', 7, 'person', \
+                  NULL, 2, 7), \
+                 ('c2', 'x', 'X.md', 'x.md', 'text/markdown', 3, 1, 'dx', 7, 'agent', NULL, 3, 7); \
+                 INSERT INTO artifact_opened (person, conversation, artifact, opened_at_ms) \
+                 VALUES ('kai', 'c1', 'b', 400000);",
+            )
+            .unwrap();
+    }
+
+    let store = LocalArtifactListing::open(&path).unwrap();
+    let fresh = LocalArtifactListing::open(&private(&directory).join("fresh.sqlite3")).unwrap();
+    assert_eq!(columns(&store), columns(&fresh));
+    assert_eq!(store.incarnation().await.unwrap(), "kept");
+    assert_eq!(store.owed().await.unwrap(), ["c1", "c2"]);
+    let token = store.owed_token("c1").await.unwrap().unwrap();
+    assert!(token > OwedToken(5));
+    assert!(store.owe("c3").await.unwrap() > store.owed_token("c2").await.unwrap().unwrap());
+
+    let app = nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap();
+    let saved = ListedArtifact {
+        actor: crate::application::ListedActor::Person,
+        app: Some(app.clone()),
+        ..head("b", "Sheet.md", 1, "d1")
+    };
+    let replaced = store
+        .replace("c1", vec![head("a", "A.md", 1, "d0"), saved], token)
+        .await
+        .unwrap();
+    assert_eq!(replaced, Replaced::Cleared);
+    let walked = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(
+        walked
+            .iter()
+            .map(|row| (
+                row.artifact.artifact.as_str(),
+                row.artifact.app.clone(),
+                row.opened_at_ms
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("b", Some(app), Some(400_000)),
+            ("x", None, None),
+            ("a", None, None)
+        ]
+    );
+    assert_eq!(
+        rows(&store),
+        [
+            row("c1", "a", 1, 1),
+            row("c2", "x", 1, 3),
+            row("c1", "b", 1, 4)
+        ]
+    );
 }

@@ -738,6 +738,10 @@
   white-space: nowrap;
 }
 
+:is(.settings, .settings-surface) [data-settings-surface="card"] {
+  --settings-group-border: 0px;
+}
+
 :is(.settings, .settings-surface)
   [data-settings-surface="card"]
   > [data-slot="settings-group-card"],

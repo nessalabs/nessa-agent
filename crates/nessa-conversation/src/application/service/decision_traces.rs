@@ -319,6 +319,7 @@ mod tests {
             background: None,
             steps: Vec::new(),
             asked_of: None,
+            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
         }
     }
 

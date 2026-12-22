@@ -392,6 +392,19 @@ against a private scripted gateway.
   (`dependencies.ts`, `main.tsx`) only where the window has a gateway.
   A remote row shows its URL and redacted authorization facts, and
   Authorize and Revoke call `mcpServers.authorize` and `mcpServers.revoke`.
+  Settings › Plugins (PLUGIN-017) is one read model over both plugin tiers:
+  `model/plugins.ts` turns the installed apps listing, the MCP servers, each
+  agent's own hooks and the cookie helpers into cards, and
+  `ui/plugins-tab.tsx` reads each through what its owner publishes
+  (`useMcpServerList` in `ui/use-mcp-servers.ts`, which Settings › MCP
+  servers uses too; `useNativeHooksChoice`; `useCookieHelpers`, over the
+  source in `adapters/cookie-helpers-source.ts` that `main.tsx` passes to
+  composition only in the desktop app) and sends
+  each card on to the page that owns it (`SettingsOpenTab`). What the person
+  could add (PLUGIN-018) is read by `useAppCatalogue` in
+  `installed-apps/ui/use-app-catalogue.ts`, and Add goes through the setup
+  sheet of `installed-apps/ui/installed-apps-context.tsx`. A card's page
+  takes the place of the Settings page title (`useOwnHeader`).
   Devices' PeerRead gateway entry (#893) is `devices/ui/add-gateway.tsx`,
   with an explicitly bounded Human reauthentication scope in
   `devices/adapters/gateway-pairing.ts`. Composition injects the connector,

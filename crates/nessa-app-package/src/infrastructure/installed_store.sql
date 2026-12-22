@@ -27,4 +27,30 @@ CREATE TABLE installed_app_setup (
     chosen_sidebar INTEGER NOT NULL DEFAULT 0 CHECK (chosen_sidebar IN (0, 1))
 ) STRICT;
 
-PRAGMA user_version = 3;
+CREATE TABLE team_approved_packages (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    manifest BLOB NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+CREATE TABLE team_approved_package_assets (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    path TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (app_id, digest, path),
+    FOREIGN KEY (app_id, digest) REFERENCES team_approved_packages(app_id, digest)
+) STRICT;
+
+CREATE TABLE team_approvals_dropped (
+    app_id TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    PRIMARY KEY (app_id, digest)
+) STRICT;
+
+CREATE TABLE team_blocked_sources (
+    source TEXT PRIMARY KEY NOT NULL
+) STRICT;
+
+PRAGMA user_version = 5;

@@ -208,6 +208,8 @@ impl PreparedNative {
     }
 }
 
+const STATEMENT_SIGNER_DIRECTORY: &str = "statement-signer";
+
 pub(super) async fn restore_statement_signer(
     namespace: &Path,
     registry: Arc<LocalCredentialStore>,
@@ -219,10 +221,21 @@ pub(super) async fn restore_statement_signer(
         .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     #[cfg(not(unix))]
     let root = namespace.to_path_buf();
-    nessa_local_storage::create_directory_beneath(&root, Path::new(PRIVATE_DIRECTORY))
+    let dir = if root.join(PRIVATE_DIRECTORY).join("gateway-key").exists()
+        || (root.join(PRIVATE_DIRECTORY).exists()
+            && !root
+                .join(STATEMENT_SIGNER_DIRECTORY)
+                .join("gateway-key")
+                .exists())
+    {
+        PRIVATE_DIRECTORY
+    } else {
+        STATEMENT_SIGNER_DIRECTORY
+    };
+    nessa_local_storage::create_directory_beneath(&root, Path::new(dir))
         .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     let keys = Arc::new(
-        FilePairingState::open(&root, Path::new(PRIVATE_DIRECTORY))
+        FilePairingState::open(&root, Path::new(dir))
             .map_err(|error| RunError::Native(NativeFailure::PrivateState(error)))?,
     );
     let identity = restore_gateway_identity(registry, keys, clock, OsEntropy)
@@ -252,6 +265,31 @@ pub(super) async fn prepare(
         .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
     #[cfg(not(unix))]
     let root = inputs.namespace.clone();
+    let statement_dir = root.join(STATEMENT_SIGNER_DIRECTORY);
+    let private_dir = root.join(PRIVATE_DIRECTORY);
+    if !private_dir.exists() && statement_dir.exists() {
+        std::fs::rename(&statement_dir, &private_dir)
+            .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+        nessa_local_storage::sync_directory(&root)
+            .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+    } else if private_dir.exists()
+        && !private_dir.join("gateway-key").exists()
+        && statement_dir.join("gateway-key").exists()
+    {
+        for file in [
+            "gateway-key",
+            "gateway-key-intent.json",
+            "gateway-key-outcome.json",
+        ] {
+            let src = statement_dir.join(file);
+            if src.exists() {
+                std::fs::rename(&src, private_dir.join(file))
+                    .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+            }
+        }
+        nessa_local_storage::sync_directory(&private_dir)
+            .map_err(|error| RunError::Native(NativeFailure::Directory(error)))?;
+    }
     for directory in [
         PRIVATE_DIRECTORY,
         PEER_DIRECTORY,

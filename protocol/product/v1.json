@@ -1597,7 +1597,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 355,
+          "maxItems": 364,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -3082,8 +3082,8 @@
     },
     "ArtifactSourceKind": {
       "type": "string",
-      "enum": ["lease", "person"],
-      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise)."
+      "enum": ["lease", "person", "app"],
+      "description": "lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them."
     },
     "ArtifactSource": {
       "type": "object",
@@ -3100,6 +3100,13 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The installed app that saved it, by app id, present exactly when kind is app."
         }
       },
       "required": ["kind"]
@@ -3273,6 +3280,14 @@
           "$ref": "#/$defs/ArtifactKind",
           "description": "Only artifacts of this kind."
         },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "Only artifacts whose newest version the installed app with this id saved (source app)."
+        },
         "query": {
           "type": "string",
           "minLength": 1,
@@ -3338,6 +3353,14 @@
         "publisher": {
           "$ref": "#/$defs/ArtifactActorKind",
           "description": "Who recorded its newest version."
+        },
+        "app": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The installed app that saved its newest version for the person, by app id (its source app); publisher is then person. Absent for any other source."
         },
         "reach": {
           "$ref": "#/$defs/ArtifactReach",
@@ -3410,6 +3433,20 @@
           "x-whole": "crates/nessa-conversation/src/application/publish_file.rs#ArtifactKind",
           "items": { "$ref": "#/$defs/ArtifactKind" },
           "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist."
+        },
+        "apps": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "x-whole": "crates/nessa-conversation/src/application/service/artifact_library.rs#LIBRARY_APPS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "description": "The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts."
         }
       },
       "required": ["rows", "whole"]
@@ -3570,6 +3607,71 @@
         }
       },
       "required": ["requestId", "artifactId", "version", "change"]
+    },
+    "ArtifactSaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The app's own project, as nessa/app-context names it."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The file name it is saved under, for people only. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character)."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["text/markdown", "text/plain"],
+          "description": "What the content is."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "description": "The file's text, at most 8 KiB of UTF-8, so the whole request fits one 64 KiB frame however its JSON is escaped."
+        }
+      },
+      "required": ["projectId", "requestId", "name", "mediaType", "content"]
+    },
+    "ArtifactSaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat the app's file was saved in, and the artifact it is.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat in the app's own project the file was saved in."
+        },
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "version": { "$ref": "#/$defs/ArtifactVersion", "description": "Its version: 1." }
+      },
+      "required": ["requestId", "conversationId", "artifactId", "version"]
     },
     "ArtifactUnpublishParams": {
       "type": "object",
@@ -6895,9 +6997,35 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["rule"],
+          "description": "Present as rule when this ask is a project rule question rather than a blocking agent decision."
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
+    },
+    "OwnerAskRuleRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Confirmed project rule cited by an ask assumption.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Identifier of the cited project rule."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Exact revision of the cited project rule when the ask was created."
+        }
+      },
+      "required": ["id", "rev"]
     },
     "OwnerAskAssumption": {
       "type": "object",
@@ -6913,8 +7041,12 @@
         },
         "basis": {
           "type": "string",
-          "enum": ["guess", "fact"],
-          "description": "guess when the agent supposed it; fact when it found it (a file, a setting, a log)."
+          "enum": ["guess", "fact", "rule"],
+          "description": "guess when the agent supposed it; fact when it found it (a file, a setting, a log); rule when it rested on a confirmed project rule."
+        },
+        "rule": {
+          "$ref": "#/$defs/OwnerAskRuleRef",
+          "description": "Cited project rule and revision when basis is rule; omitted for guess or fact."
         }
       },
       "required": ["text", "basis"]
@@ -7510,13 +7642,589 @@
           "items": { "$ref": "#/$defs/DecisionRecentRow" },
           "description": "Most recent settled decisions in the requested scope."
         },
+        "proposals": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ProjectRuleProposal" },
+          "description": "Open project rule proposals waiting for a person's review."
+        },
+        "guesses": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/DecisionAgentGuess" },
+          "description": "Most common guess assumptions agents still make in the requested scope."
+        },
+        "nextQuestion": {
+          "$ref": "#/$defs/DecisionRuleQuestion",
+          "description": "Currently open rule question for the requested scope, if one is waiting."
+        },
+        "helper": {
+          "$ref": "#/$defs/DecisionHelperSettingsState",
+          "description": "Persisted helper settings for the requested scope."
+        },
         "truncated": {
           "type": "boolean",
-          "x-continues": "projects recent",
-          "description": "Whether projects or recent rows were capped to the protocol limit."
+          "x-continues": "projects recent proposals guesses",
+          "description": "Whether projects, recent rows, proposals, or guesses were capped to the protocol limit."
         }
       },
-      "required": ["days", "totals", "projects", "recent", "truncated"]
+      "required": [
+        "days",
+        "totals",
+        "projects",
+        "recent",
+        "proposals",
+        "guesses",
+        "helper",
+        "truncated"
+      ]
+    },
+    "ProjectRuleSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Structured origin of a project rule or proposal; never carries a person's private decision reason.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "vision_doc",
+            "decision_ask",
+            "confirmed_assumption",
+            "rule_question",
+            "helper_note",
+            "manual"
+          ],
+          "description": "Category of origin that produced the rule or proposal."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Short human-readable source label shown next to the rule."
+        },
+        "askId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Decision or rule-question ask identifier when originated from an ask."
+        },
+        "assumption": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Zero-based assumption index when originated from a confirmed assumption."
+        },
+        "visionUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Link to the vision document when originated from a vision document."
+        },
+        "contentHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Content digest of the referenced vision document."
+        }
+      },
+      "required": ["kind", "label"]
+    },
+    "ProjectRuleHistoryEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One committed revision entry in a project rule's append-only history.",
+      "properties": {
+        "rev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Revision number assigned by this change."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["confirm", "edit", "retire", "decline"],
+          "description": "Transition recorded at this revision."
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Principal identifier of the person who made this change."
+        },
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in milliseconds when the change committed."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Rule statement recorded at this revision."
+        }
+      },
+      "required": ["rev", "action", "actor", "atMs", "text"]
+    },
+    "ProjectRuleRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One project rule record with its state, current revision, origin, and optional history.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Stable identifier of the rule within the project."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier owning this rule."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Short statement agents follow without asking."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["confirmed", "retired", "declined"],
+          "description": "Lifecycle state of the rule."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Monotonic revision incremented on every committed change."
+        },
+        "source": {
+          "$ref": "#/$defs/ProjectRuleSource",
+          "description": "Structured origin of this rule."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in milliseconds of the latest revision."
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ProjectRuleHistoryEntry" },
+          "description": "Append-only history of committed revisions when requested."
+        }
+      },
+      "required": ["id", "projectId", "text", "state", "rev", "source", "updatedAtMs"]
+    },
+    "ProjectRuleProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Proposed project rule waiting for a person to confirm or dismiss.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Stable identifier of the proposal."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier the proposal belongs to."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Proposed rule statement."
+        },
+        "proposer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Actor who proposed the rule."
+        },
+        "source": {
+          "$ref": "#/$defs/ProjectRuleSource",
+          "description": "Structured origin of the proposal."
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Existing rule identifier when proposing an update to a rule."
+        },
+        "baseRev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rule revision this proposal was based on (0 for a new rule)."
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the targeted rule moved past baseRev or is no longer confirmed."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix timestamp in milliseconds when the proposal was created."
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "text",
+        "proposer",
+        "source",
+        "baseRev",
+        "stale",
+        "createdAtMs"
+      ]
+    },
+    "ProjectRulesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for reading a project's rules and pending proposals.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier (channel id or default)."
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Filter the response to one rule identifier and its matching proposals."
+        },
+        "includeHistory": {
+          "type": "boolean",
+          "description": "Include per-rule revision history when true."
+        },
+        "includeInactive": {
+          "type": "boolean",
+          "description": "Include retired and declined rules in addition to confirmed rules when true."
+        }
+      },
+      "required": ["projectId"]
+    },
+    "ProjectRulesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Rules and open proposals for one project.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier."
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ProjectRuleRecord" },
+          "description": "Matching project rules at their current revisions."
+        },
+        "proposals": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/ProjectRuleProposal" },
+          "description": "Open proposals waiting for review in this project."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "rules proposals",
+          "description": "Whether rules, proposals, or per-rule history entries were capped to the protocol payload limit."
+        }
+      },
+      "required": ["projectId", "rules", "proposals", "truncated"]
+    },
+    "RuleChangeAction": {
+      "type": "string",
+      "enum": [
+        "propose",
+        "confirm",
+        "reject",
+        "edit",
+        "retire",
+        "decline",
+        "ask_question"
+      ],
+      "description": "Operation requested through rule.change."
+    },
+    "RuleChangeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for changing a project rule, proposal, or opening a rule question.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier (channel id or default)."
+        },
+        "action": {
+          "$ref": "#/$defs/RuleChangeAction",
+          "description": "Mutation to perform under Cedar action rule.change."
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Target rule identifier for edit, retire, decline, or updating proposals."
+        },
+        "proposalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Target proposal identifier when confirming or rejecting a proposal."
+        },
+        "baseRev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Expected current rule revision for compare-and-set edits, retires, declines, and proposal confirmation."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Rule or proposal text."
+        },
+        "source": {
+          "$ref": "#/$defs/ProjectRuleSource",
+          "description": "Structured origin of the rule, proposal, or rule question."
+        }
+      },
+      "required": ["projectId", "action"]
+    },
+    "RuleChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Outcome of a committed rule.change request.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier."
+        },
+        "rule": {
+          "$ref": "#/$defs/ProjectRuleRecord",
+          "description": "Updated rule record when the change committed a rule transition."
+        },
+        "proposal": {
+          "$ref": "#/$defs/ProjectRuleProposal",
+          "description": "Created or resolved proposal when the change touched a proposal."
+        },
+        "askId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier when action ask_question opened a rule question."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether rule history entries were capped to the protocol payload limit."
+        }
+      },
+      "required": ["projectId", "truncated"]
+    },
+    "DecisionHelperFlags": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Persisted helper preference flags for decisions and project rules.",
+      "properties": {
+        "askWhy": {
+          "type": "boolean",
+          "description": "Whether the decision page asks for a short reason after a correction."
+        },
+        "ruleQuestions": {
+          "type": "boolean",
+          "description": "Whether rule questions and post-reason rule offers are enabled."
+        }
+      },
+      "required": ["askWhy", "ruleQuestions"]
+    },
+    "DecisionHelperSettingsState": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Persisted helper defaults, optional project override, and CAS revision.",
+      "properties": {
+        "defaults": {
+          "$ref": "#/$defs/DecisionHelperFlags",
+          "description": "All-projects default helper settings for this person."
+        },
+        "own": {
+          "$ref": "#/$defs/DecisionHelperFlags",
+          "description": "Project-specific override when this project does not inherit defaults."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Current compare-and-set revision for helper settings in this scope."
+        }
+      },
+      "required": ["defaults", "rev"]
+    },
+    "DecisionHelperChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Keyed change to helper settings applied with compare-and-set on baseRev.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["set", "inherit", "own"],
+          "description": "set updates one flag; inherit drops a project override; own forks defaults into a project override."
+        },
+        "key": {
+          "type": "string",
+          "enum": ["askWhy", "ruleQuestions"],
+          "description": "Setting key to update when kind is set."
+        },
+        "value": {
+          "type": "boolean",
+          "description": "New boolean value when kind is set."
+        }
+      },
+      "required": ["kind"]
+    },
+    "DecisionSetHelperParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Parameters for updating helper settings with compare-and-set on baseRev.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier for a project-level override, or omitted for all-projects defaults."
+        },
+        "change": {
+          "$ref": "#/$defs/DecisionHelperChange",
+          "description": "Keyed change to apply."
+        },
+        "baseRev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Expected helper settings revision for compare-and-set."
+        }
+      },
+      "required": ["change", "baseRev"]
+    },
+    "DecisionSetHelperResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Updated helper settings after a committed decision.setHelper call.",
+      "properties": {
+        "helper": {
+          "$ref": "#/$defs/DecisionHelperSettingsState",
+          "description": "Latest helper settings and incremented revision."
+        }
+      },
+      "required": ["helper"]
+    },
+    "DecisionAgentGuess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Recurring guess assumption agents made across settled decisions.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Guess assumption statement."
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Number of settled decisions that relied on this guess."
+        }
+      },
+      "required": ["text", "count"]
+    },
+    "DecisionRuleQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Currently open rule question waiting for a person's answer.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Conversation holding the open rule question."
+        },
+        "askId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "Ask identifier of the open rule question."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "x-utf8MaxBytes": 240,
+          "description": "Question text shown to the person."
+        }
+      },
+      "required": ["conversationId", "askId", "question"]
+    },
+    "RuleChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Push notification emitted when a project's rules, proposals, or helper settings change so open views refresh.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "Project identifier whose rules or proposals changed."
+        },
+        "ruleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Rule identifier affected by the change, when applicable."
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Current revision after the change, or 0 for proposal-only changes."
+        }
+      },
+      "required": ["projectId", "rev"]
     },
     "ConversationPlanProgress": {
       "type": "object",
@@ -9993,6 +10701,10 @@
           "$ref": "#/$defs/AppTrust",
           "description": "Who vouches for this version, as the gateway decides it. A blocked version can't be set up."
         },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain the package says it comes from. Absent for a package that names none, which is a local app."
+        },
         "place": {
           "type": "string",
           "enum": ["sidebar"],
@@ -10106,7 +10818,7 @@
     "AppsPackageResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead.",
+      "description": "A verified package and its review (apps.starter, apps.read, apps.catalogueRead). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead.",
       "properties": {
         "package": { "$ref": "#/$defs/AppPackage" },
         "transfer": { "$ref": "#/$defs/AppTransfer" },
@@ -10199,7 +10911,7 @@
     "InstalledApp": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One installed app.",
+      "description": "One installed app, with its source, version and digest.",
       "properties": {
         "appId": {
           "type": "string",
@@ -10215,6 +10927,14 @@
           "maxLength": 128,
           "x-utf8MaxBytes": 128,
           "description": "The version label the package declares."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the installed version's bytes."
+        },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain the installed package says it comes from. Absent for a local app."
         },
         "conversations": {
           "type": "integer",
@@ -10235,7 +10955,7 @@
           "description": "Where its setup stands. Absent when it could not be read."
         }
       },
-      "required": ["appId", "packageVersion"]
+      "required": ["appId", "packageVersion", "digest"]
     },
     "AppsSetMountedParams": {
       "type": "object",
@@ -10349,6 +11069,69 @@
       },
       "required": ["requestId", "app"]
     },
+    "AppsUpdateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Update an installed app to another version of it (apps.update): exactly one of package and transfer, a complete transfer holding its JSON; the package names the app. Without reviewedDigest the gateway decides from Cedar's app_version.installOnCheck and what the version asks for: a version made by Nessa or approved by the team, of an app installed as one, that asks for nothing the installed version did not ask for, installs on its check alone; any other version, and every local app's, is not installed and the answer carries its review to show on the setup sheet again. With reviewedDigest the person approved that sheet: the version installs only if its digest is the one reviewed, with turnedOff as what the person left off. Either way an installed update revokes the app's credentials and stops its running chats first, keeps the app's project, its setup and its install, bumps the generation, and is recorded. A blocked version is refused app_blocked before anything is recorded. An app whose setup is not live is refused app_not_installed.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "package": { "$ref": "#/$defs/AppPackage" },
+        "transfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the package's JSON, in place of package."
+        },
+        "reviewedDigest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale."
+        },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
+        }
+      },
+      "required": ["requestId"]
+    },
+    "AppsUpdateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "review": { "$ref": "#/$defs/AppReview" },
+        "app": { "$ref": "#/$defs/InstalledApp" },
+        "turnedOff": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "description": "When the version asks again, what the person has turned off now that it still requests."
+        }
+      },
+      "required": ["requestId", "review"]
+    },
     "AppsInstalledResult": {
       "type": "object",
       "additionalProperties": false,
@@ -10379,6 +11162,238 @@
         }
       },
       "required": ["appId"]
+    },
+    "AppCatalogueEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins.",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "What the app is called: the shipped name for a version made by Nessa, its app id for a team's version."
+        },
+        "packageVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "The version label the package declares."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the version's bytes. apps.catalogueRead and apps.install name the version by it."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "What the app does, for a version made by Nessa. Absent for a team's version, whose manifest has no such field."
+        },
+        "trust": {
+          "$ref": "#/$defs/AppCatalogueTrust",
+          "description": "Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed."
+        },
+        "requestedCapabilities": {
+          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "type": "array",
+          "items": { "$ref": "#/$defs/AppCapability" },
+          "maxItems": 12,
+          "uniqueItems": true,
+          "description": "What the version asks to do in Nessa, in a fixed order."
+        },
+        "desktop": {
+          "type": "array",
+          "x-whole": "crates/nessa-app-package/src/domain/desktop.rs#DesktopRequest",
+          "items": { "$ref": "#/$defs/AppDesktopRequest" },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "What the version asks for on this computer, in a fixed order."
+        }
+      },
+      "required": [
+        "appId",
+        "name",
+        "packageVersion",
+        "digest",
+        "trust",
+        "requestedCapabilities",
+        "desktop"
+      ]
+    },
+    "AppCatalogueTrust": {
+      "type": "string",
+      "enum": ["nessa", "team"],
+      "description": "Why a version is on offer: made by Nessa, or approved by your team."
+    },
+    "AppsCatalogueResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add.",
+      "properties": {
+        "entries": {
+          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_CATALOGUE_ENTRIES",
+          "type": "array",
+          "maxItems": 264,
+          "items": { "$ref": "#/$defs/AppCatalogueEntry" },
+          "description": "The versions on offer."
+        }
+      },
+      "required": ["entries"]
+    },
+    "AppsCatalogueReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one version apps.catalogue lists, to review it on the setup sheet (apps.catalogueRead). A version not listed now is refused app_not_installed. Installing it is apps.install with these bytes and the reviewed digest.",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The listed version's digest."
+        }
+      },
+      "required": ["appId", "digest"]
+    },
+    "AppDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes."
+    },
+    "AppSource": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 253,
+      "x-utf8MaxBytes": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes."
+    },
+    "AppsApproveVersionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Approving uploads the version: exactly one of package, inline, and transfer, a complete transfer holding its JSON, verified as apps.review verifies; bytes whose app or digest are not appId and digest are refused app_review_stale and nothing is kept. The gateway keeps the verified bytes with the approval, and apps.catalogue offers them under From your team. Withdrawing names neither and removes the approval and its bytes. An approval apps.catalogue could not answer in one frame is refused app_team_rules_full. Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+        },
+        "digest": {
+          "$ref": "#/$defs/AppDigest",
+          "description": "The digest of the version's bytes, as apps.review answers it."
+        },
+        "approved": {
+          "type": "boolean",
+          "description": "true approves the version, false withdraws its approval."
+        },
+        "package": {
+          "$ref": "#/$defs/AppPackage",
+          "description": "The version's bytes, inline, when approving. Not with transfer, and never when withdrawing."
+        },
+        "transfer": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "A complete transfer holding the version's JSON, in place of package, when approving."
+        }
+      },
+      "required": ["requestId", "appId", "digest", "approved"]
+    },
+    "AppsApproveVersionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.approveVersion did. changed is false when the version already stood as asked.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "changed": { "type": "boolean", "description": "Whether the approval changed." }
+      },
+      "required": ["requestId", "changed"]
+    },
+    "AppsBlockSourceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An organization admin blocks every app whose source is this domain or lies under it, or lifts that block (apps.blockSource). Cedar decides who may, and Cedar decides from the blocks which versions may be installed. A block ends each installed app it now refuses through the same teardown as apps.uninstall, recorded with the block as its cause; an app whose teardown failed is ended by a retry.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "source": {
+          "$ref": "#/$defs/AppSource",
+          "description": "The domain to block or unblock; every source under it is covered."
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "true blocks the domain, false lifts the block."
+        }
+      },
+      "required": ["requestId", "source", "blocked"]
+    },
+    "AppsBlockSourceResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What apps.blockSource did: the apps it ended, in identity order. Empty when it lifted a block or no installed app came from the domain.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "ended": {
+          "type": "array",
+          "description": "The apps the block ended, in identity order.",
+          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "description": "The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa."
+          }
+        }
+      },
+      "required": ["requestId", "ended"]
     },
     "AppsUninstallParams": {
       "type": "object",
@@ -10787,9 +11802,11 @@
         "app_conversations_unavailable",
         "app_transfer_not_found",
         "app_transfer_mismatch",
-        "app_transfer_capacity"
+        "app_transfer_capacity",
+        "app_blocked",
+        "app_team_rules_full"
       ],
-      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends."
+      "description": "Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first."
     },
     "McpServersRevokeParams": {
       "type": "object",
@@ -11266,7 +12283,12 @@
         "agent_exited",
         "selection_changed",
         "explain_window_expired",
-        "ask_not_settled"
+        "ask_not_settled",
+        "rule_not_found",
+        "rule_stale",
+        "stale_rule_basis",
+        "rule_limit_reached",
+        "rule_question_not_allowed"
       ],
       "description": "Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_exited means the agent's process ended before it answered initialize, so nothing was sent to it (details: ConversationAgentExit, its exit code or signal); what it printed is in the gateway log only, and the same command starts it again. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. context_not_restored means the agent refused to reopen this conversation's saved session after a restart, so nothing was sent; every later message is refused the same way until conversation.startFresh carries the conversation on in a new session that is given the earlier turns. agent_unavailable means this gateway does not offer the conversation's agent right now: its catalog does not list it, it is a catalog agent not enabled here or whose launch changed since it was enabled, or its program is not installed; nothing was sent to it, and the same command fails the same way until the agent is listed, enabled and installed here; an agent already running for a launch that is no longer offered is ended at the next parking sweep (every few seconds) once it is idle with no app review waiting and no background command running (its lease ends revoked), and the next message opens the launch enabled then. A team conversation runs only agents a team sandbox can run, and asks for another with environment_unavailable, whose LeaseRefusal is agent_unavailable. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. share_comment_only: a person holding only a comment share attempted a Drive command such as sending a turn; nothing was saved or sent, and they can comment on the chat or ask the owner for use access. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. selection_changed means the agent or model changed before admission of a send, steer or model choice. model_not_offered_by_provider means the conversation's model is in the catalog but the account its agent runs on does not offer it, by the agent's own whole model list and under no provider ID the catalog names for it: nothing was sent, a record of the refusal was kept, and choosing a model the picker offers is what changes the answer."
     },
@@ -19951,17 +20973,31 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["person", "thread", "tracker"],
-          "description": "person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
+          "enum": ["person", "app", "thread", "tracker"],
+          "description": "person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github)."
         },
         "id": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The principal id, the conversation id, or the tracker's source."
+          "description": "The principal id, the app id, the conversation id, or the tracker's source."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "For an app, and only then: the principal id of the person it acted for, the one who set it up."
         }
       },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "app" } }, "required": ["kind"] },
+          "then": { "required": ["person"] },
+          "else": { "not": { "required": ["person"] } }
+        }
+      ],
       "description": "Who did something to an issue."
     },
     "IssueExternal": {

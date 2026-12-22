@@ -2,7 +2,8 @@ mod agent_tools;
 mod artifact_listing;
 mod artifacts;
 pub use artifacts::{
-    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
 };
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
@@ -17,10 +18,11 @@ mod creation;
 mod decision_log;
 pub use decision_log::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
-    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
-    DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
-    MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
+    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
+    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
+    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
+    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
+    OVERVIEW_DAYS,
 };
 #[cfg(test)]
 pub(crate) use decision_log::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
@@ -44,15 +46,22 @@ mod named_file_nudge;
 mod parent_stop;
 mod plans;
 mod principals;
+mod project_rules;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use project_rules::{
+    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
+    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
+    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
+    RULE_QUESTION_ONCE_LABEL,
+};
 mod artifact_comments;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
 mod artifact_library;
 mod artifact_opened;
 pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
     LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ,
     SHARE_READ,
 };
@@ -1287,6 +1296,8 @@ struct Inner {
     /// Acknowledges a source turn's delegation decision before target work.
     agent_tool_audit: OnceLock<Arc<dyn AgentToolAudit>>,
     voice_lease: OnceLock<Arc<dyn super::VoiceLeaseAuthority>>,
+    decision_helper_hook: OnceLock<Arc<dyn DecisionHelperHook>>,
+    rule_changes: tokio::sync::broadcast::Sender<RuleChangeNotice>,
     connector_use_audit: OnceLock<Arc<dyn crate::application::ConnectorUseAudit>>,
     /// Records each change made from Settings before it is reported.
     /// Unbound refuses those changes.
@@ -2013,6 +2024,8 @@ impl ConversationService {
                 clock,
                 agent_tool_audit: OnceLock::new(),
                 voice_lease: OnceLock::new(),
+                decision_helper_hook: OnceLock::new(),
+                rule_changes: tokio::sync::broadcast::channel(64).0,
                 connector_use_audit: OnceLock::new(),
                 before_open: OnceLock::new(),
                 settings_audit: OnceLock::new(),
@@ -2321,7 +2334,8 @@ impl ConversationService {
             Some(channel) => service.channel_owner_now(channel, &steady).await?,
             None => caller.owner(),
         };
-        let proposed = proposed_under(owner)?;
+        let proposed = proposed_under(owner)?
+            .in_project_made_for(channel.as_ref().and_then(|c| c.made_for_app().cloned()));
         service.refuse_hosted_person_work(&proposed, &caller)?;
         // Decided on the owner just read, before anything is written: a
         // channel moved to someone the caller does not reach takes no row.
@@ -5671,9 +5685,15 @@ impl ConversationService {
                 }
                 false => Vec::new(),
             };
+            let project_rules = match known {
+                true => request.user_message.project_rules().to_vec(),
+                false => service.confirmed_project_rule_contexts(&id).await?,
+            };
             let message = message
                 .sent_by(writer.sender())
                 .with_app_model_context(contexts)
+                .map_err(|_| ConversationError::InvalidInput)?
+                .with_project_rules(project_rules)
                 .map_err(|_| ConversationError::InvalidInput)?;
             if let Some(rules) = service.inner.permission_rules.get() {
                 rules.arm(
@@ -6239,6 +6259,7 @@ impl ConversationService {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
         )
     }
@@ -6555,6 +6576,8 @@ impl ConversationService {
             self.inner
                 .decision_traces
                 .settled(&self.telemetry(), id, &settled);
+            self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
+                .await;
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);

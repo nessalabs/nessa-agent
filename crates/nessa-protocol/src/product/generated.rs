@@ -1452,12 +1452,15 @@ pub enum ArtifactSourceKind {
     Lease,
     #[serde(rename = "person")]
     Person,
+    #[serde(rename = "app")]
+    App,
 }
 impl ArtifactSourceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Lease => "lease",
             Self::Person => "person",
+            Self::App => "app",
         }
     }
 }
@@ -1467,6 +1470,8 @@ pub struct ArtifactSource {
     pub kind: ArtifactSourceKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ArtifactActorKind {
@@ -1616,6 +1621,8 @@ pub struct ArtifactLibraryParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ArtifactKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -1631,6 +1638,8 @@ pub struct ArtifactLibraryRow {
     pub digest: String,
     pub recorded_at: u64,
     pub publisher: ArtifactActorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
     pub reach: ArtifactReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel_id: Option<String>,
@@ -1650,6 +1659,8 @@ pub struct ArtifactLibraryResult {
     pub whole: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<ArtifactKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apps: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1698,6 +1709,23 @@ pub struct ArtifactWriteResult {
     pub artifact_id: ArtifactId,
     pub version: ArtifactVersion,
     pub change: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSaveParams {
+    pub project_id: String,
+    pub request_id: String,
+    pub name: String,
+    pub media_type: String,
+    pub content: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactSaveResult {
+    pub request_id: String,
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2697,12 +2725,22 @@ pub struct OwnerAsk {
     pub assumptions: Option<Vec<OwnerAskAssumption>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAskRuleRef {
+    pub id: String,
+    pub rev: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OwnerAskAssumption {
     pub text: String,
     pub basis: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<OwnerAskRuleRef>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2905,7 +2943,196 @@ pub struct DecisionOverviewResult {
     pub totals: DecisionOverviewTotals,
     pub projects: Vec<DecisionProjectSummary>,
     pub recent: Vec<DecisionRecentRow>,
+    pub proposals: Vec<ProjectRuleProposal>,
+    pub guesses: Vec<DecisionAgentGuess>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_question: Option<DecisionRuleQuestion>,
+    pub helper: DecisionHelperSettingsState,
     pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRuleSource {
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumption: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRuleHistoryEntry {
+    pub rev: u64,
+    pub action: String,
+    pub actor: String,
+    pub at_ms: u64,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRuleRecord {
+    pub id: String,
+    pub project_id: String,
+    pub text: String,
+    pub state: String,
+    pub rev: u64,
+    pub source: ProjectRuleSource,
+    pub updated_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<Vec<ProjectRuleHistoryEntry>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRuleProposal {
+    pub id: String,
+    pub project_id: String,
+    pub text: String,
+    pub proposer: String,
+    pub source: ProjectRuleSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    pub base_rev: u64,
+    pub stale: bool,
+    pub created_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRulesParams {
+    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_history: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_inactive: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRulesResult {
+    pub project_id: String,
+    pub rules: Vec<ProjectRuleRecord>,
+    pub proposals: Vec<ProjectRuleProposal>,
+    pub truncated: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum RuleChangeAction {
+    #[serde(rename = "propose")]
+    Propose,
+    #[serde(rename = "confirm")]
+    Confirm,
+    #[serde(rename = "reject")]
+    Reject,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "retire")]
+    Retire,
+    #[serde(rename = "decline")]
+    Decline,
+    #[serde(rename = "ask_question")]
+    AskQuestion,
+}
+impl RuleChangeAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Propose => "propose",
+            Self::Confirm => "confirm",
+            Self::Reject => "reject",
+            Self::Edit => "edit",
+            Self::Retire => "retire",
+            Self::Decline => "decline",
+            Self::AskQuestion => "ask_question",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RuleChangeParams {
+    pub project_id: String,
+    pub action: RuleChangeAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_rev: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<ProjectRuleSource>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RuleChangeResult {
+    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<ProjectRuleRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<ProjectRuleProposal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperFlags {
+    pub ask_why: bool,
+    pub rule_questions: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperSettingsState {
+    pub defaults: DecisionHelperFlags,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<DecisionHelperFlags>,
+    pub rev: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionHelperChange {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionSetHelperParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub change: DecisionHelperChange,
+    pub base_rev: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionSetHelperResult {
+    pub helper: DecisionHelperSettingsState,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionAgentGuess {
+    pub text: String,
+    pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DecisionRuleQuestion {
+    pub conversation_id: String,
+    pub ask_id: String,
+    pub question: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RuleChanged {
+    pub project_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_id: Option<String>,
+    pub rev: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3897,6 +4124,8 @@ pub struct AppReview {
     pub desktop: Vec<AppDesktopRequest>,
     pub trust: AppTrust,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -4060,6 +4289,9 @@ pub struct AppSetupView {
 pub struct InstalledApp {
     pub app_id: String,
     pub package_version: String,
+    pub digest: AppDigest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AppSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversations: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4104,6 +4336,29 @@ pub struct AppsInstallResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsUpdateResult {
+    pub request_id: String,
+    pub review: AppReview,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<InstalledApp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_off: Option<Vec<AppCapability>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsInstalledResult {
     pub apps: Vec<InstalledApp>,
 }
@@ -4111,6 +4366,78 @@ pub struct AppsInstalledResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsReadParams {
     pub app_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppCatalogueEntry {
+    pub app_id: String,
+    pub name: String,
+    pub package_version: String,
+    pub digest: AppDigest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub trust: AppCatalogueTrust,
+    pub requested_capabilities: Vec<AppCapability>,
+    pub desktop: Vec<AppDesktopRequest>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AppCatalogueTrust {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "team")]
+    Team,
+}
+impl AppCatalogueTrust {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Team => "team",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsCatalogueResult {
+    pub entries: Vec<AppCatalogueEntry>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsCatalogueReadParams {
+    pub app_id: String,
+    pub digest: AppDigest,
+}
+pub type AppDigest = String;
+pub type AppSource = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionParams {
+    pub request_id: String,
+    pub app_id: String,
+    pub digest: AppDigest,
+    pub approved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<AppPackage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsApproveVersionResult {
+    pub request_id: String,
+    pub changed: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceParams {
+    pub request_id: String,
+    pub source: AppSource,
+    pub blocked: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AppsBlockSourceResult {
+    pub request_id: String,
+    pub ended: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4245,6 +4572,10 @@ pub enum AppsErrorCode {
     AppTransferMismatch,
     #[serde(rename = "app_transfer_capacity")]
     AppTransferCapacity,
+    #[serde(rename = "app_blocked")]
+    AppBlocked,
+    #[serde(rename = "app_team_rules_full")]
+    AppTeamRulesFull,
 }
 impl AppsErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4265,6 +4596,8 @@ impl AppsErrorCode {
             Self::AppTransferNotFound => "app_transfer_not_found",
             Self::AppTransferMismatch => "app_transfer_mismatch",
             Self::AppTransferCapacity => "app_transfer_capacity",
+            Self::AppBlocked => "app_blocked",
+            Self::AppTeamRulesFull => "app_team_rules_full",
         }
     }
 }
@@ -8761,6 +9094,8 @@ impl IssueIntent {
 pub struct IssueActor {
     pub kind: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11435,6 +11770,9 @@ pub mod product_method {
     pub const DECISION_EXPLAIN: &str = "decision.explain";
     pub const DECISION_LOG: &str = "decision.log";
     pub const DECISION_OVERVIEW: &str = "decision.overview";
+    pub const DECISION_SET_HELPER: &str = "decision.setHelper";
+    pub const PROJECT_RULES: &str = "project.rules";
+    pub const RULE_CHANGE: &str = "rule.change";
     pub const CONVERSATION_DELETE: &str = "conversation.delete";
     pub const CONVERSATION_REORDER: &str = "conversation.reorder";
     pub const ARTIFACT_READ: &str = "artifact.read";
@@ -11444,6 +11782,7 @@ pub mod product_method {
     pub const ARTIFACT_LIBRARY: &str = "artifact.library";
     pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
+    pub const ARTIFACT_SAVE: &str = "artifact.save";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
     pub const ARTIFACT_COMMENT: &str = "artifact.comment";
@@ -11491,9 +11830,14 @@ pub mod product_method {
     pub const APPS_STARTER: &str = "apps.starter";
     pub const APPS_REVIEW: &str = "apps.review";
     pub const APPS_INSTALL: &str = "apps.install";
+    pub const APPS_UPDATE: &str = "apps.update";
     pub const APPS_INSTALLED: &str = "apps.installed";
     pub const APPS_READ: &str = "apps.read";
+    pub const APPS_CATALOGUE: &str = "apps.catalogue";
+    pub const APPS_CATALOGUE_READ: &str = "apps.catalogueRead";
     pub const APPS_UNINSTALL: &str = "apps.uninstall";
+    pub const APPS_APPROVE_VERSION: &str = "apps.approveVersion";
+    pub const APPS_BLOCK_SOURCE: &str = "apps.blockSource";
     pub const APPS_SET_MOUNTED: &str = "apps.setMounted";
     pub const APPS_SET_PERMISSION: &str = "apps.setPermission";
     pub const APPS_ISSUE_CREDENTIAL: &str = "apps.issueCredential";
@@ -11754,6 +12098,7 @@ pub mod product_event {
     pub const ARTIFACT_CHANGED: &str = "artifact.changed";
     pub const TERMINAL_OUTPUT: &str = "terminal.output";
     pub const TERMINAL_LISTED: &str = "terminal.listed";
+    pub const RULE_CHANGED: &str = "rule.changed";
 }
 pub fn wire_shape_session_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
@@ -11942,7 +12287,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 355
+                items.len() <= 364
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -12028,6 +12373,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "decision.explain",
     "decision.log",
     "decision.overview",
+    "decision.setHelper",
+    "project.rules",
+    "rule.change",
     "conversation.delete",
     "conversation.reorder",
     "artifact.read",
@@ -12037,6 +12385,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.library",
     "artifact.opened",
     "artifact.revise",
+    "artifact.save",
     "artifact.comments",
     "artifact.replies",
     "artifact.comment",
@@ -12083,9 +12432,14 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "apps.starter",
     "apps.review",
     "apps.install",
+    "apps.update",
     "apps.installed",
     "apps.read",
+    "apps.catalogue",
+    "apps.catalogueRead",
     "apps.uninstall",
+    "apps.approveVersion",
+    "apps.blockSource",
     "apps.setMounted",
     "apps.setPermission",
     "apps.issueCredential",
@@ -12451,6 +12805,9 @@ pub enum ProductMethod {
     DecisionExplain,
     DecisionLog,
     DecisionOverview,
+    DecisionSetHelper,
+    ProjectRules,
+    RuleChange,
     ConversationDelete,
     ConversationReorder,
     ArtifactRead,
@@ -12460,6 +12817,7 @@ pub enum ProductMethod {
     ArtifactLibrary,
     ArtifactOpened,
     ArtifactRevise,
+    ArtifactSave,
     ArtifactComments,
     ArtifactReplies,
     ArtifactComment,
@@ -12506,9 +12864,14 @@ pub enum ProductMethod {
     AppsStarter,
     AppsReview,
     AppsInstall,
+    AppsUpdate,
     AppsInstalled,
     AppsRead,
+    AppsCatalogue,
+    AppsCatalogueRead,
     AppsUninstall,
+    AppsApproveVersion,
+    AppsBlockSource,
     AppsSetMounted,
     AppsSetPermission,
     AppsIssueCredential,
@@ -12812,6 +13175,9 @@ impl ProductMethod {
         ProductMethod::DecisionExplain,
         ProductMethod::DecisionLog,
         ProductMethod::DecisionOverview,
+        ProductMethod::DecisionSetHelper,
+        ProductMethod::ProjectRules,
+        ProductMethod::RuleChange,
         ProductMethod::ConversationDelete,
         ProductMethod::ConversationReorder,
         ProductMethod::ArtifactRead,
@@ -12821,6 +13187,7 @@ impl ProductMethod {
         ProductMethod::ArtifactLibrary,
         ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
+        ProductMethod::ArtifactSave,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
         ProductMethod::ArtifactComment,
@@ -12867,9 +13234,14 @@ impl ProductMethod {
         ProductMethod::AppsStarter,
         ProductMethod::AppsReview,
         ProductMethod::AppsInstall,
+        ProductMethod::AppsUpdate,
         ProductMethod::AppsInstalled,
         ProductMethod::AppsRead,
+        ProductMethod::AppsCatalogue,
+        ProductMethod::AppsCatalogueRead,
         ProductMethod::AppsUninstall,
+        ProductMethod::AppsApproveVersion,
+        ProductMethod::AppsBlockSource,
         ProductMethod::AppsSetMounted,
         ProductMethod::AppsSetPermission,
         ProductMethod::AppsIssueCredential,
@@ -13176,6 +13548,9 @@ impl ProductMethod {
             "decision.explain" => Some(ProductMethod::DecisionExplain),
             "decision.log" => Some(ProductMethod::DecisionLog),
             "decision.overview" => Some(ProductMethod::DecisionOverview),
+            "decision.setHelper" => Some(ProductMethod::DecisionSetHelper),
+            "project.rules" => Some(ProductMethod::ProjectRules),
+            "rule.change" => Some(ProductMethod::RuleChange),
             "conversation.delete" => Some(ProductMethod::ConversationDelete),
             "conversation.reorder" => Some(ProductMethod::ConversationReorder),
             "artifact.read" => Some(ProductMethod::ArtifactRead),
@@ -13185,6 +13560,7 @@ impl ProductMethod {
             "artifact.library" => Some(ProductMethod::ArtifactLibrary),
             "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
+            "artifact.save" => Some(ProductMethod::ArtifactSave),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
             "artifact.comment" => Some(ProductMethod::ArtifactComment),
@@ -13233,9 +13609,14 @@ impl ProductMethod {
             "apps.starter" => Some(ProductMethod::AppsStarter),
             "apps.review" => Some(ProductMethod::AppsReview),
             "apps.install" => Some(ProductMethod::AppsInstall),
+            "apps.update" => Some(ProductMethod::AppsUpdate),
             "apps.installed" => Some(ProductMethod::AppsInstalled),
             "apps.read" => Some(ProductMethod::AppsRead),
+            "apps.catalogue" => Some(ProductMethod::AppsCatalogue),
+            "apps.catalogueRead" => Some(ProductMethod::AppsCatalogueRead),
             "apps.uninstall" => Some(ProductMethod::AppsUninstall),
+            "apps.approveVersion" => Some(ProductMethod::AppsApproveVersion),
+            "apps.blockSource" => Some(ProductMethod::AppsBlockSource),
             "apps.setMounted" => Some(ProductMethod::AppsSetMounted),
             "apps.setPermission" => Some(ProductMethod::AppsSetPermission),
             "apps.issueCredential" => Some(ProductMethod::AppsIssueCredential),
@@ -13545,6 +13926,9 @@ impl ProductMethod {
             ProductMethod::DecisionExplain => "decision.explain",
             ProductMethod::DecisionLog => "decision.log",
             ProductMethod::DecisionOverview => "decision.overview",
+            ProductMethod::DecisionSetHelper => "decision.setHelper",
+            ProductMethod::ProjectRules => "project.rules",
+            ProductMethod::RuleChange => "rule.change",
             ProductMethod::ConversationDelete => "conversation.delete",
             ProductMethod::ConversationReorder => "conversation.reorder",
             ProductMethod::ArtifactRead => "artifact.read",
@@ -13554,6 +13938,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => "artifact.library",
             ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
+            ProductMethod::ArtifactSave => "artifact.save",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
             ProductMethod::ArtifactComment => "artifact.comment",
@@ -13602,9 +13987,14 @@ impl ProductMethod {
             ProductMethod::AppsStarter => "apps.starter",
             ProductMethod::AppsReview => "apps.review",
             ProductMethod::AppsInstall => "apps.install",
+            ProductMethod::AppsUpdate => "apps.update",
             ProductMethod::AppsInstalled => "apps.installed",
             ProductMethod::AppsRead => "apps.read",
+            ProductMethod::AppsCatalogue => "apps.catalogue",
+            ProductMethod::AppsCatalogueRead => "apps.catalogueRead",
             ProductMethod::AppsUninstall => "apps.uninstall",
+            ProductMethod::AppsApproveVersion => "apps.approveVersion",
+            ProductMethod::AppsBlockSource => "apps.blockSource",
             ProductMethod::AppsSetMounted => "apps.setMounted",
             ProductMethod::AppsSetPermission => "apps.setPermission",
             ProductMethod::AppsIssueCredential => "apps.issueCredential",
@@ -13910,6 +14300,9 @@ impl ProductMethod {
             ProductMethod::DecisionExplain => Some("conversation.write"),
             ProductMethod::DecisionLog => Some("conversation.write"),
             ProductMethod::DecisionOverview => Some("conversation.write"),
+            ProductMethod::DecisionSetHelper => Some("conversation.write"),
+            ProductMethod::ProjectRules => Some("conversation.write"),
+            ProductMethod::RuleChange => Some("conversation.write"),
             ProductMethod::ConversationDelete => Some("conversation.write"),
             ProductMethod::ConversationReorder => Some("conversation.write"),
             ProductMethod::ArtifactRead => Some("conversation.read"),
@@ -13919,6 +14312,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => Some("conversation.read"),
             ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
+            ProductMethod::ArtifactSave => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
             ProductMethod::ArtifactComment => Some("conversation.write"),
@@ -13965,9 +14359,14 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some("credential.manage"),
             ProductMethod::AppsReview => Some("credential.manage"),
             ProductMethod::AppsInstall => Some("credential.manage"),
+            ProductMethod::AppsUpdate => Some("credential.manage"),
             ProductMethod::AppsInstalled => Some("credential.manage"),
             ProductMethod::AppsRead => Some("credential.manage"),
+            ProductMethod::AppsCatalogue => Some("credential.manage"),
+            ProductMethod::AppsCatalogueRead => Some("credential.manage"),
             ProductMethod::AppsUninstall => Some("credential.manage"),
+            ProductMethod::AppsApproveVersion => Some("org.policy.set"),
+            ProductMethod::AppsBlockSource => Some("org.policy.set"),
             ProductMethod::AppsSetMounted => Some("credential.manage"),
             ProductMethod::AppsSetPermission => Some("credential.manage"),
             ProductMethod::AppsIssueCredential => Some("credential.manage"),
@@ -14274,6 +14673,9 @@ impl ProductMethod {
             ProductMethod::DecisionExplain => false,
             ProductMethod::DecisionLog => false,
             ProductMethod::DecisionOverview => false,
+            ProductMethod::DecisionSetHelper => false,
+            ProductMethod::ProjectRules => false,
+            ProductMethod::RuleChange => false,
             ProductMethod::ConversationDelete => false,
             ProductMethod::ConversationReorder => false,
             ProductMethod::ArtifactRead => true,
@@ -14283,6 +14685,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => false,
             ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
+            ProductMethod::ArtifactSave => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
             ProductMethod::ArtifactComment => true,
@@ -14329,9 +14732,14 @@ impl ProductMethod {
             ProductMethod::AppsStarter => false,
             ProductMethod::AppsReview => false,
             ProductMethod::AppsInstall => false,
+            ProductMethod::AppsUpdate => false,
             ProductMethod::AppsInstalled => false,
             ProductMethod::AppsRead => false,
+            ProductMethod::AppsCatalogue => false,
+            ProductMethod::AppsCatalogueRead => false,
             ProductMethod::AppsUninstall => false,
+            ProductMethod::AppsApproveVersion => false,
+            ProductMethod::AppsBlockSource => false,
             ProductMethod::AppsSetMounted => false,
             ProductMethod::AppsSetPermission => false,
             ProductMethod::AppsIssueCredential => false,
@@ -14636,6 +15044,9 @@ impl ProductMethod {
             ProductMethod::DecisionExplain => ProductLane::Requests,
             ProductMethod::DecisionLog => ProductLane::Requests,
             ProductMethod::DecisionOverview => ProductLane::Requests,
+            ProductMethod::DecisionSetHelper => ProductLane::Requests,
+            ProductMethod::ProjectRules => ProductLane::Requests,
+            ProductMethod::RuleChange => ProductLane::Requests,
             ProductMethod::ConversationDelete => ProductLane::Deletions,
             ProductMethod::ConversationReorder => ProductLane::Controls,
             ProductMethod::ArtifactRead => ProductLane::ArtifactReads,
@@ -14645,6 +15056,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
+            ProductMethod::ArtifactSave => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
             ProductMethod::ArtifactComment => ProductLane::Requests,
@@ -14691,9 +15103,14 @@ impl ProductMethod {
             ProductMethod::AppsStarter => ProductLane::Requests,
             ProductMethod::AppsReview => ProductLane::Requests,
             ProductMethod::AppsInstall => ProductLane::Requests,
+            ProductMethod::AppsUpdate => ProductLane::Requests,
             ProductMethod::AppsInstalled => ProductLane::Requests,
             ProductMethod::AppsRead => ProductLane::Requests,
+            ProductMethod::AppsCatalogue => ProductLane::Requests,
+            ProductMethod::AppsCatalogueRead => ProductLane::Requests,
             ProductMethod::AppsUninstall => ProductLane::Requests,
+            ProductMethod::AppsApproveVersion => ProductLane::Requests,
+            ProductMethod::AppsBlockSource => ProductLane::Requests,
             ProductMethod::AppsSetMounted => ProductLane::Requests,
             ProductMethod::AppsSetPermission => ProductLane::Requests,
             ProductMethod::AppsIssueCredential => ProductLane::Requests,
@@ -15005,6 +15422,9 @@ impl ProductMethod {
             ProductMethod::DecisionExplain => Some(&["DecisionExplainResult"]),
             ProductMethod::DecisionLog => Some(&["DecisionLogResult"]),
             ProductMethod::DecisionOverview => Some(&["DecisionOverviewResult"]),
+            ProductMethod::DecisionSetHelper => Some(&["DecisionSetHelperResult"]),
+            ProductMethod::ProjectRules => Some(&["ProjectRulesResult"]),
+            ProductMethod::RuleChange => Some(&["RuleChangeResult"]),
             ProductMethod::ConversationDelete => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationReorder => Some(&["ConversationReorderResult"]),
             ProductMethod::ArtifactRead => Some(&["ArtifactReadResult"]),
@@ -15014,6 +15434,7 @@ impl ProductMethod {
             ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
             ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
+            ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
             ProductMethod::ArtifactComment => Some(&["ArtifactCommentResult"]),
@@ -15068,9 +15489,14 @@ impl ProductMethod {
             ProductMethod::AppsStarter => Some(&["AppsPackageResult"]),
             ProductMethod::AppsReview => Some(&["AppReview"]),
             ProductMethod::AppsInstall => Some(&["AppsInstallResult"]),
+            ProductMethod::AppsUpdate => Some(&["AppsUpdateResult"]),
             ProductMethod::AppsInstalled => Some(&["AppsInstalledResult"]),
             ProductMethod::AppsRead => Some(&["AppsPackageResult"]),
+            ProductMethod::AppsCatalogue => Some(&["AppsCatalogueResult"]),
+            ProductMethod::AppsCatalogueRead => Some(&["AppsPackageResult"]),
             ProductMethod::AppsUninstall => Some(&["AppsUninstallResult"]),
+            ProductMethod::AppsApproveVersion => Some(&["AppsApproveVersionResult"]),
+            ProductMethod::AppsBlockSource => Some(&["AppsBlockSourceResult"]),
             ProductMethod::AppsSetMounted => Some(&["AppsSetMountedResult"]),
             ProductMethod::AppsSetPermission => Some(&["AppsSetPermissionResult"]),
             ProductMethod::AppsIssueCredential => Some(&["AppsIssueCredentialResult"]),
@@ -15517,6 +15943,15 @@ impl ProductMethod {
             ProductMethod::DecisionOverview => ProductParams::DecisionOverview(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DecisionSetHelper => ProductParams::DecisionSetHelper(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProjectRules => ProductParams::ProjectRules(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::RuleChange => ProductParams::RuleChange(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationDelete => ProductParams::ConversationDelete(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -15542,6 +15977,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
@@ -15697,6 +16135,9 @@ impl ProductMethod {
             ProductMethod::AppsInstall => ProductParams::AppsInstall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AppsUpdate => ProductParams::AppsUpdate(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AppsInstalled => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::AppsInstalled,
                 _ => return Err(ParamsRefused),
@@ -15704,7 +16145,20 @@ impl ProductMethod {
             ProductMethod::AppsRead => {
                 ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
             }
+            ProductMethod::AppsCatalogue => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::AppsCatalogue,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::AppsCatalogueRead => ProductParams::AppsCatalogueRead(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsApproveVersion => ProductParams::AppsApproveVersion(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AppsBlockSource => ProductParams::AppsBlockSource(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
@@ -16545,6 +16999,9 @@ pub enum ProductParams {
     DecisionExplain(DecisionExplainParams),
     DecisionLog(DecisionLogParams),
     DecisionOverview(DecisionOverviewParams),
+    DecisionSetHelper(DecisionSetHelperParams),
+    ProjectRules(ProjectRulesParams),
+    RuleChange(RuleChangeParams),
     ConversationDelete(ConversationDeleteParams),
     ConversationReorder(ConversationReorderParams),
     ArtifactRead(ArtifactReadParams),
@@ -16554,6 +17011,7 @@ pub enum ProductParams {
     ArtifactLibrary(ArtifactLibraryParams),
     ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
+    ArtifactSave(ArtifactSaveParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
     ArtifactComment(ArtifactCommentParams),
@@ -16600,9 +17058,14 @@ pub enum ProductParams {
     AppsStarter(AppsStarterParams),
     AppsReview(AppsReviewParams),
     AppsInstall(AppsInstallParams),
+    AppsUpdate(AppsUpdateParams),
     AppsInstalled,
     AppsRead(AppsReadParams),
+    AppsCatalogue,
+    AppsCatalogueRead(AppsCatalogueReadParams),
     AppsUninstall(AppsUninstallParams),
+    AppsApproveVersion(AppsApproveVersionParams),
+    AppsBlockSource(AppsBlockSourceParams),
     AppsSetMounted(AppsSetMountedParams),
     AppsSetPermission(AppsSetPermissionParams),
     AppsIssueCredential(AppsIssueCredentialParams),
@@ -16917,6 +17380,9 @@ impl ProductParams {
             ProductParams::DecisionExplain(_) => ProductMethod::DecisionExplain,
             ProductParams::DecisionLog(_) => ProductMethod::DecisionLog,
             ProductParams::DecisionOverview(_) => ProductMethod::DecisionOverview,
+            ProductParams::DecisionSetHelper(_) => ProductMethod::DecisionSetHelper,
+            ProductParams::ProjectRules(_) => ProductMethod::ProjectRules,
+            ProductParams::RuleChange(_) => ProductMethod::RuleChange,
             ProductParams::ConversationDelete(_) => ProductMethod::ConversationDelete,
             ProductParams::ConversationReorder(_) => ProductMethod::ConversationReorder,
             ProductParams::ArtifactRead(_) => ProductMethod::ArtifactRead,
@@ -16926,6 +17392,7 @@ impl ProductParams {
             ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
             ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
+            ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
             ProductParams::ArtifactComment(_) => ProductMethod::ArtifactComment,
@@ -16980,9 +17447,14 @@ impl ProductParams {
             ProductParams::AppsStarter(_) => ProductMethod::AppsStarter,
             ProductParams::AppsReview(_) => ProductMethod::AppsReview,
             ProductParams::AppsInstall(_) => ProductMethod::AppsInstall,
+            ProductParams::AppsUpdate(_) => ProductMethod::AppsUpdate,
             ProductParams::AppsInstalled => ProductMethod::AppsInstalled,
             ProductParams::AppsRead(_) => ProductMethod::AppsRead,
+            ProductParams::AppsCatalogue => ProductMethod::AppsCatalogue,
+            ProductParams::AppsCatalogueRead(_) => ProductMethod::AppsCatalogueRead,
             ProductParams::AppsUninstall(_) => ProductMethod::AppsUninstall,
+            ProductParams::AppsApproveVersion(_) => ProductMethod::AppsApproveVersion,
+            ProductParams::AppsBlockSource(_) => ProductMethod::AppsBlockSource,
             ProductParams::AppsSetMounted(_) => ProductMethod::AppsSetMounted,
             ProductParams::AppsSetPermission(_) => ProductMethod::AppsSetPermission,
             ProductParams::AppsIssueCredential(_) => ProductMethod::AppsIssueCredential,

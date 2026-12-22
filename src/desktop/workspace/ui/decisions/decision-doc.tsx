@@ -341,9 +341,11 @@ function Assumptions({
     (state) => selectChannel(state, decision.channelId)?.name ?? decision.channelId,
   )
   const insights = useInsightsSource()
-  const rules = useProjectRules(
+  const ruleList = useProjectRules(
     insights && assumptions.length ? decision.channelId : undefined,
   )
+  const rules = ruleList?.rules
+  const truncated = ruleList?.truncated ?? false
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   if (!assumptions.length) return null
@@ -391,7 +393,7 @@ function Assumptions({
               false)
           const state =
             assumption.basis === "rule" && rules
-              ? ruleState(rules, assumption.rule)
+              ? ruleState(rules, assumption.rule, truncated)
               : undefined
           const rule =
             assumption.basis === "rule"
@@ -412,16 +414,14 @@ function Assumptions({
                   {now
                     ? "Now a rule"
                     : assumption.basis === "guess"
-                      ? `A guess: no rule in #${project} covers this`
+                      ? "A guess: no rule covers this"
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
                           ? `From the #${project} rule “${rule.text}”`
-                          : state === "changed"
-                            ? `From a #${project} rule that has changed since`
-                            : state === "retired"
-                              ? `From a #${project} rule that was retired`
-                              : `From a #${project} rule`}
+                          : state === "changed" || state === "retired"
+                            ? "Rule changed since this was asked"
+                            : `From a #${project} rule`}
                 </span>
                 {failed.has(rowKey(at)) ? (
                   <span className="decision-doc-basis" role="status">

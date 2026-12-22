@@ -11,6 +11,7 @@ import {
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
+import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
   openInBrowser,
@@ -57,6 +58,11 @@ import {
   installedAppsGateway,
   type InstalledAppsGateway,
 } from "./installed-apps/adapters/installed-apps-gateway"
+import {
+  appSessions,
+  type AppSessions,
+  type ConnectApp,
+} from "./installed-apps/adapters/app-sessions"
 import {
   outsideKeysGateway,
   type OutsideKeysGateway,
@@ -270,6 +276,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly devices: DevicesGateway | undefined
   /** Claude and Codex native-hook choices, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly nativeHooks: NativeHooksGateway | undefined
+  readonly cookieHelpers: CookieHelpersSource | undefined
   /** Each agent's stored launch source beside the one this run started from, for Settings › Advanced › Mock agents; absent without a gateway. Provided by `main.tsx`. */
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
@@ -288,6 +295,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly replyStyle: ReplyStyleGateway | undefined
   /** The apps installed on this computer, for Settings › Apps; absent without a gateway. Provided by `main.tsx`. */
   readonly installedApps: InstalledAppsGateway | undefined
+  readonly appSessions: AppSessions | undefined
   /** The organization's teams, for Settings › Teams (Advanced); absent without a gateway. */
   readonly teams: TeamsGateway | undefined
   readonly usage: UsageGateway | undefined
@@ -358,6 +366,7 @@ export function createDesktopDependencies(
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
      */
     vault?: VaultSource
+    cookieHelpers?: CookieHelpersSource
     /** The sample workspace's parts, which a window with neither `workspace` nor `gateway` runs on; loaded only then (`main.tsx`). */
     sample?: SampleWorkspace
     /** Issues for a seeded window, which has no gateway to read them from. */
@@ -365,6 +374,7 @@ export function createDesktopDependencies(
     gateway?: () => Promise<WindowGatewayClient>
     /** How `gateway` connects, where it is with a credential of the window's own (`main.tsx`). */
     bridged?: BridgedConnect
+    connectApp?: ConnectApp
     /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
     now?: () => number
@@ -681,6 +691,9 @@ export function createDesktopDependencies(
         after,
       })
     : undefined
+  const installedApps = source
+    ? installedAppsGateway(() => source.connected())
+    : samples?.installedApps
   return {
     workspace,
     ...(artifacts ? { artifacts } : {}),
@@ -704,6 +717,7 @@ export function createDesktopDependencies(
     nativeHooks: source
       ? nativeHooksGateway({ connected: () => source.connected() })
       : undefined,
+    cookieHelpers: options.cookieHelpers,
     launchSources:
       source && options.mockAgents !== false
         ? launchSourcesGateway({ connected: () => source.connected() })
@@ -745,9 +759,15 @@ export function createDesktopDependencies(
             now,
           })
         : undefined,
-    installedApps: source
-      ? installedAppsGateway(() => source.connected())
-      : samples?.installedApps,
+    installedApps,
+    appSessions:
+      installedApps && options.connectApp
+        ? appSessions({
+            gateway: installedApps,
+            connect: options.connectApp,
+            requestId: newId,
+          })
+        : undefined,
     teams: source ? teamsGateway({ connected: activeWorkspaceClient, newId }) : undefined,
     usage: source ? usageGateway({ connected: activeWorkspaceClient, newId }) : undefined,
     enterprise: source

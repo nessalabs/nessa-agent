@@ -5,6 +5,7 @@ import {
   answerText,
   decisionsByAgent,
   optionFacts,
+  queueGroups,
   questionsWaitingIn,
   stakesOf,
   waitingDecisions,
@@ -165,17 +166,32 @@ it("[DPILL-012|test|blocked-and-irreversible-first] [DPILL-012|test|blocked-befo
   }
 })
 
-it("[DSCR-006|test|rule-basis-read-live] puts a rule question after the asks that hold up an agent, before those that do not", () => {
+it("[DSCR-006|test|rule-basis-read-live] [PRUL-009|test|ui-rule-questions-group] puts a rule question after the asks that hold up an agent, before those that do not, even when running", () => {
   const rule = ask("rule", { kind: "rule" })
+  const runningRule = ask("rule-running", { kind: "rule" })
   const blocked = (id: string, extra: Parameters<typeof summary>[4]) =>
     summary(id, "c", 1, "needs-you", extra)
   const queue = waitingDecisions([
     blocked("calm", { running: true, ask: ask("calm") }),
+    blocked("rule-running", { running: true, ask: runningRule }),
     blocked("rule", { ask: rule }),
     blocked("urgent", { ask: ask("urgent") }),
   ])
-  expect(queue.map((each) => each.sessionId)).toEqual(["urgent", "rule", "calm"])
-  expect(queue.map(stakesOf)).toEqual([1, 2, 3])
+  expect(queue.map((each) => each.sessionId)).toEqual([
+    "urgent",
+    "rule-running",
+    "rule",
+    "calm",
+  ])
+  expect(queue.map(stakesOf)).toEqual([1, 2, 2, 3])
+  const groups = queueGroups(queue)
+  expect(groups.urgent.map((each) => each.sessionId)).toEqual(["urgent"])
+  expect(groups.ruleQuestions.map((each) => each.sessionId)).toEqual([
+    "rule-running",
+    "rule",
+  ])
+  expect(groups.calm.map((each) => each.sessionId)).toEqual(["calm"])
+  expect(acceptedByDefault(groups.ruleQuestions[0]!)).toBe(false)
 })
 
 it("[DSCR-009|test|overview] counts each waiting question in a project once, two in one chat as two and pages of one question as one", () => {

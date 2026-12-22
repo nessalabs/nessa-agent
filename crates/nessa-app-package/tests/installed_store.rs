@@ -489,12 +489,13 @@ PRAGMA user_version = 1;",
     assert!(pinned.mounted_sidebar());
     let listed_after = store.inventory().unwrap();
     assert!(listed_after[0].mounted_sidebar());
+    assert!(store.team_rules().is_ok());
 
     let connection = Connection::open(&path).unwrap();
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 5);
 }
 
 #[test]
@@ -676,4 +677,230 @@ fn spec_plugin_002_a_permission_change_moves_the_generation() {
     let on = store.set_permission(&id, "issues", true).unwrap();
     assert!(on.turned_off.is_empty());
     assert_eq!(on.generation.get(), 2);
+}
+
+#[test]
+fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_apps_core::update::VersionTrust;
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<p>notes</p>".to_vec());
+    let next = package_with_version("notes", "1.1.0", b"<p>notes 2</p>".to_vec());
+    let id = notes.manifest().app_id().clone();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store
+        .install_with(&notes, VersionTrust::Local, "install-1", &["read"], true)
+        .unwrap();
+    store
+        .record_step(&id, "install-1", SetupStep::Project, Some("ch_aaaaaaaaaa"))
+        .unwrap();
+    store
+        .record_step(&id, "install-1", SetupStep::Live, None)
+        .unwrap();
+    assert!(matches!(
+        store.update_with(&next, "install-2", &[]),
+        Err(StoreError::NotInstalled)
+    ));
+    assert_eq!(
+        store.load(&id).unwrap().unwrap().digest(),
+        notes.digest(),
+        "a refused update keeps the bytes"
+    );
+    let updated = store.update_with(&next, "install-1", &["read"]).unwrap();
+    assert_eq!(updated.install_id, "install-1");
+    assert_eq!(updated.step, SetupStep::Live);
+    assert_eq!(updated.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
+    assert_eq!(updated.generation.get(), 1);
+    assert_eq!(
+        updated.trust,
+        VersionTrust::Local,
+        "an app keeps the trust it was installed under"
+    );
+    assert_eq!(updated.turned_off, ["read"]);
+    drop(store);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let loaded = store.load(&id).unwrap().unwrap();
+    assert_eq!(loaded.digest(), next.digest());
+    assert_eq!(loaded.manifest().package_version(), "1.1.0");
+    assert!(
+        store.inventory().unwrap()[0].mounted_sidebar(),
+        "where the person put the app stays where it is"
+    );
+    assert!(matches!(
+        store.update_with(&notes, "install-1", &[]),
+        Ok(setup) if setup.generation.get() == 2
+    ));
+}
+
+fn approved_assets(path: &std::path::Path) -> i64 {
+    Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM team_approved_package_assets",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn spec_plugin_018_an_approval_keeps_its_bytes_as_one_record() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let notes = package("notes", b"<h1>v1</h1>".to_vec());
+    let app = notes.manifest().app_id().clone();
+    let digest = notes.digest();
+    assert!(!store.approve(&notes).unwrap());
+    assert!(store.approve(&notes).unwrap());
+    let rules = store.team_rules().unwrap();
+    assert_eq!(
+        rules.approved().collect::<Vec<_>>(),
+        vec![(&app, digest.as_str())]
+    );
+    let manifests = store.approved_manifests().unwrap();
+    assert_eq!(manifests.len(), 1);
+    assert_eq!(manifests[0].digest(), digest);
+    let loaded = store.load_approved(&app, &digest).unwrap().unwrap();
+    assert_eq!(loaded.digest(), digest);
+    assert_eq!(loaded.asset("index.html"), notes.asset("index.html"));
+    assert!(store
+        .load_approved(&app, &"0".repeat(64))
+        .unwrap()
+        .is_none());
+    assert_eq!(approved_assets(&path), 2);
+}
+
+#[test]
+fn spec_plugin_018_withdrawal_drops_bytes() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let notes = package("notes", b"<h1>v1</h1>".to_vec());
+    let app = notes.manifest().app_id().clone();
+    let digest = notes.digest();
+    store.approve(&notes).unwrap();
+    assert!(store.withdraw(&app, &digest).unwrap());
+    assert!(!store.withdraw(&app, &digest).unwrap());
+    assert_eq!(store.team_rules().unwrap().approved().count(), 0);
+    assert!(store.approved_manifests().unwrap().is_empty());
+    assert!(store.load_approved(&app, &digest).unwrap().is_none());
+    assert_eq!(approved_assets(&path), 0);
+}
+
+#[test]
+fn spec_plugin_018_approvals_past_their_bound_are_refused() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    for index in 0..nessa_app_package::MAX_APPROVED_VERSIONS {
+        store
+            .approve(&package("notes", format!("<h1>{index}</h1>").into_bytes()))
+            .unwrap();
+    }
+    let past = package("notes", b"<h1>past</h1>".to_vec());
+    assert!(matches!(
+        store.approve(&past),
+        Err(StoreError::TeamRulesFull)
+    ));
+    assert!(store
+        .load_approved(past.manifest().app_id(), &past.digest())
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn spec_plugin_018_changed_approved_bytes_are_refused_on_load() {
+    let (_fixture, path) = private_database();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let notes = package("notes", b"<h1>v1</h1>".to_vec());
+    store.approve(&notes).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute(
+            "UPDATE team_approved_package_assets SET bytes = ?1 WHERE path = 'index.html'",
+            params![b"<h1>v2</h1>".to_vec()],
+        )
+        .unwrap();
+    assert!(matches!(
+        store.load_approved(notes.manifest().app_id(), &notes.digest()),
+        Err(StoreError::InvalidPackage(_))
+    ));
+}
+
+#[test]
+fn spec_plugin_018_a_store_made_with_windows_line_endings_opens_and_upgrades() {
+    let unix = |sql: &str| sql.replace("\r\n", "\n");
+    for definition in [
+        unix(include_str!("../src/infrastructure/installed_store.sql")),
+        unix(include_str!("fixtures/installed_store_v4.sql")),
+    ] {
+        let (_fixture, path) = private_database();
+        let _private =
+            nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(&definition.replace('\n', "\r\n"))
+            .unwrap();
+        drop(connection);
+        InstalledAppStore::open(&path).unwrap();
+    }
+}
+
+#[test]
+fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record() {
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/installed_store_v4.sql"))
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO team_approved_versions (app_id, digest) VALUES ('notes', ?1)",
+            params!["a".repeat(64)],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO team_blocked_sources (source) VALUES ('example.com')",
+            [],
+        )
+        .unwrap();
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let rules = store.team_rules().unwrap();
+    assert_eq!(rules.approved().count(), 0);
+    assert_eq!(rules.blocked().count(), 1);
+    let notes = ExtensionAppId::new("notes").unwrap();
+    assert_eq!(
+        store.dropped_approvals().unwrap(),
+        vec![(notes.clone(), "a".repeat(64))]
+    );
+    store.forget_dropped(&notes, &"a".repeat(64)).unwrap();
+    assert!(store.dropped_approvals().unwrap().is_empty());
+    drop(store);
+    let shape = |path: &std::path::Path| -> Vec<(String, String)> {
+        let connection = Connection::open(path).unwrap();
+        let mut query = connection
+            .prepare("SELECT name, coalesce(sql, '') FROM sqlite_schema ORDER BY name")
+            .unwrap();
+        let rows = query
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .map(|(name, sql)| (name, sql.split_whitespace().collect()))
+            .collect();
+        rows
+    };
+    let (_new, fresh) = private_database();
+    drop(InstalledAppStore::open(&fresh).unwrap());
+    assert_eq!(shape(&path), shape(&fresh));
+    let reopened = InstalledAppStore::open(&path).unwrap();
+    assert!(reopened.dropped_approvals().unwrap().is_empty());
+    let version: i64 = Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 5);
 }

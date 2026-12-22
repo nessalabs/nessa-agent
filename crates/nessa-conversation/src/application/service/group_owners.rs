@@ -195,6 +195,7 @@ impl ConversationService {
                         created_by: None,
                         asked_of: None,
                         agent: None,
+                        made_for: record.made_for(),
                     },
                 )?;
                 self.admit_channel(

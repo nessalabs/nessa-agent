@@ -439,6 +439,11 @@ pub trait ConversationRepository: Send + Sync {
     /// record is what makes a conversation someone's, so a create counts
     /// from the moment it is written.
     fn owned(&self, owner: &Owner) -> ConversationFuture<'_, Vec<ConversationId>>;
+    fn made_for(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>>;
     /// Retain the observed provider/deferred outcome before delivering it to
     /// the independent audit sink. Repeated identical observations agree.
     fn observe_mode_application(
@@ -831,6 +836,301 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
+    fn list_project_rules(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_scope: &str,
+        _include_inactive: bool,
+        _include_history: bool,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRule>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn list_org_project_rules(
+        &self,
+        _organization: &OrganizationId,
+        _owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRule>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn list_project_rule_proposals(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: Option<&str>,
+        _owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRuleProposal>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn apply_project_rule_write(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_scope: &str,
+        _write: ProjectRuleWrite,
+    ) -> ConversationFuture<'_, ProjectRuleWriteOutcome> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn record_rule_question(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_scope: &str,
+        _row: StoredRuleQuestion,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+    fn open_rule_questions(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: Option<&str>,
+        _owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredRuleQuestion>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn rule_question_by_ask(
+        &self,
+        _organization: &OrganizationId,
+        _ask_id: &str,
+    ) -> ConversationFuture<'_, Option<StoredRuleQuestion>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn rule_question_exists_for_source(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_scope: &str,
+        _source_ask_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn resolve_rule_question(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_scope: &str,
+        _resolution: RuleQuestionResolution<'_>,
+    ) -> ConversationFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
+    fn waiting_ask_conversations_in_project(
+        &self,
+        _organization: &OrganizationId,
+        _project_id: &str,
+        _owner_principal: Option<&str>,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn helper_settings(
+        &self,
+        _organization: &OrganizationId,
+        _owner: &PrincipalId,
+        _project_id: Option<&str>,
+    ) -> ConversationFuture<'_, StoredHelperSettings> {
+        Box::pin(async {
+            Ok(StoredHelperSettings {
+                defaults: HelperSettingsFlags::default(),
+                own: None,
+                rev: 1,
+            })
+        })
+    }
+    fn update_helper_settings(
+        &self,
+        _organization: &OrganizationId,
+        _owner: &PrincipalId,
+        _project_id: Option<&str>,
+        _change: HelperSettingsChange,
+        _base_rev: u64,
+    ) -> ConversationFuture<'_, StoredHelperSettings> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StoredRuleSource {
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumption: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredProjectRuleHistoryEntry {
+    pub rev: u64,
+    pub action: String,
+    pub actor_id: String,
+    pub text: String,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredProjectRule {
+    pub id: String,
+    pub project_id: String,
+    pub text: String,
+    pub state: nessa_conversation_core::project_rules::RuleState,
+    pub rev: u64,
+    pub source: StoredRuleSource,
+    pub topic_key: Option<String>,
+    pub created_by: String,
+    pub created_at_ms: u64,
+    pub updated_by: String,
+    pub updated_at_ms: u64,
+    pub history: Vec<StoredProjectRuleHistoryEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredProjectRuleProposal {
+    pub id: String,
+    pub project_id: String,
+    pub rule_id: Option<String>,
+    pub base_rev: u64,
+    pub proposed_text: String,
+    pub proposer: String,
+    pub source: StoredRuleSource,
+    pub state: String,
+    pub created_at_ms: u64,
+    pub resolved_by: Option<String>,
+    pub resolved_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredRuleQuestion {
+    pub project_id: String,
+    pub owner_scope: String,
+    pub ask_id: String,
+    pub conversation_id: ConversationId,
+    pub source_ask_id: String,
+    pub topic_key: String,
+    pub rule_id: Option<String>,
+    pub base_rev: Option<u64>,
+    pub rule_text: String,
+    pub question: String,
+    pub state: String,
+    pub created_at_ms: u64,
+    pub resolved_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuleQuestionResolution<'a> {
+    pub ask_id: &'a str,
+    pub state: &'a str,
+    pub rule_id: Option<&'a str>,
+    pub at_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HelperSettingsFlags {
+    pub ask_why: bool,
+    pub rule_questions: bool,
+}
+
+impl Default for HelperSettingsFlags {
+    fn default() -> Self {
+        Self {
+            ask_why: true,
+            rule_questions: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoredHelperSettings {
+    pub defaults: HelperSettingsFlags,
+    pub own: Option<HelperSettingsFlags>,
+    pub rev: u64,
+}
+
+impl StoredHelperSettings {
+    pub fn effective(self) -> HelperSettingsFlags {
+        self.own.unwrap_or(self.defaults)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperSettingsKey {
+    AskWhy,
+    RuleQuestions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperSettingsChange {
+    Set { key: HelperSettingsKey, value: bool },
+    Inherit,
+    Own,
+}
+
+#[derive(Clone, Debug)]
+pub enum ProjectRuleWrite {
+    ConfirmNew {
+        rule_id: String,
+        base_rev: Option<u64>,
+        text: String,
+        source: StoredRuleSource,
+        topic_key: Option<String>,
+        actor_id: String,
+        at_ms: u64,
+    },
+    Propose {
+        proposal_id: String,
+        rule_id: Option<String>,
+        base_rev: u64,
+        text: String,
+        proposer: String,
+        source: StoredRuleSource,
+        at_ms: u64,
+    },
+    AcceptProposal {
+        proposal_id: String,
+        new_rule_id: String,
+        expected_base_rev: Option<u64>,
+        override_text: Option<String>,
+        topic_key: Option<String>,
+        actor_id: String,
+        at_ms: u64,
+    },
+    RejectProposal {
+        proposal_id: String,
+        actor_id: String,
+        at_ms: u64,
+    },
+    Edit {
+        rule_id: String,
+        base_rev: u64,
+        text: String,
+        topic_key: Option<String>,
+        actor_id: String,
+        at_ms: u64,
+    },
+    Retire {
+        rule_id: String,
+        base_rev: u64,
+        actor_id: String,
+        at_ms: u64,
+    },
+    Decline {
+        rule_id: Option<String>,
+        new_rule_id: String,
+        base_rev: Option<u64>,
+        text: Option<String>,
+        source: StoredRuleSource,
+        topic_key: Option<String>,
+        actor_id: String,
+        at_ms: u64,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct ProjectRuleWriteOutcome {
+    pub rule: Option<StoredProjectRule>,
+    pub proposal: Option<StoredProjectRuleProposal>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1209,6 +1509,17 @@ pub struct AttachmentRelease {
     pub correlation_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenFile {
+    pub organization_id: OrganizationId,
+    pub conversation_id: ConversationId,
+    pub principal_id: PrincipalId,
+    pub surface_id: String,
+    pub request_id: String,
+    pub file: PublishedFile,
+    pub bytes: Vec<u8>,
+}
+
 /// What a conversation needs from wherever uploaded files are kept.
 ///
 /// A message refers to images by digest. Before accepting one, the service asks
@@ -1242,6 +1553,10 @@ pub trait ConversationAttachments: Send + Sync {
         _ask: super::PublishAsk,
     ) -> super::PublishFuture<'_, super::PublishKept, super::PublishRefusal> {
         Box::pin(async { Err(super::PublishRefusal::Unavailable) })
+    }
+
+    fn keep_written(&self, _written: WrittenFile) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Err(ConversationError::Unavailable) })
     }
 
     fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool;

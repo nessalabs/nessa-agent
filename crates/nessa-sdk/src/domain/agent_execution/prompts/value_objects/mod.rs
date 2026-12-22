@@ -64,6 +64,9 @@ pub use artifact_ask::{ArtifactAsk, ArtifactId, ArtifactShown};
 mod note_context;
 pub use note_context::{NoteAuthor, NoteContext};
 
+mod project_rule_context;
+pub use project_rule_context::ProjectRuleContext;
+
 mod user_message;
 pub use user_message::{ImageReference, LinkedFile, UserMessage};
 

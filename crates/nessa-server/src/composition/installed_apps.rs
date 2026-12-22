@@ -5,7 +5,9 @@ use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
 use crate::installed_apps::application::InstalledApps;
-use crate::installed_apps::infrastructure::{DurableAppsAudit, SqliteAppStore};
+use crate::installed_apps::infrastructure::{
+    CedarAppVersionPolicy, DurableAppsAudit, SqliteAppStore,
+};
 
 /// The installed apps kept under `namespace`, or `None` — logged — when the
 /// store cannot be opened. Without them the apps methods answer
@@ -26,11 +28,28 @@ pub(super) fn compose(namespace: &Path) -> Option<InstalledApps> {
             return None;
         }
     };
-    Some(InstalledApps::new(
+    let versions = match CedarAppVersionPolicy::new() {
+        Ok(versions) => versions,
+        Err(error) => {
+            tracing::error!(%error, "installed apps are off this run: their version policy does not load");
+            return None;
+        }
+    };
+    let apps = InstalledApps::new(
         Box::new(store),
         Arc::new(DurableAppsAudit::new(
             root.join("audit").join("apps"),
             Arc::new(SystemClock),
         )),
-    ))
+        Arc::new(versions),
+        crate::product::listing_fits,
+        crate::product::catalogue_fits,
+    );
+    if let Err(error) = apps.record_dropped_approvals() {
+        tracing::error!(
+            ?error,
+            "approvals an older store held could not be recorded as dropped; they are tried again next start"
+        );
+    }
+    Some(apps)
 }

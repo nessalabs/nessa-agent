@@ -164,9 +164,9 @@ pub use artifact_comments::{
     RepliesRead,
 };
 pub use artifact_listing::{
-    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatMediaTypes, KindsBound, ListedActor,
-    ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
-    WalkOrder, WalkedRow,
+    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatFacets, FileFacet, KindsBound,
+    ListedActor, ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken,
+    Replaced, Walk, WalkOrder, WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -257,8 +257,9 @@ pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
     EgressAsk, ExplainAdmission, ExplainFact, GrantedConversationRead, OwnerAccess, PairedAccess,
-    PairedParty, PairedRefusal, ProfileFact, RequestShape, SandboxEgressPolicyEvaluator,
-    SettleFact, ShareTarget, ThreadAccess, VoiceSettleFact, EXPLAIN_WINDOW_MS,
+    PairedParty, PairedRefusal, ProfileFact, RequestShape, RuleChangeActor, RuleChangeFact,
+    RuleChangeOp, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
+    VoiceSettleFact, EXPLAIN_WINDOW_MS,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -283,7 +284,7 @@ pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,
 };
-pub use error::{ConversationError, DeletionFailures, StopFailure};
+pub use error::{ConversationError, DeletionFailures, RuleBasisRefusal, StopFailure};
 pub use error_code::error_code;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
@@ -338,11 +339,15 @@ pub use ports::{
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, CreationCount, DecisionChangeRecord,
-    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, ListedConversation,
-    ListedConversations, ObservationCursor, ObservedConversations, OwnerTransfer, RuntimeReadiness,
-    SentFrom, StoredDecisionLogRow, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    DecisionLogPage, DecisionsRead, HeldRange, HeldRangeError, HelperSettingsChange,
+    HelperSettingsFlags, HelperSettingsKey, ListedConversation, ListedConversations,
+    ObservationCursor, ObservedConversations, OwnerTransfer, ProjectRuleWrite,
+    ProjectRuleWriteOutcome, RuleQuestionResolution, RuntimeReadiness, SentFrom,
+    StoredDecisionLogRow, StoredHelperSettings, StoredProjectRule, StoredProjectRuleHistoryEntry,
+    StoredProjectRuleProposal, StoredRuleQuestion, StoredRuleSource, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
+    WrittenFile,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
@@ -367,14 +372,21 @@ pub use service::ObservationPage;
 pub use service::TurnOutcomeWrite;
 pub use service::{
     cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry, DecisionLogPageResult,
-    DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
-    DecisionRecentRow, ProjectOverviewMeta, MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT,
-    MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT, OVERVIEW_DAYS,
+    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
+    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
+    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
+    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
+    OVERVIEW_DAYS,
 };
 pub use service::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
+};
+pub use service::{
+    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
+    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
+    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
+    RULE_QUESTION_ONCE_LABEL,
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,
@@ -401,15 +413,16 @@ pub use service::{
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
 pub use service::{
-    ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
-    CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
-    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_KINDS_ARTIFACTS,
-    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
-    SHARE_READ,
+    AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten,
+    EditArtifactError, PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer,
+    MAX_APP_ARTIFACT_BYTES, MAX_DOCUMENT_BYTES,
 };
 pub use service::{
-    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
-    PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES,
+    ArtifactCommentsView, ArtifactRepliesView, ArtifactRow, ArtifactText, ArtifactsPage,
+    CommentAnswer, CommentAsk, CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach,
+    LibraryRow, LibrarySort, ReadArtifactError, ShownThread, LIBRARY_APPS, LIBRARY_KINDS_ARTIFACTS,
+    LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};

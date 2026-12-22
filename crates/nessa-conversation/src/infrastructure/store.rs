@@ -14,6 +14,7 @@ pub(super) use model_changes::cause_name;
 mod person_links;
 pub use person_links::LocalPersonLinks;
 mod org_links;
+mod project_rules;
 mod resource_shares;
 mod share_grants;
 
@@ -24,8 +25,9 @@ pub use export::{
 use super::catalogue_changes::CatalogueChanges;
 
 use crate::application::{
-    AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead, StoredDecisionLogRow,
-    WaitingAutoPick,
+    AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead, HelperSettingsChange,
+    ProjectRuleWrite, ProjectRuleWriteOutcome, StoredDecisionLogRow, StoredHelperSettings,
+    StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion, WaitingAutoPick,
 };
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
@@ -729,16 +731,17 @@ pub(super) struct StoredConversation {
     creator: String,
     creation_owner_kind: String,
     creation_owner: String,
+    made_for: Option<String>,
 }
 impl StoredConversation {
     pub(super) const COLUMNS: &'static str =
         "id, organization_id, owner_kind, owner_id, creator_surface, \
                                    creation_action, creation_requested_at_ms, agent, model, \
                                    approval_mode, app_namespace, creator_id, \
-                                   creation_owner_kind, creation_owner_id";
+                                   creation_owner_kind, creation_owner_id, made_for";
     /// How many columns [`Self::COLUMNS`] names: where a query's own
     /// columns after them start.
-    pub(super) const WIDTH: usize = 14;
+    pub(super) const WIDTH: usize = 15;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -755,10 +758,15 @@ impl StoredConversation {
             creator: row.get(11)?,
             creation_owner_kind: row.get(12)?,
             creation_owner: row.get(13)?,
+            made_for: row.get(14)?,
         })
     }
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
+        let made_for = match self.made_for {
+            Some(app) => Some(PrincipalId::new(app).ok()?),
+            None => None,
+        };
         let creation = Creation::new(
             stored_owner(
                 self.organization.clone(),
@@ -780,7 +788,11 @@ impl StoredConversation {
             ConversationApprovalMode::parse(&self.approval_mode)?,
         )
         .ok()
-        .map(|conversation| conversation.with_app_namespace(app_namespace))
+        .map(|conversation| {
+            conversation
+                .with_app_namespace(app_namespace)
+                .in_project_made_for(made_for)
+        })
     }
 }
 
@@ -1487,7 +1499,7 @@ impl ConversationRepository for LocalConversationStore {
                 .cached_execute(
                     &format!(
                         "INSERT INTO conversations ({}, creation_revision, change_revision)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)",
                         StoredConversation::COLUMNS
                     ),
                     params![
@@ -1505,6 +1517,7 @@ impl ConversationRepository for LocalConversationStore {
                         conversation.creation().creator().as_str(),
                         conversation.creation().owner().subject().kind(),
                         conversation.creation().owner().subject().id(),
+                        conversation.made_for().map(PrincipalId::as_str),
                         revision,
                     ],
                 )
@@ -1665,6 +1678,32 @@ impl ConversationRepository for LocalConversationStore {
                 .map_err(failed)?;
             let rows = statement
                 .query_map(owned_by(&owner), |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            rows.map(|id| {
+                ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
+            })
+            .collect()
+        })
+    }
+    fn made_for(
+        &self,
+        organization: &OrganizationId,
+        app: &PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let app = app.as_str().to_owned();
+        self.run(move |connection| {
+            let mut statement = connection
+                .prepare_cached(
+                    "SELECT id FROM conversations
+                     WHERE organization_id = ?1 AND made_for = ?2
+                       AND NOT EXISTS (SELECT 1 FROM deletions AS d
+                                       WHERE d.conversation_id = conversations.id)
+                     ORDER BY id",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([organization, app], |row| row.get::<_, String>(0))
                 .map_err(failed)?;
             rows.map(|id| {
                 ConversationId::new(&id.map_err(failed)?).map_err(|_| ConversationError::Metadata)
@@ -2580,6 +2619,12 @@ impl ConversationSummaries for LocalConversationStore {
                     [id.to_string()],
                 )
                 .map_err(failed)?;
+            transaction
+                .cached_execute(
+                    "DELETE FROM project_rule_questions WHERE conversation_id = ?1",
+                    [id.to_string()],
+                )
+                .map_err(failed)?;
             let changed_owner = if let Some(conversation) =
                 conversation.filter(|conversation| removed > 0 && conversation.deletion().is_none())
             {
@@ -2798,7 +2843,11 @@ impl ConversationSummaries for LocalConversationStore {
         let organization = organization.as_str().to_owned();
         let project_id = project_id.to_owned();
         self.run(move |connection| {
-            let removed = connection
+            let tx = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(failed)?;
+            project_rules::delete_project_rule_rows(&tx, &organization, &project_id)?;
+            let removed = tx
                 .prepare_cached(
                     "DELETE FROM owner_decisions
                      WHERE organization_id = ?1 AND project_id = ?2",
@@ -2806,6 +2855,7 @@ impl ConversationSummaries for LocalConversationStore {
                 .map_err(failed)?
                 .execute(params![organization, project_id])
                 .map_err(failed)?;
+            tx.commit().map_err(failed)?;
             Ok(removed)
         })
     }
@@ -2828,6 +2878,229 @@ impl ConversationSummaries for LocalConversationStore {
                 .execute(params![organization, principal, ask_id])
                 .map_err(failed)?;
             Ok(removed > 0)
+        })
+    }
+    fn list_project_rules(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        include_inactive: bool,
+        include_history: bool,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRule>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_scope = owner_scope.to_owned();
+        self.run(move |connection| {
+            project_rules::list_project_rules(
+                connection,
+                &organization,
+                &project_id,
+                &owner_scope,
+                include_inactive,
+                include_history,
+            )
+        })
+    }
+    fn list_org_project_rules(
+        &self,
+        organization: &OrganizationId,
+        owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRule>> {
+        let organization = organization.as_str().to_owned();
+        let owner_principal = owner_principal.to_owned();
+        self.run(move |connection| {
+            project_rules::list_org_project_rules(connection, &organization, &owner_principal)
+        })
+    }
+    fn list_project_rule_proposals(
+        &self,
+        organization: &OrganizationId,
+        project_id: Option<&str>,
+        owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredProjectRuleProposal>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        let owner_principal = owner_principal.to_owned();
+        self.run(move |connection| {
+            project_rules::list_project_rule_proposals(
+                connection,
+                &organization,
+                project_id.as_deref(),
+                &owner_principal,
+            )
+        })
+    }
+    fn apply_project_rule_write(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        write: ProjectRuleWrite,
+    ) -> ConversationFuture<'_, ProjectRuleWriteOutcome> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_scope = owner_scope.to_owned();
+        self.run(move |connection| {
+            project_rules::apply_project_rule_write(
+                connection,
+                &organization,
+                &project_id,
+                &owner_scope,
+                write,
+            )
+        })
+    }
+    fn record_rule_question(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        row: StoredRuleQuestion,
+    ) -> ConversationFuture<'_, ()> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_scope = owner_scope.to_owned();
+        self.run(move |connection| {
+            project_rules::record_rule_question(
+                connection,
+                &organization,
+                &project_id,
+                &owner_scope,
+                row,
+            )
+        })
+    }
+    fn open_rule_questions(
+        &self,
+        organization: &OrganizationId,
+        project_id: Option<&str>,
+        owner_principal: &str,
+    ) -> ConversationFuture<'_, Vec<StoredRuleQuestion>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        let owner_principal = owner_principal.to_owned();
+        self.run(move |connection| {
+            project_rules::open_rule_questions(
+                connection,
+                &organization,
+                project_id.as_deref(),
+                &owner_principal,
+            )
+        })
+    }
+    fn rule_question_by_ask(
+        &self,
+        organization: &OrganizationId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<StoredRuleQuestion>> {
+        let organization = organization.as_str().to_owned();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            project_rules::rule_question_by_ask(connection, &organization, &ask_id)
+        })
+    }
+    fn rule_question_exists_for_source(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        source_ask_id: &str,
+    ) -> ConversationFuture<'_, bool> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_scope = owner_scope.to_owned();
+        let source_ask_id = source_ask_id.to_owned();
+        self.run(move |connection| {
+            project_rules::rule_question_exists_for_source(
+                connection,
+                &organization,
+                &project_id,
+                &owner_scope,
+                &source_ask_id,
+            )
+        })
+    }
+    fn resolve_rule_question(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_scope: &str,
+        resolution: crate::application::RuleQuestionResolution<'_>,
+    ) -> ConversationFuture<'_, bool> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_scope = owner_scope.to_owned();
+        let ask_id = resolution.ask_id.to_owned();
+        let state = resolution.state.to_owned();
+        let rule_id = resolution.rule_id.map(ToOwned::to_owned);
+        let at_ms = resolution.at_ms;
+        self.run(move |connection| {
+            project_rules::resolve_rule_question(
+                connection,
+                &organization,
+                &project_id,
+                &owner_scope,
+                crate::application::RuleQuestionResolution {
+                    ask_id: &ask_id,
+                    state: &state,
+                    rule_id: rule_id.as_deref(),
+                    at_ms,
+                },
+            )
+        })
+    }
+    fn waiting_ask_conversations_in_project(
+        &self,
+        organization: &OrganizationId,
+        project_id: &str,
+        owner_principal: Option<&str>,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let organization = organization.as_str().to_owned();
+        let project_id = project_id.to_owned();
+        let owner_principal = owner_principal.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            project_rules::waiting_ask_conversations_in_project(
+                connection,
+                &organization,
+                &project_id,
+                owner_principal.as_deref(),
+            )
+        })
+    }
+    fn helper_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        project_id: Option<&str>,
+    ) -> ConversationFuture<'_, StoredHelperSettings> {
+        let organization = organization.as_str().to_owned();
+        let owner = owner.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            project_rules::helper_settings(connection, &organization, &owner, project_id.as_deref())
+        })
+    }
+    fn update_helper_settings(
+        &self,
+        organization: &OrganizationId,
+        owner: &PrincipalId,
+        project_id: Option<&str>,
+        change: HelperSettingsChange,
+        base_rev: u64,
+    ) -> ConversationFuture<'_, StoredHelperSettings> {
+        let organization = organization.as_str().to_owned();
+        let owner = owner.as_str().to_owned();
+        let project_id = project_id.map(ToOwned::to_owned);
+        self.run(move |connection| {
+            project_rules::update_helper_settings(
+                connection,
+                &organization,
+                &owner,
+                project_id.as_deref(),
+                change,
+                base_rev,
+            )
         })
     }
 }
@@ -3741,6 +4014,7 @@ mod tests {
             asked_at_ms: now_ms.saturating_sub(500),
             shown_at_ms: Some(now_ms.saturating_sub(500)),
             call_pause_ended_at_ms: None,
+            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
         };
         let asked_summary = ConversationSummary::after_asking(None, ask);
         ConversationSummaries::record(
@@ -3932,6 +4206,7 @@ mod tests {
             asked_at_ms: LATEST_TIME_MS.saturating_sub(500),
             shown_at_ms: Some(LATEST_TIME_MS.saturating_sub(500)),
             call_pause_ended_at_ms: None,
+            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
         };
         let asked_summary = ConversationSummary::after_asking(None, ask);
         ConversationSummaries::record(

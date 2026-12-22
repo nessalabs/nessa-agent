@@ -5,6 +5,7 @@ import { Switch } from "@nessa-ui/react/switch"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
 import {
+  CRITICAL_WORDS,
   canSetUp,
   sheetLayout,
   trustWords,
@@ -17,9 +18,11 @@ import "./setup-sheet.css"
 export function SetupSheet({
   state,
   dispatch,
+  onReturnFocus,
 }: {
   state: SheetState
   dispatch: (event: SheetEvent) => void
+  onReturnFocus?: () => void
 }) {
   if (state.kind !== "open") return null
   const layout = sheetLayout(state.asks)
@@ -46,11 +49,13 @@ export function SetupSheet({
     <Dialog
       open
       size="md"
-      title={`Set up ${name}`}
+      title={state.purpose === "update" ? `Update ${name}` : `Set up ${name}`}
       description={<span data-setup-trust={state.trust}>{trustWords(state.trust)}</span>}
       className="setup-sheet"
       data-setup-sheet={state.appId}
       data-setup-digest={state.digest}
+      data-setup-purpose={state.purpose}
+      onReturnFocus={onReturnFocus}
       onOpenChange={(open) => {
         if (!open) dispatch({ type: "cancel" })
       }}
@@ -73,7 +78,7 @@ export function SetupSheet({
             onClick={() => dispatch({ type: "setUp" })}
             data-setup-accept=""
           >
-            Set up
+            {state.purpose === "update" ? "Update" : "Set up"}
           </Button>
         </>
       }
@@ -81,7 +86,8 @@ export function SetupSheet({
       <div className="setup-sheet-body">
         {state.trust === "blocked" && (
           <DialogAlert data-setup-refused="blocked">
-            Your team blocked this app, so it can’t be set up here.
+            Your team blocked this app, so it can’t be{" "}
+            {state.purpose === "update" ? "updated" : "set up"} here.
           </DialogAlert>
         )}
         {state.trust !== "blocked" && state.unknown.length > 0 && (
@@ -110,7 +116,8 @@ export function SetupSheet({
             {layout.critical.map((line, index) => (
               <SettingsGroup
                 key={line.name}
-                title={index === 0 ? "Only if you trust where it came from" : undefined}
+                title={index === 0 ? CRITICAL_WORDS : undefined}
+                tone="critical"
                 disabled={!settable}
               >
                 {row(line, { "data-setup-critical": line.name })}

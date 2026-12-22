@@ -25,9 +25,10 @@ const DEFINITION: &str = concat!(
     include_str!("issues_from_4.sql"),
     include_str!("issues_from_5.sql"),
     include_str!("issues_from_6.sql"),
-    include_str!("issues_from_7.sql")
+    include_str!("issues_from_7.sql"),
+    include_str!("issues_from_8.sql")
 );
-const UPGRADES: [Upgrade; 4] = [
+const UPGRADES: [Upgrade; 5] = [
     Upgrade::new(
         4,
         concat!(
@@ -49,9 +50,16 @@ const UPGRADES: [Upgrade; 4] = [
             "PRAGMA user_version = 7;"
         ),
     ),
-    Upgrade::new(7, include_str!("issues_from_7.sql")),
+    Upgrade::new(
+        7,
+        concat!(
+            include_str!("issues_from_7.sql"),
+            "PRAGMA user_version = 8;"
+        ),
+    ),
+    Upgrade::new(8, include_str!("issues_from_8.sql")),
 ];
-const COLUMNS: [&str; 19] = [
+const COLUMNS: [&str; 20] = [
     "id",
     "number",
     "project",
@@ -71,8 +79,10 @@ const COLUMNS: [&str; 19] = [
     "description_source_bytes",
     "entry_count",
     "last_entry_at",
+    "created_by_app",
 ];
 use nessa_issues_core::tree::WALK_LIMIT;
+use nessa_types::app_identity::ExtensionAppId;
 
 fn columns(alias: &str) -> String {
     COLUMNS
@@ -304,9 +314,26 @@ fn int(value: u64) -> Result<i64, StoreError> {
 
 fn actor_parts(actor: &Actor) -> (&'static str, &str) {
     match actor {
-        Actor::Person(person) => ("person", person.as_str()),
+        Actor::Person(person) | Actor::App { person, .. } => ("person", person.as_str()),
         Actor::Thread(thread) => ("thread", thread.as_str()),
         Actor::Tracker(source) => ("tracker", source.as_str()),
+    }
+}
+
+fn actor_app(actor: &Actor) -> Option<&str> {
+    match actor {
+        Actor::App { app, .. } => Some(app.as_str()),
+        Actor::Person(_) | Actor::Thread(_) | Actor::Tracker(_) => None,
+    }
+}
+
+fn actor_via(kind: &str, id: &str, app: Option<&str>) -> Result<Actor, StoreError> {
+    match (actor(kind, id)?, app) {
+        (found, None) => Ok(found),
+        (Actor::Person(person), Some(app)) => ExtensionAppId::new(app)
+            .map(|app| Actor::App { app, person })
+            .map_err(|_| unreadable("author app")),
+        (_, Some(_)) => Err(unreadable("author app")),
     }
 }
 
@@ -385,6 +412,7 @@ struct Stored {
     description_source_bytes: Option<i64>,
     entry_count: i64,
     last_entry_at: i64,
+    created_by_app: Option<String>,
 }
 
 fn stored_at(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result<Stored> {
@@ -408,6 +436,7 @@ fn stored_at(row: &Row<'_>, at: usize) -> nessa_local_database::rusqlite::Result
         description_source_bytes: row.get(at + 16)?,
         entry_count: row.get(at + 17)?,
         last_entry_at: row.get(at + 18)?,
+        created_by_app: row.get(at + 19)?,
     })
 }
 
@@ -527,7 +556,11 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             .map_err(bad)?,
         external,
         mirror_of,
-        created_by: actor(&row.created_by_kind, &row.created_by)?,
+        created_by: actor_via(
+            &row.created_by_kind,
+            &row.created_by,
+            row.created_by_app.as_deref(),
+        )?,
         created_at: row.created_at,
         updated_at: row.updated_at,
         version: count(row.version, "version")?,
@@ -951,8 +984,8 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), Stor
     };
     transaction
         .execute(
-            "INSERT INTO entries (id, issue, at, author_kind, author, kind, body) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO entries (id, issue, at, author_kind, author, kind, body, author_app) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 entry.id.as_str(),
                 entry.issue.as_str(),
@@ -960,16 +993,26 @@ fn insert_entry(transaction: &Transaction<'_>, entry: &Entry) -> Result<(), Stor
                 author_kind,
                 author,
                 kind,
-                body.to_string()
+                body.to_string(),
+                actor_app(&entry.author)
             ],
         )
         .map_err(failed)?;
     Ok(())
 }
 
-fn entry(
-    row: &Row<'_>,
-) -> nessa_local_database::rusqlite::Result<(String, String, i64, String, String, String, String)> {
+type EntryRow = (
+    String,
+    String,
+    i64,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+);
+
+fn entry(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<EntryRow> {
     Ok((
         row.get(0)?,
         row.get(1)?,
@@ -978,19 +1021,12 @@ fn entry(
         row.get(4)?,
         row.get(5)?,
         row.get(6)?,
+        row.get(7)?,
     ))
 }
 
 fn read_entry(
-    (id, issue, at, author_kind, author, kind, body): (
-        String,
-        String,
-        i64,
-        String,
-        String,
-        String,
-        String,
-    ),
+    (id, issue, at, author_kind, author, kind, body, author_app): EntryRow,
 ) -> Result<Entry, StoreError> {
     let body: Value = serde_json::from_str(&body).map_err(|_| unreadable("entry"))?;
     let kind = match kind.as_str() {
@@ -1018,7 +1054,7 @@ fn read_entry(
         id: EntryId::new(&id).map_err(|_| unreadable("entry id"))?,
         issue: IssueId::new(&issue).map_err(|_| unreadable("entry issue"))?,
         at,
-        author: actor(&author_kind, &author)?,
+        author: actor_via(&author_kind, &author, author_app.as_deref())?,
         kind,
     })
 }
@@ -1029,7 +1065,8 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
         .execute(
             "UPDATE issues SET project = ?2, title = ?3, description = ?4, status = ?5, \
              priority = ?6, labels = ?7, parent = ?8, external = ?9, created_by_kind = ?10, \
-             created_by = ?11, updated_at = ?12, version = ?13, description_source_bytes = ?15 \
+             created_by = ?11, updated_at = ?12, version = ?13, description_source_bytes = ?15, \
+             created_by_app = ?16 \
              WHERE id = ?1 AND version = ?14",
             params![
                 issue.id.as_str(),
@@ -1047,6 +1084,7 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
                 int(issue.version)?,
                 int(issue.version.saturating_sub(1))?,
                 issue.description_source_bytes.map(int).transpose()?,
+                actor_app(&issue.created_by),
             ],
         )
         .map_err(failed)
@@ -1161,7 +1199,7 @@ pub(crate) fn insert_issue(
         .execute(
             &format!(
                 "INSERT INTO issues (organization_id, owner_kind, owner_id, {}) VALUES \
-                 (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 0, 0)",
+                 (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 0, 0, ?21)",
                 columns("")
             ),
             params![
@@ -1185,6 +1223,7 @@ pub(crate) fn insert_issue(
                 int(issue.version)?,
                 seq,
                 issue.description_source_bytes.map(int).transpose()?,
+                actor_app(&issue.created_by),
             ],
         )
         .map_err(failed)?;
@@ -1386,7 +1425,7 @@ fn entries_in(
 ) -> Result<Vec<Entry>, StoreError> {
     let mut statement = connection
         .prepare(
-            "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body \
+            "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body, e.author_app \
              FROM entries e JOIN issues i ON i.id = e.issue \
              WHERE i.organization_id = ?1 AND i.owner_kind = ?2 AND i.owner_id = ?3 AND e.issue = ?4 \
              AND (?5 IS NULL OR e.seq < (SELECT seq FROM entries WHERE id = ?5 AND issue = ?4)) \
@@ -1902,7 +1941,7 @@ impl IssueStore for LocalIssueStore {
         self.run(move |connection| {
             connection
                 .query_row(
-                    "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body \
+                    "SELECT e.id, e.issue, e.at, e.author_kind, e.author, e.kind, e.body, e.author_app \
                      FROM entries e JOIN issues i ON i.id = e.issue \
                      WHERE i.organization_id = ?1 AND i.owner_kind = ?2 AND i.owner_id = ?3 AND e.issue = ?4 AND e.id = ?5",
                     params![

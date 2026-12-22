@@ -23,6 +23,7 @@ sources:
   - src/desktop/issues/model/project-tabs.ts
   - src/desktop/library/model/library-row.ts
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
+sourceRevision: "8614bbe716071d1a4b4afe9445ae3036ecae8943"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/LibraryFeed.tla
@@ -51,8 +52,9 @@ person's chats published, with three tabs: **Recents** (the default: sort
 `recent`, the ones the person opened or that were published lately first),
 **Artifacts** (sort `newest`) and **Projects** (a folder per project; a
 folder lists that project's artifacts, newest first). A project page has an **Artifacts** tab that lists the same for
-that project. Filters: **Type** (the artifact kinds that exist, each with its icon), **From**
-(Anyone, Made for me, Shared with me) and a search over names. Opening a card
+that project. Filters: **Type** (the artifact kinds that exist, each with its icon), **App**
+(shown only when an app saved something: Any app and each such app by its
+name), **From** (Anyone, Made for me, Shared with me) and a search over names. Opening a card
 opens the artifact in the chat's focus view. A Recents card shows how long
 ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
 person's open, "Published 1h ago" otherwise.
@@ -97,6 +99,12 @@ the question's other filters (where, From, search) but not Type, so picking
 a type never hides the others from the menu. A gateway with more than 4,096
 chats holding a matching artifact (readable or not) says nothing, and then
 nothing is known.
+
+The App menu works the same way from the first page's `apps`, the ids of
+the apps that saved an artifact passing every other filter, named as the
+window names an installed app (`appName`). When a computer says nothing about
+apps, the menu offers the apps of the rows on screen. With no app to offer it
+is not shown.
 
 The feed keeps what each computer said with its first page: still out, a
 list, or unknown; a computer that refused shows no rows and offers no kind.
@@ -158,4 +166,6 @@ uses the question's key:
 The negative controls in `scripts/state-docs/probes/library-feed.mjs`
 remove each guard and each breaks its rule. The reducer's exhaustive
 transition tests (`library-feed.property.test.ts`) play every ordering of
-the same events against the real reducer.
+the same events against the real reducer. The App menu's `apps` are kept by the
+same rule as `MenuFresh`; the model does not carry them, and the property
+test checks them against the real reducer.

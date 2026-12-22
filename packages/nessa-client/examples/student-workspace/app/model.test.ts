@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { LIFE_ADMIN_COURSE_ID, type WorkspaceItem } from "../workspace"
+import { LIFE_ADMIN_COURSE_ID, type WeakSpot, type WorkspaceItem } from "../workspace"
 import {
   courseById,
   courseName,
@@ -8,7 +8,9 @@ import {
   groupByDay,
   heroSentence,
   minutesLabel,
+  sheetSave,
   shortCode,
+  studySheet,
   todayProgress,
   upNext,
 } from "./model"
@@ -75,5 +77,60 @@ describe("student workspace presentation", () => {
     expect(shortCode("bio-104")).toBe("BIO 104")
     expect(courseName(courseById(LIFE_ADMIN_COURSE_ID))).toBe("Life & admin")
     expect(courseById("no-such-course").isLifeHub).toBe(true)
+  })
+})
+
+describe("a study sheet (PLUGIN-003)", () => {
+  const spot = (courseId: string, topic: string, mastered = false): WeakSpot => ({
+    id: topic,
+    courseId,
+    courseCode: courseId.toUpperCase(),
+    topic,
+    prompt: `What is ${topic}?`,
+    answer: `${topic} is it.`,
+    sourceCitation: "Lecture 3",
+    mistakeCount: 2,
+    mastered,
+    createdAtMs: 0,
+    updatedAtMs: 0,
+    masteredAtMs: null,
+  })
+
+  it("holds this course's open weak spots under a name with no slash", () => {
+    const course = courseById("bio-104")
+    const sheet = studySheet(course, [
+      spot("bio-104", "Osmosis"),
+      spot("bio-104", "Mitosis", true),
+      spot("cs-220", "Heaps"),
+    ])
+    expect(sheet.name).toBe(
+      `${course.code} ${courseName(course)} study sheet.md`.replaceAll("/", "-"),
+    )
+    expect(sheet.name).not.toContain("/")
+    expect(
+      sheet.content.startsWith(`# ${course.code} ${courseName(course)}: study sheet\n\n`),
+    ).toBe(true)
+    expect(sheet.content).toContain("Osmosis")
+    expect(sheet.content).not.toContain("Mitosis")
+    expect(sheet.content).not.toContain("Heaps")
+  })
+
+  it("says so when nothing is open", () => {
+    expect(studySheet(courseById(LIFE_ADMIN_COURSE_ID), []).content).toBe(
+      "# Life & admin: study sheet\n\nNo active weak spots.\n",
+    )
+  })
+
+  it("retries a failed save with its own request and sheet, and starts afresh after", () => {
+    const failed = {
+      requestId: "study-sheet-bio-104-1",
+      sheet: { name: "a.md", content: "a" },
+    }
+    const fresh = () => ({
+      requestId: "study-sheet-bio-104-2",
+      sheet: { name: "b.md", content: "b" },
+    })
+    expect(sheetSave(failed, fresh)).toBe(failed)
+    expect(sheetSave(undefined, fresh)).toEqual(fresh())
   })
 })

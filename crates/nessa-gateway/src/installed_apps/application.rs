@@ -4,17 +4,28 @@ use std::sync::{Arc, Mutex};
 
 use nessa_app_package::AppSetup;
 use nessa_app_package::{
-    encode_inline_package, scaffold_inline_package, scaffold_inline_page_package,
-    verify_inline_package, AppPlace, DesktopRequest, InlinePackage, InlineRefusal,
-    RequestedCapability, ServerRuntime, VerifiedPackage,
+    admit_inline_package, encode_inline_package, scaffold_inline_package,
+    scaffold_inline_page_package, shipped_package, shipped_version, AppPlace,
+    AppVersionPolicyEvaluator, DesktopRequest, InlinePackage, InlineRefusal, PackageManifest,
+    RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
+    VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
+use nessa_apps_core::catalogue::{offered, Candidate};
 use nessa_apps_core::generation::Generation;
-use nessa_apps_core::setup::{next_effect, recorded_after, SetupEffect, SetupFacts, SetupStep};
-use nessa_apps_core::update::VersionTrust;
+use nessa_apps_core::setup::{
+    next_effect, recorded_after, SetupEffect, SetupFacts, SetupRefusal, SetupStep,
+};
+use nessa_apps_core::shipped::{
+    MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED,
+};
+use nessa_apps_core::source::AppSource;
+use nessa_apps_core::update::{
+    decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust,
+};
 use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 use uuid::Uuid;
 
 /// Who asked: the owner's session, as the audit names it.
@@ -60,12 +71,78 @@ pub enum AppsError {
     CredentialsUnavailable,
     /// The app's conversations could not be counted, stopped or erased.
     ConversationsUnavailable,
+    Blocked,
+    TeamRulesFull,
 }
 
 /// The most apps one gateway keeps: as many as `apps.installed` answers
 /// (`maxItems` in the protocol). An install past it is refused, so the list
 /// always fits.
 pub const MAX_INSTALLED_APPS: usize = 256;
+
+pub type ListingFits = fn(&[Installed]) -> bool;
+
+pub const MAX_CATALOGUE_ENTRIES: usize = 264;
+
+const _: () = assert!(MAX_CATALOGUE_ENTRIES == MAX_APPROVED_VERSIONS + MAX_SHIPPED_VERSIONS);
+
+pub type CatalogueFits = fn(&[CatalogueEntry]) -> bool;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogueEntry {
+    pub app_id: String,
+    pub name: String,
+    pub package_version: String,
+    pub digest: String,
+    pub description: Option<String>,
+    pub trust: VersionTrust,
+    pub requested_capabilities: Vec<AppCapability>,
+    pub desktop: Vec<DesktopRequest>,
+}
+
+impl CatalogueEntry {
+    fn largest_shipped() -> Self {
+        Self {
+            app_id: "a".repeat(MAX_EXTENSION_APP_ID_BYTES),
+            name: "a".repeat(MAX_SHIPPED_NAME_BYTES),
+            package_version: "1".repeat(MAX_PACKAGE_VERSION_BYTES),
+            digest: "0".repeat(64),
+            description: Some("a".repeat(MAX_SHIPPED_DESCRIPTION_BYTES)),
+            trust: VersionTrust::MadeByNessa,
+            requested_capabilities: Vec::new(),
+            desktop: DesktopRequest::ALL.to_vec(),
+        }
+    }
+
+    fn of(manifest: &PackageManifest, trust: VersionTrust) -> Self {
+        let digest = manifest.digest();
+        let shipped = (trust == VersionTrust::MadeByNessa)
+            .then(|| shipped_version(manifest.app_id().as_str(), &digest))
+            .flatten();
+        Self {
+            app_id: manifest.app_id().as_str().to_owned(),
+            name: shipped.map_or_else(
+                || manifest.app_id().as_str().to_owned(),
+                |version| version.name.to_owned(),
+            ),
+            package_version: manifest.package_version().to_owned(),
+            digest,
+            description: shipped.map(|version| version.description.to_owned()),
+            trust,
+            requested_capabilities: requested_of(manifest),
+            desktop: DesktopRequest::ALL
+                .into_iter()
+                .filter(|request| manifest.desktop().contains(request))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApprovalChange {
+    Approve(InlinePackage),
+    Withdraw,
+}
 
 impl From<InlineRefusal> for AppsError {
     fn from(refusal: InlineRefusal) -> Self {
@@ -97,10 +174,11 @@ pub struct Review {
     pub desktop: Vec<DesktopRequest>,
     pub place: Option<&'static str>,
     pub trust: VersionTrust,
+    pub source: Option<String>,
 }
 
 impl Review {
-    fn of(package: &VerifiedPackage) -> Self {
+    fn of(package: &VerifiedPackage, trust: VersionTrust) -> Self {
         let manifest = package.manifest();
         Self {
             app_id: manifest.app_id().as_str().to_owned(),
@@ -117,7 +195,8 @@ impl Review {
                 .filter(|request| manifest.desktop().contains(request))
                 .collect(),
             place: manifest.place().map(AppPlace::as_str),
-            trust: trust_of(package),
+            trust,
+            source: manifest.source().map(|source| source.as_str().to_owned()),
         }
     }
 }
@@ -125,8 +204,11 @@ impl Review {
 /// The capabilities a verified package requests, as the credential
 /// store names them.
 fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
-    package
-        .manifest()
+    requested_of(package.manifest())
+}
+
+fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
+    manifest
         .requested_capabilities()
         .iter()
         .map(|capability| match capability {
@@ -143,6 +225,20 @@ fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
             RequestedCapability::ReadOthers => AppCapability::ReadOthers,
             RequestedCapability::Github => AppCapability::Github,
         })
+        .collect()
+}
+
+fn asks_of(package: &VerifiedPackage) -> Vec<&'static str> {
+    let desktop = package.manifest().desktop();
+    requested(package)
+        .into_iter()
+        .map(AppCapability::as_str)
+        .chain(
+            DesktopRequest::ALL
+                .into_iter()
+                .filter(|request| desktop.contains(request))
+                .map(DesktopRequest::as_str),
+        )
         .collect()
 }
 
@@ -249,6 +345,14 @@ pub trait AppConversations: Send + Sync {
 
     /// Delete every one; how many. `Ok` once none is left to any command.
     fn erase_all<'a>(&'a self, app: &'a AppActor) -> PortFuture<'a, u64, ConversationsUnavailable>;
+
+    fn remove_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        app: &'a AppActor,
+        request_id: String,
+        project: String,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable>;
 }
 
 pub trait AppProjects: Send + Sync {
@@ -272,6 +376,8 @@ pub struct SetupChoice {
 pub struct Installed {
     pub app_id: String,
     pub package_version: String,
+    pub digest: String,
+    pub source: Option<String>,
     pub mounted_sidebar: bool,
 }
 
@@ -280,6 +386,7 @@ pub struct Installed {
 pub enum StoreRefusal {
     AlreadyInstalled,
     NotInstalled,
+    Full,
     Unavailable,
 }
 
@@ -292,6 +399,12 @@ pub trait AppStore: Send {
         install_id: &str,
         choice: &SetupChoice,
     ) -> Result<(), StoreRefusal>;
+    fn update(
+        &mut self,
+        package: &VerifiedPackage,
+        install_id: &str,
+        turned_off: &[AppCapability],
+    ) -> Result<AppSetup, StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
         &mut self,
@@ -315,6 +428,18 @@ pub trait AppStore: Send {
     ) -> Result<Installed, StoreRefusal>;
     fn load(&mut self, app: &ExtensionAppId) -> Result<Option<VerifiedPackage>, StoreRefusal>;
     fn remove(&mut self, app: &ExtensionAppId) -> Result<(), StoreRefusal>;
+    fn team_rules(&mut self) -> Result<TeamRules, StoreRefusal>;
+    fn approve(&mut self, package: &VerifiedPackage) -> Result<bool, StoreRefusal>;
+    fn withdraw(&mut self, app: &ExtensionAppId, digest: &str) -> Result<bool, StoreRefusal>;
+    fn approved_manifests(&mut self) -> Result<Vec<PackageManifest>, StoreRefusal>;
+    fn load_approved(
+        &mut self,
+        app: &ExtensionAppId,
+        digest: &str,
+    ) -> Result<Option<VerifiedPackage>, StoreRefusal>;
+    fn dropped_approvals(&mut self) -> Result<Vec<(ExtensionAppId, String)>, StoreRefusal>;
+    fn forget_dropped(&mut self, app: &ExtensionAppId, digest: &str) -> Result<(), StoreRefusal>;
+    fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreRefusal>;
 }
 
 /// A consequential change, at one of its phases.
@@ -331,6 +456,34 @@ pub enum AppsEvent {
         digest: String,
     },
     InstallFailed {
+        reason: &'static str,
+    },
+    UpdateAsked {
+        from_digest: String,
+        digest: String,
+        package_version: String,
+        trust: &'static str,
+        installed_trust: &'static str,
+        widened: bool,
+    },
+    UpdateRequested {
+        from_digest: String,
+        digest: String,
+        package_version: String,
+        trust: &'static str,
+        installed_trust: &'static str,
+        widened: bool,
+        approved_by: UpdateApprover,
+        turned_off: Vec<&'static str>,
+    },
+    Updated {
+        from_digest: String,
+        digest: String,
+        generation: u64,
+    },
+    UpdateFailed {
+        from_digest: String,
+        digest: String,
         reason: &'static str,
     },
     UninstallRequested {
@@ -380,6 +533,10 @@ pub enum AppsEvent {
     ConversationsStopped,
     /// Uninstalling deleted the app's conversations: none of it was left.
     ConversationsErased,
+    ProjectRemoved {
+        project: String,
+        chats: u64,
+    },
     MountChangeRequested {
         before: bool,
         sidebar: bool,
@@ -393,6 +550,77 @@ pub enum AppsEvent {
         sidebar: bool,
         reason: &'static str,
     },
+    ApprovalChangeRequested {
+        digest: String,
+        before: bool,
+        approved: bool,
+    },
+    ApprovalChanged {
+        digest: String,
+        before: bool,
+        approved: bool,
+    },
+    ApprovalChangeFailed {
+        digest: String,
+        before: bool,
+        approved: bool,
+        reason: &'static str,
+    },
+    ApprovalDropped {
+        digest: String,
+    },
+    SourceBlockRequested {
+        source: String,
+        before: bool,
+        blocked: bool,
+    },
+    SourceBlockChanged {
+        source: String,
+        before: bool,
+        blocked: bool,
+        ended: Vec<String>,
+    },
+    SourceBlockFailed {
+        source: String,
+        before: bool,
+        blocked: bool,
+        stored: bool,
+        ended: Vec<String>,
+        failed: Vec<String>,
+        reason: &'static str,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateApprover {
+    SignatureCheck,
+    Person,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateApproval {
+    pub reviewed_digest: String,
+    pub turned_off: Vec<AppCapability>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateOutcome {
+    Updated {
+        app: Installed,
+        setup: AppSetup,
+        review: Review,
+    },
+    Asked {
+        review: Review,
+        turned_off: Vec<AppCapability>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppsCause {
+    CallerRequested,
+    SourceBlocked { source: String },
+    StoreUpgraded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -401,6 +629,7 @@ pub struct AppsRecord {
     pub request_id: String,
     pub app_id: String,
     pub caller: AppsCaller,
+    pub cause: AppsCause,
     pub event: AppsEvent,
 }
 
@@ -424,6 +653,9 @@ pub struct InstalledApps {
     changes: tokio::sync::Mutex<()>,
     /// The room every connection's held transfers share.
     transfer_room: Arc<super::transfer::TransferRoom>,
+    versions: Arc<dyn AppVersionPolicyEvaluator>,
+    listing_fits: ListingFits,
+    catalogue_fits: CatalogueFits,
 }
 
 /// A package and what the verifier found in it.
@@ -433,14 +665,74 @@ pub struct Checked {
 }
 
 impl InstalledApps {
-    pub fn new(store: Box<dyn AppStore>, audit: Arc<dyn AppsAudit>) -> Self {
+    pub fn new(
+        store: Box<dyn AppStore>,
+        audit: Arc<dyn AppsAudit>,
+        versions: Arc<dyn AppVersionPolicyEvaluator>,
+        listing_fits: ListingFits,
+        catalogue_fits: CatalogueFits,
+    ) -> Self {
         Self {
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
             transfer_room: Arc::default(),
+            versions,
+            listing_fits,
+            catalogue_fits,
         }
+    }
+
+    pub fn record_dropped_approvals(&self) -> Result<usize, AppsError> {
+        let mut store = self
+            .store
+            .lock()
+            .map_err(|_| AppsError::StorageUnavailable)?;
+        let dropped = store.dropped_approvals().map_err(store_error)?;
+        for (app, digest) in &dropped {
+            self.record_drop(app, digest)?;
+            store.forget_dropped(app, digest).map_err(store_error)?;
+        }
+        Ok(dropped.len())
+    }
+
+    fn record_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
+        let operation_id = format!("store-upgrade-{}-{digest}", app.as_str());
+        self.record_caused(
+            &operation_id,
+            &operation_id,
+            app.as_str(),
+            &AppsCaller {
+                organization_id: String::new(),
+                principal_id: String::new(),
+                credential_id: String::new(),
+                audience_id: String::new(),
+            },
+            &AppsCause::StoreUpgraded,
+            AppsEvent::ApprovalDropped {
+                digest: digest.to_owned(),
+            },
+        )
+    }
+
+    async fn settle_drop(&self, app: &ExtensionAppId, digest: &str) -> Result<(), AppsError> {
+        let dropped = self
+            .with_store(|store| store.dropped_approvals())
+            .await?
+            .map_err(store_error)?;
+        if !dropped
+            .iter()
+            .any(|(held, held_digest)| held == app && held_digest == digest)
+        {
+            return Ok(());
+        }
+        self.record_drop(app, digest)?;
+        let app = app.clone();
+        let digest = digest.to_owned();
+        self.with_store(move |store| store.forget_dropped(&app, &digest))
+            .await?
+            .map_err(store_error)
     }
 
     /// The transfers of one new connection, in the gateway's shared room.
@@ -470,13 +762,17 @@ impl InstalledApps {
             return Err(AppsError::NotInstalled);
         }
         let install_id = setup.install_id.clone();
+        let blocked = !self.installable(app).await?;
         for _ in SetupStep::ALL {
             let facts = SetupFacts {
                 recorded: setup.step,
-                blocked: setup.trust == VersionTrust::Blocked,
+                blocked,
                 ended: false,
             };
-            let effect = next_effect(facts).map_err(|_| AppsError::NotInstalled)?;
+            let effect = next_effect(facts).map_err(|refusal| match refusal {
+                SetupRefusal::Blocked => AppsError::Blocked,
+                SetupRefusal::Ended => AppsError::NotInstalled,
+            })?;
             let made = match effect {
                 SetupEffect::Done => return Ok(setup),
                 SetupEffect::GoLive => Ok(None),
@@ -575,6 +871,10 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
+        let team = self.team_rules().await?;
+        if self.trust(&package, &team) == VersionTrust::Blocked {
+            return Err(AppsError::Blocked);
+        }
         let setup = {
             let app = app.clone();
             self.with_store(move |store| store.setup(&app)).await?
@@ -677,7 +977,14 @@ impl InstalledApps {
             },
         )?;
         let ended = self
-            .revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
+            .revoke_and_end(
+                conversations,
+                &caller,
+                &AppsCause::CallerRequested,
+                &request_id,
+                &app,
+                End::Fence,
+            )
             .await;
         let changed = match ended {
             Ok(_) => {
@@ -729,8 +1036,15 @@ impl InstalledApps {
         app: ExtensionAppId,
     ) -> Result<usize, AppsError> {
         let _change = self.changes.lock().await;
-        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Fence)
-            .await
+        self.revoke_and_end(
+            conversations,
+            &caller,
+            &AppsCause::CallerRequested,
+            &request_id,
+            &app,
+            End::Fence,
+        )
+        .await
     }
 
     /// Revoke every credential `app` holds, fence its conversations, and
@@ -742,6 +1056,7 @@ impl InstalledApps {
         &self,
         conversations: Option<&dyn AppConversations>,
         caller: &AppsCaller,
+        cause: &AppsCause,
         request_id: &str,
         app: &ExtensionAppId,
         end: End,
@@ -753,24 +1068,25 @@ impl InstalledApps {
             .revoke_all(
                 caller.organization_id.clone(),
                 caller.principal_id.clone(),
-                request_id.to_owned(),
+                revoke_key(cause, request_id, app),
                 app.clone(),
             )
             .await
             .map_err(credential_error)?;
         let revoke_recorded = if revoked > 0 {
-            self.record(
+            self.record_caused(
                 &Uuid::new_v4().to_string(),
                 request_id,
                 app.as_str(),
                 caller,
+                cause,
                 AppsEvent::CredentialsRevoked { revoked },
             )
         } else {
             Ok(())
         };
-        if let (Some(conversations), Some(actor)) = (conversations, self.actor(caller, app)?) {
-            self.end_conversations(conversations, &actor, caller, request_id, app, end)
+        if let Some(conversations) = conversations {
+            self.end_conversations(conversations, caller, cause, request_id, app, end)
                 .await?;
         }
         revoke_recorded.map(|()| revoked)
@@ -781,12 +1097,16 @@ impl InstalledApps {
     async fn end_conversations(
         &self,
         conversations: &dyn AppConversations,
-        actor: &AppActor,
         caller: &AppsCaller,
+        cause: &AppsCause,
         request_id: &str,
         app: &ExtensionAppId,
         end: End,
     ) -> Result<u64, AppsError> {
+        let Some(actor) = self.actor(caller, app)? else {
+            return Ok(0);
+        };
+        let actor = &actor;
         let unavailable = |ConversationsUnavailable| AppsError::ConversationsUnavailable;
         let (done, event) = match end {
             End::Stop => (
@@ -808,11 +1128,12 @@ impl InstalledApps {
                 )
             }
         };
-        self.record(
+        self.record_caused(
             &Uuid::new_v4().to_string(),
             request_id,
             app.as_str(),
             caller,
+            cause,
             event,
         )?;
         Ok(done)
@@ -883,42 +1204,88 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         }
-        let (Some(conversations), Some(actor)) = (conversations, self.actor(&caller, &app)?) else {
+        let Some(conversations) = conversations else {
             return Ok(0);
         };
-        self.end_conversations(conversations, &actor, &caller, &request_id, &app, End::Stop)
-            .await
+        self.end_conversations(
+            conversations,
+            &caller,
+            &AppsCause::CallerRequested,
+            &request_id,
+            &app,
+            End::Stop,
+        )
+        .await
     }
 
     /// The starter package for a new app: static, or with a server that
     /// `server` runs. Nothing is kept.
-    pub fn starter(
+    pub async fn starter(
         &self,
         app_id: String,
         package_version: String,
         server: Option<ServerRuntime>,
     ) -> Result<Checked, AppsError> {
         let package = scaffold_inline_package(app_id, package_version, server)?;
-        let review = Review::of(&verify_inline_package(&package)?);
+        let review = self.review(&package).await?;
         Ok(Checked { package, review })
     }
 
     /// The static starter package opening on `page`, one HTML file made into
     /// an app. Nothing is kept.
-    pub fn page_starter(
+    pub async fn page_starter(
         &self,
         app_id: String,
         package_version: String,
         page: &[u8],
     ) -> Result<Checked, AppsError> {
         let package = scaffold_inline_page_package(app_id, package_version, page)?;
-        let review = Review::of(&verify_inline_package(&package)?);
+        let review = self.review(&package).await?;
         Ok(Checked { package, review })
     }
 
     /// What the verifier finds in `package`. Nothing is kept.
-    pub fn review(&self, package: &InlinePackage) -> Result<Review, AppsError> {
-        Ok(Review::of(&verify_inline_package(package)?))
+    pub async fn review(&self, package: &InlinePackage) -> Result<Review, AppsError> {
+        let verified = admit_inline_package(package)?;
+        let team = self.team_rules().await?;
+        Ok(Review::of(&verified, self.trust(&verified, &team)))
+    }
+
+    fn trust(&self, package: &VerifiedPackage, team: &TeamRules) -> VersionTrust {
+        self.trust_of(package.manifest(), team)
+    }
+
+    fn trust_of(&self, manifest: &PackageManifest, team: &TeamRules) -> VersionTrust {
+        let digest = manifest.digest();
+        let facts = VersionFacts {
+            app: manifest.app_id(),
+            digest: &digest,
+            source: manifest.source(),
+            team,
+        };
+        let allowed = |action| self.versions.decide(&facts, action) == VersionDecision::Allow;
+        trust_of(
+            allowed(VersionAction::Install),
+            allowed(VersionAction::MadeByNessa),
+            allowed(VersionAction::InstallOnCheck),
+        )
+    }
+
+    async fn team_rules(&self) -> Result<TeamRules, AppsError> {
+        self.with_store(|store| store.team_rules())
+            .await?
+            .map_err(store_error)
+    }
+
+    async fn installable(&self, app: &ExtensionAppId) -> Result<bool, AppsError> {
+        let held = app.clone();
+        let package = self
+            .with_store(move |store| store.load(&held))
+            .await?
+            .map_err(store_error)?
+            .ok_or(AppsError::NotInstalled)?;
+        let team = self.team_rules().await?;
+        Ok(self.trust(&package, &team) != VersionTrust::Blocked)
     }
 
     async fn with_store<T: Send + 'static>(
@@ -942,12 +1309,32 @@ impl InstalledApps {
         caller: &AppsCaller,
         event: AppsEvent,
     ) -> Result<(), AppsError> {
+        self.record_caused(
+            operation_id,
+            request_id,
+            app_id,
+            caller,
+            &AppsCause::CallerRequested,
+            event,
+        )
+    }
+
+    fn record_caused(
+        &self,
+        operation_id: &str,
+        request_id: &str,
+        app_id: &str,
+        caller: &AppsCaller,
+        cause: &AppsCause,
+        event: AppsEvent,
+    ) -> Result<(), AppsError> {
         self.audit
             .record(&AppsRecord {
                 operation_id: operation_id.to_owned(),
                 request_id: request_id.to_owned(),
                 app_id: app_id.to_owned(),
                 caller: caller.clone(),
+                cause: cause.clone(),
                 event,
             })
             .map_err(|_| AppsError::AuditUnavailable)
@@ -963,8 +1350,27 @@ impl InstalledApps {
         caller: &AppsCaller,
         event: AppsEvent,
     ) {
+        self.record_or_log_caused(
+            operation_id,
+            request_id,
+            app_id,
+            caller,
+            &AppsCause::CallerRequested,
+            event,
+        );
+    }
+
+    fn record_or_log_caused(
+        &self,
+        operation_id: &str,
+        request_id: &str,
+        app_id: &str,
+        caller: &AppsCaller,
+        cause: &AppsCause,
+        event: AppsEvent,
+    ) {
         if self
-            .record(operation_id, request_id, app_id, caller, event)
+            .record_caused(operation_id, request_id, app_id, caller, cause, event)
             .is_err()
         {
             tracing::error!(operation_id, app_id, "an apps record could not be kept");
@@ -996,10 +1402,15 @@ impl InstalledApps {
         reviewed_digest: &str,
         choice: SetupChoice,
     ) -> Result<(Installed, Option<String>), AppsError> {
-        let verified = verify_inline_package(package)?;
-        let review = Review::of(&verified);
+        let verified = admit_inline_package(package)?;
+        let _change = self.changes.lock().await;
+        let team = self.team_rules().await?;
+        let review = Review::of(&verified, self.trust(&verified, &team));
         if review.digest != reviewed_digest {
             return Err(AppsError::ReviewStale);
+        }
+        if review.trust == VersionTrust::Blocked {
+            return Err(AppsError::Blocked);
         }
         let choice = SetupChoice {
             turned_off: review
@@ -1011,10 +1422,11 @@ impl InstalledApps {
             sidebar: choice.sidebar && review.place == Some(AppPlace::Sidebar.as_str()),
         };
         let app = verified.manifest().app_id().clone();
-        let _change = self.changes.lock().await;
         let installed = Installed {
             app_id: review.app_id.clone(),
             package_version: review.package_version.clone(),
+            digest: review.digest.clone(),
+            source: review.source.clone(),
             mounted_sidebar: choice.sidebar,
         };
         // The same bytes already installed: a retry, answered as it was.
@@ -1079,12 +1491,21 @@ impl InstalledApps {
             Err(_) => return Err(AppsError::StorageUnavailable),
         }
         // Counted under the change lock, so two installs cannot both pass.
-        let count = self
+        let mut listed = self
             .with_store(|store| store.inventory())
             .await?
-            .map_err(|_| AppsError::StorageUnavailable)?
-            .len();
-        if count >= MAX_INSTALLED_APPS {
+            .map_err(|_| AppsError::StorageUnavailable)?;
+        if listed.len() >= MAX_INSTALLED_APPS {
+            return Err(AppsError::LimitReached);
+        }
+        listed.push(Installed {
+            app_id: review.app_id.clone(),
+            package_version: review.package_version.clone(),
+            digest: review.digest.clone(),
+            source: review.source.clone(),
+            mounted_sidebar: true,
+        });
+        if !(self.listing_fits)(&listed) {
             return Err(AppsError::LimitReached);
         }
         let operation_id = Uuid::new_v4().to_string();
@@ -1105,16 +1526,17 @@ impl InstalledApps {
                 sidebar: choice.sidebar,
             },
         )?;
+        let trust = review.trust;
         let outcome = self
             .with_store({
                 let install_id = operation_id.clone();
-                move |store| store.install(&verified, trust_of(&verified), &install_id, &choice)
+                move |store| store.install(&verified, trust, &install_id, &choice)
             })
             .await
             .and_then(|outcome| {
                 outcome.map_err(|refusal| match refusal {
                     StoreRefusal::AlreadyInstalled => AppsError::AlreadyInstalled,
-                    StoreRefusal::NotInstalled | StoreRefusal::Unavailable => {
+                    StoreRefusal::NotInstalled | StoreRefusal::Full | StoreRefusal::Unavailable => {
                         AppsError::StorageUnavailable
                     }
                 })
@@ -1142,6 +1564,217 @@ impl InstalledApps {
             },
         )?;
         Ok((installed, Some(operation_id)))
+    }
+
+    pub async fn update(
+        &self,
+        caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        request_id: String,
+        package: &InlinePackage,
+        approval: Option<UpdateApproval>,
+    ) -> Result<UpdateOutcome, AppsError> {
+        let verified = admit_inline_package(package)?;
+        let _change = self.changes.lock().await;
+        let team = self.team_rules().await?;
+        let review = Review::of(&verified, self.trust(&verified, &team));
+        if approval
+            .as_ref()
+            .is_some_and(|approval| approval.reviewed_digest != review.digest)
+        {
+            return Err(AppsError::ReviewStale);
+        }
+        if review.trust == VersionTrust::Blocked {
+            return Err(AppsError::Blocked);
+        }
+        let app = verified.manifest().app_id().clone();
+        let existing = {
+            let app = app.clone();
+            self.with_store(move |store| store.load(&app)).await?
+        }
+        .map_err(store_error)?
+        .ok_or(AppsError::NotInstalled)?;
+        let setup = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app)).await?
+        }
+        .map_err(store_error)?;
+        if !admits_use(setup.as_ref(), conversations.is_some()) {
+            return Err(AppsError::NotInstalled);
+        }
+        let setup = setup.ok_or(AppsError::NotInstalled)?;
+        let from_digest = existing.digest();
+        if from_digest == review.digest {
+            self.record(
+                &Uuid::new_v4().to_string(),
+                &request_id,
+                &review.app_id,
+                &caller,
+                AppsEvent::Updated {
+                    from_digest: from_digest.clone(),
+                    digest: review.digest.clone(),
+                    generation: setup.generation.get(),
+                },
+            )?;
+            let app = self.listed(&review.app_id).await?;
+            return Ok(UpdateOutcome::Updated { app, setup, review });
+        }
+        let listed: Vec<Installed> = self
+            .with_store(|store| store.inventory())
+            .await?
+            .map_err(|_| AppsError::StorageUnavailable)?
+            .into_iter()
+            .map(|entry| {
+                if entry.app_id == review.app_id {
+                    Installed {
+                        package_version: review.package_version.clone(),
+                        digest: review.digest.clone(),
+                        source: review.source.clone(),
+                        ..entry
+                    }
+                } else {
+                    entry
+                }
+            })
+            .collect();
+        if !(self.listing_fits)(&listed) {
+            return Err(AppsError::LimitReached);
+        }
+        let widened = widens(&asks_of(&existing), &asks_of(&verified));
+        let still_off: Vec<AppCapability> = review
+            .requested_capabilities
+            .iter()
+            .copied()
+            .filter(|capability| {
+                setup
+                    .turned_off
+                    .iter()
+                    .any(|name| name == capability.as_str())
+            })
+            .collect();
+        let (approved_by, turned_off) = match approval {
+            Some(approval) => (
+                UpdateApprover::Person,
+                review
+                    .requested_capabilities
+                    .iter()
+                    .copied()
+                    .filter(|capability| approval.turned_off.contains(capability))
+                    .collect(),
+            ),
+            None => match decide(UpdateFacts {
+                installed: setup.trust,
+                trust: review.trust,
+                signature_ok: true,
+                widens_permissions: widened,
+            }) {
+                UpdateDecision::Install => (UpdateApprover::SignatureCheck, still_off),
+                UpdateDecision::Refuse => return Err(AppsError::Blocked),
+                UpdateDecision::AskPerson => {
+                    self.record(
+                        &Uuid::new_v4().to_string(),
+                        &request_id,
+                        &review.app_id,
+                        &caller,
+                        AppsEvent::UpdateAsked {
+                            from_digest,
+                            digest: review.digest.clone(),
+                            package_version: review.package_version.clone(),
+                            trust: trust_name(review.trust),
+                            installed_trust: trust_name(setup.trust),
+                            widened,
+                        },
+                    )?;
+                    return Ok(UpdateOutcome::Asked {
+                        review,
+                        turned_off: still_off,
+                    });
+                }
+            },
+        };
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            &review.app_id,
+            &caller,
+            AppsEvent::UpdateRequested {
+                from_digest: from_digest.clone(),
+                digest: review.digest.clone(),
+                package_version: review.package_version.clone(),
+                trust: trust_name(review.trust),
+                installed_trust: trust_name(setup.trust),
+                widened,
+                approved_by,
+                turned_off: turned_off
+                    .iter()
+                    .map(|capability| capability.as_str())
+                    .collect(),
+            },
+        )?;
+        let ended = self
+            .revoke_and_end(
+                conversations,
+                &caller,
+                &AppsCause::CallerRequested,
+                &request_id,
+                &app,
+                End::Fence,
+            )
+            .await;
+        let updated = match ended {
+            Ok(_) => {
+                let install_id = setup.install_id.clone();
+                self.with_store(move |store| store.update(&verified, &install_id, &turned_off))
+                    .await
+                    .and_then(|outcome| outcome.map_err(store_error))
+            }
+            Err(error) => Err(error),
+        };
+        let updated = match updated {
+            Ok(updated) => updated,
+            Err(error) => {
+                self.record_or_log(
+                    &operation_id,
+                    &request_id,
+                    &review.app_id,
+                    &caller,
+                    AppsEvent::UpdateFailed {
+                        from_digest,
+                        digest: review.digest.clone(),
+                        reason: reason(error),
+                    },
+                );
+                return Err(error);
+            }
+        };
+        self.record(
+            &operation_id,
+            &request_id,
+            &review.app_id,
+            &caller,
+            AppsEvent::Updated {
+                from_digest,
+                digest: review.digest.clone(),
+                generation: updated.generation.get(),
+            },
+        )?;
+        let app = self.listed(&review.app_id).await?;
+        Ok(UpdateOutcome::Updated {
+            app,
+            setup: updated,
+            review,
+        })
+    }
+
+    async fn listed(&self, app_id: &str) -> Result<Installed, AppsError> {
+        let app_id = app_id.to_owned();
+        self.with_store(|store| store.inventory())
+            .await?
+            .map_err(store_error)?
+            .into_iter()
+            .find(|entry| entry.app_id == app_id)
+            .ok_or(AppsError::NotInstalled)
     }
 
     /// Every installed app, in identity order.
@@ -1182,9 +1815,9 @@ impl InstalledApps {
             .and_then(|result| {
                 result.map_err(|refusal| match refusal {
                     StoreRefusal::NotInstalled => AppsError::NotInstalled,
-                    StoreRefusal::AlreadyInstalled | StoreRefusal::Unavailable => {
-                        AppsError::StorageUnavailable
-                    }
+                    StoreRefusal::AlreadyInstalled
+                    | StoreRefusal::Full
+                    | StoreRefusal::Unavailable => AppsError::StorageUnavailable,
                 })
             });
         let updated = match outcome {
@@ -1222,9 +1855,10 @@ impl InstalledApps {
             .map_err(|_| AppsError::StorageUnavailable)?
             .ok_or(AppsError::NotInstalled)?;
         let package = encode_inline_package(&verified)?;
+        let team = self.team_rules().await?;
         Ok(Checked {
             package,
-            review: Review::of(&verified),
+            review: Review::of(&verified, self.trust(&verified, &team)),
         })
     }
 
@@ -1237,8 +1871,30 @@ impl InstalledApps {
         request_id: String,
         app: ExtensionAppId,
     ) -> Result<String, AppsError> {
-        let app_id = app.as_str().to_owned();
         let _change = self.changes.lock().await;
+        let app_id = app.as_str().to_owned();
+        self.tear_down(
+            &caller,
+            &AppsCause::CallerRequested,
+            conversations,
+            &request_id,
+            app,
+            &mut Vec::new(),
+        )
+        .await
+        .map(|()| app_id)
+    }
+
+    async fn tear_down(
+        &self,
+        caller: &AppsCaller,
+        cause: &AppsCause,
+        conversations: Option<&dyn AppConversations>,
+        request_id: &str,
+        app: ExtensionAppId,
+        removed: &mut Vec<String>,
+    ) -> Result<(), AppsError> {
+        let app_id = app.as_str().to_owned();
         let held = {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
@@ -1248,16 +1904,38 @@ impl InstalledApps {
             Ok(None) => return Err(AppsError::NotInstalled),
             Err(_) => return Err(AppsError::StorageUnavailable),
         };
-        // What it started goes with it: an app installed again under the
-        // same name starts with nothing, and nothing of it runs on.
-        self.revoke_and_end(conversations, &caller, &request_id, &app, End::Erase)
+        self.revoke_and_end(conversations, caller, cause, request_id, &app, End::Erase)
             .await?;
+        let project = {
+            let app = app.clone();
+            self.with_store(move |store| store.setup(&app))
+                .await?
+                .map_err(store_error)?
+        }
+        .and_then(|setup| setup.project_id);
+        if let (Some(project), Some(conversations), Some(actor)) =
+            (project, conversations, self.actor(caller, &app)?)
+        {
+            let chats = conversations
+                .remove_project(caller, &actor, request_id.to_owned(), project.clone())
+                .await
+                .map_err(|ConversationsUnavailable| AppsError::ConversationsUnavailable)?;
+            self.record_caused(
+                &Uuid::new_v4().to_string(),
+                request_id,
+                &app_id,
+                caller,
+                cause,
+                AppsEvent::ProjectRemoved { project, chats },
+            )?;
+        }
         let operation_id = Uuid::new_v4().to_string();
-        self.record(
+        self.record_caused(
             &operation_id,
-            &request_id,
+            request_id,
             &app_id,
-            &caller,
+            caller,
+            cause,
             AppsEvent::UninstallRequested { package_version },
         )?;
         let outcome = self
@@ -1266,18 +1944,94 @@ impl InstalledApps {
             .and_then(|outcome| {
                 outcome.map_err(|refusal| match refusal {
                     StoreRefusal::NotInstalled => AppsError::NotInstalled,
-                    StoreRefusal::AlreadyInstalled | StoreRefusal::Unavailable => {
-                        AppsError::StorageUnavailable
-                    }
+                    StoreRefusal::AlreadyInstalled
+                    | StoreRefusal::Full
+                    | StoreRefusal::Unavailable => AppsError::StorageUnavailable,
                 })
             });
         if let Err(error) = outcome {
+            self.record_or_log_caused(
+                &operation_id,
+                request_id,
+                &app_id,
+                caller,
+                cause,
+                AppsEvent::UninstallFailed {
+                    reason: reason(error),
+                },
+            );
+            return Err(error);
+        }
+        removed.push(app_id.clone());
+        self.record_caused(
+            &operation_id,
+            request_id,
+            &app_id,
+            caller,
+            cause,
+            AppsEvent::Uninstalled,
+        )
+    }
+
+    pub async fn approve_version(
+        &self,
+        caller: AppsCaller,
+        request_id: String,
+        app: ExtensionAppId,
+        digest: String,
+        change: ApprovalChange,
+    ) -> Result<bool, AppsError> {
+        let package = match &change {
+            ApprovalChange::Approve(package) => {
+                let verified = admit_inline_package(package)?;
+                if *verified.manifest().app_id() != app || verified.digest() != digest {
+                    return Err(AppsError::ReviewStale);
+                }
+                Some(verified)
+            }
+            ApprovalChange::Withdraw => None,
+        };
+        let approved = package.is_some();
+        let _change = self.changes.lock().await;
+        self.settle_drop(&app, &digest).await?;
+        let before = self
+            .team_rules()
+            .await?
+            .approved()
+            .any(|(held, held_digest)| *held == app && held_digest == digest);
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            app.as_str(),
+            &caller,
+            AppsEvent::ApprovalChangeRequested {
+                digest: digest.clone(),
+                before,
+                approved,
+            },
+        )?;
+        let stored = match package {
+            Some(package) if !before => self.keep_approval(package).await,
+            Some(_) => Ok(()),
+            None => {
+                let app = app.clone();
+                let digest = digest.clone();
+                self.with_store(move |store| store.withdraw(&app, &digest))
+                    .await
+                    .and_then(|outcome| outcome.map(|_| ()).map_err(store_error))
+            }
+        };
+        if let Err(error) = stored {
             self.record_or_log(
                 &operation_id,
                 &request_id,
-                &app_id,
+                app.as_str(),
                 &caller,
-                AppsEvent::UninstallFailed {
+                AppsEvent::ApprovalChangeFailed {
+                    digest,
+                    before,
+                    approved,
                     reason: reason(error),
                 },
             );
@@ -1286,11 +2040,273 @@ impl InstalledApps {
         self.record(
             &operation_id,
             &request_id,
-            &app_id,
+            app.as_str(),
             &caller,
-            AppsEvent::Uninstalled,
+            AppsEvent::ApprovalChanged {
+                digest,
+                before,
+                approved,
+            },
         )?;
-        Ok(app_id)
+        Ok(before != approved)
+    }
+
+    async fn keep_approval(&self, package: VerifiedPackage) -> Result<(), AppsError> {
+        let mut largest = vec![CatalogueEntry::largest_shipped(); MAX_SHIPPED_VERSIONS];
+        let manifests = self
+            .with_store(|store| store.approved_manifests())
+            .await?
+            .map_err(store_error)?;
+        largest.extend(
+            manifests
+                .iter()
+                .chain(std::iter::once(package.manifest()))
+                .map(|manifest| CatalogueEntry::of(manifest, VersionTrust::ApprovedByTeam)),
+        );
+        if !(self.catalogue_fits)(&largest) {
+            return Err(AppsError::TeamRulesFull);
+        }
+        self.with_store(move |store| store.approve(&package))
+            .await?
+            .map(|_| ())
+            .map_err(store_error)
+    }
+
+    pub async fn catalogue(&self) -> Result<Vec<CatalogueEntry>, AppsError> {
+        let team = self.team_rules().await?;
+        let manifests = self
+            .with_store(|store| store.approved_manifests())
+            .await?
+            .map_err(store_error)?;
+        let installed = self.installed().await?;
+        let shipped: Vec<VerifiedPackage> = SHIPPED
+            .iter()
+            .filter_map(|version| match shipped_package(version) {
+                Ok(package) => Some(package),
+                Err(refusal) => {
+                    tracing::error!(
+                        app = version.app,
+                        ?refusal,
+                        "a shipped app does not verify; it is not offered"
+                    );
+                    None
+                }
+            })
+            .collect();
+        let entries: Vec<CatalogueEntry> = shipped
+            .iter()
+            .map(VerifiedPackage::manifest)
+            .chain(manifests.iter())
+            .map(|manifest| CatalogueEntry::of(manifest, self.trust_of(manifest, &team)))
+            .collect();
+        let candidates = entries
+            .into_iter()
+            .map(|entry| Candidate {
+                app: entry.app_id.clone(),
+                digest: entry.digest.clone(),
+                trust: entry.trust,
+                entry,
+            })
+            .collect();
+        let mut listed: Vec<CatalogueEntry> = offered(
+            candidates,
+            installed.into_iter().map(|app| app.app_id).collect(),
+        )
+        .into_iter()
+        .map(|candidate| candidate.entry)
+        .collect();
+        listed.sort_by(|left, right| {
+            (
+                &left.name,
+                &left.package_version,
+                &left.app_id,
+                &left.digest,
+            )
+                .cmp(&(
+                    &right.name,
+                    &right.package_version,
+                    &right.app_id,
+                    &right.digest,
+                ))
+        });
+        Ok(listed)
+    }
+
+    pub async fn catalogue_read(
+        &self,
+        app: ExtensionAppId,
+        digest: String,
+    ) -> Result<Checked, AppsError> {
+        let entry = self
+            .catalogue()
+            .await?
+            .into_iter()
+            .find(|entry| entry.app_id == app.as_str() && entry.digest == digest)
+            .ok_or(AppsError::NotInstalled)?;
+        let verified = match entry.trust {
+            VersionTrust::MadeByNessa => shipped_version(app.as_str(), &digest)
+                .and_then(|version| shipped_package(version).ok())
+                .ok_or(AppsError::NotInstalled)?,
+            VersionTrust::ApprovedByTeam | VersionTrust::Local | VersionTrust::Blocked => self
+                .with_store(move |store| store.load_approved(&app, &digest))
+                .await?
+                .map_err(store_error)?
+                .ok_or(AppsError::NotInstalled)?,
+        };
+        Ok(Checked {
+            package: encode_inline_package(&verified)?,
+            review: Review::of(&verified, entry.trust),
+        })
+    }
+
+    pub async fn block_source(
+        &self,
+        caller: AppsCaller,
+        conversations: Option<&dyn AppConversations>,
+        request_id: String,
+        source: AppSource,
+        blocked: bool,
+    ) -> Result<Vec<String>, AppsError> {
+        let _change = self.changes.lock().await;
+        let before = self
+            .team_rules()
+            .await?
+            .blocked()
+            .any(|held| *held == source);
+        let operation_id = Uuid::new_v4().to_string();
+        let named = source.as_str().to_owned();
+        self.record(
+            &operation_id,
+            &request_id,
+            "",
+            &caller,
+            AppsEvent::SourceBlockRequested {
+                source: named.clone(),
+                before,
+                blocked,
+            },
+        )?;
+        let failed = |stored: bool, swept: &Swept, error: AppsError| AppsEvent::SourceBlockFailed {
+            source: named.clone(),
+            before,
+            blocked,
+            stored,
+            ended: swept.ended.clone(),
+            failed: swept.failed.clone(),
+            reason: reason(error),
+        };
+        let stored = {
+            let source = source.clone();
+            self.with_store(move |store| store.set_blocked(&source, blocked))
+                .await
+                .and_then(|outcome| outcome.map_err(store_error))
+        };
+        if let Err(error) = stored {
+            self.record_or_log(
+                &operation_id,
+                &request_id,
+                "",
+                &caller,
+                failed(false, &Swept::default(), error),
+            );
+            return Err(error);
+        }
+        let swept = if blocked {
+            self.end_blocked(&caller, &source, conversations, &request_id)
+                .await
+        } else {
+            Swept::default()
+        };
+        if let Some(error) = swept.error {
+            self.record_or_log(
+                &operation_id,
+                &request_id,
+                "",
+                &caller,
+                failed(true, &swept, error),
+            );
+            return Err(error);
+        }
+        let ended = swept.ended;
+        self.record(
+            &operation_id,
+            &request_id,
+            "",
+            &caller,
+            AppsEvent::SourceBlockChanged {
+                source: named,
+                before,
+                blocked,
+                ended: ended.clone(),
+            },
+        )?;
+        Ok(ended)
+    }
+
+    async fn end_blocked(
+        &self,
+        caller: &AppsCaller,
+        source: &AppSource,
+        conversations: Option<&dyn AppConversations>,
+        request_id: &str,
+    ) -> Swept {
+        let cause = AppsCause::SourceBlocked {
+            source: source.as_str().to_owned(),
+        };
+        let mut swept = Swept::default();
+        let listed = match self.installed().await {
+            Ok(listed) => listed,
+            Err(error) => {
+                swept.error = Some(error);
+                return swept;
+            }
+        };
+        for listed in listed {
+            let under = listed.source.as_deref().is_some_and(|held| {
+                AppSource::new(held)
+                    .is_ok_and(|held| held.domains().any(|domain| domain == source.as_str()))
+            });
+            if !under {
+                continue;
+            }
+            let Ok(app) = ExtensionAppId::new(listed.app_id.clone()) else {
+                swept.fail(listed.app_id, AppsError::StorageUnavailable);
+                continue;
+            };
+            let outcome = match self.installable(&app).await {
+                Ok(true) => continue,
+                Ok(false) => {
+                    self.tear_down(
+                        caller,
+                        &cause,
+                        conversations,
+                        request_id,
+                        app,
+                        &mut swept.ended,
+                    )
+                    .await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = outcome {
+                swept.fail(listed.app_id, error);
+            }
+        }
+        swept
+    }
+}
+
+#[derive(Debug, Default)]
+struct Swept {
+    ended: Vec<String>,
+    failed: Vec<String>,
+    error: Option<AppsError>,
+}
+
+impl Swept {
+    fn fail(&mut self, app_id: String, error: AppsError) {
+        self.failed.push(app_id);
+        self.error.get_or_insert(error);
     }
 }
 
@@ -1319,6 +2335,8 @@ fn reason(error: AppsError) -> &'static str {
         AppsError::CredentialConflict => "credential_conflict",
         AppsError::CredentialsUnavailable => "credentials_unavailable",
         AppsError::ConversationsUnavailable => "conversations_unavailable",
+        AppsError::Blocked => "blocked",
+        AppsError::TeamRulesFull => "team_rules_full",
     }
 }
 
@@ -1333,16 +2351,13 @@ fn store_error(refusal: StoreRefusal) -> AppsError {
     match refusal {
         StoreRefusal::AlreadyInstalled => AppsError::AlreadyInstalled,
         StoreRefusal::NotInstalled => AppsError::NotInstalled,
+        StoreRefusal::Full => AppsError::TeamRulesFull,
         StoreRefusal::Unavailable => AppsError::StorageUnavailable,
     }
 }
 
 pub fn admits_use(setup: Option<&AppSetup>, setup_runs: bool) -> bool {
     !setup_runs || setup.is_some_and(|setup| setup.step == SetupStep::Live)
-}
-
-pub fn trust_of(_package: &VerifiedPackage) -> VersionTrust {
-    VersionTrust::Local
 }
 
 pub fn trust_name(trust: VersionTrust) -> &'static str {
@@ -1370,6 +2385,17 @@ pub fn capability_name(capability: AppCapability) -> &'static str {
 /// The key the gateway revokes a credential under when its issued record was
 /// lost: a digest of the issue's request id, so no request id a client sends
 /// can equal it.
+fn revoke_key(cause: &AppsCause, request_id: &str, app: &ExtensionAppId) -> String {
+    use sha2::{Digest, Sha256};
+    match cause {
+        AppsCause::CallerRequested | AppsCause::StoreUpgraded => request_id.to_owned(),
+        AppsCause::SourceBlocked { .. } => format!(
+            "nessa-app-swept-{}",
+            hex::encode(Sha256::digest(format!("{}\0{request_id}", app.as_str())))
+        ),
+    }
+}
+
 fn unrecorded_key(request_id: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(

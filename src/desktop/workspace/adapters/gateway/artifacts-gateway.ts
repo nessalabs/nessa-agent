@@ -113,7 +113,10 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     digest: record.digest,
     mimeType: record.mimeType,
     size: record.size,
-    author: authorOf(record.actor),
+    author:
+      record.source.kind === "app" && record.source.app !== undefined
+        ? { ...authorOf(record.actor), app: record.source.app }
+        : authorOf(record.actor),
     recordedAt: record.recordedAt,
     ...(record.commentId ? { commentId: record.commentId } : {}),
   }
@@ -242,6 +245,7 @@ export function artifactsGateway(
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,
           ...(page.kinds ? { kinds: page.kinds.map(libraryKindOf) } : {}),
+          ...(page.apps ? { apps: page.apps } : {}),
         }
       } catch (error) {
         throw new LibraryRefused(libraryRefusalOf(error, ask))

@@ -24,7 +24,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 
 use crate::conversation::application::{ConversationCaller, ConversationService};
 use crate::conversation::domain::{
-    ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+    ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
 use crate::installed_apps::application::{
     AppActivity, AppActor, AppConversations, AppProjects, AppsCaller, ConversationsUnavailable,
@@ -96,6 +96,25 @@ impl AppConversations for ServiceAppConversations {
         Box::pin(async move {
             self.service
                 .delete_principal(&caller(app, "erase")?)
+                .await
+                .map_err(|_| ConversationsUnavailable)
+        })
+    }
+
+    fn remove_project<'a>(
+        &'a self,
+        owner: &'a AppsCaller,
+        app: &'a AppActor,
+        request_id: String,
+        project: String,
+    ) -> PortFuture<'a, u64, ConversationsUnavailable> {
+        Box::pin(async move {
+            let caller = owner_caller(owner, &request_id)?;
+            let made_for =
+                PrincipalId::new(&app.principal_id).map_err(|_| ConversationsUnavailable)?;
+            let id = ChannelId::new(&project).map_err(|_| ConversationsUnavailable)?;
+            self.service
+                .delete_app_project(caller, &id, &made_for)
                 .await
                 .map_err(|_| ConversationsUnavailable)
         })

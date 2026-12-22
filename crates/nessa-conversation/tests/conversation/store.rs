@@ -1261,7 +1261,7 @@ fn many(path: &Path, owner: &str, count: usize) {
         ).unwrap();
         transaction
             .execute(
-                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2)",
+                "INSERT INTO conversations VALUES (?1, 'org', 'person', ?2, 'panel', ?2, 'create', 1, 'claude', 'test-model', 'ask', ?3, ?3, 'nessa', 'person', ?2, NULL)",
                 params![id, owner, revision],
             )
             .unwrap();
@@ -5911,6 +5911,7 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
         asked_at_ms,
         shown_at_ms: Some(asked_at_ms),
         call_pause_ended_at_ms: None,
+        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
     };
     let ask_a = make_ask(&"a".repeat(32), 10_000);
     let ask_b = make_ask(&"b".repeat(32), 20_000);
@@ -6044,6 +6045,7 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
         asked_at_ms: u64::from(index) * 1_000,
         shown_at_ms: Some(u64::from(index) * 1_000),
         call_pause_ended_at_ms: None,
+        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
     };
 
     for index in 1..=5 {

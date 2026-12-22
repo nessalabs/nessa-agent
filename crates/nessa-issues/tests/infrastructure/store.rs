@@ -948,7 +948,7 @@ fn a_file_keyed_by_person_only_is_refused_by_its_version() {
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (3, 8));
+            assert_eq!((found, expected), (3, 9));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),
@@ -1628,4 +1628,131 @@ async fn activity_counts_what_each_actor_opened_and_closed_in_the_window() {
         .await
         .unwrap()
         .is_empty());
+}
+
+fn by_app(title: &str) -> NewIssue {
+    let author = Actor::App {
+        app: ExtensionAppId::new("student-workspace").unwrap(),
+        person: PrincipalId::new("p").unwrap(),
+    };
+    let mut new = draft(title);
+    new.issue.created_by = author.clone();
+    new.opened.author = author;
+    new
+}
+
+#[tokio::test]
+async fn spec_plugin_010_an_issue_an_app_opens_names_the_app_and_the_person() {
+    let (_directory, store) = store();
+    let opened = store
+        .create(owner("p"), by_app("Help with the essay"))
+        .await
+        .unwrap()
+        .unwrap();
+    let read = store
+        .read(owner("p"), opened.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    let named = Actor::App {
+        app: ExtensionAppId::new("student-workspace").unwrap(),
+        person: PrincipalId::new("p").unwrap(),
+    };
+    assert_eq!(read.created_by, named);
+    let entries = store
+        .entries(owner("p"), opened.id, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].author, named);
+    let by_person = store
+        .create(owner("p"), draft("Mine"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        store
+            .read(owner("p"), by_person.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .created_by,
+        Actor::Person(PrincipalId::new("p").unwrap())
+    );
+}
+
+#[tokio::test]
+async fn spec_plugin_010_a_store_from_before_apps_keeps_its_issues_and_takes_an_apps() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    let earlier = {
+        let store = LocalIssueStore::open(&path).unwrap();
+        store
+            .create(owner("p"), draft("Before"))
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE issues DROP COLUMN created_by_app; \
+             ALTER TABLE entries DROP COLUMN author_app; \
+             PRAGMA user_version = 8;",
+        )
+        .unwrap();
+    let store = LocalIssueStore::open(&path).unwrap();
+    assert_eq!(
+        store
+            .read(owner("p"), earlier.id.clone())
+            .await
+            .unwrap()
+            .unwrap(),
+        earlier
+    );
+    let opened = store
+        .create(owner("p"), by_app("After"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        store
+            .read(owner("p"), opened.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .created_by,
+        Actor::App { .. }
+    ));
+}
+
+#[tokio::test]
+async fn spec_plugin_010_an_app_is_stored_only_beside_a_person() {
+    let (directory, store) = store();
+    let issue = store
+        .create(owner("p"), draft("Kept"))
+        .await
+        .unwrap()
+        .unwrap();
+    drop(store);
+    let path = directory.path().join("private").join("issues.sqlite3");
+    let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
+    let insert = |kind: &str, author: &str| {
+        connection.execute(
+            "INSERT INTO entries (id, issue, at, author_kind, author, kind, body, author_app) \
+             VALUES (?1, ?2, 1, ?3, ?4, 'event', '{}', 'student-workspace')",
+            nessa_local_database::rusqlite::params![
+                EntryId::mint().as_str(),
+                issue.id.as_str(),
+                kind,
+                author
+            ],
+        )
+    };
+    assert!(insert("thread", "t").is_err());
+    assert!(insert("person", "p").is_ok());
+    assert!(actor_via("thread", "t", Some("student-workspace")).is_err());
+    assert!(actor_via("person", "p", Some("Not An App")).is_err());
 }

@@ -32,6 +32,7 @@ import { createServerApi, type ServerApi } from "./server-api.js"
 import { createWorkspaceApi, type WorkspaceApi } from "./workspace-api.js"
 import { createTerminalApi, type TerminalApi } from "./terminal-api.js"
 import { createChannelApi, type ChannelApi } from "./channel-api.js"
+import { createAppRelayApi, type AppRelayApi } from "./app-relay-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createAwsSetupApi, type AwsSetupApi } from "./aws-setup-api.js"
 import { createBudgetApi, type BudgetApi } from "./budget-api.js"
@@ -201,6 +202,14 @@ export class NessaClient {
   readonly previews: ReturnType<typeof createPreviewApi>
   /** Make a channel, with its folder and defaults, and list every channel. */
   readonly channels: ChannelApi
+  /**
+   * Relay a call an installed app's page asked for, on a session the app's
+   * own credential opened: the method and params as the page gave them, the
+   * answer checked against the result the method declares. The gateway's
+   * policy for the app alone decides whether it runs; a person's session
+   * never relays as an app.
+   */
+  readonly appRelay: AppRelayApi
 
   private constructor(
     private readonly wire: ManagedSession,
@@ -256,6 +265,7 @@ export class NessaClient {
     this.previews = createPreviewApi(wire)
     this.terminals = createTerminalApi(wire)
     this.channels = createChannelApi(wire)
+    this.appRelay = createAppRelayApi(wire)
   }
 
   /** Validate options, authenticate, and resolve only when a session is ready.

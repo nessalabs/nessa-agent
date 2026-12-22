@@ -84,6 +84,9 @@ export type FakeGatewayClient = {
         | "explainDecision"
         | "decisionLog"
         | "decisionOverview"
+        | "projectRules"
+        | "changeRule"
+        | "setDecisionHelper"
       >
   }
 
@@ -151,6 +154,9 @@ type Method =
   | "explainDecision"
   | "decisionLog"
   | "decisionOverview"
+  | "projectRules"
+  | "changeRule"
+  | "setDecisionHelper"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -198,6 +204,9 @@ export const fakeCallMethods = {
   explainDecision: "decision.explain",
   decisionLog: "decision.log",
   decisionOverview: "decision.overview",
+  projectRules: "project.rules",
+  changeRule: "rule.change",
+  setDecisionHelper: "decision.setHelper",
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
@@ -1106,7 +1115,32 @@ export function fakeGateway(
           },
           projects: [],
           recent: [],
+          proposals: [],
+          guesses: [],
+          helper: {
+            defaults: { askWhy: true, ruleQuestions: true },
+            rev: 1,
+          },
           truncated: false,
+        })) as never,
+      projectRules: (...args) =>
+        answer("projectRules", args, () => ({
+          projectId: args[0],
+          rules: [],
+          proposals: [],
+          truncated: false,
+        })) as never,
+      changeRule: (...args) =>
+        answer("changeRule", args, () => ({
+          projectId: args[0].projectId,
+          truncated: false,
+        })) as never,
+      setDecisionHelper: (...args) =>
+        answer("setDecisionHelper", args, () => ({
+          helper: {
+            defaults: { askWhy: true, ruleQuestions: true },
+            rev: args[0].baseRev + 1,
+          },
         })) as never,
     },
     agents: {
@@ -1367,6 +1401,9 @@ function fakeApps(): import("@nessa/client").AppsApi {
   type Checked = import("@nessa/client").CheckedAppPackage
   const installed = new Map<string, Checked>()
   const mounted = new Set<string>()
+  const approved = new Map<string, Checked>()
+  const offered = () =>
+    [...approved.values()].filter(({ review }) => !installed.has(review.appId))
   const checked = (appId: string, packageVersion: string): Checked => ({
     package: {
       manifest: btoa(JSON.stringify({ appId, packageVersion })),
@@ -1400,13 +1437,36 @@ function fakeApps(): import("@nessa/client").AppsApi {
       const app = unpack(pkg)
       if (app.review.digest !== reviewedDigest) throw new Error("app_review_stale")
       installed.set(app.review.appId, app)
-      return { appId: app.review.appId, packageVersion: app.review.packageVersion }
+      return {
+        appId: app.review.appId,
+        packageVersion: app.review.packageVersion,
+        digest: app.review.digest,
+      }
+    },
+    update: async (pkg, _requestId, approval) => {
+      const app = unpack(pkg)
+      if (!installed.has(app.review.appId)) throw new Error("app_not_installed")
+      if (approval === undefined)
+        return { kind: "asked", review: app.review, turnedOff: [] }
+      if (app.review.digest !== approval.reviewedDigest)
+        throw new Error("app_review_stale")
+      installed.set(app.review.appId, app)
+      return {
+        kind: "updated",
+        review: app.review,
+        app: {
+          appId: app.review.appId,
+          packageVersion: app.review.packageVersion,
+          digest: app.review.digest,
+        },
+      }
     },
     installed: async () =>
       [...installed.values()]
         .map(({ review }) => ({
           appId: review.appId,
           packageVersion: review.packageVersion,
+          digest: review.digest,
           ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
           // A starter signs in to nothing, so it starts no chats.
           conversations: 0,
@@ -1426,6 +1486,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
       return {
         appId: app.review.appId,
         packageVersion: app.review.packageVersion,
+        digest: app.review.digest,
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },
@@ -1445,6 +1506,33 @@ function fakeApps(): import("@nessa/client").AppsApi {
       if (!installed.has(appId)) throw new Error("app_not_installed")
       return 0
     },
+    catalogue: async () =>
+      offered().map(({ review }) => ({
+        appId: review.appId,
+        name: review.appId,
+        packageVersion: review.packageVersion,
+        digest: review.digest,
+        trust: "team",
+        requestedCapabilities: review.requestedCapabilities,
+        desktop: review.desktop,
+      })),
+    catalogueRead: async (appId, digest) => {
+      const app = offered().find(
+        ({ review }) => review.appId === appId && review.digest === digest,
+      )
+      if (!app) throw new Error("app_not_installed")
+      return app
+    },
+    approveVersion: async (appId, digest, approval) => {
+      if (!approval.approved) return approved.delete(digest)
+      const app = unpack(approval.package)
+      if (app.review.appId !== appId || app.review.digest !== digest)
+        throw new Error("app_review_stale")
+      const changed = !approved.has(digest)
+      approved.set(digest, { ...app, review: { ...app.review, trust: "team" } })
+      return changed
+    },
+    blockSource: async () => [],
   }
 }
 

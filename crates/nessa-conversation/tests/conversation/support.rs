@@ -851,6 +851,26 @@ impl ConversationRepository for MemoryRepository {
         owned.sort_by_key(ToString::to_string);
         Box::pin(async move { Ok(owned) })
     }
+    fn made_for(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        app: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        let mut made: Vec<_> = self
+            .records
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|record| {
+                record.deletion().is_none()
+                    && record.owner().organization() == organization
+                    && record.made_for() == Some(app)
+            })
+            .map(|record| record.id().clone())
+            .collect();
+        made.sort_by_key(ToString::to_string);
+        Box::pin(async move { Ok(made) })
+    }
     fn requires_mode_verification(&self, id: &ConversationId) -> ConversationFuture<'_, bool> {
         if self.verification_unreadable.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::Metadata) });

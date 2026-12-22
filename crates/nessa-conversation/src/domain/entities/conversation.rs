@@ -73,6 +73,7 @@ pub struct Conversation {
     model: ConversationModelId,
     approval_mode: ConversationApprovalMode,
     app_namespace: AppNamespace,
+    made_for: Option<PrincipalId>,
     deletion: Option<ConversationDeletion>,
 }
 impl Conversation {
@@ -90,6 +91,16 @@ impl Conversation {
     pub fn with_app_namespace(mut self, app_namespace: AppNamespace) -> Self {
         self.app_namespace = app_namespace;
         self
+    }
+
+    #[must_use]
+    pub fn in_project_made_for(mut self, app: Option<PrincipalId>) -> Self {
+        self.made_for = app;
+        self
+    }
+
+    pub fn made_for(&self) -> Option<&PrincipalId> {
+        self.made_for.as_ref()
     }
 
     pub fn with_approval_mode(mut self, mode: ConversationApprovalMode) -> Self {
@@ -129,6 +140,7 @@ impl Conversation {
             model,
             approval_mode,
             app_namespace: AppNamespace::DEFAULT,
+            made_for: None,
             deletion: None,
         }
     }
@@ -151,6 +163,7 @@ impl Conversation {
             model,
             approval_mode,
             app_namespace: AppNamespace::DEFAULT,
+            made_for: None,
             deletion: None,
         })
     }

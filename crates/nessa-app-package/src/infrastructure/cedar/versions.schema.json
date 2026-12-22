@@ -1,0 +1,58 @@
+{
+  "NessaAppVersion": {
+    "entityTypes": {
+      "Team": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "blockedSources": { "type": "Set", "element": { "type": "String" } },
+            "approved": {
+              "type": "Set",
+              "element": {
+                "type": "Record",
+                "attributes": {
+                  "app": { "type": "String" },
+                  "digest": { "type": "String" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Version": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "app": { "type": "String" },
+            "digest": { "type": "String" },
+            "sourceDomains": { "type": "Set", "element": { "type": "String" } },
+            "shipped": { "type": "Boolean" }
+          }
+        }
+      }
+    },
+    "actions": {
+      "install": {
+        "appliesTo": {
+          "principalTypes": ["Team"],
+          "resourceTypes": ["Version"],
+          "context": { "type": "Record", "attributes": {} }
+        }
+      },
+      "installOnCheck": {
+        "appliesTo": {
+          "principalTypes": ["Team"],
+          "resourceTypes": ["Version"],
+          "context": { "type": "Record", "attributes": {} }
+        }
+      },
+      "madeByNessa": {
+        "appliesTo": {
+          "principalTypes": ["Team"],
+          "resourceTypes": ["Version"],
+          "context": { "type": "Record", "attributes": {} }
+        }
+      }
+    }
+  }
+}

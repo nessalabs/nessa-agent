@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { DesktopIcon } from "../../../ui/icons"
 import type { Dictation } from "../../application/ports"
-import { helperFor, reasonAsksPerWindow } from "../../model/decision-insights"
+import {
+  fitRuleText,
+  helperFor,
+  reasonAsksPerWindow,
+} from "../../model/decision-insights"
 import { useCallSource, useInsights, useInsightsSource } from "./decision-ports"
 
 export function useDictation(onText: (text: string) => void) {
@@ -175,22 +179,30 @@ export function ReasonDock({
     }
     setStep({ kind: "why", text, busy: true })
     void source.explain(pending.sessionId, pending.askId, text).then(
-      (answer) =>
-        answer === "saved"
-          ? setStep(
-              helper.ruleQuestions
-                ? { kind: "offer", text }
-                : { kind: "saved", rule: false },
-            )
-          : answer === "late"
-            ? onDone()
-            : setStep({ kind: "why", text, failed: true }),
+      (answer) => {
+        if (answer === "saved") {
+          const ruleText = fitRuleText(text)
+          setStep(
+            helper.ruleQuestions && ruleText
+              ? { kind: "offer", text: ruleText }
+              : { kind: "saved", rule: false },
+          )
+        } else if (answer === "late") {
+          onDone()
+        } else {
+          setStep({ kind: "why", text, failed: true })
+        }
+      },
       () => setStep({ kind: "why", text, failed: true }),
     )
   }
   const makeRule = () => {
     if (step.kind !== "offer" || step.busy) return
-    const text = step.text
+    const text = fitRuleText(step.text)
+    if (!text) {
+      onDone()
+      return
+    }
     setStep({ kind: "offer", text, busy: true })
     void source
       .changeRule(pending.projectId, {
@@ -288,8 +300,7 @@ export function ReasonDock({
         >
           <span className="decisions-rule-offer-words">
             <span>
-              Make your reason a rule for <b>#{pending.projectName}</b>? Agents there will
-              follow it.
+              Make it a rule for <b>#{pending.projectName}</b>?
             </span>
             <q className="decisions-rule-offer-quote">{step.text}</q>
           </span>

@@ -560,7 +560,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 7] = [
+const APP_CALLS: [(&str, &[&str]); 8] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -576,6 +576,7 @@ const APP_CALLS: [(&str, &[&str]); 7] = [
     ("stop", &["conversation.stop"]),
     ("send", &["conversation.send", "conversation.steer"]),
     ("issues", &["issue.create", "issue.list", "issue.read"]),
+    ("artifacts", &["artifact.save"]),
 ];
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
@@ -709,6 +710,78 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             ),
         ),
     ));
+    rows.push(allow(
+        "app-lead-in-own-project",
+        call(
+            app_actor(),
+            app_call(
+                "issue.create",
+                &["issues", "tabs"],
+                &["ownProject", "startLead"],
+            ),
+        ),
+    ));
+    for (method, capabilities, asks) in [
+        (
+            "issue.create",
+            &["issues"][..],
+            &["ownProject", "startLead"][..],
+        ),
+        (
+            "issue.create",
+            &["tabs"][..],
+            &["ownProject", "startLead"][..],
+        ),
+        ("issue.create", &["issues", "tabs"][..], &["startLead"][..]),
+        (
+            "issue.create",
+            &["issues", "tabs", "allIssues"][..],
+            &["otherProject", "startLead"][..],
+        ),
+        (
+            "issue.list",
+            &["issues", "tabs"][..],
+            &["ownProject", "startLead"][..],
+        ),
+    ] {
+        rows.push(deny(
+            "app-lead-in-own-project",
+            call(app_actor(), app_call(method, capabilities, asks)),
+        ));
+    }
+}
+
+fn app_save_rows(rows: &mut Vec<Row<Ask>>) {
+    let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
+    rows.push(allow(
+        "app-saves-in-own-project",
+        call(
+            app_actor(),
+            app_call("artifact.save", &["artifacts"], &["ownProject"]),
+        ),
+    ));
+    for (capabilities, asks) in [
+        (&["artifacts"][..], &["otherProject"][..]),
+        (
+            &["artifacts", "issues", "allIssues"][..],
+            &["otherProject"][..],
+        ),
+        (&["artifacts"][..], &["channel"][..]),
+        (&["artifacts"][..], &["ownProject", "startLead"][..]),
+        (&["tabs", "issues"][..], &["ownProject"][..]),
+    ] {
+        rows.push(deny(
+            "app-saves-in-own-project",
+            call(app_actor(), app_call("artifact.save", capabilities, asks)),
+        ));
+    }
+    rows.push(deny(
+        "app-saves-in-own-project",
+        call(
+            app_actor(),
+            app_call("conversation.create", &["artifacts"], &["ownProject"]),
+        ),
+    ));
 }
 
 fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
@@ -827,6 +900,7 @@ fn table() -> Vec<Row<Ask>> {
     issue_rows(&mut rows);
     session_rows(&mut rows);
     app_call_rows(&mut rows);
+    app_save_rows(&mut rows);
     app_use_rows(&mut rows);
     standing_rows(&mut rows);
     owner_surface_rows(&mut rows);
@@ -963,6 +1037,16 @@ fn spec_authz_006_app_within_limits() {
     holds("app-within-limits");
 }
 
+#[test]
+fn spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifacts() {
+    holds("app-saves-in-own-project");
+}
+
+#[test]
+fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs() {
+    holds("app-lead-in-own-project");
+}
+
 const ROLE_CLOSED: &str =
     "MembershipRole has only member and admin, so no request reaches a third role";
 const APP_PATH_FENCED: &str =
@@ -991,6 +1075,7 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.stop",
         "app_call.send",
         "app_call.issues",
+        "app_call.artifacts",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));

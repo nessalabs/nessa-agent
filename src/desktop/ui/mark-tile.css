@@ -15,3 +15,10 @@
   width: 1em;
   height: 1em;
 }
+
+.mark-tile[data-size="lg"] {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--desktop-radius-md);
+  font-size: 24px;
+}

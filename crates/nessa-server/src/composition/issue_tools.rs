@@ -340,7 +340,14 @@ async fn ask(
         .ask_owner(source.conversation(), source.asked_of(), ask)
         .await
     {
-        return failed(crate::conversation::application::error_code(&error).as_str());
+        return match error {
+            crate::conversation::application::ConversationError::StaleRuleBasis(refusal) => {
+                refused(crate::conversation::application::format_stale_rule_basis(
+                    &refusal,
+                ))
+            }
+            other => failed(crate::conversation::application::error_code(&other).as_str()),
+        };
     }
     match issues
         .thread_post(

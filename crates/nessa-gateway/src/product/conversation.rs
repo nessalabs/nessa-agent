@@ -8,11 +8,13 @@ use super::{
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
     CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
-    PreferenceUpdate, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
-    RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom, SubmissionMode,
-    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload,
-    UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    GrantedConversationRead, HelperSettingsChange, HelperSettingsKey, ListedPermissionRule,
+    ObservationPage, PermissionRuleCatalog, PreferenceUpdate, ProjectRuleProposalView,
+    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
+    RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest, RulePrincipal, SentFrom,
+    StoredHelperSettings, StoredProjectRule, StoredRuleSource, SubmissionMode, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
+    UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
@@ -50,22 +52,26 @@ use nessa_protocol::product::generated::{
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
     ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionChangeNote,
-    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionLogParams,
-    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
-    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
-    DecisionSettings, ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
-    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionAgentGuess,
+    DecisionChangeNote, DecisionDayBucket, DecisionExplainParams, DecisionExplainResult,
+    DecisionHelperFlags, DecisionHelperSettingsState, DecisionLogParams, DecisionLogResult,
+    DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult, DecisionOverviewTotals,
+    DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestion,
+    DecisionSetHelperParams, DecisionSetHelperResult, DecisionSettings, ModelChangeEffect,
+    OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision, OwnerDecisionOutcome,
+    OwnerDecisionState, PermissionRule, PermissionRuleEffect, ProjectRuleHistoryEntry,
+    ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesParams,
+    ProjectRulesResult, RuleChangeAction, RuleChangeParams, RuleChangeResult,
     MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
-    ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
-    ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, ArtifactReviseParams,
-    ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
-    ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
-    ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, OwnerAskAssumption,
-    WorkOwner,
+    ArtifactActorKind, ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams,
+    ArtifactGetResult, ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams,
+    ArtifactReviseParams, ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult,
+    ArtifactWriteResult, ConversationArtifact as WireArtifact, ConversationMessageDelivery,
+    ConversationMessageParams, ConversationMessageReceipt, ConversationMessageRetiredReason,
+    ConversationMessageState, ConversationMessageStatusParams, ConversationMessageStatusResult,
+    OwnerAskAssumption, WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -124,7 +130,7 @@ pub async fn dispatch_from(
     }
 }
 
-fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
+pub(super) fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
     match error {
         ConversationError::SelectionNotApplied { code } => failure_with_details(
             request_id,
@@ -1490,6 +1496,88 @@ async fn answer(
                     Err(code) => Ok(failure(&frame.id, code)),
                 }
             }
+            "decision.setHelper" => {
+                let params = params!(DecisionSetHelperParams);
+                let change = parse_helper_change(params.change)?;
+                let helper = service
+                    .set_helper_settings(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        change,
+                        params.base_rev,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &DecisionSetHelperResult {
+                        helper: wire_helper_settings(helper),
+                    },
+                ))
+            }
+            "project.rules" => {
+                let params = params!(ProjectRulesParams);
+                let read = service
+                    .project_rules(
+                        caller(frame.id.clone()),
+                        params.project_id,
+                        params.rule_id,
+                        params.include_inactive.unwrap_or(false),
+                        params.include_history.unwrap_or(false),
+                    )
+                    .await?;
+                let result = ProjectRulesResult {
+                    project_id: read.project_id,
+                    rules: read.rules.into_iter().map(wire_project_rule).collect(),
+                    proposals: read
+                        .proposals
+                        .into_iter()
+                        .map(wire_project_rule_proposal)
+                        .collect(),
+                    truncated: false,
+                };
+                match fitted_project_rules(&frame.id, result) {
+                    Ok(fitted) => Ok(success(&frame.id, &fitted)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
+            }
+            "rule.change" => {
+                let params = params!(RuleChangeParams);
+                let op = match params.action {
+                    RuleChangeAction::Propose => RuleChangeOp::Propose,
+                    RuleChangeAction::Confirm => RuleChangeOp::Confirm,
+                    RuleChangeAction::Reject => RuleChangeOp::Reject,
+                    RuleChangeAction::Edit => RuleChangeOp::Edit,
+                    RuleChangeAction::Retire => RuleChangeOp::Retire,
+                    RuleChangeAction::Decline => RuleChangeOp::Decline,
+                    RuleChangeAction::AskQuestion => RuleChangeOp::AskQuestion,
+                };
+                let source = params.source.map(parse_rule_source).transpose()?;
+                let outcome = service
+                    .change_rule(
+                        caller(frame.id.clone()),
+                        RuleChangeRequest {
+                            project_id: params.project_id,
+                            op,
+                            rule_id: params.rule_id,
+                            proposal_id: params.proposal_id,
+                            base_rev: params.base_rev,
+                            text: params.text,
+                            source,
+                        },
+                    )
+                    .await?;
+                let result = RuleChangeResult {
+                    project_id: outcome.project_id,
+                    rule: outcome.rule.map(wire_project_rule),
+                    proposal: outcome.proposal.map(wire_project_rule_proposal),
+                    ask_id: outcome.ask_id,
+                    truncated: false,
+                };
+                match fitted_rule_change(&frame.id, result) {
+                    Ok(fitted) => Ok(success(&frame.id, &fitted)),
+                    Err(code) => Ok(failure(&frame.id, code)),
+                }
+            }
             "conversation.delete" => {
                 let params = target_params!(
                     ConversationDeleteParams,
@@ -1526,7 +1614,11 @@ async fn answer(
 /// one of are the line `trace_refusal_causes` writes beside it. A read's own
 /// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
-    if !method.starts_with("conversation.") && !method.starts_with("decision.") {
+    if !method.starts_with("conversation.")
+        && !method.starts_with("decision.")
+        && !method.starts_with("project.")
+        && !method.starts_with("rule.")
+    {
         return;
     }
     let OutgoingMessage::Response(ResponseFrame {
@@ -1810,22 +1902,58 @@ async fn name_note_authors(
     session: &AuthenticatedSession,
     view: &mut WireConversationView,
 ) {
-    let people: Vec<PrincipalId> = view
-        .notes
-        .iter()
-        .filter_map(|note| note.author.person.as_deref())
+    let names = person_names(
+        state,
+        session,
+        view.notes
+            .iter()
+            .filter_map(|note| note.author.person.as_deref())
+            .chain(artifact_people(&view.artifacts)),
+    )
+    .await;
+    name_notes(&mut view.notes, &names, session.context().principal_id());
+    name_artifacts(&mut view.artifacts, &names);
+}
+
+async fn person_names<'a>(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    people: impl Iterator<Item = &'a str>,
+) -> std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName> {
+    let people: Vec<PrincipalId> = people
         .filter_map(|person| PrincipalId::new(person).ok())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .collect();
-    let names = match (people.is_empty(), state.accounts.people.as_ref()) {
+    match (people.is_empty(), state.accounts.people.as_ref()) {
         (false, Some(registry)) => registry
             .names(session.context().organization_id(), &people)
             .await
             .unwrap_or_default(),
         _ => std::collections::BTreeMap::new(),
-    };
-    name_notes(&mut view.notes, &names, session.context().principal_id());
+    }
+}
+
+fn artifact_people(artifacts: &[WireArtifact]) -> impl Iterator<Item = &str> {
+    artifacts
+        .iter()
+        .filter(|artifact| matches!(artifact.actor.kind, ArtifactActorKind::Person))
+        .map(|artifact| artifact.actor.person.as_str())
+}
+
+fn name_artifacts(
+    artifacts: &mut [WireArtifact],
+    names: &std::collections::BTreeMap<PrincipalId, nessa_auth::domain::PersonName>,
+) {
+    for artifact in artifacts {
+        if !matches!(artifact.actor.kind, ArtifactActorKind::Person) {
+            continue;
+        }
+        artifact.actor.person_name = PrincipalId::new(&artifact.actor.person)
+            .ok()
+            .and_then(|person| names.get(&person))
+            .map(|name| name.as_str().to_owned());
+    }
 }
 
 /// Each note's `personName` from `names`, by its author's principal, and
@@ -2216,11 +2344,13 @@ async fn artifact_answer(
             let listing = service
                 .artifact_versions(&id, &caller(session, frame.id.clone()), reader, &artifact)
                 .await?;
-            let versions = listing
+            let mut versions = listing
                 .versions
                 .iter()
                 .map(wire_artifact)
                 .collect::<Result<Vec<_>, _>>()?;
+            let names = person_names(state, session, artifact_people(&versions)).await;
+            name_artifacts(&mut versions, &names);
             if method == "artifact.get" {
                 let newest = versions
                     .into_iter()
@@ -2439,7 +2569,7 @@ fn command_receipt_from_creation(
         outcome: None,
     }
 }
-fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
+pub(super) fn creation_failure(failure: CreationFailure<ConversationError>) -> ConversationError {
     match failure {
         CreationFailure::Target(error) => error,
         CreationFailure::Conflict => ConversationError::Agent(AgentError::SubmissionConflict),
@@ -2911,10 +3041,19 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
                 .map(|assumption| OwnerAskAssumption {
                     text: assumption.text,
                     basis: assumption.basis.as_str().to_owned(),
+                    rule: assumption
+                        .basis
+                        .rule_ref()
+                        .map(|(id, rev)| OwnerAskRuleRef {
+                            id: id.to_owned(),
+                            rev,
+                        }),
                 })
                 .collect()
         }),
         asked_of: ask.asked_of,
+        kind: (ask.kind == nessa_protocol::conversation::view::OwnerAskKind::Rule)
+            .then(|| "rule".to_owned()),
     }
 }
 
@@ -3076,7 +3215,126 @@ fn wire_decision_overview(
                 taught: item.taught,
             })
             .collect(),
+        proposals: overview
+            .proposals
+            .into_iter()
+            .map(wire_project_rule_proposal)
+            .collect(),
+        guesses: overview
+            .guesses
+            .into_iter()
+            .map(|guess| DecisionAgentGuess {
+                text: guess.text,
+                count: guess.count,
+            })
+            .collect(),
+        next_question: overview.next_question.map(|question| DecisionRuleQuestion {
+            conversation_id: question.conversation_id.to_string(),
+            ask_id: question.ask_id,
+            question: question.question,
+        }),
+        helper: wire_helper_settings(overview.helper),
         truncated: overview.truncated,
+    }
+}
+
+fn wire_rule_source(source: StoredRuleSource) -> ProjectRuleSource {
+    ProjectRuleSource {
+        kind: source.kind,
+        label: source.label,
+        ask_id: source.ask_id,
+        assumption: source.assumption.map(u64::from),
+        vision_url: source.vision_url,
+        content_hash: source.content_hash,
+    }
+}
+
+fn parse_rule_source(source: ProjectRuleSource) -> Result<StoredRuleSource, ConversationError> {
+    let assumption = source
+        .assumption
+        .map(|value| u8::try_from(value).map_err(|_| ConversationError::InvalidInput))
+        .transpose()?;
+    Ok(StoredRuleSource {
+        kind: source.kind,
+        label: source.label,
+        ask_id: source.ask_id,
+        assumption,
+        vision_url: source.vision_url,
+        content_hash: source.content_hash,
+    })
+}
+
+fn wire_project_rule(rule: StoredProjectRule) -> ProjectRuleRecord {
+    let history = (!rule.history.is_empty()).then(|| {
+        rule.history
+            .into_iter()
+            .map(|entry| ProjectRuleHistoryEntry {
+                rev: entry.rev,
+                action: entry.action,
+                actor: entry.actor_id,
+                at_ms: entry.at_ms,
+                text: entry.text,
+            })
+            .collect()
+    });
+    ProjectRuleRecord {
+        id: rule.id,
+        project_id: rule.project_id,
+        text: rule.text,
+        state: rule.state.as_str().to_owned(),
+        rev: rule.rev,
+        source: wire_rule_source(rule.source),
+        updated_at_ms: rule.updated_at_ms,
+        history,
+    }
+}
+
+fn wire_project_rule_proposal(view: ProjectRuleProposalView) -> ProjectRuleProposal {
+    ProjectRuleProposal {
+        id: view.proposal.id,
+        project_id: view.proposal.project_id,
+        text: view.proposal.proposed_text,
+        proposer: view.proposal.proposer,
+        source: wire_rule_source(view.proposal.source),
+        rule_id: view.proposal.rule_id,
+        base_rev: view.proposal.base_rev,
+        stale: view.stale,
+        created_at_ms: view.proposal.created_at_ms,
+    }
+}
+
+fn wire_helper_settings(helper: StoredHelperSettings) -> DecisionHelperSettingsState {
+    DecisionHelperSettingsState {
+        defaults: DecisionHelperFlags {
+            ask_why: helper.defaults.ask_why,
+            rule_questions: helper.defaults.rule_questions,
+        },
+        own: helper.own.map(|flags| DecisionHelperFlags {
+            ask_why: flags.ask_why,
+            rule_questions: flags.rule_questions,
+        }),
+        rev: helper.rev,
+    }
+}
+
+fn parse_helper_change(
+    change: nessa_protocol::product::generated::DecisionHelperChange,
+) -> Result<HelperSettingsChange, ConversationError> {
+    match change.kind.as_str() {
+        "set" => {
+            let key = match change.key.as_deref() {
+                Some("askWhy") => HelperSettingsKey::AskWhy,
+                Some("ruleQuestions") => HelperSettingsKey::RuleQuestions,
+                _ => return Err(ConversationError::InvalidInput),
+            };
+            let value = change.value.ok_or(ConversationError::InvalidInput)?;
+            Ok(HelperSettingsChange::Set { key, value })
+        }
+        "inherit" if change.key.is_none() && change.value.is_none() => {
+            Ok(HelperSettingsChange::Inherit)
+        }
+        "own" if change.key.is_none() && change.value.is_none() => Ok(HelperSettingsChange::Own),
+        _ => Err(ConversationError::InvalidInput),
     }
 }
 
@@ -3165,6 +3423,8 @@ fn fitted_decision_overview(
     let limit = MAX_PAYLOAD_BYTES as usize;
     let projects = std::mem::take(&mut result.projects);
     let recent = std::mem::take(&mut result.recent);
+    let proposals = std::mem::take(&mut result.proposals);
+    let guesses = std::mem::take(&mut result.guesses);
     let mut size = success(request_id, &result)
         .to_wire_text()
         .map_err(|_| "internal_error")?
@@ -3207,10 +3467,14 @@ fn fitted_decision_overview(
     let mut after_selected = Vec::new();
     let mut projects_iter = remaining_projects.into_iter();
     let mut recent_iter = recent.into_iter();
+    let mut proposals_iter = proposals.into_iter();
+    let mut guesses_iter = guesses.into_iter();
     let mut projects_done = false;
     let mut recent_done = false;
+    let mut proposals_done = false;
+    let mut guesses_done = false;
 
-    while !projects_done || !recent_done {
+    while !projects_done || !recent_done || !proposals_done || !guesses_done {
         if !projects_done {
             match projects_iter.next() {
                 Some((index, project)) => {
@@ -3252,6 +3516,42 @@ fn fitted_decision_overview(
                 None => recent_done = true,
             }
         }
+        if !proposals_done {
+            match proposals_iter.next() {
+                Some(item) => {
+                    let row_bytes = serde_json::to_string(&item)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.proposals.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.proposals.push(item);
+                    } else {
+                        result.truncated = true;
+                        proposals_done = true;
+                    }
+                }
+                None => proposals_done = true,
+            }
+        }
+        if !guesses_done {
+            match guesses_iter.next() {
+                Some(item) => {
+                    let row_bytes = serde_json::to_string(&item)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.guesses.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.guesses.push(item);
+                    } else {
+                        result.truncated = true;
+                        guesses_done = true;
+                    }
+                }
+                None => guesses_done = true,
+            }
+        }
     }
 
     result.projects.reserve(kept_projects_count);
@@ -3260,6 +3560,187 @@ fn fitted_decision_overview(
         result.projects.push(project);
     }
     result.projects.extend(after_selected);
+    Ok(result)
+}
+
+fn fitted_project_rules(
+    request_id: &str,
+    mut result: ProjectRulesResult,
+) -> Result<ProjectRulesResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    let rules = std::mem::take(&mut result.rules);
+    let proposals = std::mem::take(&mut result.proposals);
+    result.truncated = false;
+    let mut size = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if size > limit {
+        return Err("response_too_large");
+    }
+
+    let mut pending_histories: Vec<Vec<ProjectRuleHistoryEntry>> = Vec::with_capacity(rules.len());
+    let mut rules_iter = rules.into_iter();
+    let mut proposals_iter = proposals.into_iter();
+    let mut rules_done = false;
+    let mut proposals_done = false;
+
+    while !rules_done || !proposals_done {
+        if !rules_done {
+            match rules_iter.next() {
+                Some(mut rule) => {
+                    let history = rule.history.take().unwrap_or_default();
+                    let row_bytes = serde_json::to_string(&rule)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.rules.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.rules.push(rule);
+                        pending_histories.push(history);
+                    } else {
+                        result.truncated = true;
+                        rules_done = true;
+                    }
+                }
+                None => rules_done = true,
+            }
+        }
+        if !proposals_done {
+            match proposals_iter.next() {
+                Some(proposal) => {
+                    let row_bytes = serde_json::to_string(&proposal)
+                        .map_err(|_| "internal_error")?
+                        .len()
+                        .saturating_add(usize::from(!result.proposals.is_empty()));
+                    if size.saturating_add(row_bytes) <= limit {
+                        size = size.saturating_add(row_bytes);
+                        result.proposals.push(proposal);
+                    } else {
+                        result.truncated = true;
+                        proposals_done = true;
+                    }
+                }
+                None => proposals_done = true,
+            }
+        }
+    }
+
+    if fit_rule_histories(&mut result.rules, &mut pending_histories, &mut size, limit)? {
+        result.truncated = true;
+    }
+
+    let wire_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if wire_len > limit {
+        return Err("response_too_large");
+    }
+    Ok(result)
+}
+
+fn fit_rule_histories(
+    rules: &mut [ProjectRuleRecord],
+    pending_histories: &mut [Vec<ProjectRuleHistoryEntry>],
+    size: &mut usize,
+    limit: usize,
+) -> Result<bool, &'static str> {
+    let history_wrapper_bytes = r#","history":[]"#.len();
+    let mut truncated = false;
+    let mut active_indices: Vec<usize> = pending_histories
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entries)| (!entries.is_empty()).then_some(index))
+        .collect();
+    while !active_indices.is_empty() {
+        let mut next_active = Vec::with_capacity(active_indices.len());
+        for index in active_indices {
+            let Some(entry) = pending_histories[index].pop() else {
+                continue;
+            };
+            let entry_bytes = serde_json::to_string(&entry)
+                .map_err(|_| "internal_error")?
+                .len();
+            let first_entry = rules[index].history.is_none();
+            let added_bytes = if first_entry {
+                history_wrapper_bytes.saturating_add(entry_bytes)
+            } else {
+                entry_bytes.saturating_add(1)
+            };
+            if size.saturating_add(added_bytes) <= limit {
+                *size = size.saturating_add(added_bytes);
+                rules[index]
+                    .history
+                    .get_or_insert_with(Vec::new)
+                    .push(entry);
+                if !pending_histories[index].is_empty() {
+                    next_active.push(index);
+                }
+            } else {
+                truncated = true;
+            }
+        }
+        active_indices = next_active;
+    }
+
+    for rule in rules {
+        if let Some(history) = rule.history.as_mut() {
+            history.reverse();
+        }
+    }
+
+    Ok(truncated)
+}
+
+fn fitted_rule_change(
+    request_id: &str,
+    mut result: RuleChangeResult,
+) -> Result<RuleChangeResult, &'static str> {
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    result.truncated = false;
+    let raw_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if raw_len <= limit {
+        return Ok(result);
+    }
+
+    let Some(rule) = result.rule.as_mut() else {
+        return Err("response_too_large");
+    };
+    let mut history = rule.history.take().unwrap_or_default();
+    if history.is_empty() {
+        return Err("response_too_large");
+    }
+    result.truncated = true;
+    let mut size = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if size > limit {
+        return Err("response_too_large");
+    }
+
+    let mut truncated = true;
+    let pending_history = history.split_off(1);
+    if !pending_history.is_empty() {
+        let mut pending = [pending_history];
+        if let Some(rule) = result.rule.as_mut() {
+            truncated |=
+                fit_rule_histories(std::slice::from_mut(rule), &mut pending, &mut size, limit)?;
+        }
+    }
+    result.truncated = truncated;
+
+    let wire_len = success(request_id, &result)
+        .to_wire_text()
+        .map_err(|_| "internal_error")?
+        .len();
+    if wire_len > limit {
+        return Err("response_too_large");
+    }
     Ok(result)
 }
 
@@ -3531,11 +4012,11 @@ mod sent_from {
 
 #[cfg(test)]
 mod note_names {
-    use super::name_notes;
+    use super::{artifact_people, name_artifacts, name_notes};
     use nessa_auth::domain::{PersonName, PrincipalId};
     use nessa_protocol::product::generated::{
-        ConversationMessageDelivery, ConversationMessageState, ConversationNote,
-        ConversationNoteAuthor, ConversationNoteAuthorKind,
+        ConversationArtifact, ConversationMessageDelivery, ConversationMessageState,
+        ConversationNote, ConversationNoteAuthor, ConversationNoteAuthorKind,
     };
     use std::collections::BTreeMap;
 
@@ -3581,11 +4062,59 @@ mod note_names {
             vec![(Some("Kai Moreno"), None), (None, Some(true)), (None, None)]
         );
     }
+
+    #[test]
+    fn spec_plugin_010_an_app_saved_version_names_its_person_from_the_registry() {
+        let names = BTreeMap::from([(
+            PrincipalId::new("kai").unwrap(),
+            PersonName::new("Kai Moreno").unwrap(),
+        )]);
+        let artifact = |kind: &str, source: serde_json::Value, person: &str| {
+            serde_json::from_value::<ConversationArtifact>(serde_json::json!({
+                "artifactId": "0f".repeat(16),
+                "version": 1,
+                "source": source,
+                "actor": {"kind": kind, "person": person, "surface": "app"},
+                "recordedAt": 1,
+                "name": "Cells.md",
+                "digest": format!("sha256:{}", "0f".repeat(32)),
+                "mimeType": "text/markdown",
+                "size": 8
+            }))
+            .unwrap()
+        };
+        let mut artifacts = vec![
+            artifact(
+                "person",
+                serde_json::json!({"kind": "app", "app": "notes"}),
+                "kai",
+            ),
+            artifact("person", serde_json::json!({"kind": "person"}), "gone"),
+            artifact(
+                "agent",
+                serde_json::json!({"kind": "lease", "lease": "l"}),
+                "kai",
+            ),
+        ];
+        assert_eq!(
+            artifact_people(&artifacts).collect::<Vec<_>>(),
+            ["kai", "gone"]
+        );
+        name_artifacts(&mut artifacts, &names);
+        let shown: Vec<_> = artifacts
+            .iter()
+            .map(|artifact| artifact.actor.person_name.as_deref())
+            .collect();
+        assert_eq!(shown, vec![Some("Kai Moreno"), None, None]);
+    }
 }
 
 #[cfg(test)]
 mod decision_frame_fit {
-    use super::{fitted_decision_log, fitted_decision_overview, success};
+    use super::{
+        fitted_decision_log, fitted_decision_overview, fitted_project_rules, fitted_rule_change,
+        success,
+    };
     use crate::conversation::application::{
         DecisionLogEntry, DecisionLogPageResult, StoredDecisionLogRow,
     };
@@ -3595,10 +4124,12 @@ mod decision_frame_fit {
         OwnerDecisionOutcome as AppOwnerDecisionOutcome,
     };
     use nessa_protocol::product::generated::{
-        DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary,
-        DecisionRecentActor, DecisionRecentRow,
+        product_event, DecisionDayBucket, DecisionOverviewResult, DecisionOverviewTotals,
+        DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow, ProjectRuleHistoryEntry,
+        ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesResult,
+        RuleChangeResult, RuleChanged,
     };
-    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+    use nessa_protocol::protocol::{EventFrame, OutgoingMessage, MAX_PAYLOAD_BYTES};
 
     fn wide_log_entry(rowid: i64, background_len: usize) -> DecisionLogEntry {
         let ask_id = format!("{rowid:032x}");
@@ -3645,6 +4176,7 @@ mod decision_frame_fit {
                     asked_at_ms: 1_000,
                     shown_at_ms: Some(1_000),
                     call_pause_ended_at_ms: None,
+                    kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
                 },
                 outcome: Some(AppOwnerDecisionOutcome::Decided {
                     text: "Canary".into(),
@@ -3840,6 +4372,17 @@ mod decision_frame_fit {
             totals,
             projects,
             recent,
+            proposals: Vec::new(),
+            guesses: Vec::new(),
+            next_question: None,
+            helper: super::DecisionHelperSettingsState {
+                defaults: super::DecisionHelperFlags {
+                    ask_why: true,
+                    rule_questions: true,
+                },
+                own: None,
+                rev: 1,
+            },
             truncated: false,
         }
     }
@@ -3884,5 +4427,448 @@ mod decision_frame_fit {
             fitted_decision_overview(&huge_id, wide_overview(None)).err(),
             Some("response_too_large")
         );
+    }
+
+    fn rule_with_history(index: usize, history_len: usize, text_len: usize) -> ProjectRuleRecord {
+        let statement = format!("r{index:02}-{}", "x".repeat(text_len.saturating_sub(4)));
+        let history = (history_len > 0).then(|| {
+            (1..=history_len as u64)
+                .map(|rev| ProjectRuleHistoryEntry {
+                    rev,
+                    action: if rev == 1 {
+                        "confirm".into()
+                    } else {
+                        "edit".into()
+                    },
+                    actor: "owner".into(),
+                    at_ms: 1_700_000_000_000 + rev * 1_000,
+                    text: format!(
+                        "r{index:02}-v{rev:02}-{}",
+                        "h".repeat(text_len.saturating_sub(8))
+                    ),
+                })
+                .collect()
+        });
+        ProjectRuleRecord {
+            id: format!("rul_{index:02}"),
+            project_id: "payments".into(),
+            text: statement,
+            state: "confirmed".into(),
+            rev: (history_len.max(1)) as u64,
+            source: ProjectRuleSource {
+                kind: "manual".into(),
+                label: "Project rule".into(),
+                ask_id: None,
+                assumption: None,
+                vision_url: None,
+                content_hash: None,
+            },
+            updated_at_ms: 1_700_000_100_000,
+            history,
+        }
+    }
+
+    #[test]
+    fn project_rules_fits_rich_history_and_worst_case_within_frame() {
+        let small = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: vec![rule_with_history(0, 3, 40)],
+            proposals: vec![ProjectRuleProposal {
+                id: "prp_00".into(),
+                project_id: "payments".into(),
+                text: "Keep retries idempotent".into(),
+                proposer: "decision-helper".into(),
+                source: ProjectRuleSource {
+                    kind: "decision_ask".into(),
+                    label: "Proposed".into(),
+                    ask_id: None,
+                    assumption: None,
+                    vision_url: None,
+                    content_hash: None,
+                },
+                rule_id: Some("rul_00".into()),
+                base_rev: 3,
+                stale: false,
+                created_at_ms: 1_700_000_200_000,
+            }],
+            truncated: false,
+        };
+        let fitted_small =
+            fitted_project_rules("req-rules-small", small).expect("small response fits completely");
+        assert!(!fitted_small.truncated);
+        assert_eq!(fitted_small.rules.len(), 1);
+        assert_eq!(
+            fitted_small.rules[0]
+                .history
+                .as_ref()
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![1, 2, 3])
+        );
+        assert_eq!(fitted_small.proposals.len(), 1);
+
+        let four_rules_full_history = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: (0..4).map(|i| rule_with_history(i, 64, 240)).collect(),
+            proposals: Vec::new(),
+            truncated: false,
+        };
+        let raw_len = success("req-rules-4x64", &four_rules_full_history)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_4x64 = fitted_project_rules("req-rules-4x64", four_rules_full_history)
+            .expect("4x64 rules with 240B history fits within frame");
+        let wire_4x64 = success("req-rules-4x64", &fitted_4x64)
+            .to_wire_text()
+            .unwrap();
+        assert!(wire_4x64.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_4x64.truncated);
+        assert_eq!(fitted_4x64.rules.len(), 4);
+        for rule in &fitted_4x64.rules {
+            let history = rule
+                .history
+                .as_ref()
+                .expect("every rule keeps recent history entries");
+            assert!(!history.is_empty());
+            assert_eq!(history.last().map(|e| e.rev), Some(64));
+            assert!(history
+                .windows(2)
+                .all(|pair| pair[0].rev + 1 == pair[1].rev));
+        }
+
+        let single_rule_full_history = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: vec![rule_with_history(0, 64, 240)],
+            proposals: Vec::new(),
+            truncated: false,
+        };
+        let fitted_single = fitted_project_rules("req-rules-single", single_rule_full_history)
+            .expect("single rule with 64 history entries fits completely");
+        assert!(!fitted_single.truncated);
+        assert_eq!(
+            fitted_single.rules[0].history.as_ref().map(Vec::len),
+            Some(64)
+        );
+        assert!(
+            success("req-rules-single", &fitted_single)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
+        let worst_case = ProjectRulesResult {
+            project_id: "payments".into(),
+            rules: (0..64).map(|i| rule_with_history(i, 64, 240)).collect(),
+            proposals: (0..64)
+                .map(|i| ProjectRuleProposal {
+                    id: format!("prp_{i:02}"),
+                    project_id: "payments".into(),
+                    text: "p".repeat(240),
+                    proposer: "a".repeat(128),
+                    source: ProjectRuleSource {
+                        kind: "decision_ask".into(),
+                        label: "Proposed".into(),
+                        ask_id: None,
+                        assumption: None,
+                        vision_url: None,
+                        content_hash: None,
+                    },
+                    rule_id: Some(format!("rul_{i:02}")),
+                    base_rev: 64,
+                    stale: false,
+                    created_at_ms: 1_700_000_200_000,
+                })
+                .collect(),
+            truncated: false,
+        };
+        let fitted_worst = fitted_project_rules("req-rules-64x64", worst_case)
+            .expect("worst-case 64x64 rules and 64 proposals fits within frame");
+        let wire_worst = success("req-rules-64x64", &fitted_worst)
+            .to_wire_text()
+            .unwrap();
+        assert!(wire_worst.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_worst.truncated);
+        assert!(!fitted_worst.rules.is_empty());
+        assert!(!fitted_worst.proposals.is_empty());
+
+        let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
+        assert_eq!(
+            fitted_project_rules(
+                &huge_id,
+                ProjectRulesResult {
+                    project_id: "payments".into(),
+                    rules: Vec::new(),
+                    proposals: Vec::new(),
+                    truncated: false,
+                },
+            )
+            .err(),
+            Some("response_too_large")
+        );
+    }
+
+    fn escaped_rule_with_history(history_len: usize) -> ProjectRuleRecord {
+        let escaped_text = "\"".repeat(240);
+        let escaped_actor = "\\".repeat(256);
+        let history = (history_len > 0).then(|| {
+            (1..=history_len as u64)
+                .map(|rev| ProjectRuleHistoryEntry {
+                    rev,
+                    action: if rev == 1 {
+                        "confirm".into()
+                    } else {
+                        "edit".into()
+                    },
+                    actor: escaped_actor.clone(),
+                    at_ms: 1_700_000_000_000 + rev * 1_000,
+                    text: escaped_text.clone(),
+                })
+                .collect()
+        });
+        ProjectRuleRecord {
+            id: format!("rul_{}", "q".repeat(60)),
+            project_id: "payments".into(),
+            text: escaped_text,
+            state: "confirmed".into(),
+            rev: history_len.max(1) as u64,
+            source: ProjectRuleSource {
+                kind: "decision_ask".into(),
+                label: "\"".repeat(120),
+                ask_id: Some("a".repeat(64)),
+                assumption: Some(0),
+                vision_url: Some(format!("https://example.com/{}", "v".repeat(200))),
+                content_hash: Some("c".repeat(64)),
+            },
+            updated_at_ms: 1_700_000_100_000,
+            history,
+        }
+    }
+
+    #[test]
+    fn rule_change_fits_escaped_history_within_frame() {
+        let small = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(rule_with_history(0, 3, 40)),
+            proposal: None,
+            ask_id: None,
+            truncated: false,
+        };
+        let fitted_small =
+            fitted_rule_change("req-change-small", small).expect("small rule.change fits");
+        assert!(!fitted_small.truncated);
+        assert_eq!(
+            fitted_small
+                .rule
+                .as_ref()
+                .and_then(|r| r.history.as_ref())
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![1, 2, 3])
+        );
+        assert!(
+            success("req-change-small", &fitted_small)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
+        let escaped_edit = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(escaped_rule_with_history(64)),
+            proposal: None,
+            ask_id: None,
+            truncated: false,
+        };
+        let raw_edit_len = success("req-change-edit", &escaped_edit)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_edit_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_edit = fitted_rule_change("req-change-edit", escaped_edit)
+            .expect("escaped 64-history edit fits within frame");
+        assert!(fitted_edit.truncated);
+        let wire_edit_len = success("req-change-edit", &fitted_edit)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_edit_len <= MAX_PAYLOAD_BYTES as usize);
+        let edit_history = fitted_edit
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .expect("escaped edit keeps newest history suffix");
+        assert!(!edit_history.is_empty());
+        assert!(edit_history.len() < 64);
+        assert_eq!(edit_history.last().map(|e| e.rev), Some(64));
+        assert!(edit_history
+            .windows(2)
+            .all(|pair| pair[0].rev + 1 == pair[1].rev));
+
+        let max_request_id = "\u{0001}".repeat(256);
+        let escaped_confirm = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(escaped_rule_with_history(64)),
+            proposal: Some(ProjectRuleProposal {
+                id: format!("prp_{}", "p".repeat(60)),
+                project_id: "payments".into(),
+                text: "\"".repeat(240),
+                proposer: "\\".repeat(256),
+                source: ProjectRuleSource {
+                    kind: "decision_ask".into(),
+                    label: "\"".repeat(120),
+                    ask_id: Some("a".repeat(64)),
+                    assumption: Some(0),
+                    vision_url: Some(format!("https://example.com/{}", "v".repeat(200))),
+                    content_hash: Some("c".repeat(64)),
+                },
+                rule_id: Some(format!("rul_{}", "q".repeat(60))),
+                base_rev: 63,
+                stale: false,
+                created_at_ms: 1_700_000_200_000,
+            }),
+            ask_id: None,
+            truncated: false,
+        };
+        let raw_confirm_len = success(&max_request_id, &escaped_confirm)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(raw_confirm_len > MAX_PAYLOAD_BYTES as usize);
+
+        let fitted_confirm = fitted_rule_change(&max_request_id, escaped_confirm)
+            .expect("escaped 64-history confirm with proposal and max request_id fits");
+        assert!(fitted_confirm.truncated);
+        let wire_confirm_len = success(&max_request_id, &fitted_confirm)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_confirm_len <= MAX_PAYLOAD_BYTES as usize);
+        assert!(fitted_confirm.proposal.is_some());
+        let confirm_history = fitted_confirm
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .expect("escaped confirm keeps newest history suffix");
+        assert!(!confirm_history.is_empty());
+        assert!(confirm_history.len() < 64);
+        assert_eq!(confirm_history.last().map(|e| e.rev), Some(64));
+        assert!(confirm_history
+            .windows(2)
+            .all(|pair| pair[0].rev + 1 == pair[1].rev));
+
+        let boundary_result = RuleChangeResult {
+            project_id: "payments".into(),
+            rule: Some(rule_with_history(0, 3, 40)),
+            proposal: None,
+            ask_id: None,
+            truncated: false,
+        };
+        let boundary_base_len = success("req-b", &boundary_result)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        let one_byte_over_id =
+            "b".repeat((MAX_PAYLOAD_BYTES as usize) - boundary_base_len + "req-b".len() + 1);
+        let fitted_boundary = fitted_rule_change(&one_byte_over_id, boundary_result)
+            .expect("one-byte-over history trims oldest entry and discloses truncation");
+        assert!(fitted_boundary.truncated);
+        assert_eq!(
+            fitted_boundary
+                .rule
+                .as_ref()
+                .and_then(|r| r.history.as_ref())
+                .map(|h| h.iter().map(|e| e.rev).collect::<Vec<_>>()),
+            Some(vec![2, 3])
+        );
+        assert!(
+            success(&one_byte_over_id, &fitted_boundary)
+                .to_wire_text()
+                .unwrap()
+                .len()
+                <= MAX_PAYLOAD_BYTES as usize
+        );
+
+        let mut tight_base_rule = escaped_rule_with_history(64);
+        tight_base_rule.history = None;
+        let tight_base_len = success(
+            "req-tight",
+            &RuleChangeResult {
+                project_id: "payments".into(),
+                rule: Some(tight_base_rule),
+                proposal: None,
+                ask_id: None,
+                truncated: true,
+            },
+        )
+        .to_wire_text()
+        .unwrap()
+        .len();
+        let tight_id =
+            "z".repeat((MAX_PAYLOAD_BYTES as usize) - tight_base_len + "req-tight".len());
+        let zero_history = fitted_rule_change(
+            &tight_id,
+            RuleChangeResult {
+                project_id: "payments".into(),
+                rule: Some(escaped_rule_with_history(64)),
+                proposal: None,
+                ask_id: None,
+                truncated: false,
+            },
+        )
+        .expect("rule.change drops all history when zero entries fit");
+        assert!(zero_history.truncated);
+        assert!(zero_history
+            .rule
+            .as_ref()
+            .and_then(|r| r.history.as_ref())
+            .is_none());
+        assert_eq!(
+            success(&tight_id, &zero_history)
+                .to_wire_text()
+                .unwrap()
+                .len(),
+            MAX_PAYLOAD_BYTES as usize
+        );
+
+        let huge_id = "x".repeat(MAX_PAYLOAD_BYTES as usize);
+        assert_eq!(
+            fitted_rule_change(
+                &huge_id,
+                RuleChangeResult {
+                    project_id: "payments".into(),
+                    rule: Some(rule_with_history(0, 3, 40)),
+                    proposal: None,
+                    ask_id: None,
+                    truncated: false,
+                },
+            )
+            .err(),
+            Some("response_too_large")
+        );
+    }
+
+    #[test]
+    fn rule_changed_push_event_stays_bounded_within_frame() {
+        let worst_event = EventFrame::push(
+            product_event::RULE_CHANGED,
+            &RuleChanged {
+                project_id: "\"".repeat(128),
+                rule_id: Some("\"".repeat(64)),
+                rev: 9_007_199_254_740_991,
+            },
+            u64::MAX,
+            0,
+        )
+        .expect("rule.changed event encodes");
+        let wire_len = OutgoingMessage::Event(worst_event)
+            .to_wire_text()
+            .unwrap()
+            .len();
+        assert!(wire_len < 1_024);
+        assert!(wire_len <= MAX_PAYLOAD_BYTES as usize);
     }
 }

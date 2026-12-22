@@ -75,6 +75,14 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
   selection_changed: "The model changed in another window.",
   share_comment_only:
     "You can comment on this chat but not send to it. Ask the owner for use access.",
+  rule_not_found: "That project rule or proposal could not be found.",
+  rule_stale:
+    "That project rule changed since you last loaded it. Refresh and try again.",
+  stale_rule_basis:
+    "A cited project rule changed or was retired since this ask was prepared.",
+  rule_limit_reached: "This project reached its rule or proposal limit.",
+  rule_question_not_allowed:
+    "A rule question cannot be opened right now for this project.",
 }
 
 /**
@@ -307,6 +315,11 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.McpUnauthorized:
     case ConversationErrorCode.McpUnreachable:
     case ConversationErrorCode.McpInsufficientScope:
+    case ConversationErrorCode.RuleNotFound:
+    case ConversationErrorCode.RuleStale:
+    case ConversationErrorCode.StaleRuleBasis:
+    case ConversationErrorCode.RuleLimitReached:
+    case ConversationErrorCode.RuleQuestionNotAllowed:
       return true
     // Possibly after the server was asked: its session ended, it did not
     // answer in time, it answered with an error, or its answer was too large

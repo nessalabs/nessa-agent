@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   actionFindings,
+  crumbFindings,
   markFindings,
   screenFindings,
   type MeasuredRow,
@@ -107,4 +108,67 @@ test("a card's tile is held to its title and subtext like a row's", () => {
     label: { ...card.label, top: 0.5, bottom: 17.5, blockBottom: 33.5 },
   }
   assert.deepEqual(screenFindings({ rest: [], tiles: [fixed] }), [])
+})
+
+function sidebarRow(key: number, left: number, width: number): MeasuredRow {
+  const top = key * 31
+  return {
+    ...row({ left, top: top + 7, right: left + width, bottom: top + 23 }),
+    key,
+    box: { left: 16, top, right: 232, bottom: top + 30 },
+    label: {
+      left: 56,
+      top: top + 6,
+      right: 120,
+      bottom: top + 24,
+      lines: 1,
+      blockBottom: top + 24,
+    },
+  }
+}
+
+test("icons of two widths on one centre line pass", () => {
+  assert.deepEqual(
+    screenFindings({
+      rest: [sidebarRow(0, 27.5, 15), sidebarRow(1, 24, 22)],
+      hovered: [],
+    }),
+    [],
+  )
+})
+
+test("icons that share neither a left edge nor a centre line are found", () => {
+  const found = screenFindings({
+    rest: [sidebarRow(0, 26, 15), sidebarRow(1, 24, 22)],
+    hovered: [],
+  })
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /leading icon .* starts at 24 px/)
+})
+
+test("a breadcrumb whose first step starts on the page's column passes", () => {
+  assert.deepEqual(crumbFindings([{ text: "Plugins", x: 488, column: 488 }]), [])
+})
+
+test("a breadcrumb whose first step starts 6 px inside the column is found", () => {
+  const found = crumbFindings([{ text: "Plugins", x: 494, column: 488 }])
+  assert.equal(found.length, 1)
+  assert.match(
+    found[0] ?? "",
+    /"Plugins" starts at 494 px and the page's column at 488 px: 6 px apart/,
+  )
+})
+
+test("a breadcrumb set clearly apart from the column is not a near miss", () => {
+  assert.deepEqual(crumbFindings([{ text: "Plugins", x: 500, column: 488 }]), [])
+  assert.deepEqual(crumbFindings([{ text: "Plugins", x: 488.4, column: 488 }]), [])
+})
+
+test("screen findings include a breadcrumb near miss", () => {
+  const found = screenFindings({
+    rest: [],
+    crumbs: [{ text: "Plugins", x: 482, column: 488 }],
+  })
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /breadcrumb's first step/)
 })

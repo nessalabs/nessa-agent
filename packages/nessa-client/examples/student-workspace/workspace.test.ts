@@ -419,7 +419,7 @@ describe("student-workspace AppPackage manifest and static page", () => {
     expect(manifest.packageVersion.trim().length).toBeGreaterThan(0)
     expect(manifest.entrypoint).toBe("index.html")
     expect(manifest.server).toBeUndefined()
-    expect(manifest.requestedCapabilities).toEqual([])
+    expect(manifest.requestedCapabilities).toEqual(["artifacts", "issues", "tabs"])
     expect(manifest.assets).toHaveLength(1)
 
     const asset = manifest.assets[0]

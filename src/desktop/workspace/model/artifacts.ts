@@ -10,6 +10,7 @@ export interface ArtifactAuthor {
   readonly person: string
   readonly personName?: string
   readonly executionId?: string
+  readonly app?: string
 }
 
 export interface ArtifactVersion {

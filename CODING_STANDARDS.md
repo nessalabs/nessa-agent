@@ -122,6 +122,9 @@ The implementer runs this gate before requesting review:
 - Applicable [review dimensions](#review-dimensions),
   [agreement across fields and layers](#agreement-across-fields-and-layers), and
   gates 15–17.
+- **Every fix is reviewed again.** A fix for an external finding gets the
+  same gate before the next external review is requested, and its review asks
+  where else the broken rule applies, not only whether this site is fixed.
 - **Break it on purpose.** Temporarily revert each added/changed code rule one
   at a time (revert probe under [evidence and closure](#evidence-and-closure))
   and confirm a test fails; otherwise add a test or remove the dead rule.
@@ -150,16 +153,23 @@ Before every push, a fresh subagent (given base, head, intent, and this section
 6. **When each `await` resumes, does it still own what it started for?** Check
    the exact owner (attempt, entry, `state`, lock — not a coarser key) before
    reading/writing shared state. Replaceable owners across awaits belong in the
-   state model with a negative control.
+   state model with a negative control. A handoff that leaves the process is
+   one operation: a gateway write and the host write that follows it. Two such
+   operations on one target are serialized, or the later completion rejects
+   the stale one, and a test holds the first open while the second runs.
 7. **Does every external answer mean one thing everywhere?** One table of
    meanings tested across all readers/languages (including non-success); reject
    duplicate keys in policy-bearing objects.
-8. **What fails if a second owner appears tomorrow?** Cite the guard
+8. **Does every producer of a bounded value go through the bound's owner?**
+   For each limit the diff touches, list every path that makes or changes a
+   value under it (create, update, restore, an ID derived from a caller's ID,
+   the list as it stands after the change) and show each one calls the owner.
+9. **What fails if a second owner appears tomorrow?** Cite the guard
    (`stream-owners.mjs`, `x-whole` cap, type, or test), or state why none can.
 
 Publish the result in the PR's **Who owns what** table (fact, owner,
 used/extended/new). Do not push with an unresolved second owner. If external
-review later finds one, add the question 8 guard in the same fix.
+review later finds one, add the question 9 guard in the same fix.
 
 ### Visual coherence review
 
@@ -170,7 +180,8 @@ reviews the screens without the author's visual commentary:
 
 1. **Shoot changed screens.** Run `node verification/eval/desktop/coherence.ts
    --shots <dir>` (dark + light, hovered row). All printed findings are
-   blockers: 1–6 px near-miss column edges, icons off the first line of a
+   blockers: 1–6 px near-miss column edges (leading icons
+   may share a centre line instead), icons off the first line of a
    two-line row (framing tiles center on the text block), or rows showing >1
    action (single-item dialogs allow up to 2 icon tools). Add missing screens
    to `lib/coherence-screens.mjs` in the same change.

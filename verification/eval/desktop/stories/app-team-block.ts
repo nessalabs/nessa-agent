@@ -1,0 +1,94 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { story } from "../../src/index.ts"
+import { activity, appWorld, audited, connectApp, FULL, installPackage } from "../apps.ts"
+import { refusal } from "../conversations.ts"
+import { APPS_AUDIT, type AuditRecord } from "../records/audit.ts"
+
+const SOURCE = "apps.example.com"
+
+export default story(
+  {
+    rule: "PLUGIN-006",
+    scenario: "block-ends-live-app",
+    needs: ["world.local", "agent.mock", "records.read"],
+    world: appWorld(),
+  },
+  async ({ world, people }) => {
+    const owner = await people.owner.client()
+    const review = await installPackage(owner, "blocked-notes", (manifest) => ({
+      ...manifest,
+      requestedCapabilities: FULL,
+      source: SOURCE,
+    }))
+    const listed = await activity(owner, "blocked-notes")
+    assert.equal(listed?.source, SOURCE, "the registry lists the app's source")
+    assert.equal(listed?.packageVersion, "1.0.0")
+    assert.ok(listed?.digest, "the registry lists the app's digest")
+    const reviewed = await owner.apps.read("blocked-notes")
+    assert.ok(
+      await owner.apps.approveVersion(
+        "blocked-notes",
+        listed.digest,
+        { approved: true, package: reviewed.package },
+        randomUUID(),
+      ),
+      "the team approves the installed version",
+    )
+    assert.deepEqual([...review.requestedCapabilities].sort(), [...FULL].sort())
+    const issued = await owner.apps.issueCredential("blocked-notes", randomUUID())
+    const app = await connectApp(world, issued.credential)
+    try {
+      assert.deepEqual(
+        await owner.apps.blockSource("example.com", true, randomUUID()),
+        ["blocked-notes"],
+        "blocking the domain ends the app whose source lies under it",
+      )
+      assert.equal(await activity(owner, "blocked-notes"), undefined)
+      assert.notEqual(
+        await refusal(app.conversation.list({})),
+        "allowed",
+        "the app's open session ends",
+      )
+      assert.notEqual(
+        await refusal(
+          connectApp(world, issued.credential).then((client) => client.close()),
+        ),
+        "allowed",
+        "the credential signs in no more",
+      )
+      assert.ok(await audited(world, "blocked-notes", "app_uninstall", "uninstalled"))
+      const records = (await world.records.read<AuditRecord>(APPS_AUDIT)).map(
+        ({ value }) => value,
+      )
+      assert.ok(
+        records.some(
+          (value) =>
+            value.kind === "app_uninstall" &&
+            value.appId === "blocked-notes" &&
+            value.cause === "source_blocked" &&
+            value.blockedSource === "example.com",
+        ),
+        "the teardown names the block as its cause",
+      )
+      assert.ok(
+        records.some(
+          (value) => value.kind === "app_source_block" && value.phase === "blocked",
+        ),
+        "the block is recorded",
+      )
+      assert.equal(
+        await refusal(
+          installPackage(owner, "blocked-notes", (manifest) => ({
+            ...manifest,
+            source: SOURCE,
+          })),
+        ),
+        "app_blocked",
+        "a blocked app can't be installed again",
+      )
+    } finally {
+      app.close()
+    }
+  },
+)

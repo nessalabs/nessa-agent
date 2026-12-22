@@ -238,4 +238,43 @@ describe("the kinds the Type menu offers", () => {
     ])
     expect(paged.kinds).toEqual(["document", "video"])
   })
+
+  const named = (
+    gatewayId: string,
+    apps: LibraryFeed["apps"] | undefined,
+    asked = 1,
+  ): LibraryFeedEvent => ({
+    type: "answered",
+    asked,
+    gatewayId,
+    page: { rows: [], whole: true, ...(apps ? { apps } : {}) },
+  })
+
+  it("[PLUGIN-010|test|library-app-menu-offers-apps-that-exist] offers the apps every computer named once all answered, none for one that refused, and nothing known when one did not say", () => {
+    const half = run([asked, fetching("a"), fetching("b"), named("a", ["notes"])])
+    expect(half.apps).toEqual([])
+    const both = stepLibraryFeed(half, named("b", ["student-workspace", "notes"]))
+    expect(both.apps).toEqual(["notes", "student-workspace"])
+    const refused = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      named("a", ["notes"]),
+      { type: "refused", asked: 1, gatewayId: "b", refusal: "forbidden" },
+    ])
+    expect(refused.apps).toEqual(["notes"])
+    const unknown = run([
+      asked,
+      fetching("a"),
+      fetching("b"),
+      named("a", ["notes"]),
+      named("b", undefined),
+    ])
+    expect(unknown.apps).toBeNull()
+    const again = stepLibraryFeed(both, {
+      ...asked,
+      question: { ...everything, app: "notes" },
+    })
+    expect(again.apps).toEqual(["notes", "student-workspace"])
+  })
 })

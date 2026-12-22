@@ -422,6 +422,8 @@ async fn spec_provider_017_an_upgraded_store_turns_legacy_mirrors_into_adoptions
              '', 'nessalabs/alpha#3'); \
              UPDATE issues SET external = '[{{\"source\":\"github\",\"reference\":\"nessalabs/alpha#3\"}},\
              {{\"source\":\"github\",\"reference\":\"nessalabs/alpha#8\"}}]' WHERE id = '{}'; \
+             ALTER TABLE issues DROP COLUMN created_by_app; \
+             ALTER TABLE entries DROP COLUMN author_app; \
              PRAGMA user_version = 7;",
             kept.id.as_str(),
             kept.id.as_str()

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { QuietNote } from "../../ui/quiet-note"
 import { useThread, useThreadOf, type ThreadOf } from "./threads"
 import { boardGateway } from "../model/board-key"
+import { appActorName } from "../model/app-actor"
 import { Button } from "@nessa-ui/react/button"
 import { DescriptionCut, IssueComment, WholeComment } from "./issue-texts"
 import { Meter } from "@nessa-ui/react/meter"
@@ -96,6 +97,12 @@ function authorOf(
     }
   if (entry.author.kind === "tracker")
     return { name: "GitHub", thread: undefined, seed: "tracker:github" }
+  if (entry.author.kind === "app")
+    return {
+      name: appActorName(entry.author, nameOf),
+      thread: undefined,
+      seed: `app:${entry.author.id}`,
+    }
   const id = qualifyEntityId(boardGateway(project), entry.author.id)
   const session = threadOf(id)
   return {
@@ -181,8 +188,10 @@ export function IssueDetail({
       ? (nameOf?.(card.createdBy.id) ?? "you")
       : card.createdBy.kind === "tracker"
         ? "GitHub"
-        : authorOf(project, { author: card.createdBy } as IssueEntry, threadOf, nameOf)
-            .name
+        : card.createdBy.kind === "app"
+          ? appActorName(card.createdBy, nameOf)
+          : authorOf(project, { author: card.createdBy } as IssueEntry, threadOf, nameOf)
+              .name
   const showEarlier = async () => {
     const before = entries[0]?.entryId
     const gateway = issues.gateway(project)

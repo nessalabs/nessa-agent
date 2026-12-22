@@ -28,6 +28,8 @@ struct Manifest {
     desktop: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
     assets: Vec<Object<Asset>>,
 }
 
@@ -153,6 +155,7 @@ fn scaffold(
         },
         desktop: None,
         place: None,
+        source: None,
         assets: files
             .iter()
             .map(|(path, bytes)| {
@@ -234,6 +237,7 @@ pub fn parse_manifest(manifest: Vec<u8>) -> Result<PackageManifest, PackageError
             requested_capabilities: input.requested_capabilities,
             desktop: input.desktop.unwrap_or_default(),
             place: input.place,
+            source: input.source,
             assets: declarations,
         },
         manifest,

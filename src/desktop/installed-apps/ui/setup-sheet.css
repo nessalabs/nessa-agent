@@ -17,12 +17,3 @@
   flex-direction: column;
   gap: calc(var(--spacing) * 4);
 }
-
-.setup-sheet-critical [data-slot="settings-group-card"],
-.setup-sheet-critical [data-slot="settings-group-card"] > [data-slot="settings-row"] {
-  border-color: color-mix(in oklab, var(--destructive) 32%, transparent);
-}
-
-.setup-sheet-critical [data-slot="settings-group-card"] {
-  background: color-mix(in oklab, var(--destructive) 10%, transparent);
-}

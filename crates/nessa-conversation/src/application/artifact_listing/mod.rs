@@ -7,6 +7,7 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     published_files, ArtifactRecord, ArtifactSource,
 };
+use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -51,6 +52,7 @@ pub struct ListedArtifact {
     pub digest: String,
     pub recorded_at_ms: u64,
     pub actor: ListedActor,
+    pub app: Option<ExtensionAppId>,
     pub turn: Option<String>,
 }
 
@@ -69,8 +71,9 @@ impl ListedArtifact {
                 recorded_at_ms: record.recorded_at_ms,
                 actor: match record.source {
                     ArtifactSource::Lease { .. } => ListedActor::Agent,
-                    ArtifactSource::Person => ListedActor::Person,
+                    ArtifactSource::Person | ArtifactSource::App { .. } => ListedActor::Person,
                 },
+                app: record.source.app().cloned(),
                 turn: record.turn().map(|turn| turn.as_str().to_owned()),
             })
             .collect()
@@ -87,9 +90,15 @@ pub struct WalkedRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChatMediaTypes {
+pub struct FileFacet {
+    pub media_type: String,
+    pub app: Option<ExtensionAppId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatFacets {
     pub conversation: String,
-    pub media_types: Vec<String>,
+    pub facets: Vec<FileFacet>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,11 +163,11 @@ pub trait ArtifactListingStore: Send + Sync {
     fn owe_listed(&self, conversations: Vec<String>) -> ConversationFuture<'_, usize>;
     fn incarnation(&self) -> ConversationFuture<'_, String>;
     fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>>;
-    fn chat_media_types(
+    fn chat_facets(
         &self,
         name_holds: Option<String>,
         bound: KindsBound,
-    ) -> ConversationFuture<'_, Option<Vec<ChatMediaTypes>>>;
+    ) -> ConversationFuture<'_, Option<Vec<ChatFacets>>>;
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked>;
 }
 

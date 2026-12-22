@@ -111,8 +111,10 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
   const { asked, sent, session } = requester([
     { package: pkg, review },
     review,
-    { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0" } },
-    { apps: [{ appId: "notes", packageVersion: "1.0.0" }] },
+    { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0", digest } },
+    {
+      apps: [{ appId: "notes", packageVersion: "1.0.0", digest, source: "example.com" }],
+    },
     { package: pkg, review },
     { requestId: "r2", appId: "notes" },
   ])
@@ -122,9 +124,10 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
   await expect(apps.install(pkg, digest, "r1")).resolves.toEqual({
     appId: "notes",
     packageVersion: "1.0.0",
+    digest,
   })
   await expect(apps.installed()).resolves.toEqual([
-    { appId: "notes", packageVersion: "1.0.0" },
+    { appId: "notes", packageVersion: "1.0.0", digest, source: "example.com" },
   ])
   await expect(apps.read("notes")).resolves.toEqual({ package: pkg, review })
   await expect(apps.uninstall("notes", "r2")).resolves.toBeUndefined()
@@ -165,7 +168,7 @@ it("sends a package past one part in order and reads a held answer back whole", 
     review,
   }
   const { asked, parts, sent, held, session } = requester([
-    { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0" } },
+    { requestId: "r1", app: { appId: "notes", packageVersion: "1.0.0", digest } },
     answer,
     { ...answer, transfer: { ...answer.transfer, digest: "b".repeat(64) } },
   ])
@@ -287,16 +290,16 @@ it("reads each app's activity whole or not at all, and stops an app's chats", as
   const { asked, session } = requester([
     {
       apps: [
-        { appId: "notes", packageVersion: "1.0.0", conversations: 3, running: 1 },
-        { appId: "maps", packageVersion: "2.0.0" },
+        { appId: "notes", packageVersion: "1.0.0", digest, conversations: 3, running: 1 },
+        { appId: "maps", packageVersion: "2.0.0", digest },
       ],
     },
     { requestId: "s1", appId: "notes", stopped: 1 },
   ])
   const apps = createAppsApi(session as never)
   await expect(apps.installed()).resolves.toEqual([
-    { appId: "notes", packageVersion: "1.0.0", conversations: 3, running: 1 },
-    { appId: "maps", packageVersion: "2.0.0" },
+    { appId: "notes", packageVersion: "1.0.0", digest, conversations: 3, running: 1 },
+    { appId: "maps", packageVersion: "2.0.0", digest },
   ])
   await expect(apps.stop("notes", "s1")).resolves.toBe(1)
   expect(asked).toEqual([
@@ -307,9 +310,17 @@ it("reads each app's activity whole or not at all, and stops an app's chats", as
 
 it("refuses activity and stop answers that are not the documented shape", async () => {
   const { session } = requester([
-    { apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: 3 }] },
+    { apps: [{ appId: "notes", packageVersion: "1.0.0", digest, conversations: 3 }] },
     {
-      apps: [{ appId: "notes", packageVersion: "1.0.0", conversations: -1, running: 0 }],
+      apps: [
+        {
+          appId: "notes",
+          packageVersion: "1.0.0",
+          digest,
+          conversations: -1,
+          running: 0,
+        },
+      ],
     },
     { requestId: "s1", appId: "notes", stopped: 1.5 },
     { requestId: "s1", appId: "other", stopped: 1 },
@@ -325,34 +336,36 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
   const { asked, session } = requester([
     {
       requestId: "m1",
-      app: { appId: "notes", packageVersion: "1.0.0", mountedSidebar: true },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, mountedSidebar: true },
     },
     {
       requestId: "m2",
-      app: { appId: "notes", packageVersion: "1.0.0" },
+      app: { appId: "notes", packageVersion: "1.0.0", digest },
     },
     {
       requestId: "wrong",
-      app: { appId: "notes", packageVersion: "1.0.0", mountedSidebar: true },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, mountedSidebar: true },
     },
     {
       requestId: "m3",
-      app: { appId: "other", packageVersion: "1.0.0", mountedSidebar: true },
+      app: { appId: "other", packageVersion: "1.0.0", digest, mountedSidebar: true },
     },
     {
       requestId: "m4",
-      app: { appId: "notes", packageVersion: "1.0.0" },
+      app: { appId: "notes", packageVersion: "1.0.0", digest },
     },
   ])
   const apps = createAppsApi(session as never)
   await expect(apps.setMounted("notes", true, "m1")).resolves.toEqual({
     appId: "notes",
     packageVersion: "1.0.0",
+    digest,
     mountedSidebar: true,
   })
   await expect(apps.setMounted("notes", false, "m2")).resolves.toEqual({
     appId: "notes",
     packageVersion: "1.0.0",
+    digest,
   })
   await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
   await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
@@ -361,4 +374,152 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
     ["apps.setMounted", { requestId: "m1", appId: "notes", sidebar: true }],
     ["apps.setMounted", { requestId: "m2", appId: "notes", sidebar: false }],
   ])
+})
+
+it("[PLUGIN-006|unit|team-approves-version] approves a version with its bytes, withdraws without them, and blocks a source on their own methods", async () => {
+  const { asked, sent, session } = requester([
+    { requestId: "a1", changed: true },
+    { requestId: "a2", changed: true },
+    { requestId: "b1", ended: ["notes"] },
+    { requestId: "other", changed: true },
+    { requestId: "b2", ended: ["Not An App"] },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(
+    apps.approveVersion("notes", digest, { approved: true, package: pkg }, "a1"),
+  ).resolves.toBe(true)
+  await expect(
+    apps.approveVersion("notes", digest, { approved: false }, "a2"),
+  ).resolves.toBe(true)
+  await expect(apps.blockSource("example.com", true, "b1")).resolves.toEqual(["notes"])
+  await expect(
+    apps.approveVersion("notes", digest, { approved: false }, "a3"),
+  ).rejects.toThrow()
+  await expect(apps.blockSource("example.com", true, "b2")).rejects.toThrow()
+  expect(asked.slice(0, 3)).toEqual([
+    [
+      "apps.approveVersion",
+      {
+        requestId: "a1",
+        appId: "notes",
+        digest,
+        approved: true,
+        transfer: expect.any(String),
+      },
+    ],
+    ["apps.approveVersion", { requestId: "a2", appId: "notes", digest, approved: false }],
+    ["apps.blockSource", { requestId: "b1", source: "example.com", blocked: true }],
+  ])
+  expect(JSON.parse(carried(sent, asked[0]![1], "transfer"))).toEqual(pkg)
+})
+
+const entry = {
+  appId: "notes",
+  name: "notes",
+  packageVersion: "1.0.0",
+  digest,
+  trust: "team",
+  requestedCapabilities: ["list"],
+  desktop: [],
+}
+
+it("[PLUGIN-018|unit|catalogue-read-listed-only] lists what could be added and reads one version, inline or by transfer", async () => {
+  const json = Buffer.from(JSON.stringify(pkg))
+  const transfer = {
+    transferId: randomUUID(),
+    size: json.length,
+    digest: createHash("sha256").update(json).digest("hex"),
+  }
+  const { asked, held, session } = requester([
+    { entries: [entry] },
+    { package: pkg, review },
+    { transfer, review },
+  ])
+  held.set(transfer.transferId, json)
+  const apps = createAppsApi(session as never)
+  await expect(apps.catalogue()).resolves.toEqual([entry])
+  await expect(apps.catalogueRead("notes", digest)).resolves.toEqual({
+    package: pkg,
+    review,
+  })
+  await expect(apps.catalogueRead("notes", digest)).resolves.toEqual({
+    package: pkg,
+    review,
+  })
+  expect(asked).toEqual([
+    ["apps.catalogue", {}],
+    ["apps.catalogueRead", { appId: "notes", digest }],
+    ["apps.catalogueRead", { appId: "notes", digest }],
+  ])
+})
+
+it("[PLUGIN-018|unit|catalogue-read-listed-only] refuses a catalogue answer of another shape, app or version", async () => {
+  const { session } = requester([
+    { entries: [{ ...entry, trust: "local" }] },
+    { package: pkg, review: { ...review, appId: "other" } },
+    { package: pkg, review: { ...review, digest: "b".repeat(64) } },
+    { review },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.catalogue()).rejects.toThrow()
+  await expect(apps.catalogueRead("notes", digest)).rejects.toThrow()
+  await expect(apps.catalogueRead("notes", digest)).rejects.toThrow()
+  await expect(apps.catalogueRead("notes", digest)).rejects.toThrow()
+})
+
+it("answers an update installed on its check, or asked again with what is off", async () => {
+  const next = { ...review, digest: "b".repeat(64), trust: "team" }
+  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest }
+  const { asked, session } = requester([
+    { requestId: "u1", review: next, app },
+    { requestId: "u2", review: { ...next, trust: "local" }, turnedOff: ["create"] },
+    { requestId: "u3", review: next, app },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.update(pkg, "u1")).resolves.toEqual({
+    kind: "updated",
+    app,
+    review: next,
+  })
+  await expect(apps.update(pkg, "u2")).resolves.toEqual({
+    kind: "asked",
+    review: { ...next, trust: "local" },
+    turnedOff: ["create"],
+  })
+  await expect(
+    apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["list"] }),
+  ).resolves.toEqual({ kind: "updated", app, review: next })
+  expect(asked).toEqual([
+    ["apps.update", { requestId: "u1", transfer: expect.any(String) }],
+    ["apps.update", { requestId: "u2", transfer: expect.any(String) }],
+    [
+      "apps.update",
+      {
+        requestId: "u3",
+        transfer: expect.any(String),
+        reviewedDigest: next.digest,
+        turnedOff: ["list"],
+      },
+    ],
+  ])
+})
+
+it("refuses an update answer that is neither updated nor asked", async () => {
+  const next = { ...review, digest: "b".repeat(64) }
+  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest }
+  const { session } = requester([
+    { requestId: "u1", review: next, app, turnedOff: [] },
+    { requestId: "u2", review: next },
+    { requestId: "u3", review: next, app: { ...app, digest } },
+    { requestId: "u4", review: next, turnedOff: [] },
+    { requestId: "other", review: next, app },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.update(pkg, "u1")).rejects.toThrow()
+  await expect(apps.update(pkg, "u2")).rejects.toThrow()
+  await expect(apps.update(pkg, "u3")).rejects.toThrow()
+  await expect(
+    apps.update(pkg, "u4", { reviewedDigest: next.digest, turnedOff: [] }),
+  ).rejects.toThrow()
+  await expect(apps.update(pkg, "u5")).rejects.toThrow()
 })

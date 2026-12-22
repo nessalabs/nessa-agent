@@ -63,6 +63,7 @@ export type { TerminalApi } from "./terminal-api.js"
 export { terminalInputLimit } from "./terminal-api.js"
 export type { AppsApi } from "./apps-api.js"
 export type { ChannelApi } from "./channel-api.js"
+export type { AppRelayApi } from "./app-relay-api.js"
 export { channelRefusal } from "./channel-api.js"
 
 export type { CatalogueReadApi } from "./catalogue-read-api.js"

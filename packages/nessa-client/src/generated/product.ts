@@ -1235,8 +1235,12 @@ export interface ArtifactReadParams {
 export type ArtifactId = string
 /** One version of an artifact: 1 for the record that minted its id, then one more for each later record, at most 200 (version_cap refuses another). */
 export type ArtifactVersion = number
-/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). */
-export const ArtifactSourceKind = { Lease: "lease", Person: "person" } as const
+/** lease: published by the conversation's agent, or a command, under a lease. person: written by a person from a surface of theirs (artifact.revise). app: saved by an installed app for the person who set it up (artifact.save on the app's own session); the actor is that person and the app is named beside them. */
+export const ArtifactSourceKind = {
+  Lease: "lease",
+  Person: "person",
+  App: "app",
+} as const
 export type ArtifactSourceKind =
   (typeof ArtifactSourceKind)[keyof typeof ArtifactSourceKind]
 /** Where a version came from. */
@@ -1245,6 +1249,8 @@ export interface ArtifactSource {
   kind: ArtifactSourceKind
   /** The lease it was published under, present exactly when kind is lease. Which identities are valid is the SDK domain's rule (LeaseId); only its byte bound is repeated here. */
   lease?: string
+  /** The installed app that saved it, by app id, present exactly when kind is app. */
+  app?: string
 }
 /** person: someone acting from a surface of theirs. agent: the conversation's agent, acting under a turn's lease for the person that turn ran for. */
 export const ArtifactActorKind = { Person: "person", Agent: "agent" } as const
@@ -1325,6 +1331,8 @@ export interface ArtifactLibraryParams {
   reach?: ArtifactReach
   /** Only artifacts of this kind. */
   kind?: ArtifactKind
+  /** Only artifacts whose newest version the installed app with this id saved (source app). */
+  app?: string
   /** Only artifacts whose name holds this text, case folded; at most 128 characters. */
   query?: string
 }
@@ -1350,6 +1358,8 @@ export interface ArtifactLibraryRow {
   recordedAt: number
   /** Who recorded its newest version. */
   publisher: ArtifactActorKind
+  /** The installed app that saved its newest version for the person, by app id (its source app); publisher is then person. Absent for any other source. */
+  app?: string
   /** How the caller reaches its chat. */
   reach: ArtifactReach
   /** The project channel its chat is in. Absent for a chat in the default channel. */
@@ -1371,6 +1381,8 @@ export interface ArtifactLibraryResult {
   whole: boolean
   /** The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), counted per chat over every chat the caller may read, and only when the gateway lists at most 65536 artifacts in all and has at most 4096 chats holding a listed artifact that matches the query, readable or not, and the policy decided each of them; absent otherwise, and then nothing is known about which kinds exist. */
   kinds?: ArtifactKind[]
+  /** The ids of the installed apps that saved an artifact passing every filter of this ask but app, in id order: what an app filter can usefully offer. Counted as kinds is and named when kinds is, unless more than 64 apps would be named; absent means nothing is known about which apps saved artifacts. */
+  apps?: string[]
 }
 /** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
 export interface ArtifactOpenedParams {
@@ -1432,6 +1444,30 @@ export interface ArtifactWriteResult {
   version: ArtifactVersion
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
+}
+/** Save a small text file as a new artifact, from an installed app's own session only: the gateway starts a chat in the app's own project for it, owned by the person who set the app up and made for the app, and records the file there as version 1, written by the app for that person. Admitted by the app_call.artifacts policy when the person left artifacts on, and only for the app's own project (app_call.shape). A person's session is refused forbidden. */
+export interface ArtifactSaveParams {
+  /** The app's own project, as nessa/app-context names it. */
+  projectId: string
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The file name it is saved under, for people only. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character). */
+  name: string
+  /** What the content is. */
+  mediaType: "text/markdown" | "text/plain"
+  /** The file's text, at most 8 KiB of UTF-8, so the whole request fits one 64 KiB frame however its JSON is escaped. */
+  content: string
+}
+/** The chat the app's file was saved in, and the artifact it is. */
+export interface ArtifactSaveResult {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat in the app's own project the file was saved in. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** Its version: 1. */
+  version: ArtifactVersion
 }
 /** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
 export interface ArtifactUnpublishParams {
@@ -2585,13 +2621,24 @@ export interface OwnerAsk {
   assumptions?: OwnerAskAssumption[]
   /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
   askedOf?: string
+  /** Present as rule when this ask is a project rule question rather than a blocking agent decision. */
+  kind?: "rule"
+}
+/** Confirmed project rule cited by an ask assumption. */
+export interface OwnerAskRuleRef {
+  /** Identifier of the cited project rule. */
+  id: string
+  /** Exact revision of the cited project rule when the ask was created. */
+  rev: number
 }
 /** One thing an agent assumed when it asked. */
 export interface OwnerAskAssumption {
   /** The assumption, in one line. */
   text: string
-  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log). */
-  basis: "guess" | "fact"
+  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log); rule when it rested on a confirmed project rule. */
+  basis: "guess" | "fact" | "rule"
+  /** Cited project rule and revision when basis is rule; omitted for guess or fact. */
+  rule?: OwnerAskRuleRef
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -2801,8 +2848,217 @@ export interface DecisionOverviewResult {
   projects: DecisionProjectSummary[]
   /** Most recent settled decisions in the requested scope. */
   recent: DecisionRecentRow[]
-  /** Whether projects or recent rows were capped to the protocol limit. */
+  /** Open project rule proposals waiting for a person's review. */
+  proposals: ProjectRuleProposal[]
+  /** Most common guess assumptions agents still make in the requested scope. */
+  guesses: DecisionAgentGuess[]
+  /** Currently open rule question for the requested scope, if one is waiting. */
+  nextQuestion?: DecisionRuleQuestion
+  /** Persisted helper settings for the requested scope. */
+  helper: DecisionHelperSettingsState
+  /** Whether projects, recent rows, proposals, or guesses were capped to the protocol limit. */
   truncated: boolean
+}
+/** Structured origin of a project rule or proposal; never carries a person's private decision reason. */
+export interface ProjectRuleSource {
+  /** Category of origin that produced the rule or proposal. */
+  kind:
+    | "vision_doc"
+    | "decision_ask"
+    | "confirmed_assumption"
+    | "rule_question"
+    | "helper_note"
+    | "manual"
+  /** Short human-readable source label shown next to the rule. */
+  label: string
+  /** Decision or rule-question ask identifier when originated from an ask. */
+  askId?: string
+  /** Zero-based assumption index when originated from a confirmed assumption. */
+  assumption?: number
+  /** Link to the vision document when originated from a vision document. */
+  visionUrl?: string
+  /** Content digest of the referenced vision document. */
+  contentHash?: string
+}
+/** One committed revision entry in a project rule's append-only history. */
+export interface ProjectRuleHistoryEntry {
+  /** Revision number assigned by this change. */
+  rev: number
+  /** Transition recorded at this revision. */
+  action: "confirm" | "edit" | "retire" | "decline"
+  /** Principal identifier of the person who made this change. */
+  actor: string
+  /** Unix timestamp in milliseconds when the change committed. */
+  atMs: number
+  /** Rule statement recorded at this revision. */
+  text: string
+}
+/** One project rule record with its state, current revision, origin, and optional history. */
+export interface ProjectRuleRecord {
+  /** Stable identifier of the rule within the project. */
+  id: string
+  /** Project identifier owning this rule. */
+  projectId: string
+  /** Short statement agents follow without asking. */
+  text: string
+  /** Lifecycle state of the rule. */
+  state: "confirmed" | "retired" | "declined"
+  /** Monotonic revision incremented on every committed change. */
+  rev: number
+  /** Structured origin of this rule. */
+  source: ProjectRuleSource
+  /** Unix timestamp in milliseconds of the latest revision. */
+  updatedAtMs: number
+  /** Append-only history of committed revisions when requested. */
+  history?: ProjectRuleHistoryEntry[]
+}
+/** Proposed project rule waiting for a person to confirm or dismiss. */
+export interface ProjectRuleProposal {
+  /** Stable identifier of the proposal. */
+  id: string
+  /** Project identifier the proposal belongs to. */
+  projectId: string
+  /** Proposed rule statement. */
+  text: string
+  /** Actor who proposed the rule. */
+  proposer: string
+  /** Structured origin of the proposal. */
+  source: ProjectRuleSource
+  /** Existing rule identifier when proposing an update to a rule. */
+  ruleId?: string
+  /** Rule revision this proposal was based on (0 for a new rule). */
+  baseRev: number
+  /** True when the targeted rule moved past baseRev or is no longer confirmed. */
+  stale: boolean
+  /** Unix timestamp in milliseconds when the proposal was created. */
+  createdAtMs: number
+}
+/** Parameters for reading a project's rules and pending proposals. */
+export interface ProjectRulesParams {
+  /** Project identifier (channel id or default). */
+  projectId: string
+  /** Filter the response to one rule identifier and its matching proposals. */
+  ruleId?: string
+  /** Include per-rule revision history when true. */
+  includeHistory?: boolean
+  /** Include retired and declined rules in addition to confirmed rules when true. */
+  includeInactive?: boolean
+}
+/** Rules and open proposals for one project. */
+export interface ProjectRulesResult {
+  /** Project identifier. */
+  projectId: string
+  /** Matching project rules at their current revisions. */
+  rules: ProjectRuleRecord[]
+  /** Open proposals waiting for review in this project. */
+  proposals: ProjectRuleProposal[]
+  /** Whether rules, proposals, or per-rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
+}
+/** Operation requested through rule.change. */
+export const RuleChangeAction = {
+  Propose: "propose",
+  Confirm: "confirm",
+  Reject: "reject",
+  Edit: "edit",
+  Retire: "retire",
+  Decline: "decline",
+  AskQuestion: "ask_question",
+} as const
+export type RuleChangeAction = (typeof RuleChangeAction)[keyof typeof RuleChangeAction]
+/** Parameters for changing a project rule, proposal, or opening a rule question. */
+export interface RuleChangeParams {
+  /** Project identifier (channel id or default). */
+  projectId: string
+  /** Mutation to perform under Cedar action rule.change. */
+  action: RuleChangeAction
+  /** Target rule identifier for edit, retire, decline, or updating proposals. */
+  ruleId?: string
+  /** Target proposal identifier when confirming or rejecting a proposal. */
+  proposalId?: string
+  /** Expected current rule revision for compare-and-set edits, retires, declines, and proposal confirmation. */
+  baseRev?: number
+  /** Rule or proposal text. */
+  text?: string
+  /** Structured origin of the rule, proposal, or rule question. */
+  source?: ProjectRuleSource
+}
+/** Outcome of a committed rule.change request. */
+export interface RuleChangeResult {
+  /** Project identifier. */
+  projectId: string
+  /** Updated rule record when the change committed a rule transition. */
+  rule?: ProjectRuleRecord
+  /** Created or resolved proposal when the change touched a proposal. */
+  proposal?: ProjectRuleProposal
+  /** Ask identifier when action ask_question opened a rule question. */
+  askId?: string
+  /** Whether rule history entries were capped to the protocol payload limit. */
+  truncated: boolean
+}
+/** Persisted helper preference flags for decisions and project rules. */
+export interface DecisionHelperFlags {
+  /** Whether the decision page asks for a short reason after a correction. */
+  askWhy: boolean
+  /** Whether rule questions and post-reason rule offers are enabled. */
+  ruleQuestions: boolean
+}
+/** Persisted helper defaults, optional project override, and CAS revision. */
+export interface DecisionHelperSettingsState {
+  /** All-projects default helper settings for this person. */
+  defaults: DecisionHelperFlags
+  /** Project-specific override when this project does not inherit defaults. */
+  own?: DecisionHelperFlags
+  /** Current compare-and-set revision for helper settings in this scope. */
+  rev: number
+}
+/** Keyed change to helper settings applied with compare-and-set on baseRev. */
+export interface DecisionHelperChange {
+  /** set updates one flag; inherit drops a project override; own forks defaults into a project override. */
+  kind: "set" | "inherit" | "own"
+  /** Setting key to update when kind is set. */
+  key?: "askWhy" | "ruleQuestions"
+  /** New boolean value when kind is set. */
+  value?: boolean
+}
+/** Parameters for updating helper settings with compare-and-set on baseRev. */
+export interface DecisionSetHelperParams {
+  /** Project identifier for a project-level override, or omitted for all-projects defaults. */
+  projectId?: string
+  /** Keyed change to apply. */
+  change: DecisionHelperChange
+  /** Expected helper settings revision for compare-and-set. */
+  baseRev: number
+}
+/** Updated helper settings after a committed decision.setHelper call. */
+export interface DecisionSetHelperResult {
+  /** Latest helper settings and incremented revision. */
+  helper: DecisionHelperSettingsState
+}
+/** Recurring guess assumption agents made across settled decisions. */
+export interface DecisionAgentGuess {
+  /** Guess assumption statement. */
+  text: string
+  /** Number of settled decisions that relied on this guess. */
+  count: number
+}
+/** Currently open rule question waiting for a person's answer. */
+export interface DecisionRuleQuestion {
+  /** Conversation holding the open rule question. */
+  conversationId: string
+  /** Ask identifier of the open rule question. */
+  askId: string
+  /** Question text shown to the person. */
+  question: string
+}
+/** Push notification emitted when a project's rules, proposals, or helper settings change so open views refresh. */
+export interface RuleChanged {
+  /** Project identifier whose rules or proposals changed. */
+  projectId: string
+  /** Rule identifier affected by the change, when applicable. */
+  ruleId?: string
+  /** Current revision after the change, or 0 for proposal-only changes. */
+  rev: number
 }
 /** Step counts of an agent's own plan. Only counts are carried, never the steps' text. */
 export interface ConversationPlanProgress {
@@ -3736,6 +3992,8 @@ export interface AppReview {
   desktop: AppDesktopRequest[]
   /** Who vouches for this version, as the gateway decides it. A blocked version can't be set up. */
   trust: AppTrust
+  /** The domain the package says it comes from. Absent for a package that names none, which is a local app. */
+  source?: AppSource
   /** Where the app asks to be shown: the sidebar's top row. Absent asks for nowhere. The setup sheet shows it and accepting pins the app. */
   place?: "sidebar"
 }
@@ -3793,7 +4051,7 @@ export interface AppsStarterParams {
   /** A complete transfer holding the page's bytes, in place of page. Not with server or page. */
   pageTransfer?: string
 }
-/** A verified package and its review (apps.starter, apps.read). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
+/** A verified package and its review (apps.starter, apps.read, apps.catalogueRead). Exactly one of package and transfer: the package inline when it fits one socket frame, otherwise a transfer holding its JSON, read with apps.transferRead. */
 export interface AppsPackageResult {
   package?: AppPackage
   transfer?: AppTransfer
@@ -3828,12 +4086,16 @@ export interface AppSetupView {
   /** Who vouches for the installed version. */
   trust: AppTrust
 }
-/** One installed app. */
+/** One installed app, with its source, version and digest. */
 export interface InstalledApp {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
   /** The version label the package declares. */
   packageVersion: string
+  /** The digest of the installed version's bytes. */
+  digest: AppDigest
+  /** The domain the installed package says it comes from. Absent for a local app. */
+  source?: AppSource
   /** How many conversations the app keeps, archived ones included: only ones it started, never the owner's. Absent when they could not be counted. */
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
@@ -3882,6 +4144,27 @@ export interface AppsInstallResult {
   requestId: string
   app: InstalledApp
 }
+/** Update an installed app to another version of it (apps.update): exactly one of package and transfer, a complete transfer holding its JSON; the package names the app. Without reviewedDigest the gateway decides from Cedar's app_version.installOnCheck and what the version asks for: a version made by Nessa or approved by the team, of an app installed as one, that asks for nothing the installed version did not ask for, installs on its check alone; any other version, and every local app's, is not installed and the answer carries its review to show on the setup sheet again. With reviewedDigest the person approved that sheet: the version installs only if its digest is the one reviewed, with turnedOff as what the person left off. Either way an installed update revokes the app's credentials and stops its running chats first, keeps the app's project, its setup and its install, bumps the generation, and is recorded. A blocked version is refused app_blocked before anything is recorded. An app whose setup is not live is refused app_not_installed. */
+export interface AppsUpdateParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  package?: AppPackage
+  /** A complete transfer holding the package's JSON, in place of package. */
+  transfer?: string
+  /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
+  reviewedDigest?: string
+  /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
+  turnedOff?: AppCapability[]
+}
+/** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off. */
+export interface AppsUpdateResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  review: AppReview
+  app?: InstalledApp
+  /** When the version asks again, what the person has turned off now that it still requests. */
+  turnedOff?: AppCapability[]
+}
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
   /** The installed apps. */
@@ -3891,6 +4174,82 @@ export interface AppsInstalledResult {
 export interface AppsReadParams {
   /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
   appId: string
+}
+/** One version the person could add (apps.catalogue): made by Nessa, or approved by this gateway's admins. */
+export interface AppCatalogueEntry {
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** What the app is called: the shipped name for a version made by Nessa, its app id for a team's version. */
+  name: string
+  /** The version label the package declares. */
+  packageVersion: string
+  /** The digest of the version's bytes. apps.catalogueRead and apps.install name the version by it. */
+  digest: AppDigest
+  /** What the app does, for a version made by Nessa. Absent for a team's version, whose manifest has no such field. */
+  description?: string
+  /** Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed. */
+  trust: AppCatalogueTrust
+  /** What the version asks to do in Nessa, in a fixed order. */
+  requestedCapabilities: AppCapability[]
+  /** What the version asks for on this computer, in a fixed order. */
+  desktop: AppDesktopRequest[]
+}
+/** Why a version is on offer: made by Nessa, or approved by your team. */
+export const AppCatalogueTrust = { Nessa: "nessa", Team: "team" } as const
+export type AppCatalogueTrust = (typeof AppCatalogueTrust)[keyof typeof AppCatalogueTrust]
+/** The versions the person could add (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an app installed at any version. Empty means nothing to add. */
+export interface AppsCatalogueResult {
+  /** The versions on offer. */
+  entries: AppCatalogueEntry[]
+}
+/** Read one version apps.catalogue lists, to review it on the setup sheet (apps.catalogueRead). A version not listed now is refused app_not_installed. Installing it is apps.install with these bytes and the reviewed digest. */
+export interface AppsCatalogueReadParams {
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** The listed version's digest. */
+  digest: AppDigest
+}
+/** The lowercase hex SHA-256 of a package's exact manifest bytes, which declare every file's size and digest: it names the version's bytes. */
+export type AppDigest = string
+/** The domain a package says it comes from (its manifest's source): two or more lowercase labels of letters, digits and inner hyphens, joined by dots, at most 253 bytes. */
+export type AppSource = string
+/** An organization admin approves one version of an app, named by its app and the digest of its bytes, or withdraws that approval (apps.approveVersion). Approving uploads the version: exactly one of package, inline, and transfer, a complete transfer holding its JSON, verified as apps.review verifies; bytes whose app or digest are not appId and digest are refused app_review_stale and nothing is kept. The gateway keeps the verified bytes with the approval, and apps.catalogue offers them under From your team. Withdrawing names neither and removes the approval and its bytes. An approval apps.catalogue could not answer in one frame is refused app_team_rules_full. Cedar decides who may, and Cedar decides from the approvals which versions the team vouches for: an approved version reviews as team unless its source is blocked. An installed app keeps the trust it was installed under. */
+export interface AppsApproveVersionParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The app's identity: lowercase letters, digits, underscores and hyphens, starting with a letter or digit, never nessa. */
+  appId: string
+  /** The digest of the version's bytes, as apps.review answers it. */
+  digest: AppDigest
+  /** true approves the version, false withdraws its approval. */
+  approved: boolean
+  /** The version's bytes, inline, when approving. Not with transfer, and never when withdrawing. */
+  package?: AppPackage
+  /** A complete transfer holding the version's JSON, in place of package, when approving. */
+  transfer?: string
+}
+/** What apps.approveVersion did. changed is false when the version already stood as asked. */
+export interface AppsApproveVersionResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** Whether the approval changed. */
+  changed: boolean
+}
+/** An organization admin blocks every app whose source is this domain or lies under it, or lifts that block (apps.blockSource). Cedar decides who may, and Cedar decides from the blocks which versions may be installed. A block ends each installed app it now refuses through the same teardown as apps.uninstall, recorded with the block as its cause; an app whose teardown failed is ended by a retry. */
+export interface AppsBlockSourceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The domain to block or unblock; every source under it is covered. */
+  source: AppSource
+  /** true blocks the domain, false lifts the block. */
+  blocked: boolean
+}
+/** What apps.blockSource did: the apps it ended, in identity order. Empty when it lifted a block or no installed app came from the domain. */
+export interface AppsBlockSourceResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The apps the block ended, in identity order. */
+  ended: string[]
 }
 /** Remove one installed app and every file it holds (apps.uninstall). Other apps are untouched. */
 export interface AppsUninstallParams {
@@ -4015,7 +4374,7 @@ export interface AppsTransferReadResult {
   /** The bytes, standard base64 with padding. */
   data: string
 }
-/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists; uninstall one first. app_not_installed: no app with that identity is installed. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: the change could not be recorded, so it was not made. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. */
+/** Why the gateway refused an apps method. apps_not_configured: this gateway keeps no installed apps. app_package_invalid: the package's manifest or files do not verify. app_package_too_large: the package is larger than the 2 MiB, 8-file profile. app_review_stale: the package's digest is not the one reviewed, so nothing was installed, or the bytes apps.approveVersion was given are not the app and digest it names, so nothing was kept. app_already_installed: an app with that identity is installed; uninstall it first. apps_limit_reached: 256 apps are installed, as many as apps.installed lists, or one more would make apps.installed's answer larger than one frame; uninstall one first. app_not_installed: no app with that identity is installed, or apps.catalogueRead names a version apps.catalogue does not list. apps_storage_unavailable: the installed-app store could not be read or changed; what was kept still is. apps_audit_unavailable: a record of the change could not be written. A change whose first record failed was not made; one whose later record failed may stand (an approval apps.approveVersion stored; a block apps.blockSource stored and the apps it ended; an app apps.uninstall removed), so read what is kept before asking again. app_requests_nothing: the installed package requests no capability, or the person turned off every one it requests, so it has nothing to sign in for and runs without a credential. app_credential_conflict: this request already issued a credential, whose secret is not answered twice; issue again with a new request id. app_credentials_unavailable: the credential store could not issue or revoke; nothing was issued. app_conversations_unavailable: the app's conversations could not be counted, stopped or deleted; a revoke still stands, and an uninstall left the app installed, so ask again. app_transfer_not_found: no transfer with that id is held for this connection: it never existed, ended, expired, or another connection made it. app_transfer_mismatch: a part was out of order or the bytes were not the size and digest begun; the transfer ended, so begin again. app_transfer_capacity: as many transfers are held as the gateway, or this connection, keeps; try again when one ends. app_blocked: the team blocked the domain this version comes from, so it can't be installed, set up or issued a credential. app_team_rules_full: 256 versions are approved or 256 domains blocked, as many as the gateway keeps, or one more approval would make apps.catalogue's answer larger than one frame; remove one first. */
 export const AppsErrorCode = {
   AppsNotConfigured: "apps_not_configured",
   AppPackageInvalid: "app_package_invalid",
@@ -4033,6 +4392,8 @@ export const AppsErrorCode = {
   AppTransferNotFound: "app_transfer_not_found",
   AppTransferMismatch: "app_transfer_mismatch",
   AppTransferCapacity: "app_transfer_capacity",
+  AppBlocked: "app_blocked",
+  AppTeamRulesFull: "app_team_rules_full",
 } as const
 export type AppsErrorCode = (typeof AppsErrorCode)[keyof typeof AppsErrorCode]
 /** Wire input for mcpServers.revoke: fence the remote server id at the listed revision. Local sessions of that server are closed. The result keeps drain, secret deletion, remote observation and evidence apart; an incomplete revoke is not reported as settled. */
@@ -4334,6 +4695,11 @@ export const ConversationErrorCode = {
   SelectionChanged: "selection_changed",
   ExplainWindowExpired: "explain_window_expired",
   AskNotSettled: "ask_not_settled",
+  RuleNotFound: "rule_not_found",
+  RuleStale: "rule_stale",
+  StaleRuleBasis: "stale_rule_basis",
+  RuleLimitReached: "rule_limit_reached",
+  RuleQuestionNotAllowed: "rule_question_not_allowed",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -7861,10 +8227,12 @@ export const IssueIntent = {
 export type IssueIntent = (typeof IssueIntent)[keyof typeof IssueIntent]
 /** Who did something to an issue. */
 export interface IssueActor {
-  /** person: someone in the issue's owner, or someone it is shared with to comment. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
-  kind: "person" | "thread" | "tracker"
-  /** The principal id, the conversation id, or the tracker's source. */
+  /** person: someone in the issue's owner, or someone it is shared with to comment. app: an installed app acting for the person named in person. thread: a conversation working on it. tracker: the outside tracker the project takes its issues from, named by its source (github). */
+  kind: "person" | "app" | "thread" | "tracker"
+  /** The principal id, the app id, the conversation id, or the tracker's source. */
   id: string
+  /** For an app, and only then: the principal id of the person it acted for, the one who set it up. */
+  person?: string
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
 export interface IssueExternal {
@@ -10146,7 +10514,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 355,
+  maxReadyMethods: 364,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10446,6 +10814,9 @@ export const ProductMethod = {
   DecisionExplain: "decision.explain",
   DecisionLog: "decision.log",
   DecisionOverview: "decision.overview",
+  DecisionSetHelper: "decision.setHelper",
+  ProjectRules: "project.rules",
+  RuleChange: "rule.change",
   ConversationDelete: "conversation.delete",
   ConversationReorder: "conversation.reorder",
   ArtifactRead: "artifact.read",
@@ -10455,6 +10826,7 @@ export const ProductMethod = {
   ArtifactLibrary: "artifact.library",
   ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
+  ArtifactSave: "artifact.save",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
   ArtifactComment: "artifact.comment",
@@ -10501,9 +10873,14 @@ export const ProductMethod = {
   AppsStarter: "apps.starter",
   AppsReview: "apps.review",
   AppsInstall: "apps.install",
+  AppsUpdate: "apps.update",
   AppsInstalled: "apps.installed",
   AppsRead: "apps.read",
+  AppsCatalogue: "apps.catalogue",
+  AppsCatalogueRead: "apps.catalogueRead",
   AppsUninstall: "apps.uninstall",
+  AppsApproveVersion: "apps.approveVersion",
+  AppsBlockSource: "apps.blockSource",
   AppsSetMounted: "apps.setMounted",
   AppsSetPermission: "apps.setPermission",
   AppsIssueCredential: "apps.issueCredential",
@@ -10764,6 +11141,7 @@ export const ProductEvent = {
   ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
   TerminalListed: "terminal.listed",
+  RuleChanged: "rule.changed",
 } as const
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
@@ -10826,6 +11204,9 @@ export const productReadyMethods = [
   "decision.explain",
   "decision.log",
   "decision.overview",
+  "decision.setHelper",
+  "project.rules",
+  "rule.change",
   "conversation.delete",
   "conversation.reorder",
   "artifact.read",
@@ -10835,6 +11216,7 @@ export const productReadyMethods = [
   "artifact.library",
   "artifact.opened",
   "artifact.revise",
+  "artifact.save",
   "artifact.comments",
   "artifact.replies",
   "artifact.comment",
@@ -10881,9 +11263,14 @@ export const productReadyMethods = [
   "apps.starter",
   "apps.review",
   "apps.install",
+  "apps.update",
   "apps.installed",
   "apps.read",
+  "apps.catalogue",
+  "apps.catalogueRead",
   "apps.uninstall",
+  "apps.approveVersion",
+  "apps.blockSource",
   "apps.setMounted",
   "apps.setPermission",
   "apps.issueCredential",
@@ -11185,6 +11572,9 @@ export const productMethodGrants = {
   "decision.explain": "conversation.write",
   "decision.log": "conversation.write",
   "decision.overview": "conversation.write",
+  "decision.setHelper": "conversation.write",
+  "project.rules": "conversation.write",
+  "rule.change": "conversation.write",
   "conversation.delete": "conversation.write",
   "conversation.reorder": "conversation.write",
   "artifact.read": "conversation.read",
@@ -11194,6 +11584,7 @@ export const productMethodGrants = {
   "artifact.library": "conversation.read",
   "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
+  "artifact.save": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
   "artifact.comment": "conversation.write",
@@ -11240,9 +11631,14 @@ export const productMethodGrants = {
   "apps.starter": "credential.manage",
   "apps.review": "credential.manage",
   "apps.install": "credential.manage",
+  "apps.update": "credential.manage",
   "apps.installed": "credential.manage",
   "apps.read": "credential.manage",
+  "apps.catalogue": "credential.manage",
+  "apps.catalogueRead": "credential.manage",
   "apps.uninstall": "credential.manage",
+  "apps.approveVersion": "org.policy.set",
+  "apps.blockSource": "org.policy.set",
   "apps.setMounted": "credential.manage",
   "apps.setPermission": "credential.manage",
   "apps.issueCredential": "credential.manage",

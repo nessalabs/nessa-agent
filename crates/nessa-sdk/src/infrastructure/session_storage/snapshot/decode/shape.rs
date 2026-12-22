@@ -15,7 +15,8 @@ use crate::domain::agent_execution::{
     permissions::PermissionOption,
     prompts::{
         AppModelContext as DomainAppModelContext, ArtifactAsk, CarriedHistory, CarriedTurn,
-        LinkedFile, McpAppSource, UploadedFileReference, UserMessage,
+        LinkedFile, McpAppSource, ProjectRuleContext as DomainProjectRuleContext,
+        UploadedFileReference, UserMessage,
     },
     questions::{
         MAX_KEY_BYTES as MAX_QUESTION_KEY_BYTES, MAX_OPTIONS as MAX_QUESTION_OPTIONS,
@@ -108,6 +109,8 @@ pub(super) enum Shape {
     App,
     AppModelContexts,
     AppModelContext,
+    ProjectRules,
+    ProjectRule,
     Provider,
     Actor,
     Initiation,
@@ -213,6 +216,7 @@ impl Shape {
             (Artifact, "source") => Text(KEY_BYTES),
             (Artifact, "lease") => Text(LeaseId::MAX_BYTES),
             (Artifact, "turn") => Text(ExecutionId::MAX_BYTES),
+            (Artifact, "app") => Text(nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES),
             (Artifact, "name") => Text(ArtifactName::MAX_BYTES),
             (Artifact, "digest") => Text(DIGEST_BYTES),
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
@@ -351,6 +355,10 @@ impl Shape {
             (UploadedFile, "media_type") => Text(127),
             (Metadata, "user_app") | (AppModelContext, "app") => App,
             (Metadata, "user_app_model_context") => AppModelContexts,
+            (Metadata, "user_project_rules") => ProjectRules,
+            (ProjectRule, "id") => Text(DomainProjectRuleContext::MAX_ID_BYTES),
+            (ProjectRule, "rev") => Number,
+            (ProjectRule, "text") => Text(DomainProjectRuleContext::MAX_TEXT_BYTES),
             (App, "execution_id") => Text(ExecutionId::MAX_BYTES),
             (App, "tool_id") => Text(McpAppSource::MAX_TOOL_ID_BYTES),
             (App, "server" | "tool") => Text(MAX_MCP_NAME_BYTES),
@@ -453,6 +461,7 @@ impl Shape {
             UserArtifact => matches!(key, "artifact" | "version" | "quote" | "comment"),
             App => matches!(key, "execution_id" | "tool_id" | "server" | "tool"),
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
+            ProjectRule => matches!(key, "id" | "rev" | "text"),
             McpTool => matches!(key, "server" | "tool"),
             SnapshotLease => matches!(key, "revision" | "records"),
             LeaseRecord => matches!(key, "kind" | "body"),
@@ -462,6 +471,7 @@ impl Shape {
                     | "source"
                     | "lease"
                     | "turn"
+                    | "app"
                     | "name"
                     | "digest"
                     | "media_type"
@@ -528,6 +538,7 @@ impl Shape {
             Self::Files => Self::FileLink,
             Self::Uploads => Self::UploadedFile,
             Self::AppModelContexts => Self::AppModelContext,
+            Self::ProjectRules => Self::ProjectRule,
             Self::SemanticChanges => Self::Semantic,
             Self::LeaseRecords => Self::LeaseRecord,
             Self::Artifacts => Self::Artifact,
@@ -586,6 +597,7 @@ impl Shape {
             Self::Files | Self::Uploads => UserMessage::MAX_FILES,
             // And the apps' contexts it carries.
             Self::AppModelContexts => UserMessage::MAX_APP_MODEL_CONTEXTS,
+            Self::ProjectRules => UserMessage::MAX_PROJECT_RULES,
             // Collection slots alone cannot exceed the live 32 MiB tool/review
             // budget, even when every element carries an empty payload.
             Self::Content => LARGE_STRING / size_of::<ToolContent>(),

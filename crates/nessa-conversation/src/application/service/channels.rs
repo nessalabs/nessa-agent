@@ -40,6 +40,8 @@ use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
+const PROJECT_DELETE_PASSES: usize = 3;
+
 /// Where channels and which conversation is in which are kept.
 pub trait ChannelStore: Send + Sync {
     /// Keep `channel`. When its owner already made one under its request id,
@@ -75,6 +77,7 @@ pub trait ChannelStore: Send + Sync {
     ) -> ConversationFuture<'_, HashMap<ConversationId, ChannelId>>;
     /// Let go of a deleted conversation's placement.
     fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()>;
+    fn remove(&self, channel: &ChannelId) -> ConversationFuture<'_, bool>;
     /// Turn `channel`'s coordinator on or off, keeping its main
     /// conversation; `None` when there is no such channel.
     fn set_coordinator_on(
@@ -189,6 +192,7 @@ pub trait ChannelFolders: Send + Sync {
     /// Make the folder of a channel no folder was chosen for, under the
     /// gateway's channels folder, and answer it. Making it again is no error.
     fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal>;
+    fn let_go(&self, id: &ChannelId) -> Result<(), FolderRefusal>;
     fn pack(&self, _key: &str, _folder: &ChannelPath) -> Result<FolderPack, CopyRefusal> {
         Err(CopyRefusal::Unavailable)
     }
@@ -369,6 +373,12 @@ pub struct ChannelBinding {
     store: std::sync::OnceLock<Arc<dyn ChannelStore>>,
     folders: std::sync::OnceLock<Arc<dyn ChannelFolders>>,
     home_boxes: std::sync::OnceLock<Arc<dyn HomeBoxes>>,
+}
+
+impl ChannelBinding {
+    pub(super) fn store(&self) -> Option<&Arc<dyn ChannelStore>> {
+        self.store.get()
+    }
 }
 
 /// A channel id made from its owner, the owner's kind included, and the
@@ -1183,6 +1193,80 @@ impl ConversationService {
             .is_some_and(|(organization, owner)| {
                 organization == caller.organization_id && owner == caller.principal_id
             }))
+    }
+
+    pub async fn delete_app_project(
+        &self,
+        caller: ConversationCaller,
+        id: &ChannelId,
+        app: &PrincipalId,
+    ) -> Result<u64, ConversationError> {
+        if id.is_default() {
+            return Err(ConversationError::RequestConflict);
+        }
+        let found = match self
+            .channel_for_action(&caller, id, AccessAction::ChannelSettings)
+            .await
+        {
+            Ok(found) => found,
+            Err(ConversationError::ChannelNotFound) => {
+                let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
+                if store.get(id).await?.is_none() {
+                    let _ = self
+                        .inner
+                        .summaries
+                        .delete_project_decisions(&caller.organization_id, id.as_str())
+                        .await?;
+                    self.let_go_made_folder(id)?;
+                }
+                return Ok(0);
+            }
+            Err(error) => return Err(error),
+        };
+        if found.made_for_app() != Some(app) {
+            return Err(ConversationError::RequestConflict);
+        }
+        let store = self.channel_store().ok_or(ConversationError::Unavailable)?;
+        let mut deleted = 0;
+        for _ in 0..PROJECT_DELETE_PASSES {
+            for conversation in store.conversations_in(id).await? {
+                match self.delete(conversation, caller.clone()).await {
+                    Ok(_) | Err(ConversationError::DeletionIncomplete(_)) => deleted += 1,
+                    Err(ConversationError::NotFound | ConversationError::Deleted) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            let moving = self.inner.owner_moves.moving().await;
+            for placed in store.conversations_in(id).await? {
+                if super::load_conversation(self.inner.metadata.as_ref(), &placed)
+                    .await?
+                    .is_none()
+                {
+                    store.forget(&placed).await?;
+                }
+            }
+            let removed = store.remove(id).await?;
+            drop(moving);
+            if removed {
+                let _ = self
+                    .inner
+                    .summaries
+                    .delete_project_decisions(found.owner().organization(), id.as_str())
+                    .await?;
+                if found.folder().made {
+                    self.let_go_made_folder(id)?;
+                }
+                return Ok(deleted);
+            }
+        }
+        Err(ConversationError::Unavailable)
+    }
+
+    fn let_go_made_folder(&self, id: &ChannelId) -> Result<(), ConversationError> {
+        self.channel_folders()
+            .ok_or(ConversationError::Unavailable)?
+            .let_go(id)
+            .map_err(|_| ConversationError::Unavailable)
     }
 
     pub(super) async fn channel_for_action(

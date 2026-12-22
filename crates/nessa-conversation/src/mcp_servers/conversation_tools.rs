@@ -9,10 +9,10 @@ use crate::application::{
     MAX_EVENT_READERS,
 };
 use crate::application::{
-    AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
-    PublishOver, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL,
-    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL,
+    format_stale_rule_basis, AccessRequestOutcome, ChainEnd, DirectoryToolAnswer,
+    DirectoryToolRequest, PublishKept, PublishOver, TurnChain, TurnOrigin, TurnReading,
+    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS,
+    MAX_TURN_HOPS, PROJECT_RULES_TOOL, PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -309,9 +309,19 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": ASK_OWNER_TOOL,
-                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, up to {MAX_ASK_ASSUMPTIONS} assumptions you made (each a guess or a fact you found; the person can say one is not true, and then your question comes back to you as a message starting \"{RETURN_PREFIX}\"), and for each choice how hard it is to undo, how much work it is, up to {MAX_ASK_DETAILS} pros and cons, and for a decision that needs it a Markdown write-up. Every part but the background and the write-ups is one line, the whole ask must fit {MAX_ASK_JSON_BYTES} bytes as JSON, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
+                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, up to {MAX_ASK_ASSUMPTIONS} assumptions you made (each a guess, a fact you found, or a confirmed project rule with rule: {{id, rev}}; citing an outdated or unconfirmed rule fails with stale_rule_basis naming current rev and text; the person can say an assumption is not true, and then your question comes back to you as a message starting \"{RETURN_PREFIX}\"), and for each choice how hard it is to undo, how much work it is, up to {MAX_ASK_DETAILS} pros and cons, and for a decision that needs it a Markdown write-up. Every part but the background and the write-ups is one line, the whole ask must fit {MAX_ASK_JSON_BYTES} bytes as JSON, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
                 "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
+            }),
+            json!({
+                "name": PROJECT_RULES_TOOL,
+                "description": "Read the confirmed project rules and their current revisions for this conversation's project. Follow these rules without asking, and cite exact {id, rev} when an ask_owner assumption rests on one.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false,
+                },
+                "annotations": {"readOnlyHint": true, "openWorldHint": false},
             }),
             json!({
                 "name": REQUEST_ACCESS_TOOL,
@@ -464,6 +474,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
+            } else if tool == ASK_OWNER_TOOL {
+                run_ask_owner(service, source, call, arguments, stop).await
             } else {
                 if tool == "create_thread" && unlisted_agent(&agents.listed(), &arguments) {
                     return failed("invalid_request").into();
@@ -1435,11 +1447,9 @@ async fn run(
                 .map_err(code)?;
             Ok(turn_chain(&chain))
         }
-        ASK_OWNER_TOOL => {
-            // Every part is checked before admission, so a refused ask
-            // writes no audit record, as an off-schema one does not.
-            let ask = parse::<Ask>(arguments)?.kept()?;
-            let action = identity(&source, &call, "ask-owner");
+        PROJECT_RULES_TOOL => {
+            let _: Window = parse(arguments)?;
+            let action = identity(&source, &call, "project-rules");
             let source = service
                 .admit_agent_tool(
                     source,
@@ -1454,15 +1464,20 @@ async fn run(
                 )
                 .await
                 .map_err(code)?;
-            let id = ask.ask_id.clone();
-            service
-                .ask_owner(source.conversation(), source.asked_of(), ask)
+            let (project_id, rules) = service
+                .project_rules_for_agent(source.conversation())
                 .await
                 .map_err(code)?;
             Ok(json!({
-                "asked": true,
-                "askId": id,
-                "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
+                "projectId": project_id,
+                "rules": rules
+                    .into_iter()
+                    .map(|rule| json!({
+                        "id": rule.id,
+                        "rev": rule.rev,
+                        "text": rule.text,
+                    }))
+                    .collect::<Vec<_>>(),
             }))
         }
         REQUEST_ACCESS_TOOL => {
@@ -1993,8 +2008,55 @@ pub(super) fn answer(value: Value) -> Value {
     json!({"content":[{"type":"text","text":text}],"structuredContent":value,"isError":false})
 }
 fn failed(code: &str) -> Value {
-    let value = json!({"error":code});
+    failed_value(json!({"error":code}))
+}
+fn failed_value(value: Value) -> Value {
     json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":true})
+}
+async fn run_ask_owner(
+    service: ConversationService,
+    source: ConversationId,
+    call: String,
+    arguments: Value,
+    stop: watch::Receiver<bool>,
+) -> Value {
+    let ask = match parse::<Ask>(arguments).and_then(Ask::kept) {
+        Ok(ask) => ask,
+        Err(code) => return failed(&code),
+    };
+    let action = identity(&source, &call, "ask-owner");
+    let source = match service
+        .admit_agent_tool(
+            source,
+            call.clone(),
+            ASK_OWNER_TOOL.to_owned(),
+            None,
+            AgentToolRequest {
+                logical: call,
+                command: action,
+            },
+            stop,
+        )
+        .await
+    {
+        Ok(source) => source,
+        Err(error) => return failed(&code(error)),
+    };
+    let id = ask.ask_id.clone();
+    match service
+        .ask_owner(source.conversation(), source.asked_of(), ask)
+        .await
+    {
+        Ok(()) => answer(json!({
+            "asked": true,
+            "askId": id,
+            "next": "The person's answer arrives as their next message in this conversation. End your turn now.",
+        })),
+        Err(ConversationError::StaleRuleBasis(refusal)) => {
+            failed_value(format_stale_rule_basis(&refusal))
+        }
+        Err(error) => failed(&code(error)),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2679,7 +2741,7 @@ mod tests {
                 "send_message" => parse::<Send>(arguments).map(|_| ()),
                 "stop_thread" => parse::<Stop>(arguments).map(|_| ()),
                 "subscribe" => parse::<Follow>(arguments).map(|_| ()),
-                "read_window" => parse::<Window>(arguments).map(|_| ()),
+                "read_window" | "project_rules" => parse::<Window>(arguments).map(|_| ()),
                 "arrange_window" => parse::<Arrange>(arguments).map(|_| ()),
                 "show_panel_tab" => parse::<PanelTab>(arguments).map(|_| ()),
                 "open_thread" => parse::<OpenThread>(arguments).map(|_| ()),
@@ -2976,6 +3038,22 @@ mod tests {
         );
         assert_eq!(
             ask(json!([{"text": "a", "basis": "rule"}])).unwrap_err(),
+            "invalid_request"
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "rule", "rule": {"id": "r-1", "rev": 2}}]))
+                .unwrap()
+                .assumptions,
+            [AskAssumption {
+                text: "a".into(),
+                basis: AssumptionBasis::Rule {
+                    id: "r-1".into(),
+                    rev: 2,
+                },
+            }]
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "hunch"}])).unwrap_err(),
             "parse"
         );
     }
@@ -3146,6 +3224,7 @@ mod tests {
                 "close_pane",
                 "read_turn",
                 "ask_owner",
+                "project_rules",
                 "request_access",
                 "publish_file",
                 "directory_list",

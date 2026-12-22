@@ -1,16 +1,21 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
+use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    is_interaction_key, DecisionActor, OwnerAsk, OwnerDecisionOutcome, MAX_DECISION_ANSWER_BYTES,
+    is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
+    MAX_DECISION_ANSWER_BYTES,
 };
 
+use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
 use super::{
     load_conversation, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
 use crate::application::access_policy::{ExplainAdmission, ExplainFact, EXPLAIN_WINDOW_MS};
-use crate::application::{DecisionChangeRecord, StoredDecisionLogRow};
+use crate::application::{
+    DecisionChangeRecord, HelperSettingsFlags, StoredDecisionLogRow, StoredHelperSettings,
+};
 use crate::domain::{ChannelId, Conversation};
 
 pub const OVERVIEW_DAYS: usize = 14;
@@ -86,12 +91,29 @@ pub struct DecisionRecentRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionAgentGuess {
+    pub text: String,
+    pub count: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionRuleQuestionView {
+    pub conversation_id: ConversationId,
+    pub ask_id: String,
+    pub question: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionOverview {
     pub project_id: Option<String>,
     pub days: Vec<DecisionDayBucket>,
     pub totals: DecisionOverviewTotals,
     pub projects: Vec<DecisionProjectSummary>,
     pub recent: Vec<DecisionRecentRow>,
+    pub proposals: Vec<ProjectRuleProposalView>,
+    pub guesses: Vec<DecisionAgentGuess>,
+    pub next_question: Option<DecisionRuleQuestionView>,
+    pub helper: StoredHelperSettings,
     pub truncated: bool,
 }
 
@@ -408,6 +430,7 @@ pub fn fold_overview(
         .take(MAX_OVERVIEW_RECENT)
         .map(recent_row)
         .collect();
+    let (guesses, guesses_truncated) = fold_guesses(&scoped);
 
     DecisionOverview {
         project_id: active_filter.map(ToOwned::to_owned),
@@ -415,8 +438,52 @@ pub fn fold_overview(
         totals,
         projects,
         recent,
-        truncated: projects_truncated || recent_truncated,
+        proposals: Vec::new(),
+        guesses,
+        next_question: None,
+        helper: StoredHelperSettings {
+            defaults: HelperSettingsFlags::default(),
+            own: None,
+            rev: 1,
+        },
+        truncated: projects_truncated || recent_truncated || guesses_truncated,
     }
+}
+
+fn fold_guesses(rows: &[&StoredDecisionLogRow]) -> (Vec<DecisionAgentGuess>, bool) {
+    let mut counts: HashMap<String, (String, u64)> = HashMap::new();
+    for row in rows {
+        if !matches!(row.outcome, Some(OwnerDecisionOutcome::Decided { .. })) {
+            continue;
+        }
+        for assumption in &row.ask.assumptions {
+            if !matches!(assumption.basis, AssumptionBasis::Guess) {
+                continue;
+            }
+            let text = assumption.text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            let key = text.to_lowercase();
+            counts
+                .entry(key)
+                .and_modify(|(_, count)| *count += 1)
+                .or_insert_with(|| (text.to_owned(), 1));
+        }
+    }
+    let mut guesses: Vec<DecisionAgentGuess> = counts
+        .into_values()
+        .map(|(text, count)| DecisionAgentGuess { text, count })
+        .collect();
+    guesses.sort_by(|left, right| {
+        right
+            .count
+            .cmp(&left.count)
+            .then_with(|| left.text.cmp(&right.text))
+    });
+    let truncated = guesses.len() > MAX_OVERVIEW_GUESSES;
+    guesses.truncate(MAX_OVERVIEW_GUESSES);
+    (guesses, truncated)
 }
 
 impl ConversationService {
@@ -515,6 +582,15 @@ impl ConversationService {
             return Err(ConversationError::AskNotSettled);
         }
         self.inner.live_changes.publish(&row.conversation_id);
+        self.notify_decision_explained(DecisionExplainedEvent {
+            organization_id: caller.organization_id.clone(),
+            project_id: row.project_id.clone(),
+            conversation_id: row.conversation_id.clone(),
+            ask_id: ask_id.clone(),
+            asked_of: row.asked_of.clone(),
+            reason: kept.clone(),
+            explained_at_ms: now_ms,
+        });
         Ok(DecisionExplainOutcome {
             ask_id,
             reason: kept,
@@ -639,12 +715,103 @@ impl ConversationService {
             ) => return Err(ConversationError::Unavailable),
         }
         let now_ms = self.inner.clock.unix_milliseconds();
-        Ok(fold_overview(
-            &rows,
-            &known_projects,
-            project_id.as_deref(),
-            now_ms,
-        ))
+        let mut overview = fold_overview(&rows, &known_projects, project_id.as_deref(), now_ms);
+
+        let visible_projects: std::collections::HashSet<String> = known_projects
+            .iter()
+            .map(|project| project.project_id.clone())
+            .chain(std::iter::once(ChannelId::DEFAULT.to_owned()))
+            .collect();
+
+        let all_rules = self
+            .inner
+            .summaries
+            .list_org_project_rules(&caller.organization_id, caller.answerer().as_str())
+            .await?;
+        let mut confirmed_by_project: HashMap<String, u64> = HashMap::new();
+        for rule in &all_rules {
+            if rule.state == RuleState::Confirmed && visible_projects.contains(&rule.project_id) {
+                *confirmed_by_project
+                    .entry(rule.project_id.clone())
+                    .or_default() += 1;
+            }
+        }
+        for project in &mut overview.projects {
+            project.totals.rules = confirmed_by_project
+                .get(&project.project_id)
+                .copied()
+                .unwrap_or(0);
+        }
+        overview.totals.rules = match project_id.as_deref() {
+            Some(target) => confirmed_by_project.get(target).copied().unwrap_or(0),
+            None => confirmed_by_project.values().copied().sum(),
+        };
+
+        let raw_proposals = self
+            .inner
+            .summaries
+            .list_project_rule_proposals(
+                &caller.organization_id,
+                project_id.as_deref(),
+                caller.answerer().as_str(),
+            )
+            .await?;
+        let mut visible_proposals: Vec<_> = raw_proposals
+            .into_iter()
+            .filter(|proposal| visible_projects.contains(&proposal.project_id))
+            .collect();
+        if visible_proposals.len() > nessa_conversation_core::project_rules::MAX_RULE_PROPOSALS {
+            visible_proposals.truncate(nessa_conversation_core::project_rules::MAX_RULE_PROPOSALS);
+            overview.truncated = true;
+        }
+        overview.proposals = decorate_proposals(&all_rules, visible_proposals);
+
+        let open_questions = self
+            .inner
+            .summaries
+            .open_rule_questions(
+                &caller.organization_id,
+                project_id.as_deref(),
+                caller.answerer().as_str(),
+            )
+            .await?;
+        for question in open_questions {
+            if !visible_projects.contains(&question.project_id) {
+                continue;
+            }
+            if let Some(row) = self
+                .inner
+                .summaries
+                .decision_by_ask(Some(&question.conversation_id), &question.ask_id)
+                .await?
+            {
+                if row.outcome.is_none()
+                    && !self
+                        .admit_decision_rows(&caller, vec![row])
+                        .await?
+                        .is_empty()
+                {
+                    overview.next_question = Some(DecisionRuleQuestionView {
+                        conversation_id: question.conversation_id,
+                        ask_id: question.ask_id,
+                        question: question.question,
+                    });
+                    break;
+                }
+            }
+        }
+
+        overview.helper = self
+            .inner
+            .summaries
+            .helper_settings(
+                &caller.organization_id,
+                caller.answerer(),
+                project_id.as_deref(),
+            )
+            .await?;
+
+        Ok(overview)
     }
 }
 
@@ -701,6 +868,7 @@ mod tests {
             asked_at_ms,
             shown_at_ms: Some(asked_at_ms),
             call_pause_ended_at_ms: None,
+            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
         }
     }
 

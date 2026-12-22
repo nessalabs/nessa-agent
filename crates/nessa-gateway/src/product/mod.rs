@@ -36,6 +36,7 @@
 mod admission;
 pub(crate) mod agents_describe;
 pub mod agents_listing;
+mod app_artifacts;
 mod app_conversations;
 mod app_session;
 mod artifact_comments;
@@ -92,6 +93,7 @@ mod github_feed;
 mod groups;
 mod id_page;
 mod installed_apps;
+pub use installed_apps::{catalogue_fits, listing_fits};
 mod issue_github;
 mod issue_source;
 mod issues;

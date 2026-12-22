@@ -43,6 +43,9 @@ impl ChannelStore for ChannelLookup {
     fn forget(&self, _: &ConversationId) -> ConversationFuture<'_, ()> {
         panic!("lookup fixture cannot delete")
     }
+    fn remove(&self, _: &ChannelId) -> ConversationFuture<'_, bool> {
+        panic!("lookup fixture cannot delete")
+    }
     fn set_coordinator_on(
         &self,
         _: &ChannelId,

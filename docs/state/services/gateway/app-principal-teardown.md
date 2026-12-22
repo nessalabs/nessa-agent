@@ -62,7 +62,8 @@ stateDiagram-v2
   the stop or delete that follows finds it. After the fence nothing more of
   the app is admitted, not even a message to a chat already at work, which
   the credential would not have been asked about.
-- **What a stop ends.** Every chat the gate finds with work: a turn running
+- **What a stop ends.** Every chat the gate finds with work, its own or
+  one made for it in its project: a turn running
   or queued, a turn owed a retry, a detached background command, or an ask
   auto-pick will answer. A chat
   owed a retry has no agent open, so it is opened first, and closing it
@@ -82,7 +83,9 @@ stateDiagram-v2
   write lock. A start on its way counts as work of its chat until it is
   saved or refused, even when its turn ends first.
 - **What a delete ends.** Every record of the app's without a tombstone,
-  read under the gate, whether the catalogue lists it or not. A delete
+  read under the gate, whether the catalogue lists it or not. A chat in
+  the app's project is the person's, so the delete leaves it; uninstall
+  removes it with [the project](app-project-chats.md). A delete
   counts as done once the chat's tombstone is written. Writing it closes the
   agent, drops what it owed and stops its commands. From then on every
   command on it is refused, and the service finishes erasing it on its own.
@@ -115,7 +118,8 @@ listed nothing yet. It
 checks that a finished revoke leaves nothing running or owed, that a
 finished uninstall leaves nothing kept or running, and that nothing an
 app's issue call writes (`while_unfenced`: issue create, list and read under
-the same gate) lands once the app is fenced. What an issue call writes is
+the same gate) lands once the app is fenced. An issue's lead is the app's
+own create, admitted before the issue call takes the gate. What an issue call writes is
 the person's, in the app's project, so the end leaves it.
 
 It abstracts Cedar to the two limits and the credential, a stop to closing

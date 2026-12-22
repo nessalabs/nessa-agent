@@ -7,9 +7,12 @@ import type {
   ConversationObserveResult,
   ConversationSummary,
   ConversationDecisionsResult,
+  DecisionAgentGuess,
   DecisionChangeNote,
   DecisionDayBucket,
   DecisionExplainResult,
+  DecisionHelperFlags,
+  DecisionHelperSettingsState,
   DecisionLogResult,
   DecisionLogRow,
   DecisionOverviewResult,
@@ -17,10 +20,20 @@ import type {
   DecisionProjectSummary,
   DecisionRecentActor,
   DecisionRecentRow,
+  DecisionRuleQuestion,
+  DecisionSetHelperResult,
   OwnerAsk,
+  OwnerAskRuleRef,
   OwnerDecision,
   OwnerDecisionOutcome,
   DecisionSettings,
+  ProjectRuleHistoryEntry,
+  ProjectRuleProposal,
+  ProjectRuleRecord,
+  ProjectRuleSource,
+  ProjectRulesResult,
+  RuleChanged,
+  RuleChangeResult,
   ConversationView,
   ConversationEarlier,
   ConversationPermission,
@@ -57,6 +70,7 @@ import {
   PolicyCloseSessionSupport,
   PolicyEndTurnSupport,
   PreToolPolicySupport,
+  ProductEvent,
   transcriptStates,
 } from "../generated/product.js"
 import {
@@ -70,7 +84,7 @@ import {
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-import { mismatch, productShape } from "./product-shape.js"
+import { checkedEvent, mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -1222,9 +1236,12 @@ function conversationArtifact(item: Record<string, unknown>) {
     throw new Error("Invalid conversation artifact version")
   const source = record(item.source)
   const kind = text(source, "kind")
-  oneOf(kind, ["lease", "person"])
+  oneOf(kind, ["lease", "person", "app"])
   if (kind === "lease") text(source, "lease", 128, false)
   else if (source.lease !== undefined)
+    throw new Error("Invalid conversation artifact source")
+  if (kind === "app") text(source, "app", 64, false)
+  else if (source.app !== undefined)
     throw new Error("Invalid conversation artifact source")
   const actor = record(item.actor)
   const acting = text(actor, "kind")
@@ -1570,6 +1587,16 @@ function ownerAsk(value: unknown): OwnerAsk {
     ...(Object.hasOwn(ask, "askedOf")
       ? { askedOf: text(ask, "askedOf", 256, false) }
       : {}),
+    ...(Object.hasOwn(ask, "kind")
+      ? (() => {
+          const kind = word(ask, "kind", ["rule"] as const)
+          if (kind === undefined) throw new Error("Invalid conversation ask kind")
+          if (autoPick === "allowed" || ask.access !== undefined) {
+            throw new Error("Invalid conversation rule ask")
+          }
+          return { kind }
+        })()
+      : {}),
   }
 }
 
@@ -1577,11 +1604,24 @@ function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assump
   const most = productShape("OwnerAsk")?.properties?.assumptions?.maxItems
   if (most === undefined) throw new Error("OwnerAsk.assumptions has no count bound")
   return items(ask, "assumptions", most).map((assumption) => {
-    const basis = word(assumption, "basis", ["guess", "fact"] as const)
+    const basis = word(assumption, "basis", ["guess", "fact", "rule"] as const)
     if (basis === undefined) throw new Error("Invalid conversation assumption basis")
+    let rule: OwnerAskRuleRef | undefined
+    if (basis === "rule") {
+      const rawRule = record(assumption.rule)
+      const rev = count(rawRule, "rev")
+      if (rev < 1) throw new Error("Invalid conversation assumption rule rev")
+      rule = {
+        id: schemaText(rawRule, "id", "OwnerAskRuleRef"),
+        rev,
+      }
+    } else if (Object.hasOwn(assumption, "rule")) {
+      throw new Error("Unexpected rule reference on non-rule assumption")
+    }
     return {
-      text: text(assumption, "text", shapeBytes("OwnerAskAssumption", "text"), false),
+      text: schemaText(assumption, "text", "OwnerAskAssumption"),
       basis,
+      ...(rule === undefined ? {} : { rule }),
     }
   })
 }
@@ -1954,6 +1994,35 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
       ...(taught === undefined ? {} : { taught }),
     }
   })
+  const seenProposals = new Set<string>()
+  const proposals = items(
+    item,
+    "proposals",
+    shapeMaxItems("DecisionOverviewResult", "proposals"),
+  ).map((entry) => {
+    const proposal = projectRuleProposal(entry)
+    if (seenProposals.has(proposal.id)) {
+      throw new Error("Repeated project rule proposal id")
+    }
+    seenProposals.add(proposal.id)
+    return proposal
+  })
+  const guesses = items(
+    item,
+    "guesses",
+    shapeMaxItems("DecisionOverviewResult", "guesses"),
+  ).map((entry): DecisionAgentGuess => {
+    const guessCount = count(entry, "count")
+    if (guessCount < 1) throw new Error("Invalid decision guess count")
+    return {
+      text: schemaText(entry, "text", "DecisionAgentGuess"),
+      count: guessCount,
+    }
+  })
+  const nextQuestion = Object.hasOwn(item, "nextQuestion")
+    ? decisionRuleQuestion(item.nextQuestion)
+    : undefined
+  const helper = decisionHelperSettingsState(item.helper)
   flag(item, "truncated")
   return {
     ...(projectId === undefined ? {} : { projectId }),
@@ -1961,7 +2030,206 @@ export function decisionOverview(value: unknown): DecisionOverviewResult {
     totals,
     projects,
     recent,
+    proposals,
+    guesses,
+    ...(nextQuestion === undefined ? {} : { nextQuestion }),
+    helper,
     truncated: item.truncated as boolean,
+  }
+}
+
+function projectRuleSource(value: unknown): ProjectRuleSource {
+  const src = record(value)
+  const kind = word(src, "kind", [
+    "vision_doc",
+    "decision_ask",
+    "confirmed_assumption",
+    "rule_question",
+    "helper_note",
+    "manual",
+  ] as const)
+  if (kind === undefined) throw new Error("Invalid project rule source kind")
+  const askId = optionalSchemaText(src, "askId", "ProjectRuleSource")
+  if (askId !== undefined && !validOwnerAskId(askId)) {
+    throw new Error("Invalid project rule source askId")
+  }
+  let assumption: number | undefined
+  if (Object.hasOwn(src, "assumption")) {
+    const idx = count(src, "assumption")
+    if (idx > 3) throw new Error("Invalid project rule source assumption")
+    assumption = idx
+  }
+  const visionUrl = optionalSchemaText(src, "visionUrl", "ProjectRuleSource")
+  const contentHash = optionalSchemaText(src, "contentHash", "ProjectRuleSource")
+  return {
+    kind,
+    label: schemaText(src, "label", "ProjectRuleSource"),
+    ...(askId === undefined ? {} : { askId }),
+    ...(assumption === undefined ? {} : { assumption }),
+    ...(visionUrl === undefined ? {} : { visionUrl }),
+    ...(contentHash === undefined ? {} : { contentHash }),
+  }
+}
+
+function projectRuleProposal(value: unknown): ProjectRuleProposal {
+  const entry = record(value)
+  const ruleId = optionalSchemaText(entry, "ruleId", "ProjectRuleProposal")
+  flag(entry, "stale")
+  return {
+    id: schemaText(entry, "id", "ProjectRuleProposal"),
+    projectId: schemaText(entry, "projectId", "ProjectRuleProposal"),
+    text: schemaText(entry, "text", "ProjectRuleProposal"),
+    proposer: schemaText(entry, "proposer", "ProjectRuleProposal"),
+    source: projectRuleSource(entry.source),
+    ...(ruleId === undefined ? {} : { ruleId }),
+    baseRev: count(entry, "baseRev"),
+    stale: entry.stale as boolean,
+    createdAtMs: time(entry, "createdAtMs"),
+  }
+}
+
+function decisionRuleQuestion(value: unknown): DecisionRuleQuestion {
+  const entry = record(value)
+  const conversationId = schemaText(entry, "conversationId", "DecisionRuleQuestion")
+  if (!conversationIdPattern.test(conversationId)) {
+    throw new Error("Invalid decision rule question conversationId")
+  }
+  const askId = schemaText(entry, "askId", "DecisionRuleQuestion")
+  if (!validOwnerAskId(askId)) {
+    throw new Error("Invalid decision rule question askId")
+  }
+  return {
+    conversationId,
+    askId,
+    question: schemaText(entry, "question", "DecisionRuleQuestion"),
+  }
+}
+
+function decisionHelperFlags(value: unknown): DecisionHelperFlags {
+  const entry = record(value)
+  flag(entry, "askWhy")
+  flag(entry, "ruleQuestions")
+  return {
+    askWhy: entry.askWhy as boolean,
+    ruleQuestions: entry.ruleQuestions as boolean,
+  }
+}
+
+function decisionHelperSettingsState(value: unknown): DecisionHelperSettingsState {
+  const entry = record(value)
+  const rev = count(entry, "rev")
+  if (rev < 1) throw new Error("Invalid decision helper rev")
+  const own = Object.hasOwn(entry, "own") ? decisionHelperFlags(entry.own) : undefined
+  return {
+    defaults: decisionHelperFlags(entry.defaults),
+    ...(own === undefined ? {} : { own }),
+    rev,
+  }
+}
+
+function projectRuleHistoryEntry(value: unknown): ProjectRuleHistoryEntry {
+  const entry = record(value)
+  const rev = count(entry, "rev")
+  if (rev < 1) throw new Error("Invalid project rule history rev")
+  const action = word(entry, "action", ["confirm", "edit", "retire", "decline"] as const)
+  if (action === undefined) throw new Error("Invalid project rule history action")
+  return {
+    rev,
+    action,
+    actor: schemaText(entry, "actor", "ProjectRuleHistoryEntry"),
+    atMs: time(entry, "atMs"),
+    text: schemaText(entry, "text", "ProjectRuleHistoryEntry"),
+  }
+}
+
+function projectRuleRecord(value: unknown): ProjectRuleRecord {
+  const entry = record(value)
+  const state = word(entry, "state", ["confirmed", "retired", "declined"] as const)
+  if (state === undefined) throw new Error("Invalid project rule state")
+  const rev = count(entry, "rev")
+  if (rev < 1) throw new Error("Invalid project rule rev")
+  const history = Object.hasOwn(entry, "history")
+    ? items(entry, "history", shapeMaxItems("ProjectRuleRecord", "history")).map(
+        projectRuleHistoryEntry,
+      )
+    : undefined
+  return {
+    id: schemaText(entry, "id", "ProjectRuleRecord"),
+    projectId: schemaText(entry, "projectId", "ProjectRuleRecord"),
+    text: schemaText(entry, "text", "ProjectRuleRecord"),
+    state,
+    rev,
+    source: projectRuleSource(entry.source),
+    updatedAtMs: time(entry, "updatedAtMs"),
+    ...(history === undefined ? {} : { history }),
+  }
+}
+
+export function projectRules(value: unknown): ProjectRulesResult {
+  const item = record(value)
+  const projectId = schemaText(item, "projectId", "ProjectRulesResult")
+  const seenRules = new Set<string>()
+  const rules = items(item, "rules", shapeMaxItems("ProjectRulesResult", "rules")).map(
+    (entry) => {
+      const rule = projectRuleRecord(entry)
+      if (seenRules.has(rule.id)) throw new Error("Repeated project rule id")
+      seenRules.add(rule.id)
+      return rule
+    },
+  )
+  const seenProposals = new Set<string>()
+  const proposals = items(
+    item,
+    "proposals",
+    shapeMaxItems("ProjectRulesResult", "proposals"),
+  ).map((entry) => {
+    const proposal = projectRuleProposal(entry)
+    if (seenProposals.has(proposal.id))
+      throw new Error("Repeated project rule proposal id")
+    seenProposals.add(proposal.id)
+    return proposal
+  })
+  flag(item, "truncated")
+  return { projectId, rules, proposals, truncated: item.truncated as boolean }
+}
+
+export function ruleChange(value: unknown): RuleChangeResult {
+  const item = record(value)
+  const projectId = schemaText(item, "projectId", "RuleChangeResult")
+  const rule = Object.hasOwn(item, "rule") ? projectRuleRecord(item.rule) : undefined
+  const proposal = Object.hasOwn(item, "proposal")
+    ? projectRuleProposal(item.proposal)
+    : undefined
+  const askId = optionalSchemaText(item, "askId", "RuleChangeResult")
+  if (askId !== undefined && !validOwnerAskId(askId)) {
+    throw new Error("Invalid rule change askId")
+  }
+  flag(item, "truncated")
+  return {
+    projectId,
+    ...(rule === undefined ? {} : { rule }),
+    ...(proposal === undefined ? {} : { proposal }),
+    ...(askId === undefined ? {} : { askId }),
+    truncated: item.truncated as boolean,
+  }
+}
+
+export function decisionSetHelper(value: unknown): DecisionSetHelperResult {
+  const item = record(value)
+  return {
+    helper: decisionHelperSettingsState(item.helper),
+  }
+}
+
+export function ruleChanged(value: unknown): RuleChanged {
+  const item = record(checkedEvent(ProductEvent.RuleChanged, value))
+  const projectId = schemaText(item, "projectId", "RuleChanged")
+  const ruleId = optionalSchemaText(item, "ruleId", "RuleChanged")
+  const rev = count(item, "rev")
+  return {
+    projectId,
+    ...(ruleId === undefined ? {} : { ruleId }),
+    rev,
   }
 }
 

@@ -125,9 +125,15 @@ impl ConversationService {
             }
             _ => None,
         };
+        let project_id = self.project_id_of(thread).await?;
+        let stale_rule_basis = self
+            .has_stale_rule_basis(record.organization(), &project_id, record.owner(), ask)
+            .await?;
         let fact = SettleFact {
             actor: settlement.by,
             kind: settlement.kind,
+            ask_kind: ask.kind,
+            stale_rule_basis,
             auto_pick,
             voice,
         };
@@ -179,7 +185,7 @@ impl ConversationService {
         ))
     }
 
-    pub(super) fn auto_pick_due(
+    pub(super) async fn auto_pick_due(
         &self,
         record: &Conversation,
         ask: &OwnerAsk,
@@ -197,9 +203,20 @@ impl ConversationService {
         let Some(deadline) = effective.auto_pick_deadline(settings) else {
             return Ok(None);
         };
+        let project_id = self.project_id_of(record.id()).await?;
+        let stale_rule_basis = self
+            .has_stale_rule_basis(
+                record.organization(),
+                &project_id,
+                record.owner(),
+                &effective,
+            )
+            .await?;
         let fact = SettleFact {
             actor: DecisionActor::AutoPick,
             kind: SettleKind::Decided,
+            ask_kind: effective.kind,
+            stale_rule_basis,
             auto_pick: Some(AutoPickFact::of(
                 &effective,
                 settings,

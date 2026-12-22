@@ -10,6 +10,9 @@ mod infrastructure;
 pub use application::desktop_policy::{
     AppDesktopPolicyEvaluator, DesktopAction, DesktopDecision, DesktopFacts,
 };
+pub use application::version_policy::{
+    AppVersionPolicyEvaluator, TeamRules, VersionAction, VersionDecision, VersionFacts,
+};
 pub use domain::asset_integrity::{verify_asset, AssetIntegrityError, VerifiedAsset};
 pub use domain::desktop::{
     clip, CallRefusal, DesktopCall, DesktopGrants, DesktopRequest, NoticeRequest, RateWindow, Tag,
@@ -20,14 +23,14 @@ pub use domain::static_package::{
     AppPlace, AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime,
     VerifiedPackage, MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
-pub use infrastructure::cedar::CedarAppDesktopPolicy;
+pub use infrastructure::cedar::{CedarAppDesktopPolicy, CedarAppVersionPolicy};
 pub use infrastructure::desktop_call::parse_call;
 pub use infrastructure::grants::{DECISIONS, GRANTS, MAX_GRANTS_BYTES};
 pub use infrastructure::inline::{
-    encode_inline_package, fits_inline, scaffold_inline_package, scaffold_inline_page_package,
-    validate_inline_package, verify_inline_package, InlineAsset, InlinePackage, InlineRefusal,
-    ValidationReceipt, MAX_ENCODED_BYTES, MAX_INLINE_BYTES, MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES,
-    MAX_PAGE_BYTES,
+    admit_inline_package, encode_inline_package, fits_inline, scaffold_inline_package,
+    scaffold_inline_page_package, validate_inline_package, verify_inline_package, InlineAsset,
+    InlinePackage, InlineRefusal, ValidationReceipt, MAX_ENCODED_BYTES, MAX_INLINE_BYTES,
+    MAX_PACKAGE_ASSETS, MAX_PACKAGE_BYTES, MAX_PACKAGE_VERSION_BYTES, MAX_PAGE_BYTES,
 };
 pub use infrastructure::launcher::{
     content_type, launcher_record, read_launcher_record, LauncherRefusal,
@@ -45,6 +48,10 @@ pub use infrastructure::server::{
     SERVER_LOG,
 };
 pub use infrastructure::server_process::SystemServerProcesses;
+pub use infrastructure::shipped::{shipped_package, shipped_version, ShippedRefusal};
 
 #[cfg(feature = "disposable-store")]
-pub use infrastructure::installed_store::{AppSetup, InstalledApp, InstalledAppStore, StoreError};
+pub use infrastructure::installed_store::{
+    AppSetup, InstalledApp, InstalledAppStore, StoreError, MAX_APPROVED_VERSIONS,
+    MAX_BLOCKED_SOURCES,
+};

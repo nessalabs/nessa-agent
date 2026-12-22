@@ -1,6 +1,6 @@
 import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
 import { expect, it, vi } from "vitest"
-import { hostGateway } from "./host-gateway"
+import { hostAppGateway, hostGateway } from "./host-gateway"
 
 const credentialSource: CredentialSource = { load: async () => "fixture-only" }
 const endpointSource: GatewayEndpointSource = { load: async () => "ws://127.0.0.1:7421" }
@@ -72,4 +72,21 @@ it("a probe that fails closes the client it connected and rejects", async () => 
     hostGateway({ stage: "dev" }, { connect, credentialSource, endpointSource })(),
   ).rejects.toMatchObject({ name: "SessionHealthError", cause: refused })
   expect(close).toHaveBeenCalledTimes(1)
+})
+
+it("opens an app's session with the app's credential alone, over the host's endpoint (PLUGIN-015)", async () => {
+  const { connect, client } = fakeConnect()
+  const open = hostAppGateway({ stage: "alpha" }, { connect, endpointSource })
+  await expect(open("app-credential")).resolves.toBe(client)
+  const options = vi.mocked(connect).mock.calls[0][0]
+  expect(options).toMatchObject({
+    profile: "product",
+    stage: "alpha",
+    endpointSource,
+    auth: { credential: "app-credential" },
+    surface: { kind: "desktop" },
+    client: { id: "nessa-app-bridge" },
+  })
+  expect(options).not.toHaveProperty("credentialSource")
+  expect(options).not.toHaveProperty("url")
 })

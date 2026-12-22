@@ -146,6 +146,14 @@
                 "type": "String",
                 "required": true
               },
+              "askKind": {
+                "type": "String",
+                "required": true
+              },
+              "staleRuleBasis": {
+                "type": "Boolean",
+                "required": true
+              },
               "autoPick": {
                 "type": "Record",
                 "required": false,
@@ -183,6 +191,15 @@
               "nowMs": { "type": "Long", "required": true },
               "settledAtMs": { "type": "Long", "required": false },
               "windowMs": { "type": "Long", "required": true }
+            },
+            "additionalAttributes": false
+          },
+          "ruleChange": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "actor": { "type": "String", "required": true },
+              "operation": { "type": "String", "required": true }
             },
             "additionalAttributes": false
           },
@@ -413,6 +430,10 @@
               "required": false
             },
             "askedOf": {
+              "type": "String",
+              "required": false
+            },
+            "madeFor": {
               "type": "String",
               "required": false
             }
@@ -865,6 +886,24 @@
       "decision.read": {
         "appliesTo": {
           "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "rule.change": {
+        "appliesTo": {
+          "principalTypes": ["Person", "AgentTurn"],
+          "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "project.rules": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"

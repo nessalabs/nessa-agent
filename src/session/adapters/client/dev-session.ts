@@ -89,3 +89,24 @@ export async function connectDevSession(
     )
   }
 }
+
+export function connectAppSession(
+  credential: string,
+  deps: Pick<
+    ConnectDevSessionDeps,
+    "connect" | "endpointSource" | "stage" | "gatewayBaseUrl"
+  > = {},
+): Promise<NessaClient> {
+  const connect = deps.connect ?? NessaClient.connect.bind(NessaClient)
+  return connect({
+    profile: "product",
+    stage: deps.stage ?? "dev",
+    ...(deps.gatewayBaseUrl
+      ? { url: gatewaySessionUrl(deps.gatewayBaseUrl) }
+      : { endpointSource: deps.endpointSource }),
+    auth: { credential },
+    role: "surface",
+    surface: { kind: "desktop", instance: crypto.randomUUID() },
+    client: { id: "nessa-app-bridge", version: "0.1.0", platform: host.kind },
+  })
+}

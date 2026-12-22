@@ -83,8 +83,24 @@ function computerAsk(name: string): name is ComputerAsk {
 
 export const FOLD_AFTER = 5
 
+export const CRITICAL_WORDS = "Only if you trust where it came from"
+
+const UNKNOWN_WORDS = "This version of Nessa doesn’t know it"
+
 export function askFacts(name: AskName): AskFacts {
   return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
+}
+
+export interface NamedAsk {
+  readonly label: string
+  readonly caution?: string
+}
+
+export function namedAsk(name: string): NamedAsk {
+  if (!gatewayAsk(name) && !computerAsk(name))
+    return { label: name, caution: UNKNOWN_WORDS }
+  const { label, critical } = askFacts(name)
+  return critical ? { label, caution: CRITICAL_WORDS } : { label }
 }
 
 export interface AskLine {
@@ -120,11 +136,14 @@ export function sheetLayout(asks: readonly AskName[]): SheetLayout {
   return { critical, normal: { kind: "groups", groups } }
 }
 
+export type SheetPurpose = "setup" | "update"
+
 export type SheetState =
   | { readonly kind: "closed"; readonly seq: number }
   | {
       readonly kind: "open"
       readonly seq: number
+      readonly purpose: SheetPurpose
       readonly appId: string
       readonly digest: string
       readonly asks: readonly AskName[]
@@ -144,6 +163,16 @@ export type SheetEvent =
       readonly capabilities: readonly string[]
       readonly desktop: readonly string[]
       readonly place: "sidebar" | undefined
+      readonly trust: Trust
+    }
+  | {
+      readonly type: "openUpdate"
+      readonly seq: number
+      readonly appId: string
+      readonly digest: string
+      readonly capabilities: readonly string[]
+      readonly desktop: readonly string[]
+      readonly off: readonly string[]
       readonly trust: Trust
     }
   | { readonly type: "turn"; readonly name: AskName; readonly on: boolean }
@@ -201,6 +230,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
       return {
         kind: "open",
         seq: event.seq,
+        purpose: "setup",
         appId: event.appId,
         digest: event.digest,
         asks,
@@ -209,6 +239,15 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
+      }
+    }
+    case "openUpdate": {
+      const opened = sheetReducer(state, { ...event, type: "open", place: undefined })
+      if (opened.kind !== "open") return opened
+      return {
+        ...opened,
+        purpose: "update",
+        off: opened.asks.filter((name) => event.off.includes(name)),
       }
     }
     case "turn": {
@@ -241,6 +280,21 @@ const TRUST_WORDS: Readonly<Record<Trust, string>> = {
 
 export function trustWords(trust: Trust): string {
   return TRUST_WORDS[trust]
+}
+
+export function offBeforeUpdate(
+  turnedOff: readonly GatewayAsk[],
+  computer: {
+    readonly requested: readonly string[]
+    readonly granted: readonly string[]
+  },
+): readonly AskName[] {
+  return [
+    ...turnedOff,
+    ...computer.requested
+      .filter(computerAsk)
+      .filter((name) => !computer.granted.includes(name)),
+  ]
 }
 
 export type SetupStepName = "row" | "project" | "live"

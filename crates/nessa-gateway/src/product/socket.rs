@@ -44,16 +44,16 @@ use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
-    action_for_method, product_event, CredentialIssueParams, CredentialIssueWindowParams,
-    CredentialListParams, CredentialListResult, CredentialRevokeParams, CredentialRevokeResult,
-    ExistingCredentialResult, IssuedCredentialResult, PairingWaiting, PermissionReviewNotice,
-    PermissionReviewWaiting, ProductLane, ProductMethod, ProductSessionReady,
-    SessionAuthenticateParams, SessionChallenge, SessionTermination, WorkspaceCommand,
-    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
-    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
-    MAX_RECORD_RESPONSE_BYTES, MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS,
-    MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS,
-    PRODUCT_VERSION,
+    action_for_method, product_event, product_method, CredentialIssueParams,
+    CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
+    CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
+    IssuedCredentialResult, PairingWaiting, PermissionReviewNotice, PermissionReviewWaiting,
+    ProductLane, ProductMethod, ProductSessionReady, RuleChanged, SessionAuthenticateParams,
+    SessionChallenge, SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
+    MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
+    MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
+    PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS, PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -149,6 +149,12 @@ where
                 handshake,
             } = *admitted;
             record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
+            let rule_changes = state
+                .conversation
+                .service
+                .as_ref()
+                .filter(|_| !is_guest(&session))
+                .map(|service| service.subscribe_rule_changes());
             let ready = session_ready(&state, &session, &standing);
             let response = bounded_success(&request_id, &ready);
             let accepted = response.is_success();
@@ -159,7 +165,15 @@ where
             {
                 return;
             }
-            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
+            serve_authenticated(
+                socket,
+                state,
+                session,
+                handshake.client_id.into(),
+                journal,
+                rule_changes,
+            )
+            .await;
         }
     }
 }
@@ -926,6 +940,9 @@ enum WireResponse {
         name: &'static str,
         payload: Box<serde_json::Value>,
     },
+    RuleChanged {
+        payload: Box<RuleChanged>,
+    },
 }
 
 impl WireResponse {
@@ -1241,7 +1258,21 @@ where
         .await
         .map(Arc::new)
         .expect("the test session is journaled");
-    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
+    let rule_changes = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| !is_guest(&session))
+        .map(|service| service.subscribe_rule_changes());
+    serve_authenticated(
+        socket,
+        state,
+        session,
+        "test-client".into(),
+        journal,
+        rule_changes,
+    )
+    .await;
 }
 
 /// Serve an authenticated connection from `client`, the id its handshake
@@ -1252,6 +1283,9 @@ async fn serve_authenticated<S>(
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
+    rule_changes: Option<
+        tokio::sync::broadcast::Receiver<crate::conversation::application::RuleChangeNotice>,
+    >,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -1352,6 +1386,22 @@ async fn serve_authenticated<S>(
         .map(|commands| {
             tokio::spawn(forward_pairing_waiting(
                 commands.introductions_changed(),
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+                state.clone(),
+                session.clone(),
+            ))
+        });
+    let rule_change_task = state
+        .conversation
+        .service
+        .as_ref()
+        .filter(|_| !is_guest(&session))
+        .zip(rule_changes)
+        .map(|(service, updates)| {
+            tokio::spawn(forward_rule_changes(
+                Arc::clone(service),
+                updates,
                 ordinary_send.clone(),
                 Arc::clone(&ordinary_slots),
                 state.clone(),
@@ -1904,6 +1954,10 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
+    if let Some(task) = rule_change_task {
+        task.abort();
+        let _ = task.await;
+    }
     if let Some(task) = terminal_task {
         task.abort();
         let _ = task.await;
@@ -2075,6 +2129,105 @@ async fn forward_pairing_waiting(
         },
     )
     .await;
+}
+
+async fn admit_rule_changes_session(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<AuthenticatedSession, &'static str> {
+    let current = current_session_now(state, session).await?;
+    let frame = RequestFrame {
+        kind: "req".to_owned(),
+        id: String::new(),
+        method: product_method::PROJECT_RULES.to_owned(),
+        params: serde_json::Value::Null,
+    };
+    super::read_access::admit_request(state, &current, &frame).await?;
+    Ok(current)
+}
+
+async fn forward_rule_changes(
+    service: Arc<crate::conversation::application::ConversationService>,
+    mut updates: tokio::sync::broadcast::Receiver<
+        crate::conversation::application::RuleChangeNotice,
+    >,
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+    state: ProductRouteState,
+    session: AuthenticatedSession,
+) {
+    let Ok(mut session) = admit_rule_changes_session(&state, &session).await else {
+        return;
+    };
+    loop {
+        let payload = match updates.recv().await {
+            Ok(notice) => {
+                if notice.organization_id != *session.context().organization_id() {
+                    continue;
+                }
+                if notice
+                    .owner_principal
+                    .as_ref()
+                    .is_some_and(|owner| owner != session.context().principal_id())
+                {
+                    continue;
+                }
+                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
+                    return;
+                };
+                session = current;
+                if notice.organization_id != *session.context().organization_id() {
+                    continue;
+                }
+                if notice
+                    .owner_principal
+                    .as_ref()
+                    .is_some_and(|owner| owner != session.context().principal_id())
+                {
+                    continue;
+                }
+                let caller = super::conversation::caller(&session, "rule-changed".to_owned());
+                let admitted = service
+                    .admits_project_read(&caller, &notice.project_id)
+                    .await
+                    .unwrap_or(false);
+                if !admitted {
+                    continue;
+                }
+                RuleChanged {
+                    project_id: notice.project_id,
+                    rule_id: notice.rule_id,
+                    rev: notice.rev,
+                }
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
+                    return;
+                };
+                session = current;
+                RuleChanged {
+                    project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
+                    rule_id: None,
+                    rev: 0,
+                }
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+        };
+        let Ok(permit) = slots.clone().acquire_owned().await else {
+            break;
+        };
+        let queued = QueuedResponse {
+            message: WireResponse::RuleChanged {
+                payload: Box::new(payload),
+            },
+            _slot: Arc::new(permit),
+            _record_work: None,
+            _mount: None,
+        };
+        if send.send(queued).await.is_err() {
+            break;
+        }
+    }
 }
 
 /// Send each terminal event for this connection, in the order its views
@@ -2418,6 +2571,11 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
         let seq = sequence.next()?;
         let frame =
             EventFrame::push(product_event::PAIRING_WAITING, payload, seq, *generation).ok()?;
+        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
+    }
+    if let WireResponse::RuleChanged { payload } = &message {
+        let seq = sequence.next()?;
+        let frame = EventFrame::push(product_event::RULE_CHANGED, payload, seq, 0).ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     let WireResponse::ReviewWaiting {
@@ -3373,9 +3531,14 @@ fn dispatch_authorized<'a>(
         ProductMethod::AppsStarter
         | ProductMethod::AppsReview
         | ProductMethod::AppsInstall
+        | ProductMethod::AppsUpdate
         | ProductMethod::AppsInstalled
         | ProductMethod::AppsRead
+        | ProductMethod::AppsCatalogue
+        | ProductMethod::AppsCatalogueRead
         | ProductMethod::AppsUninstall
+        | ProductMethod::AppsApproveVersion
+        | ProductMethod::AppsBlockSource
         | ProductMethod::AppsSetMounted
         | ProductMethod::AppsSetPermission
         | ProductMethod::AppsIssueCredential
@@ -3418,6 +3581,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DecisionExplain
         | ProductMethod::DecisionLog
         | ProductMethod::DecisionOverview
+        | ProductMethod::DecisionSetHelper
+        | ProductMethod::ProjectRules
+        | ProductMethod::RuleChange
         | ProductMethod::ConversationDelete
         | ProductMethod::ConversationReorder
         | ProductMethod::ConversationSetApprovalMode
@@ -3456,6 +3622,7 @@ fn dispatch_authorized<'a>(
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
+        ProductMethod::ArtifactSave => Box::pin(async move { failure(&frame.id, "forbidden") }),
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }
@@ -4276,7 +4443,8 @@ async fn send_queued<S: Sink<Message> + Unpin>(
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. } => Err(()),
+        | WireResponse::Terminal { .. }
+        | WireResponse::RuleChanged { .. } => Err(()),
     }
 }
 
@@ -4321,7 +4489,8 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
-        | WireResponse::Terminal { .. }) => {
+        | WireResponse::Terminal { .. }
+        | WireResponse::RuleChanged { .. }) => {
             drop((slot, record_work, mount));
             return missed_record_deadline(
                 within_deadline(deadline, send_queued(write_timeout, socket, message)).await,
@@ -4672,6 +4841,9 @@ mod tests {
     }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
+    }
+    mod rule_changes_tests {
+        include!("../../tests/product/socket/rule_changes.rs");
     }
     mod browser_sessions {
         include!(concat!(

@@ -1124,6 +1124,29 @@ pub struct OwnerAsk {
     /// every ask, so it stays theirs when the conversation moves to a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_of: Option<String>,
+    #[serde(default, skip_serializing_if = "OwnerAskKind::is_decision")]
+    pub kind: OwnerAskKind,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnerAskKind {
+    #[default]
+    Decision,
+    Rule,
+}
+
+impl OwnerAskKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decision => "decision",
+            Self::Rule => "rule",
+        }
+    }
+
+    fn is_decision(kind: &Self) -> bool {
+        *kind == Self::Decision
+    }
 }
 
 /// Whether an ask may be answered with its recommended choice when nobody
@@ -1149,23 +1172,91 @@ impl AutoPick {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AskRuleRef {
+    pub id: String,
+    pub rev: u64,
+}
+
+#[derive(Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawAskAssumption {
+    text: String,
+    basis: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rule: Option<AskRuleRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(try_from = "RawAskAssumption", into = "RawAskAssumption")]
 pub struct AskAssumption {
     pub text: String,
     pub basis: AssumptionBasis,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+impl TryFrom<RawAskAssumption> for AskAssumption {
+    type Error = &'static str;
+
+    fn try_from(raw: RawAskAssumption) -> Result<Self, Self::Error> {
+        let basis = match (raw.basis.as_str(), raw.rule) {
+            ("guess", None) => AssumptionBasis::Guess,
+            ("fact", None) => AssumptionBasis::Fact,
+            ("rule", Some(rule)) if !rule.id.trim().is_empty() && rule.rev >= 1 => {
+                AssumptionBasis::Rule {
+                    id: rule.id,
+                    rev: rule.rev,
+                }
+            }
+            _ => return Err("invalid assumption basis"),
+        };
+        Ok(Self {
+            text: raw.text,
+            basis,
+        })
+    }
+}
+
+impl From<AskAssumption> for RawAskAssumption {
+    fn from(assumption: AskAssumption) -> Self {
+        match assumption.basis {
+            AssumptionBasis::Guess => Self {
+                text: assumption.text,
+                basis: "guess".to_owned(),
+                rule: None,
+            },
+            AssumptionBasis::Fact => Self {
+                text: assumption.text,
+                basis: "fact".to_owned(),
+                rule: None,
+            },
+            AssumptionBasis::Rule { id, rev } => Self {
+                text: assumption.text,
+                basis: "rule".to_owned(),
+                rule: Some(AskRuleRef { id, rev }),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AssumptionBasis {
     Guess,
     Fact,
+    Rule { id: String, rev: u64 },
 }
 
 impl AssumptionBasis {
-    pub fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Self::Guess => "guess",
             Self::Fact => "fact",
+            Self::Rule { .. } => "rule",
+        }
+    }
+
+    pub fn rule_ref(&self) -> Option<(&str, u64)> {
+        match self {
+            Self::Rule { id, rev } => Some((id.as_str(), *rev)),
+            Self::Guess | Self::Fact => None,
         }
     }
 }
@@ -1316,6 +1407,7 @@ impl RaisedAccess {
             steps: Vec::new(),
             assumptions: Vec::new(),
             asked_of: None,
+            kind: OwnerAskKind::Decision,
         }
     }
 }
@@ -1474,10 +1566,20 @@ impl OwnerAsk {
         let steps = self.steps.len() <= MAX_ASK_STEPS
             && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
         let assumptions = self.assumptions.len() <= MAX_ASK_ASSUMPTIONS
-            && self
-                .assumptions
-                .iter()
-                .all(|assumption| line(&assumption.text, MAX_ASK_LINE_BYTES));
+            && self.assumptions.iter().all(|assumption| {
+                line(&assumption.text, MAX_ASK_LINE_BYTES)
+                    && match &assumption.basis {
+                        AssumptionBasis::Guess | AssumptionBasis::Fact => true,
+                        AssumptionBasis::Rule { id, rev } => {
+                            one_line(id)
+                                && line(
+                                    id,
+                                    nessa_conversation_core::project_rules::MAX_RULE_ID_BYTES,
+                                )
+                                && *rev >= 1
+                        }
+                    }
+            });
         if !summary
             || !background
             || !steps
@@ -1495,6 +1597,14 @@ impl OwnerAsk {
         }
         if serde_json::to_vec(self).map_or(true, |json| json.len() > MAX_ASK_JSON_BYTES) {
             return Err(OwnerAskRefusal::Details);
+        }
+        if self.kind == OwnerAskKind::Rule {
+            if self.access.is_some() {
+                return Err(OwnerAskRefusal::Access);
+            }
+            if self.auto_pick == Some(AutoPick::Allowed) {
+                return Err(OwnerAskRefusal::AutoPick);
+            }
         }
         if self.auto_pick == Some(AutoPick::Allowed) && !self.recommended_is_easy_to_undo() {
             return Err(OwnerAskRefusal::AutoPick);
@@ -2002,12 +2112,15 @@ pub struct ConversationArtifactSource {
     pub kind: ConversationArtifactSourceKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lease: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversationArtifactSourceKind {
     Lease,
     Person,
+    App,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

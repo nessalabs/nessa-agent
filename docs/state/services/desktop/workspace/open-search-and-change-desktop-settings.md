@@ -40,6 +40,7 @@ stateDiagram-v2
     [*] --> Workspace
     Workspace --> Settings: Identity or settings chord / inert background
     Settings --> Settings: Search hit / select category and tab
+    Settings --> Settings: Link on a page / open the tab that owns it
     Settings --> Settings: Wired preference / write and publish same-window event
     Settings --> Settings: Storage denied / keep current-window value
     Settings --> Settings: Escape / retain surface
@@ -65,6 +66,27 @@ Connections opens on Integrations rather than Accounts. Accounts reads the
 vault, so opening Connections alone must not prompt for a vault passphrase.
 A setting that does not apply in the selected workspace layout is disabled
 and names the layout where it applies.
+
+A page sends the person to another tab through `SettingsOpenTab`
+(`openTab` in `use-settings-surface.ts`): it selects the tab's category and
+tab as a search hit does, without marking a search result. Settings ›
+Plugins (PLUGIN-017, `ui/plugins-tab.tsx`) uses it to send each card on to
+the page that owns it. Plugins only reads its sources; the one change it
+starts is adding a plugin it offers (PLUGIN-018), which the installed apps'
+setup sheet asks about and installs. `openTab` and a search hit's `go` select through one step; only
+`go` marks the result picked. A page that drills into an item of its own
+claims the page header with `useOwnHeader` (`SettingsOwnHeader`): while it
+holds it, the masthead and the bar's small title are not drawn, and the
+item's own title is the page's heading.
+Choosing a category, from the sidebar, a search result or `openTab`, also
+counts in `SettingsPageChosen`, even when it is the category already shown;
+a page that drilled into an item goes back to its top level when the count
+changes, so choosing it again gives back the masthead and the bar's title.
+
+Plugins is a `workspace` category whose cards are of both scopes: installed
+apps and MCP servers are the workspace gateway's, while each agent's own
+hooks and the cookie helpers are this computer's. Those cards say "On this
+computer" as their author, as the Browser tab's helpers do.
 
 ## This device and Workspace settings
 

@@ -20,6 +20,7 @@
 import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
 import type { Environment } from "../../env/environment"
 import {
+  connectAppSession,
   connectDevSession,
   nativeCredentialSource,
   nativeGatewayEndpointSource,
@@ -45,4 +46,21 @@ export function hostGateway(
       credentialSource,
       endpointSource,
     }).then((session) => session.client)
+}
+
+export function hostAppGateway(
+  environment: Pick<Environment, "stage" | "gatewayBaseUrlOverride">,
+  dependencies: {
+    readonly connect?: typeof NessaClient.connect
+    readonly endpointSource?: GatewayEndpointSource
+  } = {},
+): (credential: string) => Promise<NessaClient> {
+  const endpointSource = dependencies.endpointSource ?? nativeGatewayEndpointSource()
+  return (credential) =>
+    connectAppSession(credential, {
+      connect: dependencies.connect,
+      stage: environment.stage,
+      gatewayBaseUrl: environment.gatewayBaseUrlOverride,
+      endpointSource,
+    })
 }

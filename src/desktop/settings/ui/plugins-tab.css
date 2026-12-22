@@ -1,0 +1,146 @@
+.settings-plugins,
+.settings-plugin-page {
+  display: flex;
+  flex-direction: column;
+  color: var(--foreground);
+}
+
+.settings-plugins-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-plugins-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-plugins-heading {
+  margin: 24px 0 8px;
+  font-size: var(--desktop-text-title);
+  font-weight: 500;
+}
+
+.settings-plugins-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+
+.settings-plugin-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.settings-plugin-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-plugin-open:focus-visible {
+  outline: var(--settings-focus-outline);
+  outline-offset: var(--settings-focus-offset);
+  border-radius: var(--desktop-radius-sm);
+}
+
+.settings-plugin-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-plugin-name,
+.settings-plugin-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-plugin-name {
+  font-size: var(--desktop-text-body);
+}
+
+.settings-plugin-line {
+  font-size: var(--desktop-text-footnote);
+  color: var(--desktop-muted);
+}
+
+.settings-plugin-line[data-problem] {
+  color: var(--destructive);
+}
+
+.settings-plugins-note[data-plugins-refused] {
+  color: var(--destructive);
+}
+
+.settings-plugin-card > .settings-plugins-note {
+  flex-basis: 100%;
+  margin: 0 0 8px;
+  padding-inline-start: 44px;
+}
+
+.settings-plugins-note {
+  margin: 8px 0 0;
+  font-size: var(--desktop-text-footnote);
+  color: var(--desktop-muted);
+}
+
+.settings-plugin-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0 8px;
+}
+
+.settings-plugin-about {
+  margin: 12px 0 0;
+  font-size: var(--desktop-text-body);
+  color: var(--desktop-muted);
+}
+
+.settings-plugin-parts-heading {
+  display: flex;
+  gap: 6px;
+  margin: 20px 0 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--settings-hairline);
+  font-size: var(--desktop-text-title);
+  font-weight: 500;
+}
+
+.settings-plugin-parts-heading span {
+  color: var(--desktop-muted);
+}
+
+.settings-plugin-part {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+@media (width < 720px) {
+  .settings-plugins-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.settings-plugin-crumb {
+  margin-inline-start: -6px;
+}

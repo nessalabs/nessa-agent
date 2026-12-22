@@ -3732,6 +3732,7 @@ mod artifacts {
                 source: ConversationArtifactSource {
                     kind: ConversationArtifactSourceKind::Lease,
                     lease: Some("lease-1".into()),
+                    app: None,
                 },
                 actor: ConversationArtifactActor {
                     kind: ConversationArtifactActorKind::Agent,
@@ -3782,6 +3783,23 @@ mod artifacts {
         assert_eq!(
             serde_json::to_value(shown_snapshot(&holding(Vec::new()))).unwrap()["artifacts"],
             serde_json::json!([])
+        );
+    }
+
+    #[test]
+    fn spec_plugin_010_an_apps_artifact_reads_as_the_person_with_the_app_beside() {
+        let mut saved = artifact(0, None);
+        saved.source = ArtifactSource::App {
+            app: nessa_types::app_identity::ExtensionAppId::new("student-workspace").unwrap(),
+        };
+        let wire = serde_json::to_value(shown_snapshot(&holding(vec![saved]))).unwrap();
+        assert_eq!(
+            wire["artifacts"][0]["source"],
+            serde_json::json!({ "kind": "app", "app": "student-workspace" })
+        );
+        assert_eq!(
+            wire["artifacts"][0]["actor"],
+            serde_json::json!({ "kind": "person", "person": "person", "surface": "panel" })
         );
     }
 

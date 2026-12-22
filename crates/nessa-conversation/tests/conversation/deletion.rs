@@ -884,6 +884,13 @@ impl ConversationRepository for Unfenceable {
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.0.owned(owner)
     }
+    fn made_for(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        app: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.0.made_for(organization, app)
+    }
     fn observe_mode_application(
         &self,
         id: &ConversationId,
@@ -1140,6 +1147,13 @@ impl ConversationRepository for Faulty {
         owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.repository.owned(owner)
+    }
+    fn made_for(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        app: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.repository.made_for(organization, app)
     }
     fn observe_mode_application(
         &self,
@@ -2362,6 +2376,13 @@ impl ConversationRepository for PausingRepository {
         owner: &nessa_auth::domain::Owner,
     ) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.inner.owned(owner)
+    }
+    fn made_for(
+        &self,
+        organization: &nessa_auth::domain::OrganizationId,
+        app: &nessa_auth::domain::PrincipalId,
+    ) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.inner.made_for(organization, app)
     }
     fn observe_mode_application(
         &self,

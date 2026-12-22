@@ -7,16 +7,16 @@ use crate::{
         AccessAction, AttachmentRelease, AttachmentReleaseCause, ConversationAccessPolicyEvaluator,
         ConversationAttachments, ConversationError, ConversationFuture, ConversationRepository,
         FileChunks, HeldRange, HeldRangeError, OwnerAccess, PublishAsk, PublishFuture, PublishKept,
-        PublishRefusal,
+        PublishRefusal, WrittenFile,
     },
     domain::ConversationRefusal,
 };
 use nessa_attachments::{
     application::{
-        AttachmentService, ConversationOwnership, HeldReadError, HeldReads, Ownership,
-        OwnershipUnavailable, PortFuture, PublishKept as Kept, PublishedFile as KeptFile,
-        ReleaseCause, ReleaseError, ReleaseRequest, UploadBody, UploadError, UploadInterrupted,
-        UploadRejection,
+        AttachmentCaller, AttachmentService, BeginError, BeginOutcome, BeginUpload,
+        ConversationOwnership, HeldReadError, HeldReads, Ownership, OwnershipUnavailable,
+        PortFuture, PublishKept as Kept, PublishedFile as KeptFile, ReleaseCause, ReleaseError,
+        ReleaseRequest, UploadBody, UploadError, UploadInterrupted, UploadRejection,
     },
     domain::{Attachment, Caller, MediaType},
 };
@@ -114,6 +114,47 @@ impl ConversationAttachments for ConversationHolds {
                 }),
                 Err(_) => Err(PublishRefusal::Unavailable),
             }
+        })
+    }
+
+    fn keep_written(&self, written: WrittenFile) -> ConversationFuture<'_, ()> {
+        Box::pin(async move {
+            let size = written.file.size();
+            let begun = self
+                .service
+                .begin(
+                    AttachmentCaller {
+                        organization_id: written.organization_id,
+                        principal_id: written.principal_id,
+                        surface_id: written.surface_id,
+                    },
+                    BeginUpload {
+                        conversation_id: written.conversation_id.to_string(),
+                        request_id: written.request_id,
+                        digest: written.file.digest().to_string(),
+                        media_type: written.file.media_type().as_str().to_owned(),
+                        size,
+                    },
+                )
+                .await;
+            let ticket = match begun {
+                Ok(BeginOutcome::Stored(_)) => return Ok(()),
+                Ok(BeginOutcome::UploadRequired { ticket, .. }) => ticket,
+                Err(BeginError::ConversationNotFound | BeginError::ConversationDeleted) => {
+                    return Err(ConversationError::NotFound)
+                }
+                Err(BeginError::InvalidRequest) => return Err(ConversationError::InvalidInput),
+                Err(_) => return Err(ConversationError::Unavailable),
+            };
+            self.service
+                .receive(
+                    &ticket.expose(),
+                    Some(size),
+                    Box::new(WrittenBody(Some(written.bytes))),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|_| ConversationError::Unavailable)
         })
     }
 
@@ -255,6 +296,15 @@ fn release_error(error: ReleaseError) -> ConversationError {
             storage_failures,
             audit_failures,
         },
+    }
+}
+
+struct WrittenBody(Option<Vec<u8>>);
+
+impl UploadBody for WrittenBody {
+    fn next(&mut self) -> PortFuture<'_, Option<Vec<u8>>, UploadInterrupted> {
+        let chunk = self.0.take();
+        Box::pin(async move { Ok(chunk) })
     }
 }
 

@@ -129,6 +129,7 @@ pub struct ApprovedAppIssue {
 pub struct AppCredentialBinding {
     app: ExtensionAppId,
     capabilities: AppCapabilities,
+    person: PrincipalId,
 }
 
 impl AppCredentialBinding {
@@ -155,11 +156,16 @@ impl AppCredentialBinding {
         Ok(Self {
             app: approval.app.clone(),
             capabilities: approval.capabilities.clone(),
+            person: approval.approving_owner.clone(),
         })
     }
 
     pub fn app(&self) -> &ExtensionAppId {
         &self.app
+    }
+
+    pub fn person(&self) -> &PrincipalId {
+        &self.person
     }
 
     pub fn capabilities(&self) -> &AppCapabilities {

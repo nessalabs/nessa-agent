@@ -23,10 +23,11 @@
 //! docs/state/tla/services/gateway/AppPrincipalGate.tla and
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
-use crate::application::load_conversation;
+use crate::application::{load_conversation, RequestedConversation};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -156,7 +157,7 @@ impl ConversationService {
         let usage = PrincipalUsage {
             kept: match conversation {
                 // Only a create adds one, so only a create needs the count.
-                None => self.kept(caller).await?.len() as u64,
+                None => self.counted(caller).await?.len() as u64,
                 Some(_) => 0,
             },
             busy: busy.len() as u64,
@@ -192,6 +193,12 @@ impl ConversationService {
             gate.busy.extend(self.kept(caller).await?);
             gate.seeded = true;
         }
+        gate.busy.extend(
+            self.inner
+                .metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
         let mut busy = HashSet::new();
         for id in std::mem::take(&mut gate.busy) {
             if self.has_work(caller, &id).await {
@@ -250,7 +257,8 @@ impl ConversationService {
             ..caller.clone()
         };
         Ok(self
-            .auto_pick_due(&record, &ask, &person, settings, paused)?
+            .auto_pick_due(&record, &ask, &person, settings, paused)
+            .await?
             .map(|_| ask.ask_id))
     }
 
@@ -270,6 +278,20 @@ impl ConversationService {
             .collect())
     }
 
+    async fn counted(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<HashSet<ConversationId>, ConversationError> {
+        let mut counted = self.kept(caller).await?;
+        counted.extend(
+            self.inner
+                .metadata
+                .made_for(&caller.organization_id, &caller.principal_id)
+                .await?,
+        );
+        Ok(counted)
+    }
+
     /// What `caller`'s principal keeps and has at work now.
     pub async fn principal_activity(
         &self,
@@ -282,7 +304,7 @@ impl ConversationService {
             .await;
         let busy = self.settle_busy(&mut gate, caller).await?.len() as u64;
         Ok(PrincipalActivity {
-            kept: self.kept(caller).await?.len() as u64,
+            kept: self.counted(caller).await?.len() as u64,
             busy,
         })
     }
@@ -307,6 +329,21 @@ impl ConversationService {
         let answer = work.await;
         drop(gate);
         Ok(answer)
+    }
+
+    pub async fn create_then_while_unfenced<T>(
+        &self,
+        id: ConversationId,
+        chat: ConversationCaller,
+        requested: RequestedConversation,
+        caller: &ConversationCaller,
+        work: impl std::future::Future<Output = T>,
+    ) -> Result<Result<T, ConversationError>, CreationFailure<ConversationError>> {
+        let store = self
+            .commands()
+            .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
+        self.create_command(store, id, chat, requested).await?;
+        Ok(self.while_unfenced(caller, work).await)
     }
 
     /// Admit `caller`'s principal's work again: it holds a credential anew.

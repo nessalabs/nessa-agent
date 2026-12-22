@@ -52,6 +52,7 @@ import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
 import { probes as appSetupGrants } from "./probes/app-setup-grants.mjs"
+import { probes as appProjectChats } from "./probes/app-project-chats.mjs"
 import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
@@ -141,6 +142,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
+import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
@@ -227,6 +229,7 @@ const probes = [
   ...outsideAppKeys,
   ...appLocalCode,
   ...appSetupGrants,
+  ...appProjectChats,
   ...permissionGrantGuide,
   ...appPackageTransfer,
   ...directoryGrants,
@@ -314,6 +317,7 @@ const probes = [
   ...costLimits,
   ...decisionSettlement,
   ...decisionExplain,
+  ...decisionTenets,
   ...usageReconcile,
   ...cellRouting,
   ...tenancyRow,

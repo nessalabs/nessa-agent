@@ -47,10 +47,13 @@ CREATE TABLE conversations (
     -- like the creator, which its creation audit is reconciled against.
     creation_owner_kind TEXT NOT NULL CHECK (creation_owner_kind IN ('person', 'group')),
     creation_owner_id TEXT NOT NULL,
+    made_for TEXT,
     FOREIGN KEY (organization_id, owner_kind, owner_id)
         REFERENCES catalogue_owners (organization_id, owner_kind, owner_id)
 ) STRICT;
 CREATE INDEX conversations_by_owner ON conversations (organization_id, owner_kind, owner_id);
+CREATE INDEX conversations_by_made_for ON conversations (organization_id, made_for)
+    WHERE made_for IS NOT NULL;
 CREATE INDEX conversations_by_owner_namespace ON conversations
     (organization_id, owner_kind, owner_id, app_namespace);
 CREATE INDEX conversations_catalogue ON conversations
@@ -264,4 +267,96 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 22;
+CREATE TABLE project_rules (
+    organization_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    rule_id TEXT NOT NULL,
+    text TEXT NOT NULL CHECK (length(text) > 0 AND length(CAST(text AS BLOB)) <= 240),
+    state TEXT NOT NULL CHECK (state IN ('confirmed', 'retired', 'declined')),
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('vision_doc', 'decision_ask', 'confirmed_assumption', 'rule_question', 'helper_note', 'manual')),
+    source_json TEXT NOT NULL CHECK (length(CAST(source_json AS BLOB)) BETWEEN 2 AND 2048),
+    topic_key TEXT,
+    created_by TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0),
+    updated_by TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL CHECK (updated_at_ms >= 0),
+    PRIMARY KEY (organization_id, project_id, owner_scope, rule_id)
+) STRICT;
+CREATE INDEX project_rules_by_state ON project_rules (organization_id, project_id, owner_scope, state);
+CREATE INDEX project_rules_by_topic ON project_rules (organization_id, project_id, owner_scope, topic_key) WHERE topic_key IS NOT NULL;
+
+CREATE TABLE project_rule_history (
+    organization_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    rule_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    action TEXT NOT NULL CHECK (action IN ('confirm', 'edit', 'retire', 'decline')),
+    actor_id TEXT NOT NULL,
+    text TEXT NOT NULL CHECK (length(text) > 0 AND length(CAST(text AS BLOB)) <= 240),
+    at_ms INTEGER NOT NULL CHECK (at_ms >= 0),
+    PRIMARY KEY (organization_id, project_id, owner_scope, rule_id, revision),
+    FOREIGN KEY (organization_id, project_id, owner_scope, rule_id)
+        REFERENCES project_rules (organization_id, project_id, owner_scope, rule_id)
+) STRICT;
+
+CREATE TABLE project_rule_proposals (
+    organization_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    proposal_id TEXT NOT NULL,
+    rule_id TEXT,
+    base_rev INTEGER NOT NULL CHECK (base_rev >= 0),
+    proposed_text TEXT NOT NULL CHECK (length(proposed_text) > 0 AND length(CAST(proposed_text AS BLOB)) <= 240),
+    proposer TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('vision_doc', 'decision_ask', 'confirmed_assumption', 'rule_question', 'helper_note', 'manual')),
+    source_json TEXT NOT NULL CHECK (length(CAST(source_json AS BLOB)) BETWEEN 2 AND 2048),
+    state TEXT NOT NULL CHECK (state IN ('open', 'accepted', 'rejected')),
+    created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0),
+    resolved_by TEXT,
+    resolved_at_ms INTEGER CHECK (resolved_at_ms IS NULL OR resolved_at_ms >= 0),
+    PRIMARY KEY (organization_id, project_id, owner_scope, proposal_id),
+    CHECK ((rule_id IS NULL AND base_rev = 0) OR (rule_id IS NOT NULL AND base_rev >= 1)),
+    CHECK ((state = 'open' AND resolved_by IS NULL AND resolved_at_ms IS NULL)
+        OR (state <> 'open' AND resolved_by IS NOT NULL AND resolved_at_ms IS NOT NULL))
+) STRICT;
+CREATE INDEX project_rule_proposals_open
+    ON project_rule_proposals (organization_id, project_id, owner_scope, created_at_ms)
+    WHERE state = 'open';
+
+CREATE TABLE project_rule_questions (
+    organization_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    owner_scope TEXT NOT NULL DEFAULT '',
+    ask_id TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations (id),
+    source_ask_id TEXT NOT NULL,
+    topic_key TEXT NOT NULL,
+    rule_id TEXT,
+    base_rev INTEGER CHECK (base_rev IS NULL OR base_rev >= 1),
+    rule_text TEXT NOT NULL CHECK (length(rule_text) > 0 AND length(CAST(rule_text AS BLOB)) <= 240),
+    question TEXT NOT NULL CHECK (length(question) > 0 AND length(CAST(question AS BLOB)) <= 240),
+    state TEXT NOT NULL CHECK (state IN ('open', 'confirmed', 'declined', 'withdrawn')),
+    created_at_ms INTEGER NOT NULL CHECK (created_at_ms >= 0),
+    resolved_at_ms INTEGER CHECK (resolved_at_ms IS NULL OR resolved_at_ms >= 0),
+    PRIMARY KEY (organization_id, project_id, owner_scope, ask_id),
+    UNIQUE (organization_id, project_id, owner_scope, source_ask_id),
+    CHECK (base_rev IS NULL OR rule_id IS NOT NULL)
+) STRICT;
+CREATE UNIQUE INDEX one_open_rule_question_per_project
+    ON project_rule_questions (organization_id, project_id, owner_scope)
+    WHERE state = 'open';
+
+CREATE TABLE helper_settings (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    rev INTEGER NOT NULL DEFAULT 1 CHECK (rev >= 1),
+    ask_why INTEGER NOT NULL DEFAULT 1 CHECK (ask_why IN (0, 1)),
+    rule_questions INTEGER NOT NULL DEFAULT 1 CHECK (rule_questions IN (0, 1)),
+    PRIMARY KEY (organization_id, owner_id, project_id)
+) STRICT, WITHOUT ROWID;
+
+PRAGMA user_version = 24;

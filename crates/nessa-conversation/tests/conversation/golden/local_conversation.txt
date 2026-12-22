@@ -39,6 +39,7 @@ invocations: [
                 uploads: [],
                 sender: Person,
                 app_model_context: [],
+                project_rules: [],
                 notes: [],
                 history: None,
                 artifact: None,

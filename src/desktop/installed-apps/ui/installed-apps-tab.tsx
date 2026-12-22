@@ -52,11 +52,15 @@ import { InstalledAppsContext } from "./installed-apps-context"
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, installable, setUp } = useContext(InstalledAppsContext)
+  const { gateway, installable, listing, setUp, update } =
+    useContext(InstalledAppsContext)
   if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
-    if (!(await setUp(pkg, review))) return false
+    const installed =
+      listing.kind === "ready" && listing.apps.some((app) => app.appId === review.appId)
+    if (!(await (installed ? update(gateway, pkg) : setUp(gateway, pkg, review))))
+      return false
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
@@ -137,7 +141,7 @@ export function InstalledAppsTab() {
         "1.0.0",
         kind === "page" ? undefined : kind,
       )
-      if (!(await setUp(pkg, review))) return
+      if (!(await setUp(gateway, pkg, review))) return
       setDraft("")
       if (appSignsIn(review) && (await appMayRun(review.appId)))
         await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)

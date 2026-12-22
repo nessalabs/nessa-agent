@@ -96,17 +96,34 @@ function frame(
               gateway: options.gateway as InstalledAppsGateway | undefined,
               outsideKeys: undefined,
               sandbox: "sandbox" in options ? options.sandbox : liveSandbox(),
+              appSessions: undefined,
               installable: options.installable ?? true,
               requestId: () => "lightbox-req",
               listing: {
                 kind: "ready",
-                apps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+                apps: [
+                  {
+                    appId,
+                    packageVersion: "1.0.0",
+                    digest: "0".repeat(64),
+                    mountedSidebar: true,
+                  },
+                ],
               },
-              mountedApps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+              mountedApps: [
+                {
+                  appId,
+                  packageVersion: "1.0.0",
+                  digest: "0".repeat(64),
+                  mountedSidebar: true,
+                },
+              ],
               refresh: () => {},
               markChanged: () => {},
               setMounted: async () => undefined,
               setUp: async () => false,
+              update: async () => false,
+              showSheetIn: () => {},
             }}
           >
             <MountedAppPage appId={appId} />

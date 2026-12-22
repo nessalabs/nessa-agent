@@ -835,6 +835,54 @@ async fn native_restart_ends_available_and_keeps_the_key() {
     assert!(tokio::task::block_in_place(|| server.stop()).success());
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn native_disabled_then_enabled_keeps_one_key_and_avoids_org_keys_not_rotated() {
+    let mut gateway = Gateway::new(false);
+    let statement_key_path = gateway
+        .root
+        .path()
+        .join("data/ci/statement-signer/gateway-key");
+    let log_path = gateway.root.path().join("server.log");
+    let config_path = gateway.root.path().join("data/ci/config.json");
+
+    let server = tokio::task::block_in_place(|| gateway.start());
+    assert!(!gateway.private_directory().exists());
+    let key_disabled = std::fs::read(&statement_key_path).unwrap();
+    let log_disabled = std::fs::read_to_string(&log_path).unwrap();
+    assert!(
+        !log_disabled.contains("OrgKeysNotRotated"),
+        "unexpected OrgKeysNotRotated on native-disabled boot: {log_disabled}"
+    );
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+
+    std::fs::write(
+        &config_path,
+        json!({"native": {"listenAddress": "127.0.0.1:0"}}).to_string(),
+    )
+    .unwrap();
+    gateway.native_enabled = true;
+    let server = tokio::task::block_in_place(|| gateway.start());
+    let key_enabled = gateway.key();
+    assert_eq!(key_enabled, key_disabled);
+    let log_enabled = std::fs::read_to_string(&log_path).unwrap();
+    assert!(
+        !log_enabled.contains("OrgKeysNotRotated"),
+        "unexpected OrgKeysNotRotated on native-enabled boot: {log_enabled}"
+    );
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+
+    std::fs::write(&config_path, json!({}).to_string()).unwrap();
+    gateway.native_enabled = false;
+    let server = tokio::task::block_in_place(|| gateway.start());
+    assert_eq!(gateway.key(), key_disabled);
+    let log_re_disabled = std::fs::read_to_string(&log_path).unwrap();
+    assert!(
+        !log_re_disabled.contains("OrgKeysNotRotated"),
+        "unexpected OrgKeysNotRotated on native-re-disabled boot: {log_re_disabled}"
+    );
+    assert!(tokio::task::block_in_place(|| server.stop()).success());
+}
+
 /// The actions a credential `token` carries, read from the registry at `data`.
 async fn grants(data: &Path, token: &str) -> Vec<String> {
     let store = LocalCredentialStore::open(

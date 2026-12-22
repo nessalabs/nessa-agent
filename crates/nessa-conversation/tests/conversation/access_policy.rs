@@ -276,11 +276,13 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
-            AccessAction::ChannelUse | AccessAction::ChannelSettings => AccessResource::Channel {
-                id: None,
-                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
-                made_for: None,
-            },
+            AccessAction::ChannelUse | AccessAction::ChannelSettings | AccessAction::RuleChange => {
+                AccessResource::Channel {
+                    id: None,
+                    owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                    made_for: None,
+                }
+            }
             AccessAction::WorkspaceRead | AccessAction::WorkspaceControl => {
                 AccessResource::Workspace {
                     organization: &org,
@@ -320,7 +322,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::CloseCreated
             | AccessAction::StartThread
             | AccessAction::PublishFile
-            | AccessAction::PlanWrite => AccessSubject::AgentTurn {
+            | AccessAction::PlanWrite
+            | AccessAction::ProjectRulesRead => AccessSubject::AgentTurn {
                 organization: &org,
                 principal: &owner,
                 owner_initiated: true,
@@ -905,6 +908,58 @@ fn spec_plugin_009_an_app_uses_only_the_project_made_for_it() {
     assert!(!allowed(&ask(&elsewhere, &app, Some(&app))));
     assert!(!allowed(&ask(&org, &app, None)));
     assert!(allowed(&ask(&org, &owner, Some(&app))));
+}
+
+#[test]
+fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
+    let policy = policy();
+    let (org, elsewhere, app, other_app) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-notes"),
+        principal("app-other"),
+    );
+    let live = conversation("org", "owner", false).in_project_made_for(Some(app.clone()));
+    let gone = conversation("org", "owner", true).in_project_made_for(Some(app.clone()));
+    let plain = conversation("org", "owner", false);
+    let ask =
+        |action, chat: &Conversation, organization: &OrganizationId, principal: &PrincipalId| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::Person {
+                    organization,
+                    principal,
+                    app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
+                },
+                action,
+                resource: AccessResource::of(chat),
+                held: None,
+                request: RequestShape::default(),
+                target: None,
+            })
+        };
+    for (action, id) in [
+        (AccessAction::Act, "app.made_for_act"),
+        (AccessAction::Read, "app.made_for_read"),
+        (AccessAction::Locate, "app.made_for_locate"),
+    ] {
+        assert_eq!(
+            allowed_by(&ask(action, &live, &org, &app)),
+            Some(&[id.to_owned()][..])
+        );
+        assert!(!allowed(&ask(action, &live, &org, &other_app)));
+        assert!(!allowed(&ask(action, &live, &elsewhere, &app)));
+        assert!(!allowed(&ask(action, &plain, &org, &app)));
+        assert!(allowed(&ask(action, &live, &org, &principal("owner"))));
+    }
+    assert!(!allowed(&ask(AccessAction::Act, &gone, &org, &app)));
+    assert!(!allowed(&ask(AccessAction::Read, &gone, &org, &app)));
+    for action in [
+        AccessAction::Erase,
+        AccessAction::Share,
+        AccessAction::OwnerTransfer,
+    ] {
+        assert!(!allowed(&ask(action, &live, &org, &app)), "{action:?}");
+    }
 }
 
 #[test]
@@ -2529,6 +2584,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             AccessResource::Conversation {
                 id: None,
@@ -2538,6 +2594,7 @@ fn content_is_allowed_only_to_its_person_owner_and_never_to_a_group_yet() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
         ];
         let mine = owner.organization() == &home
@@ -2646,6 +2703,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2711,6 +2769,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of: None,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2739,6 +2798,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 created_by: None,
                 asked_of,
                 agent: None,
+                made_for: None,
             },
             held: None,
             request: RequestShape::default(),
@@ -2919,6 +2979,7 @@ fn share_rows_are_read_only_for_a_persons_read_of_one_resource() {
             created_by: None,
             asked_of: None,
             agent: None,
+            made_for: None,
         },
         held: None,
         request: RequestShape::default(),
@@ -3320,6 +3381,7 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
         AccessAction::ChangesRead,
         AccessAction::ChangesGuideWrite,
         AccessAction::PlanWrite,
+        AccessAction::ProjectRulesRead,
     ] {
         assert!(
             calls(&shared(ShareRole::Use, true), action, false),
@@ -3447,6 +3509,8 @@ fn spec_dset_007_a_return_is_settled_only_from_the_pill() {
                 SettleFact {
                     actor,
                     kind,
+                    ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                    stale_rule_basis: false,
                     auto_pick,
                     voice,
                 },
@@ -3496,6 +3560,9 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
                             let fact = SettleFact {
                                 actor,
                                 kind,
+                                ask_kind:
+                                    nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                                stale_rule_basis: false,
                                 auto_pick: (actor == DecisionActor::AutoPick).then_some(due),
                                 voice: (actor == DecisionActor::Voice).then_some(VoiceSettleFact {
                                     grant_live,
@@ -3533,6 +3600,8 @@ fn spec_dvoice_003_voice_settle_allows_only_live_grant_easy_choice_non_access_de
             SettleFact {
                 actor: DecisionActor::Voice,
                 kind: SettleKind::Decided,
+                ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                stale_rule_basis: false,
                 auto_pick: None,
                 voice: None,
             },
@@ -3579,6 +3648,8 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                 SettleFact {
                     actor,
                     kind: nessa_protocol::conversation::view::SettleKind::Decided,
+                    ask_kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+                    stale_rule_basis: false,
                     auto_pick,
                     voice,
                 },
@@ -3699,6 +3770,279 @@ fn spec_dset_010_explain_cedar_policy_matrix() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn spec_prul_002_rule_change_cedar_matrix() {
+    use crate::application::{RuleChangeActor, RuleChangeFact, RuleChangeOp};
+    use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+    use nessa_auth::application::ports::AccessError;
+    use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
+
+    struct OnlyMemberInTeam(PrincipalId, GroupId);
+    impl GroupClosureReader for OnlyMemberInTeam {
+        fn closure(
+            &self,
+            _: &OrganizationId,
+            principal: &PrincipalId,
+        ) -> Result<GroupClosure, AccessError> {
+            let groups = if principal == &self.0 {
+                vec![self.1.clone()]
+            } else {
+                Vec::new()
+            };
+            Ok(GroupClosure {
+                revision: 1,
+                groups,
+            })
+        }
+    }
+
+    let org = organization("org");
+    let foreign_org = organization("other");
+    let owner = principal("owner");
+    let member = principal("kai");
+    let outsider = principal("outsider");
+    let app = principal("app-notes");
+    let team = GroupId::new("team").unwrap();
+
+    let policy = policy().with_groups(std::sync::Arc::new(OnlyMemberInTeam(
+        member.clone(),
+        team.clone(),
+    )));
+    let access = OwnerAccess::new(&policy);
+
+    let personal_owner = Owner::person(org.clone(), owner.clone());
+    let group_owner = Owner::new(org.clone(), OwnerRef::Group(team));
+
+    for op in RuleChangeOp::ALL {
+        for actor in [
+            RuleChangeActor::Person,
+            RuleChangeActor::Helper,
+            RuleChangeActor::Agent,
+        ] {
+            let fact = RuleChangeFact {
+                actor,
+                operation: op,
+            };
+
+            let person_on_own = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    None,
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &owner,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert_eq!(
+                person_on_own,
+                actor == RuleChangeActor::Person,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] person on own actor={actor:?} op={op:?}"
+            );
+
+            let owner_on_app_channel = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    Some(&app),
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &owner,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert_eq!(
+                owner_on_app_channel,
+                actor == RuleChangeActor::Person,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] owner on made_for channel actor={actor:?} op={op:?}"
+            );
+
+            let app_on_own_made_for_channel = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    Some(&app),
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &app,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert!(
+                !app_on_own_made_for_channel,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] made_for app denied rule change actor={actor:?} op={op:?}"
+            );
+
+            let member_on_group = access
+                .may_change_rule(
+                    &group_owner,
+                    None,
+                    None,
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &member,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert_eq!(
+                member_on_group,
+                actor == RuleChangeActor::Person,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] group member actor={actor:?} op={op:?}"
+            );
+
+            let outsider_on_group = access
+                .may_change_rule(
+                    &group_owner,
+                    None,
+                    None,
+                    AccessSubject::Person {
+                        organization: &org,
+                        principal: &outsider,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert!(
+                !outsider_on_group,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] outsider denied actor={actor:?} op={op:?}"
+            );
+
+            let foreign_on_own = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    None,
+                    AccessSubject::Person {
+                        organization: &foreign_org,
+                        principal: &owner,
+                        app_namespace: &AppNamespace::DEFAULT,
+                    },
+                    fact,
+                )
+                .unwrap();
+            assert!(
+                !foreign_on_own,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] foreign org denied actor={actor:?} op={op:?}"
+            );
+
+            let agent_turn_on_own = access
+                .may_change_rule(
+                    &personal_owner,
+                    None,
+                    None,
+                    AccessSubject::AgentTurn {
+                        organization: &org,
+                        principal: &owner,
+                        owner_initiated: true,
+                        conversation: "conv-1",
+                    },
+                    fact,
+                )
+                .unwrap();
+            let expected_helper = actor == RuleChangeActor::Helper
+                && matches!(op, RuleChangeOp::Propose | RuleChangeOp::AskQuestion);
+            assert_eq!(
+                agent_turn_on_own, expected_helper,
+                "[PRUL-002|cedar|cedar-rule-change-matrix] helper turn actor={actor:?} op={op:?}"
+            );
+        }
+    }
+
+    let missing_context = policy.evaluate(&AccessAsk {
+        subject: AccessSubject::Person {
+            organization: &org,
+            principal: &owner,
+            app_namespace: &AppNamespace::DEFAULT,
+        },
+        action: AccessAction::RuleChange,
+        resource: AccessResource::Channel {
+            id: None,
+            owner: &personal_owner,
+            made_for: None,
+        },
+        held: None,
+        request: RequestShape::default(),
+        target: None,
+    });
+    assert!(
+        matches!(missing_context, AccessDecision::Deny(_)),
+        "[PRUL-002|cedar|cedar-rule-change-matrix] missing ruleChange context denied"
+    );
+}
+
+#[test]
+fn spec_prul_006_settle_cedar_rule_question_and_stale_basis() {
+    use crate::application::{AutoPickFact, SettleFact, VoiceSettleFact};
+    use nessa_protocol::conversation::view::{OwnerAskKind, SettleKind};
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org", "owner", false);
+    let caller = crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("owner"),
+        surface_id: "desktop".into(),
+        action_id: "settle".into(),
+        person: None,
+    };
+    let due = AutoPickFact {
+        agent_allowed: true,
+        recommended_easy: true,
+        access: false,
+        setting_on: true,
+        paused: false,
+        now_ms: 400_000,
+        due_ms: Some(310_000),
+    };
+    let live_voice = VoiceSettleFact {
+        grant_live: true,
+        choice_easy: true,
+        own_words: false,
+        access: false,
+    };
+
+    for actor in DecisionActor::ALL {
+        for ask_kind in [OwnerAskKind::Decision, OwnerAskKind::Rule] {
+            for stale_rule_basis in [false, true] {
+                let fact = SettleFact {
+                    actor,
+                    kind: SettleKind::Decided,
+                    ask_kind,
+                    stale_rule_basis,
+                    auto_pick: (actor == DecisionActor::AutoPick).then_some(due),
+                    voice: (actor == DecisionActor::Voice).then_some(live_voice),
+                };
+                let allowed = access
+                    .may_settle(&record, None, &caller, fact)
+                    .unwrap()
+                    .is_some();
+                let is_person = matches!(
+                    actor,
+                    DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
+                );
+                let expected = if ask_kind == OwnerAskKind::Rule {
+                    is_person
+                } else {
+                    !(stale_rule_basis && actor == DecisionActor::AutoPick)
+                };
+                assert_eq!(
+                    allowed, expected,
+                    "[PRUL-006|cedar|rule-question-person-only] actor={actor:?} ask_kind={ask_kind:?} stale_rule_basis={stale_rule_basis}"
+                );
             }
         }
     }

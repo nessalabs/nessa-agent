@@ -45,8 +45,9 @@ limits of 10,000 kept and 32 at work. It sends a message to its chat:
    the busy set only once it has no work left: its agent shows nothing
    unsettled, it carries no unfinished mark, no detached background command
    of its is running or on its way, and it has no ask waiting that auto-pick will answer. For a create it also counts what the app
-   keeps: every record of the app's without a tombstone, whether or not the
-   catalogue lists it yet. The catalogue lists a chat only once its summary
+   keeps: every record of the app's without a tombstone, and every chat
+   without one made for it in its own project (the person's, by its
+   `madeFor`), whether or not the catalogue lists it yet. The catalogue lists a chat only once its summary
    is written, and a chat nobody wrote in may never be listed.
 4. A message to a chat already at work spends nothing, so the fence alone
    decides it. This covers the service's own follow-ups, such as an
@@ -104,7 +105,8 @@ Each is counted by the chat it belongs to, which the gate already holds.
 ## What survives a restart
 
 The gate lives in memory. The first call after a start seeds the busy set
-from every record of the app's, then keeps those with work. The marks are
+from every record of the app's and every chat made for it in its project,
+then keeps those with work. The marks are
 loaded first, once, by whichever comes first: resumption at start, or that
 call. Without that, a chat whose turn the restart cut off would look settled
 until resumption opened it, and the app could start more on top of it.

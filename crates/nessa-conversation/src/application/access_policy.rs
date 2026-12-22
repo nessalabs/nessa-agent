@@ -45,7 +45,7 @@ use nessa_auth::domain::{
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, SettleKind,
+    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
 use std::collections::HashMap;
 
@@ -212,11 +212,13 @@ pub enum AccessAction {
     /// `switchAgent`): a team chat runs its profile's.
     ChooseRuntime,
     ShareDrive,
+    RuleChange,
+    ProjectRulesRead,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 55] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -270,6 +272,8 @@ impl AccessAction {
         Self::SandboxReset,
         Self::ChooseRuntime,
         Self::ShareDrive,
+        Self::RuleChange,
+        Self::ProjectRulesRead,
     ];
 
     /// The action's name, as the policy spells it.
@@ -328,6 +332,8 @@ impl AccessAction {
             Self::ConnectorUse => "connector.use",
             Self::SandboxReset => "sandbox.reset",
             Self::ShareDrive => "conversation.share_drive",
+            Self::RuleChange => "rule.change",
+            Self::ProjectRulesRead => "project.rules",
         }
     }
 }
@@ -351,6 +357,7 @@ pub enum AccessResource<'a> {
         asked_of: Option<&'a str>,
         /// The agent it runs, whose credential a share's use is asked with.
         agent: Option<AgentId>,
+        made_for: Option<&'a PrincipalId>,
     },
     /// One owner's catalogue: the list of their conversations.
     Catalogue {
@@ -398,6 +405,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by: None,
             asked_of: None,
         }
@@ -411,6 +419,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by,
             asked_of: None,
         }
@@ -425,6 +434,7 @@ impl<'a> AccessResource<'a> {
             app_namespace: conversation.app_namespace(),
             deleted: conversation.deletion().is_some(),
             agent: conversation.agent(),
+            made_for: conversation.made_for(),
             created_by: None,
             asked_of,
         }
@@ -439,6 +449,7 @@ impl<'a> AccessResource<'a> {
                 created_by,
                 asked_of,
                 agent,
+                made_for,
                 ..
             } => Self::Conversation {
                 id: None,
@@ -448,6 +459,7 @@ impl<'a> AccessResource<'a> {
                 created_by,
                 asked_of,
                 agent,
+                made_for,
             },
             Self::Channel {
                 owner, made_for, ..
@@ -482,6 +494,65 @@ pub struct RequestShape<'a> {
     pub thread_access: Option<ThreadAccess>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
+    pub rule_change: Option<RuleChangeFact>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuleChangeActor {
+    Person,
+    Helper,
+    Agent,
+}
+
+impl RuleChangeActor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Helper => "helper",
+            Self::Agent => "agent",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuleChangeOp {
+    Propose,
+    Confirm,
+    Reject,
+    Edit,
+    Retire,
+    Decline,
+    AskQuestion,
+}
+
+impl RuleChangeOp {
+    pub const ALL: [Self; 7] = [
+        Self::Propose,
+        Self::Confirm,
+        Self::Reject,
+        Self::Edit,
+        Self::Retire,
+        Self::Decline,
+        Self::AskQuestion,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Propose => "propose",
+            Self::Confirm => "confirm",
+            Self::Reject => "reject",
+            Self::Edit => "edit",
+            Self::Retire => "retire",
+            Self::Decline => "decline",
+            Self::AskQuestion => "ask_question",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuleChangeFact {
+    pub actor: RuleChangeActor,
+    pub operation: RuleChangeOp,
 }
 
 pub use nessa_conversation_core::decision_explain::EXPLAIN_WINDOW_MS;
@@ -507,6 +578,8 @@ pub enum ExplainAdmission {
 pub struct SettleFact {
     pub actor: DecisionActor,
     pub kind: SettleKind,
+    pub ask_kind: OwnerAskKind,
+    pub stale_rule_basis: bool,
     pub auto_pick: Option<AutoPickFact>,
     pub voice: Option<VoiceSettleFact>,
 }
@@ -948,6 +1021,36 @@ impl<'a> OwnerAccess<'a> {
             caller.answerer(),
         );
         ask.request.explain = Some(fact);
+        match answer(self.policy, &ask) {
+            Answer::Allowed => Ok(true),
+            Answer::Refused => Ok(false),
+            Answer::Unavailable => Err(ConversationRefusal::Unavailable),
+        }
+    }
+
+    pub fn may_change_rule(
+        &self,
+        channel_owner: &Owner,
+        channel_id: Option<&ChannelId>,
+        made_for: Option<&PrincipalId>,
+        subject: AccessSubject<'_>,
+        fact: RuleChangeFact,
+    ) -> Result<bool, ConversationRefusal> {
+        let ask = AccessAsk {
+            subject,
+            action: AccessAction::RuleChange,
+            resource: AccessResource::Channel {
+                id: channel_id,
+                owner: channel_owner,
+                made_for,
+            },
+            held: None,
+            request: RequestShape {
+                rule_change: Some(fact),
+                ..RequestShape::default()
+            },
+            target: None,
+        };
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(true),
             Answer::Refused => Ok(false),

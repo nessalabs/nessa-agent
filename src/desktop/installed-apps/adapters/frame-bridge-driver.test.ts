@@ -1,0 +1,314 @@
+import { describe, expect, it, vi } from "vitest"
+import { NessaRpcError } from "@nessa/client"
+import { appSessions, type AppSessionClient } from "./app-sessions"
+import { pendingLimit } from "../../widgets/app/application/bridge"
+import { retainedBytesLimit } from "../model/frame-bridge"
+import { frameBridge } from "./frame-bridge-driver"
+
+const SECRET = "app-secret-never-posted"
+
+function world(issue?: () => Promise<{ credential: string }>) {
+  const clients: {
+    credential: string
+    closed: boolean
+    close: (error: Error) => void
+    calls: [string, unknown][]
+  }[] = []
+  let issued = 0
+  const issueCredential = vi.fn(
+    issue ??
+      (async (): Promise<{ credential: string }> => {
+        issued += 1
+        return { credential: `${SECRET}-${issued}` }
+      }),
+  )
+  const connect = vi.fn(async (credential: string): Promise<AppSessionClient> => {
+    const handlers: ((error: Error) => void)[] = []
+    const record = {
+      credential,
+      closed: false,
+      close: (error: Error) => handlers.forEach((handler) => handler(error)),
+      calls: [] as [string, unknown][],
+    }
+    clients.push(record)
+    return {
+      appRelay: {
+        call: async (method, params) => {
+          record.calls.push([method, params])
+          return { method, credentialSeen: false }
+        },
+      },
+      onClose: (handler) => {
+        handlers.push(handler)
+        return () => {}
+      },
+      close: () => {
+        record.closed = true
+      },
+    }
+  })
+  const sessions = appSessions({
+    gateway: {
+      issueCredential: issueCredential as unknown as Parameters<
+        typeof appSessions
+      >[0]["gateway"]["issueCredential"],
+    },
+    connect,
+    requestId: () => crypto.randomUUID(),
+  })
+  return { sessions, issueCredential, connect, clients }
+}
+
+function frame(sessions: ReturnType<typeof world>["sessions"], holder: string) {
+  const posted: unknown[] = []
+  const bridge = frameBridge("student-workspace", sessions, holder)
+  bridge.opened((message) => posted.push(message))
+  return { bridge, posted }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
+  it("issues the app's credential, relays the call on the app's session, and posts the answer", async () => {
+    const { sessions, issueCredential, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(1, "issue.create", { title: "Help" })
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+    expect(clients[0]?.calls).toEqual([["issue.create", { title: "Help" }]])
+    expect(posted).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        result: { method: "issue.create", credentialSeen: false },
+      },
+    ])
+    expect(JSON.stringify(posted)).not.toContain(SECRET)
+  })
+
+  it("shares one credential between two frames of the same app", async () => {
+    const { sessions, issueCredential, clients } = world()
+    const one = frame(sessions, "a")
+    const two = frame(sessions, "b")
+    one.bridge.heard(1, "issue.list", {})
+    two.bridge.heard(1, "issue.list", {})
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(1)
+    expect(clients).toHaveLength(1)
+    expect(one.posted).toHaveLength(1)
+    expect(two.posted).toHaveLength(1)
+    one.bridge.end()
+    expect(clients[0]?.closed).toBe(false)
+    two.bridge.end()
+    expect(clients[0]?.closed).toBe(true)
+  })
+
+  it("answers a superseded session's calls as closed and opens again on the next call", async () => {
+    const { sessions, issueCredential, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(1, "issue.list", {})
+    await settle()
+    clients[0]?.close(new Error("credential revoked"))
+    bridge.heard(2, "issue.list", {})
+    await settle()
+    expect(issueCredential).toHaveBeenCalledTimes(2)
+    expect(posted).toHaveLength(2)
+  })
+
+  it("never answers a document that has gone", async () => {
+    const { sessions } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(1, "issue.list", {})
+    bridge.left()
+    bridge.opened((message) => posted.push(message))
+    await settle()
+    expect(posted).toEqual([])
+  })
+
+  it("answers app_unavailable when the app is no longer installed", async () => {
+    const { sessions, clients } = world(async () => {
+      throw new NessaRpcError("app_not_installed", "gone")
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(7, "issue.create", {})
+    await settle()
+    expect(clients).toHaveLength(0)
+    expect(posted).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        error: {
+          code: -32000,
+          message: "app_unavailable",
+          data: { code: "app_unavailable" },
+        },
+      },
+    ])
+  })
+
+  it("posts the gateway's refusal as the page's error", async () => {
+    const refusing = appSessions({
+      gateway: { issueCredential: async () => ({ credential: "x" }) as never },
+      connect: async () => ({
+        appRelay: {
+          call: async () => {
+            throw new NessaRpcError("forbidden", "no")
+          },
+        },
+        onClose: () => () => {},
+        close: () => {},
+      }),
+      requestId: () => "r",
+    })
+    const refused = frameBridge("student-workspace", refusing, "b")
+    const answers: unknown[] = []
+    refused.opened((message) => answers.push(message))
+    refused.heard("x", "issue.create", { startLead: {} })
+    await settle()
+    expect(answers).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: "x",
+        error: { code: -32000, message: "forbidden", data: { code: "forbidden" } },
+      },
+    ])
+  })
+})
+
+describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
+  const tooMany = (id: number) => ({
+    jsonrpc: "2.0",
+    id,
+    error: {
+      code: -32000,
+      message: "too_many_requests",
+      data: { code: "too_many_requests" },
+    },
+  })
+
+  it("holds at most pendingLimit calls, refuses the rest at once, and sends only those it held", async () => {
+    let issue: (value: { credential: string }) => void = () => {}
+    const { sessions, clients } = world(
+      () =>
+        new Promise((resolve) => {
+          issue = resolve
+        }),
+    )
+    const { bridge, posted } = frame(sessions, "a")
+    for (let id = 0; id < 1_000; id++) bridge.heard(id, "issue.list", { id })
+    expect(posted).toEqual(
+      Array.from({ length: 1_000 - pendingLimit }, (_, at) => tooMany(pendingLimit + at)),
+    )
+    issue({ credential: SECRET })
+    await settle()
+    expect(clients[0]?.calls).toHaveLength(pendingLimit)
+    expect(posted).toHaveLength(1_000)
+    bridge.heard(1_000, "issue.list", {})
+    await settle()
+    expect(posted.at(-1)).toEqual({
+      jsonrpc: "2.0",
+      id: 1_000,
+      result: { method: "issue.list", credentialSeen: false },
+    })
+  })
+
+  it("refuses a call whose payload would take the held bytes past their bound", async () => {
+    const { sessions } = world(() => new Promise(() => {}))
+    const { bridge, posted } = frame(sessions, "a")
+    const half = "x".repeat(retainedBytesLimit / 2)
+    bridge.heard(1, "issue.create", { body: half })
+    expect(posted).toEqual([])
+    bridge.heard(2, "issue.create", { body: half })
+    expect(posted).toEqual([tooMany(2)])
+  })
+})
+
+describe("a session that closes before it is heard (PLUGIN-015)", () => {
+  it("refuses the frame's call when the client closed before its listener, and issues again on the next call", async () => {
+    let issued = 0
+    const connected: { closed: boolean; calls: number }[] = []
+    const sessions = appSessions({
+      gateway: {
+        issueCredential: async () => {
+          issued += 1
+          return { credential: `x-${issued}` } as never
+        },
+      },
+      connect: async () => {
+        const record = { closed: connected.length === 0, calls: 0 }
+        connected.push(record)
+        return {
+          appRelay: {
+            call: async (method) => {
+              record.calls += 1
+              return { method }
+            },
+          },
+          onClose: (handler) => {
+            if (record.closed) handler(new Error("closed"))
+            return () => {}
+          },
+          close: () => {
+            record.closed = true
+          },
+        }
+      },
+      requestId: () => "r",
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard(1, "issue.list", {})
+    await settle()
+    expect(posted).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        error: {
+          code: -32000,
+          message: "app_session_closed",
+          data: { code: "app_session_closed" },
+        },
+      },
+    ])
+    bridge.heard(2, "issue.list", {})
+    await settle()
+    expect(issued).toBe(2)
+    expect(connected[1]?.calls).toBe(1)
+    expect(posted[1]).toEqual({ jsonrpc: "2.0", id: 2, result: { method: "issue.list" } })
+  })
+})
+
+describe("the app's own context", () => {
+  const context = {
+    jsonrpc: "2.0",
+    method: "nessa/app-context",
+    params: { projectId: "ch_abcdefgh27" },
+  }
+
+  it("tells each document the app's project once it listens, and nothing secret", () => {
+    const { sessions } = world()
+    const bridge = frameBridge("student-workspace", sessions, "a")
+    const posted: unknown[] = []
+    bridge.project("ch_abcdefgh27")
+    bridge.opened((message) => posted.push(message))
+    expect(posted).toEqual([])
+    bridge.listening()
+    bridge.left()
+    bridge.opened((message) => posted.push(message))
+    expect(posted).toEqual([context])
+    bridge.listening()
+    expect(posted).toEqual([context, context])
+    expect(JSON.stringify(posted)).not.toContain(SECRET)
+  })
+
+  it("tells a listening document the project once it is known", () => {
+    const { sessions } = world()
+    const bridge = frameBridge("student-workspace", sessions, "a")
+    const posted: unknown[] = []
+    bridge.opened((message) => posted.push(message))
+    bridge.listening()
+    expect(posted).toEqual([])
+    bridge.project("ch_abcdefgh27")
+    bridge.project("ch_abcdefgh27")
+    expect(posted).toEqual([context])
+  })
+})

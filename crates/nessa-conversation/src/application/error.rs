@@ -1,9 +1,19 @@
 use crate::domain::ConversationRefusal;
+use nessa_conversation_core::project_rules::RuleState;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
 use std::{error::Error, fmt};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleBasisRefusal {
+    pub rule_id: String,
+    pub cited_rev: u64,
+    pub current_state: Option<RuleState>,
+    pub current_rev: Option<u64>,
+    pub current_text: Option<String>,
+}
 
 /// Service errors retain internal SDK evidence. Each is answered by one safe
 /// protocol code (`error_code`), which the wire adapters expose.
@@ -153,6 +163,11 @@ pub enum ConversationError {
     AskChanged,
     AskNotSettled,
     ExplainWindowExpired,
+    RuleNotFound,
+    RuleStale,
+    StaleRuleBasis(RuleBasisRefusal),
+    RuleLimitReached,
+    RuleQuestionNotAllowed,
     SelectionChanged,
     SelectionNotApplied {
         code: ConversationErrorCode,

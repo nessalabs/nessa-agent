@@ -3,9 +3,13 @@ import {
   bounds,
   ProductMethod,
   type AppCapability,
+  type AppCatalogueEntry,
   type AppPackage,
   type AppReview,
   type AppServerRuntime,
+  type AppsApproveVersionResult,
+  type AppsBlockSourceResult,
+  type AppsCatalogueResult,
   type AppsInstallResult,
   type AppsInstalledResult,
   type AppsIssueCredentialResult,
@@ -19,6 +23,7 @@ import {
   type AppsTrustedResult,
   type AppsUninstallResult,
   type AppsUntrustResult,
+  type AppsUpdateResult,
   type InstalledApp,
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
@@ -35,6 +40,26 @@ export type AppSetupChoice = {
   readonly turnedOff?: readonly AppCapability[]
   readonly mountedSidebar?: boolean
 }
+
+export type AppUpdateApproval = {
+  readonly reviewedDigest: string
+  readonly turnedOff: readonly AppCapability[]
+}
+
+export type AppVersionApproval =
+  { readonly approved: true; readonly package: AppPackage } | { readonly approved: false }
+
+export type AppUpdate =
+  | {
+      readonly kind: "updated"
+      readonly app: InstalledApp
+      readonly review: AppReview
+    }
+  | {
+      readonly kind: "asked"
+      readonly review: AppReview
+      readonly turnedOff: readonly AppCapability[]
+    }
 
 export type AppsApi = {
   /** The servers whose apps are always allowed, in name order. */
@@ -80,6 +105,11 @@ export type AppsApi = {
     requestId: string,
     setup?: AppSetupChoice,
   ): Promise<InstalledApp>
+  update(
+    pkg: AppPackage,
+    requestId: string,
+    approval?: AppUpdateApproval,
+  ): Promise<AppUpdate>
   /**
    * Every installed app, in identity order, with how many conversations it
    * keeps and runs when they could be counted. Empty means none is
@@ -88,11 +118,24 @@ export type AppsApi = {
   installed(): Promise<readonly InstalledApp[]>
   /** One installed app's verified package, to render it. */
   read(appId: string): Promise<CheckedAppPackage>
+  catalogue(): Promise<readonly AppCatalogueEntry[]>
+  catalogueRead(appId: string, digest: string): Promise<CheckedAppPackage>
   /**
    * Remove one installed app and every file it holds; other apps are
    * untouched. Its credentials are revoked first.
    */
   uninstall(appId: string, requestId: string): Promise<void>
+  approveVersion(
+    appId: string,
+    digest: string,
+    approval: AppVersionApproval,
+    requestId: string,
+  ): Promise<boolean>
+  blockSource(
+    source: string,
+    blocked: boolean,
+    requestId: string,
+  ): Promise<readonly string[]>
   setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
   setPermission(
     appId: string,
@@ -191,6 +234,25 @@ export function createAppsApi(port: RpcRequester): AppsApi {
           "Invalid app install response",
         ).app,
       ),
+    update: async (pkg, requestId, approval) => {
+      const answer = echoed(
+        (await session.request(
+          ProductMethod.AppsUpdate,
+          approval === undefined
+            ? { requestId, transfer: await sendTransfer(session, packageBytes(pkg)) }
+            : {
+                requestId,
+                transfer: await sendTransfer(session, packageBytes(pkg)),
+                reviewedDigest: approval.reviewedDigest,
+                turnedOff: [...approval.turnedOff],
+              },
+        )) as AppsUpdateResult,
+        requestId,
+        undefined,
+        "Invalid app update response",
+      )
+      return appUpdate(answer, approval)
+    },
     installed: async () =>
       (
         (await session.request(ProductMethod.AppsInstalled, {})) as AppsInstalledResult
@@ -201,6 +263,18 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         await session.request(ProductMethod.AppsRead, { appId }),
       )
       if (checked.review.appId !== appId) throw new Error("Invalid app read response")
+      return checked
+    },
+    catalogue: async () =>
+      ((await session.request(ProductMethod.AppsCatalogue, {})) as AppsCatalogueResult)
+        .entries,
+    catalogueRead: async (appId, digest) => {
+      const checked = await checkedPackage(
+        session,
+        await session.request(ProductMethod.AppsCatalogueRead, { appId, digest }),
+      )
+      if (checked.review.appId !== appId || checked.review.digest !== digest)
+        throw new Error("Invalid app catalogue read response")
       return checked
     },
     uninstall: async (appId, requestId) => {
@@ -214,6 +288,32 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         "Invalid app uninstall response",
       )
     },
+    approveVersion: async (appId, digest, approval, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsApproveVersion, {
+          requestId,
+          appId,
+          digest,
+          approved: approval.approved,
+          ...(approval.approved
+            ? { transfer: await sendTransfer(session, packageBytes(approval.package)) }
+            : {}),
+        })) as AppsApproveVersionResult,
+        requestId,
+        undefined,
+        "Invalid app approval response",
+      ).changed,
+    blockSource: async (source, blocked, requestId) =>
+      echoed(
+        (await session.request(ProductMethod.AppsBlockSource, {
+          requestId,
+          source,
+          blocked,
+        })) as AppsBlockSourceResult,
+        requestId,
+        undefined,
+        "Invalid app source block response",
+      ).ended,
     setMounted: async (appId, sidebar, requestId) => {
       const answer = echoed(
         (await session.request(ProductMethod.AppsSetMounted, {
@@ -283,6 +383,18 @@ function installedApp(app: InstalledApp): InstalledApp {
   if ((app.conversations === undefined) !== (app.running === undefined))
     throw new Error("Invalid installed app")
   return app
+}
+
+function appUpdate(
+  answer: AppsUpdateResult,
+  approval: AppUpdateApproval | undefined,
+): AppUpdate {
+  const { app, review, turnedOff } = answer
+  if (app && !turnedOff && app.appId === review.appId && app.digest === review.digest)
+    return { kind: "updated", app: installedApp(app), review }
+  if (!app && turnedOff && approval === undefined)
+    return { kind: "asked", review, turnedOff }
+  throw new Error("Invalid app update response")
 }
 
 /**

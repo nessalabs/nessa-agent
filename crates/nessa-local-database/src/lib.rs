@@ -123,10 +123,6 @@ impl Schema {
     }
 }
 
-/// One forward step: the statements that bring a file at `from` to the next
-/// version, ending with `PRAGMA user_version = from + 1;` on a line of its
-/// own. A step only adds; what it adds is exactly what the current
-/// definition creates, so an upgraded file and a new one are the same shape.
 #[derive(Clone, Copy, Debug)]
 pub struct Upgrade {
     from: u32,

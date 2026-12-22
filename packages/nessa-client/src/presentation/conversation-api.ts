@@ -30,6 +30,12 @@ import type {
   DecisionExplainResult,
   DecisionLogResult,
   DecisionOverviewResult,
+  DecisionSetHelperParams,
+  DecisionSetHelperResult,
+  ProjectRulesParams,
+  ProjectRulesResult,
+  RuleChangeParams,
+  RuleChangeResult,
   ConversationReadTranscriptParams,
   ConversationSearchTranscriptParams,
   ConversationReadAttachmentParams,
@@ -84,8 +90,11 @@ import {
   decisionExplain,
   decisionLog,
   decisionOverview,
+  decisionSetHelper,
   decisionSettings,
   pauseAutoPickApplied,
+  projectRules,
+  ruleChange,
   validOwnerAskId,
   conversationObserve,
   conversationView,
@@ -500,6 +509,12 @@ export type ConversationApi = {
     limit?: number
   }) => Promise<DecisionLogResult>
   decisionOverview: (projectId?: string) => Promise<DecisionOverviewResult>
+  projectRules: (
+    projectId: string,
+    options?: Omit<ProjectRulesParams, "projectId">,
+  ) => Promise<ProjectRulesResult>
+  changeRule: (params: RuleChangeParams) => Promise<RuleChangeResult>
+  setDecisionHelper: (params: DecisionSetHelperParams) => Promise<DecisionSetHelperResult>
   /**
    * The owner's remembered permission rules, in the order they were stored.
    * A shared user is refused. A rule is one tool in one workspace.
@@ -1574,6 +1589,37 @@ export function createConversationApi(
         throw new TypeError("Invalid decision overview params")
       return decisionOverview(
         await session.request(ProductMethod.DecisionOverview, params),
+      )
+    },
+    projectRules: async (projectId, options = {}) => {
+      const params: ProjectRulesParams = {
+        projectId,
+        ...(options.ruleId === undefined ? {} : { ruleId: options.ruleId }),
+        ...(options.includeHistory === undefined
+          ? {}
+          : { includeHistory: options.includeHistory }),
+        ...(options.includeInactive === undefined
+          ? {}
+          : { includeInactive: options.includeInactive }),
+      }
+      if (!fitsProductShape(params, "ProjectRulesParams"))
+        throw new TypeError("Invalid project rules params")
+      return projectRules(await session.request(ProductMethod.ProjectRules, params))
+    },
+    changeRule: async (input) => {
+      const params: RuleChangeParams = {
+        ...input,
+        ...(input.text === undefined ? {} : { text: input.text.trim() }),
+      }
+      if (!fitsProductShape(params, "RuleChangeParams"))
+        throw new TypeError("Invalid rule change params")
+      return ruleChange(await session.request(ProductMethod.RuleChange, params))
+    },
+    setDecisionHelper: async (params) => {
+      if (!fitsProductShape(params, "DecisionSetHelperParams"))
+        throw new TypeError("Invalid decision setHelper params")
+      return decisionSetHelper(
+        await session.request(ProductMethod.DecisionSetHelper, params),
       )
     },
     delete: (id, options) =>

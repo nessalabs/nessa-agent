@@ -18,6 +18,7 @@ mod enterprise;
 mod everyday;
 mod infrastructure;
 mod lifecycle;
+mod page_color;
 mod popup;
 mod profile;
 mod snapshot;
@@ -784,6 +785,7 @@ pub struct Page {
     favicon: Option<String>,
     favicon_settled: bool,
     title: Option<String>,
+    color: Option<String>,
     audible: bool,
     snapshot: Option<String>,
     can_go_back: bool,
@@ -806,6 +808,7 @@ impl Page {
             favicon: None,
             favicon_settled: false,
             title: None,
+            color: None,
             audible: false,
             snapshot: None,
             can_go_back,
@@ -823,6 +826,8 @@ impl Page {
         page
     }
 }
+
+type ProbeAnswer = (String, Option<String>, bool, String, Option<String>);
 
 const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
 const PICTURE_LIMIT: usize = 8 << 20;
@@ -1055,8 +1060,8 @@ pub async fn preview_pane(
                 // A navigation can finish between reading the URL and querying
                 // the document. Never label the new page with the old site's icon.
                 if json.len() <= 16_384 {
-                    if let Ok((url, png, settled, title)) =
-                        serde_json::from_str::<(String, Option<String>, bool, String)>(&json)
+                    if let Ok((url, png, settled, title, color)) =
+                        serde_json::from_str::<ProbeAnswer>(&json)
                     {
                         if url == page.url {
                             page.favicon_settled = settled;
@@ -1065,6 +1070,7 @@ pub async fn preview_pane(
                             });
                             page.title = Some(title.chars().take(300).collect())
                                 .filter(|title: &String| !title.is_empty());
+                            page.color = color.filter(|color| page_color::is_page_color(color));
                         }
                     }
                 }

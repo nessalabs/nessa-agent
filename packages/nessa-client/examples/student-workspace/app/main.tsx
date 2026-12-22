@@ -5,6 +5,7 @@ import "@nessa-ui/react/app.css"
 import "./styles.css"
 
 import { App } from "./App"
+import { hostBridge } from "./host"
 
 type Theme = "light" | "dark"
 
@@ -78,4 +79,15 @@ new MutationObserver(() => {
 })
 
 const container = document.getElementById("root")
-if (container) createRoot(container).render(<App clock={() => Date.now()} />)
+const host =
+  window.parent === window
+    ? undefined
+    : hostBridge({
+        post: (message) => window.parent.postMessage(message, "*"),
+        listen: (handler) =>
+          window.addEventListener("message", (event) => {
+            if (event.source === window.parent) handler(event.data)
+          }),
+      })
+
+if (container) createRoot(container).render(<App clock={() => Date.now()} host={host} />)

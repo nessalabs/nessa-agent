@@ -1,8 +1,8 @@
 use nessa_protocol::conversation::view::{
     AskAssumption, AskEffort, AskUndo, AssumptionBasis, AutoPick, OwnerAsk, OwnerAskChoice,
-    MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES,
-    MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES,
-    MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
+    OwnerAskKind, MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES,
+    MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
+    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -14,15 +14,20 @@ where
 {
     T::deserialize(deserializer).map(Some)
 }
-pub(crate) fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(crate) fn word<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: serde::de::DeserializeOwned,
 {
     let word = String::deserialize(deserializer)?;
-    serde_json::from_value(Value::String(word))
-        .map(Some)
-        .map_err(serde::de::Error::custom)
+    serde_json::from_value(Value::String(word)).map_err(serde::de::Error::custom)
+}
+pub(crate) fn supplied_word<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    word(deserializer).map(Some)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,18 +49,25 @@ pub(crate) struct Ask {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RuleRef {
+    id: String,
+    rev: u64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AssumptionBasisWord {
+    Guess,
+    Fact,
+    Rule,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Assumption {
     text: String,
     #[serde(deserialize_with = "word")]
-    basis: AssumptionBasis,
-}
-fn word<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: serde::de::DeserializeOwned,
-{
-    let word = String::deserialize(deserializer)?;
-    serde_json::from_value(Value::String(word)).map_err(serde::de::Error::custom)
+    basis: AssumptionBasisWord,
+    #[serde(default, deserialize_with = "supplied")]
+    rule: Option<RuleRef>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -107,12 +119,28 @@ impl Ask {
                 .assumptions
                 .unwrap_or_default()
                 .into_iter()
-                .map(|assumption| AskAssumption {
-                    text: assumption.text.trim().to_owned(),
-                    basis: assumption.basis,
+                .map(|assumption| {
+                    let basis = match (assumption.basis, assumption.rule) {
+                        (AssumptionBasisWord::Guess, None) => AssumptionBasis::Guess,
+                        (AssumptionBasisWord::Fact, None) => AssumptionBasis::Fact,
+                        (AssumptionBasisWord::Rule, Some(rule))
+                            if !rule.id.trim().is_empty() && rule.rev >= 1 =>
+                        {
+                            AssumptionBasis::Rule {
+                                id: rule.id.trim().to_owned(),
+                                rev: rule.rev,
+                            }
+                        }
+                        _ => return Err("invalid_request".to_owned()),
+                    };
+                    Ok(AskAssumption {
+                        text: assumption.text.trim().to_owned(),
+                        basis,
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<_>, String>>()?,
             asked_of: None,
+            kind: OwnerAskKind::Decision,
         };
         ask.check().map_err(|refusal| refusal.code().to_owned())?;
         Ok(ask)
@@ -155,7 +183,30 @@ pub fn owner_ask_input_schema() -> Value {
             "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
             "background": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_BACKGROUND_BYTES, "description": "Optional. What the person needs to decide well when it is not obvious, in Markdown: what you found, the evidence (a log line, a table, the files involved), and what each choice would really change. Shown as the Context section of the decision page, where ```mermaid diagrams and charts get room; leave it out for a quick choice."},
             "steps": {"type": "array", "maxItems": MAX_ASK_STEPS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_STEP_BYTES}, "description": "Optional. What you did to get to this question, one short line each, in order."},
-            "assumptions": {"type": "array", "maxItems": MAX_ASK_ASSUMPTIONS, "items": {"type": "object", "properties": {"text": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One thing you took for granted in asking, in one line, such as \"Webhooks are on for this repo\"."}, "basis": {"type": "string", "enum": ["guess", "fact"], "description": "guess when you supposed it; fact when you found it (a file, a setting, a log)."}}, "required": ["text", "basis"], "additionalProperties": false}, "description": "Optional. What the question rests on that the person may know better. Each is shown with Not true, which sends the question back to you with their correction instead of an answer."},
+            "assumptions": {
+                "type": "array",
+                "maxItems": MAX_ASK_ASSUMPTIONS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One thing you took for granted in asking, in one line, such as \"Webhooks are on for this repo\"."},
+                        "basis": {"type": "string", "enum": ["guess", "fact", "rule"], "description": "guess when you supposed it; fact when you found it (a file, a setting, a log); rule when it rests on a confirmed project rule."},
+                        "rule": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string", "minLength": 1, "maxLength": nessa_conversation_core::project_rules::MAX_RULE_ID_BYTES},
+                                "rev": {"type": "integer", "minimum": 1}
+                            },
+                            "required": ["id", "rev"],
+                            "additionalProperties": false,
+                            "description": "Required when basis is rule: the confirmed project rule id and its exact current rev from project_rules or turn context. Omit for guess or fact."
+                        }
+                    },
+                    "required": ["text", "basis"],
+                    "additionalProperties": false
+                },
+                "description": "Optional. What the question rests on that the person may know better. Each is shown with Not true, which sends the question back to you with their correction instead of an answer."
+            },
             "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
         },
         "required": ["question", "choices", "recommended", "reason"],

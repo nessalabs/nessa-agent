@@ -2,12 +2,14 @@ import {
   addDaysIsoDate,
   createSampleWorkspaceItems,
   DEFAULT_COURSES,
+  exportWeakSpotsMarkdown,
   extractDatePart,
   isFixedTimeEvent,
   isOnTodayList,
   LIFE_ADMIN_COURSE_ID,
   type Course,
   type CourseId,
+  type WeakSpot,
   type WorkspaceItem,
 } from "../workspace"
 
@@ -632,4 +634,32 @@ const RESOURCES: Readonly<Record<CourseId, readonly Resource[]>> = {
 
 export function resourcesFor(courseId: CourseId): readonly Resource[] {
   return Object.hasOwn(RESOURCES, courseId) ? RESOURCES[courseId] : []
+}
+
+export function studySheet(
+  course: Course,
+  weakSpots: readonly WeakSpot[],
+): { readonly name: string; readonly content: string } {
+  const title = course.isLifeHub
+    ? courseName(course)
+    : `${course.code} ${courseName(course)}`
+  const spots = exportWeakSpotsMarkdown(
+    weakSpots.filter((spot) => spot.courseId === course.id),
+  ).replace(/^# Weak Spots\n\n/, "")
+  return {
+    name: `${title} study sheet.md`.replaceAll("/", "-"),
+    content: `# ${title}: study sheet\n\n${spots}\n`,
+  }
+}
+
+export interface SheetSave {
+  readonly requestId: string
+  readonly sheet: { readonly name: string; readonly content: string }
+}
+
+export function sheetSave(
+  failed: SheetSave | undefined,
+  fresh: () => SheetSave,
+): SheetSave {
+  return failed ?? fresh()
 }

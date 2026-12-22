@@ -6,13 +6,20 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   NessaRpcError,
   type AppCapability,
+  type AppUpdate,
+  type AppUpdateApproval,
   type AppServerRuntime,
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client"
-import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import {
+  AppNotPlacedError,
+  type InstalledAppsGateway,
+} from "../adapters/installed-apps-gateway"
 import { InstalledAppsProvider } from "./installed-apps-context"
 import { InstalledAppsTab, useInstallPage } from "./installed-apps-tab"
+
+const DIGEST = "a".repeat(64)
 
 const host = vi.hoisted(() => ({
   canInstallApps: vi.fn(() => true),
@@ -51,6 +58,9 @@ beforeEach(() => {
   host.acceptAppSetup.mockReset().mockResolvedValue(undefined)
   setUpAnswer = false
   sheetsShown.length = 0
+  updating.onCheck = false
+  updating.turnedOff = []
+  updating.review = {}
   host.openInstalledApp.mockReset().mockResolvedValue(undefined)
   host.placeInstalledApp.mockReset().mockResolvedValue(undefined)
   host.removeInstalledApp.mockReset().mockResolvedValue(undefined)
@@ -96,6 +106,12 @@ function checked(
   }
 }
 
+const updating: {
+  onCheck: boolean
+  turnedOff: AppCapability[]
+  review: Partial<CheckedAppPackage["review"]>
+} = { onCheck: false, turnedOff: [], review: {} }
+
 /** A gateway that keeps what it installs, as the real one does. */
 function keeping() {
   const installed = new Map<string, InstalledApp>()
@@ -112,17 +128,37 @@ function keeping() {
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
       expect(digest).toBe("a".repeat(64))
-      const app = { appId: "notes", packageVersion: "1.0.0" }
+      const app = { appId: "notes", packageVersion: "1.0.0", digest: DIGEST }
       installed.set(app.appId, app)
       return app
     }),
+    update: vi.fn(
+      async (
+        _pkg: CheckedAppPackage["package"],
+        _requestId: string,
+        approval?: AppUpdateApproval,
+      ): Promise<AppUpdate> => {
+        const review = { ...checked("notes", "1.1.0").review, ...updating.review }
+        const app = { appId: "notes", packageVersion: "1.1.0", digest: review.digest }
+        if (approval === undefined && !updating.onCheck)
+          return { kind: "asked", review, turnedOff: updating.turnedOff }
+        installed.set(app.appId, app)
+        return { kind: "updated", app, review }
+      },
+    ),
     installed: vi.fn(async () => [...installed.values()]),
     read: vi.fn(async (appId: string) => checked(appId, "1.0.0", servers.get(appId))),
     uninstall: vi.fn(async (appId: string) => {
       installed.delete(appId)
     }),
+    catalogue: vi.fn(async () => []),
+    catalogueRead: vi.fn(async (appId: string) => checked(appId, "1.0.0")),
     setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
-      const current = installed.get(appId) ?? { appId, packageVersion: "1.0.0" }
+      const current = installed.get(appId) ?? {
+        appId,
+        packageVersion: "1.0.0",
+        digest: DIGEST,
+      }
       const updated = { ...current, mountedSidebar: sidebar }
       installed.set(appId, updated)
       return updated
@@ -420,12 +456,14 @@ it("says the chats an app started, and Stop ends the ones still running", async 
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 3,
     running: 2,
   })
   gateway.installed_.set("maps", {
     appId: "maps",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 0,
     running: 0,
   })
@@ -456,6 +494,7 @@ it("asks the gateway to stop an app's chats even when none showed running", asyn
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     conversations: 1,
     running: 0,
   })
@@ -518,8 +557,16 @@ it("installs a published page through the same steps as New app, and nothing on 
 
 it("shows switches only for what an app asks for on this computer, and turns them through the host", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
-  gateway.installed_.set("todo", { appId: "todo", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  gateway.installed_.set("todo", {
+    appId: "todo",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   let granted = ["notifications", "tray"]
   host.installedAppGrants.mockImplementation(async (appId: string) =>
     appId === "notes"
@@ -551,7 +598,11 @@ it("shows switches only for what an app asks for on this computer, and turns the
 
 it("says why a switch did not turn, and shows what the host holds after", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   // The host took the grant away but could not keep its audit line.
   let granted = ["notifications"]
   host.installedAppGrants.mockImplementation(async () => ({
@@ -579,7 +630,11 @@ it("says why a switch did not turn, and shows what the host holds after", async 
 
 it("hands no credential to a program this computer has not let run, and asks before it does", async () => {
   const gateway = keeping()
-  gateway.installed_.set("notes", { appId: "notes", packageVersion: "1.0.0" })
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
   gateway.servers_.set("notes", "node")
   let granted: string[] = []
   host.installedAppGrants.mockImplementation(async () => ({
@@ -689,11 +744,13 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
   gateway.installed_.set("notes", {
     appId: "notes",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     setup: { step: "row", trust: "local" },
   })
   gateway.installed_.set("maps", {
     appId: "maps",
     packageVersion: "1.0.0",
+    digest: DIGEST,
     setup: { step: "live", trust: "local" },
   })
   draw(gateway)
@@ -706,4 +763,212 @@ it("[PLUGIN-013|unit|unset-not-opened] offers no Open or Pin for an app whose se
   expect(container.querySelector('[data-installed-app-uninstall="notes"]')).not.toBeNull()
   expect(container.querySelector('[data-installed-app-open="maps"]')).not.toBeNull()
   expect(container.querySelector('[data-installed-app-mount="maps"]')).not.toBeNull()
+})
+
+function probeInstallPage(gateway: InstalledAppsGateway) {
+  const probe: { install: ReturnType<typeof useInstallPage> } = { install: undefined }
+  function Probe() {
+    probe.install = useInstallPage()
+    return null
+  }
+  return {
+    probe,
+    draw: () =>
+      act(async () =>
+        root.render(
+          <InstalledAppsProvider gateway={gateway} requestId={() => "u"} installable>
+            <Probe />
+          </InstalledAppsProvider>,
+        ),
+      ),
+  }
+}
+
+it("[PLUGIN-005|test|local-update-asks-again] shows the setup sheet again for a local app's new version, opened with what the person left off", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.review = {
+    requestedCapabilities: ["list", "send"],
+    desktop: ["notifications", "tray"],
+    digest: "b".repeat(64),
+  }
+  updating.turnedOff = ["send"]
+  host.installedAppGrants.mockResolvedValue({
+    requested: ["notifications"],
+    granted: [],
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const cancelled = probe.install?.("notes", "PGgxPg==")
+  await settle()
+  const sheet = document.querySelector("[data-setup-sheet]")
+  expect(sheet?.getAttribute("data-setup-purpose")).toBe("update")
+  expect(document.querySelector("[data-setup-trust]")?.textContent).toBe(
+    "Local app · not checked by Nessa",
+  )
+  const switched = (name: string) =>
+    document
+      .querySelector(`[data-setup-ask="${name}"] [role="switch"]`)
+      ?.getAttribute("aria-checked")
+  expect(switched("list")).toBe("true")
+  expect(switched("send")).toBe("false")
+  expect(switched("notifications")).toBe("false")
+  expect(switched("tray")).toBe("true")
+  expect(document.querySelector("[data-setup-place]")).toBeNull()
+  setUpAnswer = false
+  await answerSheets()
+  await expect(cancelled).resolves.toBe(false)
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+  expect(gateway.update).toHaveBeenLastCalledWith(expect.anything(), "u")
+  expect(host.acceptAppSetup).not.toHaveBeenCalled()
+  expect(host.openInstalledApp).not.toHaveBeenCalled()
+  expect(gateway.install).not.toHaveBeenCalled()
+
+  setUpAnswer = true
+  const accepted = probe.install?.("notes", "PGgxPg==")
+  await answerSheets()
+  await expect(accepted).resolves.toBe(true)
+  expect(gateway.update).toHaveBeenLastCalledWith(expect.anything(), "u", {
+    reviewedDigest: "b".repeat(64),
+    turnedOff: ["send"],
+  })
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
+    expect.objectContaining({ appId: "notes", digest: "b".repeat(64) }),
+    expect.anything(),
+    ["tray"],
+  )
+  expect(gateway.install).not.toHaveBeenCalled()
+})
+
+it("installs a version on its check alone with no sheet, keeping this computer's grants", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.onCheck = true
+  updating.review = { desktop: ["notifications"], trust: "team", digest: "c".repeat(64) }
+  host.installedAppGrants.mockResolvedValue({
+    requested: ["notifications", "tray"],
+    granted: ["notifications", "tray"],
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const updated = probe.install?.("notes", "PGgxPg==")
+  await answerSheets()
+  await expect(updated).resolves.toBe(true)
+  expect(sheetsShown).toEqual([])
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+  expect(host.acceptAppSetup).toHaveBeenCalledWith(
+    expect.objectContaining({ appId: "notes", digest: "c".repeat(64) }),
+    expect.anything(),
+    ["notifications"],
+  )
+  expect(host.openInstalledApp).toHaveBeenCalled()
+})
+
+it("[PLUGIN-005|test|wider-update-asks-again] hands two overlapping updates to this computer in the order they were made", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.onCheck = true
+  let releaseFirst: () => void = () => undefined
+  host.installedAppGrants.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        releaseFirst = () => resolve({ requested: [], granted: [] })
+      }),
+  )
+  const order: string[] = []
+  const starters: string[] = ["a", "b"]
+  gateway.pageStarter.mockImplementation(async (appId: string, version: string) => {
+    const made = checked(appId, version)
+    return { ...made, package: { ...made.package, manifest: starters.shift() ?? "" } }
+  })
+  gateway.update.mockImplementation(async (pkg) => {
+    order.push(`update ${pkg.manifest}`)
+    const review = {
+      ...checked("notes", "1.1.0").review,
+      digest: pkg.manifest.padEnd(64, "0"),
+    }
+    return {
+      kind: "updated",
+      app: { appId: "notes", packageVersion: "1.1.0", digest: review.digest },
+      review,
+    }
+  })
+  host.acceptAppSetup.mockImplementation(async (review) => {
+    order.push(`accept ${(review as { digest: string }).digest.slice(0, 1)}`)
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const first = probe.install?.("notes", "a")
+  const second = probe.install?.("notes", "b")
+  await settle()
+  expect(order).toEqual(["update a"])
+  releaseFirst()
+  await settle()
+  await expect(first).resolves.toBe(true)
+  await expect(second).resolves.toBe(true)
+  expect(order).toEqual(["update a", "accept a", "update b", "accept b"])
+})
+
+it("[PLUGIN-005|test|wider-update-asks-again] opens no sheet for an update a replaced gateway answers late", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  const answering = gateway.update.getMockImplementation()
+  if (!answering) throw new Error("the gateway has no update")
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  gateway.update.mockImplementation(async (...asked) => {
+    await held
+    return answering(...asked)
+  })
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const updated = probe.install?.("notes", "PGgxPg==")
+  await settle()
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+  await probeInstallPage(keeping()).draw()
+  release()
+  setUpAnswer = true
+  await answerSheets()
+  await expect(updated).resolves.toBe(false)
+  expect(sheetsShown).toEqual([])
+  expect(gateway.update).toHaveBeenCalledTimes(1)
+})
+
+it("[PLUGIN-005|test|wider-update-asks-again] says an updated app is not placed here when this computer's grants can't be read", async () => {
+  const gateway = keeping()
+  gateway.installed_.set("notes", {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: DIGEST,
+  })
+  updating.onCheck = true
+  host.installedAppGrants.mockRejectedValue(new Error("disk"))
+  const { probe, draw } = probeInstallPage(gateway)
+  await draw()
+  await settle()
+  const refused = probe.install?.("notes", "PGgxPg==").catch((cause: unknown) => cause)
+  await settle()
+  expect(await refused).toBeInstanceOf(AppNotPlacedError)
 })

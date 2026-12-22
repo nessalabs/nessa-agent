@@ -67,6 +67,8 @@
   "directory.search": { "readOnly": true, "destructive": false },
   "directory.teams": { "readOnly": true, "destructive": false },
   "org.policy.set": { "readOnly": false, "destructive": false },
+  "apps.approveVersion": { "readOnly": false, "destructive": false },
+  "apps.blockSource": { "readOnly": false, "destructive": true },
   "guest.refresh": { "readOnly": false, "destructive": false },
   "guest.key": { "readOnly": false, "destructive": false },
   "guest.dial": { "readOnly": false, "destructive": false },
@@ -288,6 +290,18 @@
     "readOnly": true,
     "destructive": false
   },
+  "decision.setHelper": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "project.rules": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "rule.change": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.delete": {
     "readOnly": false,
     "destructive": true
@@ -471,6 +485,14 @@
     "destructive": false
   },
   "apps.read": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.catalogue": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "apps.catalogueRead": {
     "readOnly": true,
     "destructive": false
   },

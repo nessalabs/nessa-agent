@@ -1,8 +1,9 @@
 -- The Library's listing of every chat's artifacts (`artifact_listing.rs`,
 -- docs/state/services/gateway/artifact-index.md). A copy of the session
--- snapshots, written only by the drain. The file is a cache: one of another
--- version, or one SQLite cannot read, is removed and made again, and a new
--- file marks every chat owed before anything reads it (`seeded`).
+-- snapshots, written only by the drain. The file is a cache: one of a
+-- version no upgrade starts from, or one SQLite cannot read, is removed and
+-- made again, and a new file marks every chat owed before anything reads it
+-- (`seeded`).
 
 -- The file's identity, whether every chat has been marked owed in it, and
 -- its two sequences. A cursor carries the incarnation, so one from a file
@@ -43,6 +44,7 @@ CREATE TABLE artifact_listing (
     turn TEXT,
     seq INTEGER NOT NULL UNIQUE,
     recent_ms INTEGER NOT NULL,
+    app TEXT CHECK (app IS NULL OR actor_kind = 'person'),
     PRIMARY KEY (conversation, artifact)
 ) STRICT;
 CREATE INDEX artifact_listing_recent ON artifact_listing (recent_ms, seq);
@@ -56,4 +58,4 @@ CREATE TABLE artifact_opened (
 ) STRICT;
 CREATE INDEX artifact_opened_recent ON artifact_opened (person, opened_at_ms);
 CREATE INDEX artifact_opened_row ON artifact_opened (conversation, artifact);
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

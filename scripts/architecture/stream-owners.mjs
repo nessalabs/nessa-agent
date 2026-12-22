@@ -205,6 +205,21 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the catalogue of plugins the person could add",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/installed-apps/ui/use-app-catalogue.ts",
+        "src/desktop/installed-apps/adapters/installed-apps-gateway.ts",
+      ],
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\b(?:gateway|apps)\s*\.\s*catalogue(?:Read)?\s*\(/,
+      /["'`]apps\.catalogue(?:Read)?["'`]/,
+    ],
+  },
+  {
     stream: "the gateway's voice key, call, lease and read methods",
     owners: {
       "src/desktop/": "src/desktop/voice/adapters/voice-gateway.ts",
@@ -218,7 +233,8 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "the gateway's decision explain, log and overview methods",
+    stream:
+      "the gateway's decision explain, log, overview, rules and helper settings methods",
     owners: {
       "src/desktop/":
         "src/desktop/workspace/adapters/gateway/decision-insights-gateway.ts",
@@ -226,10 +242,40 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview)\s*\(/,
-      /["'`]decision\.(?:explain|log|overview)["'`]/,
-      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview)["'`]/,
+      /\bconversation\s*\.\s*(?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|setDecisionHelper)\s*\(/,
+      /["'`](?:decision\.(?:explain|log|overview|setHelper)|project\.rules|rule\.(?:change|changed))["'`]/,
+      /\bPick<\s*ConversationApi\s*,[^>]*["'`](?:explainDecision|decisionLog|decisionOverview|projectRules|changeRule|setDecisionHelper)["'`]/,
     ],
+  },
+  {
+    stream: "the gateway's stored MCP servers and what their list means",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/settings/ui/use-mcp-servers.ts",
+        "src/desktop/settings/ui/settings-wiring.tsx",
+        "src/desktop/settings/ui/integrations-tab.tsx",
+        "src/desktop/settings/model/mcp-servers.ts",
+      ],
+    },
+    fakes: [],
+    patterns: [/\bMcpServersContext\b/, /\bmcpServersReducer\b/],
+  },
+  {
+    stream: "each agent's native hooks choice",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/settings/ui/native-hooks-rows.tsx",
+        "src/desktop/settings/ui/settings-wiring.tsx",
+      ],
+    },
+    fakes: [],
+    patterns: [/\bNativeHooksContext\b/],
+  },
+  {
+    stream: "this computer's sign-in cookie helpers",
+    owners: { "src/desktop/": "src/desktop/settings/adapters/cookie-helpers-source.ts" },
+    fakes: [],
+    patterns: [/\bbrowserProfile\s*\(\s*\{\s*kind\s*:\s*["'`]helpers["'`]/],
   },
 ]
 

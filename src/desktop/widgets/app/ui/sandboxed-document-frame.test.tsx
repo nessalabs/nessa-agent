@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { sandboxMethods } from "../model/sandbox-methods"
+import {
+  SandboxedDocumentFrame,
+  pageCall,
+  pageListening,
+  type FrameBridgeLink,
+} from "./sandboxed-document-frame"
+
+const sandbox = {
+  url: "http://127.0.0.1:9999/proxy.html",
+  origin: "http://127.0.0.1:9999",
+}
+let root: Root
+let container: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement("div")
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+function recorder() {
+  const heard: unknown[][] = []
+  const said: string[] = []
+  const link: FrameBridgeLink = {
+    opened: () => said.push("opened"),
+    listening: () => said.push("listening"),
+    heard: (...call) => heard.push(call),
+    left: () => said.push("left"),
+  }
+  return { link, heard, said }
+}
+
+function say(data: unknown, source?: MessageEventSource | null) {
+  const frame = container.querySelector("iframe")
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data,
+        source: source === undefined ? frame?.contentWindow : source,
+        origin: sandbox.origin,
+      }),
+    )
+  })
+}
+
+function render(link: FrameBridgeLink, onCrashed?: () => void) {
+  act(() =>
+    root.render(
+      <SandboxedDocumentFrame
+        html="<p>app</p>"
+        title="App"
+        sandbox={sandbox}
+        bridge={link}
+        onCrashed={onCrashed}
+      />,
+    ),
+  )
+}
+
+describe("a mounted frame's calls (PLUGIN-003)", () => {
+  it("hears nessa/call only from its own frame, once a document is in it", () => {
+    const { link, heard, said } = recorder()
+    render(link, () => {})
+    const call = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: pageCall,
+      params: { method: "issue.create", params: { title: "Help" } },
+    }
+    say(call)
+    expect(heard).toEqual([])
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    expect(said).toEqual(["opened"])
+    say(call, window)
+    expect(heard).toEqual([])
+    say(call)
+    expect(heard).toEqual([[1, "issue.create", { title: "Help" }]])
+  })
+
+  it("says the document left when the proxy says so, and hears nothing after", () => {
+    const { link, heard, said } = recorder()
+    render(link, () => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({ jsonrpc: "2.0", method: sandboxMethods.appLeft, params: {} })
+    expect(said).toEqual(["opened", "left"])
+    say({
+      jsonrpc: "2.0",
+      id: 2,
+      method: pageCall,
+      params: { method: "issue.list", params: {} },
+    })
+    expect(heard).toEqual([])
+  })
+
+  it("passes no method for params that are not JSON", () => {
+    const { link, heard } = recorder()
+    render(link, () => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({
+      jsonrpc: "2.0",
+      id: 3,
+      method: pageCall,
+      params: { method: "issue.list", params: { at: Number.NaN } },
+    })
+    expect(heard).toEqual([[3, undefined, undefined]])
+  })
+
+  it("says the document left when the frame goes", () => {
+    const { link, said } = recorder()
+    render(link, () => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    act(() => root.render(<div />))
+    expect(said).toEqual(["opened", "left"])
+  })
+
+  it("says the document listens only once one is in it, and again to a new bridge", () => {
+    const first = recorder()
+    render(first.link, () => {})
+    say({ jsonrpc: "2.0", method: pageListening })
+    expect(first.said).toEqual([])
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({ jsonrpc: "2.0", method: pageListening }, window)
+    say({ jsonrpc: "2.0", method: pageListening })
+    expect(first.said).toEqual(["opened", "listening"])
+    const second = recorder()
+    render(second.link, () => {})
+    expect(second.said).toEqual(["opened", "listening"])
+  })
+
+  it("forgets that a document listened once it leaves", () => {
+    const first = recorder()
+    render(first.link, () => {})
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    say({ jsonrpc: "2.0", method: pageListening })
+    say({ jsonrpc: "2.0", method: sandboxMethods.appLeft, params: {} })
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    const second = recorder()
+    render(second.link, () => {})
+    expect(second.said).toEqual(["opened"])
+  })
+})

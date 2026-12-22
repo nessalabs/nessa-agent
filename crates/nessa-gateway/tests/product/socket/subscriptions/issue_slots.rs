@@ -163,6 +163,9 @@ async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
     let apps = crate::installed_apps::application::InstalledApps::new(
         Box::new(crate::installed_apps::infrastructure::SqliteAppStore::open(&folder.join("apps.sqlite3")).unwrap()),
         Arc::new(NoAudit),
+        Arc::new(crate::installed_apps::infrastructure::CedarAppVersionPolicy::new().unwrap()),
+        crate::product::listing_fits,
+        crate::product::catalogue_fits,
     );
     fixture.state = fixture
         .state

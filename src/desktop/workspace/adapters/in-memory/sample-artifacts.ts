@@ -195,6 +195,20 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
     own("document", "desktop-app", "Composer page mode threshold", 4 * 60_000),
   ),
   listedDoc(
+    "frost",
+    "11a0000000000000000000000000stu1",
+    "cells-study-sheet.md",
+    "Cells study sheet",
+    {
+      kind: "document",
+      reach: "own",
+      publisher: "person",
+      app: "student-workspace",
+      agoMs: 40 * 60_000,
+      chatTitle: "Cells study sheet",
+    },
+  ),
+  listedDoc(
     "split-panes",
     "11a0000000000000000000000000pan1",
     "pane-layout-notes.md",

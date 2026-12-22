@@ -306,6 +306,50 @@
   display: none;
 }
 
+.workspace-window:has(.project-page[data-stripless]) {
+  --project-corner-gap: 4px;
+}
+
+.project-page[data-stripless] > .project-tab-body {
+  margin-top: calc(
+    (var(--desktop-titlebar-height) - var(--desktop-control-size)) / 2 -
+      var(--project-corner-gap) - 1px
+  );
+}
+
+.project-page[data-stripless] .project-browser .workspace-browser-toolbar {
+  padding-block: var(--project-corner-gap);
+  padding-left: var(--project-corner-gap);
+}
+
+.workspace-window:has(.project-page[data-stripless])
+  .workspace-titlebar-extra:last-child {
+  padding-right: calc(var(--desktop-gutter) + 1px + var(--project-corner-gap) - 8px);
+}
+
+.workspace-window:has(.project-page[data-stripless])
+  .workspace-titlebar-extra
+  .issues-add {
+  border-radius: calc(var(--radius-lg) - 1px - var(--project-corner-gap));
+}
+
+.workspace[data-panes-alone]
+  .project-page[data-stripless]
+  .project-browser
+  .workspace-browser-toolbar {
+  padding-left: var(--desktop-titlebar-safe-start);
+}
+
+.workspace[data-panel="closed"]
+  .project-page[data-stripless]
+  .project-browser
+  .workspace-browser-toolbar {
+  padding-right: calc(
+    6px + var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) +
+      var(--desktop-gutter)
+  );
+}
+
 .project-tabs-space {
   flex: 1;
   align-self: stretch;
@@ -995,10 +1039,6 @@ body.is-parking * {
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: var(--foreground);
   font: inherit;
-}
-
-.project-page[data-stripless] > .project-tab-body {
-  margin-top: 8px;
 }
 
 .project-page:has(> .project-drop-hint) {

@@ -589,6 +589,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             deleted,
             created_by,
             asked_of,
+            made_for,
         } => {
             let mut attributes = owned(owner)?.to_vec();
             attributes.extend([
@@ -600,6 +601,9 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             }
             if let Some(asked_of) = asked_of {
                 attributes.push(("askedOf", string(asked_of)));
+            }
+            if let Some(app) = made_for {
+                attributes.push(("madeFor", string(app.as_str())));
             }
             entity(
                 "NessaConversation::Conversation",
@@ -825,6 +829,11 @@ fn context(
         let mut fields = vec![
             ("actor", string(settle.actor.as_str())),
             ("kind", string(settle.kind.as_str())),
+            ("askKind", string(settle.ask_kind.as_str())),
+            (
+                "staleRuleBasis",
+                RestrictedExpression::new_bool(settle.stale_rule_basis),
+            ),
         ];
         if let Some(pick) = settle.auto_pick {
             let mut facts = vec![
@@ -876,6 +885,15 @@ fn context(
             fields.push(("settledAtMs", long(settled_at_ms)?));
         }
         pairs.push(("explain".to_owned(), record(fields)?));
+    }
+    if let Some(rule_change) = ask.request.rule_change {
+        pairs.push((
+            "ruleChange".to_owned(),
+            record([
+                ("actor", string(rule_change.actor.as_str())),
+                ("operation", string(rule_change.operation.as_str())),
+            ])?,
+        ));
     }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
@@ -936,18 +954,19 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
 /// The Nessa tools a turn a share started may call, each decided by the
 /// share of the person who started it (`share.turn_tools`), never by the
 /// name the chat was opened in.
-const SHARED_TURN_ACTIONS: [AccessAction; 6] = [
+const SHARED_TURN_ACTIONS: [AccessAction; 7] = [
     AccessAction::ReadTurns,
     AccessAction::AskOwner,
     AccessAction::PublishFile,
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::ProjectRulesRead,
 ];
 
 /// The actions a share's use is asked for, which the chat's agent
 /// credential decides with it.
-const BILLED_ACTIONS: [AccessAction; 8] = [
+const BILLED_ACTIONS: [AccessAction; 9] = [
     AccessAction::Drive,
     AccessAction::Settle,
     AccessAction::ReadTurns,
@@ -956,6 +975,7 @@ const BILLED_ACTIONS: [AccessAction; 8] = [
     AccessAction::ChangesRead,
     AccessAction::ChangesGuideWrite,
     AccessAction::PlanWrite,
+    AccessAction::ProjectRulesRead,
 ];
 
 fn shared<'a>(ask: &'a AccessAsk<'_>) -> Option<(&'a OrganizationId, SharedKind, String)> {

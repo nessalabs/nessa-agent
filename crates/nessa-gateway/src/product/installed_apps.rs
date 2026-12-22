@@ -29,27 +29,32 @@ use std::sync::{Arc, Mutex};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::installed_apps::application::{
-    admits_use, caller_of, AppActivity, AppConversations, AppsError, Checked, Installed,
-    IssuedAppCredential, Review, SetupChoice,
+    admits_use, caller_of, AppActivity, AppConversations, ApprovalChange, AppsError,
+    CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
+    UpdateOutcome,
 };
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{fits_inline, DesktopRequest, InlineAsset, InlinePackage, ServerRuntime};
+use nessa_apps_core::source::AppSource;
 use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer,
-    AppServerRuntime, AppSetupView, AppTransfer, AppTrust, AppsErrorCode, AppsInstallParams,
-    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
-    AppsPackageResult, AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams,
-    AppsRevokeCredentialsResult, AppsSetMountedParams, AppsSetMountedResult,
-    AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams, AppsStopParams,
-    AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
-    AppsUninstallResult, InstalledApp,
+    AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppDesktopRequest, AppPackage,
+    AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer, AppTrust,
+    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
+    AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
+    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
+    AppsIssueCredentialResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
+    AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsSetMountedParams,
+    AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult, AppsStarterParams,
+    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
+    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
+    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, AppsUpdateParams,
+    AppsUpdateResult, InstalledApp,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;
@@ -86,12 +91,16 @@ pub(super) async fn dispatch(
                 AppServerRuntime::Bun => ServerRuntime::Bun,
             });
             let checked = match (params.page, params.page_transfer, server) {
-                (None, None, server) => apps.starter(params.app_id, params.package_version, server),
+                (None, None, server) => {
+                    apps.starter(params.app_id, params.package_version, server)
+                        .await
+                }
                 (Some(page), None, None) => {
                     let Ok(page) = STANDARD.decode(page) else {
                         return failure(&id, "invalid_request");
                     };
                     apps.page_starter(params.app_id, params.package_version, &page)
+                        .await
                 }
                 (None, Some(transfer), None) => {
                     let page = match held_bytes(state, &transfer) {
@@ -99,6 +108,7 @@ pub(super) async fn dispatch(
                         Err(code) => return failure(&id, code),
                     };
                     apps.page_starter(params.app_id, params.package_version, &page)
+                        .await
                 }
                 _ => return failure(&id, "invalid_request"),
             };
@@ -115,7 +125,7 @@ pub(super) async fn dispatch(
                 Ok(package) => package,
                 Err(code) => return failure(&id, code),
             };
-            match apps.review(&package) {
+            match apps.review(&package).await {
                 Ok(review) => success(&id, &wire_review(review)),
                 Err(error) => failure(&id, code(error).as_str()),
             }
@@ -191,6 +201,57 @@ pub(super) async fn dispatch(
                 },
             )
         }
+        "apps.update" => {
+            let Some(params) = decode::<AppsUpdateParams>(&frame) else {
+                return failure(&id, "invalid_request");
+            };
+            let approval = match (params.reviewed_digest, params.turned_off) {
+                (Some(reviewed_digest), turned_off) => Some(UpdateApproval {
+                    reviewed_digest,
+                    turned_off: turned_off
+                        .iter()
+                        .flatten()
+                        .map(granted_capability)
+                        .collect(),
+                }),
+                (None, None) => None,
+                (None, Some(_)) => return failure(&id, "invalid_request"),
+            };
+            let package = match named_package(state, params.package, params.transfer) {
+                Ok(package) => package,
+                Err(code) => return failure(&id, code),
+            };
+            let outcome = apps
+                .update(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    &package,
+                    approval,
+                )
+                .await;
+            match outcome {
+                Ok(UpdateOutcome::Updated { app, setup, review }) => success(
+                    &id,
+                    &AppsUpdateResult {
+                        request_id: params.request_id,
+                        review: wire_review(review),
+                        app: Some(wire_app(app, None, Some(setup), setup_runs)),
+                        turned_off: None,
+                    },
+                ),
+                Ok(UpdateOutcome::Asked { review, turned_off }) => success(
+                    &id,
+                    &AppsUpdateResult {
+                        request_id: params.request_id,
+                        review: wire_review(review),
+                        app: None,
+                        turned_off: Some(turned_off.into_iter().map(wire_capability).collect()),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
         "apps.installed" => {
             if !(frame.params.is_null() || frame.params == json!({})) {
                 return failure(&id, "invalid_request");
@@ -236,6 +297,34 @@ pub(super) async fn dispatch(
                 Err(error) => failure(&id, code(error).as_str()),
             }
         }
+        "apps.catalogue" => {
+            if !(frame.params.is_null() || frame.params == json!({})) {
+                return failure(&id, "invalid_request");
+            }
+            match apps.catalogue().await {
+                Ok(entries) => success(
+                    &id,
+                    &AppsCatalogueResult {
+                        entries: entries.into_iter().filter_map(wire_entry).collect(),
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.catalogueRead" => {
+            let Some((app, digest)) = decode::<AppsCatalogueReadParams>(&frame).and_then(|p| {
+                if !is_digest(&p.digest) {
+                    return None;
+                }
+                Some((ExtensionAppId::new(p.app_id).ok()?, p.digest))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps.catalogue_read(app, digest).await {
+                Ok(checked) => answer_package(state, &id, checked),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
         "apps.uninstall" => {
             let Some((params, app)) = decode::<AppsUninstallParams>(&frame).and_then(|p| {
                 let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
@@ -257,6 +346,76 @@ pub(super) async fn dispatch(
                     &AppsUninstallResult {
                         request_id: params.request_id,
                         app_id,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.approveVersion" => {
+            let Some((params, app)) = decode::<AppsApproveVersionParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 || !is_digest(&p.digest) {
+                    return None;
+                }
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            let change = match (params.approved, params.package, params.transfer) {
+                (false, None, None) => ApprovalChange::Withdraw,
+                (true, package, transfer) if package.is_some() != transfer.is_some() => {
+                    match named_package(state, package, transfer) {
+                        Ok(package) => ApprovalChange::Approve(package),
+                        Err(code) => return failure(&id, code),
+                    }
+                }
+                _ => return failure(&id, "invalid_request"),
+            };
+            match apps
+                .approve_version(
+                    caller_of(session),
+                    params.request_id.clone(),
+                    app,
+                    params.digest,
+                    change,
+                )
+                .await
+            {
+                Ok(changed) => success(
+                    &id,
+                    &AppsApproveVersionResult {
+                        request_id: params.request_id,
+                        changed,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.blockSource" => {
+            let Some((params, source)) = decode::<AppsBlockSourceParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 {
+                    return None;
+                }
+                let source = AppSource::new(p.source.clone()).ok()?;
+                Some((p, source))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps
+                .block_source(
+                    caller_of(session),
+                    conversations,
+                    params.request_id.clone(),
+                    source,
+                    params.blocked,
+                )
+                .await
+            {
+                Ok(ended) => success(
+                    &id,
+                    &AppsBlockSourceResult {
+                        request_id: params.request_id,
+                        ended,
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -660,17 +819,10 @@ fn wire_review(review: Review) -> AppReview {
                 ServerRuntime::Bun => AppServerRuntime::Bun,
             },
         }),
-        desktop: review
-            .desktop
-            .into_iter()
-            .map(|request| match request {
-                DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
-                DesktopRequest::Notifications => AppDesktopRequest::Notifications,
-                DesktopRequest::Tray => AppDesktopRequest::Tray,
-            })
-            .collect(),
+        desktop: review.desktop.into_iter().map(wire_desktop).collect(),
         place: review.place.map(str::to_owned),
         trust: wire_trust(review.trust),
+        source: review.source,
     }
 }
 
@@ -683,12 +835,89 @@ fn wire_app(
     InstalledApp {
         app_id: app.app_id,
         package_version: app.package_version,
+        digest: app.digest,
+        source: app.source,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
         mounted_sidebar: (app.mounted_sidebar && admits_use(setup.as_ref(), setup_runs))
             .then_some(true),
         setup: setup.map(wire_setup),
     }
+}
+
+pub fn listing_fits(listed: &[Installed]) -> bool {
+    let most = Some(AppActivity {
+        conversations: u64::MAX,
+        running: u64::MAX,
+    });
+    let apps = listed
+        .iter()
+        .cloned()
+        .map(|app| InstalledApp {
+            mounted_sidebar: Some(true),
+            setup: Some(AppSetupView {
+                step: crate::installed_apps::application::step_name(
+                    nessa_apps_core::setup::SetupStep::Project,
+                )
+                .to_owned(),
+                project_id: Some(format!("ch_{}", "a".repeat(10))),
+                trust: AppTrust::Blocked,
+            }),
+            ..wire_app(app, most, None, false)
+        })
+        .collect();
+    success(&"\u{1}".repeat(256), &AppsInstalledResult { apps })
+        .to_wire_text()
+        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
+}
+
+fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
+    use nessa_apps_core::update::VersionTrust;
+    let trust = match entry.trust {
+        VersionTrust::MadeByNessa => AppCatalogueTrust::Nessa,
+        VersionTrust::ApprovedByTeam => AppCatalogueTrust::Team,
+        VersionTrust::Local | VersionTrust::Blocked => return None,
+    };
+    Some(AppCatalogueEntry {
+        app_id: entry.app_id,
+        name: entry.name,
+        package_version: entry.package_version,
+        digest: entry.digest,
+        description: entry.description,
+        trust,
+        requested_capabilities: entry
+            .requested_capabilities
+            .into_iter()
+            .map(wire_capability)
+            .collect(),
+        desktop: entry.desktop.into_iter().map(wire_desktop).collect(),
+    })
+}
+
+fn wire_desktop(request: DesktopRequest) -> AppDesktopRequest {
+    match request {
+        DesktopRequest::LocalCode => AppDesktopRequest::LocalCode,
+        DesktopRequest::Notifications => AppDesktopRequest::Notifications,
+        DesktopRequest::Tray => AppDesktopRequest::Tray,
+    }
+}
+
+pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
+    let entries = entries
+        .iter()
+        .cloned()
+        .filter_map(|entry| {
+            wire_entry(CatalogueEntry {
+                trust: nessa_apps_core::update::VersionTrust::MadeByNessa,
+                requested_capabilities: GrantedCapability::ALL.to_vec(),
+                desktop: DesktopRequest::ALL.to_vec(),
+                ..entry
+            })
+        })
+        .collect();
+    success(&"\u{1}".repeat(256), &AppsCatalogueResult { entries })
+        .to_wire_text()
+        .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
 }
 
 fn wire_setup(setup: nessa_app_package::AppSetup) -> AppSetupView {
@@ -740,5 +969,14 @@ fn code(error: AppsError) -> AppsErrorCode {
         AppsError::CredentialConflict => AppsErrorCode::AppCredentialConflict,
         AppsError::CredentialsUnavailable => AppsErrorCode::AppCredentialsUnavailable,
         AppsError::ConversationsUnavailable => AppsErrorCode::AppConversationsUnavailable,
+        AppsError::Blocked => AppsErrorCode::AppBlocked,
+        AppsError::TeamRulesFull => AppsErrorCode::AppTeamRulesFull,
     }
+}
+
+fn is_digest(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
