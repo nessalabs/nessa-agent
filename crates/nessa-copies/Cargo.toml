@@ -1,0 +1,35 @@
+[package]
+name = "nessa-copies"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Encrypted copies of artifacts in Nessa Cloud: sending them, removing them, and reading those of an offline computer"
+
+[dependencies]
+nessa-cloud-contract = { path = "../nessa-cloud-contract" }
+nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
+nessa-copies-core = { path = "../nessa-copies-core" }
+nessa-sql = { path = "../nessa-sql" }
+nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json"] }
+ring = "=0.17.14"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+url = "2"
+zeroize = "=1.9.0"
+
+[dev-dependencies]
+axum = "0.8"
+getrandom = "0.3"
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-postgres = { path = "../nessa-postgres" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "test-util"] }
+
+[lints]
+workspace = true
