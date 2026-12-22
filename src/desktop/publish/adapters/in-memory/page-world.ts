@@ -85,8 +85,9 @@ export function checkMayChange(
     refuse({ kind: "changed_since" })
 }
 
-function waitsForMerge({ clash }: HeldPage): boolean {
-  return clash !== null && clash.merge.kind !== "merged"
+function waitsForMerge({ clash }: HeldPage, version: number | undefined): boolean {
+  if (clash === null) return false
+  return clash.merge.kind !== "merged" || clash.merge.version !== version
 }
 
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
@@ -125,14 +126,17 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "update": {
       if (change.version !== held.newest.version) refuse({ kind: "gone" })
       if (page.state === "live" && !readyVersion(held)) refuse({ kind: "not_allowed" })
-      if (waitsForMerge(held)) refuse({ kind: "changed_since" })
+      if (waitsForMerge(held, change.version)) refuse({ kind: "changed_since" })
       const releaseId = tools.newId("release")
       const { version, what } = held.newest
       const release = { releaseId, version, by: tools.you, at: tools.now }
       return madeLive(held, { ...release, ...(what === undefined ? {} : { what }) })
     }
     case "make_live":
-      if (change.releaseId === page.draft?.releaseId && waitsForMerge(held))
+      if (
+        change.releaseId === page.draft?.releaseId &&
+        waitsForMerge(held, page.draft.version)
+      )
         refuse({ kind: "changed_since" })
       return change.releaseId === page.draft?.releaseId
         ? madeLive(withDraft(held, undefined), draftRelease(page.draft))
@@ -260,7 +264,7 @@ function madeLive(held: HeldPage, release: HeldPage["releases"][number]): HeldPa
       ? held.releases
       : [release, ...held.releases],
     liveId: release.releaseId,
-    clash: null,
+    clash: release.releaseId === held.liveId ? held.clash : null,
   }
 }
 

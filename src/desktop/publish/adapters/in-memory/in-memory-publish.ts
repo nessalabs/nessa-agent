@@ -41,6 +41,13 @@ export interface InMemoryPublish extends PublishSource {
 
 export const mergeTakes = 4_000
 const atOnce = 50
+const publishes: readonly PageChange["kind"][] = [
+  "update",
+  "make_live",
+  "publish_draft",
+  "make_public",
+  "make_private",
+]
 const dayLasts = 24 * 60 * 60_000
 
 export const dayAt = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -118,7 +125,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     pages.set(first.page.pageId, first)
   }
   const checkMayPublish = ({ page }: HeldPage, change: PageChange) => {
-    if (!["update", "make_live", "publish_draft"].includes(change.kind)) return
+    if (!publishes.includes(change.kind)) return
     if (page.state === "stopped") refuse({ kind: "page_stopped" })
     if (seed.stopped) refuse(seed.stopped)
   }

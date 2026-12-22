@@ -353,7 +353,7 @@ function plainPage(
     people,
     clash: null,
     contents: [],
-    visits: visits(at, [4, 2, 0, 3]),
+    visits: visits(at, [4]),
   }
 }
 
@@ -363,7 +363,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
     "Trip planner",
     "app",
     "trip-planner",
-    now - 4 * day,
+    now - 29 * day,
     tripPeople(scene),
   )
   const mine: ReadyVersion = { version: 4, what: "Total cost per person", at: now }
@@ -421,7 +421,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
         version: 1,
         what: "First version",
         by: you,
-        at: now - 4 * day,
+        at: now - 29 * day,
       },
     ],
     liveId: clash ? "trip-planner-4" : "trip-planner-3",

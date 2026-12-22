@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { CloudRefused, type CloudRefusal } from "../model/refusal"
+import { CloudRefused, mayHaveHappened, type CloudRefusal } from "../model/refusal"
 import { heldSource } from "./held-source"
 
 function world() {
@@ -18,7 +18,7 @@ function world() {
       return read
     },
     change: async (_id, change) => {
-      if (refusal?.kind !== "paused") value = change
+      if (!refusal || mayHaveHappened(refusal)) value = change
       if (refusal) throw new CloudRefused(refusal)
     },
     follow: (changed) => {
@@ -89,7 +89,7 @@ describe("a held source", () => {
     refuse({ kind: "unanswered" })
     source.send("second")
     await turns()
-    refuse({ kind: "paused" })
+    refuse({ kind: "offline" })
     expect(source.retry()).toBe(true)
     await turns()
     const { change } = source.view()

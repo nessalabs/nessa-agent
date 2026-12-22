@@ -78,13 +78,13 @@ stateDiagram-v2
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
 - **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them.
-  Required scenarios: going-private, going-public, other-mode, private-stays-private, servers-read
+  Required scenarios: going-private, going-public, other-mode, paused-mode, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
   Required scenarios: copy-states, every-page, locked-copies, one-place, published-among
 - **CLOUDUI-010**: Publishing, updating, drafts, going back, taking down and deleting act on the page the person saw. The page, its shared part and each person have their own change number, and a change over an older one is refused.
-  Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, deleted-page, go-back, two-versions, builder, draft, draft-checks, address-name, visit-span, visit-total
+  Required scenarios: first-publish, taken-address, stale-page, stale-parts, down-and-back, deleted-page, go-back, two-versions, builder, draft, draft-checks, clash-stays, address-name, visit-span, visit-total
 - **CLOUDUI-011**: The account key opens with the vault's recovery code or an approval. Both computers show one number once the other computer has answered, and the person confirms it on both. A request ends by itself. Servers may unlock only after the person says so.
   Required scenarios: recovery-code, approve-number, request-expired, request-ends, asking, asking-expired, servers, create, key-opens-copies, copies-need-a-key
 
