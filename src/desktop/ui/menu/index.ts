@@ -39,3 +39,4 @@ export {
   MenuSubContent,
   MenuSubTrigger,
 } from "./menu-parts"
+export { useAfterMenuCloses } from "./after-menu-closes"

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { Minus, Plus } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import {
@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
+  useAfterMenuCloses,
 } from "../ui/menu"
 import { useBrowserOverlay } from "./overlay-hold"
 import { pageZoom, zoomLabel } from "./page-zoom"
@@ -31,14 +32,17 @@ export type BrowserMenuActions = {
 
 export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
-  const chosen = useRef<(() => void) | null>(null)
-  const choose = (action: () => void) => () => {
-    chosen.current = action
-  }
+  const menu = useAfterMenuCloses()
   useBrowserOverlay(open)
   const { zoom, ready } = actions
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        menu.onOpenChange(next)
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <IconButton
           icon="moreHorizontal"
@@ -53,13 +57,7 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         sideOffset={6}
         className="workspace-browser-menu"
         data-browser-menu=""
-        onCloseAutoFocus={(event) => {
-          const action = chosen.current
-          chosen.current = null
-          if (!action) return
-          event.preventDefault()
-          action()
-        }}
+        onCloseAutoFocus={menu.onCloseAutoFocus}
       >
         <MenuItem disabled={!ready} onSelect={actions.onReload}>
           Reload
@@ -100,19 +98,21 @@ export function BrowserMenu(actions: BrowserMenuActions) {
           Print…
         </MenuItem>
         <MenuSeparator />
-        <MenuItem onSelect={choose(actions.onDownloads)}>Downloads</MenuItem>
-        <MenuItem onSelect={choose(actions.onPrivate)}>
+        <MenuItem onSelect={menu.choose(actions.onDownloads)}>Downloads</MenuItem>
+        <MenuItem onSelect={menu.choose(actions.onPrivate)}>
           {actions.private ? "Leave private browsing" : "Private browsing"}
         </MenuItem>
         {actions.onHistory ? (
-          <MenuItem onSelect={choose(actions.onHistory)}>History</MenuItem>
+          <MenuItem onSelect={menu.choose(actions.onHistory)}>History</MenuItem>
         ) : null}
-        <MenuItem onSelect={choose(actions.onClearData)}>Clear browsing data…</MenuItem>
+        <MenuItem onSelect={menu.choose(actions.onClearData)}>
+          Clear browsing data…
+        </MenuItem>
         <MenuSeparator />
         <MenuItem disabled={!ready} onSelect={actions.onOpenInBrowser}>
           Open in default browser
         </MenuItem>
-        <MenuItem onSelect={choose(actions.onSettings)}>Browser settings…</MenuItem>
+        <MenuItem onSelect={menu.choose(actions.onSettings)}>Browser settings…</MenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
