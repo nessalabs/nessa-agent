@@ -1,4 +1,6 @@
-use crate::admission::{adds_only_as, fits};
+use crate::admission::{
+    adds_only_as, fits, state_fits, state_growth, STATE_PER_CHANGE, STATE_PER_DOCUMENT,
+};
 
 #[kani::proof]
 #[kani::unwind(4)]
@@ -26,4 +28,19 @@ fn proof_livedoc_003_a_document_never_passes_its_limit() {
     kani::cover!(answer);
     kani::cover!(document.checked_add(added).is_none());
     assert_eq!(answer, document as u128 + added as u128 <= limit as u128);
+}
+
+#[kani::proof]
+fn proof_livedoc_010_a_history_never_passes_its_limit() {
+    let state: usize = kani::any();
+    let change: usize = kani::any();
+    let document: usize = kani::any();
+    let after = state.saturating_add(state_growth(change));
+    let limit = document as u128 * STATE_PER_DOCUMENT as u128;
+    kani::assume(limit < usize::MAX as u128);
+    kani::cover!(state_fits(after, document));
+    kani::cover!(!state_fits(after, document));
+    if state_fits(after, document) {
+        assert!(state as u128 + change as u128 * STATE_PER_CHANGE as u128 <= limit);
+    }
 }

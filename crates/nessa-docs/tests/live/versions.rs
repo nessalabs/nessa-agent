@@ -1,10 +1,14 @@
 use crate::world::{agent, edit, merges, person, whole, World, CAP};
-use nessa_docs::application::{DocMerge, LiveDocs};
-use nessa_docs::domain::{ConnectionEnd, DocRefusal};
-use nessa_docs::stand_ins::Fault;
+use async_trait::async_trait;
+use nessa_docs::application::{
+    DocMerge, DocVersions, LiveDocs, NewVersion, NewestVersion, VersionRefusal,
+};
+use nessa_docs::domain::{ConnectionEnd, DocId, DocRefusal};
+use nessa_docs::stand_ins::{Fault, MemoryVersions};
 use nessa_docs_core::saved_log::VersionBy;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
@@ -23,6 +27,41 @@ async fn spec_livedoc_008_done() {
         let made = world.versions.recorded(&world.doc);
         assert_eq!(made[0].contributors, [person("ana"), person("ben")]);
         assert_eq!(made[0].by, VersionBy::People);
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_008_who_typed_last_is_last() {
+    for merge in merges() {
+        let world = World::new(merge, "one");
+        let mut ana = world.join("ana").await;
+        let mut ben = world.join("ben").await;
+        world.types(&mut ana, "one", " two").await;
+        ben.catch_up().await;
+        world.types(&mut ben, "two", " three").await;
+        ana.catch_up().await;
+        world.types(&mut ana, "three", " four").await;
+        assert_eq!(world.live.done(ana.live()).await, Ok(2));
+        let made = world.versions.recorded(&world.doc);
+        assert_eq!(made[0].contributors, [person("ben"), person("ana")]);
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_008_an_emptied_document_at_the_cap() {
+    for merge in merges() {
+        let world = one_version_left(merge).await;
+        let mut ana = world.join("ana").await;
+        let clear = ana.splice(0, 2, "").unwrap();
+        world.send(&ana, &clear).await.unwrap();
+        let version = u32::try_from(CAP).unwrap();
+        assert_eq!(world.live.done(ana.live()).await, Ok(version));
+        for (cut, text) in [(0, "x"), (1, "")] {
+            let typed = ana.splice(0, cut, text).unwrap();
+            world.send(&ana, &typed).await.unwrap();
+        }
+        assert_eq!(world.live.done(ana.live()).await, Ok(version));
+        assert_eq!(world.versions.texts(&world.doc).len(), CAP);
     }
 }
 
@@ -267,5 +306,56 @@ async fn spec_livedoc_008_an_unchanged_text_at_the_cap() {
         let version = u32::try_from(CAP).unwrap();
         assert_eq!(world.live.done(ana.live()).await, Ok(version));
         assert_eq!(world.versions.texts(&world.doc).len(), CAP);
+    }
+}
+
+struct StorageFull {
+    versions: MemoryVersions,
+    asked: AtomicUsize,
+}
+
+#[async_trait]
+impl DocVersions for StorageFull {
+    async fn newest(&self, doc: &DocId) -> Result<NewestVersion, VersionRefusal> {
+        self.versions.newest(doc).await
+    }
+
+    async fn left(&self, doc: &DocId) -> Result<u32, VersionRefusal> {
+        self.versions.left(doc).await
+    }
+
+    async fn record(&self, _: &DocId, _: NewVersion) -> Result<u32, VersionRefusal> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Err(VersionRefusal::Capped)
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_008_no_storage_left_is_asked_once() {
+    for merge in merges() {
+        let mut world = World::new(merge, "one");
+        let full = Arc::new(StorageFull {
+            versions: world.versions.clone(),
+            asked: AtomicUsize::new(0),
+        });
+        world.ports.versions = full.clone();
+        world.live = Arc::new(LiveDocs::new(world.ports.clone()));
+        let asked = || full.asked.load(Ordering::SeqCst);
+        let mut ana = world.join("ana").await;
+        world.types(&mut ana, "one", " two").await;
+        for (minutes, times) in [(4, 0), (1, 1), (1, 1), (4, 2)] {
+            world.types(&mut ana, "two", "!").await;
+            world.clock.advance(minutes * VERSION_AFTER_MS / 5);
+            world.live.tick().await;
+            assert_eq!(asked(), times);
+        }
+        world.live.leave(ana.live()).await;
+        for _ in 0..3 {
+            world.live.tick().await;
+        }
+        assert_eq!(asked(), 3);
+        assert_eq!(world.text().await, "one two!!!!");
+        let edited = world.agent("r1", &[("one", "1")]).await;
+        assert_eq!(edited, Err(DocRefusal::SavedWithoutVersion));
     }
 }
