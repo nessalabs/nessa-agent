@@ -1657,6 +1657,24 @@ async fn spec_dhlp_012_a_change_removed_before_the_agent_read_it_leaves_the_deci
         .await
         .unwrap());
     assert_eq!(changes(&h).await, ["kept"]);
+    follow_up(&h, &receipts, &asking, "owner", "removed", &key('1'))
+        .await
+        .unwrap();
+    assert_eq!(
+        changes(&h).await,
+        ["kept"],
+        "a retried send does not bring a removed change back"
+    );
+    h.service
+        .stop_command(
+            receipts.clone(),
+            asking.clone(),
+            caller("org", "owner", "stop"),
+            "kept".into(),
+        )
+        .await
+        .unwrap();
+    assert!(changes(&h).await.is_empty());
 }
 
 #[tokio::test]

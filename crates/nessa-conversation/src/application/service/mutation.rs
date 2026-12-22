@@ -296,7 +296,7 @@ impl ConversationService {
         let follow_up = message.follow_up_of.clone().map(|ask| FollowUp {
             conversation: id.clone(),
             ask_id: ask,
-            by: access.answerer().clone(),
+            caller: access.clone(),
             execution: execution_id.clone(),
             text: message.text.clone(),
         });
@@ -451,6 +451,28 @@ impl ConversationService {
     /// under (`command`). A granted peer's stop is that peer's request. Two
     /// peers that reuse one request id do not share a command stream.
     pub async fn stop_command_as(
+        &self,
+        storage: Arc<dyn CreationStorage>,
+        id: ConversationId,
+        access: ConversationCaller,
+        command: ConversationCaller,
+        execution_id: String,
+    ) -> Result<MutationReceipt, MutationFailure<ConversationError>> {
+        let stopped = self
+            .stop_turn(
+                storage,
+                id.clone(),
+                access.clone(),
+                command,
+                execution_id.clone(),
+            )
+            .await;
+        self.drop_unread_follow_up(&id, &access, &execution_id)
+            .await;
+        stopped
+    }
+
+    async fn stop_turn(
         &self,
         storage: Arc<dyn CreationStorage>,
         id: ConversationId,

@@ -57,7 +57,8 @@ Sources:
 - A change of plan is an ordinary message that names its decision
   (`followUpOf`). The conversation keeps the whole message; the decision's row
   keeps its first 240 bytes, for the newest 16 changes.
-- A change removed from the queue before the agent reads it leaves the decision.
+- A change removed from the queue or stopped before the agent reads it leaves the
+  decision, and sending the same message again does not bring it back.
 - Only the person's own client can send a change. A grant to another gateway
   cannot, because its message is not the person's.
 - A change is kept after its message is sent. If the gateway stops or its store
