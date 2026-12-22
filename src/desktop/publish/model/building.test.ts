@@ -7,6 +7,7 @@ import {
 import {
   buildingAwaits,
   clashStep,
+  stepAfter,
   draftStep,
   mayBuild,
   nextDraft,
@@ -455,6 +456,37 @@ describe("whether the page still waits for a lost press", () => {
       page: { ...later.page, ready: { version: 9, at: 1 } },
     })
     expect(step).toMatchObject({ version: 9, publish: { version: 9, over: 3 } })
+  })
+
+  it("[BUILDUI-002|test|merged-through-the-gateway] only a newer version on the live page that was watched merging is the merged one", () => {
+    const at = (version: number, over: Partial<PublishedPage> = {}): Building => ({
+      page: { ...pageOf(cloud), ready: { version, at: 1 }, ...over },
+      clash: null,
+    })
+    const watching = (merge: PageClash["merge"]): Building => ({
+      ...at(4),
+      clash: clashWith(cloud, merge),
+    })
+    const merging = watching({ kind: "merging" })
+    expect(stepAfter(merging, at(5))).toMatchObject({
+      kind: "merged",
+      version: 5,
+      publish: { kind: "update", version: 5 },
+    })
+    const { ready: _published, ...upToDate } = at(5).page
+    const others: readonly [Building | null, Building][] = [
+      [null, at(5)],
+      [watching({ kind: "not_started" }), at(5)],
+      [watching({ kind: "failed" }), at(5)],
+      [merging, at(4)],
+      [merging, { page: upToDate, clash: null }],
+      [merging, at(5, { state: "down" })],
+      [merging, at(5, { pageId: "another" })],
+    ]
+    for (const [watched, building] of others)
+      expect(stepAfter(watched, building)).toEqual({ kind: "settled" })
+    const again = watching({ kind: "not_started" })
+    expect(stepAfter(merging, again)).toEqual(clashStep(again))
   })
 
   it("[BUILDUI-003|test|who-builds] only the owner and builders build", () => {
