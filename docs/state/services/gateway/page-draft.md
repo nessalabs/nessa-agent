@@ -14,7 +14,7 @@ model:
   config: tla/services/gateway/PageDraft.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T11:20:47.596Z
+  date: 2026-12-22T11:31:42.879Z
   config: tla/services/gateway/PageDraft.cfg
   modelDigest: 394bb6d4b6a8411a26d228ec6886dac63d582b2351c995f7b959d095f8a86074
   states: 1025
@@ -58,6 +58,7 @@ stateDiagram-v2
 | A new draft replaces the one someone is closing | The close does nothing |
 | Someone publishes while a draft is being tested | The draft stays open for testing, and can't go live |
 | Someone publishes between the check and the switch | The switch is refused |
+| An old window puts a draft live that was closed or replaced | It is refused. Only the draft there is, or a release that was live before, can go live |
 | An answer is lost | The same request is sent again, and changes nothing more |
 
 ## Rules the model checks

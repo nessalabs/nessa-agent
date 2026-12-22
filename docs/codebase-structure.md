@@ -3072,7 +3072,7 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders-core` | With no I/O: whether a version has a release in it, what taking the live version in does, when a merge waits, and when a draft may go live |
 | `crates/nessa-builders/src/domain` | Page links without their name, the one file of a page, digests and request ids, and the problems |
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
-| `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases, the audit files, and `stand_in` with faults a test can order |
+| `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
 
 ```text
@@ -3086,6 +3086,7 @@ application::ports
   Pages           ◀── infrastructure::WirePages ──▶ PagesWire, StandInPages
   Shelf           ◀── StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
+  KeptRequests    ◀── infrastructure::SqlReleaseRecords
   PageKeys        ◀── StandInKeys
   ReleaseMaker    ◀── StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit

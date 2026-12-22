@@ -54,6 +54,11 @@ The orders of steps are on two state pages:
   of the version the person saw. A newer one makes the answer `stale_change`.
 - **The draft says which live release it has in it.** Any builder may put it live
   while that is still the live one, without having the artifact here.
+- **A request is remembered.** Taking in, copying, trying out a draft and
+  removing someone write down what they are about to do before they do it. A
+  repeat does that same thing and gets the same answer, whatever happened to the
+  page since. The newest 2,000 are kept. The same id for something else is
+  refused.
 - **Who published in between is one lookup.** It reads the page, its live release
   and the name on the list. Publishing and drafts use the same one. When the
   name can't be read the answer still says that the page changed.
@@ -73,9 +78,9 @@ The orders of steps are on two state pages:
   Proof: `proof_pagebuild_001`
 - **PAGEBUILD-002** [provable]: Taking the live version in never covers versions that were never live, unless the person named the newest of them. A version that is no longer the newest is refused with the one that is. When the newest already has the live version in it, nothing is added, whatever was named.
   Proof: `proof_pagebuild_002`
-- **PAGEBUILD-003** [provable]: A merge waits exactly while the live version taken in over unpublished work is the newest version here.
+- **PAGEBUILD-003** [provable]: A merge waits exactly while the live version taken in over unpublished work is the newest version here. When another live version comes in on top of it, the same version still waits.
   Proof: `proof_pagebuild_003`
-- **PAGEBUILD-004** [provable]: A draft goes live only while the live release is the one it has in it, and it names one only when its version has it.
+- **PAGEBUILD-004** [provable]: A draft goes live only while it is still the draft and the live release is the one it has in it, and it names one only when its version has it. Any other release goes live again only when it was live before.
   Proof: `proof_pagebuild_004`
 - **PAGEBUILD-005** [model]: With builders publishing, editing and taking the live version in, in any order and with stops between any two steps, every edit that was ever live is in the live release, and nobody is told they are behind their own work.
   Model rules: gateway-page-builders#NobodyOverwritten, gateway-page-builders#HasIsTrue, gateway-page-builders#NothingHidden, gateway-page-builders#MineIsKnown
@@ -86,25 +91,25 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-008**: A release is written down before the switch. After a stop or a lost answer the gateway knows its own release when it is live, and asking again publishes no second time.
   Required scenarios: written-before-the-switch, a-lost-answer-is-not-behind, the-record-survives-a-restart, a-record-that-cannot-be-written
 - **PAGEBUILD-009**: Taking the live version in makes the artifact the first time, and later adds it as the next version. The same request answers the same version, also after a lost answer.
-  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live
+  Required scenarios: the-first-time-makes-the-artifact, it-becomes-the-next-version, the-same-request-again, unpublished-work-is-kept, over-a-version-that-is-not-the-newest, an-edit-lands-meanwhile, a-page-with-nothing-live, an-answer-names-the-release-it-took, a-request-is-for-one-thing, two-windows-make-one-artifact
 - **PAGEBUILD-010**: A page that is more than one file, too large, or whose bytes do not match their digest does not become an artifact, and nothing is written.
   Required scenarios: more-than-one-file, too-large, wrong-bytes
 - **PAGEBUILD-011**: Whatever follows # in a link is dropped before anything is sent, logged or recorded. A link that is not a page's own is refused and nothing is sent.
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link
 - **PAGEBUILD-012**: A copy is a new artifact with no page. When the owner does not allow copies the answer is `copies_off` and nothing is made.
-  Required scenarios: a-copy-has-no-page, copies-are-off, the-same-copy-again
+  Required scenarios: a-copy-has-no-page, copies-are-off, the-same-copy-again, the-same-copy-after-a-new-release
 - **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done. Closing another draft than the one there is `draft_not_found` and closes nothing.
-  Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, closing-an-older-draft
+  Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, the-same-draft-after-someone-published, closing-an-older-draft, a-closed-or-replaced-draft-does-not-go-live, a-draft-without-the-live-version-does-not-go-live
 - **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
   Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key
-- **PAGEBUILD-015**: Removing someone is done when Nessa pages has closed it for them. The key is taken back after that, and a failure there does not undo the removal. When Nessa pages does not answer, the key stays theirs and the caller is told it is not confirmed.
-  Required scenarios: removed-then-the-key, the-key-cannot-be-taken-back, removal-not-answered
+- **PAGEBUILD-015**: Removing someone is done when Nessa pages has closed it for them. The key is taken back after that, and a failure there does not undo the removal. When Nessa pages does not answer, the key stays theirs and the caller is told it is not confirmed; a repeat takes it back. Whose key it is is read first, and without that nothing is removed.
+  Required scenarios: removed-then-the-key, the-key-cannot-be-taken-back, removal-not-answered, whose-key-it-is-comes-first
 - **PAGEBUILD-016**: The whole list of a page is answered whole or as not known, never cut short.
   Required scenarios: many-pages-of-people, a-page-of-the-list-fails, a-list-that-never-ends
 - **PAGEBUILD-017**: Putting an earlier copy back keeps the content it replaces as a copy and names it. A page changed meanwhile refuses it.
   Required scenarios: puts-a-copy-back, changed-meanwhile, a-copy-that-is-gone
-- **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. An email address is not in it.
-  Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, no-email-in-the-audit
+- **PAGEBUILD-018**: Every change is written to the audit log before it is asked for and after it ended, with who asked, the page and what happened, also when it was refused or not confirmed. If the first record can't be written, nothing is asked. If the last one can't, the answer is that it is not confirmed. An email address is not in it.
+  Required scenarios: before-and-after, refused-is-recorded, audit-unavailable, an-ending-that-cannot-be-recorded-is-not-confirmed, no-email-in-the-audit
 - **PAGEBUILD-019**: The stand-in for Nessa pages and the adapter that builds each HTTP request pass the same tests, with answers that are slow, lost, refused and malformed.
   Required scenarios: same-answers, lost-answers, malformed-answers
 
@@ -119,6 +124,7 @@ the page and p people on the list:
 | Take in, copy | One file, at most the size an artifact may have |
 | Whole list | O(p), at most 200 pages of 50 |
 | Records for a page | One row per release made or taken in here |
+| Remembered requests | 2,000 rows |
 
 A person is waited for at Nessa pages at most as long as the HTTP client allows.
 No lock is held while it answers. Two requests for one page are put in order by
@@ -126,7 +132,7 @@ Nessa pages' revision and the artifact's newest version, not by this gateway.
 
 ## Plan
 
-- [x] `models` Both state pages, with twelve planted mistakes that the models catch.
+- [x] `models` Both state pages, with fourteen planted mistakes that the models catch.
 - [x] `core` `nessa-builders-core` with its proofs.
 - [x] `steps` `nessa-builders`: ports, stand-ins, the record of releases, people, taking in, copying, drafts and saves.
 - [x] `adapter` The same port tests on the stand-in and through the requests and answers of the contract. The HTTP client itself is the publishing part's.

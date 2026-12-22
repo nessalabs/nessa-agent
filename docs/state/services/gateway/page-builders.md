@@ -14,7 +14,7 @@ model:
   config: tla/services/gateway/PageBuilders.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T11:20:46.486Z
+  date: 2026-12-22T11:31:41.639Z
   config: tla/services/gateway/PageBuilders.cfg
   modelDigest: 1e23895675d1baea853bac6d45ff4bbb0368720a385d500539c27c96ae028160
   states: 684
@@ -42,6 +42,7 @@ stateDiagram-v2
     Behind --> UpToDate: live version taken in
     BehindChanged --> BehindChanged: publish / refused, says who published
     BehindChanged --> Merging: live version taken in over a named version
+    Merging --> Merging: another live version comes in on top
     Merging --> Changed: the agent wrote both changes into a new version
     Merging --> UpToDate: the builder keeps the live version
 ```
@@ -72,6 +73,9 @@ stateDiagram-v2
 | The answer to the switch is lost | The same request is sent again. The version is known to hold the live release, so nobody is told they are behind their own work |
 | The gateway stops after a release was made and before the switch | Visitors see no change. Publishing again works |
 | The gateway stops between writing the live version down and adding it | No version has its digest, so nothing changed. Taking it in again works |
+| Another version goes live while a merge waits | It is added on top, and the same version of the builder still waits to be merged |
+| The answer to taking it in is lost | The same request answers with the same version and release |
+| Two windows take it in for the first time | One artifact is made, and both get it |
 | The builder's agent writes while the live version is on its way | The version named is no longer the newest, so nothing is added |
 
 ## Rules the model checks
