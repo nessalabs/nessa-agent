@@ -77,7 +77,8 @@ stateDiagram-v2
 | A write from an earlier session lands late | The log refuses it: its owner number is old. |
 | Someone joins or leaves | The others are told who, and the person joining is told of each person there. Where someone's cursor is is passed on and never saved. |
 | Access ends | The person's connection closes in the same step. A later change from it is refused. The gateway asks again for everyone when a team's members change, and each minute for whatever else changed. |
-| Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
+| The session ended with something not yet in a version | The gateway opens the document again within a minute, and each minute until its version is made. |
+| Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. A session nobody told finds it when it asks access again. |
 
 A caller that goes away while a write is out leaves the session in `Saving`;
 the next event finds that and ends the session with `reload`.

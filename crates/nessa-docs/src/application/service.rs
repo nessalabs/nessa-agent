@@ -4,11 +4,15 @@ use super::session::{may, Session};
 use crate::domain::{Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, WriterId};
 use nessa_docs_core::edits::TextEdit;
 use nessa_docs_core::saved_log::EndReason;
+use nessa_timer::clock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use tokio::task::JoinHandle;
 
 const RECOVERY_PAGE: usize = 128;
+const PAGE_WAIT: Duration = Duration::from_secs(5);
+pub(super) const LOOK_AGAIN_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentEdit {
@@ -36,6 +40,28 @@ struct Slot {
     session: tokio::sync::Mutex<Option<Session>>,
     settling: tokio::sync::Mutex<()>,
     tending: tokio::sync::Mutex<()>,
+    look: Mutex<Option<Look>>,
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    at_ms: u64,
+    unsettled: bool,
+}
+
+impl Slot {
+    fn look(&self) -> MutexGuard<'_, Option<Look>> {
+        self.look.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn look_again(&self, now_ms: u64, unsettled: bool) {
+        let at_ms = now_ms.saturating_add(LOOK_AGAIN_MS);
+        *self.look() = Some(Look { at_ms, unsettled });
+    }
+
+    fn finished(&self) {
+        *self.look() = None;
+    }
 }
 
 pub struct LiveDocs {
@@ -46,6 +72,7 @@ pub struct LiveDocs {
 async fn opened<'a>(
     ports: &DocPorts,
     doc: &DocId,
+    slot: &Slot,
     session: &'a mut Option<Session>,
 ) -> Result<&'a mut Session, DocRefusal> {
     if session.as_mut().is_some_and(|open| open.ready().is_err()) {
@@ -53,7 +80,14 @@ async fn opened<'a>(
     }
     match session {
         Some(open) => Ok(open),
-        None => Ok(session.insert(Session::open(ports, doc).await?)),
+        None => {
+            slot.look_again(ports.clock.now_ms(), true);
+            let open = Session::open(ports, doc).await;
+            if let Err(DocRefusal::NotFound | DocRefusal::NotADocument) = &open {
+                slot.finished();
+            }
+            Ok(session.insert(open?))
+        }
     }
 }
 
@@ -119,7 +153,7 @@ impl LiveDocs {
         }
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        let session = opened(&self.ports, doc, &mut session).await?;
+        let session = opened(&self.ports, doc, &slot, &mut session).await?;
         let joined = session.join(caller, have).await?;
         Ok(JoinedDoc {
             live: LiveId {
@@ -180,11 +214,14 @@ impl LiveDocs {
             });
         }
         let slot = self.slot(doc);
-        opened(&self.ports, doc, &mut *slot.session.lock().await).await?;
-        self.settle(doc, &slot).await?;
+        opened(&self.ports, doc, &slot, &mut *slot.session.lock().await).await?;
+        match self.settle(doc, &slot).await {
+            Ok(()) | Err(DocRefusal::VersionCap) => {}
+            Err(refusal) => return Err(refusal),
+        }
         {
             let mut session = slot.session.lock().await;
-            let session = opened(&self.ports, doc, &mut session).await?;
+            let session = opened(&self.ports, doc, &slot, &mut session).await?;
             session.edit(edit).await?;
         }
         match self.settle(doc, &slot).await {
@@ -192,7 +229,7 @@ impl LiveDocs {
             Err(refusal) => return Err(refusal),
         }
         let mut session = slot.session.lock().await;
-        let session = opened(&self.ports, doc, &mut session).await?;
+        let session = opened(&self.ports, doc, &slot, &mut session).await?;
         match session.receipt(&edit.caller.author, &edit.request).await? {
             Some(receipt) => receipt.version.ok_or(DocRefusal::SavedWithoutVersion),
             None => Ok(session.version()),
@@ -202,7 +239,7 @@ impl LiveDocs {
     pub async fn text(&self, doc: &DocId) -> Result<String, DocRefusal> {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        Ok(opened(&self.ports, doc, &mut session).await?.text())
+        Ok(opened(&self.ports, doc, &slot, &mut session).await?.text())
     }
 
     pub async fn access_changed(&self, doc: Option<&DocId>, person: Option<&PersonId>) {
@@ -225,29 +262,41 @@ impl LiveDocs {
         if let Some(mut open) = session.take() {
             open.end(EndReason::Removed);
         }
-        self.forget(doc).await
+        self.forget(doc, &slot).await
     }
 
-    async fn forget(&self, doc: &DocId) -> Result<(), DocRefusal> {
-        self.ports.log.drop_doc(doc).await.map_err(|error| {
+    async fn forget(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
+        if let Err(error) = self.ports.log.drop_doc(doc).await {
             tracing::warn!(%doc, ?error, "a deleted document's log was not dropped");
-            DocRefusal::Unavailable
-        })
+            slot.look_again(self.ports.clock.now_ms(), false);
+            return Err(DocRefusal::Unavailable);
+        }
+        slot.finished();
+        Ok(())
     }
 
     pub async fn tick(self: &Arc<Self>) {
-        let tended = self.all().into_iter().map(|(doc, slot)| {
-            let live = self.clone();
-            tokio::spawn(async move { live.tend(&doc, &slot).await })
-        });
-        finish(tended.collect()).await;
+        finish(self.start_tick()).await;
+    }
+
+    pub(super) fn start_tick(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
         self.slots().retain(|_, slot| {
             Arc::strong_count(slot) > 1
+                || slot.look().is_some()
                 || slot
                     .session
                     .try_lock()
                     .is_ok_and(|session| session.is_some())
         });
+        self.start_tending(self.all())
+    }
+
+    fn start_tending(self: &Arc<Self>, slots: Vec<(DocId, Arc<Slot>)>) -> Vec<JoinHandle<()>> {
+        let tended = slots.into_iter().map(|(doc, slot)| {
+            let live = self.clone();
+            tokio::spawn(async move { live.tend(&doc, &slot).await })
+        });
+        tended.collect()
     }
 
     async fn tend(&self, doc: &DocId, slot: &Slot) {
@@ -256,12 +305,22 @@ impl LiveDocs {
         };
         {
             let mut session = slot.session.lock().await;
+            if session.is_none() {
+                self.look(doc, slot, &mut session).await;
+            }
             let Some(open) = session.as_mut() else {
                 return;
             };
             open.tend().await;
-            if open.is_over() {
+            if let Some(reason) = open.ended() {
                 *session = None;
+                match reason {
+                    EndReason::Reload => {}
+                    EndReason::Idle => slot.finished(),
+                    EndReason::Removed => {
+                        let _looked_at_again = self.forget(doc, slot).await;
+                    }
+                }
                 return;
             }
         }
@@ -270,9 +329,33 @@ impl LiveDocs {
         }
     }
 
+    async fn look(&self, doc: &DocId, slot: &Slot, session: &mut Option<Session>) {
+        let now = self.ports.clock.now_ms();
+        let Some(Look { at_ms, unsettled }) = *slot.look() else {
+            return;
+        };
+        if at_ms > now {
+            return;
+        }
+        let looked = match self.ports.versions.left(doc).await {
+            Ok(_) if unsettled => opened(&self.ports, doc, slot, session).await.map(|_| ()),
+            Ok(_) => {
+                slot.finished();
+                Ok(())
+            }
+            Err(VersionRefusal::Gone) => self.forget(doc, slot).await,
+            Err(refusal) => {
+                slot.look_again(now, unsettled);
+                Err(refusal.into())
+            }
+        };
+        if let Err(refusal) = looked {
+            tracing::warn!(%doc, ?refusal, "a live document could not be looked at");
+        }
+    }
+
     pub async fn recover(self: &Arc<Self>) -> Result<(), DocRefusal> {
         let mut after = None;
-        let mut recovered = Ok(());
         loop {
             let page = self.ports.log.docs(after.as_ref(), RECOVERY_PAGE).await;
             let page = page.map_err(|error| {
@@ -280,42 +363,25 @@ impl LiveDocs {
                 DocRefusal::Unavailable
             })?;
             let Some(last) = page.last() else {
-                return recovered;
+                return Ok(());
             };
             after = Some(last.doc.clone());
-            let started = page.into_iter().map(|logged| {
-                let live = self.clone();
-                tokio::spawn(async move {
-                    let one = live.recover_one(&logged).await;
-                    if let Err(refusal) = &one {
-                        let doc = &logged.doc;
-                        tracing::warn!(%doc, ?refusal, "a live document was not recovered");
-                    }
-                    one
-                })
+            let slots = page.into_iter().map(|LoggedDoc { doc, unsettled }| {
+                let slot = self.slot(&doc);
+                let mut look = slot.look();
+                let known = look.is_some_and(|look| look.unsettled);
+                *look = Some(Look {
+                    at_ms: 0,
+                    unsettled: unsettled || known,
+                });
+                drop(look);
+                (doc, slot)
             });
-            let started: Vec<_> = started.collect();
-            for one in started {
-                if !matches!(one.await, Ok(Ok(()) | Err(DocRefusal::NotADocument))) {
-                    recovered = Err(DocRefusal::Unavailable);
-                }
+            let tended = finish(self.start_tending(slots.collect()));
+            if clock::timeout(PAGE_WAIT, tended).await.is_err() {
+                tracing::warn!("a live document is still being recovered");
             }
         }
-    }
-
-    async fn recover_one(&self, logged: &LoggedDoc) -> Result<(), DocRefusal> {
-        let LoggedDoc { doc, unsettled } = logged;
-        match self.ports.versions.newest(doc).await {
-            Ok(_) => {}
-            Err(VersionRefusal::Gone) => return self.forget(doc).await,
-            Err(refusal) => return Err(refusal.into()),
-        }
-        if *unsettled {
-            let slot = self.slot(doc);
-            opened(&self.ports, doc, &mut *slot.session.lock().await).await?;
-            self.tend(doc, &slot).await;
-        }
-        Ok(())
     }
 
     async fn settle(&self, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {

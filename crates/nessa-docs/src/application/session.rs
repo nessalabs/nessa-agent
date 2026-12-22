@@ -3,7 +3,7 @@ use super::ports::{
     AccessAsk, DocLogError, DocPorts, LogEntry, MergeRefusal, MergedDoc, NewVersion, NewestVersion,
     OwedRecord, Receipt, SavedChange, VersionRefusal,
 };
-use super::service::AgentEdit;
+use super::service::{AgentEdit, LOOK_AGAIN_MS};
 use crate::domain::{
     Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId, SessionNumber, WriterId,
 };
@@ -53,6 +53,7 @@ pub(super) struct Session {
     text_bytes: usize,
     state_bytes: usize,
     without_room: bool,
+    access_asked_ms: u64,
     log_changes: u64,
     log_bytes: u64,
 }
@@ -149,6 +150,7 @@ impl Session {
             text_bytes: 0,
             state_bytes: 0,
             without_room: false,
+            access_asked_ms: ports.clock.now_ms(),
             log_changes: 0,
             log_bytes: 0,
         };
@@ -236,8 +238,8 @@ impl Session {
         self.connections.contains_key(&connection)
     }
 
-    pub(super) fn is_over(&self) -> bool {
-        self.log.ended().is_some()
+    pub(super) fn ended(&self) -> Option<EndReason> {
+        self.log.ended()
     }
 
     pub(super) fn text(&self) -> String {
@@ -556,9 +558,13 @@ impl Session {
         let owed = owed.into_iter().flat_map(|owed| owed.written);
         let later = std::mem::take(&mut self.unversioned);
         self.unversioned = owed.chain(later).collect();
+        self.is_without_room();
+        Ok(())
+    }
+
+    fn is_without_room(&mut self) {
         self.timer = VersionTimer::since(Some(self.ports.clock.now_ms()));
         self.without_room = true;
-        Ok(())
     }
 
     fn start_timer(&mut self) {
@@ -588,7 +594,11 @@ impl Session {
             return Ok(());
         }
         let text: Arc<str> = self.merged.text().into();
-        self.room_for_versions(&[&text]).await?;
+        let room = self.room_for_versions(&[&text]).await;
+        if room == Err(DocRefusal::VersionCap) {
+            self.is_without_room();
+        }
+        room?;
         let Some(write) = self.log.version()? else {
             return Ok(());
         };
@@ -806,7 +816,15 @@ impl Session {
             return;
         }
         self.sweep();
-        let due = self.timer.is_due(self.ports.clock.now_ms());
+        let now = self.ports.clock.now_ms();
+        if now.saturating_sub(self.access_asked_ms) >= LOOK_AGAIN_MS {
+            self.access_asked_ms = now;
+            self.access_changed(None).await;
+            if self.ended().is_some() {
+                return;
+            }
+        }
+        let due = self.timer.is_due(now);
         let mut capped = self.without_room;
         if due || (!self.has_writers() && !self.without_room) {
             if let Err(refusal) = self.version_typing().await {
@@ -845,7 +863,10 @@ impl Session {
         let reads = self.may(&caller, AccessAsk::Read).await;
         let writes = self.may(&caller, AccessAsk::Write).await;
         match (reads, writes) {
-            (Ok(false), _) => self.disconnect(id, ConnectionEnd::AccessEnded),
+            (Ok(false), _) => match self.ports.versions.left(&self.doc).await {
+                Err(VersionRefusal::Gone) => self.end(EndReason::Removed),
+                _ => self.disconnect(id, ConnectionEnd::AccessEnded),
+            },
             (Ok(true), Ok(writes)) if writes == could_write => {}
             _ => self.disconnect(id, ConnectionEnd::Reload),
         }

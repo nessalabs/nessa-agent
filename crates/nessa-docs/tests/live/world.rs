@@ -7,16 +7,26 @@ use nessa_docs::domain::{
     Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
 };
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
-use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge};
+use nessa_docs::stand_ins::{
+    Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions, PlainMerge,
+};
 use nessa_docs_core::edits::{Splice, TextEdit};
 use nessa_sql::{Epoch, SqlStore};
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 pub const CAP: usize = 8;
 pub const LIMIT: usize = 64 * 1024;
 
 pub fn merges() -> [Arc<dyn DocMerge>; 2] {
     [Arc::new(YrsMerge), Arc::new(PlainMerge)]
+}
+
+pub fn fails_after(faults: &Faults, calls: usize) {
+    for _ in 0..calls {
+        faults.push(Fault::Slow(Arc::new(Semaphore::new(1))));
+    }
+    faults.push(Fault::Offline);
 }
 
 pub fn person(name: &str) -> Author {
@@ -54,6 +64,7 @@ pub fn sqlite_log() -> (tempfile::TempDir, SqlDocLog) {
     (dir, SqlDocLog::new(store.unwrap()))
 }
 
+#[derive(Clone)]
 pub struct World {
     pub doc: DocId,
     pub log: MemoryDocLog,

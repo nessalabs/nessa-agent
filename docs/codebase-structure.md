@@ -3085,11 +3085,11 @@ People and agents edit one Markdown document at once through
 | --- | --- |
 | `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an agent's edits land, when a version is due, whose change it may be, and the limits |
 | `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
-| `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, and recovery at start |
+| `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, tending each document on its own, and which ones to look at again |
 | `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
 | `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
-| `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, the tick, and asking access again |
+| `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
 | `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |

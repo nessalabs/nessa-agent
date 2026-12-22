@@ -1,4 +1,4 @@
-use crate::world::{agent, edit, merges, person, whole, World, CAP};
+use crate::world::{agent, edit, fails_after, merges, person, whole, World, CAP};
 use async_trait::async_trait;
 use nessa_docs::application::{
     DocMerge, DocVersions, LiveDocs, NewVersion, NewestVersion, VersionRefusal, VersionsLeft,
@@ -295,6 +295,26 @@ async fn spec_livedoc_008_an_edit_saved_without_a_version() {
 }
 
 #[tokio::test]
+async fn spec_livedoc_008_a_repeated_edit_whose_version_no_longer_fits() {
+    let mut live_already = 0;
+    for merge in merges() {
+        for calls in 0..8 {
+            let world = one_version_left(merge.clone()).await;
+            fails_after(&world.versions.faults, calls);
+            let first = world.agent("r1", &[("n6", "n6 more")]).await;
+            if first != Err(DocRefusal::Unavailable) || world.text().await != "n6 more" {
+                continue;
+            }
+            live_already += 1;
+            world.versions.publish(&world.doc, "elsewhere");
+            let again = world.agent("r1", &[("n6", "n6 more")]).await;
+            assert_eq!(again, Err(DocRefusal::SavedWithoutVersion), "{calls}");
+        }
+    }
+    assert!(live_already > 1);
+}
+
+#[tokio::test]
 async fn spec_livedoc_008_an_unchanged_text_at_the_cap() {
     for merge in merges() {
         let world = one_version_left(merge).await;
@@ -311,17 +331,25 @@ async fn spec_livedoc_008_an_unchanged_text_at_the_cap() {
 
 struct StorageFull {
     versions: MemoryVersions,
+    says_so: bool,
     asked: AtomicUsize,
+    read: AtomicUsize,
 }
 
 #[async_trait]
 impl DocVersions for StorageFull {
     async fn newest(&self, doc: &DocId) -> Result<NewestVersion, VersionRefusal> {
+        self.read.fetch_add(1, Ordering::SeqCst);
         self.versions.newest(doc).await
     }
 
     async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal> {
-        self.versions.left(doc).await
+        let left = self.versions.left(doc).await?;
+        if !self.says_so {
+            return Ok(left);
+        }
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Ok(VersionsLeft { bytes: 0, ..left })
     }
 
     async fn record(&self, _: &DocId, _: NewVersion) -> Result<u32, VersionRefusal> {
@@ -332,16 +360,22 @@ impl DocVersions for StorageFull {
 
 #[tokio::test]
 async fn spec_livedoc_008_no_storage_left_is_asked_once() {
-    for merge in merges() {
+    for (merge, says_so) in merges()
+        .into_iter()
+        .flat_map(|m| [(m.clone(), false), (m, true)])
+    {
         let mut world = World::new(merge, "one");
         let full = Arc::new(StorageFull {
             versions: world.versions.clone(),
+            says_so,
             asked: AtomicUsize::new(0),
+            read: AtomicUsize::new(0),
         });
         world.ports.versions = full.clone();
         world.live = Arc::new(LiveDocs::new(world.ports.clone()));
         let asked = || full.asked.load(Ordering::SeqCst);
         let mut ana = world.join("ana").await;
+        let _rae = world.join("rae").await;
         world.types(&mut ana, "one", " two").await;
         for (minutes, times) in [(4, 0), (1, 1), (1, 1), (4, 2)] {
             world.types(&mut ana, "two", "!").await;
@@ -350,13 +384,20 @@ async fn spec_livedoc_008_no_storage_left_is_asked_once() {
             assert_eq!(asked(), times);
         }
         world.live.leave(ana.live()).await;
+        let read = full.read.load(Ordering::SeqCst);
         for _ in 0..3 {
             world.live.tick().await;
         }
         assert_eq!(asked(), 3);
+        assert_eq!(full.read.load(Ordering::SeqCst), read);
         assert_eq!(world.text().await, "one two!!!!");
-        let edited = world.agent("r1", &[("one", "1")]).await;
-        assert_eq!(edited, Err(DocRefusal::SavedWithoutVersion));
+        let refused = match says_so {
+            true => DocRefusal::VersionCap,
+            false => DocRefusal::SavedWithoutVersion,
+        };
+        for _ in 0..2 {
+            assert_eq!(world.agent("r1", &[("one", "1")]).await, Err(refused));
+        }
     }
 }
 
