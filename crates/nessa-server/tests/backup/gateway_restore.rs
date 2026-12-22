@@ -17,7 +17,8 @@ use async_trait::async_trait;
 use crate::backup::infrastructure::capture_namespace;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
-    merge_published_session, run_backup_restore, startup_authority, GatewayDeferredOpen,
+    lead_locally, merge_published_session, run_backup_restore, startup_authority,
+    GatewayDeferredOpen, ARTIFACTS,
 };
 use crate::conversation::application::{
     ConversationCaller, ConversationCatalogue, ConversationCreationDisposition, ConversationError,
@@ -1550,9 +1551,8 @@ async fn restored(root: &std::path::Path) -> tempfile::TempDir {
             .write_all(&inventory.key().0)
             .unwrap();
     }
-    let destination_root = tempfile::tempdir().unwrap();
     let gateway_root = tempfile::tempdir().unwrap();
-    let destination = destination_root.path().join("tree");
+    let destination = gateway_root.path().join("tree");
     let gateway = gateway_root.path().join("gateway");
     nessa_local_storage::create_directory(&gateway).unwrap();
     let (code, text) = run(&[
@@ -1573,7 +1573,6 @@ async fn restored(root: &std::path::Path) -> tempfile::TempDir {
         gateway.as_os_str().to_os_string(),
     ]);
     assert_eq!(code, 0, "{text}");
-    startup_authority(&gateway).unwrap().unwrap();
     gateway_root
 }
 
@@ -1619,6 +1618,7 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
 
     let gateway_root = restored(root).await;
     let gateway = gateway_root.path().join("gateway");
+    startup_authority(&gateway).unwrap().unwrap();
 
     for (directory, name, row) in stores {
         let served =
@@ -1637,7 +1637,38 @@ async fn spec_artstore_014_a_restored_gateway_keeps_its_issues_channels_and_arti
 }
 
 #[tokio::test]
-async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_its_owner() {
+async fn spec_artstore_014_a_restore_over_a_gateways_own_artifacts_is_refused() {
+    let source = tempfile::tempdir().unwrap();
+    let auth = source.path().join("auth");
+    nessa_local_storage::create_directory(&auth).unwrap();
+    let open = |place: &std::path::Path| {
+        nessa_local_database::rusqlite::Connection::open(place)
+            .unwrap()
+            .execute_batch("CREATE TABLE kept (id TEXT NOT NULL);")
+            .unwrap();
+    };
+    open(&auth.join("artifacts.sqlite3"));
+    let gateway_root = restored(source.path()).await;
+    let gateway = gateway_root.path().join("gateway");
+    nessa_local_storage::create_directory(&gateway.join("auth")).unwrap();
+    open(&gateway.join("auth").join("artifacts.sqlite3"));
+
+    let refused = startup_authority(&gateway).unwrap_err().to_string();
+    assert!(
+        refused.contains("already has its own auth/artifacts.sqlite3"),
+        "{refused}"
+    );
+    assert!(startup_authority(&gateway).is_err());
+
+    std::fs::remove_file(gateway.join("auth").join("artifacts.sqlite3")).unwrap();
+    startup_authority(&gateway).unwrap().unwrap();
+    assert!(gateway.join("auth").join("artifacts.sqlite3").is_file());
+    std::fs::remove_file(gateway.join("conversations").join("restore-install.txt")).unwrap();
+    startup_authority(&gateway).unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn spec_artstore_014_a_restored_gateway_starts_with_the_backups_artifacts() {
     use crate::conversation::domain::ConversationDeletion;
     use nessa_artifacts::{
         application::{
@@ -1678,7 +1709,11 @@ async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_it
         OrganizationId::new("org-old").unwrap(),
         PrincipalId::new("person-old").unwrap(),
     );
-    let chats = LocalConversationStore::open(&conversations.join("metadata.sqlite3")).unwrap();
+    let grants = crate::conversation::infrastructure::access_grants_path(root);
+    nessa_local_storage::create_directory(grants.parent().unwrap()).unwrap();
+    let chats =
+        LocalConversationStore::open_with_grants(&conversations.join("metadata.sqlite3"), &grants)
+            .unwrap();
     let artifacts = opened(root);
     let chat =
         |n: u8| ConversationId::new(&format!("00000000-0000-4000-8000-0000000000{n:02x}")).unwrap();
@@ -1748,8 +1783,19 @@ async fn spec_artstore_014_a_restore_finishes_deletions_and_gives_the_rest_to_it
 
     let gateway_root = restored(root).await;
     let gateway = gateway_root.path().join("gateway");
-    let served = records(&gateway);
-    let artifacts = opened(&gateway);
+    let leader = lead_locally(
+        Some(&gateway),
+        Some(&gateway.join("auth")),
+        std::time::Duration::from_secs(3600),
+    )
+    .await
+    .unwrap();
+    assert!(leader.accepted_restore().is_some());
+    let served = SqlArtifactRecords::new(leader.sql(&ARTIFACTS).unwrap().store);
+    let artifacts = ArtifactStore::new(
+        Arc::new(served.clone()),
+        Arc::new(ArtifactFiles::open(gateway.join("artifacts")).unwrap()),
+    );
     let owner_of = |n: u8| {
         let artifacts = artifacts.clone();
         async move {

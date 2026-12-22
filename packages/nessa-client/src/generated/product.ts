@@ -1469,7 +1469,7 @@ export interface ArtifactSaveResult {
   /** Its version: 1. */
   version: ArtifactVersion
 }
-/** Delete one artifact for the conversation's owner: every version of it leaves the conversation's view, and nothing of another artifact, even with the same bytes. Each removed version's held bytes are erased unless a message the person sent or another artifact's version shows the same bytes. An artifact no version records is refused artifact_not_found; when the versions are gone and erasing the bytes did not complete, the answer is attachment_cleanup_unavailable, and asking again finishes it. */
+/** Take one artifact out of the conversation. The conversation owner's own artifact is deleted with every version, its comments and its files, from every conversation that shows it; another's only leaves this conversation. Nothing of another artifact changes, even with the same bytes. An artifact the conversation does not show is refused artifact_not_found; the same request asked again is answered as the first. */
 export interface ArtifactUnpublishParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
@@ -2304,7 +2304,7 @@ export interface ConversationView {
   lease?: ConversationLease
   /** The newest version of each artifact the conversation records, whether its agent published it under a lease the conversation held or a person wrote it, the newest 64 in the order they were recorded; empty before any was. A record is history and stays when the hold is let go, as closing the conversation does; whether the bytes are still held is asked when they are fetched. An older one is left out of the list, not out of the conversation, and the list may give up its oldest entries to bound the response. */
   artifacts: ConversationArtifact[]
-  /** How many names its agent published files under in all, of which artifacts lists the newest record of each newest name. */
+  /** How many artifacts the conversation shows in all, of which artifacts lists the newest. */
   artifactsTotal: number
   /** True when the gateway could not read the conversation's artifacts for this answer: artifacts is empty and artifactsTotal 0, and nothing is known about which it has. Absent otherwise. */
   artifactsUnread?: boolean

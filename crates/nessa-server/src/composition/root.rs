@@ -255,11 +255,7 @@ impl CompositionRoot {
             .as_ref()
             .and_then(|directory| directory.parent())
             .map(std::path::Path::to_path_buf);
-        let accepted_restore = namespace
-            .as_deref()
-            .map(super::startup_authority)
-            .transpose()?
-            .flatten();
+        let accepted_restore = leader.accepted_restore().cloned();
         let deferred_open = match (namespace, accepted_restore) {
             (Some(namespace), Some(binding)) => {
                 let policy =

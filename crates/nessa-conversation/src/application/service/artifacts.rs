@@ -306,7 +306,6 @@ impl ConversationService {
         let steady = self.inner.owner_moves.steady().await;
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
-            .filter(|record| record.deletion().is_none())
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_to(
             action,

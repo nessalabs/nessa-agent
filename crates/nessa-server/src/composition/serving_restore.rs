@@ -56,6 +56,7 @@ pub(crate) fn install_serving_stores_audited(
     let conversations = namespace.join("conversations");
     create_directory(&conversations).map_err(|error| error.to_string())?;
     create_directory(&conversations.join("sessions")).map_err(|error| error.to_string())?;
+    begin_install(namespace, &conversations, live)?;
     install_metadata(&conversations.join("metadata.sqlite3"), live)?;
     let serving = conversations.join("sessions").join("records.sqlite3");
     let canonical = live
@@ -85,6 +86,25 @@ pub(crate) fn install_serving_stores_audited(
     // done, in the same pass as a deferred merge.
     exclude_deleted_streams(namespace)?;
     write_install_marker(&conversations, live)
+}
+
+fn begin_install(namespace: &Path, conversations: &Path, live: &Path) -> Result<(), String> {
+    let digest = journal_digest(live).unwrap_or_default();
+    let begun = conversations.join("restore-installing.txt");
+    if fs::read_to_string(&begun).is_ok_and(|text| text == digest) {
+        return Ok(());
+    }
+    for (store, directory, name, _) in WHOLE_DATABASES {
+        let image = live.join("records").join(store.as_str()).join(name);
+        if image.is_file() && namespace.join(directory).join(name).exists() {
+            return Err(format!(
+                "this gateway already has its own {directory}/{name}"
+            ));
+        }
+    }
+    let partial = conversations.join("restore-installing.partial");
+    fs::write(&partial, digest).map_err(|error| error.to_string())?;
+    fs::rename(&partial, &begun).map_err(|error| error.to_string())
 }
 
 /// Copy one fetched conversation into the session database the service reads.

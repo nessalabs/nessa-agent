@@ -659,7 +659,6 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
 struct HalfMoved {
     team: Team,
     store: nessa_artifacts::application::ArtifactStore,
-    faults: nessa_artifacts::infrastructure::Faults<nessa_artifacts::infrastructure::RecordsFault>,
     chat: ConversationId,
     artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId,
     to: nessa_auth::domain::Owner,
@@ -734,7 +733,6 @@ async fn half_moved() -> HalfMoved {
     let moved = HalfMoved {
         team,
         store,
-        faults,
         chat,
         artifact: ArtifactId::from_bytes([1; 16]),
         to,
@@ -767,35 +765,6 @@ async fn spec_artstore_012_an_unpublish_after_a_half_done_transfer_deletes_the_a
         .iter()
         .any(|entry| entry.action == nessa_artifacts::application::AuditAction::OwnerMoved));
     service.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
-    let half = half_moved().await;
-    let read = || async {
-        half.team
-            .stored
-            .service
-            .read_at(
-                half.chat.clone(),
-                owner(),
-                crate::application::ReadOpening::LiveOnly,
-            )
-            .await
-            .unwrap()
-            .0
-    };
-    let known = read().await;
-    assert_eq!((known.artifacts_total, known.artifacts_unread), (1, false));
-    half.faults
-        .next(nessa_artifacts::infrastructure::RecordsFault::Offline);
-    let unread = read().await;
-    assert!(unread.artifacts.is_empty() && unread.artifacts_unread);
-    assert_ne!(unread.revision, known.revision);
-    let again = read().await;
-    assert_eq!(again.revision, known.revision);
-    assert_eq!((again.artifacts.len(), again.artifacts_unread), (1, false));
-    half.team.stored.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

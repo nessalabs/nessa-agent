@@ -320,7 +320,9 @@ pub(super) async fn product_state(
             namespace,
             &live,
             config.hosted_identity().is_some(),
-            super::artifacts::records(leader).as_ref(),
+            super::artifacts::records(leader)
+                .filter(|_| leader.is_local())
+                .as_ref(),
         )?;
     }
     let vault = super::vault::compose(namespace);

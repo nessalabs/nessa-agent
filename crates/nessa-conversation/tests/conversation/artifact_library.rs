@@ -14,7 +14,7 @@ use crate::infrastructure::{CedarConversationAccessPolicy, LocalConversationStor
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_artifacts::{
     application::{ArtifactStore, ArtifactWrite, VersionAsk, VersionDraft, WriteTarget},
-    infrastructure::{MemoryBytes, MemoryRecords},
+    infrastructure::{Faults, FaultyRecords, MemoryBytes, MemoryRecords, RecordsFault},
 };
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
@@ -1290,6 +1290,43 @@ async fn spec_artstore_013_a_chats_deletion_keeps_or_takes_its_artifacts_and_nev
         ["Kept.md"],
         "a deletion asked again changes nothing more"
     );
+}
+
+#[tokio::test]
+async fn spec_artstore_011_a_chat_opens_when_its_artifacts_cannot_be_read() {
+    let mut library = library(false);
+    let faults = Faults::default();
+    library.store = ArtifactStore::new(
+        Arc::new(FaultyRecords::new(
+            Arc::new(MemoryRecords::default()),
+            faults.clone(),
+        )),
+        Arc::new(MemoryBytes::default()),
+    );
+    library
+        .service
+        .bind_artifacts(library.store.clone(), "a".repeat(32));
+    let own = library.chat(OWNER, "own").await;
+    library
+        .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
+        .await;
+    let read = || async {
+        library
+            .service
+            .read(own.clone(), person(OWNER, "read"))
+            .await
+            .unwrap()
+    };
+    let known = read().await;
+    assert_eq!((known.artifacts_total, known.artifacts_unread), (1, false));
+    faults.next(RecordsFault::Offline);
+    let unread = read().await;
+    assert!(unread.artifacts.is_empty() && unread.artifacts_unread);
+    let links = |revision: &str| revision.split_once(":art:").unwrap().1.to_owned();
+    assert_eq!(links(&unread.revision), "unread");
+    let again = read().await;
+    assert_eq!(links(&again.revision), links(&known.revision));
+    assert_eq!((again.artifacts.len(), again.artifacts_unread), (1, false));
 }
 
 #[tokio::test]
