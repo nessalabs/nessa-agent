@@ -75,6 +75,7 @@ keyring = { version = "=3.6.3", default-features = false, features = ["windows-n
 fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
+nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }

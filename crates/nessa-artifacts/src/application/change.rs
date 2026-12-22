@@ -1,4 +1,5 @@
-use super::VersionDraft;
+use super::{ArtifactOwner, VersionDraft};
+use crate::domain::CommentId;
 use crate::domain::{WholeWriter, WriteAsk};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -8,6 +9,10 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
+
+pub(crate) fn owned_text(owner: &ArtifactOwner) -> String {
+    format!("{}/{}", owner.app.as_str(), owner_text(&owner.owner))
+}
 
 pub(crate) fn owner_text(owner: &Owner) -> String {
     format!(
@@ -49,12 +54,12 @@ impl WriteRequest {
 pub enum WriteTarget {
     Named {
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
     },
     Unlinked {
-        owner: Owner,
+        owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
     },
@@ -156,10 +161,12 @@ pub enum AuditAction {
     NameTaken,
     Deleted,
     OwnerMoved,
+    ThreadResolved,
+    ThreadReopened,
 }
 
 impl AuditAction {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Created,
         Self::Versioned,
         Self::Linked,
@@ -167,6 +174,8 @@ impl AuditAction {
         Self::NameTaken,
         Self::Deleted,
         Self::OwnerMoved,
+        Self::ThreadResolved,
+        Self::ThreadReopened,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -178,8 +187,27 @@ impl AuditAction {
             Self::NameTaken => "name_taken",
             Self::Deleted => "deleted",
             Self::OwnerMoved => "owner_moved",
+            Self::ThreadResolved => "thread_resolved",
+            Self::ThreadReopened => "thread_reopened",
         }
     }
+}
+
+pub(crate) fn thread_turned(
+    thread: &CommentId,
+    was: bool,
+    resolved: bool,
+) -> (AuditAction, String, String) {
+    let state = |resolved| if resolved { "resolved" } else { "open" };
+    (
+        if resolved {
+            AuditAction::ThreadResolved
+        } else {
+            AuditAction::ThreadReopened
+        },
+        format!("{thread} {}", state(was)),
+        format!("{thread} {}", state(resolved)),
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

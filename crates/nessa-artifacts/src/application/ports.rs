@@ -1,14 +1,22 @@
 use super::{
-    Artifact, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink,
-    LinkedArtifact, Released, RemovedArtifact, Written,
+    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
+    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
+    LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    Written,
 };
-use crate::domain::{BlobName, Refusal};
+use crate::domain::{BlobName, CommentId, CommentRefusal, FoldedName, Refusal, RoomLeft};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
+use nessa_sdk::application::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, PublishedFile},
+};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
-use std::{collections::HashSet, fmt};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredFile {
@@ -20,6 +28,7 @@ pub struct StoredFile {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RecordsError {
     Refused(Refusal),
+    CommentRefused(CommentRefusal),
     Deposed,
     Unavailable(String),
     Corrupt(String),
@@ -29,6 +38,7 @@ impl fmt::Display for RecordsError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => write!(formatter, "refused: {refusal:?}"),
+            Self::CommentRefused(refusal) => write!(formatter, "comment refused: {refusal:?}"),
             Self::Deposed => formatter.write_str("another gateway owns the artifact store"),
             Self::Unavailable(detail) => write!(formatter, "artifact store unavailable: {detail}"),
             Self::Corrupt(detail) => write!(formatter, "artifact store corrupt: {detail}"),
@@ -68,7 +78,7 @@ pub trait ArtifactRecords: Send + Sync {
     async fn release_chat(
         &self,
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         artifacts: ChatArtifacts,
         by: ActionContext,
         at_ms: u64,
@@ -101,6 +111,46 @@ pub trait ArtifactRecords: Send + Sync {
     async fn chats(&self, id: ArtifactId) -> Result<Vec<ChatLink>, RecordsError>;
 
     async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, RecordsError>;
+
+    async fn comments(&self, id: ArtifactId, after: u64) -> Result<CommentsRead, RecordsError>;
+
+    async fn replies(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, RecordsError>;
+
+    async fn open_threads(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, RecordsError>;
+
+    async fn room_left(
+        &self,
+        id: ArtifactId,
+        conversation: Option<ConversationId>,
+    ) -> Result<Option<RoomLeft>, RecordsError>;
+
+    async fn holds_thread(&self, id: ArtifactId, thread: CommentId) -> Result<bool, RecordsError>;
+
+    async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, RecordsError>;
+
+    async fn walk(&self, walk: LibraryWalk) -> Result<Vec<ListedArtifact>, RecordsError>;
+
+    async fn facets(
+        &self,
+        name_holds: Option<FoldedName>,
+        bound: FacetsBound,
+    ) -> Result<Option<Vec<LibraryFacet>>, RecordsError>;
+
+    async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError>;
+
+    async fn published(
+        &self,
+        conversation: ConversationId,
+        file: PublishedFile,
+    ) -> Result<Option<(ArtifactVersion, BlobName)>, RecordsError>;
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError>;
 

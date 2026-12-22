@@ -212,6 +212,30 @@ when {
     !resource.deleted
 };
 
+@id("owner.own_artifact_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.read",
+    resource is NessaConversation::Artifact
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("owner.artifact_edit")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.edit",
+    resource is NessaConversation::Artifact
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
 @id("owner.artifact_revise")
 permit (
     principal is NessaConversation::Person,

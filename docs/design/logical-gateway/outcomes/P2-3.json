@@ -177,6 +177,24 @@
     "note": "Holds already take `OrganizationId`. GC vs hold becomes a fenced write-set; the `changes` mutex becomes leader-scoped."
   },
   {
+    "id": "S15a",
+    "item": "`artifacts/` one file per artifact version",
+    "sites": [
+      "crates/nessa-artifacts/src/infrastructure/files.rs",
+      "crates/nessa-artifacts/src/application/ports.rs",
+      "crates/nessa-server/src/composition/artifacts.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "port",
+        "ports": ["BlobStore"],
+        "phase": "P2-3"
+      }
+    ],
+    "text": "Port `BlobStore` (S3 adapter) behind `ArtifactBytes`, P2-3",
+    "note": "Its records are already on the leader's fenced store. A version's file is only on the replica that wrote it, so the store is not opened on a shared deployment until the S3 adapter exists."
+  },
+  {
     "id": "S16",
     "item": "`webhooks.sqlite` + `webhook-audit/`",
     "sites": [

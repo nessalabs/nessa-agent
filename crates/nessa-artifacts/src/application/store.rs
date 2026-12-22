@@ -1,9 +1,11 @@
 use super::{
-    Artifact, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts, ChatLink,
-    LinkedArtifact, Released, RemovedArtifact, Written,
+    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
+    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryPage,
+    LibraryWalk, LinkedArtifact, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    Written,
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::BlobName;
+use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -13,7 +15,7 @@ use nessa_sdk::application::agent_execution::{
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt,
     future::Future,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -276,7 +278,7 @@ impl ArtifactStore {
     pub async fn release_chat(
         &self,
         conversation: ConversationId,
-        owner: Owner,
+        owner: ArtifactOwner,
         artifacts: ChatArtifacts,
         by: ActionContext,
         at_ms: u64,
@@ -321,6 +323,18 @@ impl ArtifactStore {
         Ok(self.records.versions(id).await?)
     }
 
+    pub async fn room_left(
+        &self,
+        id: ArtifactId,
+        conversation: Option<ConversationId>,
+    ) -> Result<Option<RoomLeft>, ArtifactStoreError> {
+        let left = self.records.room_left(id, conversation).await?;
+        Ok(left.map(|left| RoomLeft {
+            bytes: left.bytes.min(PublishedFile::MAX_BYTES),
+            ..left
+        }))
+    }
+
     pub async fn in_chat(
         &self,
         conversation: ConversationId,
@@ -334,6 +348,67 @@ impl ArtifactStore {
 
     pub async fn audit(&self, id: ArtifactId) -> Result<Vec<AuditEntry>, ArtifactStoreError> {
         Ok(self.records.audit(id).await?)
+    }
+
+    pub async fn comments(
+        &self,
+        id: ArtifactId,
+        after: u64,
+    ) -> Result<CommentsRead, ArtifactStoreError> {
+        Ok(self.records.comments(id, after).await?)
+    }
+
+    pub async fn replies(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+        before: u64,
+    ) -> Result<RepliesRead, ArtifactStoreError> {
+        Ok(self.records.replies(id, thread, before).await?)
+    }
+
+    pub async fn open_threads(
+        &self,
+        conversation: ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, ArtifactStoreError> {
+        Ok(self.records.open_threads(conversation).await?)
+    }
+
+    pub async fn holds_thread(
+        &self,
+        id: ArtifactId,
+        thread: CommentId,
+    ) -> Result<bool, ArtifactStoreError> {
+        Ok(self.records.holds_thread(id, thread).await?)
+    }
+
+    pub async fn comment(&self, write: CommentWrite) -> Result<CommentWritten, ArtifactStoreError> {
+        Ok(self.records.comment(write).await?)
+    }
+
+    pub async fn walk(&self, walk: LibraryWalk) -> Result<LibraryPage, ArtifactStoreError> {
+        let limit = walk.limit;
+        let past = LibraryWalk {
+            limit: limit.saturating_add(1),
+            ..walk
+        };
+        let mut rows = self.records.walk(past).await?;
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        Ok(LibraryPage { rows, more })
+    }
+
+    pub async fn facets(
+        &self,
+        name_holds: Option<FoldedName>,
+        bound: FacetsBound,
+    ) -> Result<Option<Vec<LibraryFacet>>, ArtifactStoreError> {
+        let name_holds = name_holds.filter(|part| !part.as_str().is_empty());
+        Ok(self.records.facets(name_holds, bound).await?)
+    }
+
+    pub async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, ArtifactStoreError> {
+        Ok(self.records.mark_opened(mark).await?)
     }
 
     pub async fn read(
@@ -353,6 +428,24 @@ impl ArtifactStore {
             Err(BytesError::Missing)
                 if self.records.version(id, version.number).await?.is_none() =>
             {
+                Err(ArtifactStoreError::NotFound)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn read_published(
+        &self,
+        conversation: ConversationId,
+        file: PublishedFile,
+        offset: u64,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, ArtifactStoreError> {
+        let find = || self.records.published(conversation.clone(), file.clone());
+        let (_, blob) = find().await?.ok_or(ArtifactStoreError::NotFound)?;
+        match self.bytes.read(blob, offset, max_bytes).await {
+            Ok(content) => Ok(content),
+            Err(BytesError::Missing) if find().await?.is_none() => {
                 Err(ArtifactStoreError::NotFound)
             }
             Err(error) => Err(error.into()),

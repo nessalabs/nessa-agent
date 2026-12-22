@@ -129,6 +129,8 @@ mod catalog;
 #[cfg(unix)]
 mod agent_budgets;
 #[cfg(unix)]
+mod artifacts;
+#[cfg(unix)]
 mod attachments;
 
 mod desktop;

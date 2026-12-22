@@ -7,7 +7,9 @@ use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange, RequestedConversation, WrittenFile,
 };
-use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
+use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
+use nessa_artifacts::application::ArtifactStore;
+use nessa_artifacts::domain::CommentId;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -124,6 +126,14 @@ fn record_refusal(error: ArtifactRecordError) -> ConversationError {
 }
 
 impl ConversationService {
+    pub fn bind_artifacts(&self, store: ArtifactStore) {
+        let _ = self.inner.artifact_store.set(store);
+    }
+
+    pub fn artifact_store(&self) -> Option<&ArtifactStore> {
+        self.inner.artifact_store.get()
+    }
+
     pub async fn artifact_versions(
         &self,
         id: &ConversationId,
