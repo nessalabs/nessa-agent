@@ -720,6 +720,7 @@ mod credentials {
         AppCapabilities, AppCapability, AppCredentialSnapshot, AppCredentials,
     };
     use nessa_auth::application::ports::{AccessError, CredentialEvidence, PortFuture};
+    use nessa_apps_core::source::AppSource;
     use nessa_auth::domain::{AudienceId, CredentialId};
     use nessa_types::app_identity::ExtensionAppId;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1203,14 +1204,41 @@ mod credentials {
                 )
                 .await,
         );
-        let digest = made["review"]["digest"].clone();
-        assert_eq!(made["review"]["trust"], json!("local"));
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.approveVersion",
+                        json!({ "requestId": "a0", "appId": "notes", "digest": made["review"]["digest"], "approved": true, "package": made["package"] }),
+                    )
+                    .await
+            ),
+            "app_source_missing"
+        );
+        assert!(fixture.kept.0.lock().unwrap().is_empty());
+        let engine = base64::engine::general_purpose::STANDARD;
+        let mut manifest: Value = serde_json::from_slice(
+            &engine
+                .decode(made["package"]["manifest"].as_str().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        manifest["source"] = json!("apps.example.com");
+        let mut package = made["package"].clone();
+        package["manifest"] = json!(engine.encode(serde_json::to_vec(&manifest).unwrap()));
+        let review = payload(
+            fixture
+                .call("apps.review", json!({ "package": package }))
+                .await,
+        );
+        let digest = review["digest"].clone();
+        assert_eq!(review["trust"], json!("local"));
         assert_eq!(
             payload(
                 fixture
                     .call(
                         "apps.approveVersion",
-                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": made["package"] }),
+                        json!({ "requestId": "a1", "appId": "notes", "digest": digest, "approved": true, "package": package }),
                     )
                     .await
             ),
@@ -1218,7 +1246,7 @@ mod credentials {
         );
         let reviewed = payload(
             fixture
-                .call("apps.review", json!({ "package": made["package"] }))
+                .call("apps.review", json!({ "package": package }))
                 .await,
         );
         assert_eq!(reviewed["trust"], json!("team"));
@@ -1256,6 +1284,17 @@ mod credentials {
             json!({ "requestId": "b1", "ended": ["notes"] })
         );
         assert_eq!(*fixture.store.revoked.lock().unwrap(), vec!["notes"]);
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.blockSource",
+                        json!({ "requestId": "b1", "source": "example.org", "blocked": true }),
+                    )
+                    .await
+            ),
+            "app_request_conflict"
+        );
         let listed = payload(fixture.call("apps.installed", json!({})).await);
         assert_eq!(listed["apps"].as_array().unwrap().len(), 1);
         assert_eq!(listed["apps"][0]["appId"], json!("calendar"));
@@ -1264,9 +1303,57 @@ mod credentials {
                 && record.event == AppsEvent::Uninstalled
                 && record.cause
                     == AppsCause::SourceBlocked {
-                        source: "example.com".into(),
+                        source: AppSource::new("example.com").unwrap(),
                     }
         }));
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_half_removed_stays_refused() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list"]).await;
+        fixture.kept.1.store(true, Ordering::SeqCst);
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.uninstall",
+                        json!({ "requestId": "u1", "appId": "notes" }),
+                    )
+                    .await
+            ),
+            "apps_audit_unavailable"
+        );
+        fixture.kept.1.store(false, Ordering::SeqCst);
+        assert_eq!(
+            code_of(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": "c1", "appId": "notes" }),
+                    )
+                    .await
+            ),
+            "app_not_installed"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        payload(
+            fixture
+                .call(
+                    "apps.uninstall",
+                    json!({ "requestId": "u1", "appId": "notes" }),
+                )
+                .await,
+        );
+        fixture.install("notes", &["list"]).await;
+        payload(
+            fixture
+                .call(
+                    "apps.issueCredential",
+                    json!({ "requestId": "c2", "appId": "notes" }),
+                )
+                .await,
+        );
     }
 
     #[tokio::test]
@@ -1463,6 +1550,7 @@ mod catalogue {
                 .unwrap(),
         )
         .unwrap();
+        manifest["source"] = json!("apps.example.org");
         shape(&mut manifest);
         let mut package = made["package"].clone();
         package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
@@ -1856,5 +1944,308 @@ mod catalogue {
             ),
             "app_not_installed"
         );
+    }
+}
+
+mod admission {
+    use super::*;
+    use crate::installed_apps::application::{
+        AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
+        SetupChoice,
+    };
+    use nessa_app_package::{AppsRequester, InlinePackage};
+    use nessa_apps_core::source::AppSource;
+    use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
+    use nessa_auth::application::app_credential::{
+        AppCapabilities, AppCapability, AppCredentials, IssueAppCredential,
+    };
+    use nessa_auth::application::credential_admin::IssueCredentialOutcome;
+    use nessa_auth::application::dto::{
+        CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+        OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+    };
+    use nessa_auth::application::ports::PortFuture;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    struct Now;
+    impl Clock for Now {
+        fn unix_milliseconds(&self) -> u64 {
+            100_000
+        }
+    }
+
+    struct Registry(Arc<LocalCredentialStore>);
+
+    impl AppCredentialAuthority for Registry {
+        fn issue<'a>(
+            &'a self,
+            _: &'a AuthenticatedSession,
+            _: String,
+            _: ExtensionAppId,
+            _: AppCapabilities,
+        ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
+            Box::pin(async { Err(CredentialRefusal::Unavailable) })
+        }
+        fn revoke_all<'a>(
+            &'a self,
+            _: String,
+            _: String,
+            _: String,
+            _: ExtensionAppId,
+        ) -> PortFuture<'a, usize, CredentialRefusal> {
+            Box::pin(async { Err(CredentialRefusal::Unavailable) })
+        }
+        fn sessions(&self) -> &dyn AppCredentials {
+            self.0.as_ref()
+        }
+        fn principal(
+            &self,
+            _: &AppsCaller,
+            app: &ExtensionAppId,
+        ) -> Result<String, CredentialRefusal> {
+            Ok(format!("app:{}", app.as_str()))
+        }
+    }
+
+    struct Gateway {
+        folder: tempfile::TempDir,
+        registry: Arc<LocalCredentialStore>,
+        secret: String,
+    }
+
+    impl Gateway {
+        fn database(&self) -> std::path::PathBuf {
+            self.folder.path().join("private").join("apps.sqlite3")
+        }
+
+        fn started(&self) -> ProductRouteState {
+            let apps = InstalledApps::new(
+                Box::new(SqliteAppStore::open(&self.database()).unwrap()),
+                Arc::new(Kept::default()),
+                Arc::new(CedarAppVersionPolicy::new().unwrap()),
+                crate::product::listing_fits,
+                crate::product::catalogue_fits,
+            )
+            .with_credentials(Arc::new(Registry(self.registry.clone())));
+            let (state, _) = fixture(MembershipRole::Admin);
+            connected(state.with_apps(Arc::new(apps)))
+        }
+
+        fn rule(&self, request_id: &str, blocked: bool) {
+            let mut store = SqliteAppStore::open(&self.database()).unwrap();
+            store
+                .set_blocked(
+                    &AppSource::new("example.com").unwrap(),
+                    blocked,
+                    &AppsRequester {
+                        organization_id: "organization".into(),
+                        principal_id: "owner".into(),
+                        credential_id: "desktop".into(),
+                        audience_id: "gateway".into(),
+                        request_id: request_id.into(),
+                    },
+                )
+                .unwrap();
+        }
+
+        async fn sign_in(&self) -> (TestPeer, Value) {
+            let (socket, mut peer) = test_socket(None);
+            tokio::spawn(crate::product::socket::handle_socket(socket, self.started()));
+            let challenge = text(peer.message().await);
+            peer.input
+                .send(Ok(Message::Text(
+                    json!({
+                        "type": "req", "id": "auth", "method": "session.authenticate", "params": {
+                            "minVersion": 1, "maxVersion": 1,
+                            "nonce": challenge["payload"]["nonce"],
+                            "credential": self.secret, "client": {"id": "test"},
+                            "surface": {"kind": "cli", "instance": "test"}
+                        }
+                    })
+                    .to_string()
+                    .into(),
+                )))
+                .unwrap();
+            let answered = text(peer.message().await);
+            (peer, answered)
+        }
+    }
+
+    fn text(message: Message) -> Value {
+        let Message::Text(text) = message else {
+            panic!("text expected, got {message:?}");
+        };
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn closed_for(message: Message) -> String {
+        let Message::Close(Some(close)) = message else {
+            panic!("close expected, got {message:?}");
+        };
+        let reason: Value = serde_json::from_str(&close.reason).unwrap();
+        reason["code"].as_str().unwrap().to_owned()
+    }
+
+    async fn with_an_app() -> Gateway {
+        let folder = tempfile::tempdir().unwrap();
+        for private in ["private", "auth"] {
+            nessa_local_storage::create_directory(&folder.path().join(private)).unwrap();
+        }
+        let policy = Arc::new(CedarPolicyEvaluator::new().unwrap());
+        let registry = Arc::new(
+            LocalCredentialStore::open(
+                &folder.path().join("auth"),
+                "credentials.json",
+                policy.clone(),
+            )
+            .unwrap(),
+        );
+        let bootstrap = registry
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: "organization".into(),
+                },
+                principal: PrincipalInputDto {
+                    id: "owner".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "member".into(),
+                    principal_id: "owner".into(),
+                    organization_id: "organization".into(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "credential".into(),
+                issued_at: 99,
+                expires_at: None,
+                grants: vec![CredentialGrantDto {
+                    action: "credential.manage".into(),
+                    resource: ResourceDto {
+                        organization_id: "organization".into(),
+                        id: "gateway".into(),
+                    },
+                }],
+            })
+            .unwrap();
+        let owner = AuthenticateSession {
+            policy: policy.as_ref(),
+            verifier: registry.as_ref(),
+            access: registry.as_ref(),
+            clock: &Now,
+        }
+        .execute(&bootstrap.evidence, &AudienceId::new("gateway").unwrap())
+        .await
+        .unwrap();
+        let app = ExtensionAppId::new("notes").unwrap();
+        let IssueCredentialOutcome::Issued { evidence, .. } = registry
+            .issue_app(
+                &owner,
+                IssueAppCredential {
+                    request_id: "c1".into(),
+                    credential_id: CredentialId::new("app-notes").unwrap(),
+                    app,
+                    capabilities: AppCapabilities::new(AppCapability::List, &[]),
+                    expires_at: 1_000_000,
+                },
+                &Now,
+                policy.as_ref(),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("an app credential was expected");
+        };
+        let gateway = Gateway {
+            folder,
+            registry,
+            secret: String::from_utf8(evidence.expose_bytes().to_vec()).unwrap(),
+        };
+        let state = gateway.started();
+        let apps = state.accounts.apps.clone().unwrap();
+        let made = apps
+            .starter("notes".into(), "1.0.0".into(), None)
+            .await
+            .unwrap();
+        let engine = base64::engine::general_purpose::STANDARD;
+        let mut manifest: Value =
+            serde_json::from_slice(&engine.decode(&made.package.manifest_base64).unwrap()).unwrap();
+        manifest["source"] = json!("apps.example.com");
+        manifest["requestedCapabilities"] = json!(["list"]);
+        let package = InlinePackage {
+            manifest_base64: engine.encode(serde_json::to_vec(&manifest).unwrap()),
+            assets: made.package.assets,
+        };
+        let digest = apps.review(&package).await.unwrap().digest;
+        apps.install(
+            AppsCaller {
+                organization_id: "organization".into(),
+                principal_id: "owner".into(),
+                credential_id: "credential".into(),
+                audience_id: "gateway".into(),
+            },
+            "i1".into(),
+            &package,
+            &digest,
+            SetupChoice::default(),
+        )
+        .await
+        .unwrap();
+        gateway
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_006_blocked_app_admitted_nothing() {
+        let gateway = with_an_app().await;
+        let ask = |peer: &TestPeer, id: &str| {
+            peer.input
+                .send(Ok(Message::Text(
+                    json!({ "type": "req", "id": id, "method": "conversation.list", "params": {} })
+                        .to_string()
+                        .into(),
+                )))
+                .unwrap()
+        };
+        let (mut asking, ready) = gateway.sign_in().await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        ask(&asking, "before");
+        assert_eq!(text(asking.message().await)["id"], "before");
+        let (mut waiting, ready) = gateway.sign_in().await;
+        assert_eq!(ready["ok"], true, "{ready}");
+
+        gateway.rule("b1", true);
+        ask(&asking, "after");
+        assert_eq!(
+            closed_for(asking.message().await),
+            "authorization_lost",
+            "an open session's next request ends it"
+        );
+        let recheck = tokio::time::timeout(Duration::from_secs(5), waiting.output.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            closed_for(recheck),
+            "authorization_lost",
+            "a session that asks nothing ends at its recheck"
+        );
+        let (_, refused) = gateway.sign_in().await;
+        assert_eq!(
+            refused["error"]["code"], "unauthorized",
+            "a gateway started after the block was stored admits it no more"
+        );
+        assert!(
+            gateway
+                .registry
+                .app_binding(&CredentialId::new("app-notes").unwrap(), 100)
+                .is_ok(),
+            "no sweep ran: the credential is live, and the rules alone refuse it"
+        );
+
+        gateway.rule("b2", false);
+        let (_, ready) = gateway.sign_in().await;
+        assert_eq!(ready["ok"], true, "{ready}");
     }
 }

@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, path::Path};
 use nessa_apps_core::generation::Generation;
 use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
+use nessa_apps_core::source_request::{HeldRequest, SourceAsk};
 use nessa_apps_core::update::VersionTrust;
 use nessa_local_database::{
     rusqlite::{
@@ -93,6 +94,51 @@ DROP TABLE team_approved_versions;
 
 PRAGMA user_version = 5;",
     ),
+    Upgrade::new(
+        5,
+        "CREATE TABLE app_endings (
+    app_id TEXT PRIMARY KEY NOT NULL,
+    operation_id TEXT NOT NULL,
+    organization_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    audience_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    blocked_source TEXT,
+    removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1))
+) STRICT;
+
+CREATE TABLE team_source_requests (
+    organization_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    blocked INTEGER NOT NULL CHECK (blocked IN (0, 1)),
+    finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1)),
+    PRIMARY KEY (organization_id, principal_id, request_id)
+) STRICT;
+
+CREATE TABLE team_block_ended (
+    organization_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    app_id TEXT NOT NULL,
+    PRIMARY KEY (organization_id, principal_id, request_id, app_id)
+) STRICT;
+
+INSERT INTO team_approvals_dropped (app_id, digest)
+    SELECT app_id, digest FROM team_approved_packages
+    WHERE json_extract(CAST(manifest AS TEXT), '$.source') IS NULL
+    ON CONFLICT(app_id, digest) DO NOTHING;
+
+DELETE FROM team_approved_package_assets
+    WHERE (app_id, digest) IN (SELECT app_id, digest FROM team_approvals_dropped);
+
+DELETE FROM team_approved_packages
+    WHERE (app_id, digest) IN (SELECT app_id, digest FROM team_approvals_dropped);
+
+PRAGMA user_version = 6;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;
@@ -182,6 +228,49 @@ pub struct AppSetup {
     pub turned_off: Vec<String>,
     pub chosen_off: Vec<String>,
     pub chosen_sidebar: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppsRequester {
+    pub organization_id: String,
+    pub principal_id: String,
+    pub credential_id: String,
+    pub audience_id: String,
+    pub request_id: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppEnding {
+    pub app: ExtensionAppId,
+    pub operation_id: String,
+    pub by: AppsRequester,
+    pub blocked_source: Option<AppSource>,
+    pub removed: bool,
+}
+
+const ENDINGS: &str = "SELECT app_id, operation_id, organization_id, principal_id, credential_id,
+            audience_id, request_id, blocked_source, removed
+     FROM app_endings";
+
+fn ending_of(row: &rusqlite::Row<'_>) -> Result<AppEnding, StoreError> {
+    let app: String = row.get(0)?;
+    let source: Option<String> = row.get(7)?;
+    Ok(AppEnding {
+        app: ExtensionAppId::new(app).map_err(|_| StoreError::InvalidStoredAppId)?,
+        operation_id: row.get(1)?,
+        by: AppsRequester {
+            organization_id: row.get(2)?,
+            principal_id: row.get(3)?,
+            credential_id: row.get(4)?,
+            audience_id: row.get(5)?,
+            request_id: row.get(6)?,
+        },
+        blocked_source: source
+            .map(AppSource::new)
+            .transpose()
+            .map_err(|_| StoreError::InvalidTeamRule)?,
+        removed: row.get(8)?,
+    })
 }
 
 fn trust_code(trust: VersionTrust) -> Option<&'static str> {
@@ -731,7 +820,125 @@ impl InstalledAppStore {
         Ok(())
     }
 
-    pub fn set_blocked(&mut self, source: &AppSource, blocked: bool) -> Result<bool, StoreError> {
+    pub fn begin_ending(&mut self, ending: &AppEnding) -> Result<(), StoreError> {
+        let written = self.connection.execute(
+            "INSERT INTO app_endings (app_id, operation_id, organization_id, principal_id,
+                                      credential_id, audience_id, request_id, blocked_source)
+             SELECT app_id, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM installed_apps WHERE app_id = ?1
+             ON CONFLICT(app_id) DO UPDATE SET
+                 operation_id = excluded.operation_id,
+                 organization_id = excluded.organization_id,
+                 principal_id = excluded.principal_id,
+                 credential_id = excluded.credential_id,
+                 audience_id = excluded.audience_id,
+                 request_id = excluded.request_id,
+                 blocked_source = excluded.blocked_source
+             WHERE removed = 0",
+            params![
+                ending.app.as_str(),
+                ending.operation_id,
+                ending.by.organization_id,
+                ending.by.principal_id,
+                ending.by.credential_id,
+                ending.by.audience_id,
+                ending.by.request_id,
+                ending.blocked_source.as_ref().map(AppSource::as_str),
+            ],
+        )?;
+        if written == 0 {
+            return Err(StoreError::NotInstalled);
+        }
+        Ok(())
+    }
+
+    pub fn ending(&self, app: &ExtensionAppId) -> Result<Option<AppEnding>, StoreError> {
+        self.connection
+            .query_row(
+                &format!("{ENDINGS} WHERE app_id = ?1"),
+                [app.as_str()],
+                |row| Ok(ending_of(row)),
+            )
+            .optional()?
+            .transpose()
+    }
+
+    pub fn removals_unrecorded(&self) -> Result<Vec<AppEnding>, StoreError> {
+        let mut query = self
+            .connection
+            .prepare(&format!("{ENDINGS} WHERE removed = 1 ORDER BY app_id"))?;
+        let mut rows = query.query([])?;
+        let mut endings = Vec::new();
+        while let Some(row) = rows.next()? {
+            endings.push(ending_of(row)?);
+        }
+        Ok(endings)
+    }
+
+    pub fn forget_ending(
+        &mut self,
+        app: &ExtensionAppId,
+        operation_id: &str,
+    ) -> Result<(), StoreError> {
+        self.connection.execute(
+            "DELETE FROM app_endings WHERE app_id = ?1 AND operation_id = ?2 AND removed = 1",
+            params![app.as_str(), operation_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn source_request(
+        &self,
+        by: &AppsRequester,
+    ) -> Result<Option<HeldRequest<AppSource>>, StoreError> {
+        let held: Option<(String, bool, bool)> = self
+            .connection
+            .query_row(
+                "SELECT source, blocked, finished FROM team_source_requests
+                 WHERE organization_id = ?1 AND principal_id = ?2 AND request_id = ?3",
+                params![by.organization_id, by.principal_id, by.request_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        held.map(|(source, blocked, finished)| {
+            Ok(HeldRequest {
+                ask: SourceAsk {
+                    source: AppSource::new(source).map_err(|_| StoreError::InvalidTeamRule)?,
+                    blocked,
+                },
+                finished,
+            })
+        })
+        .transpose()
+    }
+
+    pub fn finish_source_request(&mut self, by: &AppsRequester) -> Result<(), StoreError> {
+        self.connection.execute(
+            "UPDATE team_source_requests SET finished = 1
+             WHERE organization_id = ?1 AND principal_id = ?2 AND request_id = ?3",
+            params![by.organization_id, by.principal_id, by.request_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn block_ended(&self, by: &AppsRequester) -> Result<Vec<String>, StoreError> {
+        let mut query = self.connection.prepare(
+            "SELECT app_id FROM team_block_ended
+             WHERE organization_id = ?1 AND principal_id = ?2 AND request_id = ?3
+             ORDER BY app_id",
+        )?;
+        let rows = query.query_map(
+            params![by.organization_id, by.principal_id, by.request_id],
+            |row| row.get(0),
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn set_blocked(
+        &mut self,
+        source: &AppSource,
+        blocked: bool,
+        by: &AppsRequester,
+    ) -> Result<bool, StoreError> {
         let transaction = self.connection.transaction()?;
         let before = transaction
             .query_row(
@@ -760,6 +967,19 @@ impl InstalledAppStore {
                 [source.as_str()],
             )?;
         }
+        transaction.execute(
+            "INSERT INTO team_source_requests
+                 (organization_id, principal_id, request_id, source, blocked)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(organization_id, principal_id, request_id) DO NOTHING",
+            params![
+                by.organization_id,
+                by.principal_id,
+                by.request_id,
+                source.as_str(),
+                blocked
+            ],
+        )?;
         transaction.commit()?;
         Ok(before)
     }
@@ -787,8 +1007,31 @@ impl InstalledAppStore {
         if transaction.execute("DELETE FROM installed_apps WHERE app_id = ?1", [app_id])? == 0 {
             return Err(StoreError::NotInstalled);
         }
+        transaction.execute(
+            "INSERT INTO team_block_ended (organization_id, principal_id, request_id, app_id)
+             SELECT organization_id, principal_id, request_id, app_id FROM app_endings
+             WHERE app_id = ?1 AND blocked_source IS NOT NULL
+             ON CONFLICT DO NOTHING",
+            [app_id],
+        )?;
+        transaction.execute(
+            "UPDATE app_endings SET removed = 1 WHERE app_id = ?1",
+            [app_id],
+        )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    pub fn manifest(&self, app: &ExtensionAppId) -> Result<Option<PackageManifest>, StoreError> {
+        self.connection
+            .query_row(
+                "SELECT CASE WHEN length(manifest) <= ?2 THEN manifest END
+                 FROM installed_apps WHERE app_id = ?1",
+                params![app.as_str(), MAX_MANIFEST_BYTES as i64],
+                |row| Ok(stored_manifest(row.get_ref(0)?, 0, app)),
+            )
+            .optional()?
+            .transpose()
     }
 
     /// Load a package from one snapshot and rerun the headless verifier.

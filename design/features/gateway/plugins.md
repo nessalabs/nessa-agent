@@ -831,14 +831,19 @@ Checks that have landed:
   source and digest; an app its failed block has not yet ended is issued no
   credential). `blocked-app-admitted-nothing`:
   `spec_plugin_006_blocked_app_admitted_nothing` in
-  `tests/product/app_admission.rs` (a real credential registry: an app
-  whose block was stored but never swept is refused at sign-in, on an open
-  session's next request and at its recheck, still so in a gateway started
-  again on the same store, and admitted once unblocked) and the policy
-  table. In `tests/installed_apps/mod.rs`:
+  `tests/product/socket/installed_apps.rs` (a whole app session over a
+  socket, with a real credential registry: an app whose block was stored
+  but never swept is closed on an open session's next request and at its
+  recheck, and refused at sign-in by a gateway started again on the same
+  store, its credential still live, and admitted once unblocked).
+  `half-removed-stays-refused` is issued no credential there either
+  (`spec_plugin_006_half_removed_stays_refused`). `approval-needs-source`:
+  the policy table's row, and `app_source_missing` there. In `tests/installed_apps/mod.rs`:
   `spec_plugin_006_half_removed_stays_refused` (a teardown that removed the
   project and not the row, then unblocked: no setup step, admission, update
-  or reinstall until uninstalled; a revoke that failed marks nothing),
+  or reinstall until uninstalled),
+  `spec_plugin_006_a_teardown_that_erased_nothing_leaves_the_app_whole` (a
+  revoke that failed marks nothing),
   `spec_plugin_006_retried_block_answered` (a finished block asked again
   after an unblock and a reinstall answers what it ended, records nothing
   and leaves the app; an unfinished one the unblock replaced, and an id
@@ -890,9 +895,9 @@ Checks that have landed:
   nothing more, Update sends the reviewed digest and what was left off;
   an update on its check shows no sheet and keeps the computer's grants);
   `apps-api.test.ts`; and the eval story
-  `verification/eval/desktop/stories/app-update-asks-again.ts` (a team
-  version asking nothing new installs, a wider one asks and installs on the
-  person's yes, a version the team did not approve asks with what is off).
+  `verification/eval/desktop/stories/app-update-asks-again.ts` (a page made
+  into an app is local: each new version asks with what is off and installs
+  on the person's yes, and the team can't approve one).
   It runs in CI only, like every eval story here.
 
 - PLUGIN-017: `plugins.test.ts` (`check-reachable` over every mix of the

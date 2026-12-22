@@ -971,6 +971,8 @@ fn code(error: AppsError) -> AppsErrorCode {
         AppsError::ConversationsUnavailable => AppsErrorCode::AppConversationsUnavailable,
         AppsError::Blocked => AppsErrorCode::AppBlocked,
         AppsError::TeamRulesFull => AppsErrorCode::AppTeamRulesFull,
+        AppsError::SourceMissing => AppsErrorCode::AppSourceMissing,
+        AppsError::RequestConflict => AppsErrorCode::AppRequestConflict,
     }
 }
 

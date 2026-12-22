@@ -269,7 +269,7 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
     };
     let (cause, blocked_source) = match &record.cause {
         AppsCause::CallerRequested => ("caller_requested", None),
-        AppsCause::SourceBlocked { source } => ("source_blocked", Some(source)),
+        AppsCause::SourceBlocked { source } => ("source_blocked", Some(source.as_str())),
         AppsCause::StoreUpgraded => ("store_upgraded", None),
     };
     let initiator = match &record.cause {
@@ -325,7 +325,9 @@ impl AppsAudit for DurableAppsAudit {
 }
 
 fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
-    if value.get("kind") != Some(&json!("app_setup")) && phase != "dropped" {
+    let may_repeat = value.get("kind") == Some(&json!("app_setup"))
+        || ["dropped", "uninstalled"].contains(&phase);
+    if !may_repeat {
         return false;
     }
     let Ok(text) = std::fs::read_to_string(path) else {
