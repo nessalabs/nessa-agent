@@ -14,6 +14,7 @@ owner sees and ends what it does.
 | --- | --- | --- |
 | Conversations | `conversation.create` from the app's session makes one owned by its principal. The owner's list never shows it, and another app cannot find it. | `apps.installed` counts each app's conversations and how many are running. `apps.stop` stops the running ones. Revoking stops them, and uninstalling deletes them. |
 | Turns and their history | They live in the app's conversations, so they are owned by the app too. Each command records the app's principal, and the owner's credential when the owner stopped or deleted it. | The same as for conversations. |
+| Its records | JSON values under keys, kept with the installed package ([plugin records](../../design/features/gateway/plugin-records.md)). Its page reads and writes them with `records` left on, and so do agents in chats made for it. No other app's page or agent reaches them. | Turn `records` off, which keeps them and refuses every call. Uninstalling deletes them with the package. |
 | Its credential | One live credential per app, holding exactly the capabilities its package requested and the owner approved at install. | Revoke it (`apps.revokeCredentials`). Uninstall revokes it first. |
 
 ## Used, never owned

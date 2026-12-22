@@ -1,5 +1,11 @@
 import * as React from "react"
-import { AccessRequestHost, OwnerAskCard, type OwnerAskView } from "../../conversation"
+import {
+  AccessRequestHost,
+  isScreeningAsk,
+  OwnerAskCard,
+  OwnerAskScreening,
+  type OwnerAskView,
+} from "../../conversation"
 
 /**
  * The decision an agent asked the person in the conversation on screen,
@@ -64,7 +70,8 @@ export function PanelOwnerAsk({
         raise={raiseAccess}
         answer={(text) => submit(text).catch(() => false)}
       />
-      {ask && !ask.access ? (
+      {ask && !ask.access && isScreeningAsk(ask) ? <OwnerAskScreening ask={ask} /> : null}
+      {ask && !ask.access && !isScreeningAsk(ask) ? (
         <OwnerAskCard
           ask={ask}
           sending={sending?.askId === ask.askId ? sending.label : null}

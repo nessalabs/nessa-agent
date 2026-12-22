@@ -3,6 +3,8 @@ import {
   NessaRpcError,
   type ConversationApi,
   type DecisionHelperFlags,
+  type DecisionHelperQueueResult,
+  type DecisionHelperSettingsState,
   type ProjectRuleProposal,
   type ProjectRuleRecord,
   type RuleChanged,
@@ -11,13 +13,19 @@ import {
 import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
 import {
   emptyHelperQueue,
+  joinHelperQueues,
   type DecisionInsights,
+  type ForgetAnswer,
+  type HelperQueue,
+  type HelperSaved,
+  type HelperScopeState,
   type HelperSettings,
   type ProjectRule,
   type ProjectRulesList,
   type ReasonAnswer,
   type RuleAnswer,
   type RuleProposal,
+  type ShownAnyway,
 } from "../../model/decision-insights"
 import {
   LOCAL_GATEWAY_ID,
@@ -32,11 +40,13 @@ function workspaceProjectId(gatewayId: string, projectId: string): string {
 
 function helperFlagsFromWire(flags: DecisionHelperFlags): HelperSettings {
   return {
-    screen: false,
-    sendBack: false,
-    answer: false,
+    screen: flags.screen,
+    sendBack: flags.sendBack,
+    answer: flags.answer,
     askWhy: flags.askWhy,
     ruleQuestions: flags.ruleQuestions,
+    ...(flags.agent === undefined ? {} : { agent: flags.agent }),
+    ...(flags.model === undefined ? {} : { model: flags.model }),
   }
 }
 
@@ -70,6 +80,45 @@ function proposalFromWire(proposal: ProjectRuleProposal): RuleProposal {
   }
 }
 
+function helperFromWire(helper: DecisionHelperSettingsState): HelperScopeState {
+  return {
+    defaults: helperFlagsFromWire(helper.defaults),
+    ...(helper.own === undefined ? {} : { own: helperFlagsFromWire(helper.own) }),
+    rev: helper.rev,
+  }
+}
+
+interface HeldQueue {
+  queue: HelperQueue
+  reading: boolean
+  again: boolean
+}
+
+function queueFromWire(
+  gatewayId: string,
+  result: DecisionHelperQueueResult,
+): HelperQueue {
+  return {
+    screening: result.screening,
+    answered: result.answered.map((item) => ({
+      sessionId: qualifyEntityId(gatewayId, item.conversationId),
+      askId: item.askId,
+      question: item.question,
+      answer: item.choice,
+      why: item.reason,
+      projectName: "",
+    })),
+    returned: result.returned.map((item) => ({
+      sessionId: qualifyEntityId(gatewayId, item.conversationId),
+      askId: item.askId,
+      question: item.question,
+      why: item.why,
+    })),
+    truncated: result.truncated,
+    failed: false,
+  }
+}
+
 export interface DecisionInsightsClient {
   readonly conversation: Pick<
     ConversationApi,
@@ -79,6 +128,9 @@ export interface DecisionInsightsClient {
     | "projectRules"
     | "changeRule"
     | "setDecisionHelper"
+    | "decisionHelperQueue"
+    | "showDecisionAnyway"
+    | "forgetDecisionNote"
   >
   readonly on?: (
     event: "rule.changed",
@@ -95,7 +147,10 @@ export function asDecisionInsightsClient(client: object): DecisionInsightsClient
     !conversation.decisionOverview ||
     !conversation.projectRules ||
     !conversation.changeRule ||
-    !conversation.setDecisionHelper
+    !conversation.setDecisionHelper ||
+    !conversation.decisionHelperQueue ||
+    !conversation.showDecisionAnyway ||
+    !conversation.forgetDecisionNote
   ) {
     throw new Error("This gateway does not support decision insights.")
   }
@@ -106,11 +161,13 @@ export function asDecisionInsightsClient(client: object): DecisionInsightsClient
 export function decisionInsightsGateway({
   connected,
   activeWorkspaceId = () => LOCAL_GATEWAY_ID,
+  workspaceGatewayIds = () => [activeWorkspaceId()],
   subscribeWorkspace,
   subscribeChanges,
 }: {
   connected: (gatewayId: string) => Promise<DecisionInsightsClient>
   activeWorkspaceId?: () => string
+  workspaceGatewayIds?: () => readonly string[]
   subscribeWorkspace?: (listener: () => void) => () => void
   subscribeChanges?: (listener: (update: WorkspaceUpdate) => void) => () => void
 }): DecisionInsightsSource {
@@ -127,9 +184,58 @@ export function decisionInsightsGateway({
   }
   let lastWorkspaceId = activeWorkspaceId()
   let readGatewayId: string | undefined
+  const queues = new Map<string, HeldQueue>()
+  let shownQueue = emptyHelperQueue
+  const showQueues = (): boolean => {
+    const next = joinHelperQueues(
+      workspaceGatewayIds().flatMap((gatewayId) => queues.get(gatewayId)?.queue ?? []),
+    )
+    if (JSON.stringify(next) === JSON.stringify(shownQueue)) return false
+    shownQueue = next
+    return true
+  }
+  const refreshQueue = (gatewayId: string) => {
+    if (!workspaceGatewayIds().includes(gatewayId)) return
+    const held = queues.get(gatewayId) ?? {
+      queue: emptyHelperQueue,
+      reading: false,
+      again: false,
+    }
+    queues.set(gatewayId, held)
+    if (held.reading) {
+      held.again = true
+      return
+    }
+    held.reading = true
+    const settle = (queue: HelperQueue) => {
+      held.reading = false
+      if (queues.get(gatewayId) !== held) return
+      held.queue = queue
+      if (held.again) {
+        held.again = false
+        refreshQueue(gatewayId)
+      }
+      if (showQueues()) notify()
+    }
+    void connected(gatewayId)
+      .then(({ conversation }) => conversation.decisionHelperQueue())
+      .then(
+        (result) => settle(queueFromWire(gatewayId, result)),
+        (error: unknown) => {
+          console.error("Reading the decision helper's queue failed", error)
+          settle({ ...held.queue, screening: 0, failed: true })
+        },
+      )
+  }
+  const refreshQueues = () => workspaceGatewayIds().forEach(refreshQueue)
   const seenSessions = new Map<
     string,
-    { readonly askId: string | undefined; readonly updatedAt: number }
+    {
+      readonly askId: string | undefined
+      readonly shownAtMs: number | undefined
+      readonly screeningDeadlineMs: number | undefined
+      readonly updatedAt: number
+    }
   >()
   const pushSubs = new Map<
     string,
@@ -139,7 +245,7 @@ export function decisionInsightsGateway({
   let unsubscribeWorkspace: (() => void) | undefined
   let unsubscribeChanges: (() => void) | undefined
   const matchesWorkspace = (gatewayId: string) =>
-    gatewayId === activeWorkspaceId() || gatewayId === readGatewayId
+    workspaceGatewayIds().includes(gatewayId) || gatewayId === readGatewayId
   const detachPush = () => {
     pushEpoch += 1
     for (const sub of pushSubs.values()) {
@@ -157,20 +263,43 @@ export function decisionInsightsGateway({
         if (existing?.client === client) return
         existing?.off()
         const off = client.on("rule.changed", () => {
-          if (matchesWorkspace(gatewayId)) notify()
+          if (matchesWorkspace(gatewayId)) {
+            refreshQueue(gatewayId)
+            notify()
+          }
         })
         pushSubs.set(gatewayId, { client, off })
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        console.error("Following a gateway's decision changes failed", error)
+      })
   }
   const onWorkspaceChange = () => {
     const next = activeWorkspaceId()
-    if (next === lastWorkspaceId) return
+    const gatewayIds = workspaceGatewayIds()
+    if (next === lastWorkspaceId) {
+      const gone = [...queues.keys()].filter((each) => !gatewayIds.includes(each))
+      const found = gatewayIds.filter((each) => !queues.has(each))
+      for (const gatewayId of gone) {
+        queues.delete(gatewayId)
+        pushSubs.get(gatewayId)?.off()
+        pushSubs.delete(gatewayId)
+      }
+      for (const gatewayId of found) {
+        attachPush(gatewayId)
+        refreshQueue(gatewayId)
+      }
+      if (showQueues()) notify()
+      return
+    }
     lastWorkspaceId = next
     readGatewayId = undefined
+    queues.clear()
+    showQueues()
     seenSessions.clear()
     detachPush()
-    attachPush(next)
+    gatewayIds.forEach(attachPush)
+    refreshQueues()
     notify()
   }
   const onWorkspaceUpdate = (update: WorkspaceUpdate) => {
@@ -180,19 +309,26 @@ export function decisionInsightsGateway({
           update.session.gatewayId ?? parseQualifiedId(update.session.id).gatewayId
         if (!matchesWorkspace(gatewayId)) return
         const nextAskId = update.session.ask?.askId
+        const nextShownAtMs = update.session.ask?.shownAtMs
+        const nextScreeningDeadlineMs = update.session.ask?.screeningDeadlineMs
         const nextUpdatedAt = update.session.updatedAt
         const previous = seenSessions.get(update.session.id)
         seenSessions.set(update.session.id, {
           askId: nextAskId,
+          shownAtMs: nextShownAtMs,
+          screeningDeadlineMs: nextScreeningDeadlineMs,
           updatedAt: nextUpdatedAt,
         })
         if (
           previous !== undefined &&
           previous.askId === nextAskId &&
+          previous.shownAtMs === nextShownAtMs &&
+          previous.screeningDeadlineMs === nextScreeningDeadlineMs &&
           previous.updatedAt === nextUpdatedAt
         ) {
           return
         }
+        refreshQueue(gatewayId)
         notify()
         return
       }
@@ -200,14 +336,19 @@ export function decisionInsightsGateway({
         const gatewayId = parseQualifiedId(update.sessionId).gatewayId
         seenSessions.delete(update.sessionId)
         if (!matchesWorkspace(gatewayId)) return
+        refreshQueue(gatewayId)
         notify()
         return
       }
       case "resync":
         seenSessions.clear()
         detachPush()
-        attachPush(activeWorkspaceId())
-        if (readGatewayId !== undefined && readGatewayId !== activeWorkspaceId()) {
+        workspaceGatewayIds().forEach(attachPush)
+        refreshQueues()
+        if (
+          readGatewayId !== undefined &&
+          !workspaceGatewayIds().includes(readGatewayId)
+        ) {
           attachPush(readGatewayId)
         }
         notify()
@@ -244,14 +385,17 @@ export function decisionInsightsGateway({
           ...project,
           projectId: workspaceProjectId(target.gatewayId, project.projectId),
         })),
-        helper: {
-          defaults: helperFlagsFromWire(overview.helper.defaults),
-          ...(overview.helper.own === undefined
+        helper: helperFromWire(overview.helper),
+        notes: overview.notes.map((note) => ({
+          id: qualifyEntityId(target.gatewayId, note.id),
+          text: note.text,
+          source: note.source,
+          ...(note.projectId === undefined
             ? {}
-            : { own: helperFlagsFromWire(overview.helper.own) }),
-          rev: overview.helper.rev,
-        },
-        notes: [],
+            : { projectId: workspaceProjectId(target.gatewayId, note.projectId) }),
+          ...(note.ruleId === undefined ? {} : { ruleId: note.ruleId }),
+          ...(note.ruleRev === undefined ? {} : { ruleRev: note.ruleRev }),
+        })),
         proposals: overview.proposals.map(proposalFromWire),
         guesses: overview.guesses,
         ...(overview.nextQuestion === undefined
@@ -266,8 +410,20 @@ export function decisionInsightsGateway({
                 question: overview.nextQuestion.question,
               },
             }),
-        recent: overview.recent,
+        recent: overview.recent.map((row) => ({
+          askId: row.askId,
+          ...(row.conversationId === undefined
+            ? {}
+            : { sessionId: qualifyEntityId(target.gatewayId, row.conversationId) }),
+          question: row.question,
+          answer: row.answer,
+          by: row.by,
+          against: row.against,
+          ...(row.canShowAnyway ? { canShowAnyway: true as const } : {}),
+          ...(row.taught === undefined ? {} : { taught: row.taught }),
+        })),
         truncated: overview.truncated,
+        notesTruncated: overview.notesTruncated,
       }
     },
 
@@ -286,8 +442,10 @@ export function decisionInsightsGateway({
     },
 
     queue() {
-      return emptyHelperQueue
+      return shownQueue
     },
+
+    readQueueAgain: refreshQueues,
 
     async explain(sessionId, askId, reason): Promise<ReasonAnswer> {
       const { gatewayId, rawId } = parseQualifiedId(sessionId)
@@ -421,13 +579,9 @@ export function decisionInsightsGateway({
       }
     },
 
-    async setHelper(projectId, change, baseRev): Promise<RuleAnswer> {
-      if (
-        change.kind === "set" &&
-        change.key !== "askWhy" &&
-        change.key !== "ruleQuestions"
-      ) {
-        return "refused"
+    async setHelper(projectId, change, baseRev): Promise<HelperSaved> {
+      if (change.kind === "set" && change.key === "answer" && change.on) {
+        return { status: "refused" }
       }
       const target =
         projectId === null
@@ -435,7 +589,7 @@ export function decisionInsightsGateway({
           : parseQualifiedId(projectId)
       try {
         const { conversation } = await connected(target.gatewayId)
-        await conversation.setDecisionHelper({
+        const { helper } = await conversation.setDecisionHelper({
           ...(target.rawId === undefined
             ? {}
             : { projectId: gatewayChannelRef(target.rawId) }),
@@ -443,42 +597,100 @@ export function decisionInsightsGateway({
             change.kind === "set"
               ? {
                   kind: "set",
-                  key: change.key as "askWhy" | "ruleQuestions",
+                  key: change.key,
                   value: change.on,
                 }
-              : { kind: change.kind },
+              : change.kind === "setModel"
+                ? {
+                    kind: "setModel",
+                    agent: change.agent,
+                    model: change.model,
+                  }
+                : { kind: change.kind },
           baseRev,
         })
         notify()
-        return "done"
+        return { status: "done", helper: helperFromWire(helper) }
       } catch (error) {
         if (error instanceof NessaRpcError) {
           if (error.code === ConversationErrorCode.RuleStale) {
             notify()
-            return "stale"
+            return { status: "stale" }
           }
           if (
             error.code === ConversationErrorCode.ChannelNotFound ||
+            error.code === ConversationErrorCode.HelperAnswerDisabled ||
+            error.code === ConversationErrorCode.AgentUnsupported ||
+            error.code === ConversationErrorCode.ModelUnavailable ||
+            error.code === ConversationErrorCode.InvalidRequest ||
+            error.code === "forbidden"
+          ) {
+            return { status: "refused" }
+          }
+        }
+        console.error("Saving the decision helper's settings failed", error)
+        return { status: "unavailable" }
+      }
+    },
+
+    async forgetNote(noteId): Promise<ForgetAnswer> {
+      const { gatewayId, rawId } = parseQualifiedId(noteId)
+      try {
+        const { conversation } = await connected(gatewayId)
+        const { deleted } = await conversation.forgetDecisionNote(rawId)
+        notify()
+        return deleted ? "done" : "gone"
+      } catch (error) {
+        if (error instanceof NessaRpcError) {
+          if (
             error.code === ConversationErrorCode.InvalidRequest ||
             error.code === "forbidden"
           ) {
             return "refused"
           }
         }
+        console.error("Deleting a decision helper note failed", error)
         return "unavailable"
       }
-    },
-
-    async forgetNote() {
-      return "refused"
     },
 
     async changeAnswer() {
       return "refused"
     },
 
-    async showAnyway() {
-      return "refused"
+    async showAnyway(sessionId, askId): Promise<ShownAnyway> {
+      const { gatewayId, rawId } = parseQualifiedId(sessionId)
+      try {
+        const { conversation } = await connected(gatewayId)
+        const { ask } = await conversation.showDecisionAnyway(rawId, askId)
+        refreshQueue(gatewayId)
+        notify()
+        return { answer: "shown", askId: ask.askId }
+      } catch (error) {
+        if (error instanceof NessaRpcError) {
+          if (error.code === ConversationErrorCode.StalePermission)
+            return { answer: "another-open" }
+          if (error.code === ConversationErrorCode.AskNotReturned) {
+            refreshQueue(gatewayId)
+            return { answer: "not-returned" }
+          }
+          if (
+            error.code === ConversationErrorCode.ConversationNotFound ||
+            error.code === ConversationErrorCode.ConversationDeleted
+          ) {
+            refreshQueue(gatewayId)
+            return { answer: "deleted" }
+          }
+          if (
+            error.code === ConversationErrorCode.InvalidRequest ||
+            error.code === "forbidden"
+          ) {
+            return { answer: "refused" }
+          }
+        }
+        console.error("Showing a returned question again failed", error)
+        return { answer: "unavailable" }
+      }
     },
 
     subscribe(listener) {
@@ -493,8 +705,12 @@ export function decisionInsightsGateway({
         if (subscribeChanges) {
           unsubscribeChanges = subscribeChanges(onWorkspaceUpdate)
         }
-        attachPush(lastWorkspaceId)
-        if (readGatewayId !== undefined && readGatewayId !== lastWorkspaceId) {
+        workspaceGatewayIds().forEach(attachPush)
+        refreshQueues()
+        if (
+          readGatewayId !== undefined &&
+          !workspaceGatewayIds().includes(readGatewayId)
+        ) {
           attachPush(readGatewayId)
         }
       }

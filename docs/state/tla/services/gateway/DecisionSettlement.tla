@@ -2,38 +2,64 @@
 \* How an agent's ask to its owner ends, for one chat. Every writer goes
 \* through decision.settle: a message the person types in the chat, an
 \* answer from the decision page (the pill, which names the ask it answers),
-\* a spoken answer from a voice call, and auto-pick, which answers with
-\* the recommended choice once its wait is over. An answer either decides
-\* the ask or, from the pill's Rethink, sends it back to the agent with the
-\* person's reason (returned). Settling is two steps under the chat's summary lock: the
-\* answer is bound (the ask is pending), then the send to the agent is
-\* confirmed (the ask is decided or returned and the decision log row is written) or
-\* refused before the agent took it (the ask waits again). The lock is
-\* held from the policy check to that result, so no second writer can bind
-\* meanwhile. A restart drops the lock with an answer in flight; the next
-\* writer, or a repair, reads the saved turn and settles it as delivered
-\* or not. A newer ask replaces the waiting one, and losing access to the
-\* chat withdraws it; both are one step under the same lock.
+\* auto-pick (once the ask is shown and its wait is over), and the decision
+\* helper (which in phase 5 may surface an ask or return it while screening
+\* when the person turned returning on).
 \*
-\* Not modelled: the agent's turn queue (a confirmed answer is a message
-\* the agent will read), screening by a decision helper and the voice
-\* session across the queue (later phases), and the window's hold before a
-\* send (DecisionAnswerHold).
+\* Normal asks start in screening (unshown) until the helper surfaces them,
+\* returns them, or the 20-second gateway clock deadline surfaces them.
+\* Access asks and rule questions (DirectAsks) are never screened and are
+\* shown immediately. Chat shows the question at once and a typed chat reply
+\* settles even while screening; late helper verdicts are dropped because the
+\* ask is no longer screening. Neither the pill nor auto-pick acts on an
+\* unshown ask. A spoken answer is held to the pill's rule by the same policy
+\* and is not modelled apart from it.
+\*
+\* Settling is two steps under the chat's summary lock: bind (pending), then
+\* confirm (decided or returned, log written) or take back (back to waiting
+\* or screening). A confirmed decided/returned outcome owes the helper one
+\* learn-<askId> turn (never on bind or take-back). Submitting it is
+\* idempotent by that id, and it is closed only after it was accepted, so a
+\* crash in between submits it again and still runs it once. Each ask's learn
+\* turn is independent of the others', so it is followed for LearnAsks only.
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Asks, EasyAsks
+CONSTANTS Asks, EasyAsks, DirectAsks, LearnAsks
 
-VARIABLES st, by, kind, lock, holder, newest, due, held, confirmed, bad
-vars == <<st, by, kind, lock, holder, newest, due, held, confirmed, bad>>
+VARIABLES st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad
+vars == <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
 
 Ids == 1..Asks
-Writers == {"chat", "pill", "voice", "auto"}
+Writers == {"chat", "pill", "auto", "helper"}
 Kinds == {"decided", "returned"}
-Final == {"decided", "returned", "replaced", "withdrawn"}
-Live == {"waiting", "pending"}
+Live == {"screening", "waiting", "pending"}
+
+SkipScreenDirect == TRUE
+RequireShownForActor == TRUE
+ScreenTimeoutEnabled == TRUE
+LearnEnabled == TRUE
+LearnOnlyConfirmedFlag == TRUE
+SubmitIsIdempotent == TRUE
+CloseOnlyAccepted == TRUE
+
+TypeOK ==
+  /\ st \in [Ids -> {"unasked", "screening", "waiting", "pending", "decided", "returned", "replaced", "withdrawn"}]
+  /\ shown \subseteq Ids
+  /\ by \in [Ids -> {"none", "chat", "pill", "auto", "helper"}]
+  /\ kind \in [Ids -> {"none", "decided", "returned"}]
+  /\ lock \in BOOLEAN
+  /\ holder \in 0..Asks
+  /\ newest \in 0..Asks
+  /\ due \subseteq EasyAsks
+  /\ held \subseteq EasyAsks
+  /\ confirmed \in [Ids -> 0..2]
+  /\ learned \in [Ids -> 0..2]
+  /\ closed \subseteq Ids
+  /\ bad \subseteq {"twoWriters"}
 
 Init ==
   /\ st = [a \in Ids |-> "unasked"]
+  /\ shown = {}
   /\ by = [a \in Ids |-> "none"]
   /\ kind = [a \in Ids |-> "none"]
   /\ lock = FALSE
@@ -42,49 +68,60 @@ Init ==
   /\ due = {}
   /\ held = {}
   /\ confirmed = [a \in Ids |-> 0]
+  /\ learned = [a \in Ids |-> 0]
+  /\ closed = {}
   /\ bad = {}
 
-\* The one Cedar action, decision.settle, asked with the writer and the ask
-\* as the summary holds them now. A person answers the ask that waits; the
-\* pill also names it; auto-pick only an ask whose recommended choice is
-\* easy to undo, that is not paused, and whose wait, counted from when it
-\* was shown, is over. Only the pill sends an ask back: auto-pick, a chat
-\* message and a voice call only decide.
 Allowed(w, a, k) ==
-  /\ st[a] = "waiting"
   /\ a = newest
-  /\ (k = "returned" => w = "pill")
-  /\ CASE w = "auto" -> a \in EasyAsks /\ a \in due /\ a \notin held
-       [] OTHER -> TRUE
+  /\ (k = "returned" => w \in {"pill", "helper"})
+  /\ CASE w = "chat" ->
+            st[a] \in {"screening", "waiting"} /\ k = "decided"
+       [] w = "pill" ->
+            /\ st[a] \in (IF RequireShownForActor THEN {"waiting"} ELSE {"screening", "waiting"})
+            /\ (RequireShownForActor => a \in shown)
+       [] w = "auto" ->
+            /\ st[a] \in (IF RequireShownForActor THEN {"waiting"} ELSE {"screening", "waiting"})
+            /\ (RequireShownForActor => a \in shown)
+            /\ a \in EasyAsks /\ a \in due /\ a \notin held /\ k = "decided"
+       [] w = "helper" ->
+            st[a] = "screening" /\ a \notin DirectAsks /\ k = "returned"
 
-\* The agent asks the next question. Written under the summary lock; a
-\* question still live is replaced by it. Asking again shows the agent is
-\* at work, so an answer whose fate a restart left unknown can no longer
-\* reach it twice.
 Ask ==
   /\ ~lock
   /\ newest < Asks
-  /\ LET a == newest + 1 IN
-     /\ st' = [b \in Ids |-> IF b = a THEN "waiting"
+  /\ LET a == newest + 1
+         startsShown == SkipScreenDirect /\ a \in DirectAsks
+     IN
+     /\ st' = [b \in Ids |-> IF b = a THEN (IF startsShown THEN "waiting" ELSE "screening")
                              ELSE IF st[b] \in Live THEN "replaced" ELSE st[b]]
+     /\ shown' = IF startsShown THEN shown \cup {a} ELSE shown
      /\ newest' = a
-  /\ UNCHANGED <<by, kind, lock, holder, due, confirmed, bad, held>>
+  /\ UNCHANGED <<by, kind, lock, holder, due, held, confirmed, learned, closed, bad>>
 
-\* The person pauses auto-pick on the waiting ask, under the summary lock.
-\* Letting it go on again is not modelled: it only allows what an unpaused
-\* ask already allows.
+ScreenSurface(a) ==
+  /\ ~lock /\ st[a] = "screening"
+  /\ st' = [st EXCEPT ![a] = "waiting"]
+  /\ shown' = shown \cup {a}
+  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
+
+ScreenTimeout(a) ==
+  /\ ScreenTimeoutEnabled
+  /\ ~lock /\ st[a] = "screening"
+  /\ st' = [st EXCEPT ![a] = "waiting"]
+  /\ shown' = shown \cup {a}
+  /\ UNCHANGED <<by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
+
 Pause(a) ==
-  /\ ~lock /\ st[a] = "waiting" /\ a \in EasyAsks /\ a \notin held
+  /\ ~lock /\ st[a] = "waiting" /\ a \in shown /\ a \in EasyAsks /\ a \notin held
   /\ held' = held \cup {a}
-  /\ UNCHANGED <<st, by, kind, lock, holder, newest, due, confirmed, bad>>
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, confirmed, learned, closed, bad>>
 
-\* Time passes: the wait of a shown ask is over.
 WaitOver(a) ==
-  /\ st[a] = "waiting" /\ a \notin due
+  /\ st[a] = "waiting" /\ a \in shown /\ a \in EasyAsks /\ a \notin due
   /\ due' = due \cup {a}
-  /\ UNCHANGED <<st, by, kind, lock, holder, newest, confirmed, bad, held>>
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, held, confirmed, learned, closed, bad>>
 
-\* settle: check and bind in one step, under the lock.
 Bind(w, a, k) ==
   /\ ~lock
   /\ Allowed(w, a, k)
@@ -94,78 +131,102 @@ Bind(w, a, k) ==
   /\ lock' = TRUE
   /\ holder' = a
   /\ bad' = bad \cup (IF \E b \in Ids : st[b] = "pending" THEN {"twoWriters"} ELSE {})
-  /\ UNCHANGED <<newest, due, confirmed, held>>
+  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, closed>>
 
-\* The agent has the answer: the outcome it was bound as is confirmed and
-\* logged.
 Confirm ==
   /\ lock /\ st[holder] = "pending"
   /\ st' = [st EXCEPT ![holder] = kind[holder]]
   /\ confirmed' = [confirmed EXCEPT ![holder] = @ + 1]
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<by, kind, newest, due, bad, held>>
+  /\ UNCHANGED <<shown, by, kind, newest, due, held, learned, closed, bad>>
 
-\* Refused before the agent took it: the answer is left undelivered.
 TakeBack ==
   /\ lock /\ st[holder] = "pending"
-  /\ st' = [st EXCEPT ![holder] = "waiting"]
+  /\ st' = [st EXCEPT ![holder] = IF holder \in shown THEN "waiting" ELSE "screening"]
   /\ by' = [by EXCEPT ![holder] = "none"]
   /\ kind' = [kind EXCEPT ![holder] = "none"]
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<newest, due, confirmed, bad, held>>
+  /\ UNCHANGED <<shown, newest, due, held, confirmed, learned, closed, bad>>
 
-\* The gateway restarts with an answer in flight: the lock is gone, the
-\* binding stays, and whether the agent got it is in the saved turn.
 Restart ==
   /\ lock
   /\ lock' = FALSE /\ holder' = 0
-  /\ UNCHANGED <<st, by, kind, newest, due, confirmed, bad, held>>
+  /\ UNCHANGED <<st, shown, by, kind, newest, due, held, confirmed, learned, closed, bad>>
 
-\* The next writer or a repair reads the saved turn, under the lock.
 Recover(a, delivered) ==
   /\ ~lock /\ st[a] = "pending"
   /\ IF delivered
      THEN /\ st' = [st EXCEPT ![a] = kind[a]]
           /\ confirmed' = [confirmed EXCEPT ![a] = @ + 1]
           /\ UNCHANGED <<by, kind>>
-     ELSE /\ st' = [st EXCEPT ![a] = "waiting"]
+     ELSE /\ st' = [st EXCEPT ![a] = IF a \in shown THEN "waiting" ELSE "screening"]
           /\ by' = [by EXCEPT ![a] = "none"]
           /\ kind' = [kind EXCEPT ![a] = "none"]
           /\ UNCHANGED confirmed
-  /\ UNCHANGED <<lock, holder, newest, due, bad, held>>
+  /\ UNCHANGED <<shown, lock, holder, newest, due, held, learned, closed, bad>>
 
-\* The person it was asked of can no longer use the chat.
 Withdraw(a) ==
-  /\ ~lock /\ st[a] = "waiting"
+  /\ ~lock /\ st[a] \in {"screening", "waiting"}
   /\ st' = [st EXCEPT ![a] = "withdrawn"]
-  /\ UNCHANGED <<by, kind, lock, holder, newest, due, confirmed, bad, held>>
+  /\ UNCHANGED <<shown, by, kind, lock, holder, newest, due, held, confirmed, learned, closed, bad>>
+
+Learn(a) ==
+  /\ LearnEnabled /\ a \in LearnAsks
+  /\ a \notin closed
+  /\ IF LearnOnlyConfirmedFlag
+     THEN st[a] \in {"decided", "returned"}
+     ELSE st[a] \in {"pending", "decided", "returned"}
+  /\ learned[a] < (IF SubmitIsIdempotent THEN 1 ELSE 2)
+  /\ learned' = [learned EXCEPT ![a] = @ + 1]
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, closed, bad>>
+
+CloseLearn(a) ==
+  /\ a \in LearnAsks /\ a \notin closed
+  /\ st[a] \in {"decided", "returned"}
+  /\ (CloseOnlyAccepted => learned[a] > 0)
+  /\ closed' = closed \cup {a}
+  /\ UNCHANGED <<st, shown, by, kind, lock, holder, newest, due, held, confirmed, learned, bad>>
 
 Next ==
   \/ Ask
-  \/ \E a \in Ids : WaitOver(a) \/ Withdraw(a) \/ Pause(a)
+  \/ \E a \in Ids : ScreenSurface(a) \/ ScreenTimeout(a) \/ WaitOver(a) \/ Withdraw(a) \/ Pause(a) \/ Learn(a) \/ CloseLearn(a)
   \/ \E w \in Writers, a \in Ids, k \in Kinds : Bind(w, a, k)
   \/ Confirm \/ TakeBack \/ Restart
   \/ \E a \in Ids, d \in BOOLEAN : Recover(a, d)
 
-Spec == Init /\ [][Next]_vars
+Fairness ==
+  /\ \A a \in Ids : WF_vars(ScreenTimeout(a))
+  /\ \A a \in Ids : WF_vars(Learn(a))
+  /\ \A a \in Ids : WF_vars(CloseLearn(a))
 
-\* Each ask has at most one confirmed outcome.
+Spec == Init /\ [][Next]_vars /\ Fairness
+
 OneConfirmedOutcome == \A a \in Ids : confirmed[a] <= 1
-\* A decided ask was confirmed exactly once; a replaced or withdrawn one never.
 OutcomeMatchesLog ==
   \A a \in Ids :
     /\ (st[a] \in {"decided", "returned"}) => confirmed[a] = 1
-    /\ (st[a] \in {"replaced", "withdrawn", "waiting", "unasked"}) => confirmed[a] = 0
-\* Never two answers bound at once.
+    /\ (st[a] \in {"replaced", "withdrawn", "screening", "waiting", "unasked"}) => confirmed[a] = 0
 OneWriterAtATime == "twoWriters" \notin bad
-\* At most one ask is live, and it is the newest.
 OneLiveAsk == \A a \in Ids : st[a] \in Live => a = newest
-\* Auto-pick only settles an easy recommended choice whose wait is over and
-\* that the person has not paused.
 AutoPickOnlyWhenAllowed ==
-  \A a \in Ids : by[a] = "auto" => (a \in EasyAsks /\ a \in due /\ a \notin held)
-\* Only the person's Rethink on the pill sends an ask back.
-ReturnedOnlyByThePill == \A a \in Ids : (kind[a] = "returned") => by[a] = "pill"
-\* A held lock belongs to the one pending ask.
+  \A a \in Ids : by[a] = "auto" => (a \in EasyAsks /\ a \in shown /\ a \in due /\ a \notin held)
+ReturnedOnlyByPillOrHelper == \A a \in Ids : (kind[a] = "returned") => by[a] \in {"pill", "helper"}
 LockNamesThePendingAsk == lock => (holder \in Ids /\ st[holder] = "pending")
+AccessNeverScreened ==
+  \A a \in DirectAsks : st[a] # "screening" /\ (st[a] # "unasked" => a \in shown)
+NobodyActsOnAnUnshownAsk ==
+  \A a \in Ids : (by[a] \in {"pill", "auto"}) => a \in shown
+LearnsOnlyConfirmed ==
+  \A a \in Ids : learned[a] > 0 => st[a] \in {"decided", "returned"}
+LearnsOnce ==
+  \A a \in Ids : learned[a] <= 1
+ClosedMeansLearned ==
+  \A a \in closed : learned[a] = 1
+ScreeningCanFinish ==
+  \A a \in Ids : st[a] = "screening" => ENABLED ScreenTimeout(a)
+ConfirmedCanLearn ==
+  \A a \in LearnAsks : (st[a] \in {"decided", "returned"} /\ learned[a] = 0) => ENABLED Learn(a)
+
+NeverStuckScreening == \A a \in Ids : (st[a] = "screening") ~> (st[a] # "screening")
+EveryDecisionLearned == \A a \in LearnAsks : (st[a] \in {"decided", "returned"}) ~> (learned[a] = 1 /\ a \in closed)
 ====

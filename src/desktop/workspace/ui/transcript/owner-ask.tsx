@@ -5,6 +5,7 @@ import { modelChanging } from "../../adapters/store/model-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectAtWork, selectSession } from "../../adapters/store/selectors"
 import type { OwnerAsk as Ask } from "../../model/workspace-index"
+import { isScreeningAsk, screeningLabel } from "../../model/waiting-decisions"
 import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 import { AutoPickLine } from "../chrome/auto-pick"
@@ -86,27 +87,45 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
 }
 
 function DecisionPointer({ sessionId, ask }: { sessionId: string; ask: Ask }) {
+  const screening = isScreeningAsk(ask)
   return (
-    <div className="decision-chat-pill-dock" data-owner-ask={ask.askId}>
+    <div
+      className="decision-chat-pill-dock"
+      data-owner-ask={ask.askId}
+      data-owner-ask-screening={screening ? "" : undefined}
+    >
       <div className="decision-chat-pill">
-        <button
-          type="button"
-          className="decision-chat-pill-question"
-          title={ask.question}
-          onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
-        >
-          {ask.question}
-        </button>
-        <Button
-          size="28"
-          className="decision-chat-pill-decide"
-          data-owner-ask-decide=""
-          onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
-        >
-          Decide
-        </Button>
+        {screening ? (
+          <>
+            <span className="decision-chat-pill-question" title={ask.question}>
+              {ask.question}
+            </span>
+            <span className="decision-chat-pill-screening" role="status">
+              {screeningLabel}
+            </span>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="decision-chat-pill-question"
+              title={ask.question}
+              onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
+            >
+              {ask.question}
+            </button>
+            <Button
+              size="28"
+              className="decision-chat-pill-decide"
+              data-owner-ask-decide=""
+              onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
+            >
+              Decide
+            </Button>
+          </>
+        )}
       </div>
-      <AutoPickLine sessionId={sessionId} askId={ask.askId} />
+      {screening ? null : <AutoPickLine sessionId={sessionId} askId={ask.askId} />}
     </div>
   )
 }

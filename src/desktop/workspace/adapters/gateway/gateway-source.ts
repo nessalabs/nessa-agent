@@ -170,6 +170,7 @@ import {
   worthRetrying,
 } from "../../../../conversation"
 import type { Channel, SessionSummary, WorkspaceIndex } from "../../model/workspace-index"
+import { isScreeningAsk } from "../../model/waiting-decisions"
 import type { Viewer } from "../../model/viewer"
 import {
   channelFrom,
@@ -1139,7 +1140,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const noteAsks = (): void => {
     const asks: WaitingReview[] = []
     for (const [sessionId, row] of rows)
-      if (row.ask && !takenOut(sessionId))
+      if (row.ask && !takenOut(sessionId) && !isScreeningAsk(row.ask))
         asks.push(waitingAsk(sessionId, row.ask, row.title))
     const key = asks
       .map((ask) => `${ask.conversationId}\u0000${ask.executionId}`)
@@ -3167,6 +3168,8 @@ function reasonFor(
     case ConversationErrorCode.StaleRuleBasis:
     case ConversationErrorCode.RuleLimitReached:
     case ConversationErrorCode.RuleQuestionNotAllowed:
+    case ConversationErrorCode.HelperAnswerDisabled:
+    case ConversationErrorCode.AskNotReturned:
       return "unavailable"
     // A native steer was saved, then refused because its grant moved before
     // injection. The attempt is settled, so it is not a clean refusal.
