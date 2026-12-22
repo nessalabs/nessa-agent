@@ -336,6 +336,24 @@ describe("a short password and the recovery code", () => {
       failure: "vault_change_not_confirmed",
     })
   })
+  it("[VAULTSCREEN-006|test|gone-while-changing] leaves the vault locked when its window goes away during the change", async () => {
+    const backend = source("locked")
+    const controller = new VaultController(backend)
+    const pending = controller.ensure()
+    await settle()
+    controller.use("code")
+    await controller.submitCode("synthetic code")
+    let changed = (_state: "locked") => {}
+    vi.mocked(backend.changePassphrase).mockReturnValueOnce(
+      new Promise((resolve) => (changed = resolve)),
+    )
+    const submitted = controller.submitNew("8046")
+    controller.dispose()
+    changed("locked")
+    await submitted
+    expect(await pending).toBe(false)
+    expect(backend.unlock).not.toHaveBeenCalled()
+  })
   it("[VAULTSCREEN-006|test|key-missing] goes to the code when this computer's key is gone", async () => {
     const backend = source("locked")
     const controller = new VaultController(backend)

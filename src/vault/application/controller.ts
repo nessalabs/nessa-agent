@@ -164,9 +164,10 @@ export class VaultController {
   submitNew = async (passphrase: string) => {
     const { view } = this
     if (view.kind !== "new-password" || view.busy) return
-    await this.attempt({ ...view, busy: true }, async () => {
+    await this.attempt({ ...view, busy: true }, async (current) => {
       if ((await this.source.changePassphrase(passphrase)) !== "locked")
         throw new VaultRefusal("vault_change_not_confirmed")
+      if (!current()) return "new-password"
       if ((await this.source.unlock(passphrase)) !== "unlocked")
         throw new VaultRefusal("vault_unavailable")
       return "open"
@@ -174,7 +175,7 @@ export class VaultController {
   }
   private async attempt(
     trying: OpenDialog,
-    send: () => Promise<"open" | "new-password">,
+    send: (current: () => boolean) => Promise<"open" | "new-password">,
   ): Promise<void> {
     const pending = this.pending
     const revision = ++this.readRevision
@@ -183,7 +184,7 @@ export class VaultController {
     this.publish({ ...trying, failure: undefined })
     let failure: VaultFailure
     try {
-      const next = await send()
+      const next = await send(current)
       if (!current()) return
       if (next === "open") return this.finish(true)
       this.publish({
