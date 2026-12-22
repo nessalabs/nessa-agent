@@ -724,7 +724,7 @@ jobs:
       - name: Install native desktop smoke dependencies
         uses: ./.github/actions/pnpm-install
       - name: Build the desktop window the runtime serves
-        run: pnpm build && mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
+        run: pnpm build && pnpm eval:web
       - name: Install Playwright Chromium for desktop eval smoke
         run: pnpm exec playwright install chromium
       - id: ghostty-pin
@@ -742,27 +742,30 @@ jobs:
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
-      # This is the one platform where Tauri has a native WebDriver for the
-      # WebKit host. It drives the real embedded executable through a message
-      # and attachment, then proves the app, provider, gateway, and drivers are
-      # gone. macOS still gets the release-profile compile in `local-auth`;
-      # WKWebView has no corresponding WebDriver endpoint.
-      - name: Install native desktop WebDriver
-        run: cargo install tauri-driver --version 2.0.6 --locked
-      - name: Exercise the native desktop window
+      # This is the one platform with a WebDriver for the app's own web view.
+      # macOS still gets the release-profile compile in `local-auth`; WKWebView
+      # has no corresponding WebDriver endpoint.
+      - name: Package the older and newer apps
+        timeout-minutes: 40
+        run: pnpm eval:native
+      - name: Exercise the packaged app, its update and its vault
+        timeout-minutes: 20
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
-          NESSA_NATIVE_SMOKE_ARTIFACTS: ${{ runner.temp }}/nessa-native-smoke-artifacts
+        run: >-
+          xvfb-run --auto-servernum pnpm eval --require world.window.native
+          --only APPUPDATE-001 --only BUILTAPP-001 --only BUILTAPP-002 --only BUILTAPP-003
+          --out ${{ runner.temp }}/nessa-native-smoke-artifacts
+      - name: Exercise the desktop window in Chromium
+        env:
+          MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
         run: xvfb-run --auto-servernum pnpm desktop:smoke
-      - name: Exercise the disposable app package window
+      - name: Exercise a dynamic app in Chromium
         timeout-minutes: 15
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa
         run: xvfb-run --auto-servernum pnpm eval --only DYNAPP-001
-      # Each installed app runs as its own process (nessa-app-host): its own
-      # bytes, no network, one process per app, Stop frees it, changed bytes
-      # open nothing.
-      - name: Exercise the installed app host
+      - name: Exercise what an installed app may do
         timeout-minutes: 15
         env:
           MCP_LIVE_NESSA: ${{ github.workspace }}/src-tauri/runtime/nessa

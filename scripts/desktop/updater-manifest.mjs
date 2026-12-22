@@ -1,10 +1,5 @@
 /**
  * The parts of a release manifest a local harness has to get exactly right.
- *
- * Kept apart from `updater-harness.mjs` — which signs, serves, and prints — so
- * the details the plugin is fussy about can be tested without a key, a server,
- * or a built artifact. Every one of them is a silent failure when wrong: the
- * app reports no update rather than an error.
  */
 
 import { linuxBundles } from "./bundle-architecture.mjs"

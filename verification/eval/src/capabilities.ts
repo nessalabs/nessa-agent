@@ -20,6 +20,7 @@ import {
   LEGACY_KINDS,
   type LegacyKind,
 } from "./layout.ts"
+import { NATIVE_BUILD_COMMAND, nativeAppDirectory, nativePackages } from "./native-app.ts"
 import { systemProcesses, type ProcessPort } from "./process.ts"
 import { sandboxRunnerExecutable } from "./sandbox.ts"
 
@@ -40,6 +41,9 @@ export type CapabilityTool =
   | "nft"
   | "setpriv"
   | "enterprise-authority"
+  | "WebKitWebDriver"
+  | "dbus-daemon"
+  | "dpkg-deb"
 
 export type CapabilityEnv = {
   readonly repoRoot: string
@@ -52,6 +56,8 @@ export type CapabilityEnv = {
   cargoMetadata(): Lookup
   browserExecutable(engine: WindowEngine): Lookup
   webWindow(): string
+  nativeApp(): string
+  hasDisplay(): boolean
   postgresUrl(): string | undefined
   isRoot(): boolean
   realCliEnabled(): boolean
@@ -179,6 +185,8 @@ export function systemCapabilityEnv(): CapabilityEnv {
     cargoMetadata: once(() => cargoMetadataRun(processes, repoRoot, process.env)),
     browserExecutable: systemBrowserExecutable,
     webWindow: () => webWindowDirectory(process.env, repoRoot),
+    nativeApp: () => nativeAppDirectory(process.env, repoRoot),
+    hasDisplay: () => Boolean(process.env.DISPLAY),
     postgresUrl: () => postgresUrl(process.env),
     isRoot: () => process.getuid?.() === 0,
     realCliEnabled: () => process.env.NESSA_EVAL_REAL_CLI === "1",
@@ -554,6 +562,30 @@ export const windowAbsence = (engine: WindowEngine) => (env: CapabilityEnv) => {
     : `no web window at ${built} (build it with pnpm eval:web, or set ${WEB_WINDOW_VARIABLE})`
 }
 
+const NATIVE_TOOLS: readonly CapabilityTool[] = [
+  "WebKitWebDriver",
+  "dbus-daemon",
+  "dpkg-deb",
+]
+
+const nativeWindow = (env: CapabilityEnv) => {
+  const world = localWorld(env)
+  if (world !== undefined) return world
+  if (env.platform !== "linux")
+    return `WebKitGTK has a WebDriver on Linux only, not ${env.platform}`
+  if (!env.hasDisplay()) return "no DISPLAY (run under xvfb-run)"
+  for (const tool of NATIVE_TOOLS) {
+    const found = env.tool(tool)
+    if ("error" in found) return found.error
+  }
+  const absent = Object.values(nativePackages(env.nativeApp())).find(
+    (path) => !env.exists(path),
+  )
+  return absent === undefined
+    ? undefined
+    : `no built app at ${absent} (build it with ${NATIVE_BUILD_COMMAND})`
+}
+
 const legacyBridge = (env: CapabilityEnv) =>
   bridgePresent(env.repoRoot, env.exists, env.listEntries)
     ? undefined
@@ -594,6 +626,11 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means:
       "a desktop window under the faked desktop host (installed apps, pickers, zoom, setup)",
     absence: localWorld,
+  },
+  "world.window.native": {
+    phase: "E4",
+    means: "the packaged Linux app in its own WebKitGTK windows",
+    absence: nativeWindow,
   },
   "world.pair": {
     phase: "E4",

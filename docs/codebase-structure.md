@@ -1559,8 +1559,14 @@ and reuses a generation only for the complete desired command ([ADR 689](adr/689
 - `pnpm desktop:smoke` runs the `NATIVESMOKE-001` story
   (`verification/eval/desktop/stories/native-window-smoke.ts`): the desktop
   window mounts, completes a turn and opens and ends a terminal with no errors.
-  It runs in Chromium with a fake desktop host, so it does not cover the built
-  Linux window or its WebKitGTK engine.
+  It runs in Chromium with a fake desktop host. The built Linux window and its
+  WebKitGTK engine are covered by `BUILTAPP-001`.
+- `pnpm eval:native` (`verification/eval/src/native-build.ts`) packages an older
+  and a newer `.deb` with signing keys made for that build and puts them in
+  `target/eval/native`. The stories of the
+  [built Linux app](../design/features/desktop/built-linux-app.md) start the
+  older one through `verification/eval/desktop/native-app/`: the update, a turn,
+  app packages and the vault. The `linux-desktop` job runs them.
   `src/host/load-fallback.test.ts` owns the embedded fallback's surface and
   window-size rules in the frontend jsdom gate, and
   `verification/eval/desktop/stories/load-fallback.ts` measures where it lands
@@ -1724,8 +1730,13 @@ can fix it, because no later release can be installed.
   `tauri.conf.json` keeps the GitHub endpoint and gains no switch: a setting that
   redirects the updater is a setting an attacker can redirect it with.
 
-  What the gate does not cover: the download, install and restart, for which no
-  local check is left (`updater-harness.mjs` was deleted); that the release workflow signs with the key the
+  `APPUPDATE-001` runs the download, signature check, install and restart in the
+  packaged Linux app. On macOS they are tried by hand: run `pnpm app:build`, then
+  `node verification/eval/desktop/native-app/update-harness.ts`, which signs and
+  serves that build and prints the command for the older one. Its `--check-only`
+  serves a manifest with nothing behind it for a dev run.
+
+  What the gate does not cover: that the release workflow signs with the key the
   gate was run against (run the gate *in* that workflow), and GitHub's release
   hosting, redirects, and TLS, which only a published release exercises.
 
@@ -2489,9 +2500,8 @@ check.
 `crates/nessa-server/examples/protected_sync_bench.rs` is a non-CI harness that runs the same flow
 against a real `nessa server` and real client processes and reports timings and
 bytes on the wire as JSON. [Two-window chat latency](design/multiplayer-latency.md)
-records measured send-to-paint times on the owner and retained routes. The script
-that measured them was deleted. `ENTLOAD-002` checks that two windows stay in step,
-not how fast.
+records measured send-to-paint times on the owner and retained routes. `CHATSPEED-001`
+times the owner route. `ENTLOAD-002` checks that two windows stay in step.
 `crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
 runs one page only after that decision. The example copies a real SDK record

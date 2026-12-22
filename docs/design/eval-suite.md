@@ -453,6 +453,8 @@ The case's detail lists the shrunk trace, and the runner writes it to
 (`replay(run, invariant, steps)`) and fails while the bug is there. Saved
 beside its model run, it is a check like any other
 ([Eval shrink loop](../state/services/tooling/shrink-loop.md)).
+`--require <capability>` fails a run in which that capability is absent. A job that builds something on purpose, such as the packaged Linux app, names it there so that a missing build is a failure and not a "not reached".
+
 An `--only` value that names no area, rule or check file exits with status 2,
 so a mistyped filter does not pass by running nothing; an area name is accepted
 while the area has no checks yet.
@@ -476,6 +478,7 @@ alone leaves them absent.
 | `world.local` | E0 | a local gateway owned by the world |
 | `world.window.chromium`, `world.window.webkit` | E4 | a desktop window in a Playwright page |
 | `world.window.host` | E4 | that window under the faked desktop host: installed apps, pickers, zoom |
+| `world.window.native` | E4 | the packaged Linux app in its own WebKitGTK windows (`pnpm eval:native`, a display, WebKitWebDriver) |
 | `world.pair` | E4 | two replicas on one Postgres; the check starts once one leads |
 | `world.postgres` | E4 | a gateway on Postgres (URL, gateway, fake KMS, openssl) |
 | `world.hosted` | E4 | the hosted gateway |
