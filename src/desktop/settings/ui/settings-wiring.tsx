@@ -24,6 +24,8 @@ import type { TerminalResumeGateway } from "../adapters/terminal-resume-gateway"
 import { autoPickWords } from "../model/decision-wait"
 import { CookieHelpersContext } from "./browser-settings"
 
+export const LeaveSettings = createContext<() => void>(() => undefined)
+
 export interface McpServersWiring {
   readonly gateway: McpServersGateway | undefined
   readonly openConfig: (() => Promise<void>) | undefined

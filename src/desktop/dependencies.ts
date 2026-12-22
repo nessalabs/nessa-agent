@@ -1,4 +1,5 @@
 import type { CloudSources } from "./cloud"
+import { gatewayUsage, windowReturns } from "./cloud/adapters/gateway/usage"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
@@ -885,7 +886,14 @@ export function createDesktopDependencies(
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: samples?.cloud,
+    cloud: source
+      ? {
+          usage: gatewayUsage({
+            connected: activeWorkspaceClient,
+            changes: [windowReturns(window)],
+          }),
+        }
+      : samples?.cloud,
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??

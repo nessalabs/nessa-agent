@@ -6,7 +6,7 @@ export type Timer = {
   sleep(ms: number, abort?: AbortSignal): Promise<void>
 }
 
-export function realTimer(): Timer {
+export function realTimer(): Required<Timer> {
   return {
     now: () => performance.now(),
     wallNow: () => Date.now(),
