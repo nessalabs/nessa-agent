@@ -10,5 +10,5 @@ pub use ports::{
     DocVersions, Inspected, LogEntry, LoggedDoc, MergeRefusal, MergedDoc, NewVersion,
     NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
-pub use service::{AgentEdit, JoinedDoc, LiveDocs, LiveId, Outside, OutsidePresence};
+pub use service::{JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, Save};
 pub use tending::{keep_tended, TEND_EVERY};

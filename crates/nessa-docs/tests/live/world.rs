@@ -1,10 +1,10 @@
 use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_docs::application::{
-    AccessAsk, AgentEdit, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId,
-    MergedDoc, Piece,
+    AccessAsk, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId, MergedDoc,
+    NewText, Piece, Save,
 };
 use nessa_docs::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, RequestId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, RequestId,
 };
 use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::{
@@ -189,7 +189,7 @@ impl World {
     }
 
     pub async fn agent(&self, request: &str, edits: &[(&str, &str)]) -> Result<u32, DocRefusal> {
-        self.live.edit(&self.doc, &edit(request, edits)).await
+        self.live.save(&self.doc, &edit(request, edits)).await
     }
 
     pub async fn text(&self) -> String {
@@ -205,15 +205,23 @@ pub fn whole(data: &[u8]) -> Piece<'_> {
     }
 }
 
-pub fn edit(request: &str, edits: &[(&str, &str)]) -> AgentEdit {
+pub fn asks(request: &str) -> Request {
+    Request {
+        id: RequestId::new(request),
+        ask: format!("ask of {request}"),
+    }
+}
+
+pub fn edit(request: &str, edits: &[(&str, &str)]) -> Save {
     let edits = edits.iter().map(|(old, new)| TextEdit {
         old: old.to_string(),
         new: new.to_string(),
     });
-    AgentEdit {
-        caller: calls(agent("ana")),
-        request: RequestId::new(request),
-        edits: edits.collect(),
+    Save {
+        author: agent("ana"),
+        request: asks(request),
+        new: NewText::Edits(edits.collect()),
+        thread: None,
     }
 }
 

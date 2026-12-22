@@ -4,10 +4,10 @@ use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, Perso
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{AppNamespace, OrganizationId, PersonName, PrincipalId};
 use nessa_docs::application::{
-    AccessAsk, AgentEdit, DocMerge, DocPorts, LiveDocs, MergedDoc, OutsidePresence, Piece,
+    AccessAsk, DocMerge, DocPorts, LiveDocs, MergedDoc, NewText, OutsidePresence, Piece, Save,
 };
 use nessa_docs::domain::{
-    Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, RequestId, WriterId,
+    Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, Request, RequestId, WriterId,
 };
 use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
@@ -159,26 +159,26 @@ async fn spec_livedoc_014_two_windows_and_an_agent() {
         (seen["seq"].as_u64(), &seen["by"]["kind"]),
         (seq, &"person".into())
     );
-    let edit = AgentEdit {
-        caller: Caller {
-            author: Author {
-                kind: AuthorKind::Agent {
-                    lease: "lease".into(),
-                    turn: None,
-                },
-                person: PersonId::new("ana"),
-                surface: "agent".into(),
+    let edit = Save {
+        author: Author {
+            kind: AuthorKind::Agent {
+                lease: "lease".into(),
+                turn: None,
             },
-            organization: OrganizationId::new("org").unwrap(),
-            app: AppNamespace::DEFAULT,
+            person: PersonId::new("ana"),
+            surface: "agent".into(),
         },
-        request: RequestId::new("r1"),
-        edits: vec![TextEdit {
+        request: Request {
+            id: RequestId::new("r1"),
+            ask: "cut".into(),
+        },
+        new: NewText::Edits(vec![TextEdit {
             old: format!("p{long}"),
             new: "!".into(),
-        }],
+        }]),
+        thread: None,
     };
-    world.docs.edit(&DocId::new(DOC), &edit).await.unwrap();
+    world.docs.save(&DocId::new(DOC), &edit).await.unwrap();
     for window in [&mut ana, &mut ben] {
         let seen = window.changed().await;
         assert_eq!(seen["by"]["kind"], "agent");

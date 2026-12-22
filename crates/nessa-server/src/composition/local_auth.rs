@@ -1438,18 +1438,18 @@ pub(super) async fn product_state(
         #[cfg(unix)]
         let mut shared_docs = None;
         #[cfg(unix)]
-        if let Some(artifacts) = shared_service.artifact_store() {
-            if let Some(docs) = super::live_docs::open(leader, artifacts, access_policy.clone()) {
-                let people = product.accounts.people.clone();
-                let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
-                shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
-                    account,
-                    docs,
-                    names: Arc::new(hub.clone()),
-                    artifacts: artifacts.clone(),
-                });
-                product = product.with_live_docs(hub);
-            }
+        if let (Some(artifacts), Some(docs)) =
+            (shared_service.artifact_store(), shared_service.live_docs())
+        {
+            let people = product.accounts.people.clone();
+            let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
+                account,
+                docs: docs.clone(),
+                names: Arc::new(hub.clone()),
+                artifacts: artifacts.clone(),
+            });
+            product = product.with_live_docs(hub);
         }
         #[cfg(not(unix))]
         drop(shared_account);
@@ -2622,7 +2622,7 @@ async fn conversations(
         ),
         clock: clock.clone(),
         environment,
-        access_policy,
+        access_policy: access_policy.clone(),
     };
     let workspace = Some(agents.workspace.to_string_lossy().into_owned());
     // With MCP servers, an app's calls go through the conversation's own
@@ -2762,6 +2762,14 @@ async fn conversations(
             })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
+        if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
+            service.bind_live_docs(docs);
+            let chats = service.clone();
+            leader.scheduler().spawn(
+                "live_docs_versions",
+                Box::pin(async move { chats.run_live_versions().await }),
+            );
+        }
         service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(

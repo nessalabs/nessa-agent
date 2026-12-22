@@ -11,6 +11,10 @@ pub const SPLICE_STATE_BYTES: usize = 128;
 pub const COPY_AFTER_CHANGES: u64 = 512;
 pub const COPY_AFTER_BYTES: u64 = 1024 * 1024;
 
+pub fn is_live_document(media_type: &str) -> bool {
+    media_type == "text/markdown"
+}
+
 pub fn change_fits(waiting_bytes: usize, added_bytes: usize, document_bytes: usize) -> bool {
     fits(
         waiting_bytes,
