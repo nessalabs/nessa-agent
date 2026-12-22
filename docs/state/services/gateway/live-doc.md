@@ -22,9 +22,9 @@ model:
   spec: tla/services/gateway/LiveDoc.tla
   config: tla/services/gateway/LiveDoc.cfg
 modelCheck:
-  sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
+  sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
   checker: tlc-1.7.4
-  date: 2026-12-22T08:22:15.801Z
+  date: 2026-12-22T22:20:28.636Z
   config: tla/services/gateway/LiveDoc.cfg
   modelDigest: bf0637bd4afba7918680db23312648d1e4dd64f5cad7ff72e482cefbbe8e0713
   states: 1474
