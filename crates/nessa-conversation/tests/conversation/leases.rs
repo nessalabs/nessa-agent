@@ -562,6 +562,7 @@ impl Harness {
                 execution.into(),
                 SubmittedMessage {
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
@@ -1045,6 +1046,7 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
             "turn-2".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -1093,6 +1095,7 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
             "turn-1".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -1198,6 +1201,7 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
             "turn-2".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -1576,6 +1580,7 @@ async fn l5_l11_reopening_flushes_the_failed_issuance_before_the_next_lease() {
             "turn-2".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -2112,6 +2117,7 @@ impl Harness {
                 execution.into(),
                 SubmittedMessage {
                     returns_ask: false,
+                    follow_up_of: None,
                     expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
@@ -2319,6 +2325,7 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
 fn drive_message() -> SubmittedMessage {
     SubmittedMessage {
         returns_ask: false,
+        follow_up_of: None,
         expected_ask_id: None,
         expected_selection: None,
         sent_from: None,
@@ -3228,6 +3235,7 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
                     "turn-1".into(),
                     SubmittedMessage {
                         returns_ask: false,
+                        follow_up_of: None,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,
@@ -3334,6 +3342,7 @@ async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_com
                     "turn-1".into(),
                     SubmittedMessage {
                         returns_ask: false,
+                        follow_up_of: None,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,

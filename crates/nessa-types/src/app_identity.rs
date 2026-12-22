@@ -45,8 +45,8 @@ impl std::error::Error for ExtensionAppIdError {}
 /// Validated identifier for an extension app or external client.
 ///
 /// Constrained by construction to lowercase ASCII `[a-z0-9][a-z0-9_-]*` up to
-/// [`MAX_EXTENSION_APP_ID_BYTES`] bytes, and never equal to
-/// [`DEFAULT_APP_NAMESPACE`] (`extension_id_rejects_reserved_default_namespace`).
+/// [`MAX_EXTENSION_APP_ID_BYTES`] bytes, and never
+/// [`DEFAULT_APP_NAMESPACE`], also with separators after it (`extension_id_rejects_reserved_default_namespace`).
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExtensionAppId(Box<str>);
 
@@ -54,7 +54,8 @@ impl ExtensionAppId {
     /// Validate an extension app identifier without normalizing it.
     ///
     /// # Errors
-    /// Returns [`ExtensionAppIdError::Reserved`] for `"nessa"`, or
+    /// Returns [`ExtensionAppIdError::Reserved`] for `"nessa"`, also with
+    /// separators after it, since both are shown as Nessa, or
     /// a typed validation error for empty, oversized, or disallowed text.
     pub fn new(value: impl Into<String>) -> Result<Self, ExtensionAppIdError> {
         let value = value.into();
@@ -73,7 +74,7 @@ impl ExtensionAppId {
         }) {
             return Err(ExtensionAppIdError::InvalidCharacter);
         }
-        if value == DEFAULT_APP_NAMESPACE {
+        if value.trim_end_matches(['-', '_']) == DEFAULT_APP_NAMESPACE {
             return Err(ExtensionAppIdError::Reserved);
         }
         Ok(Self(value.into_boxed_str()))
@@ -150,10 +151,14 @@ mod tests {
 
     #[test]
     fn extension_id_rejects_reserved_default_namespace() {
-        assert_eq!(
-            ExtensionAppId::new(DEFAULT_APP_NAMESPACE),
-            Err(ExtensionAppIdError::Reserved)
-        );
+        for reserved in [DEFAULT_APP_NAMESPACE, "nessa-", "nessa_", "nessa-_-"] {
+            assert_eq!(
+                ExtensionAppId::new(reserved),
+                Err(ExtensionAppIdError::Reserved),
+                "{reserved}"
+            );
+        }
+        assert!(ExtensionAppId::new("nessa-notes").is_ok());
     }
 
     #[test]

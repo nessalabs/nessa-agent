@@ -54,6 +54,10 @@ pub fn stored(record: &SessionRecord) -> Value {
             "untilMs": visitor.until_ms,
         })),
         "bridgeGatewayKey": record.bridge.as_ref().map(DeviceKey::hex),
+        "app": record.app.as_ref().map(|app| json!({
+            "actsForId": app.acts_for.as_str(),
+            "target": app.target,
+        })),
     })
 }
 
@@ -111,6 +115,7 @@ mod tests {
             }),
             visitor: None,
             bridge: None,
+            app: None,
         }
     }
 
@@ -142,6 +147,7 @@ mod tests {
                 guest: None,
                 visitor: None,
                 bridge: None,
+                app: None,
             })
             .await
             .unwrap();

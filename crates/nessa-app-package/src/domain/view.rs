@@ -68,6 +68,10 @@ impl AppView {
         self.id.as_str()
     }
 
+    pub(super) fn view_id(&self) -> &AppViewId {
+        &self.id
+    }
+
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
@@ -154,7 +158,7 @@ fn places(words: &[String]) -> Result<Vec<ViewPlace>, PackageError> {
     Ok(places)
 }
 
-fn valid_title(title: &str) -> bool {
+pub(super) fn valid_title(title: &str) -> bool {
     !title.is_empty()
         && title.trim() == title
         && title.chars().count() <= MAX_VIEW_TITLE_CHARS

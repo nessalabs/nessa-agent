@@ -1,10 +1,13 @@
+import { pickedCommands } from "../adapters/picked-commands"
 import type { Feature, State } from "@nessalabs/lightbox"
+import { Provider } from "react-redux"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
 import { ClipboardProvider } from "../../../conversation"
 import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
 import { sampleInstalledApps, samplePage } from "../adapters/sample-installed-apps"
+import { fakeSource, testStore } from "../../workspace/testing"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
@@ -21,6 +24,8 @@ const fallbackSandbox: SandboxOrigin = {
   url: "https://sandbox.invalid/proxy.html",
   origin: "https://sandbox.invalid",
 }
+
+const store = testStore(fakeSource())
 
 function liveSandbox(): SandboxOrigin {
   return pageSandbox(document) ?? fallbackSandbox
@@ -102,6 +107,7 @@ function frame(
               outsideKeys: undefined,
               sandbox: "sandbox" in options ? options.sandbox : liveSandbox(),
               appSessions: undefined,
+              pickedCommands: pickedCommands(),
               installable: options.installable ?? true,
               requestId: () => "lightbox-req",
               listing: {
@@ -112,6 +118,7 @@ function frame(
                     packageVersion: "1.0.0",
                     digest: "0".repeat(64),
                     views: [wholeAppView],
+                    commands: [],
                     mountedSidebar: true,
                   },
                 ],
@@ -122,6 +129,7 @@ function frame(
                   packageVersion: "1.0.0",
                   digest: "0".repeat(64),
                   views: [wholeAppView],
+                  commands: [],
                   mountedSidebar: true,
                 },
               ],
@@ -134,7 +142,9 @@ function frame(
               changes: unownedAppChanges,
             }}
           >
-            <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />
+            <Provider store={store}>
+              <MountedAppPage appId={appId} {...options.shown} onPressed={() => {}} />
+            </Provider>
           </InstalledAppsContext.Provider>
         </ClipboardProvider>
       </div>

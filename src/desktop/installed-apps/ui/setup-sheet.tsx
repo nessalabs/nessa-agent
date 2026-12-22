@@ -5,7 +5,6 @@ import { Switch } from "@nessa-ui/react/switch"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
 import {
-  CRITICAL_WORDS,
   canSetUp,
   sheetLayout,
   trustWords,
@@ -13,6 +12,7 @@ import {
   type SheetEvent,
   type SheetState,
 } from "../model/setup-sheet"
+import { AskRow, CriticalAsks } from "./ask-cards"
 import "./setup-sheet.css"
 
 export function SetupSheet({
@@ -30,19 +30,13 @@ export function SetupSheet({
   const name = appName(state.appId)
   const on = (line: AskLine) => !state.off.includes(line.name)
   const row = (line: AskLine, data: Readonly<Record<string, string>> = {}) => (
-    <SettingsRow
+    <AskRow
       key={line.name}
-      label={line.facts.label}
+      line={line}
+      on={on(line)}
+      onTurn={(next) => dispatch({ type: "turn", name: line.name, on: next })}
       data-setup-ask={line.name}
       {...data}
-      control={
-        <Switch
-          checked={on(line)}
-          onCheckedChange={(next) =>
-            dispatch({ type: "turn", name: line.name, on: next })
-          }
-        />
-      }
     />
   )
   return (
@@ -111,20 +105,9 @@ export function SetupSheet({
             />
           </SettingsGroup>
         )}
-        {layout.critical.length > 0 && (
-          <div className="setup-sheet-critical">
-            {layout.critical.map((line, index) => (
-              <SettingsGroup
-                key={line.name}
-                title={index === 0 ? CRITICAL_WORDS : undefined}
-                tone="critical"
-                disabled={!settable}
-              >
-                {row(line, { "data-setup-critical": line.name })}
-              </SettingsGroup>
-            ))}
-          </div>
-        )}
+        <CriticalAsks lines={layout.critical} disabled={!settable}>
+          {(line) => row(line, { "data-setup-critical": line.name })}
+        </CriticalAsks>
         {layout.normal.kind === "flat"
           ? layout.normal.lines.length > 0 && (
               <SettingsGroup title="It can" disabled={!settable}>

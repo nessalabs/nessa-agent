@@ -358,6 +358,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "setup": { "step": "live", "trust": "local" },
         } })
     );
@@ -368,6 +369,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
             "packageVersion": "1.0.0",
             "digest": digest,
             "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+            "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -402,6 +404,76 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
         json!({ "apps": [] })
     );
     assert_eq!(kept.0.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use nessa_apps_core::setup::SetupStep;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    let (state, session, _kept, folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    let mut package = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "1",
+                "apps.starter",
+                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+            ),
+        )
+        .await,
+    )["package"]
+        .take();
+    let mut manifest: Value = serde_json::from_slice(
+        &STANDARD
+            .decode(package["manifest"].as_str().unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    let commands = json!([
+        { "id": "side-chat", "title": "Start side chat", "on": ["chat"], "view": "main" },
+        { "id": "quiz", "title": "Quiz me", "on": ["chat"], "view": "main" },
+    ]);
+    manifest["commands"] = commands.clone();
+    package["manifest"] = json!(STANDARD.encode(serde_json::to_vec(&manifest).unwrap()));
+    let reviewed = payload(
+        dispatch(
+            &state,
+            &session,
+            with("2", "apps.review", json!({ "package": package })),
+        )
+        .await,
+    );
+    let install = with(
+        "3",
+        "apps.install",
+        json!({
+            "requestId": "r1",
+            "package": package,
+            "reviewedDigest": reviewed["digest"],
+        }),
+    );
+    let installed = payload(dispatch(&state, &session, install).await);
+    assert_eq!(installed["app"]["commands"], commands);
+
+    let app = ExtensionAppId::new("notes").unwrap();
+    let mut store = SqliteAppStore::open(&folder.path().join("private/apps.sqlite3")).unwrap();
+    let install_id = store.setup(&app).unwrap().unwrap().install_id;
+    let (conversations, _, _, _) = crate::conversation_test_support::fixture(
+        crate::conversation::application::ConversationLimits::default(),
+    );
+    let state = state.with_conversations(Arc::new(conversations));
+    for (step, listed) in [
+        (SetupStep::Project, json!([])),
+        (SetupStep::Live, commands),
+    ] {
+        store.record_step(&app, &install_id, step, None).unwrap();
+        let answer = payload(dispatch(&state, &session, request("4", "apps.installed")).await);
+        assert_eq!(answer["apps"][0]["commands"], listed, "{answer}");
+    }
 }
 
 #[tokio::test]
@@ -489,6 +561,25 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     }
     for (id, parses) in [("a", true), ("0-_", true), ("-a", false), ("A", false), ("a.b", false)] {
         assert_eq!(AppViewId::new(id).is_ok(), parses, "{id}");
+    }
+}
+
+#[test]
+fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
+    let schema: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../protocol/product/v1.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let view = &schema["$defs"]["AppView"]["properties"];
+    let command = &schema["$defs"]["AppCommand"]["properties"];
+    for (checked, against) in [("id", "id"), ("view", "id"), ("title", "title")] {
+        for bound in ["maxLength", "pattern"] {
+            assert_eq!(command[checked][bound], view[against][bound], "{checked}");
+        }
     }
 }
 
@@ -887,6 +978,9 @@ mod credentials {
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}:{}", owner.principal_id, app.as_str()))
         }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
+        }
     }
 
     struct Fixture {
@@ -990,6 +1084,26 @@ mod credentials {
                 "{method}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_a_sign_in_is_issued_only_for_the_version_named() {
+        let fixture = fixture().await;
+        let review = fixture.install("notes", &["list"]).await;
+        let issue = |request: &str, digest: Value| {
+            fixture.call(
+                "apps.issueCredential",
+                json!({ "requestId": request, "appId": "notes", "digest": digest }),
+            )
+        };
+        assert_eq!(
+            code_of(issue("c1", json!("0".repeat(64))).await),
+            "app_review_stale"
+        );
+        assert!(fixture.store.issued.lock().unwrap().is_empty());
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
+        let issued = payload(issue("c2", review["digest"].clone()).await);
+        assert_eq!(issued["capabilities"], json!(["list"]));
     }
 
     #[tokio::test]
@@ -1147,48 +1261,64 @@ mod credentials {
     }
 
     #[tokio::test]
-    async fn spec_plugin_020_an_apps_permissions_are_what_it_asks_for_and_what_is_off() {
+    async fn spec_plugin_019_permissions_answers_what_was_asked_for_and_what_is_off() {
         let fixture = fixture().await;
         fixture
-            .install_off("notes", &["send", "list", "create"], &["create"])
+            .install_off("notes", &["send", "list", "allChats"], &["allChats"])
             .await;
-        let read = async || {
-            payload(
-                fixture
-                    .call("apps.permissions", json!({ "appId": "notes" }))
-                    .await,
-            )
+        fixture.install("quiet", &[]).await;
+        let read = |app: &'static str| {
+            fixture.call("apps.permissions", json!({ "appId": app }))
         };
         assert_eq!(
-            read().await,
-            json!({ "appId": "notes", "requested": ["list", "create", "send"], "turnedOff": ["create"] })
+            payload(read("notes").await),
+            json!({ "requested": ["list", "send", "allChats"], "turnedOff": ["allChats"] })
         );
-        for (permission, on) in [("send", false), ("create", true), ("artifacts", false)] {
+        for (request, on, off) in [("p1", true, json!([])), ("p2", false, json!(["allChats"]))] {
             payload(
                 fixture
                     .call(
                         "apps.setPermission",
-                        json!({ "requestId": permission, "appId": "notes", "permission": permission, "on": on }),
+                        json!({ "requestId": request, "appId": "notes", "permission": "allChats", "on": on }),
                     )
                     .await,
             );
+            assert_eq!(payload(read("notes").await)["turnedOff"], off);
+            let issued = payload(
+                fixture
+                    .call(
+                        "apps.issueCredential",
+                        json!({ "requestId": format!("c-{request}"), "appId": "notes" }),
+                    )
+                    .await,
+            );
+            let mut wanted = vec!["list", "send"];
+            wanted.extend(on.then_some("allChats"));
+            assert_eq!(issued["capabilities"], json!(wanted));
         }
         assert_eq!(
-            read().await,
-            json!({ "appId": "notes", "requested": ["list", "create", "send"], "turnedOff": ["send"] })
+            payload(read("quiet").await),
+            json!({ "requested": [], "turnedOff": [] })
         );
-        assert_eq!(
-            code_of(
-                fixture
-                    .call("apps.permissions", json!({ "appId": "gone" }))
-                    .await
-            ),
-            "app_not_installed"
-        );
-        assert_eq!(
-            code_of(fixture.call("apps.permissions", json!({})).await),
-            "invalid_request"
-        );
+        assert_eq!(code_of(read("gone").await), "app_not_installed");
+    }
+
+    #[tokio::test]
+    async fn spec_plugin_019_a_permission_the_app_did_not_ask_for_is_refused() {
+        let fixture = fixture().await;
+        fixture.install("notes", &["list"]).await;
+        let recorded = fixture.kept.0.lock().unwrap().len();
+        for on in [true, false] {
+            let refused = fixture
+                .call(
+                    "apps.setPermission",
+                    json!({ "requestId": "p1", "appId": "notes", "permission": "allChats", "on": on }),
+                )
+                .await;
+            assert_eq!(code_of(refused), "app_permission_not_requested");
+        }
+        assert_eq!(fixture.kept.0.lock().unwrap().len(), recorded);
+        assert!(fixture.store.revoked.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -1312,6 +1442,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": local["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "conversations": 0,
                     "running": 0,
                     "setup": { "step": "live", "trust": "local" },
@@ -1321,6 +1452,7 @@ mod credentials {
                     "packageVersion": "1.0.0",
                     "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
                     "source": "apps.example.com",
                     "conversations": 0,
                     "running": 0,
@@ -1516,6 +1648,7 @@ mod credentials {
             "packageVersion": "1.0.0",
             "digest": review["digest"],
                     "views": [{ "id": "main", "places": ["pane"], "opens": "here" }],
+                    "commands": [],
             "conversations": 0,
             "running": 0,
             "setup": { "step": "live", "trust": "local" },
@@ -1657,6 +1790,19 @@ mod catalogue {
         owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await
     }
 
+    #[tokio::test]
+    async fn spec_appref_001_a_persons_session_may_not_ask() {
+        let (state, session, _, _folder) = admin().await;
+        let asked = json!({
+            "kind": "chat",
+            "conversationId": "10000000-0000-4000-8000-000000000001",
+        });
+        assert_eq!(
+            code_of(call(&state, &session, "reference.open", asked).await),
+            "forbidden"
+        );
+    }
+
     async fn call(
         state: &ProductRouteState,
         session: &AuthenticatedSession,
@@ -1716,7 +1862,7 @@ mod catalogue {
     }
 
     fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
-        ["experiments", "student-workspace"]
+        ["experiments", "side-chat", "student-workspace"]
             .iter()
             .map(|app| ((*app).to_owned(), "nessa".to_owned()))
             .chain(team.iter().map(|app| ((*app).to_owned(), "team".to_owned())))
@@ -1758,7 +1904,7 @@ mod catalogue {
         let (state, session, _kept, _folder) = admin().await;
         let entries = catalogue(&state, &session).await;
         assert_eq!(listed(&entries), with_shipped(&[]));
-        let shipped = &entries[1];
+        let shipped = &entries[2];
         assert_eq!(shipped["name"], json!(SHIPPED[0].name));
         assert_eq!(shipped["description"], json!(SHIPPED[0].description));
         assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
@@ -1816,6 +1962,14 @@ mod catalogue {
             json!({ "requestId": "a2", "changed": true })
         );
         let entries = catalogue(&state, &session).await;
+        let shipped = |index: usize| {
+            nessa_app_package::shipped_package(&SHIPPED[index])
+                .unwrap()
+                .manifest()
+                .package_version()
+                .to_string()
+        };
+        let (workspace, experiments, side_chat) = (shipped(0), shipped(1), shipped(2));
         assert_eq!(
             entries
                 .iter()
@@ -1826,14 +1980,15 @@ mod catalogue {
                 ))
                 .collect::<Vec<_>>(),
             vec![
-                (SHIPPED[1].name, "0.1.0", "nessa"),
-                (SHIPPED[0].name, "0.1.0", "nessa"),
+                (SHIPPED[1].name, experiments.as_str(), "nessa"),
+                (SHIPPED[2].name, side_chat.as_str(), "nessa"),
+                (SHIPPED[0].name, workspace.as_str(), "nessa"),
                 ("notes", "1.0.0", "team"),
                 ("notes", "1.1.0", "team"),
             ]
         );
-        assert!(entries[2].get("description").is_none());
-        assert_eq!(entries[2]["digest"], json!(digest));
+        assert!(entries[3].get("description").is_none());
+        assert_eq!(entries[3]["digest"], json!(digest));
         let read = payload(
             call(
                 &state,
@@ -2003,7 +2158,10 @@ mod catalogue {
             )
             .await,
         );
-        assert_eq!(listed(&catalogue(&state, &session).await).len(), 4);
+        assert_eq!(
+            listed(&catalogue(&state, &session).await).len(),
+            SHIPPED.len() + 2
+        );
         let read = payload(
             call(
                 &state,
@@ -2175,6 +2333,9 @@ mod admission {
         ) -> Result<String, CredentialRefusal> {
             Ok(format!("app:{}", app.as_str()))
         }
+        fn person(&self) -> Result<String, CredentialRefusal> {
+            Ok("owner".into())
+        }
     }
 
     struct Asked {
@@ -2248,6 +2409,17 @@ mod admission {
                         request_id: request_id.into(),
                     },
                 )
+                .unwrap();
+        }
+
+        fn turn_off(&self) {
+            self.registry
+                .revoke_sync(nessa_auth::application::credential_admin::RevokeCredentialRequest {
+                    request_id: "turn-off".into(),
+                    issuer_principal_id: "owner".into(),
+                    credential_id: "app-notes".into(),
+                    revoked_at: 101,
+                })
                 .unwrap();
         }
 
@@ -2622,6 +2794,10 @@ mod admission {
             channels.clone(),
             Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
         );
+        conversations.bind_commands(Arc::new(
+            nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
+                .unwrap(),
+        ));
         let person = ConversationCaller {
             organization_id: OrganizationId::new("organization").unwrap(),
             principal_id: PrincipalId::new("owner").unwrap(),
@@ -2757,6 +2933,171 @@ mod admission {
             )
             .await,
         )
+    }
+
+    const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
+    const NOT_ITS_CHAT: &str = "10000000-0000-4000-8000-000000000002";
+    const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
+
+    async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
+        use crate::conversation::application::{ConversationCaller, RequestedConversation};
+        use nessa_protocol::conversation::domain::ConversationId;
+
+        let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
+        let chats = state.conversation.service.clone().unwrap();
+        for (chat, principal) in [(OWN_CHAT, None), (NOT_ITS_CHAT, Some("owner"))] {
+            let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
+            let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
+            else {
+                panic!("the app signs in");
+            };
+            let own = app.app_identity().context().principal_id().clone();
+            chats
+                .create(
+                    ConversationId::new(chat).unwrap(),
+                    ConversationCaller {
+                        organization_id: OrganizationId::new("organization").unwrap(),
+                        principal_id: principal
+                            .map_or(own, |person| PrincipalId::new(person).unwrap()),
+                        surface_id: "test".into(),
+                        action_id: chat.into(),
+                        person: None,
+                    },
+                    RequestedConversation::default(),
+                )
+                .await
+                .unwrap();
+        }
+        state
+    }
+
+    #[tokio::test]
+    async fn spec_appref_001_an_app_has_only_its_own_chats_opened() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let state = with_two_chats(&gateway).await;
+        let (mut peer, ready) = gateway.sign_in_to(state).await;
+        assert_eq!(
+            ready["payload"]["methods"],
+            json!(["tab.open", "reference.open"])
+        );
+        let chat = |id: &str| json!({ "kind": "chat", "conversationId": id });
+        let own = asked_of(&mut peer, "own", "reference.open", chat(OWN_CHAT)).await;
+        assert_eq!(own["payload"], chat(OWN_CHAT), "{own}");
+        for (id, params, code) in [
+            ("persons", chat(NOT_ITS_CHAT), "not_found"),
+            ("none", chat(NO_CHAT), "not_found"),
+            ("shape", chat("x"), "invalid_request"),
+            (
+                "kind",
+                json!({ "kind": "file", "conversationId": OWN_CHAT }),
+                "invalid_request",
+            ),
+        ] {
+            let refused = asked_of(&mut peer, id, "reference.open", params).await;
+            assert_eq!(refused["error"]["code"], code, "{refused}");
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appref_001_an_app_without_tabs_has_nothing_opened() {
+        let gateway = with_an_app_that(AppCapability::Send).await;
+        let state = with_two_chats(&gateway).await;
+        let (mut peer, _) = gateway.sign_in_to(state).await;
+        let refused = asked_of(
+            &mut peer,
+            "own",
+            "reference.open",
+            json!({ "kind": "chat", "conversationId": OWN_CHAT }),
+        )
+        .await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+        let records = gateway.journal.settled(2).await;
+        assert_eq!(denials(&records), ["reference.open"]);
+    }
+
+    const PERSONS_CHAT: &str = "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c11";
+
+    async fn code_asked(peer: &mut TestPeer, id: &str, method: &str, params: Value) -> String {
+        asked_of(peer, id, method, params).await["error"]["code"]
+            .as_str()
+            .unwrap_or("answered")
+            .to_owned()
+    }
+
+    #[tokio::test]
+    async fn spec_appchats_005_a_change_refused_to_an_app_is_journaled_and_a_read_is_not() {
+        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        let chat = json!({ "conversationId": PERSONS_CHAT });
+        assert_eq!(
+            code_asked(&mut peer, "read", "conversation.read", chat).await,
+            "conversation_not_found"
+        );
+        let send = json!({
+            "conversationId": PERSONS_CHAT, "requestId": "s1", "executionId": "s1", "text": "hello",
+            "attachments": [], "files": []
+        });
+        assert_eq!(
+            code_asked(&mut peer, "send", "conversation.send", send).await,
+            "conversation_not_found"
+        );
+        let stop = json!({
+            "conversationId": PERSONS_CHAT, "requestId": "x1", "executionId": "s1"
+        });
+        assert_eq!(
+            code_asked(&mut peer, "stop", "conversation.stop", stop).await,
+            "conversation_not_found"
+        );
+        let fork = json!({
+            "conversationId": "0a8f1f39-6f0e-4b3c-9d0e-2f6c1f0f7c12",
+            "sourceConversationId": PERSONS_CHAT, "requestId": "f1"
+        });
+        assert_eq!(
+            code_asked(&mut peer, "fork", "conversation.fork", fork).await,
+            "conversation_not_found"
+        );
+        let records = gateway.journal.settled(4).await;
+        assert_eq!(
+            denials(&records),
+            [
+                "conversation.fork",
+                "conversation.send",
+                "conversation.stop"
+            ]
+        );
+        for record in records
+            .iter()
+            .filter(|record| record.event == SessionEvent::Denied)
+        {
+            let app = record.app.as_ref().unwrap();
+            assert_eq!(app.acts_for.as_str(), "owner");
+            assert_eq!(app.target.as_deref(), Some(PERSONS_CHAT));
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
+        let gateway = with_an_app_that(AppCapability::AllChats).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for (id, method) in [("l1", "conversation.list"), ("o1", "conversation.observe")] {
+            assert_eq!(
+                code_asked(&mut peer, id, method, json!({})).await,
+                "answered"
+            );
+        }
+        gateway.turn_off();
+        peer.input
+            .send(Ok(Message::Text(
+                json!({ "type": "req", "id": "o2", "method": "conversation.observe", "params": {} })
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        assert_eq!(closed_for(peer.message().await), "credential_revoked");
     }
 
     #[tokio::test]

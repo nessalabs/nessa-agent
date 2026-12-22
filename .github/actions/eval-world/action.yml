@@ -20,6 +20,17 @@ inputs:
     required: false
     default: "false"
 
+  browsers:
+    description: The browsers to install, for a job that opens only one.
+    required: false
+    default: chromium webkit
+  save-cache:
+    description: >-
+      false reads the shared Rust caches and never saves them, for a job that
+      builds less than the others that share the key.
+    required: false
+    default: "true"
+
 runs:
   using: composite
   steps:
@@ -28,7 +39,7 @@ runs:
       if: inputs.rust-cache != 'cold'
       with:
         shared-key: conversation-stress
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
         cache-on-failure: true
     - uses: actions/setup-node@v4
       with:
@@ -61,7 +72,7 @@ runs:
       with:
         shared-key: eval-binary
         workspaces: ". -> target/eval-binary"
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
         cache-on-failure: true
     - name: Build the eval binary
       if: inputs.eval-binary == 'true'
@@ -77,6 +88,8 @@ runs:
       run: pnpm eval:web
     - name: Install the window browsers and their runtime dependencies
       shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
       run: |
         set -euo pipefail
         # A dropped Azure mirror connection used to hold apt until the job's
@@ -87,4 +100,5 @@ runs:
         Acquire::http::Timeout "30";
         Acquire::https::Timeout "30";
         EOF
-        pnpm exec playwright install --with-deps chromium webkit
+        read -ra browsers <<< "$BROWSERS"
+        pnpm exec playwright install --with-deps "${browsers[@]}"

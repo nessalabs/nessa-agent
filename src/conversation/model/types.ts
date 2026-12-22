@@ -304,6 +304,7 @@ export type UserTurn = {
   from: "user"
   /** Verified source when another turn's agent wrote this input. */
   agent?: AgentSource
+  plugin?: string
   content: MessageContent
   receipt: Receipt
   executionId?: string
@@ -514,6 +515,7 @@ type ConversationState = {
       executionId: string
       text: string
       agent?: AgentSource
+      plugin?: string
       attachments: ImageReference[]
       mode: "queued" | "steering"
     }[]

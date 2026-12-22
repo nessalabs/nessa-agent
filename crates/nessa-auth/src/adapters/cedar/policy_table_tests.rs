@@ -567,7 +567,7 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 10] = [
+const APP_CALLS: [(&str, &[&str]); 11] = [
     ("list", &["conversation.list"]),
     (
         "read",
@@ -585,6 +585,7 @@ const APP_CALLS: [(&str, &[&str]); 10] = [
     ("issues", &["issue.create", "issue.list", "issue.read"]),
     ("artifacts", &["artifact.save"]),
     ("tabs", &["tab.open"]),
+    ("tabs", &["reference.open"]),
     (
         "records",
         &[
@@ -764,6 +765,124 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         rows.push(deny(
             "app-lead-in-own-project",
             call(app_actor(), app_call(method, capabilities, asks)),
+        ));
+    }
+}
+
+fn app_chat_access_rows(rows: &mut Vec<Row<Ask>>) {
+    let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
+    let reads = [
+        "conversation.list",
+        "conversation.read",
+        "conversation.readEarlier",
+        "conversation.receipt",
+        "conversation.messageStatus",
+        "conversation.observe",
+    ];
+    let changes = [
+        "conversation.create",
+        "conversation.stop",
+        "conversation.send",
+        "conversation.steer",
+        "conversation.fork",
+    ];
+    for method in reads.into_iter().chain(changes) {
+        rows.push(allow(
+            "app-all-chats",
+            call(app_actor(), app_call(method, &["allChats"], &[])),
+        ));
+    }
+    for method in reads {
+        rows.push(allow(
+            "app-read-others",
+            call(app_actor(), app_call(method, &["readOthers"], &[])),
+        ));
+    }
+    for method in changes {
+        rows.push(deny(
+            "app-read-others",
+            call(app_actor(), app_call(method, &["readOthers"], &[])),
+        ));
+    }
+    for method in [
+        "conversation.answer",
+        "conversation.setApprovalMode",
+        "conversation.delete",
+        "issue.list",
+    ] {
+        rows.push(deny(
+            "app-all-chats",
+            call(app_actor(), app_call(method, &["allChats"], &[])),
+        ));
+    }
+    for refused in [
+        Actor {
+            active: false,
+            ..app_actor()
+        },
+        Actor {
+            issuance: IssuanceCause::AdminIssue,
+            ..app_actor()
+        },
+        Actor {
+            grants: vec![],
+            ..app_actor()
+        },
+    ] {
+        rows.push(deny(
+            "app-all-chats",
+            call(refused, app_call("conversation.fork", &["allChats"], &[])),
+        ));
+    }
+    rows.push(deny(
+        "app-all-chats",
+        call(
+            app_actor(),
+            app_call(
+                "conversation.fork",
+                &[
+                    "list",
+                    "read",
+                    "create",
+                    "send",
+                    "stop",
+                    "subscribe",
+                    "readOthers",
+                ],
+                &[],
+            ),
+        ),
+    ));
+    for asked in ["channel", "fullAccess", "ownProject"] {
+        rows.push(allow(
+            "app-all-chats-starts",
+            call(
+                app_actor(),
+                app_call("conversation.create", &["allChats"], &[asked]),
+            ),
+        ));
+        rows.push(deny(
+            "app-all-chats-starts",
+            call(
+                app_actor(),
+                app_call("conversation.create", &["create", "readOthers"], &[asked]),
+            ),
+        ));
+        rows.push(deny(
+            "app-all-chats-starts",
+            call(
+                app_actor(),
+                app_call("conversation.send", &["allChats"], &[asked]),
+            ),
+        ));
+    }
+    for asked in ["environment", "linkedFiles"] {
+        rows.push(deny(
+            "app-all-chats-starts",
+            call(
+                app_actor(),
+                app_call("conversation.create", &["allChats"], &[asked]),
+            ),
         ));
     }
 }
@@ -961,6 +1080,7 @@ fn table() -> Vec<Row<Ask>> {
     issue_rows(&mut rows);
     session_rows(&mut rows);
     app_call_rows(&mut rows);
+    app_chat_access_rows(&mut rows);
     app_save_rows(&mut rows);
     app_tab_rows(&mut rows);
     app_use_rows(&mut rows);
@@ -1114,6 +1234,21 @@ fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_
     holds("app-lead-in-own-project");
 }
 
+#[test]
+fn spec_appchats_003_only_an_app_with_all_chats_changes_or_forks_a_persons_chats() {
+    holds("app-all-chats");
+}
+
+#[test]
+fn spec_appchats_003_an_app_with_all_chats_starts_in_any_project_and_at_full_access() {
+    holds("app-all-chats-starts");
+}
+
+#[test]
+fn spec_appchats_003_an_app_that_reads_others_changes_nothing() {
+    holds("app-read-others");
+}
+
 const ROLE_CLOSED: &str =
     "MembershipRole has only member and admin, so no request reaches a third role";
 const APP_PATH_FENCED: &str =
@@ -1141,10 +1276,12 @@ fn every_access_policy_mutant_breaks_a_row() {
         "app_call.subscribe",
         "app_call.stop",
         "app_call.send",
+        "app_call.fork",
         "app_call.issues",
         "app_call.artifacts",
         "app_call.tabs",
         "app_call.records",
+        "app_call.references",
     ] {
         invalid.push(unguarded(policy, "appCapabilities"));
         invalid.push(unguarded(policy, "appMethod"));

@@ -4,6 +4,8 @@ import { isMac } from "../../adapters/platform"
 import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { labelOf } from "../../adapters/key-bindings"
+import { commandName } from "../../installed-apps/model/command-choices"
+import { useChatCommands } from "../../installed-apps/ui/use-chat-commands"
 import {
   useZoomAvailable,
   zoomNames,
@@ -23,7 +25,15 @@ import {
   useWorkspaceSelector,
 } from "../../workspace"
 import { DesktopIcon } from "../../ui/icons"
-import { Choices, Group, ItemRow, Row, SettingGroup, Toggle } from "./settings-controls"
+import {
+  Choices,
+  Group,
+  ItemRow,
+  Row,
+  SettingGroup,
+  SettingsKeys,
+  Toggle,
+} from "./settings-controls"
 import { Section } from "./settings-section"
 import { ChoiceCheck } from "./choice-check"
 
@@ -94,6 +104,7 @@ export function WorkspaceTab() {
 function ShortcutsPreview() {
   const zooms = useZoomAvailable()
   const [expanded, setExpanded] = useState(false)
+  const { groups } = useChatCommands()
   const all = [
     {
       key: "settings",
@@ -112,6 +123,19 @@ function ShortcutsPreview() {
       label: shortcutNames[binding.command],
       chord: chordLabel(binding.chord, isMac),
     })),
+    ...groups.flatMap(({ appId, appName, commands }) =>
+      commands.flatMap(({ id, title, shortcut }) =>
+        shortcut === undefined || shortcut.heldBy !== undefined
+          ? []
+          : [
+              {
+                key: `plugin-${appId}-${id}`,
+                label: commandName({ title }, { appName }),
+                chord: chordLabel(shortcut.chord, isMac),
+              },
+            ],
+      ),
+    ),
   ]
   const shown = expanded ? all : all.slice(0, 3)
   return (
@@ -121,7 +145,7 @@ function ShortcutsPreview() {
           key={item.key}
           setting={item.key === "settings" ? "shortcuts" : undefined}
           label={item.label}
-          control={<kbd className="settings-kbd">{item.chord}</kbd>}
+          control={<SettingsKeys>{item.chord}</SettingsKeys>}
         />
       ))}
       {all.length > 3 ? (

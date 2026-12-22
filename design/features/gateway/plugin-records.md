@@ -50,6 +50,11 @@ Sources:
   owner, as it does for the agent's other tools, within that grant's own tool rules.
 - A chat a plugin starts outside its own project is not made for it, so its
   agent reaches no records.
+- A plugin that works in all of a person's chats
+  ([full chat access](plugin-chat-access.md)) can steer the person's own running
+  turn in another plugin's project, and that turn may read and write the other
+  plugin's records: it is still the person's turn. A message the plugin sends
+  there itself starts a turn that may not.
 - Reading and writing leave their evidence on the record: its writer and
   revision. A deletion leaves nothing, so it is written to the apps audit before
   it happens and again with its outcome. A refused call is journalled as any

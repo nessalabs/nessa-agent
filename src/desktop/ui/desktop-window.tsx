@@ -37,8 +37,11 @@ import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
 import { LibraryPlace } from "../publish"
+import { KeepsPicks } from "../installed-apps/ui/keeps-picks"
 import { paneViews } from "../installed-apps/model/app-views"
 import { AppTabsContext } from "../installed-apps/ui/app-tabs-context"
+import { useChatCommands } from "../installed-apps/ui/use-chat-commands"
+import { ChatCommandsProvider } from "../workspace/ui/chat-commands"
 import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
@@ -93,16 +96,23 @@ const placeViews = {
   ),
 }
 
-const renderMountedApp = (shown: ShownApp) => (
-  <SurfaceBoundary
-    key={`${shown.place}:${shown.appId}:${shown.view ?? ""}`}
-    place="inline"
-  >
-    <Suspense fallback={null}>
-      <mountedAppPage.Surface {...shown} />
-    </Suspense>
-  </SurfaceBoundary>
-)
+const renderMountedApp = (shown: ShownApp) => {
+  const key = `${shown.place}:${shown.appId}:${shown.view ?? ""}`
+  const surface = (
+    <SurfaceBoundary key={key} place="inline">
+      <Suspense fallback={null}>
+        <mountedAppPage.Surface {...shown} />
+      </Suspense>
+    </SurfaceBoundary>
+  )
+  return shown.place === "pane" && shown.view !== undefined ? (
+    <KeepsPicks key={key} appId={shown.appId} view={shown.view}>
+      {surface}
+    </KeepsPicks>
+  ) : (
+    surface
+  )
+}
 
 /** What the whole window reads: answers to decisions, and what is shared. */
 function WindowProviders({ children }: { children: ReactNode }) {
@@ -172,6 +182,7 @@ export function DesktopWindow({
     () => (listing.kind === "ready" ? paneViews(listing.apps) : []),
     [listing],
   )
+  const chatCommands = useChatCommands()
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   usePagesInProjects(issues)
@@ -198,17 +209,19 @@ export function DesktopWindow({
               mountedAppIds={mountedAppIds}
               rows={sidebarRows}
             >
-              {layout === "sidebar" ? (
-                <SessionsInSidebar {...props} />
-              ) : layout === "issues" ? (
-                <SurfaceBoundary place="inline">
-                  <Suspense fallback={null}>
-                    <issuesLayout.Surface {...props} />
-                  </Suspense>
-                </SurfaceBoundary>
-              ) : (
-                <ThreeColumns {...props} />
-              )}
+              <ChatCommandsProvider commands={chatCommands}>
+                {layout === "sidebar" ? (
+                  <SessionsInSidebar {...props} />
+                ) : layout === "issues" ? (
+                  <SurfaceBoundary place="inline">
+                    <Suspense fallback={null}>
+                      <issuesLayout.Surface {...props} />
+                    </Suspense>
+                  </SurfaceBoundary>
+                ) : (
+                  <ThreeColumns {...props} />
+                )}
+              </ChatCommandsProvider>
             </PlaceContentProvider>
           </PlacesAttention>
         </AppTabsContext.Provider>

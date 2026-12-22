@@ -290,12 +290,13 @@ function ChatRowMenu({
           sessionId={sessionId}
           navigation={false}
           onDelete={actions.items.onDelete}
-        />
-        <MenuSeparator />
-        <MenuItem onSelect={onClose}>
-          <DesktopIcon name="close" />
-          Close tab
-        </MenuItem>
+        >
+          <MenuSeparator />
+          <MenuItem onSelect={onClose}>
+            <DesktopIcon name="close" />
+            Close tab
+          </MenuItem>
+        </SessionMenuItems>
       </ContextMenuContent>
     </ContextMenu>
   )

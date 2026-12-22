@@ -131,7 +131,7 @@ impl ConversationService {
             action_id: auto_pick_action(&waiting.ask.ask_id),
             person: None,
         };
-        self.auto_pick_due(&record, &waiting.ask, &person, waiting.settings, false)
+        self.auto_pick_due(&record, &waiting.ask, &person, false)
             .await
     }
 
@@ -163,9 +163,11 @@ impl ConversationService {
             return Ok(());
         };
         let settings = self
-            .inner
-            .summaries
-            .decision_settings(&waiting.organization, &waiting.owner)
+            .auto_pick_settings(
+                &waiting.organization,
+                &waiting.owner,
+                &self.project_id_of(&waiting.conversation).await?,
+            )
             .await?;
         let text = waiting
             .ask

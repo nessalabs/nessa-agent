@@ -18,10 +18,6 @@
  *   (Native hooks: Claude/Codex   (`client.agents` list and
  *    hook switches)                setNativeHooks)
  *
- *   ui/decision-settings-rows.tsx ──▶ adapters/decision-settings-gateway.ts
- *   (Chat settings › Decisions:      (`client.conversation`
- *    auto-pick and its wait)          decisionSettings and setDecisionSettings)
- *
  *   ui/terminal-resume-rows.tsx ──▶ model/terminal-resume.ts
  *   (Terminal › Resume: the         (a rule as typed and read)
  *    switch, program rules and     adapters/terminal-resume-gateway.ts
@@ -77,8 +73,8 @@ export {
 } from "./ui/settings-wiring"
 export {
   decisionSettingsGateway,
-  type DecisionSettingsClient,
   type DecisionSettingsGateway,
+  type EasyChoiceSettings,
 } from "./adapters/decision-settings-gateway"
 export {
   terminalResumeGateway,

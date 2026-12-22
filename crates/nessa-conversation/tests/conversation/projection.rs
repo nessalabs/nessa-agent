@@ -405,6 +405,7 @@ async fn assert_terminal_failure_round_trip(
             "execution".into(),
             SubmittedMessage {
                 returns_ask: false,
+                follow_up_of: None,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -593,6 +594,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         .unwrap();
     let message = |text: &str| SubmittedMessage {
         returns_ask: false,
+        follow_up_of: None,
         expected_ask_id: None,
         expected_selection: None,
         sent_from: None,

@@ -146,7 +146,7 @@ in one table in its `plan` job; `tiers.test.ts` holds it to every tier a
 
 | Tier | Runs on |
 |---|---|
-| `pr` | every `local-auth.yml` run (pull requests, the merge queue, pushes to `main`, its six-hourly schedule), in its `conversation-checks` job |
+| `pr` | every `local-auth.yml` run (pull requests, pushes to `main`, its six-hourly schedule), in its `evals` job, in four parts |
 | `merge` | every push to `main` |
 | `full` | every six hours |
 | `nightly`, `chaos` | nightly; `chaos` runs the brutal profile |

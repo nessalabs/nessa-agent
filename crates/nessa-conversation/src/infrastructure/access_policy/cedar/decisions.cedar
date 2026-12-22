@@ -43,7 +43,11 @@ forbid (
     action == NessaConversation::Action::"decision.settle",
     resource
 )
-when { context has settle && context.settle.actor == "helper" }
+when {
+    context has settle &&
+    context.settle.actor == "helper" &&
+    context.settle.kind != "decided"
+}
 unless {
     context.settle.kind == "returned" &&
     context.settle.stillScreening &&
@@ -51,6 +55,37 @@ unless {
     context.settle has helper &&
     context.settle.helper.sendBackOn &&
     !context.settle.helper.access
+};
+
+@id("decision.helper_answer_only_easy")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when {
+    context has settle &&
+    context.settle.actor == "helper" &&
+    context.settle.kind == "decided"
+}
+unless {
+    context.settle.stillScreening &&
+    context.settle.askKind != "rule" &&
+    context.settle has helper &&
+    context.settle.helper.answerOn &&
+    context.settle.helper.choiceEasy &&
+    !context.settle.helper.access
+};
+
+@id("decision.follow_up_person_only")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.follow_up",
+    resource
+)
+unless {
+    context has followUp &&
+    ["owner", "shared"].contains(context.followUp.initiator)
 };
 
 @id("decision.voice_only_easy")

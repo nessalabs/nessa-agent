@@ -348,6 +348,7 @@ fn a_fork_with_no_turn_after_it_counts_what_it_leaves_out() {
         to: None,
         turns: (0..3)
             .map(|_| ConversationCarriedTurn {
+                plugin: None,
                 agent: None,
                 said: Some("s".repeat(1_000)),
                 reply: Some("r".repeat(1_000)),
@@ -378,6 +379,7 @@ fn a_queued_turn_that_gives_way_is_not_earlier() {
         uploads: Vec::new(),
         app: None,
         agent: None,
+        plugin: None,
         mode: ConversationPendingMode::Queued,
     });
     let size = serde_json::to_vec(&view).unwrap().len();

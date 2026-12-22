@@ -13,6 +13,7 @@ export interface FrameFocusGuard {
 
 interface Keyboard {
   readonly returned: Map<EventTarget, () => void>
+  readonly entered: Set<() => void>
   holder: Element | null
 }
 
@@ -21,7 +22,7 @@ const keyboards = new WeakMap<Document, Keyboard>()
 function keyboardOf(document: Document): Keyboard {
   const known = keyboards.get(document)
   if (known) return known
-  const made: Keyboard = { returned: new Map(), holder: null }
+  const made: Keyboard = { returned: new Map(), entered: new Set(), holder: null }
   keyboards.set(document, made)
   return made
 }
@@ -33,6 +34,21 @@ export function giveKeyboardBack(element: HTMLElement) {
   element.focus({ preventScroll: true })
   if (keyboard && returned) keyboard.holder = element
   returned?.()
+}
+
+export function watchFramesEntered(document: Document, entered: () => void): () => void {
+  const window = document.defaultView
+  const keyboard = keyboardOf(document)
+  const onBlur = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLIFrameElement && !keyboard.returned.has(active)) entered()
+  }
+  keyboard.entered.add(entered)
+  window?.addEventListener("blur", onBlur)
+  return () => {
+    keyboard.entered.delete(entered)
+    window?.removeEventListener("blur", onBlur)
+  }
 }
 
 export function guardFrameFocus(
@@ -63,6 +79,7 @@ export function guardFrameFocus(
     landing = window?.setTimeout(land, messageLagMs)
     keyboard.holder = frame
     refusals = 0
+    for (const entered of keyboard.entered) entered()
     on.held()
   }
   const refuse = () => {

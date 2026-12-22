@@ -191,7 +191,6 @@ import {
   nessaCloudWebhooksGateway,
   permissionRulesGateway,
   terminalResumeGateway,
-  type DecisionSettingsClient,
   type DecisionSettingsGateway,
   type TerminalResumeGateway,
   type GithubClient,
@@ -736,6 +735,24 @@ export function createDesktopDependencies(
   const installedApps = source
     ? installedAppsGateway(() => source.connected())
     : samples?.installedApps
+  const gatewayInsights = decisionInsightsGateway({
+    connected: async (gatewayId) => asDecisionInsightsClient(await clientOf(gatewayId)),
+    activeWorkspaceId: () =>
+      activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
+    workspaceGatewayIds:
+      gatewayRegistry && activeWorkspace
+        ? () =>
+            gatewaysReadIn(
+              activeWorkspace.snapshot().activeWorkspaceId,
+              gatewayRegistry.list(),
+              new Set(gatewayRegistry.organizations().map((org) => org.gatewayId)),
+            )
+        : undefined,
+    subscribeWorkspace: activeWorkspace
+      ? (listener) => activeWorkspace.subscribe(() => listener())
+      : undefined,
+    subscribeChanges: (listener) => workspace.subscribe(listener),
+  })
   const settingsGateways = (
     connected: () => Promise<WindowGatewayClient>,
     gatewayId: () => string,
@@ -744,7 +761,7 @@ export function createDesktopDependencies(
     return {
       mcpServers: mcpServersGateway({ connected, after }),
       agentRuntimes: agentRuntimesGateway({ connected }),
-      decisionSettings: decisionSettingsGateway({ connected }),
+      decisionSettings: decisionSettingsGateway(gatewayInsights.helperOn(gatewayId)),
       boat: boatGateway(connected, open),
       nessaCloud: nessaCloudGateway(connected, open),
       cloud: {
@@ -929,27 +946,7 @@ export function createDesktopDependencies(
           connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
         })
       : samples?.decisions,
-    decisionInsights: source
-      ? decisionInsightsGateway({
-          connected: async (gatewayId) =>
-            asDecisionInsightsClient(await clientOf(gatewayId)),
-          activeWorkspaceId: () =>
-            activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
-          workspaceGatewayIds:
-            gatewayRegistry && activeWorkspace
-              ? () =>
-                  gatewaysReadIn(
-                    activeWorkspace.snapshot().activeWorkspaceId,
-                    gatewayRegistry.list(),
-                    new Set(gatewayRegistry.organizations().map((org) => org.gatewayId)),
-                  )
-              : undefined,
-          subscribeWorkspace: activeWorkspace
-            ? (listener) => activeWorkspace.subscribe(() => listener())
-            : undefined,
-          subscribeChanges: (listener) => workspace.subscribe(listener),
-        })
-      : samples?.decisionInsights,
+    decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
     cloud: publish ? { ...activeGateways.cloud, publish } : samples?.cloud,
     libraryFolders: samples?.libraryFolders,
@@ -1080,7 +1077,6 @@ type WindowGatewayClient = {
   LinkedDevicesClient &
   NativeHooksClient &
   LaunchSourcesClient &
-  DecisionSettingsClient &
   PermissionRulesClient &
   SharingClient &
   DecisionsClient &
