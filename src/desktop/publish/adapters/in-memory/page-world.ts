@@ -1,3 +1,4 @@
+import { sameArtifactRef } from "../../../cloud/model/artifact-ref"
 import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import type { PageClash } from "../../model/clash"
 import type {
@@ -83,6 +84,10 @@ export function checkMayChange(
     refuse({ kind: "changed_since" })
 }
 
+function waitsForMerge({ clash }: HeldPage): boolean {
+  return clash !== null && clash.merge.kind !== "merged"
+}
+
 function refuseStale(held: HeldPage): never {
   const { by, what, at } = liveRelease(held)
   refuse({ kind: "changed_since", by, at, ...(what === undefined ? {} : { what }) })
@@ -115,13 +120,15 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "update": {
       if (change.version !== held.newest.version) refuse({ kind: "gone" })
       if (page.state === "live" && !readyVersion(held)) refuse({ kind: "not_allowed" })
-      if (clash && clash.merge.kind !== "merged") refuseStale(held)
+      if (waitsForMerge(held)) refuseStale(held)
       const releaseId = tools.newId("release")
       const { version, what } = held.newest
       const release = { releaseId, version, by: tools.you, at: tools.now }
       return madeLive(held, { ...release, ...(what === undefined ? {} : { what }) })
     }
     case "make_live":
+      if (change.releaseId === page.draft?.releaseId && waitsForMerge(held))
+        refuseStale(held)
       return change.releaseId === page.draft?.releaseId
         ? madeLive(withDraft(held, undefined), draftRelease(page.draft))
         : madeLive(
@@ -132,7 +139,17 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "make_public":
       return {
         ...held,
-        page: { ...page, access: "public", url: tools.publicUrl(change.name) },
+        page: {
+          ...page,
+          access: "public",
+          url: tools.publicUrl(change.name),
+          together: {
+            on: page.together.on,
+            anyone: "view",
+            change: page.together.change + 1,
+          },
+          serversCanRead: true,
+        },
       }
     case "make_private": {
       const { on, change: at } = page.together
@@ -202,11 +219,13 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
     case "remove_person":
       return withPeople(held, changeable(held.people, change), [])
     case "publish_draft": {
+      const own = page.artifact && sameArtifactRef(page.artifact, change.artifact)
+      if (!own || change.version !== held.newest.version) refuse({ kind: "gone" })
       if (page.draft?.releaseId !== change.replaces) refuse({ kind: "changed_since" })
       const releaseId = tools.newId("release")
       return withDraft(held, {
         releaseId,
-        ...(page.artifact ? { artifact: page.artifact } : {}),
+        artifact: change.artifact,
         version: change.version,
         by: tools.you,
         at: tools.now,

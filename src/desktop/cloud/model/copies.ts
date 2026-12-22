@@ -11,7 +11,7 @@ export interface CopyComputer {
   readonly computerId: string
   readonly name: string
   readonly here: boolean
-  readonly awake: boolean
+  readonly awake?: boolean
   readonly copies: number
   readonly copiedAt?: number
 }
@@ -26,14 +26,17 @@ export interface CopiesStanding {
   readonly computers: readonly CopyComputer[]
 }
 
-export interface CopyRow {
-  readonly artifact: ArtifactRef
+export interface CopyKey {
   readonly computerId: string
+  readonly artifactId: string
+  readonly version: number
+}
+
+export interface CopyRow extends CopyKey {
   readonly name: string
   readonly kind: ArtifactKind
   readonly mimeType: string
   readonly size: number
-  readonly version: number
   readonly copiedAt: number
 }
 
@@ -57,7 +60,7 @@ export type ArtifactPlace = "published" | "synced" | "only_here"
 
 export function placeOfArtifact(
   artifact: ArtifactRef,
-  published: ReadonlySet<string>,
+  published: ReadonlyMap<string, unknown>,
   copies: CopyStates,
 ): ArtifactPlace {
   const key = artifactRefKey(artifact)
@@ -66,5 +69,7 @@ export function placeOfArtifact(
 }
 
 export function asleepComputers(standing: CopiesStanding): readonly CopyComputer[] {
-  return standing.computers.filter((each) => !each.here && !each.awake && each.copies > 0)
+  return standing.computers.filter(
+    (each) => !each.here && each.awake === false && each.copies > 0,
+  )
 }

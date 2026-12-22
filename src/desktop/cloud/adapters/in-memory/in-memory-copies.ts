@@ -1,5 +1,5 @@
-import type { CopiesSource } from "../../application/ports"
-import { artifactRefKey, sameArtifactRef } from "../../model/artifact-ref"
+import type { CloudPart, CopiesSource } from "../../application/ports"
+import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type {
   CopiesChange,
   CopiesStanding,
@@ -13,14 +13,14 @@ import { CloudRefused } from "../../model/refusal"
 import { pageOf, standIn, type StandInPorts } from "./stand-in"
 
 export interface CopySeed {
-  readonly row: Omit<CopyRow, "size">
+  readonly artifact: ArtifactRef
+  readonly row: Omit<CopyRow, "size" | "artifactId">
   readonly text: string
   readonly state?: Exclude<CopyState, "off">
 }
 
 export interface CopiesSeed {
   readonly keeping: boolean
-  readonly locked: boolean
   readonly computers: readonly Omit<CopyComputer, "copies" | "copiedAt">[]
   readonly artifacts: readonly CopySeed[]
 }
@@ -32,19 +32,28 @@ export interface InMemoryCopies extends CopiesSource {
   readonly isKeeping: () => boolean
 }
 
-export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): InMemoryCopies {
+export interface CopiesKey extends Pick<CloudPart<never>, "follow"> {
+  readonly isOpen: () => boolean
+}
+
+export function inMemoryCopies(
+  seed: CopiesSeed,
+  key: CopiesKey,
+  ports: StandInPorts,
+): InMemoryCopies {
   let keeping = seed.keeping
   const states = new Map<string, Exclude<CopyState, "off">>(
-    seed.artifacts.map(({ row, state }) => [
-      artifactRefKey(row.artifact),
+    seed.artifacts.map(({ artifact, state }) => [
+      artifactRefKey(artifact),
       state ?? "copied",
     ]),
   )
   const stateOf = (key: string): CopyState =>
     keeping ? (states.get(key) ?? "only_here") : "off"
-  const seedStateOf = (each: CopySeed) => stateOf(artifactRefKey(each.row.artifact))
-  const rowOf = ({ row, text }: CopySeed): CopyRow => ({
+  const seedStateOf = (each: CopySeed) => stateOf(artifactRefKey(each.artifact))
+  const rowOf = ({ artifact, row, text }: CopySeed): CopyRow => ({
     ...row,
+    artifactId: artifact.artifactId,
     size: encoder.encode(text).byteLength,
   })
   const copiedOn = (computerId: string) =>
@@ -70,16 +79,16 @@ export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): InMemoryC
     }
   }
   const part = standIn<CopiesChange>(ports, (change) => {
-    if (seed.locked) throw new CloudRefused({ kind: "locked" })
+    if (change.on && !key.isOpen()) throw new CloudRefused({ kind: "locked" })
     if (change.kind === "keep_all") {
       keeping = change.on
       return
     }
-    const key = artifactRefKey(change.artifact)
-    if (!states.has(key)) throw new CloudRefused({ kind: "gone" })
-    if (states.get(key) === "not_copyable" || !keeping)
+    const wanted = artifactRefKey(change.artifact)
+    if (!states.has(wanted)) throw new CloudRefused({ kind: "gone" })
+    if (states.get(wanted) === "not_copyable" || !keeping)
       throw new CloudRefused({ kind: "not_allowed" })
-    states.set(key, change.on ? "copied" : "only_here")
+    states.set(wanted, change.on ? "copied" : "only_here")
   })
   return {
     isKeeping: () => keeping,
@@ -99,18 +108,24 @@ export function inMemoryCopies(seed: CopiesSeed, ports: StandInPorts): InMemoryC
         const { items, next } = pageOf(copiedOn(computerId), rowsAtOnce, after)
         return { rows: items.map(rowOf), ...(next ? { next } : {}) }
       }),
-    open: (artifact) =>
+    open: (wanted) =>
       part.answer(() => {
-        if (seed.locked) throw new CloudRefused({ kind: "locked" })
-        const found = seed.artifacts.find((each) =>
-          sameArtifactRef(each.row.artifact, artifact),
+        if (!key.isOpen()) throw new CloudRefused({ kind: "locked" })
+        const found = seed.artifacts.find(
+          ({ artifact, row }) =>
+            row.computerId === wanted.computerId &&
+            artifact.artifactId === wanted.artifactId &&
+            row.version === wanted.version,
         )
         if (!found || seedStateOf(found) !== "copied")
           throw new CloudRefused({ kind: "gone" })
         return { row: rowOf(found), bytes: encoder.encode(found.text) }
       }),
     change: part.change,
-    follow: part.follow,
+    follow: (changed) => {
+      const stops = [part.follow(changed), key.follow(changed)]
+      return () => stops.forEach((stop) => stop())
+    },
   }
 }
 

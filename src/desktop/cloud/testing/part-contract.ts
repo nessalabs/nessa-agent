@@ -18,6 +18,7 @@ export interface PartWorld<Change> {
   readonly other: Change
   readonly setWeather: (weather: TestWeather) => void
   readonly passTime: () => void
+  readonly changeElsewhere: () => Promise<void>
 }
 
 export async function refusalFrom(run: Promise<unknown>): Promise<CloudRefusal> {
@@ -56,7 +57,8 @@ export function partContract<Change>(name: string, make: () => PartWorld<Change>
       const { part, read, change, other } = make()
       await part.change("press-1", change)
       const once = await read()
-      await refusalFrom(part.change("press-1", other))
+      const refusal = await refusalFrom(part.change("press-1", other))
+      expect(mayHaveHappened(refusal)).toBe(false)
       expect(await read()).toEqual(once)
     })
 
@@ -109,6 +111,18 @@ export function partContract<Change>(name: string, make: () => PartWorld<Change>
       }
       await reading
       expect(answered).toBe(true)
+    })
+
+    it("[CLOUDUI-002|test|changed-elsewhere] a follower hears of a change made elsewhere", async () => {
+      const { part, read, passTime, changeElsewhere } = make()
+      const before = await read()
+      let heard = 0
+      part.follow(() => (heard += 1))
+      await changeElsewhere()
+      passTime()
+      await turns()
+      expect(heard).toBeGreaterThan(0)
+      expect(await read()).not.toEqual(before)
     })
 
     it("[CLOUDUI-002|test|told-of-changes] a follower hears of a change until it stops", async () => {

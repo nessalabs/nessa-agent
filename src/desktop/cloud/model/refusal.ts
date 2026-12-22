@@ -20,7 +20,7 @@ export type CloudRefusal =
   | { readonly kind: "not_allowed" }
   | { readonly kind: "gone" }
   | { readonly kind: "already_invited" }
-  | { readonly kind: "limit_reached"; readonly limit: CloudLimit; readonly most: number }
+  | { readonly kind: "limit_reached"; readonly limit: CloudLimit; readonly most?: number }
   | { readonly kind: "address_taken" }
   | { readonly kind: "address_not_allowed" }
   | {

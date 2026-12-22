@@ -56,6 +56,7 @@ export type PeopleChange =
 export type BuildingChange =
   | ({
       readonly kind: "publish_draft"
+      readonly artifact: ArtifactRef
       readonly version: number
       readonly replaces?: string
     } & OnPage)

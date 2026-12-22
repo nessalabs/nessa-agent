@@ -101,7 +101,7 @@ describe("the publishing stand-in", () => {
     const draftOf = async () => (await source.page(pageId)).draft
     const first = await draftOf()
     if (!first) throw new Error("No draft")
-    const late = { kind: "publish_draft", pageId, version: 4 } as const
+    const late = { kind: "publish_draft", pageId, artifact: trip, version: 4 } as const
     expect((await refusalFrom(source.change("press-1", late))).kind).toBe("changed_since")
     await source.change("press-2", { ...late, replaces: first.releaseId })
     const second = await draftOf()
@@ -115,6 +115,24 @@ describe("the publishing stand-in", () => {
       liveVersion: 4,
     })
     expect(await draftOf()).toBeUndefined()
+  })
+
+  it("[CLOUDUI-010|test|draft-checks] a draft holds the newest version and waits for a merge", async () => {
+    const { source } = worldOf("build-merge")
+    const draft = { kind: "publish_draft", pageId, artifact: trip, version: 4 } as const
+    const unknown = source.change("press-1", { ...draft, version: 99 })
+    expect(await refusalFrom(unknown)).toEqual({ kind: "gone" })
+    await source.change("press-2", draft)
+    const page = await source.page(pageId)
+    if (!page.draft) throw new Error("No draft")
+    const live = source.change("press-3", {
+      kind: "make_live",
+      pageId,
+      releaseId: page.draft.releaseId,
+      over: page.change,
+    })
+    expect((await refusalFrom(live)).kind).toBe("changed_since")
+    expect((await source.clash(pageId))?.merge.kind).toBe("not_started")
   })
 
   it("[CLOUDUI-007|test|servers-read] servers read a private page only when the owner lets them", async () => {

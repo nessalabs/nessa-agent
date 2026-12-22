@@ -3,6 +3,7 @@ import type { AccountKeyChange, AccountKeyStanding } from "../model/account-key"
 import type {
   CopiesChange,
   CopiesStanding,
+  CopyKey,
   CopyRows,
   CopyStates,
   OpenedCopy,
@@ -18,7 +19,7 @@ export interface CopiesSource extends CloudPart<CopiesChange> {
   standing(): Promise<CopiesStanding>
   statesOf(artifacts: readonly ArtifactRef[]): Promise<CopyStates>
   rows(computerId: string, after?: string): Promise<CopyRows>
-  open(artifact: ArtifactRef): Promise<OpenedCopy>
+  open(copy: CopyKey): Promise<OpenedCopy>
 }
 
 export interface AccountKeySource extends CloudPart<AccountKeyChange> {

@@ -47,7 +47,9 @@ function step(
         ? opened
         : refuse("wrong_code")
     default:
-      return standing.kind === "open" ? whileOpen(standing, change) : refuse("locked")
+      return standing.kind === "open"
+        ? whileOpen(standing, change, now)
+        : refuse("locked")
   }
 }
 
@@ -57,12 +59,13 @@ function whileOpen(
     AccountKeyChange,
     { kind: "create" | "ask_devices" | "stop_asking" | "use_recovery_code" }
   >,
+  now: number,
 ): AccountKeyStanding {
   switch (change.kind) {
     case "approve":
     case "turn_away": {
       const asked = standing.requests.find((each) => each.requestId === change.requestId)
-      if (!asked) return refuse("gone")
+      if (!asked || now >= asked.until) return refuse("gone")
       if (change.kind === "approve" && change.number !== asked.number)
         return refuse("wrong_code")
       return {
@@ -79,17 +82,22 @@ function whileOpen(
   }
 }
 
+export interface InMemoryAccountKey extends AccountKeySource {
+  readonly isOpen: () => boolean
+}
+
 export function inMemoryAccountKey(
   seed: AccountKeyStanding,
   ports: StandInPorts,
   vaultHasCode = true,
-): AccountKeySource {
+): InMemoryAccountKey {
   let standing = seed
   const part = standIn<AccountKeyChange>(ports, (change) => {
     if (change.kind === "create" && !vaultHasCode) refuse("recovery_code_missing")
     standing = step(standing, change, ports.now())
   })
   return {
+    isOpen: () => standing.kind === "open",
     standing: () => part.answer(() => standing),
     change: part.change,
     follow: part.follow,

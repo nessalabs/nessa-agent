@@ -31,6 +31,7 @@ partContract("the account key stand-in", () => {
     read: part.standing,
     change: { kind: "ask_devices" },
     other: { kind: "stop_asking" },
+    changeElsewhere: () => part.change("elsewhere-1", { kind: "ask_devices" }),
   }
 })
 
@@ -62,6 +63,19 @@ describe("the account key stand-in", () => {
     })
     await key.change("press-3", { kind: "turn_away", requestId: "request-1" })
     expect(await key.standing()).toEqual(open(0))
+  })
+
+  it("[CLOUDUI-011|test|request-expired] a request that ran out cannot be approved", async () => {
+    let now = testNow
+    const { ports } = standInWorld()
+    const key = inMemoryAccountKey(open(1), { ...ports, now: () => now })
+    now = testNow + askLasts
+    const late = key.change("press-1", {
+      kind: "approve",
+      requestId: "request-0",
+      number: sampleNumber,
+    })
+    expect(await refusalFrom(late)).toEqual({ kind: "gone" })
   })
 
   it("[CLOUDUI-011|test|servers] servers unlock only after the person lets them", async () => {
