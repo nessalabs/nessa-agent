@@ -553,6 +553,26 @@ async fn spec_artstore_007_chat_deleted_with_its_artifacts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_007_a_deletion_is_told_and_a_kept_artifact_is_not() {
+    for world in worlds() {
+        let mut told = world.store.removals();
+        let deleted = world.publish(1, "deleted.txt", "one").await;
+        let with_chat = world.publish(2, "with-chat.txt", "two").await;
+        world.publish(3, "kept.txt", "three").await;
+        world.store.delete(deleted.id, by("d"), 2).await.unwrap();
+        for (number, artifacts) in [(3, ChatArtifacts::Keep), (2, ChatArtifacts::Delete)] {
+            let released = world
+                .store
+                .release_chat(chat(number), ann(), artifacts, by("gone"), 3);
+            released.await.unwrap();
+        }
+        assert_eq!(told.try_recv(), Ok(deleted.id), "{}", world.kind);
+        assert_eq!(told.try_recv(), Ok(with_chat.id), "{}", world.kind);
+        assert!(told.try_recv().is_err(), "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_artstore_007_an_artifact_in_another_chat_stays() {
     for world in worlds() {
         let made = world.publish(1, "plan.txt", "one").await;
