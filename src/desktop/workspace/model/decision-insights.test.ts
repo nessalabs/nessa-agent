@@ -6,6 +6,8 @@ import {
   applyHelperSettingsChange,
   canRetryShowAnyway,
   chartTop,
+  emptyHelperQueue,
+  joinHelperQueues,
   findProjects,
   fitRuleText,
   hasStaleRuleBasis,
@@ -622,4 +624,21 @@ it("[DHLP-014|model|suggests-answering] suggests the helper's answers only after
   expect(suggestsHelperAnswers({ ...helperDefault, easyChoices: "helper" }, often)).toBe(
     false,
   )
+})
+
+it("[DHLP-010|test|helper-list-says-what-it-knows] lists every gateway's rows together, newest first", () => {
+  const row = (askId: string, atMs: number) => ({
+    sessionId: "s",
+    askId,
+    question: "Q?",
+    answer: "A",
+    why: "W",
+    atMs,
+  })
+  const joined = joinHelperQueues([
+    { ...emptyHelperQueue, answered: [row("old", 1)], returned: [row("r2", 2)] },
+    { ...emptyHelperQueue, answered: [row("new", 9)], returned: [row("r3", 3)] },
+  ])
+  expect(joined.answered.map((each) => each.askId)).toEqual(["new", "old"])
+  expect(joined.returned.map((each) => each.askId)).toEqual(["r3", "r2"])
 })

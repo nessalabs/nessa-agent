@@ -167,9 +167,9 @@ Contracts the stubs fix for the backend:
 - **Waiting.** How many asks wait in a project comes from the gateway's
   waiting list (`selectWaitingDecisions` by `channelId`), not from the
   overview.
-- **Change of plan.** `changeAnswer` ordering against a decision already sent
-  is the gateway's: it answers `gone` when the agent has moved on, and the
-  window shows that answer, it does not order sends itself.
+- **Change of plan.** The gateway decides whether a change still has a decision
+  to follow (`followUpOf`, [DHLP-012](../agents/decision-helper.md#requirements)).
+  The window shows its answer and does not order sends itself.
 - **Against the recommendation.** The window learns it from its own answered
   rows (`ViewerAnswered.against`), checked and spent with the "ask why" cap
   (3 per window) in one step.

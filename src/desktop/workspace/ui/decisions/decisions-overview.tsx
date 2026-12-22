@@ -32,6 +32,7 @@ import {
   selectChannels,
   selectWaitingDecisions,
 } from "../../adapters/store/selectors"
+import { useRefreshDecisions } from "../chrome/decisions-source"
 import { gatewayModels } from "../../application/workspace-state"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { sentBackByHelper } from "../../model/decisions"
@@ -585,6 +586,7 @@ function HelperSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
+  const refreshDecisions = useRefreshDecisions()
   const [saved, setSaved] = useState<HelperScopeState>()
   const activeGatewayId = useWorkspaceSelector(selectActiveGatewayId)
   const targetGatewayId =
@@ -601,6 +603,7 @@ function HelperSection({
   const set = (change: HelperChange) =>
     saving.run(
       source.setHelper(insights.projectId, change, helper.rev).then((answer) => {
+        refreshDecisions()
         if (answer.status === "done") setSaved(answer.helper)
         return answer.status
       }),

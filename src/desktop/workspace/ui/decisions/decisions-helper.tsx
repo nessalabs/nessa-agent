@@ -164,7 +164,7 @@ function AnsweredRow({
         <span className="decisions-view-row-sub">
           <b>{answer.answer}</b> · {answer.why}
         </span>
-        {changing ? null : (
+        {changing || followUp.queued ? null : (
           <Button
             variant="plain"
             size="24"
@@ -212,9 +212,11 @@ function AnsweredRow({
             </Button>
           </form>
         ) : null}
-        {followUp.failed ? (
+        {followUp.queued || followUp.failed ? (
           <span className="decisions-view-row-sub" role="status">
-            {failureWords[followUp.failed]}
+            {followUp.failed
+              ? failureWords[followUp.failed]
+              : "Your change goes to the agent after this turn."}
           </span>
         ) : null}
       </span>

@@ -344,12 +344,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                         "stakes": {"type": "string", "enum": ["low", "medium", "high"]},
                         "whyYou": {"type": "string", "minLength": 1, "maxLength": MAX_WHY_YOU_BYTES},
                         "returnReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
-                        "choice": {"type": "integer", "minimum": 0, "maximum": 3, "description": "With verdict answer: the index of the easy-to-undo choice to answer with."},
+                        "choice": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "With verdict answer: the index of the easy-to-undo choice to answer with."},
                         "answerReason": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES, "description": "With verdict answer: one line on why, shown to the person."},
                         "prediction": {
                             "type": "object",
                             "properties": {
-                                "option": {"type": "integer", "minimum": 0, "maximum": 3},
+                                "option": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1},
                                 "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                             },
                             "required": ["option"],

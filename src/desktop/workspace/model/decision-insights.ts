@@ -179,6 +179,7 @@ export interface HelperAnswer {
   readonly question: string
   readonly answer: string
   readonly why: string
+  readonly atMs: number
 }
 
 export interface HelperReturn {
@@ -186,6 +187,7 @@ export interface HelperReturn {
   readonly askId: string
   readonly question: string
   readonly why: string
+  readonly atMs: number
 }
 
 export interface HelperQueue {
@@ -204,11 +206,15 @@ export const emptyHelperQueue: HelperQueue = {
   failed: false,
 }
 
+function newestFirst<T extends { readonly atMs: number }>(items: readonly T[]) {
+  return [...items].sort((a, b) => b.atMs - a.atMs)
+}
+
 export function joinHelperQueues(queues: readonly HelperQueue[]): HelperQueue {
   return {
     screening: queues.reduce((all, each) => all + each.screening, 0),
-    answered: queues.flatMap((each) => each.answered),
-    returned: queues.flatMap((each) => each.returned),
+    answered: newestFirst(queues.flatMap((each) => each.answered)),
+    returned: newestFirst(queues.flatMap((each) => each.returned)),
     truncated: queues.some((each) => each.truncated),
     failed: queues.some((each) => each.failed),
   }

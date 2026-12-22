@@ -129,7 +129,7 @@ export default story(
       await closeDecisions(settings)
 
       const lintChat = await newProjectChat(client, codex, projectId, abort)
-      const from = (await claude.frames()).length
+      let from = (await claude.frames()).length
       await claude.queueTurn(
         screeningTurn([
           readContextStep(lintChat),
@@ -138,16 +138,7 @@ export default story(
           { do: "end" },
         ]),
       )
-      await claude.queueTurn(
-        screeningTurn([
-          readContextStep(lintChat),
-          screenStep({ verdict: "answer", choice: 0, answerReason: REASON }, "costly"),
-          screenStep({ verdict: "surface", stakes: "high", whyYou: "Live billing." }),
-          { do: "end" },
-        ]),
-      )
       await codex.queueTurn(askOwnerTurn(LINT))
-      await codex.queueTurn(askOwnerTurn(FAILOVER))
       await sayAndWait(client, page, lintChat, "ask about the lint", abort)
       const screened = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
       assert.deepEqual(
@@ -169,9 +160,27 @@ export default story(
         abort,
         "the asking agent to take the helper's answer",
       )
+      await waitForHelperTurn(claude, learnPrompt(lint.ask.askId), abort)
+
+      from = (await claude.frames()).length
+      await claude.queueTurn(
+        screeningTurn([
+          readContextStep(lintChat),
+          screenStep({ verdict: "answer", choice: 0, answerReason: REASON }, "costly"),
+          screenStep({ verdict: "surface", stakes: "high", whyYou: "Live billing." }),
+          { do: "end" },
+        ]),
+      )
+      await codex.queueTurn(askOwnerTurn(FAILOVER))
+      await sayAndWait(client, page, lintChat, "ask about failover", abort)
       const failover = await waitForShownAsk(client, lintChat, abort)
       assert.equal(failover.question, FAILOVER.question)
-      await waitForHelperTurn(claude, learnPrompt(lint.ask.askId), abort)
+      const costly = await waitForHelperTurn(claude, SCREEN_PROMPT, abort, from)
+      assert.deepEqual(
+        statuses(costly.frames),
+        ["not_allowed", "surfaced"],
+        "a choice that is hard to undo is never the helper's to take",
+      )
 
       const view = await openDecisions(page)
       const answered = view.locator(

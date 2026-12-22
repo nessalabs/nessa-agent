@@ -3,8 +3,8 @@
 \* through decision.settle: a message the person types in the chat, an
 \* answer from the decision page (the pill, which names the ask it answers),
 \* auto-pick (once the ask is shown and its wait is over), and the decision
-\* helper (which in phase 5 may surface an ask or return it while screening
-\* when the person turned returning on).
+\* helper (which while screening may surface an ask, return it when the person
+\* turned returning on, or answer it with an easy choice when they chose that).
 \*
 \* Normal asks start in screening (unshown) until the helper surfaces them,
 \* returns them, or the 20-second gateway clock deadline surfaces them.

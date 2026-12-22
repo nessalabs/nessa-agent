@@ -3,7 +3,7 @@ import type { HelperSettings } from "../../workspace/model/decision-insights"
 
 export type EasyChoiceSettings = Pick<
   HelperSettings,
-  "easyChoices" | "easyAfterSeconds"
+  "easyChoices" | "easyAfterSeconds" | "screen"
 > & { readonly rev: number }
 
 export interface DecisionSettingsGateway {
@@ -15,6 +15,7 @@ function easyOf(settings: HelperSettings, rev: number): EasyChoiceSettings {
   return {
     easyChoices: settings.easyChoices,
     easyAfterSeconds: settings.easyAfterSeconds,
+    screen: settings.screen,
     rev,
   }
 }

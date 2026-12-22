@@ -34,7 +34,7 @@ import {
   type ShownAnyway,
 } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
-import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider, useInsights, useProjectRulesRead } from "./decision-ports"
 import { resetReasonsAsked } from "./decision-reason"
@@ -199,6 +199,7 @@ async function open({
   const source = fakeSource({ ...index, sessions })
   const records: DecisionSource = {
     decisions: async (sessionId) => {
+      decisionReads += 1
       const item = sessions.find((row) => row.id === sessionId)?.ask
       const sent = source.calls
         .filter((each) => each[0] === "send")
@@ -233,6 +234,7 @@ async function open({
         <Provider store={store}>
           <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
             <DecisionsProvider source={records}>
+              <ChatBehind />
               <DecisionPortsProvider insights={insights} call={call}>
                 <DecisionAnswersProvider holdMs={holdMs}>
                   <DecisionsHost
@@ -254,6 +256,12 @@ async function open({
   return source
 }
 
+let decisionReads = 0
+
+function ChatBehind() {
+  useDecisions("a")
+  return null
+}
 let showHost: (shown: boolean) => Promise<void> = async () => {}
 
 function find<T extends Element = HTMLElement>(selector: string): T {
@@ -922,7 +930,9 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     )
   })
+  const readBefore = decisionReads
   await click('[role="menuitemradio"][data-value="helper"]')
+  expect(decisionReads).toBeGreaterThan(readBefore)
   expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
     { kind: "setEasyChoices", easyChoices: "helper", easyAfterSeconds: 300 },
@@ -975,6 +985,7 @@ const answeredAsk = (askId: string, sessionId = "a") => ({
   question: `Answered ${askId}?`,
   answer: "Yes",
   why: "A note says so.",
+  atMs: 1,
 })
 
 const change = async (askId: string, words: string) => {
@@ -1017,6 +1028,26 @@ it("[DHLP-012|test|change-says-why-not] a change that cannot reach its chat says
     "The agent has moved on. That chat or question is gone.",
   )
   expect(find<HTMLInputElement>("[data-decisions-change-input]").value).toBe("Keep it")
+})
+
+it("[DHLP-012|test|change-retries-under-its-own-id] a change that may have arrived is sent again as the same message, also after Decisions was closed", async () => {
+  const { source } = controlled({}, { answered: [answeredAsk("h1")] })
+  const fake = await open({ insights: source })
+  fake.refuse("send", "unavailable")
+  await change("h1", "Keep it")
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "It is not clear that arrived. Check the chat, or try again.",
+  )
+  await showHost(false)
+  await showHost(true)
+  expect(find("[data-decisions-helper-answered]").textContent).toContain(
+    "It is not clear that arrived.",
+  )
+  fake.refuse("send", undefined)
+  await change("h1", "Keep it")
+  const ids = sends(fake).map(([, message]) => (message as { id: string }).id)
+  expect(ids).toHaveLength(2)
+  expect(new Set(ids).size).toBe(1)
 })
 
 it("[DSCR-010|test|helper-rows] Cmd+Enter while typing a change of plan does not answer the decision on the page", async () => {
@@ -1969,6 +2000,7 @@ const returnedAsk = (askId: string) => ({
   askId,
   question: `Returned ${askId}?`,
   why: "A rule covers it.",
+  atMs: 1,
 })
 
 const status = (selector: string) =>

@@ -678,7 +678,7 @@ impl ConversationService {
                     .await;
             }
             Err(error) => {
-                tracing::warn!(%conversation, ask = %ask_id, ?error, "a change was sent to the agent but not kept on its decision; sending the same message again keeps it");
+                tracing::warn!(%conversation, ask = %ask_id, ?error, "a change was sent to the agent but not kept on its decision");
             }
         }
     }

@@ -1,3 +1,5 @@
+import type { EasyChoices } from "../../workspace/model/decision-insights"
+
 /** The wait is a whole number of one of these; the gateway takes 60 s to a day. */
 export const units = {
   minutes: { seconds: 60, most: 1440 },
@@ -35,15 +37,17 @@ export function waitWords(seconds: number): string {
 }
 
 export function autoPickWords(settings: {
-  readonly easyChoices: "you" | "wait" | "helper"
+  readonly easyChoices: EasyChoices
   readonly easyAfterSeconds: number
+  readonly screen: boolean
 }): string {
   switch (settings.easyChoices) {
     case "you":
       return "Auto-pick off"
+    case "helper":
+      if (settings.screen) return "Helper answers easy choices"
+      return `Auto-pick after ${waitWords(settings.easyAfterSeconds)}`
     case "wait":
       return `Auto-pick after ${waitWords(settings.easyAfterSeconds)}`
-    case "helper":
-      return "Helper answers easy choices"
   }
 }

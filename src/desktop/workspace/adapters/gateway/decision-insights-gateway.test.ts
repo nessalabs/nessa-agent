@@ -1386,6 +1386,7 @@ describe("decisionInsightsGateway", () => {
         askId: "d".repeat(32),
         question: "Use Redis?",
         why: "Already decided in rule rul_cache.",
+        atMs: 5_000,
       },
     ])
 
@@ -1480,6 +1481,7 @@ describe("decisionInsightsGateway", () => {
     await expect(settings.read()).resolves.toEqual({
       easyChoices: "helper",
       easyAfterSeconds: 600,
+      screen: true,
       rev: 4,
     })
     await settings.read("gw:org-other:payments")
@@ -1487,10 +1489,16 @@ describe("decisionInsightsGateway", () => {
     expect(reached).toEqual(["org-acme", "org-other"])
 
     changed.mockClear()
-    const next = { easyChoices: "wait", easyAfterSeconds: 300, rev: 4 } as const
+    const next = {
+      easyChoices: "wait",
+      easyAfterSeconds: 300,
+      screen: true,
+      rev: 4,
+    } as const
     await expect(settings.set(next)).resolves.toEqual({
       easyChoices: "wait",
       easyAfterSeconds: 300,
+      screen: true,
       rev: 5,
     })
     expect(setDecisionHelper).toHaveBeenCalledWith({

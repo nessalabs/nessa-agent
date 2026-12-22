@@ -127,10 +127,10 @@ export function ChangeAnswer({
   const [sent, setSent] = useState<string | null>(null)
   const outcome = decision.outcome
   if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
-  if (sent !== null)
+  if (sent !== null && !followUp.failed)
     return (
       <p className="auto-pick-changed" role="status" data-change-answer-sent={sent}>
-        Sent: {sent}
+        {followUp.queued ? "Sends after this turn" : "Sent"}: {sent}
       </p>
     )
   if (!open)
@@ -177,7 +177,9 @@ export function ChangeAnswer({
       </Button>
       {followUp.failed ? (
         <span role="status" className="auto-pick-failed">
-          Not sent. Pick again, or write your answer.
+          {followUp.failed === "unconfirmed"
+            ? "It is not clear that arrived. Check the chat before you pick again."
+            : "Not sent. Pick again, or write your answer."}
         </span>
       ) : null}
     </div>

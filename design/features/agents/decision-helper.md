@@ -57,9 +57,12 @@ Sources:
 - A change of plan is an ordinary message that names its decision
   (`followUpOf`). The conversation keeps the whole message; the decision's row
   keeps its first 240 bytes, for the newest 16 changes.
-- A change is kept after its message is sent. If the gateway stops between the
-  two, the agent has the change and the decision's row does not; sending the
-  same message again keeps it.
+- A change is kept after its message is sent. If the gateway stops or its store
+  fails between the two, the agent has the change and the decision's row does
+  not, so the answer stays listed. The gateway logs a store failure.
+- A change waits when the chat's turn or an earlier message is ahead of it. The
+  window says so and does not offer Change again. A failed change is sent again
+  under its own message id, also after Decisions was closed and opened.
 
 ## Out of scope, decided
 

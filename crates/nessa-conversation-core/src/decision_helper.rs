@@ -1,4 +1,4 @@
-//! Pure Phase 5 decision-helper screening, deadline, dispatch, and agreement logic.
+//! Pure decision-helper screening, deadline, dispatch, and agreement logic.
 
 use crate::decision_voice_lease::auto_pick_due_ms;
 

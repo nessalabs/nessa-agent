@@ -28,7 +28,12 @@ afterEach(() => {
 
 /** A gateway that keeps what it is given, as the real one does. */
 function keeping(
-  start: EasyChoiceSettings = { easyChoices: "wait", easyAfterSeconds: 300, rev: 1 },
+  start: EasyChoiceSettings = {
+    easyChoices: "wait",
+    easyAfterSeconds: 300,
+    screen: true,
+    rev: 1,
+  },
 ) {
   let kept = start
   const gateway = {
@@ -83,7 +88,9 @@ const typeAndEnter = async (text: string) => {
 }
 
 it("shows the kept wait in its largest whole unit", async () => {
-  await draw(keeping({ easyChoices: "wait", easyAfterSeconds: 7200, rev: 1 }))
+  await draw(
+    keeping({ easyChoices: "wait", easyAfterSeconds: 7200, screen: true, rev: 1 }),
+  )
   expect(amount().value).toBe("2")
   expect(container.textContent).toContain("hours")
   expect(level()?.dataset.autoPick).toBe("wait")
@@ -96,6 +103,7 @@ it("[DHLP-013|test|one-easy-choice-setting] saves who settles easy choices, on t
   expect(gateway.set).toHaveBeenLastCalledWith({
     easyChoices: "helper",
     easyAfterSeconds: 300,
+    screen: true,
     rev: 1,
   })
   expect(amount().disabled).toBe(false)
@@ -103,6 +111,7 @@ it("[DHLP-013|test|one-easy-choice-setting] saves who settles easy choices, on t
   expect(gateway.set).toHaveBeenLastCalledWith({
     easyChoices: "you",
     easyAfterSeconds: 300,
+    screen: true,
     rev: 2,
   })
   expect(level()?.dataset.autoPick).toBe("you")
@@ -116,6 +125,7 @@ it("saves a typed wait, and says what it takes when it is out of range", async (
   expect(gateway.set).toHaveBeenLastCalledWith({
     easyChoices: "wait",
     easyAfterSeconds: 720,
+    screen: true,
     rev: 1,
   })
   await typeAndEnter("0")

@@ -7,20 +7,19 @@ use super::{
 };
 use crate::conversation::application::{
     binding_of, error_code, rule_principal, ArtifactRevise, CatalogueHead, CommandStanding,
-    CommentReader, ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, HelperSettingsChange, HelperSettingsKey, ListedPermissionRule,
-    ObservationPage, PermissionRuleCatalog, PreferenceUpdate, ProjectRuleProposalView,
-    QuestionChoiceInput, ReadOpening, Reader, RequestedAgent, RequestedConversation,
-    RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest, RulePrincipal, SentFrom,
-    StoredHelperSettings, StoredProjectRule, StoredRuleSource, SubmissionMode, SubmittedArtifact,
-    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts,
-    UsageLimitPreferenceGrant,
+    CommentReader, ConversationCaller, ConversationError, ConversationService, EasyChoices,
+    FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
+    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
+    ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
+    RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest,
+    RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule, StoredRuleSource,
+    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
-use nessa_conversation_core::decision_helper::EasyChoices;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::conversation::view::{
@@ -3093,7 +3092,6 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
     }
 }
 
-/// An owner's decision settings as the wire carries them.
 fn wire_decision_outcome(
     outcome: nessa_protocol::conversation::view::OwnerDecisionOutcome,
 ) -> OwnerDecisionOutcome {
@@ -4637,6 +4635,42 @@ mod decision_frame_fit {
         )
         .expect("one row fits");
         assert!(already_cut.truncated);
+
+        let both = super::fitted_helper_queue(
+            "req-queue",
+            super::DecisionHelperQueueResult {
+                screening: 0,
+                returned: (0..64_usize)
+                    .map(|i| super::DecisionHelperReturn {
+                        conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                        ask_id: format!("{i:032x}"),
+                        question: "q".repeat(160),
+                        why: "w".repeat(1024),
+                        at_ms: 1_000 - i as u64,
+                    })
+                    .collect(),
+                answered: (0..64_usize)
+                    .map(|i| super::DecisionHelperAnswered {
+                        conversation_id: "00000000-0000-4000-8000-000000000001".into(),
+                        ask_id: format!("{:032x}", 100 + i),
+                        question: "q".repeat(160),
+                        choice: "c".repeat(80),
+                        reason: "r".repeat(1024),
+                        at_ms: 2_000 - i as u64,
+                    })
+                    .collect(),
+                truncated: false,
+            },
+        )
+        .expect("both lists must fit");
+        let wire = super::success("req-queue", &both)
+            .to_wire_text()
+            .expect("serialize");
+        assert!(wire.len() <= MAX_PAYLOAD_BYTES as usize);
+        assert!(both.truncated);
+        assert!(!both.answered.is_empty());
+        assert!(both.returned.is_empty(), "the newest rows are kept");
+        assert_eq!(both.answered[0].at_ms, 2_000);
 
         let mut overview = wide_overview(None);
         overview.notes = (0..64_usize)

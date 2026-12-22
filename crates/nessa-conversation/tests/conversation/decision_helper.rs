@@ -1550,7 +1550,19 @@ async fn spec_dhlp_012_a_change_is_kept_once_and_leaves_the_waiting_ask_alone() 
     assert!(answered(&h).await.is_empty());
 
     let stranger = follow_up(&h, &receipts, &asking, "stranger", "not-yours", &key('1')).await;
-    assert!(stranger.is_err());
+    assert!(matches!(stranger, Err(ConversationError::AskNotSettled)));
+    write(
+        &h,
+        &format!(
+            "UPDATE owner_decisions SET asked_of = 'colleague' WHERE ask_id = '{}'",
+            key('1')
+        ),
+    );
+    let not_asked = follow_up(&h, &receipts, &asking, "owner", "not-asked", &key('1')).await;
+    assert!(
+        matches!(not_asked, Err(ConversationError::AskNotSettled)),
+        "[DHLP-012|service] the chat's owner was not the one asked: {not_asked:?}"
+    );
 }
 
 #[tokio::test]

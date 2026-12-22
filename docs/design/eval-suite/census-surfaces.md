@@ -93,7 +93,7 @@ Totals: 20 files, 177 policies, 177 with `@id` (every policy carries one; counte
 | agents | protocol/product/manifest.json:403 | 9 | 7 | setNativeHooks, unsubscribe | s:mockAgents.mjs, lib/open-failure-evidence.mjs, s:agentsDescribe.mjs |
 | changes | protocol/product/manifest.json:1408 | 4 | 2 | guide.read, guide.set | s:changes.mjs |
 | channel | protocol/product/manifest.json:915 | 7 | 2 | setCoordinator, setHome, folderPack, folderRead, folderSeed | s:projectPlace.mjs, s:changes.mjs, s:cloudbox.mjs |
-| conversation | protocol/product/manifest.json:173 | 51 | 35 | recordsHead, steer, receipt, questionReview, answerQuestion, catalogueHead, catalogueManifest, catalogueResolve, subscribeEvents*, readEarlier, peek, switchAgent, webhook.cursor, webhook.reset | conversation-chaos.mjs, s:appCredentials.mjs, share-dialog.mjs |
+| conversation | protocol/product/manifest.json:173 | 49 | 35 | recordsHead, steer, receipt, questionReview, answerQuestion, catalogueHead, catalogueManifest, catalogueResolve, subscribeEvents*, readEarlier, peek, switchAgent, webhook.cursor, webhook.reset | conversation-chaos.mjs, s:appCredentials.mjs, share-dialog.mjs |
 | replyStyle | protocol/product/manifest.json:975 | 2 | 2 | — | s:style.mjs |
 
 **enterprise**

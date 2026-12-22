@@ -285,6 +285,7 @@ const seededQueue: HelperQueue = {
       question: "Keep the invoice layout or match the new receipts?",
       answer: "Match the new receipts",
       why: "Easy to undo, and you picked the newer layout 3 times this week",
+      atMs: 2,
     },
   ],
   returned: [
@@ -293,6 +294,7 @@ const seededQueue: HelperQueue = {
       askId: "helper-lint",
       question: "Fix the lint warning in billing.rs?",
       why: "The agent can decide this itself: the rule says to fix warnings it touches",
+      atMs: 1,
     },
   ],
 }
