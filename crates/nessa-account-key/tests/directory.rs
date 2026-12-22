@@ -330,8 +330,8 @@ async fn a_whole_life_runs_over_the_network() {
     there.remove_device(caller(), &laptop.name).await.unwrap();
     assert_eq!(there.keep_up().await, Ok(Upkept::Resting));
     assert_eq!(here.status().await.unwrap().status, Status::Missing);
-    let (opened, _) = there
-        .open_artifact_key(&account(1), &key.key.key, KeyUse::Copy, None, None)
+    let opened = there
+        .open_artifact_key(&account(1), &key.key.key, KeyUse::Copy, None)
         .await
         .unwrap();
     assert_eq!(opened.key.version, 2);

@@ -94,10 +94,14 @@ fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
         KeyHolder::Account {
             account,
             account_key_version,
+            sealing,
+            signing,
         } => bound(&[
             Field::Text("account"),
             Field::Text(account),
             Field::Number((*account_key_version).into()),
+            Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&from_text(signing)?),
             Field::Bytes(&locked),
         ]),
         KeyHolder::Server { master_key } => bound(&[

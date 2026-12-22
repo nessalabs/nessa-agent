@@ -3,7 +3,7 @@ mod support;
 use std::sync::{atomic::Ordering, Arc};
 
 use nessa_account_key::application::{
-    Action, CopySignature, Initiator, KeySeen, Outcome, Status, UnsignedCopy, Upkept,
+    Action, CopySignature, Initiator, Outcome, Status, UnsignedCopy, Upkept,
 };
 use nessa_account_key::domain::{devices_of, recovery_half, AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
@@ -85,9 +85,9 @@ async fn spec_acctkey_014_losing_every_device_takes_the_recovery_code() {
     new.keys().recover(caller(), "code 1").await.unwrap();
     assert_eq!(new.keys().keep_up().await, Ok(Upkept::Resting));
     assert_eq!(new.keys().status().await.unwrap().status, Status::Ready);
-    let (opened, _) = new
+    let opened = new
         .keys()
-        .open_artifact_key(&new.account, &key.key.key, KeyUse::Copy, None, None)
+        .open_artifact_key(&new.account, &key.key.key, KeyUse::Copy, None)
         .await
         .unwrap();
     assert_eq!(opened.secret.expose(), key.secret.expose());
@@ -174,7 +174,7 @@ async fn spec_acctkey_015_a_removed_device_is_out_and_things_made_later_stay_clo
     desktop.vault.put_back(&desktop.account, kept_by_thief);
     assert!(desktop
         .keys()
-        .open_artifact_key(&desktop.account, &old.key.key, KeyUse::Copy, None, None)
+        .open_artifact_key(&desktop.account, &old.key.key, KeyUse::Copy, None)
         .await
         .is_err());
     assert_eq!(desktop.secret(), None);
@@ -275,44 +275,52 @@ async fn spec_acctkey_017_a_shared_key_opens_for_the_person_and_nobody_else() {
         .share_artifact_key(caller(), id, &friend.account)
         .await
         .unwrap();
-    let (opened, seen) = friend
+    let opened = friend
         .keys()
-        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
         .await
         .unwrap();
     assert_eq!(opened.secret.expose(), key.secret.expose());
     assert!(other
         .keys()
-        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
         .await
         .is_err());
     assert_eq!(
         friend
             .keys()
-            .open_artifact_key(&other.account, id, KeyUse::Copy, None, None)
+            .open_artifact_key(&other.account, id, KeyUse::Copy, None)
             .await
             .err(),
         Some(AccountKeyProblem::NotTrusted)
     );
-    let ahead = KeySeen {
-        version: seen.version,
-        revision: seen.revision + 1,
-    };
+    let old = cloud.service.versions(id).pop().unwrap();
+    mine.keys()
+        .share_artifact_key(caller(), id, &other.account)
+        .await
+        .unwrap();
+    friend
+        .keys()
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
+        .await
+        .unwrap();
+    friend.directory.tell(Lie::ArtifactKey(Box::new(old)));
     assert_eq!(
         friend
             .keys()
-            .open_artifact_key(&mine.account, id, KeyUse::Copy, None, Some(ahead))
+            .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
             .await
             .err(),
         Some(AccountKeyProblem::Service(KeyServiceProblem::Unavailable))
     );
+    friend.directory.tell(Lie::None);
     mine.keys()
         .stop_sharing_artifact_key(caller(), id, &friend.account)
         .await
         .unwrap();
     assert!(friend
         .keys()
-        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
         .await
         .is_err());
 }
@@ -338,16 +346,16 @@ async fn spec_acctkey_017_people_keep_access_when_keys_are_replaced_and_leave_wh
         .await
         .unwrap();
     assert_eq!(mine.keys().keep_up().await, Ok(Upkept::Resting));
-    let (opened, _) = friend
+    let opened = friend
         .keys()
-        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
         .await
         .unwrap();
     assert_eq!(opened.key.version, 2);
     assert_ne!(opened.secret.expose(), key.secret.expose());
     assert!(left
         .keys()
-        .open_artifact_key(&mine.account, id, KeyUse::Copy, None, None)
+        .open_artifact_key(&mine.account, id, KeyUse::Copy, None)
         .await
         .is_err());
 }
@@ -705,7 +713,7 @@ async fn spec_acctkey_017_a_key_the_service_made_or_changed_is_never_used() {
         assert_eq!(
             reader
                 .keys()
-                .open_artifact_key(&mine.account, &id, KeyUse::Copy, None, None)
+                .open_artifact_key(&mine.account, &id, KeyUse::Copy, None)
                 .await
                 .err(),
             Some(AccountKeyProblem::NotTrusted)
@@ -1139,7 +1147,7 @@ async fn spec_acctkey_019_an_old_list_does_not_bring_back_a_key_the_servers_had(
     let _ = laptop.keys().keep_up().await;
     assert_eq!(
         laptop.key(&id).await.err(),
-        Some(AccountKeyProblem::KeyChanging)
+        Some(AccountKeyProblem::Service(KeyServiceProblem::Unavailable))
     );
     laptop.directory.tell(Lie::None);
     assert_eq!(laptop.keys().keep_up().await, Ok(Upkept::Resting));
@@ -1391,7 +1399,7 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     let refused = Some(AccountKeyProblem::NotTrusted);
     assert_eq!(laptop.key(&page).await.err(), refused);
     assert_eq!(
-        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None, None)
+        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None)
             .await
             .err(),
         refused
@@ -1400,7 +1408,7 @@ async fn spec_acctkey_020_a_key_for_copies_never_opens_as_a_key_for_a_page() {
     told.r#use = KeyUse::Page;
     laptop.directory.tell(Lie::ArtifactKey(Box::new(told)));
     assert_eq!(
-        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None, None)
+        keys.open_artifact_key(&laptop.account, &copy, KeyUse::Page, None)
             .await
             .err(),
         refused

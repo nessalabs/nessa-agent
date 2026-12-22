@@ -106,6 +106,7 @@ models link back to the source that owns those decisions.
 - [Let a new device into the account key](account-device-approval.md) (proposed)
 - [Keep and replace the account key](account-key-keeping.md) (proposed)
 - [Turn server access on and off](account-key-choices.md) (proposed)
+- [Whose key an artifact key is locked for](account-key-people.md) (proposed)
 - [Index a catalogue's artifacts for the Library](artifact-index.md)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)

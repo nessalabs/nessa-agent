@@ -1,0 +1,198 @@
+use std::future::Future;
+use std::sync::Arc;
+
+use nessa_cloud_contract::{
+    AccountKey, AccountPublicKey, AnswerApprovalRequest, Approval, ArtifactKey,
+    AskForApprovalRequest, ChangeArtifactKeyRequest, CloseApprovalRequest, KeyRef,
+    LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, RemoveArtifactKeyRequest,
+    SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
+};
+use tokio::sync::watch;
+
+use super::{KeptStore, KeyDirectory, Session, Sessions};
+use crate::domain::{AccountKeyProblem, KeyServiceProblem};
+
+type Answer<Value> = Result<Value, AccountKeyProblem>;
+
+pub(super) struct Recorded(());
+
+impl Recorded {
+    pub(super) fn after_the_audit() -> Self {
+        Self(())
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Line {
+    pub(super) session: Session,
+    pub(super) generation: u64,
+    pub(super) directory: Arc<dyn KeyDirectory>,
+    pub(super) sessions: Arc<dyn Sessions>,
+    pub(super) kept: Arc<dyn KeptStore>,
+    pub(super) ready: watch::Sender<Option<u32>>,
+}
+
+impl Line {
+    pub(super) fn still(&self) -> Answer<()> {
+        let problem = if self.kept.generation() != Some(self.generation) {
+            AccountKeyProblem::VaultLocked
+        } else if self.sessions.current().as_ref() != Some(&self.session) {
+            AccountKeyProblem::NotConnected
+        } else {
+            return Ok(());
+        };
+        self.tells(None);
+        Err(problem)
+    }
+
+    pub(super) fn tells(&self, version: Option<u32>) {
+        self.ready.send_if_modified(|told| {
+            let changed = *told != version;
+            *told = version;
+            changed
+        });
+    }
+
+    pub(super) async fn ask<Value>(
+        &self,
+        call: impl Future<Output = Result<Value, KeyServiceProblem>>,
+    ) -> Answer<Value> {
+        self.still()?;
+        let answer = call.await;
+        self.still()?;
+        Ok(answer?)
+    }
+
+    pub(super) async fn account_key(&self) -> Answer<Option<AccountKey>> {
+        self.ask(self.directory.account_key()).await
+    }
+
+    pub(super) async fn account_public_key(
+        &self,
+        account: &str,
+        version: Option<u32>,
+    ) -> Answer<Option<AccountPublicKey>> {
+        self.ask(self.directory.account_public_key(account, version))
+            .await
+    }
+
+    pub(super) async fn approvals(&self) -> Answer<Vec<Approval>> {
+        self.ask(self.directory.approvals()).await
+    }
+
+    pub(super) async fn approval(&self, approval: &str) -> Answer<Option<Approval>> {
+        self.ask(self.directory.approval(approval)).await
+    }
+
+    pub(super) async fn artifact_keys(&self, after: Option<&str>) -> Answer<OwnedKeyPage> {
+        self.ask(self.directory.artifact_keys(after)).await
+    }
+
+    pub(super) async fn artifact_key(
+        &self,
+        key: &str,
+        version: Option<u32>,
+    ) -> Answer<Option<ArtifactKey>> {
+        self.ask(self.directory.artifact_key(key, version)).await
+    }
+
+    pub(super) async fn save_account_key(
+        &self,
+        _: &Recorded,
+        request: &SaveAccountKeyRequest,
+    ) -> Answer<AccountKey> {
+        match self.ask(self.directory.save_account_key(request)).await {
+            Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable)) => {
+                self.ask(self.directory.save_account_key(request)).await
+            }
+            answer => answer,
+        }
+    }
+
+    pub(super) async fn ask_for_approval(
+        &self,
+        _: &Recorded,
+        request: &AskForApprovalRequest,
+    ) -> Answer<Approval> {
+        self.ask(self.directory.ask_for_approval(request)).await
+    }
+
+    pub(super) async fn answer_approval(
+        &self,
+        _: &Recorded,
+        approval: &str,
+        request: &AnswerApprovalRequest,
+    ) -> Answer<Approval> {
+        self.ask(self.directory.answer_approval(approval, request))
+            .await
+    }
+
+    pub(super) async fn show_approval(
+        &self,
+        _: &Recorded,
+        approval: &str,
+        request: &ShowApprovalRequest,
+    ) -> Answer<Approval> {
+        self.ask(self.directory.show_approval(approval, request))
+            .await
+    }
+
+    pub(super) async fn close_approval(
+        &self,
+        _: &Recorded,
+        approval: &str,
+        request: &CloseApprovalRequest,
+    ) -> Answer<()> {
+        self.ask(self.directory.close_approval(approval, request))
+            .await
+    }
+
+    pub(super) async fn make_artifact_key(
+        &self,
+        _: &Recorded,
+        request: &MakeArtifactKeyRequest,
+    ) -> Answer<ArtifactKey> {
+        match self.ask(self.directory.make_artifact_key(request)).await {
+            Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable)) => {
+                self.ask(self.directory.make_artifact_key(request)).await
+            }
+            answer => answer,
+        }
+    }
+
+    pub(super) async fn change_artifact_key(
+        &self,
+        _: &Recorded,
+        key: &KeyRef,
+        request: &ChangeArtifactKeyRequest,
+    ) -> Answer<ArtifactKey> {
+        match self
+            .ask(self.directory.change_artifact_key(key, request))
+            .await
+        {
+            Err(AccountKeyProblem::Service(KeyServiceProblem::Unavailable)) => {
+                self.ask(self.directory.change_artifact_key(key, request))
+                    .await
+            }
+            answer => answer,
+        }
+    }
+
+    pub(super) async fn remove_artifact_key(
+        &self,
+        _: &Recorded,
+        key: &KeyRef,
+        request: &RemoveArtifactKeyRequest,
+    ) -> Answer<()> {
+        self.ask(self.directory.remove_artifact_key(key, request))
+            .await
+    }
+
+    pub(super) async fn lock_for_servers(
+        &self,
+        _: &Recorded,
+        request: &LockForServersRequest,
+    ) -> Answer<ServerLock> {
+        self.ask(self.directory.lock_for_servers(request)).await
+    }
+}

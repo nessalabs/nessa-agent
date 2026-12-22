@@ -565,6 +565,8 @@ pub enum KeyHolder {
     Account {
         account: AccountId,
         account_key_version: AccountKeyVersion,
+        sealing: Bytes32,
+        signing: Bytes32,
     },
     #[serde(rename = "server", rename_all = "camelCase")]
     Server { master_key: String },
@@ -660,6 +662,7 @@ pub struct LimitValues {
     pub live_seconds_per_month: Allowed,
     pub live_bytes: Allowed,
     pub copy_bytes: Allowed,
+    pub requests_per_minute: Allowed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1171,6 +1174,8 @@ pub struct PersonalLimits {
     pub live_bytes: Option<Allowed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_bytes: Option<Allowed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests_per_minute: Option<Allowed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

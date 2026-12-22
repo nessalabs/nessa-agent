@@ -84,7 +84,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_2abc",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "QUJD"
             },
@@ -92,7 +94,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_9xyz",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "QUI"
             },
@@ -299,6 +303,27 @@
       },
       {
         "type": "KeyHolders",
+        "why": "it does not say which public key it was locked for",
+        "value": {
+          "key": {
+            "key": "key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "version": 1
+          },
+          "revision": 3,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_2abc",
+                "accountKeyVersion": 1
+              },
+              "locked": "QUJD"
+            }
+          ]
+        }
+      },
+      {
+        "type": "KeyHolders",
         "why": "the first key version is 1",
         "value": {
           "key": {
@@ -311,7 +336,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_2abc",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "QUJD"
             },
@@ -319,7 +346,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_9xyz",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "QUI"
             },
@@ -1142,7 +1171,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -1150,7 +1181,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             },
@@ -1162,7 +1195,7 @@
               "locked": "6u4VZ-_g8kBjJLaQpBi6YOG6AWfaq4pK6yTFa0Vc7pg"
             }
           ],
-          "signature": "3qUNtWhwb6bnRbLpVWkzr9O14eCKwvfaoAvMPjN-fkHLOVUyixUZbq1lg3vnhSSagA9u2bMlnxNXVtiSm3LeDg"
+          "signature": "yBHvAAftRQswzE-4nW5t2x_pZqUAcswjLs52W8FLBcNCaJcg6ONaqqqV_jxbqj_j3oSBMGDBmr3P84s7SC8NBQ"
         }
       },
       {
@@ -1675,14 +1708,16 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             }
           ],
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "lTJcn5O2zpflbPvHe3ZUKEkyMlYkN6rICk-44KCgH81kW4rghd3bW--5u4O0zLedfAI0xVEeQyn-B-qrYCwnAQ"
+        "output": "KJxl06mb3Lt1AJ77QOk32FNkuYAdPQuLHZzw7w1m-zH57uBkhBsAGcf7hcaM4yZOpqT8mVNWmu8Ncu1wVxwqBg"
       },
       {
         "kind": "sign_artifact_key",
@@ -1700,7 +1735,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -1708,14 +1745,16 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
+        "output": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
       },
       {
         "kind": "sign_artifact_key",
@@ -1733,7 +1772,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -1741,7 +1782,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             },
@@ -1755,7 +1798,7 @@
           ],
           "secret": "QRboXTVOXMeNhp3yR77Xe_yBNWTQUDSrlDYmE4d-GoM"
         },
-        "output": "3qUNtWhwb6bnRbLpVWkzr9O14eCKwvfaoAvMPjN-fkHLOVUyixUZbq1lg3vnhSSagA9u2bMlnxNXVtiSm3LeDg"
+        "output": "yBHvAAftRQswzE-4nW5t2x_pZqUAcswjLs52W8FLBcNCaJcg6ONaqqqV_jxbqj_j3oSBMGDBmr3P84s7SC8NBQ"
       },
       {
         "kind": "approval_promise",
@@ -2430,7 +2473,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -2438,13 +2483,15 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         },
         "output": "signed"
       },
@@ -2464,7 +2511,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -2472,13 +2521,15 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
           "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY",
-          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         },
         "output": null
       },
@@ -2498,7 +2549,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -2506,7 +2559,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             },
@@ -2519,7 +2574,45 @@
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
+        },
+        "output": null
+      },
+      {
+        "kind": "check_artifact_key",
+        "name": "with another public key for the person it is shared with",
+        "input": {
+          "owner": "user_ana",
+          "key": {
+            "key": "key_11111111111111111111111111111111",
+            "version": 1
+          },
+          "use": "copy",
+          "revision": 2,
+          "holders": [
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_ana",
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
+              },
+              "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
+            },
+            {
+              "holder": {
+                "kind": "account",
+                "account": "user_bo",
+                "accountKeyVersion": 4,
+                "sealing": "X6rwVZ_Q1KcoP81L05FaV4hjmMMW_j06DKcobH7-z1k",
+                "signing": "K8Zl_M3PCGluTDFgDWgDWMppajS2shweHOQY3OxlvLw"
+              },
+              "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
+            }
+          ],
+          "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         },
         "output": null
       },
@@ -2539,7 +2632,9 @@
               "holder": {
                 "kind": "account",
                 "account": "user_ana",
-                "accountKeyVersion": 1
+                "accountKeyVersion": 1,
+                "sealing": "cV_hKx81eH5bBUvVsxi1fNchp-6Mb1cjvnUQvK67sU8",
+                "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4"
               },
               "locked": "bSAeLmO4vGq7zHPRpw9H53tmN36yuEM0Cr-TXFc2Uk-OnWuVTOh-6If5ZygxAC0CUstqZRRxr_VLfH8L6Ij4Li-pcoAqWvwKgOJHN7k8mI8"
             },
@@ -2547,13 +2642,15 @@
               "holder": {
                 "kind": "account",
                 "account": "user_bo",
-                "accountKeyVersion": 4
+                "accountKeyVersion": 4,
+                "sealing": "l3yq8tZV8PdCDCE8nv0u8AQvzc4lenHmOTHE8MmuMi0",
+                "signing": "xb-MOeNq2XNulWvJyLcM2qxEEFw_Q__qyEFJZbv-1fY"
               },
               "locked": "JUzfAaXk3HE_oPc7chyE1nYZkV-VFhYZepbEU2yxgl2ojUhsgud9tdDrG-jO1GxqFs0FCRJQjNXfYBd3i7q1vMfl1b_NotUcT69GSnJGjZk"
             }
           ],
           "signing": "H41HrzaswqDgJAnxTCXXyWgtXGhO8hjI24CKRtNEqN4",
-          "signature": "i8E5gAsvkrWfLC8MaXOWRD1YHILoO1xSMEuUUvwc97vwKeWWLe1UO8yNMG-UbZE2f3I5cPRGfnueu-4Q0No1Aw"
+          "signature": "odwv-DXnWBLxluCxeyRJ9D28VbbbY9JB3ElLtz8D5IdCt6JOnEveFYsBoUJ3XLWlJjNE9sygtuQb2ERLEUkEAQ"
         },
         "output": null
       },
@@ -2633,7 +2730,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -2663,7 +2761,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -2703,7 +2802,8 @@
               "peopleAtOnce": 10,
               "liveSecondsPerMonth": 72000,
               "liveBytes": 10485760,
-              "copyBytes": 262144000
+              "copyBytes": 262144000,
+              "requestsPerMinute": 3000
             },
             "pro": {
               "publishedPages": 100,
@@ -2712,7 +2812,8 @@
               "peopleAtOnce": 50,
               "liveSecondsPerMonth": 720000,
               "liveBytes": 52428800,
-              "copyBytes": 5368709120
+              "copyBytes": 5368709120,
+              "requestsPerMinute": 3000
             },
             "max": {
               "publishedPages": 500,
@@ -2721,7 +2822,8 @@
               "peopleAtOnce": 100,
               "liveSecondsPerMonth": 3600000,
               "liveBytes": 209715200,
-              "copyBytes": 26843545600
+              "copyBytes": 26843545600,
+              "requestsPerMinute": 3000
             },
             "custom": {
               "publishedPages": 500,
@@ -2730,7 +2832,8 @@
               "peopleAtOnce": 100,
               "liveSecondsPerMonth": 3600000,
               "liveBytes": 209715200,
-              "copyBytes": 26843545600
+              "copyBytes": 26843545600,
+              "requestsPerMinute": 3000
             }
           },
           "overall": {
@@ -2865,7 +2968,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -2896,7 +3000,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -3038,7 +3143,8 @@
           "peopleAtOnce": 10,
           "liveSecondsPerMonth": 72000,
           "liveBytes": 10485760,
-          "copyBytes": 262144000
+          "copyBytes": 262144000,
+          "requestsPerMinute": 3000
         },
         "pro": {
           "publishedPages": 100,
@@ -3047,7 +3153,8 @@
           "peopleAtOnce": 50,
           "liveSecondsPerMonth": 720000,
           "liveBytes": 52428800,
-          "copyBytes": 5368709120
+          "copyBytes": 5368709120,
+          "requestsPerMinute": 3000
         },
         "max": {
           "publishedPages": 500,
@@ -3056,7 +3163,8 @@
           "peopleAtOnce": 100,
           "liveSecondsPerMonth": 3600000,
           "liveBytes": 209715200,
-          "copyBytes": 26843545600
+          "copyBytes": 26843545600,
+          "requestsPerMinute": 3000
         },
         "custom": {
           "publishedPages": 500,
@@ -3065,7 +3173,8 @@
           "peopleAtOnce": 100,
           "liveSecondsPerMonth": 3600000,
           "liveBytes": 209715200,
-          "copyBytes": 26843545600
+          "copyBytes": 26843545600,
+          "requestsPerMinute": 3000
         }
       },
       "overall": {
@@ -3104,7 +3213,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           },
           "features": {
             "publishing": "on",
@@ -3143,7 +3253,8 @@
             "peopleAtOnce": 10,
             "liveSecondsPerMonth": 72000,
             "liveBytes": 10485760,
-            "copyBytes": 262144000
+            "copyBytes": 262144000,
+            "requestsPerMinute": 3000
           }
         }
       },
@@ -3168,7 +3279,8 @@
             "peopleAtOnce": 0,
             "liveSecondsPerMonth": 720000,
             "liveBytes": 52428800,
-            "copyBytes": 5368709120
+            "copyBytes": 5368709120,
+            "requestsPerMinute": 3000
           }
         }
       },
@@ -4822,7 +4934,29 @@
           "mode": "public"
         }
       }
-    ]
+    ],
+    "bindings": {
+      "room": "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "part": "content",
+      "sender": "connection_cccccccccccccccccccccccccccccccc",
+      "changeFields": [
+        "live_change",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "content"
+      ],
+      "signalFields": [
+        "live_signal",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "connection_cccccccccccccccccccccccccccccccc"
+      ],
+      "savedCopyFields": [
+        "live_saved_copy",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    }
   },
   "releases": {
     "valid": [
