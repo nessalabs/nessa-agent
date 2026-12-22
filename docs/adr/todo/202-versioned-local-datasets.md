@@ -146,6 +146,8 @@ owner still has to act on or record: the installed apps' 4 to 5 step drops
 `team_approved_versions`, whose approvals held no bytes, and keeps each in
 `team_approvals_dropped` until the gateway has recorded it
 (`spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record`).
+Its 5 to 6 step drops approvals of packages with no source the same way
+(`spec_plugin_006_a_version_5_stores_approvals_without_a_source_are_dropped`).
 
 | Row | Found | Result | Test |
 | --- | --- | --- | --- |
