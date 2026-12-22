@@ -1,0 +1,93 @@
+---
+id: gateway-live-doc
+title: Edit a document together
+kind: statechart
+status: mixed
+parent: gateway
+summary: One session per open document takes every change in turn and saves it
+  before anyone else sees it, so everyone ends with the same text and nothing a
+  person was told is saved is lost.
+sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+sources:
+  - design/features/gateway/live-docs.md
+  - crates/nessa-docs-core/src/saved_log.rs
+  - crates/nessa-docs/src/application/session.rs
+  - crates/nessa-docs/src/application/service.rs
+diagramLinks: {}
+model:
+  spec: tla/services/gateway/LiveDoc.tla
+  config: tla/services/gateway/LiveDoc.cfg
+modelCheck:
+  sourceRevision: "b8f0f73b9f3617032d9debeaee23be89f62d9d41"
+  checker: tlc-1.7.4
+  date: 2026-12-22T08:22:15.801Z
+  config: tla/services/gateway/LiveDoc.cfg
+  modelDigest: bf0637bd4afba7918680db23312648d1e4dd64f5cad7ff72e482cefbbe8e0713
+  states: 1474
+  held:
+    - SavedIsKept
+    - ShownIsKept
+    - EndsTheSame
+    - SavedOnce
+    - NothingAfterAccessEnds
+    - GoneStaysGone
+  broke: []
+  unchecked: []
+---
+# Edit a document together
+
+People and agents change one Markdown document at the same time. The document
+is one shared text that merges changes in any order (a CRDT). One chart
+follows one **session**: the gateway's live copy of one document, from the
+first person who opens it until it ends. The session is the only writer of the
+document's change log. Its versions, and the agent's edits, are
+[the next page](live-doc-versions.md).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Claiming: someone opens the document
+    Claiming --> Ready: log claimed and read
+    Claiming --> Ended: artifact gone / log dropped
+    Ready --> Saving: a change, admitted and merged
+    Saving --> Ready: saved / shown to everyone, then answered
+    Saving --> Ended: refused, failed or no answer / join again
+    Ready --> Ended: artifact deleted, everyone left
+    Ended --> [*]
+```
+
+A person's connection is a second, concurrent chart, one for each join:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Connected: join, access asked / gets what it lacks
+    Connected --> Connected: a saved change arrives
+    Connected --> [*]: leave
+    Connected --> [*]: access ended, removed, behind, reload
+```
+
+| Event | What happens |
+| --- | --- |
+| Open | One transaction raises the log's owner number and reads the log. An empty log gets the newest version's text as its first change. |
+| Change | Access is asked, then the change is checked and merged, then written under the session's owner number. |
+| Saved | Everyone connected is sent the change, and then its sender is answered. |
+| Not saved, for any reason | The session's memory is ahead of the log, so the session ends with `reload`. Windows keep what was typed and send it again after they join again. A change that did land is recognised and not saved twice. |
+| A write from an earlier session lands late | The log refuses it: its owner number is old. |
+| Access ends | The person's connection closes in the same step. A later change from it is refused. |
+| Artifact deleted | The session ends with `removed` and the log leaves a tombstone, so nothing can bring it back. |
+
+A caller that goes away while a write is out leaves the session in `Saving`;
+the next event finds that and ends the session with `reload`.
+
+## Rules the model checks
+
+| Rule | Meaning |
+|---|---|
+| `SavedIsKept` | What a person was told is saved is in the log. |
+| `ShownIsKept` | Nobody is shown a change the log could still lose. |
+| `EndsTheSame` | With nothing on its way, the log, the session and every connected window hold the same text. |
+| `SavedOnce` | The starting text and each change are saved once. |
+| `NothingAfterAccessEnds` | No change is taken from a person whose access ended, and they stay disconnected. |
+| `GoneStaysGone` | A deleted document's log stays empty. |
+
+The model has two people with one change each and two sessions. The negative
+controls are in [live-doc.mjs](../../../../scripts/state-docs/probes/live-doc.mjs).
