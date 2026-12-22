@@ -15,6 +15,7 @@ import {
   type CopiesChange,
   type CopiesStanding,
 } from "../../cloud"
+import { AccountKeyStep } from "../../account-key"
 import { openLibrary, type LibraryOpening } from "../../library"
 import { ReadFailure, type Shown } from "../../teams"
 import { useVaultUnlock } from "../../../vault"
@@ -218,35 +219,50 @@ function drawPlace(id: UsageFigureId) {
 export function CloudSyncRow({
   view: { text, again, on, resting },
   account: { readAgain, changeAgain, turnSync },
+  userId,
 }: {
   view: SyncView
   account: AccountCloud
+  userId: string
 }) {
+  const [making, setMaking] = useState(false)
+  const turn = (on: boolean) => (on ? setMaking(true) : turnSync(on))
   return (
-    <ItemRow
-      data-setting="cloud-sync"
-      label="Sync my artifacts"
-      detail={
-        <span role="status">
-          {text ?? "Encrypted, so you can read them while this computer is off."}
-        </span>
-      }
-      control={
-        <KeepsFocus
-          className="cloud-sync-control"
-          shows={again ?? (on === undefined ? "nothing" : "switch")}
-          control
-        >
-          {again ? (
-            <RowAction onClick={again === "change" ? changeAgain : readAgain}>
-              Try again
-            </RowAction>
-          ) : on === undefined ? null : (
-            <Toggle checked={on} busy={resting} onChange={turnSync} />
-          )}
-        </KeepsFocus>
-      }
-    />
+    <>
+      <ItemRow
+        data-setting="cloud-sync"
+        label="Sync my artifacts"
+        detail={
+          <span role="status">
+            {text ?? "Encrypted, so you can read them while this computer is off."}
+          </span>
+        }
+        control={
+          <KeepsFocus
+            className="cloud-sync-control"
+            shows={again ?? (on === undefined ? "nothing" : "switch")}
+            control
+          >
+            {again ? (
+              <RowAction onClick={again === "change" ? changeAgain : readAgain}>
+                Try again
+              </RowAction>
+            ) : on === undefined ? null : (
+              <Toggle checked={on} busy={resting || making} onChange={turn} />
+            )}
+          </KeepsFocus>
+        }
+      />
+      {making ? (
+        <AccountKeyStep
+          account={userId}
+          onEnd={(end) => {
+            setMaking(false)
+            if (end.kind === "ready") turnSync(true)
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
