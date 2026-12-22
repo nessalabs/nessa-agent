@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { vaultAt } from "../../../vault/testing/standing"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { NessaBoatError, type BoatStatus } from "@nessa/client"
 import type { BoatGateway } from "../adapters/boat-gateway"
-import { VaultProvider, useVaultUnlock, type VaultSource } from "../../../vault"
+import { VaultProvider, useVaultUnlock } from "../../../vault"
 import { BoatRow } from "./boat-row"
 import { BoatProvider } from "./settings-wiring"
 
@@ -163,13 +164,7 @@ it("rests without a connected gateway", async () => {
 
 it("reads again when a vault dialog elsewhere on the page closes", async () => {
   const { gateway, calls } = fixture([])
-  const source: VaultSource = {
-    status: async () => "locked",
-    setup: async () => "unlocked",
-    unlock: async () => "unlocked",
-    lock: async () => "locked",
-    changePassphrase: async () => "locked",
-  }
+  const source = vaultAt("locked")
   function Elsewhere() {
     const ensure = useVaultUnlock()
     return (

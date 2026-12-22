@@ -1,4 +1,5 @@
 import type { CloudSources } from "./cloud"
+import { gatewayUsage, windowReturns } from "./cloud/adapters/gateway/usage"
 import type { FolderSource } from "./library"
 import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import type { PermissionGrants } from "./permissions/model/grant-port"
@@ -718,6 +719,7 @@ export function createDesktopDependencies(
       decisionSettings: decisionSettingsGateway({ connected }),
       boat: boatGateway(connected, open),
       nessaCloud: nessaCloudGateway(connected, open),
+      cloud: { usage: gatewayUsage({ connected, changes: [windowReturns(window)] }) },
       nessaCloudWebhooks: nessaCloudWebhooksGateway(connected),
       replyStyle: replyStyleGateway(connected),
       teams: teamsGateway({ connected, newId }),
@@ -895,7 +897,7 @@ export function createDesktopDependencies(
         })
       : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: samples?.cloud,
+    ...(source ? {} : { cloud: samples?.cloud }),
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??
@@ -918,6 +920,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   decisionSettings: undefined,
   boat: undefined,
   nessaCloud: undefined,
+  cloud: undefined,
   nessaCloudWebhooks: undefined,
   replyStyle: undefined,
   teams: undefined,
