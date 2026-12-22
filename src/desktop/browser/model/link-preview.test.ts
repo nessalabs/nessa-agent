@@ -77,5 +77,10 @@ it("[LINKPOP-004|unit|forwarded-page] keeps the cloud address of the page shown 
     live: false,
   })
   const away = stepPreview(preview, { ...at, url: urls[0]! })
-  expect(keptPage(away!)).toEqual({ url: urls[0], private: false, live: true })
+  expect(
+    keptPage(away!),
+    "its history still leads through the pop-up's cloud port",
+  ).toEqual({ url: urls[0], private: false, live: false })
+  const never = stepPreview(asked, { ...at, url: urls[0]! })
+  expect(keptPage(never!)).toEqual({ url: urls[0], private: false, live: true })
 })

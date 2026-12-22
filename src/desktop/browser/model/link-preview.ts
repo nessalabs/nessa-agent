@@ -8,6 +8,7 @@ export interface LinkPreview {
   readonly asked: string
   readonly url: string
   readonly cloud: string | null
+  readonly ported: boolean
   readonly title: string | null
   readonly private: boolean
   readonly sessionId: string | null
@@ -42,6 +43,7 @@ export function stepPreview(
       asked: event.url,
       url: event.url,
       cloud: null,
+      ported: false,
       title: null,
       private: event.private === true,
       sessionId: event.sessionId ?? null,
@@ -52,7 +54,7 @@ export function stepPreview(
   const { url, title, cloud = null } = event
   if (preview.url === url && preview.title === title && preview.cloud === cloud)
     return preview
-  return { ...preview, url, title, cloud }
+  return { ...preview, url, title, cloud, ported: preview.ported || cloud !== null }
 }
 
 export interface KeptPage {
@@ -61,6 +63,6 @@ export interface KeptPage {
   readonly live: boolean
 }
 
-export function keptPage({ url, cloud, private: priv }: LinkPreview): KeptPage {
-  return { url: cloud ?? url, private: priv, live: cloud === null }
+export function keptPage({ url, cloud, ported, private: priv }: LinkPreview): KeptPage {
+  return { url: cloud ?? url, private: priv, live: !ported }
 }
