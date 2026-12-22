@@ -23,7 +23,13 @@ async function openPageTab(page: Page): Promise<string> {
   return tab ?? ""
 }
 
-async function dragTo(page: Page, from: Locator, target: Locator, across: number) {
+async function dragTo(
+  page: Page,
+  from: Locator,
+  target: Locator,
+  across: number,
+  abort: AbortSignal,
+) {
   const start = await from.boundingBox()
   const end = await target.boundingBox()
   assert.ok(start && end, "both ends of the drag are drawn")
@@ -31,10 +37,18 @@ async function dragTo(page: Page, from: Locator, target: Locator, across: number
   const y = end.y + end.height / 2
   await page.mouse.move(start.x + 40, start.y + start.height / 2)
   await page.mouse.down()
-  await page.waitForTimeout(120)
   await page.mouse.move(start.x + 60, start.y + 60, { steps: 4 })
-  await page.mouse.move(x, y, { steps: 10 })
-  await page.locator(".split-panes-placeholder").waitFor()
+  const placeholder = page.locator(".split-panes-placeholder")
+  await waitFor(
+    async () => {
+      await page.mouse.move(x - 4, y, { steps: 3 })
+      await page.mouse.move(x, y, { steps: 3 })
+      return placeholder.isVisible()
+    },
+    (shown) => shown,
+    abort,
+    "the drag to show where it would drop",
+  )
   await page.mouse.up()
 }
 
@@ -66,7 +80,7 @@ export default story(
     await chatTab.click()
     await page.locator('[data-role="agent"]').first().waitFor()
     const tab = page.locator(`.project-tabs [data-tab="${id}"]`)
-    await dragTo(page, tab, panes.first(), 0.9)
+    await dragTo(page, tab, panes.first(), 0.9, abort)
     await count(2, "the page to open beside the chat")
     await shownPage(page, NOTES, abort)
     assert.ok(
@@ -90,7 +104,7 @@ export default story(
     assert.ok((await stripTabs(page)).includes(id), "the page has its tab back")
 
     await chatTab.click()
-    await dragTo(page, tab, panes.first(), 0.5)
+    await dragTo(page, tab, panes.first(), 0.5, abort)
     await waitFor(
       () => browser.count(),
       (each) => each === 1,
@@ -100,7 +114,7 @@ export default story(
     await count(1, "one pane after the drop on the middle")
 
     await chatTab.click()
-    await dragTo(page, tab, panes.first(), 0.9)
+    await dragTo(page, tab, panes.first(), 0.9, abort)
     await count(2, "the page beside the chat again")
     const live = await livePages(page)
     assert.deepEqual(

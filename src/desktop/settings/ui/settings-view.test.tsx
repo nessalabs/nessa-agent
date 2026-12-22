@@ -8,7 +8,7 @@ import { ClockProvider } from "../../../clock"
 import { chordEvent } from "../../model/keyboard"
 import { settingsCategories } from "../model/settings-catalogue"
 import { settingsCategoryPages } from "./settings-tabs"
-import { SettingsHost } from "./settings-view"
+import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
 import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
@@ -77,13 +77,26 @@ function Harness() {
   )
 }
 
-async function mount(width = 1440) {
+function Opening() {
+  const { open, tab, close } = useSettingsOpening()
+  return (
+    <SettingsHost
+      hostKind="browser"
+      browserSurface
+      open={open}
+      tab={tab}
+      onClose={close}
+    />
+  )
+}
+
+async function mount(width = 1440, child = <Harness />) {
   Object.defineProperty(window, "innerWidth", { value: width, configurable: true })
   await act(async () =>
     root.render(
       <Provider store={testStore()}>
         <ClockProvider now={() => 1000} elapsed={() => 1000}>
-          <Harness />
+          {child}
         </ClockProvider>
       </Provider>,
     ),
@@ -756,5 +769,21 @@ describe("the app setup sheet", () => {
       expect(document.activeElement).toBe(button)
     })
     button.remove()
+  })
+})
+
+describe("opening Settings on a tab", () => {
+  const shown = () =>
+    document.querySelector('.settings-nav-item[aria-current="page"]')?.textContent?.trim()
+
+  it.each([
+    { asked: "layout", category: "Workspace" },
+    { asked: "no-such-tab", category: "Appearance" },
+    { asked: { type: "click" }, category: "Appearance" },
+    { asked: undefined, category: "Appearance" },
+  ])("asked for $asked, shows $category", async ({ asked, category }) => {
+    await mount(1440, <Opening />)
+    await act(async () => openSettings(asked as Parameters<typeof openSettings>[0]))
+    expect(shown()).toBe(category)
   })
 })

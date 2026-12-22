@@ -111,6 +111,7 @@ fn settled_view(conversation: &str) -> ConversationView {
         revision: "rev".into(),
         server_now_ms: 1,
         sandbox: None,
+        side_of: None,
         messages: vec![ConversationMessage {
             uploads: None,
             execution_id: "exec".into(),

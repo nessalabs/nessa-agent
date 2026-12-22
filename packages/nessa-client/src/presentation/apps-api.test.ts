@@ -114,7 +114,7 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
     review,
     {
       requestId: "r1",
-      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [] },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [], commands: [] },
     },
     {
       apps: [
@@ -123,6 +123,7 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
           packageVersion: "1.0.0",
           digest,
           views: [],
+          commands: [],
           source: "example.com",
         },
       ],
@@ -138,9 +139,17 @@ it("makes, reviews, installs, lists, reads and removes installed apps", async ()
     packageVersion: "1.0.0",
     digest,
     views: [],
+    commands: [],
   })
   await expect(apps.installed()).resolves.toEqual([
-    { appId: "notes", packageVersion: "1.0.0", digest, views: [], source: "example.com" },
+    {
+      appId: "notes",
+      packageVersion: "1.0.0",
+      digest,
+      views: [],
+      commands: [],
+      source: "example.com",
+    },
   ])
   await expect(apps.read("notes")).resolves.toEqual({ package: pkg, review })
   await expect(apps.uninstall("notes", "r2")).resolves.toBeUndefined()
@@ -183,7 +192,7 @@ it("sends a package past one part in order and reads a held answer back whole", 
   const { asked, parts, sent, held, session } = requester([
     {
       requestId: "r1",
-      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [] },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [], commands: [] },
     },
     answer,
     { ...answer, transfer: { ...answer.transfer, digest: "b".repeat(64) } },
@@ -311,10 +320,11 @@ it("reads each app's activity whole or not at all, and stops an app's chats", as
           packageVersion: "1.0.0",
           digest,
           views: [],
+          commands: [],
           conversations: 3,
           running: 1,
         },
-        { appId: "maps", packageVersion: "2.0.0", digest, views: [] },
+        { appId: "maps", packageVersion: "2.0.0", digest, views: [], commands: [] },
       ],
     },
     { requestId: "s1", appId: "notes", stopped: 1 },
@@ -326,10 +336,11 @@ it("reads each app's activity whole or not at all, and stops an app's chats", as
       packageVersion: "1.0.0",
       digest,
       views: [],
+      commands: [],
       conversations: 3,
       running: 1,
     },
-    { appId: "maps", packageVersion: "2.0.0", digest, views: [] },
+    { appId: "maps", packageVersion: "2.0.0", digest, views: [], commands: [] },
   ])
   await expect(apps.stop("notes", "s1")).resolves.toBe(1)
   expect(asked).toEqual([
@@ -342,7 +353,14 @@ it("refuses activity and stop answers that are not the documented shape", async 
   const { session } = requester([
     {
       apps: [
-        { appId: "notes", packageVersion: "1.0.0", digest, views: [], conversations: 3 },
+        {
+          appId: "notes",
+          packageVersion: "1.0.0",
+          digest,
+          views: [],
+          commands: [],
+          conversations: 3,
+        },
       ],
     },
     {
@@ -352,6 +370,7 @@ it("refuses activity and stop answers that are not the documented shape", async 
           packageVersion: "1.0.0",
           digest,
           views: [],
+          commands: [],
           conversations: -1,
           running: 0,
         },
@@ -376,12 +395,13 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
         packageVersion: "1.0.0",
         digest,
         views: [],
+        commands: [],
         mountedSidebar: true,
       },
     },
     {
       requestId: "m2",
-      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [] },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [], commands: [] },
     },
     {
       requestId: "wrong",
@@ -390,6 +410,7 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
         packageVersion: "1.0.0",
         digest,
         views: [],
+        commands: [],
         mountedSidebar: true,
       },
     },
@@ -400,12 +421,13 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
         packageVersion: "1.0.0",
         digest,
         views: [],
+        commands: [],
         mountedSidebar: true,
       },
     },
     {
       requestId: "m4",
-      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [] },
+      app: { appId: "notes", packageVersion: "1.0.0", digest, views: [], commands: [] },
     },
   ])
   const apps = createAppsApi(session as never)
@@ -414,6 +436,7 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
     packageVersion: "1.0.0",
     digest,
     views: [],
+    commands: [],
     mountedSidebar: true,
   })
   await expect(apps.setMounted("notes", false, "m2")).resolves.toEqual({
@@ -421,6 +444,7 @@ it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", 
     packageVersion: "1.0.0",
     digest,
     views: [],
+    commands: [],
   })
   await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
   await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
@@ -524,7 +548,13 @@ it("[PLUGIN-018|unit|catalogue-read-listed-only] refuses a catalogue answer of a
 
 it("answers an update installed on its check, or asked again with what is off", async () => {
   const next = { ...review, digest: "b".repeat(64), trust: "team" }
-  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest, views: [] }
+  const app = {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: next.digest,
+    views: [],
+    commands: [],
+  }
   const { asked, session } = requester([
     { requestId: "u1", review: next, app },
     {
@@ -567,7 +597,13 @@ it("answers an update installed on its check, or asked again with what is off", 
 
 it("refuses an update answer that is neither updated nor asked", async () => {
   const next = { ...review, digest: "b".repeat(64) }
-  const app = { appId: "notes", packageVersion: "1.0.0", digest: next.digest, views: [] }
+  const app = {
+    appId: "notes",
+    packageVersion: "1.0.0",
+    digest: next.digest,
+    views: [],
+    commands: [],
+  }
   const { session } = requester([
     { requestId: "u1", review: next, app, turnedOff: [], added: [] },
     { requestId: "u2", review: next },
