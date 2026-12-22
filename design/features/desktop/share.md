@@ -76,7 +76,7 @@ stateDiagram-v2
 - **SHARE-008**: A page's settings show who can open it, its people, its opens per day, and its versions, and lead back to the Library. A page that is gone says so.
   Required scenarios: settings-tabs, visits-chart, go-back-version, earlier-copies, settings-gone, settings-place
 - **SHARE-009**: When an agent asks to publish, the card says what would be published, where, and who can open it. Publish allows that one request, and Not now and Change… publish nothing.
-  Required scenarios: ask-card, ask-update, ask-answers, ask-change
+  Required scenarios: ask-card, ask-update, ask-answers, ask-change, agent-asks-then-the-person-publishes-privately-opens-it-up-and-deletes
 
 ## Alternatives
 

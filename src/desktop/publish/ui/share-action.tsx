@@ -55,10 +55,11 @@ function PublishAction({
         size="28"
         className="publish-action"
         data-artifact-action="publish"
+        aria-label={labels[label]}
         onClick={() => setOpen(true)}
       >
         <Share />
-        {labels[label]}
+        <span>{labels[label]}</span>
       </Button>
       {open ? (
         <ShareBoxSurface

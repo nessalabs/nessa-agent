@@ -145,6 +145,7 @@
 }
 
 .artifact-toolbar {
+  container: artifact-toolbar / inline-size;
   display: flex;
   min-width: 0;
   flex: 1;
