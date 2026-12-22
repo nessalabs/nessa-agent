@@ -25,7 +25,7 @@ async fn typed_while_away(mode: Mode) -> (World, Outsider) {
 }
 
 async fn has_everything(world: &World, zoe: &mut Outsider) {
-    zoe.stays(world).await;
+    zoe.stays().await;
     let text = all_the_same(world, &mut [zoe]).await;
     for word in ["a plan", "zoe", "unread", "ana"] {
         assert!(text.contains(word), "{text}");
@@ -117,9 +117,9 @@ async fn spec_shareddoc_009_key_got_a_new_version() {
     zoe.adds(" two").await;
     all_the_same(&world, &mut [&mut zoe]).await;
     world.keys.renew(&key_for_room(&world.room));
-    world.live.cut(&world.room);
+    world.carrying.keys_replaced();
     world.in_step().await;
-    zoe.stays(&world).await;
+    zoe.stays().await;
     zoe.adds(" three").await;
     let text = all_the_same(&world, &mut [&mut zoe]).await;
     assert_eq!(text, "one two three");

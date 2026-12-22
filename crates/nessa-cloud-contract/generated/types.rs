@@ -1299,6 +1299,7 @@ pub struct ReplaceContentRequest {
     pub request_id: RequestId,
     pub revision: Revision,
     pub content: UploadedContent,
+    pub through: Order,
     pub key: Option<KeyRef>,
 }
 

@@ -49,7 +49,13 @@ impl PageKeys for AccountPageKeys {
     async fn open(&self, key: &KeyRef) -> Result<KeySecret, KeyProblem> {
         let session = self.sessions.current().ok_or(KeyProblem::Later)?;
         self.keys
-            .open_artifact_key(&session.account, &key.key, KeyUse::Page, Some(key.version), None)
+            .open_artifact_key(
+                &session.account,
+                &key.key,
+                KeyUse::Page,
+                Some(key.version),
+                None,
+            )
             .await
             .map(|(secret, _)| secret)
             .map_err(problem)

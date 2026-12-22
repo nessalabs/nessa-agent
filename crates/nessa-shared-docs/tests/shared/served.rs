@@ -5,6 +5,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use nessa_account_key::application::{Session, Sessions};
 use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
 use nessa_cloud_contract::{
     Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
@@ -22,11 +23,20 @@ struct Token {
     account: String,
 }
 
+impl Sessions for Token {
+    fn current(&self) -> Option<Session> {
+        (!self.account.is_empty()).then(|| Session {
+            account: self.account.clone(),
+            device: "device".into(),
+        })
+    }
+}
+
 impl ServiceAccesses for Token {
-    fn current(&self) -> Option<ServiceAccess> {
-        (!self.account.is_empty()).then(|| ServiceAccess {
+    fn access(&self, session: &Session) -> Option<ServiceAccess> {
+        Some(ServiceAccess {
             base: self.base.clone(),
-            token: Zeroizing::new(self.account.clone()),
+            token: Zeroizing::new(session.account.clone()),
         })
     }
 }
@@ -98,7 +108,7 @@ async fn replace(
     let content = NewContent {
         request: request.request_id,
         revision: request.revision,
-        through: to.head(&room),
+        through: request.through,
         content: request.content,
         key: request.key,
     };
@@ -161,11 +171,11 @@ pub async fn over_http(live: &StandInLive, accounts: &[&str]) -> Vec<Arc<dyn Liv
     let base = Url::parse(&base).unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let adapters = accounts.iter().map(|account| {
-        let token = Token {
+        let token = Arc::new(Token {
             base: base.clone(),
             account: (*account).to_owned(),
-        };
-        Arc::new(HttpLive::new(Arc::new(token)).unwrap()) as Arc<dyn LiveService>
+        });
+        Arc::new(HttpLive::new(token.clone(), token).unwrap()) as Arc<dyn LiveService>
     });
     adapters.collect()
 }

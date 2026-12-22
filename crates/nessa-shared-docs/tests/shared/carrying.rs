@@ -76,7 +76,7 @@ async fn spec_shareddoc_005_content_replaced_elsewhere() {
     zoe.adds(" zoe").await;
     all_the_same(&world, &mut [&mut zoe]).await;
     world.live.end(&world.room, EndReason::Replaced);
-    zoe.stays(&world).await;
+    zoe.stays().await;
     zoe.adds(" more").await;
     let text = all_the_same(&world, &mut [&mut zoe]).await;
     assert_eq!(text, "one zoe more");
@@ -123,7 +123,7 @@ async fn spec_shareddoc_005_random_edits() {
                 5..7 => {
                     let (at, delete) = dice.splice(&max.copy.text());
                     max.splice(at, delete, letters).await;
-                    max.stays(&world).await;
+                    max.stays().await;
                 }
                 7 => world.live.cut(&world.room),
                 8 => world.live.cut_after_placing(),
@@ -133,7 +133,7 @@ async fn spec_shareddoc_005_random_edits() {
                 }
                 _ => {
                     world.live.ask_for_a_copy(&world.room);
-                    zoe.stays(&world).await;
+                    zoe.stays().await;
                 }
             }
         }
@@ -216,7 +216,7 @@ async fn spec_shareddoc_007_broken_changes() {
             let wanted = if between { "one two three" } else { "one" };
             for _ in 0..100 {
                 world.in_step().await;
-                zoe.stays(&world).await;
+                zoe.stays().await;
             }
             assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, wanted);
             assert_eq!(world.live.times_replaced(), 1);
@@ -236,8 +236,8 @@ async fn spec_shareddoc_007_replaced_while_someone_types() {
             zoe.raw(b"not a change").await;
         }
         max.splice(0, 0, "m").await;
-        max.stays(&world).await;
-        zoe.stays(&world).await;
+        max.stays().await;
+        zoe.stays().await;
     }
     let text = all_the_same(&world, &mut [&mut zoe, &mut max]).await;
     assert_eq!(text, format!("{}one", "m".repeat(40)));
@@ -249,7 +249,7 @@ async fn spec_shareddoc_007_waits_longer_each_time() {
     let mut zoe = Outsider::invited(&world, "zoe", 1).await;
     let started = nessa_timer::clock::now();
     for _ in 0..3_600 {
-        zoe.stays(&world).await;
+        zoe.stays().await;
         zoe.raw(b"not a change").await;
         nessa_timer::clock::sleep(std::time::Duration::from_secs(1)).await;
     }

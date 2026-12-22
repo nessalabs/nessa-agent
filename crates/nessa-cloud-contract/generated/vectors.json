@@ -4822,7 +4822,29 @@
           "mode": "public"
         }
       }
-    ]
+    ],
+    "bindings": {
+      "room": "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "part": "content",
+      "sender": "connection_cccccccccccccccccccccccccccccccc",
+      "changeFields": [
+        "live_change",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "content"
+      ],
+      "signalFields": [
+        "live_signal",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "connection_cccccccccccccccccccccccccccccccc"
+      ],
+      "savedCopyFields": [
+        "live_saved_copy",
+        "room_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    }
   },
   "releases": {
     "valid": [

@@ -24,6 +24,7 @@ type Settled = oneshot::Sender<Result<(), Then>>;
 
 enum Ask {
     LookAgain,
+    JoinAgain,
     Settle(Settled),
 }
 
@@ -86,12 +87,20 @@ impl SharedDocs {
         self.running().get(page).map(|one| one.status.clone())
     }
 
-    pub fn look_again(&self, page: Option<&str>) {
+    fn ask(&self, page: Option<&str>, ask: impl Fn() -> Ask) {
         for (id, one) in &*self.running() {
             if page.is_none_or(|page| page == id) {
-                let _asked_already = one.asks.try_send(Ask::LookAgain);
+                let _asked_already = one.asks.try_send(ask());
             }
         }
+    }
+
+    pub fn look_again(&self, page: Option<&str>) {
+        self.ask(page, || Ask::LookAgain);
+    }
+
+    pub fn keys_replaced(&self) {
+        self.ask(None, || Ask::JoinAgain);
     }
 
     pub async fn settle(&self, shared: SharedDoc) -> Result<(), SettleProblem> {
@@ -126,7 +135,8 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
                     ask = asks.recv() => match ask {
                         None => return,
                         Some(Ask::LookAgain) => {}
-                        Some(Ask::Settle(asker)) => break Err(asker),
+                        Some(Ask::JoinAgain) => break Err(None),
+                        Some(Ask::Settle(asker)) => break Err(Some(asker)),
                     },
                 }
             }
@@ -135,7 +145,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
         let then = match ended {
             Ok(then) => then,
             Err(asker) => {
-                settle = Some(asker);
+                settle = asker.or(settle);
                 continue;
             }
         };
@@ -168,7 +178,7 @@ async fn run(mut carrier: Carrier, mut asks: mpsc::Receiver<Ask>, status: watch:
             () = until(Some(clock::now() + wait)) => {}
             ask = asks.recv() => match ask {
                 None => return,
-                Some(Ask::LookAgain) => {}
+                Some(Ask::LookAgain | Ask::JoinAgain) => {}
                 Some(Ask::Settle(asker)) => settle = Some(asker),
             },
         }

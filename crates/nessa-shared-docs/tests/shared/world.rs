@@ -8,7 +8,8 @@ use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs::stand_ins::{ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions};
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::{
-    Carried, LocalNames, SettleProblem, SharedDoc, SharedDocPorts, SharedDocs,
+    Carried, LiveService, LocalNames, PageKeys, SettleProblem, SharedDoc, SharedDocPorts,
+    SharedDocs,
 };
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
 use nessa_timer::clock;
@@ -165,9 +166,23 @@ fn ports(
     docs: &Arc<LiveDocs>,
     entropy: &Arc<StandInEntropy>,
 ) -> SharedDocPorts {
+    ports_over(
+        Arc::new(live.clone()),
+        Arc::new(keys.clone()),
+        docs,
+        entropy,
+    )
+}
+
+pub fn ports_over(
+    live: Arc<dyn LiveService>,
+    keys: Arc<dyn PageKeys>,
+    docs: &Arc<LiveDocs>,
+    entropy: &Arc<StandInEntropy>,
+) -> SharedDocPorts {
     SharedDocPorts {
-        live: Arc::new(live.clone()),
-        keys: Arc::new(keys.clone()),
+        live,
+        keys,
         docs: docs.clone(),
         merge: Arc::new(YrsMerge),
         names: Arc::new(Names),

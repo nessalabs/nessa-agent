@@ -44,7 +44,7 @@ fn refusals() -> Vec<LiveRefusal> {
 }
 
 async fn still_works(world: &World, zoe: &mut Outsider) {
-    zoe.stays(world).await;
+    zoe.stays().await;
     world.carrying.look_again(Some(PAGE));
     zoe.adds(" zoe").await;
     let text = all_the_same(world, &mut [zoe]).await;

@@ -100,7 +100,7 @@ async fn spec_shareddoc_010_carrying_follows_the_record() {
     seconds(10).await;
     assert_eq!(gateway.holders(), ["zoe"]);
     zoe.adds(" three").await;
-    zoe.stays(&gateway.world).await;
+    zoe.stays().await;
     let text = all_the_same(&gateway.world, &mut [&mut zoe]).await;
     assert!(text.starts_with("one two"), "{text}");
 

@@ -1051,6 +1051,7 @@ export type ReplaceContentRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
   readonly content: UploadedContent
+  readonly through: Order
   readonly key: KeyRef | null
 }
 

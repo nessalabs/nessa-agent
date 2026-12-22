@@ -44,9 +44,10 @@ impl Drop for SharedDocuments {
 impl SharedDocuments {
     pub fn start(
         parts: SharedDocParts,
-        mut access_changed: watch::Receiver<u64>,
+        mut signed_in: watch::Receiver<u64>,
     ) -> Result<Self, ServiceProblem> {
-        let live = Arc::new(HttpLive::new(parts.access)?);
+        let mut keys_replaced = parts.account_keys.keys_replaced();
+        let live = Arc::new(HttpLive::new(parts.sessions.clone(), parts.access)?);
         let keys: Arc<dyn PageKeys> = Arc::new(AccountPageKeys::new(
             parts.account_keys,
             parts.sessions,
@@ -75,8 +76,12 @@ impl SharedDocuments {
             follower,
             following: tokio::spawn(async move { running.run().await }),
             looking: tokio::spawn(async move {
-                while access_changed.changed().await.is_ok() {
-                    looking.0.look_again(None);
+                loop {
+                    tokio::select! {
+                        Ok(()) = signed_in.changed() => looking.0.look_again(None),
+                        Ok(()) = keys_replaced.changed() => looking.0.keys_replaced(),
+                        else => return,
+                    }
                     looking.1.people_changed();
                 }
             }),

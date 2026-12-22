@@ -15,3 +15,9 @@ impl Entropy for StandInEntropy {
         Ok(())
     }
 }
+
+impl From<u64> for StandInEntropy {
+    fn from(start: u64) -> Self {
+        Self(AtomicU64::new(start))
+    }
+}

@@ -4,24 +4,27 @@ use nessa_cloud_contract::{
     ChangePart, EndReason, LiveContent, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal,
     PageRole,
 };
-use nessa_docs::application::MergedDoc;
+use nessa_cloud_sealing::Entropy;
+use nessa_docs::application::{DocMerge, MergedDoc};
 use nessa_docs::domain::WriterId;
+use nessa_docs::infrastructure::YrsMerge;
 use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::{open, seal, Cover, Cursor, LiveService, PageKeys, RoomLine};
-use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive};
+use nessa_shared_docs::stand_ins::StandInEntropy;
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
 
 pub struct Outsider {
-    pub service: StandInLive,
+    pub service: Arc<dyn LiveService>,
+    pub page: String,
     pub copy: Box<dyn MergedDoc>,
     pub cursors: Vec<Cursor>,
     pub ended: Option<EndReason>,
     pub refused: Vec<LiveRefusal>,
     pub me: String,
-    entropy: Arc<StandInEntropy>,
-    keys: StandInKeys,
+    entropy: Arc<dyn Entropy>,
+    keys: Arc<dyn PageKeys>,
     writer: u32,
     room: String,
     key: Option<KeySecret>,
@@ -33,35 +36,46 @@ pub struct Outsider {
 impl Outsider {
     pub async fn invited(world: &World, account: &str, writer: u32) -> Self {
         world.live.invite(PAGE, account, PageRole::Edit);
+        let service = Arc::new(world.live.as_account(account));
+        let mut outsider = Self::on(PAGE, service, Arc::new(world.keys.clone()), writer);
+        outsider.comes().await;
+        outsider
+    }
+
+    pub fn on(
+        page: &str,
+        service: Arc<dyn LiveService>,
+        keys: Arc<dyn PageKeys>,
+        writer: u32,
+    ) -> Self {
         let writer = (1 << 31) + writer;
-        let mut outsider = Self {
-            service: world.live.as_account(account),
-            copy: world.merge().open(WriterId::new(writer)).unwrap(),
+        Self {
+            service,
+            page: page.to_owned(),
+            copy: YrsMerge.open(WriterId::new(writer)).unwrap(),
             cursors: Vec::new(),
             ended: None,
             refused: Vec::new(),
             me: String::new(),
-            entropy: world.entropy.clone(),
-            keys: world.keys.clone(),
+            entropy: Arc::new(StandInEntropy::from(u64::from(writer) << 32)),
+            keys,
             writer,
             room: String::new(),
             key: None,
             line: None,
             unplaced: Vec::new(),
             made: 0,
-        };
-        outsider.comes(world).await;
-        outsider
+        }
     }
 
     pub async fn page(&self) -> LivePage {
-        self.service.page(PAGE).await.unwrap()
+        self.service.page(&self.page).await.unwrap()
     }
 
-    pub async fn comes(&mut self, world: &World) {
+    pub async fn comes(&mut self) {
         let page = self.page().await;
         self.key = match &page.key {
-            Some(key) => Some(world.keys.open(key).await.unwrap()),
+            Some(key) => Some(self.keys.open(key).await.unwrap()),
             None => None,
         };
         self.room = page.room;
@@ -79,6 +93,10 @@ impl Outsider {
             self.sends(&request, &change).await;
         }
         self.hears().await;
+    }
+
+    fn request(&self) -> String {
+        format!("request_{:016x}{:016x}", self.writer, self.made)
     }
 
     pub async fn sends(&mut self, request: &str, change: &[u8]) {
@@ -101,7 +119,7 @@ impl Outsider {
 
     pub async fn raw(&mut self, change: &[u8]) {
         self.made += 1;
-        let request = format!("raw_{}_{}", self.writer, self.made);
+        let request = self.request();
         self.sends(&request, change).await;
     }
 
@@ -113,7 +131,7 @@ impl Outsider {
         };
         if let Some(change) = self.copy.splice(&[splice]).unwrap() {
             self.made += 1;
-            let request = format!("request_{}_{}", self.writer, self.made);
+            let request = self.request();
             self.unplaced.push((request.clone(), change.clone()));
             self.sends(&request, &change).await;
         }
@@ -214,16 +232,17 @@ impl Outsider {
                 let plain = open(|_| key.clone(), cover, &content).unwrap();
                 self.cursors.extend(Cursor::read(&plain));
             }
+            LiveMessage::RoomKey { key } => self.key = self.keys.open(&key).await.ok(),
             LiveMessage::Refused { error, .. } => self.refused.push(error),
             LiveMessage::Ended { reason } => self.ended = Some(reason),
             _ => {}
         }
     }
 
-    pub async fn stays(&mut self, world: &World) {
+    pub async fn stays(&mut self) {
         self.hears().await;
         if !self.is_here() {
-            self.comes(world).await;
+            self.comes().await;
         }
     }
 }
@@ -232,7 +251,7 @@ pub async fn all_the_same(world: &World, outsiders: &mut [&mut Outsider]) -> Str
     for _ in 0..20_000 {
         world.in_step().await;
         for outsider in outsiders.iter_mut() {
-            outsider.stays(world).await;
+            outsider.stays().await;
         }
         let text = world.text().await;
         let same = |one: &&mut Outsider| one.copy.text() == text && one.unplaced.is_empty();

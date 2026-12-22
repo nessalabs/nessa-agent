@@ -7110,7 +7110,7 @@
     "/_api/v1/live/rooms/{room}/content/{digest}": {
       "put": {
         "operationId": "uploadContent",
-        "description": "For people whose liveRole is edit or more, and always for the owner in the page's current room. limit_reached looks at the size the room would have after the swap, not at both copies together. Uploading the same bytes again is harmless, so there is no request id. Content no one names within an hour is removed.",
+        "description": "For people whose liveRole is edit or more, and always for the owner in the page's current room. limit_reached looks at the size the room would have after the swap, not at both copies together. Uploading the same bytes again is harmless, so there is no request id. Content no one names within an hour is removed, and so are the oldest when people upload many. On temporarily_unavailable, try again.",
         "parameters": [
           {
             "name": "room",
@@ -15351,7 +15351,8 @@
             "$ref": "#/components/schemas/ConnectionId"
           },
           "page": {
-            "$ref": "#/components/schemas/LivePage"
+            "$ref": "#/components/schemas/LivePage",
+            "description": "room, key, generation and liveRole are those of the room that was joined, which is movedFrom when the owner reads the old one."
           },
           "role": {
             "$ref": "#/components/schemas/PageRole",
@@ -15794,7 +15795,7 @@
             "format": "int32"
           }
         },
-        "description": "What the room accepts from this connection. A bigger change is refused with too_large, and more signals than this are dropped."
+        "description": "What the room accepts from this connection. Both sizes are bytes after base64url is decoded, sealed bytes included. A bigger change is refused with too_large, and more signals than this are dropped."
       },
       "LiveMessage": {
         "type": "object",
@@ -17692,6 +17693,7 @@
           "requestId",
           "revision",
           "content",
+          "through",
           "key"
         ],
         "properties": {
@@ -17703,6 +17705,10 @@
           },
           "content": {
             "$ref": "#/components/schemas/UploadedContent"
+          },
+          "through": {
+            "$ref": "#/components/schemas/Order",
+            "description": "The last change of the room the caller has applied. 0 in a new room. When the room has a later one, the answer is changed and nothing is replaced: read on, then send it again."
           },
           "key": {
             "anyOf": [

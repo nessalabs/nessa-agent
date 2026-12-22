@@ -1,6 +1,7 @@
 use super::live_socket::{run, Socket, MOST_MESSAGE_BYTES};
 use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
 use async_trait::async_trait;
+use nessa_account_key::application::Sessions;
 use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
 use nessa_cloud_contract::{
     LivePage, Refused, ReplaceContentRequest, ReplacedContent, RoomKeyRequest, UploadedContent,
@@ -26,7 +27,8 @@ const BYTES: &str = "application/octet-stream";
 
 pub struct HttpLive {
     http: reqwest::Client,
-    access: Arc<dyn ServiceAccesses>,
+    sessions: Arc<dyn Sessions>,
+    accesses: Arc<dyn ServiceAccesses>,
 }
 
 fn unavailable<Problem>(_: Problem) -> ServiceProblem {
@@ -74,7 +76,7 @@ async fn bounded(mut response: reqwest::Response, most: usize) -> Answer<Vec<u8>
 }
 
 impl HttpLive {
-    pub fn new(access: Arc<dyn ServiceAccesses>) -> Answer<Self> {
+    pub fn new(sessions: Arc<dyn Sessions>, accesses: Arc<dyn ServiceAccesses>) -> Answer<Self> {
         let _installed_already = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .user_agent("Nessa-Live")
@@ -82,11 +84,17 @@ impl HttpLive {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(unavailable)?;
-        Ok(Self { http, access })
+        Ok(Self {
+            http,
+            sessions,
+            accesses,
+        })
     }
 
     fn access(&self) -> Answer<ServiceAccess> {
-        self.access.current().ok_or(ServiceProblem::SignInRequired)
+        let session = self.sessions.current();
+        let access = session.and_then(|session| self.accesses.access(&session));
+        access.ok_or(ServiceProblem::SignInRequired)
     }
 
     fn request(&self, method: Method, path: &[&str]) -> Answer<RequestBuilder> {
@@ -166,6 +174,7 @@ impl LiveService for HttpLive {
             revision: content.revision,
             content: content.content.clone(),
             key: content.key.clone(),
+            through: content.through,
         };
         let replaced: ReplacedContent = self.post(&["rooms", room, "replace"], &request).await?;
         Ok(replaced.page)
