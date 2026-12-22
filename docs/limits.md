@@ -24,7 +24,7 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | socket.record_slot | fixed | 1 | product socket RECORD_SLOT | a second record frame while one is in flight is refused |
 | socket.app_calls | configured | 4 | config.json limits.appCallsPerSocket | an app call past this socket's lane is refused |
 | socket.app_mount | configured | 3 | one less than limits.appCallsPerSocket | a mount that would take the lane's last slot is refused |
-| socket.ordinary_lane | derived | 20 | ordinary slots plus app calls per socket | a response that does not fit the ordinary lane closes the socket |
+| socket.ordinary_lane | derived | 22 | ordinary slots plus app calls per socket plus live_doc.event_slots | a response that does not fit the ordinary lane closes the socket |
 | socket.control_lane | derived | 4 | control slots | a control response that does not fit the control lane closes the socket |
 | socket.record_lane | fixed | 1 | product socket RECORD_LANE | a second record response while one is queued closes the socket |
 | socket.refusal_lane | fixed | 1 | product socket REFUSAL_LANE | a refusal waits while one is queued, and the socket reads no further frame until it is |
@@ -94,6 +94,18 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | mcp.built_in_line_bytes | fixed | 3260416 | built-in MCP server MAX_BUILT_IN_LINE_BYTES | a message longer than this ends the stand-in's connection |
 | issue_slots.connection_pages | fixed | 16 | MAX_CONNECTION_PAGES in crates/nessa-gateway/src/providers/slot_pages.rs | an `issue.slot` past this many page instances open on one connection is refused issue_slot_capacity; ending one with `issue.slotClose` makes room |
 | issue_slots.page_bytes | fixed | 1048576 | MAX_PAGE_BYTES in crates/nessa-gateway/src/providers/slots.rs | a provider's slot page larger than this is not shown, and the issue shows plain |
+| live_doc.joined | fixed | 32 | MAX_JOINED in crates/nessa-gateway/src/live_docs/desk.rs | a `doc.join` past this many documents open on one connection is refused live_full; `doc.leave` makes room |
+| live_doc.unread_bytes | fixed | 33554432 | MAX_UNREAD_BYTES in crates/nessa-gateway/src/live_docs/desk.rs | a `doc.join` that would leave more than this many bytes of documents unread on one connection is refused live_full; reading a document's parts makes room |
+| live_doc.event_slots | fixed | 2 | DOC_EVENT_SLOTS in crates/nessa-gateway/src/live_docs/desk.rs | this many of a connection's document events wait to be sent at once; the others wait their turn and take no room from its other requests |
+| live_doc.connections | fixed | 64 | MAX_CONNECTIONS in crates/nessa-docs-core/src/admission.rs | a `doc.join` past this many connections in one document is refused live_full |
+| live_doc.waiting_events | fixed | 256 | MAX_WAITING_EVENTS in crates/nessa-docs-core/src/admission.rs | a connection with this many of a document's events unsent is ended with `doc.ended` behind, and joins again |
+| live_doc.presence_bytes | fixed | 1024 | MAX_PRESENCE_BYTES in crates/nessa-docs-core/src/admission.rs | a cursor or selection longer than this is refused too_large |
+| live_doc.change_per_document | fixed | 2 | CHANGE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs | one change may weigh this many times the largest document; past it `doc.change` is refused too_large |
+| live_doc.state_per_document | fixed | 2 | STATE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs | a document with its editing history may weigh this many times the largest document; past it a change is refused too_large |
+| live_doc.edits | fixed | 64 | MAX_EDITS in crates/nessa-docs-core/src/edits.rs | an agent's edit of a live document with more replacements than this is refused |
+| live_doc.copy_after_changes | fixed | 512 | COPY_AFTER_CHANGES in crates/nessa-docs-core/src/admission.rs | a document's log with this many changes is replaced by one copy |
+| live_doc.copy_after_bytes | fixed | 1048576 | COPY_AFTER_BYTES in crates/nessa-docs-core/src/admission.rs | a document's log of this many bytes is replaced by one copy |
+| live_doc.version_after | fixed | 300000 | VERSION_AFTER_MS in crates/nessa-docs-core/src/version_timer.rs | typing waits at most this long, in milliseconds, for a version of its own |
 
 | client.preparing_attempts | client | the client's own | `PREPARING_ATTEMPTS` in `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | how many times a preparing read is asked again |
 | client.foreground_sends | client | the client's own | `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | how many times one foreground phone send is asked |
