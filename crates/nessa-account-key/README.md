@@ -31,11 +31,13 @@ What a caller supplies is in `application/ports.rs`:
 
 - `KeyServices`: a connection to the key service for one signed-in person. `infrastructure/http.rs`
   has the real one, and takes the address and token from `ServiceAccesses`.
-- `KeysSeen`: the newest version, revision and signature seen of each artifact key. Saving keeps
+- `KeysSeen`: the newest version, revision, signer and signature seen of each artifact key. Saving keeps
   the newer of the two, whatever the order, in one step, and answers with what is kept.
 - `KeptStore`, `PeopleStore`, `RecoveryCodes`: the vault. `PeopleStore::trust` writes only when
   what it holds is still what the caller read.
-- `LockedCopies`: the copies in the cloud. Sealing one again must be safe to repeat.
+- `LockedCopies`: the copies in the cloud. Sealing or signing one again must be safe to repeat, and must
+  first ask `copy_is_signed` about the copy as it is. The key it was sealed with can be one that
+  only a removed device signed.
 - `KeyReaders`: whether a person still has access when a key is replaced. `NotKnownHere` is for a
   key this device has no say on, and the person stays. After an error the key stays as it is until
   someone can tell.

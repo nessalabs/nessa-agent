@@ -707,16 +707,8 @@ impl AccountKeys {
                     self.save(&open).await?;
                 }
                 self.change(&on, &mut open, |now| {
-                    let is_named = now.record.locks.iter().any(|lock| {
-                        matches!(&lock.holder,
-                            nessa_cloud_contract::AccountKeyHolder::Device { device, sealing }
-                                if *device == one.device && *sealing == to_text(&half))
-                    });
                     if now.version() != version {
                         return Err(AccountKeyProblem::KeyChanging);
-                    }
-                    if is_named {
-                        return Ok(None);
                     }
                     Ok(Some(with_device(
                         &*self.world.entropy,

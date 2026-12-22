@@ -78,6 +78,7 @@ pub enum Trust {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeySeen {
+    pub account_key_version: u32,
     pub version: u32,
     pub revision: u64,
     pub signature: String,
@@ -86,7 +87,8 @@ pub struct KeySeen {
 impl KeySeen {
     #[must_use]
     pub fn may_be_after(&self, seen: &Self) -> bool {
-        self == seen || (self.version, self.revision) > (seen.version, seen.revision)
+        let is_later = (self.version, self.revision) > (seen.version, seen.revision);
+        self == seen || (is_later && self.account_key_version >= seen.account_key_version)
     }
 }
 

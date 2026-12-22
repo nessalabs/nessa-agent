@@ -1,3 +1,5 @@
+use std::ops::Deref;
+
 use nessa_cloud_contract::{
     ArtifactKey, ChangeArtifactKeyRequest, KeyHolder, KeyRef, KeyUse, LockedKey,
     MakeArtifactKeyRequest,
@@ -6,6 +8,7 @@ use nessa_cloud_sealing::{
     artifact_key_statement, from_text, open_artifact_key, signed_by, to_text,
     AccountKeys as KeyPairs, ArtifactKeyLock, ArtifactSecret, SealingProblem,
 };
+use tokio::sync::MutexGuard;
 
 use super::{
     keys::{Here, In, MOST_TRIES},
@@ -45,9 +48,22 @@ impl List {
     }
 }
 
+pub(super) struct Changing<'a> {
+    list: List,
+    _turn: MutexGuard<'a, ()>,
+}
+
+impl Deref for Changing<'_> {
+    type Target = List;
+
+    fn deref(&self) -> &List {
+        &self.list
+    }
+}
+
 pub(super) enum Before<'a> {
     Nothing { key: &'a str, made_for: KeyUse },
-    List(&'a List),
+    List(&'a Changing<'a>),
 }
 
 pub(super) fn owner_version(record: &ArtifactKey) -> Option<u32> {
@@ -85,6 +101,7 @@ fn signed_with(record: &ArtifactKey, signing: &[u8; 32]) -> Result<bool, Sealing
 
 fn seen_of(record: &ArtifactKey) -> KeySeen {
     KeySeen {
+        account_key_version: owner_version(record).unwrap_or_default(),
         version: record.key.version,
         revision: record.revision,
         signature: record.signature.clone(),
@@ -215,13 +232,32 @@ impl AccountKeys {
         key: &str,
     ) -> Result<Option<List>, AccountKeyProblem> {
         let found = self.own_newest(here, key).await?;
-        let fits = found.as_ref().is_none_or(|list| {
+        self.doubts_unless_it_fits(here, found.as_ref()).await?;
+        Ok(found)
+    }
+
+    pub(super) async fn own_newest_to_change(
+        &self,
+        here: &Here,
+        key: &str,
+    ) -> Result<Option<Changing<'_>>, AccountKeyProblem> {
+        let turn = self.lists.lock().await;
+        let found = self.own_newest(here, key).await?;
+        Ok(found.map(|list| Changing { list, _turn: turn }))
+    }
+
+    pub(super) async fn doubts_unless_it_fits(
+        &self,
+        here: &Here,
+        found: Option<&List>,
+    ) -> Result<(), AccountKeyProblem> {
+        let fits = found.is_none_or(|list| {
             list.is_in_use(here) && has_servers(&list.record) == here.now.has_servers()
         });
         if !fits {
             self.doubts(here).await?;
         }
-        Ok(found)
+        Ok(())
     }
 
     pub(super) async fn own_version(
@@ -300,12 +336,15 @@ impl AccountKeys {
     ) -> Result<List, AccountKeyProblem> {
         let (key, version, made_for, previous_revision) = match before {
             Before::Nothing { key, made_for } => (key, 0, made_for, None),
-            Before::List(List { record, .. }) => (
-                record.key.key.as_str(),
-                record.key.version,
-                record.r#use,
-                Some(record.revision),
-            ),
+            Before::List(changing) => {
+                let record = changing.record();
+                (
+                    record.key.key.as_str(),
+                    record.key.version,
+                    record.r#use,
+                    Some(record.revision),
+                )
+            }
         };
         let key = KeyRef {
             key: key.to_owned(),
@@ -341,20 +380,28 @@ impl AccountKeys {
             holders,
         };
         let stored = here.line.make_artifact_key(on, &request).await?;
-        if stored.key != key || stored.holders != request.holders || stored.revision != 1 {
+        let written = ArtifactKey {
+            owner: owner.to_owned(),
+            r#use: made_for,
+            key,
+            revision: 1,
+            holders: request.holders,
+            signature: request.signature,
+        };
+        if stored != written {
             return Err(KeyServiceProblem::Malformed.into());
         }
-        self.has_written(here, stored, secret).await
+        self.has_written(here, written, secret).await
     }
 
     pub(super) async fn save_holders(
         &self,
         on: &Recorded,
         here: &Here,
-        list: &List,
+        list: &Changing<'_>,
         holders: Vec<LockedKey>,
     ) -> Result<List, AccountKeyProblem> {
-        let record = &list.record;
+        let record = list.record();
         if !list.is_in_use(here) {
             return Err(AccountKeyProblem::KeyChanging);
         }
@@ -372,11 +419,16 @@ impl AccountKeys {
             .line
             .change_artifact_key(on, &record.key, &request)
             .await?;
-        let is_that = stored.key == record.key && stored.revision == next;
-        if !is_that || stored.holders != request.holders {
+        let written = ArtifactKey {
+            revision: next,
+            holders: request.holders,
+            signature: request.signature,
+            ..record.clone()
+        };
+        if stored != written {
             return Err(KeyServiceProblem::Malformed.into());
         }
-        self.has_written(here, stored, list.secret.clone()).await
+        self.has_written(here, written, list.secret.clone()).await
     }
 }
 

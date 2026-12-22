@@ -5,6 +5,7 @@ use nessa_account_key::application::{AccountKeys, KeyDirectory};
 use nessa_account_key::domain::KeyServiceProblem;
 use nessa_account_key::infrastructure::stand_in::{Pause, StandInDirectory};
 use nessa_cloud_contract::*;
+use nessa_cloud_sealing::to_text;
 
 use super::Device;
 
@@ -23,6 +24,8 @@ pub struct Meddler {
     pub holds_changes: Mutex<bool>,
     pub held: Mutex<Vec<(KeyRef, ChangeArtifactKeyRequest)>>,
     pub takes_any_new_version: Mutex<bool>,
+    pub takes_any_change: Mutex<bool>,
+    pub spoils_a_signature: Mutex<bool>,
     pub made: Mutex<Vec<ArtifactKey>>,
 }
 
@@ -41,6 +44,8 @@ impl Meddler {
             holds_changes: Mutex::default(),
             held: Mutex::default(),
             takes_any_new_version: Mutex::default(),
+            takes_any_change: Mutex::default(),
+            spoils_a_signature: Mutex::default(),
             made: Mutex::default(),
         });
         let keys = device.keys_over(one.clone());
@@ -59,6 +64,11 @@ impl Meddler {
             holders: change.holders,
             signature: change.signature,
             ..before.clone()
+        }
+    }
+    fn spoils(&self, stored: &mut ArtifactKey) {
+        if std::mem::take(&mut *self.spoils_a_signature.lock().unwrap()) {
+            stored.signature = to_text(&[7; 64]);
         }
     }
     async fn at(&self, name: &str) -> bool {
@@ -170,7 +180,9 @@ impl KeyDirectory for Meddler {
         if *self.takes_any_new_version.lock().unwrap() {
             return Ok(made);
         }
-        self.inner.make_artifact_key(r).await
+        let mut stored = self.inner.make_artifact_key(r).await?;
+        self.spoils(&mut stored);
+        Ok(stored)
     }
     async fn change_artifact_key(
         &self,
@@ -183,7 +195,19 @@ impl KeyDirectory for Meddler {
             self.held.lock().unwrap().push((k.clone(), r.clone()));
             return Err(KeyServiceProblem::SlowDown { seconds: 1 });
         }
-        self.inner.change_artifact_key(k, r).await
+        if *self.takes_any_change.lock().unwrap() {
+            let now = self.inner.artifact_key(&k.key, None).await?.unwrap();
+            return Ok(ArtifactKey {
+                key: k.clone(),
+                revision: r.revision + 1,
+                holders: r.holders.clone(),
+                signature: r.signature.clone(),
+                ..now
+            });
+        }
+        let mut stored = self.inner.change_artifact_key(k, r).await?;
+        self.spoils(&mut stored);
+        Ok(stored)
     }
     async fn remove_artifact_key(&self, k: &KeyRef, r: &RemoveArtifactKeyRequest) -> Answer<()> {
         *self.removals.lock().unwrap() += 1;

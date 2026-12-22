@@ -53,7 +53,7 @@ stateDiagram-v2
 
 A device can't know what the person tried on another one, or whether a change
 that failed there may still land. So every choice is written, even when the
-record already says it. It takes the revision the failed change needed, so
+record already says it, letting a device in included. It takes the revision the failed change needed, so
 only one of the two can be stored. When the service says that something else
 changed first, the device reads the record and writes the choice again, until
 its own change is stored or the person is told that it failed. A device refuses

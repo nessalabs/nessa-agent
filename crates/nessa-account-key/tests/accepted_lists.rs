@@ -64,15 +64,12 @@ async fn spec_acctkey_023_off_is_written_also_after_the_service_said_that_someth
     let current = newest_revision(&cloud, &laptop);
     *service.refuses_a_save_for.lock().unwrap() = Some(current);
     let off = keys.set_server_access(caller(), false).await;
+    assert_eq!(off, Ok(()));
     let mut history = cloud.service.history(&laptop.account);
     history.push(on);
     cloud.service.replace_account(&laptop.account, history);
     let _ = keys.keep_up().await;
-    assert!(
-        off.is_err() || laptop.directory.server_locks() == 0,
-        "off said {off:?}, then {} artifact keys went to the servers",
-        laptop.directory.server_locks()
-    );
+    assert_eq!(laptop.directory.server_locks(), 0);
 }
 
 #[tokio::test]
@@ -130,15 +127,13 @@ async fn a_failed_yes_then(turn_away: bool) {
     } else {
         keys.remove_device(caller(), &phone.name).await
     };
+    assert_eq!(out, Ok(()));
     let mut history = cloud.service.history(&laptop.account);
     history.push(yes);
     cloud.service.replace_account(&laptop.account, history);
     phone.keys().status().await.unwrap();
     let _ = keys.status().await;
-    assert!(
-        out.is_err() || phone.secret() != laptop.secret(),
-        "said {out:?}, and the device has the account secret"
-    );
+    assert_ne!(phone.secret(), laptop.secret());
 }
 
 #[tokio::test]
@@ -316,6 +311,7 @@ async fn spec_acctkey_021_a_removed_device_can_not_add_a_person_to_a_key() {
         2
     );
     service.made.lock().unwrap().clear();
+    laptop.vault.has_seen_no_lists();
     let (list, _) = forged(&cloud, &id, 3, &thief, &mallory, KeyUse::Copy);
     laptop.directory.tell(Lie::ArtifactKey(Box::new(list)));
     *service.takes_any_new_version.lock().unwrap() = true;
@@ -349,6 +345,7 @@ async fn spec_acctkey_021_a_list_of_a_removed_device_does_not_block_the_real_key
     laptop.keys().keep_up().await.unwrap();
     laptop.key(&id).await.unwrap();
     let (list, _) = forged(&cloud, &id, u32::MAX, &thief, &mallory, KeyUse::Copy);
+    laptop.vault.has_seen_no_lists();
     laptop.directory.tell(Lie::ArtifactKey(Box::new(list)));
     let _ = laptop.key(&id).await;
     laptop.directory.tell(Lie::None);
@@ -554,12 +551,14 @@ async fn spec_acctkey_021_an_earlier_version_a_removed_device_signed_opens_only_
         .unwrap();
     keys.remove_device(caller(), &thief.name).await.unwrap();
     keys.keep_up().await.unwrap();
+    laptop.vault.has_seen_no_lists();
     let tells = |list| *service.named_version.lock().unwrap() = Some(list);
     tells(forged(&cloud, &copy, 1, &thief, &mallory, KeyUse::Copy).0);
     let opened = keys
         .open_artifact_key(&laptop.account, &copy, KeyUse::Copy, Some(1))
         .await;
     assert_eq!(opened.err(), Some(AccountKeyProblem::KeyChanging));
+    laptop.vault.has_seen_no_lists();
     let (newest, _) = forged(&cloud, &page, 9, &thief, &mallory, KeyUse::Page);
     laptop.directory.tell(Lie::ArtifactKey(Box::new(newest)));
     tells(forged(&cloud, &page, 8, &thief, &mallory, KeyUse::Page).0);
@@ -617,6 +616,7 @@ async fn spec_acctkey_017_a_change_is_not_done_when_another_list_was_seen_in_its
                 key: &id,
             };
             let another = KeySeen {
+                account_key_version: 1,
                 version: 1,
                 revision: 2,
                 signature: "another".to_owned(),

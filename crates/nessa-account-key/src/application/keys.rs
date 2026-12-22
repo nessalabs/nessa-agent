@@ -61,6 +61,7 @@ pub struct DeviceView {
 pub struct AccountKeys {
     pub(super) world: World,
     pub(super) turn: Mutex<()>,
+    pub(super) lists: Mutex<()>,
     pub(super) last_failed: std::sync::Mutex<Option<String>>,
     ready: Arc<Ready>,
     replaced: watch::Sender<u64>,
@@ -136,6 +137,7 @@ impl AccountKeys {
         Self {
             world,
             turn: Mutex::new(()),
+            lists: Mutex::new(()),
             last_failed: std::sync::Mutex::default(),
             ready: Arc::new(Ready::new()),
             replaced: watch::Sender::new(0),
