@@ -1,7 +1,9 @@
 use crate::application::{
     ClaimedLog, DocLog, DocLogError, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
 };
-use crate::domain::{Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, WriterId};
+use crate::domain::{
+    Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
+};
 use async_trait::async_trait;
 use nessa_docs_core::admission::is_outside;
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
@@ -38,7 +40,8 @@ CREATE TABLE owed(
     doc TEXT NOT NULL,
     seq INTEGER NOT NULL,
     after INTEGER NOT NULL,
-    made_by TEXT NOT NULL CHECK(made_by IN ('people', 'agent')),
+    made_by TEXT NOT NULL CHECK(made_by IN ('typing', 'edit', 'replacement')),
+    thread TEXT,
     at INTEGER NOT NULL,
     PRIMARY KEY(doc, seq));
 CREATE TABLE writers(
@@ -50,6 +53,7 @@ CREATE TABLE receipts(
     doc TEXT NOT NULL,
     person TEXT NOT NULL,
     request TEXT NOT NULL,
+    ask TEXT NOT NULL,
     seq INTEGER NOT NULL,
     version INTEGER,
     PRIMARY KEY(doc, person, request));
@@ -78,7 +82,8 @@ CREATE TABLE owed(
     doc text NOT NULL,
     seq bigint NOT NULL,
     after bigint NOT NULL,
-    made_by text NOT NULL CHECK(made_by IN ('people', 'agent')),
+    made_by text NOT NULL CHECK(made_by IN ('typing', 'edit', 'replacement')),
+    thread text,
     at bigint NOT NULL,
     PRIMARY KEY(doc, seq));
 CREATE TABLE writers(
@@ -90,6 +95,7 @@ CREATE TABLE receipts(
     doc text NOT NULL,
     person text NOT NULL,
     request text NOT NULL,
+    ask text NOT NULL,
     seq bigint NOT NULL,
     version bigint,
     PRIMARY KEY(doc, person, request));
@@ -234,8 +240,9 @@ fn read_change(row: &Row) -> Result<SavedChange, Failure> {
 
 fn read_owed(row: &Row) -> Result<OwedRecord, Failure> {
     let by = match row.get::<String>(2)?.as_str() {
-        "people" => VersionBy::People,
-        "agent" => VersionBy::Agent,
+        "typing" => VersionBy::Typing,
+        "edit" => VersionBy::Edit,
+        "replacement" => VersionBy::Replacement,
         other => return Err(corrupt(format!("a version made by {other}"))),
     };
     Ok(OwedRecord {
@@ -245,6 +252,7 @@ fn read_owed(row: &Row) -> Result<OwedRecord, Failure> {
             by,
         },
         at_ms: row.get(3)?,
+        thread: row.get::<Option<String>>(4)?.map(ThreadId::new),
     })
 }
 
@@ -287,7 +295,7 @@ fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
         params![doc],
     )?;
     let owed = tx.query(
-        "SELECT seq, after, made_by, at FROM owed WHERE doc = ? ORDER BY seq",
+        "SELECT seq, after, made_by, at, thread FROM owed WHERE doc = ? ORDER BY seq",
         params![doc],
     )?;
     Ok(ClaimedLog {
@@ -313,9 +321,15 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
     let mut versioned: u64 = row.get(1)?;
     if let (Some(author), Some(request)) = (&entry.author, &entry.request) {
         tx.execute(
-            "INSERT INTO receipts(doc, person, request, seq, version)
-             VALUES (?, ?, ?, ?, NULL)",
-            params![doc, author.person.as_str(), request.as_str(), entry.head],
+            "INSERT INTO receipts(doc, person, request, ask, seq, version)
+             VALUES (?, ?, ?, ?, ?, NULL)",
+            params![
+                doc,
+                author.person.as_str(),
+                request.id.as_str(),
+                request.ask,
+                entry.head
+            ],
         )?;
     }
     if let Some(change) = entry.change {
@@ -329,12 +343,24 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
     }
     for owed in entry.owes {
         let by = match owed.by {
-            VersionBy::People => "people",
-            VersionBy::Agent => "agent",
+            VersionBy::Typing => "typing",
+            VersionBy::Edit => "edit",
+            VersionBy::Replacement => "replacement",
+        };
+        let thread = match owed.by {
+            VersionBy::Typing => None,
+            VersionBy::Edit | VersionBy::Replacement => entry.thread.as_ref(),
         };
         tx.execute(
-            "INSERT INTO owed(doc, seq, after, made_by, at) VALUES (?, ?, ?, ?, ?)",
-            params![doc, owed.seq, versioned, by, entry.at_ms],
+            "INSERT INTO owed(doc, seq, after, made_by, thread, at) VALUES (?, ?, ?, ?, ?, ?)",
+            params![
+                doc,
+                owed.seq,
+                versioned,
+                by,
+                thread.map(ThreadId::as_str),
+                entry.at_ms
+            ],
         )?;
         versioned = owed.seq;
     }
@@ -444,7 +470,7 @@ impl DocLog for SqlDocLog {
         self.run(move |store| {
             store.read(|tx| {
                 let row = tx.query_opt(
-                    "SELECT seq, version FROM receipts
+                    "SELECT seq, version, ask FROM receipts
                      WHERE doc = ? AND person = ? AND request = ?",
                     params![doc, person, request],
                 )?;
@@ -452,6 +478,7 @@ impl DocLog for SqlDocLog {
                     Ok(Receipt {
                         seq: row.get(0)?,
                         version: row.get(1)?,
+                        ask: row.get(2)?,
                     })
                 })
                 .transpose()

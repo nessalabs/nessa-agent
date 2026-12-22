@@ -19,7 +19,8 @@ Sources:
 - [Edit a document together](../../../docs/state/services/gateway/live-doc.md)
   and
   [Versions and agent edits of a live document](../../../docs/state/services/gateway/live-doc-versions.md)
-  own the charts and the models.
+  own the charts and the models, with
+  [Save a whole document into a live one](../../../docs/state/services/gateway/live-doc-whole.md).
 
 ## Observations and assumptions
 
@@ -54,8 +55,8 @@ Sources:
 - **LIVEDOC-003** [provable]: From every valid state, each step of the session's log state keeps it valid: one write at a time, versions owed in the order of the log and never past its end, no saved copy past a version still owed, and an ended session decides nothing more.
 - **LIVEDOC-004**: Two people and an agent editing one document at once end with the same text in every window, in the session and in a session opened from the log afterwards, whatever order their changes arrive in and however often one is repeated.
   Required scenarios: two-people-and-an-agent, typed-while-away, random-edits
-- **LIVEDOC-005**: The agent's edits are found in the live text, in order, each exactly once as the text stands after the ones before it. A missing or repeated text refuses the whole call and changes nothing.
-  Required scenarios: beside-a-person, missing-changes-nothing, repeated-changes-nothing, emoji-and-other-scripts
+- **LIVEDOC-005**: The agent's edits are found in the live text, in order, each exactly once as the text stands after the ones before it. A missing or repeated text refuses the whole call and leaves the text as it was.
+  Required scenarios: a-refused-edit-can-be-read-again, beside-a-person, missing-changes-nothing, repeated-changes-nothing, emoji-and-other-scripts
 - **LIVEDOC-006**: When people change the same marks at once, every letter they typed is still in the text.
   Required scenarios: same-word-bold-and-link
 - **LIVEDOC-007**: Access is asked for every join and every change. When a person's access ends their connection ends at once and shows nothing more, and a change adding under another person's writer number is refused.
@@ -72,10 +73,15 @@ Sources:
   Required scenarios: log-contract, versions-contract, only-markdown-opens, an-emptied-document, a-persons-version-is-theirs, merge-contract, edits-from-real-yjs, deleted-words-are-not-in-a-saved-copy
 - **LIVEDOC-014**: A connection reads a document's state in parts, once each, and is told of changes only after it has begun to. A long change goes out in pieces of at most 32 KiB, in order. A live id names a document on its own connection only. Everyone is told who is there, who comes and who leaves, and a closed connection leaves every document it had open. A person's name is read once for each join; one that could not be read is asked for again. A connection opens at most 32 documents, with at most 32 MiB of them unread. A long change never takes the room of the connection's other requests.
   Required scenarios: two-windows-and-an-agent, a-part-is-read-once, another-connections-live-id, told-why-it-ended, a-closed-connection-leaves, documents-on-one-connection, a-name-that-could-not-be-read, a-new-name-on-the-next-join, told-only-after-reading, nothing-more-once-access-ends, unread-documents-on-one-connection, a-long-change-leaves-room-for-requests, over-the-socket
-- **LIVEDOC-015**: Who may open or change a document is the access policy's answer about the artifact's owner and the app it was made through, asked with the caller's own organization and app. An agent asks as the person it works for. When the store or the policy cannot answer, nobody opens or changes it. A change to a team's members asks again for every open document at once, and every open document is asked again each minute.
+- **LIVEDOC-015**: Who may open or change a document is the access policy's answer about the artifact's owner and the app it was made through, asked with the caller's own organization and app. A save from a chat was let in by the chat: its agent holds the turn's lease, or its owner may revise it, and that holds until it is saved. When the store or the policy cannot answer, nobody opens or changes it. A change to a team's members asks again for every open document at once, and every open document is asked again each minute.
   Required scenarios: only-the-owner-in-its-app, a-teams-document, an-unreadable-store-is-no-answer, a-group-change-asks-again, open-documents-are-asked-again, a-stuck-version-does-not-stop-access-checks
 - **LIVEDOC-016**: A gateway that opens the artifact store opens live documents on it. When it starts it makes the versions the last run still owed. A document whose session was lost is opened again within a minute, and each minute until what it owes has a version or there turns out to be no room for one, whether or not anyone comes back to it. Open documents are tended every five seconds, each on its own, so one that is stuck holds up no other. A gateway without the store answers `not_available_yet`.
   Required scenarios: a-restarted-gateway-makes-the-version-owed, recovery-is-tried-again, typing-nobody-comes-back-to, a-stuck-document-holds-up-no-other, a-document-that-cannot-be-opened-is-left-alone
+- **LIVEDOC-017** [model]: Everything saved into a Markdown document from a chat goes through its live text: an agent's `edit_artifact` and `publish_file`, and a window's `artifact.revise`. A whole document is taken only when the live text is still the version it was made from, else it is `stale_version`. Typing in the way of a refused save is made a version before the answer, so reading the newest version shows it. Asked again with the same request, a save gets its first answer; another ask under that request is refused. A save that changes nothing makes no version, keeps no answer, and is decided afresh when asked again. Asked again before its version was made, it waits for that version. A Markdown document stays Markdown: a file of another type over it, or one that is not UTF-8, is refused `not_a_document`. An agent's whole document says it replaces the text, else it is `replace_required`. Full storage is `quota` and too many versions is `version_cap`; when the room goes after the text was saved, the save is `temporarily_unavailable` and asking again answers once there is room. Every new version is told to the chats that show the document, whoever made it.
+  Model rules: gateway-live-doc-whole#WholeSavedOnce, gateway-live-doc-whole#WholeReplacesWhatWasRead, gateway-live-doc-whole#RefusedCanReadAgain, gateway-live-doc-whole#SavedIsNotRefused, gateway-live-doc-whole#AnsweredHasItsVersion
+  Required scenarios: seen-while-someone-has-it-open, typing-since-the-version-read, an-older-or-unknown-version, an-unchanged-document, asked-again-after-any-lost-answer, another-ask-under-the-same-request, too-large-or-no-version-left, the-three-saves-reach-an-open-window, a-document-keeps-its-type, an-agents-whole-document-is-a-replacement, an-answer-waits-for-its-version
+- **LIVEDOC-018**: A version made for a comment thread names that thread, also when the gateway restarts before the version is made. A save naming a thread the document does not hold is refused and changes nothing. A replacement keeps the list of the blocks it overrode. When the last room goes after a save, its text joins the next version there is room for, made with whatever was typed since: that one names its writers, but no thread and no list.
+  Required scenarios: the-thread-it-was-made-for, the-artifact-store-says-what-a-version-was-made-for
 
 ## Cost
 
@@ -103,11 +109,13 @@ changes since the last saved copy.
 - [x] `methods` The `doc.*` handlers, one desk for each connection.
 - [x] `composed` Versions in the real artifact store, access from its owner by
   the access policy, and the gateway opens it all beside the store.
-- [ ] `artifacts` After chats move onto the store, send
-  `edit_artifact`, `publish_file` and `artifact.revise` over a document
-  through the live document, and give the find-and-replace rule one owner.
-- [ ] `stories` The evaluation stories under `verification/eval/desktop/`, and
-  the stress scenario, once a conversation can reach a live document.
+- [x] `artifacts` `edit_artifact`, `publish_file` and `artifact.revise` over a
+  Markdown document go through the live document. HTML pages are not live and
+  are written to the artifact store. `nessa_docs_core::edits` finds the words
+  of an edit for both.
+- [x] `stories` Under `verification/eval/desktop/stories/`:
+  `live-doc-of-a-published-file` and `live-doc-three-saves`, which ends with
+  someone typing while an agent makes six edits.
 
 ## Adversarial review
 

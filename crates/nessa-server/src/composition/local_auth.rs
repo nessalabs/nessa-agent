@@ -1428,10 +1428,7 @@ pub(super) async fn product_state(
             let _ = hooks.list_hooks().await;
         }
         #[cfg(unix)]
-        if let Some(docs) = shared_service
-            .artifact_store()
-            .and_then(|store| super::live_docs::open(leader, store, access_policy.clone()))
-        {
+        if let Some(docs) = shared_service.live_docs().cloned() {
             let people = product.accounts.people.clone();
             product = product.with_live_docs(nessa_gateway::live_docs::DocHub::new(docs, people));
         }
@@ -2593,7 +2590,7 @@ async fn conversations(
         ),
         clock: clock.clone(),
         environment,
-        access_policy,
+        access_policy: access_policy.clone(),
     };
     let workspace = Some(agents.workspace.to_string_lossy().into_owned());
     // With MCP servers, an app's calls go through the conversation's own
@@ -2733,6 +2730,14 @@ async fn conversations(
             })?,
     ));
     if let Some(store) = super::artifacts::open(leader, directory)? {
+        if let Some(docs) = super::live_docs::open(leader, &store, access_policy.clone()) {
+            service.bind_live_docs(docs);
+            let chats = service.clone();
+            leader.scheduler().spawn(
+                "live_docs_versions",
+                Box::pin(async move { chats.run_live_versions().await }),
+            );
+        }
         service.bind_artifacts(store, *leader.store_incarnation().as_bytes());
     }
     service.bind_usage_limit_preference_policy(Arc::new(

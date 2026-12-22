@@ -1,4 +1,6 @@
-use crate::domain::{Author, Caller, DocId, PersonId, RequestId, SessionNumber, WriterId};
+use crate::domain::{
+    Author, Caller, DocId, NoRoom, PersonId, Request, RequestId, SessionNumber, ThreadId, WriterId,
+};
 use async_trait::async_trait;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
@@ -56,6 +58,7 @@ pub struct SavedChange {
 pub struct OwedRecord {
     pub after: u64,
     pub owed: OwedVersion,
+    pub thread: Option<ThreadId>,
     pub at_ms: u64,
 }
 
@@ -76,7 +79,8 @@ pub struct LogEntry {
     pub head: u64,
     pub change: Option<Vec<u8>>,
     pub author: Option<Author>,
-    pub request: Option<RequestId>,
+    pub request: Option<Request>,
+    pub thread: Option<ThreadId>,
     pub at_ms: u64,
     pub owes: Vec<OwedVersion>,
     pub version: Option<u32>,
@@ -88,8 +92,9 @@ pub struct LoggedDoc {
     pub unsettled: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Receipt {
+    pub ask: String,
     pub seq: u64,
     pub version: Option<u32>,
 }
@@ -160,7 +165,7 @@ pub trait DocLog: Send + Sync {
 pub enum VersionRefusal {
     Gone,
     NotADocument,
-    Capped,
+    NoRoom(NoRoom),
     MovedOn,
     Unavailable,
 }
@@ -172,10 +177,16 @@ pub struct VersionsLeft {
 }
 
 impl VersionsLeft {
-    pub(super) fn holds<'a>(self, texts: impl Iterator<Item = &'a str>) -> bool {
+    pub(super) fn holds<'a>(self, texts: impl Iterator<Item = &'a str>) -> Result<(), NoRoom> {
         let sizes = texts.map(|text| text.len() as u64);
         let (versions, bytes) = sizes.fold((0, 0), |(n, sum), size| (n + 1, sum + size));
-        versions <= self.versions && bytes <= self.bytes
+        if versions > self.versions {
+            return Err(NoRoom::Versions);
+        }
+        if bytes > self.bytes {
+            return Err(NoRoom::Storage);
+        }
+        Ok(())
     }
 }
 
@@ -191,6 +202,7 @@ pub struct NewVersion {
     pub base: u32,
     pub text: Arc<str>,
     pub by: VersionBy,
+    pub thread: Option<ThreadId>,
     pub contributors: Vec<Author>,
     pub at_ms: u64,
 }
@@ -200,6 +212,8 @@ pub trait DocVersions: Send + Sync {
     async fn newest(&self, doc: &DocId) -> Result<NewestVersion, VersionRefusal>;
 
     async fn left(&self, doc: &DocId) -> Result<VersionsLeft, VersionRefusal>;
+
+    async fn has_thread(&self, doc: &DocId, thread: &ThreadId) -> Result<bool, VersionRefusal>;
 
     async fn record(&self, doc: &DocId, version: NewVersion) -> Result<u32, VersionRefusal>;
 }

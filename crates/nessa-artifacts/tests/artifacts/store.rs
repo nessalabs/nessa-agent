@@ -983,14 +983,14 @@ async fn spec_artstore_015_room_left_is_what_the_next_write_may_hold() {
             "{}",
             world.kind
         );
-        assert_eq!(bytes(left(None).await.unwrap()), most);
+        assert_eq!(bytes(left(None).await.unwrap()), 10);
         assert_eq!(left(Some(chat(2))).await.unwrap(), None);
         world
             .store
             .link(plan, chat(2), by("link"), 2)
             .await
             .unwrap();
-        assert_eq!(bytes(left(Some(chat(2))).await.unwrap()), most);
+        assert_eq!(bytes(left(Some(chat(2))).await.unwrap()), 10);
         assert_eq!(
             write("plan.txt", 11).await,
             Err(RecordsError::Refused(Refusal::Quota))
@@ -1393,6 +1393,35 @@ async fn spec_artstore_006_a_name_of_another_owners_artifact_makes_a_new_one() {
             .unwrap();
         assert_eq!((next.id, next.version), (teams.id, 2), "{}", world.kind);
         assert_eq!(world.store.in_chat(chat(2)).await.unwrap().len(), 2);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_artstore_015_a_chats_artifacts_count_whoever_writes_them() {
+    for world in worlds() {
+        let most = PublishedFile::MAX_BYTES;
+        let write = |name: &str, size| world.records.write(publish(1, name), sized(size));
+        let plan = write("plan.txt", 1).await.unwrap().id;
+        for other in 0..7 {
+            write(&format!("{other}.txt"), most).await.unwrap();
+        }
+        write("last.txt", most - 1).await.unwrap();
+        world
+            .store
+            .link(plan, chat(2), by("link"), 2)
+            .await
+            .unwrap();
+        let revised = |write| world.records.write(write, sized(1));
+        let full = Err(RecordsError::Refused(Refusal::Quota));
+        assert_eq!(revised(revise(plan, 1)).await, full, "{}", world.kind);
+        assert_eq!(revised(from_chat(revise(plan, 1), 2)).await, full);
+        world
+            .store
+            .release_chat(chat(1), ann(), ChatArtifacts::Keep, by("bye"), 3)
+            .await
+            .unwrap();
+        assert_eq!(revised(revise(plan, 1)).await, full, "{}", world.kind);
+        assert_eq!(world.store.versions(plan).await.unwrap().len(), 1);
     }
 }
 

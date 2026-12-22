@@ -1,15 +1,19 @@
 use crate::saved_log::{EndReason, OwedVersion, SavedLog, StepRefusal, VersionBy, MAX_OWED};
 
+fn any_by() -> VersionBy {
+    match kani::any() {
+        0u8 => VersionBy::Typing,
+        1 => VersionBy::Edit,
+        _ => VersionBy::Replacement,
+    }
+}
+
 fn any_log() -> SavedLog {
     let count: usize = kani::any();
     kani::assume(count <= MAX_OWED);
     let owed: [OwedVersion; MAX_OWED] = core::array::from_fn(|_| OwedVersion {
         seq: kani::any(),
-        by: if kani::any() {
-            VersionBy::People
-        } else {
-            VersionBy::Agent
-        },
+        by: any_by(),
     });
     let log = SavedLog::opened(
         kani::any(),
@@ -39,7 +43,7 @@ fn proof_livedoc_003_a_change_keeps_the_log_valid() {
             assert_eq!(write.head, before.head() + 1);
             assert_eq!(log.change(), Err(StepRefusal::Interrupted));
             assert_eq!(log.version(), Err(StepRefusal::Interrupted));
-            assert_eq!(log.agent_edit(), Err(StepRefusal::Interrupted));
+            assert_eq!(log.edit(any_by()), Err(StepRefusal::Interrupted));
             assert_eq!(log.copy(), None);
             assert_eq!(log.saved(), Some(write));
             assert!(log.is_valid() && log.has_unversioned());
@@ -107,28 +111,29 @@ fn proof_livedoc_003_another_version_is_taken_only_when_settled() {
 
 #[kani::proof]
 #[kani::unwind(6)]
-fn proof_livedoc_003_an_agent_edit_owes_peoples_version_first() {
+fn proof_livedoc_003_an_edit_owes_the_version_of_typing_first() {
     let mut log = any_log();
     let before = log;
-    match log.agent_edit() {
+    let by = any_by();
+    match log.edit(by) {
         Ok(write) => {
             assert!(write.adds);
             log.saved();
             assert!(log.is_valid() && !log.has_unversioned());
             assert!(log.is_owed(before.head() + 1));
             match write.owes {
-                [Some(people), Some(agent)] => {
+                [Some(typing), Some(edit)] => {
                     kani::cover!(true);
                     assert!(before.has_unversioned());
-                    assert_eq!((people.seq, people.by), (before.head(), VersionBy::People));
-                    assert_eq!((agent.seq, agent.by), (log.head(), VersionBy::Agent));
+                    assert_eq!((typing.seq, typing.by), (before.head(), VersionBy::Typing));
+                    assert_eq!((edit.seq, edit.by), (log.head(), by));
                 }
-                [Some(agent), None] => {
+                [Some(edit), None] => {
                     kani::cover!(true);
                     assert!(!before.has_unversioned());
-                    assert_eq!((agent.seq, agent.by), (log.head(), VersionBy::Agent));
+                    assert_eq!((edit.seq, edit.by), (log.head(), by));
                 }
-                _ => panic!("an agent edit owes its own version"),
+                _ => panic!("an edit owes its own version"),
             }
         }
         Err(refusal) => {
@@ -192,7 +197,7 @@ fn proof_livedoc_003_an_ended_session_decides_nothing_more() {
     let refused = StepRefusal::Ended(EndReason::Reload);
     assert_eq!(log.change(), Err(refused));
     assert_eq!(log.version(), Err(refused));
-    assert_eq!(log.agent_edit(), Err(refused));
+    assert_eq!(log.edit(any_by()), Err(refused));
     assert_eq!(log.saved(), None);
     assert_eq!(log.copy(), None);
     assert_eq!(log, ended);

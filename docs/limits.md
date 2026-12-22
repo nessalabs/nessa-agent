@@ -62,7 +62,7 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | artifact.versions | fixed | 200 | nessa-artifacts-core MAX_VERSIONS, the schema's ArtifactVersion maximum | a publish that would record one more version of an artifact holding this many is refused version_cap and nothing is recorded |
 | artifact.held_bytes | fixed | 536870912 | nessa-artifacts-core MAX_CHAT_BYTES | a write past the bytes the artifacts made in a conversation may hold together is refused quota and nothing is recorded |
 | artifact.write_receipts | fixed | 4096 | nessa-artifacts MAX_RECEIPTS | past this many a conversation's oldest write receipt is let go of; a retry of its request is decided again as a new write |
-| artifact.edits | fixed | 64 | nessa-conversation ArtifactEdits::MAX_EDITS | an edit_artifact call with more edits is refused invalid_request and nothing is recorded |
+| artifact.edits | fixed | 64 | MAX_EDITS in crates/nessa-docs-core/src/edits.rs | an edit_artifact call with more edits is refused invalid_request and nothing is recorded |
 | artifact.document_bytes | fixed | 8388608 | nessa-conversation MAX_DOCUMENT_BYTES | an edit_artifact or a publish_file replace over a document larger than this is refused too_large and nothing is recorded |
 | artifact.read_range_bytes | fixed | 32768 | attachments HeldReads::MAX_RANGE_BYTES, the schema's ArtifactReadParams maxBytes | the most bytes one artifact.read answers with; its base64 fits the socket's ordinary frame |
 | app.records | fixed | 2000 | nessa-apps-core record::MAX_RECORDS | a write that would add one more record to an app holding this many is refused app_records_full and nothing is stored |
@@ -103,7 +103,6 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | live_doc.presence_bytes | fixed | 1024 | MAX_PRESENCE_BYTES in crates/nessa-docs-core/src/admission.rs | a cursor or selection longer than this is refused too_large |
 | live_doc.change_per_document | fixed | 2 | CHANGE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs | one change may weigh this many times the largest document; past it `doc.change` is refused too_large |
 | live_doc.state_per_document | fixed | 2 | STATE_PER_DOCUMENT in crates/nessa-docs-core/src/admission.rs | a document with its editing history may weigh this many times the largest document; past it a change is refused too_large |
-| live_doc.edits | fixed | 64 | MAX_EDITS in crates/nessa-docs-core/src/edits.rs | an agent's edit of a live document with more replacements than this is refused |
 | live_doc.copy_after_changes | fixed | 512 | COPY_AFTER_CHANGES in crates/nessa-docs-core/src/admission.rs | a document's log with this many changes is replaced by one copy |
 | live_doc.copy_after_bytes | fixed | 1048576 | COPY_AFTER_BYTES in crates/nessa-docs-core/src/admission.rs | a document's log of this many bytes is replaced by one copy |
 | live_doc.version_after | fixed | 300000 | VERSION_AFTER_MS in crates/nessa-docs-core/src/version_timer.rs | typing waits at most this long, in milliseconds, for a version of its own |

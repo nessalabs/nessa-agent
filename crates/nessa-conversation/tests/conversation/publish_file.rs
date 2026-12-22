@@ -1,6 +1,6 @@
 use super::*;
 use crate::attachments::ConversationHolds;
-use crate::conversation_test_support::bind_memory_artifacts;
+use crate::conversation_test_support::{bind_artifact_store, bind_memory_artifacts};
 use crate::infrastructure::LocalFolderFiles;
 use nessa_artifacts::application::{ArtifactStore, LinkedArtifact};
 use nessa_attachments::application::AttachmentLimits;
@@ -490,6 +490,32 @@ async fn an_edit_patches_the_newest_version_of_a_document() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn spec_livedoc_017_a_document_keeps_its_type() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
+    fs::write(fixture.folder.path().join("plan.html"), b"<p>Plan</p>\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let over = json!({"path": "plan.html", "artifactId": id, "baseVersion": 1, "replace": true});
+    let page = tools.call("publish_file", over).await;
+    assert_eq!(refused(&page), "not_a_document");
+    fs::write(fixture.folder.path().join("old.md"), b"caf\xe9").unwrap();
+    let garbled = tools.call("publish_file", json!({"path": "old.md"})).await;
+    assert_eq!(refused(&garbled), "not_a_document");
+    assert_eq!(
+        outputs(&fixture).await,
+        [("plan.md".to_owned(), digest(b"# Plan\n"))]
+    );
+    let _ = release.send(());
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn an_edit_that_grows_a_document_past_its_limit_is_refused() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
@@ -570,6 +596,7 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
         .unwrap();
     assert_eq!((written.id, written.version), (id, 2));
     assert_eq!(written.change, 2);
+    let mine = upload(b"# Plan\n\nmine\n").await;
     let again = fixture
         .service
         .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
@@ -637,9 +664,11 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     let after = fixture
         .service
         .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
-        .await
-        .unwrap();
-    assert_eq!(after, answered);
+        .await;
+    assert!(
+        matches!(after, Err(ConversationError::ArtifactNotFound)),
+        "a deleted document's answers go with it: {after:?}"
+    );
     let _ = release.send(());
 }
 
@@ -1403,7 +1432,7 @@ fn with_bytes_faults(
             Arc::new(MemoryRecords::default()),
             Arc::new(FaultyBytes::new(Arc::new(MemoryBytes::default()), faults)),
         );
-        service.bind_artifacts(store.clone(), [0xaa; 16]);
+        bind_artifact_store(service, store.clone());
         store
     }
 }

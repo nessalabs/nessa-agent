@@ -59,7 +59,7 @@ An agent's `edit_artifact` follows this chart:
 stateDiagram-v2
     [*] --> Deciding: asked with a request id
     Deciding --> Answered: the log holds this request / its first answer
-    Deciding --> Refused: text missing or not unique, version_cap
+    Deciding --> Refused: text missing or not unique, thread gone, version_cap
     Deciding --> Saving: every edit found in the text as it is now
     Saving --> Owed: saved with its version owed
     Saving --> Deciding: no answer, asked again
@@ -81,11 +81,13 @@ stateDiagram-v2
 - **A saved copy waits.** Old changes are replaced by a saved copy of the text
   only when no version is owed, so an owed version can always be rebuilt. The
   copy keeps who typed since the last version, and when they started.
+- **A whole document** follows [its own page](live-doc-whole.md).
 - **A version someone else published** is taken before the next change is
   accepted, when everything in the log is in a version. The windows open then
   join again. When people have typed since the last version, their text
-  becomes the version after it, so both are kept. This ends when every write of
-  a document goes through its session.
+  becomes the version after it, so both are kept. Every save of a Markdown
+  document goes through its session now; this rule keeps both texts should a
+  write ever reach the store another way.
 - **At the version cap, or with no storage left for it,** an agent's edit is
   refused before it changes anything. People go on typing: their text is saved in the log and
   `version_cap` is the answer to Done. What happens when someone else takes the
