@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import type { AppCapability, InstalledApp } from "@nessa/client"
 import {
+  installedAppHasCredential,
   onInstalledAppsChanged,
   removeInstalledApp,
   runningInstalledApps,
@@ -69,18 +70,21 @@ async function changePermission(
   permission: AppCapability,
   on: boolean,
 ): Promise<void> {
+  const signsIn = (await installedAppHasCredential(appId)) && (await appMayRun(appId))
+  gateway.ensureLive()
   const refused = await failureOf(
     gateway.setPermission(appId, permission, on, requestId()),
   )
   gateway.ensureLive()
-  try {
-    const { package: pkg, review } = await gateway.read(appId)
-    if (appSignsIn(review) && (await appMayRun(appId)))
-      await handAppCredential(gateway, appId, pkg, review.digest, requestId)
-  } catch (cause) {
-    if (cause instanceof GatewayReplacedError) throw cause
-    throw new AppSignedOutError(appId, refused === undefined, cause)
-  }
+  if (signsIn)
+    try {
+      const { package: pkg, review } = await gateway.read(appId)
+      if (appSignsIn(review))
+        await handAppCredential(gateway, appId, pkg, review.digest, requestId)
+    } catch (cause) {
+      if (cause instanceof GatewayReplacedError) throw cause
+      throw new AppSignedOutError(appId, cause)
+    }
   if (refused !== undefined) throw refused
 }
 

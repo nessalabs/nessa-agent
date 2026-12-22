@@ -118,15 +118,13 @@ export class AppNotPlacedError extends Error {
 
 export class AppSignedOutError extends Error {
   readonly appId: string
-  readonly saved: boolean
 
-  constructor(appId: string, saved: boolean, cause: unknown) {
+  constructor(appId: string, cause: unknown) {
     super("The app was not signed in again after its permission was asked to change", {
       cause,
     })
     this.name = "AppSignedOutError"
     this.appId = appId
-    this.saved = saved
   }
 }
 
@@ -135,9 +133,7 @@ export function refusalWords(cause: unknown): string {
   if (cause instanceof AppNotPlacedError)
     return `${appName(cause.appId)} is installed, but this computer couldn’t finish setting it up. Open it from Settings › Plugins to try again.`
   if (cause instanceof AppSignedOutError)
-    return cause.saved
-      ? `The change is saved, but ${appName(cause.appId)} couldn’t sign in to Nessa again. Turn the switch off and on again.`
-      : `That didn’t work, and ${appName(cause.appId)} may be signed out of Nessa. Turn the switch again.`
+    return `${appName(cause.appId)} couldn’t sign in to Nessa after this change. Turn one of its switches off and on again to sign it in.`
   const code = cause instanceof NessaRpcError ? cause.code : undefined
   switch (code) {
     case "app_package_invalid":

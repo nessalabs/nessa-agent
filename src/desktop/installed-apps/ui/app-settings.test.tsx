@@ -611,6 +611,9 @@ function asking(gateway: ReturnType<typeof keeping>) {
   })
 }
 
+const signedOut =
+  "Notes couldn’t sign in to Nessa after this change. Turn one of its switches off and on again to sign it in."
+
 const ask = (name: string) =>
   container.querySelector<HTMLElement>(
     `[data-installed-app-ask="${name}"] [role="switch"]`,
@@ -655,6 +658,7 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after its permiss
   const gateway = keeping()
   asking(gateway)
   gateway.servers_.set("notes", "node")
+  host.installedAppHasCredential.mockResolvedValue(true)
   draw(gateway)
   await settle()
   await act(async () => ask("list")?.click())
@@ -671,9 +675,7 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after its permiss
   await act(async () => ask("list")?.click())
   await settle()
   expect(turned("list")).toEqual(["true"])
-  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(
-    "The change is saved, but Notes couldn’t sign in to Nessa again. Turn the switch off and on again.",
-  )
+  expect(container.querySelector('[data-refused="notes"]')?.textContent).toBe(signedOut)
 })
 
 it("[PLUGIN-020|test|unread-permissions-said] says what it may do in Nessa could not be read, and still shows what it may do here", async () => {
@@ -687,8 +689,10 @@ it("[PLUGIN-020|test|unread-permissions-said] says what it may do in Nessa could
   const unread = container.querySelector("[data-installed-app-may-unread]")
   expect(unread?.textContent).toContain("Couldn’t read what it may do in Nessa")
   gateway.permissions.mockResolvedValue({ requested: ["list"], turnedOff: [] })
+  unread?.querySelector("button")?.focus()
   await act(async () => unread?.querySelector("button")?.click())
   await settle()
+  expect(document.activeElement).toBe(ask("list"))
   expect(turned("list", "tray")).toEqual(["true", "false"])
   expect(container.querySelector("[data-installed-app-may-unread]")).toBeNull()
 })
@@ -707,6 +711,7 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused c
   const gateway = keeping()
   asking(gateway)
   gateway.servers_.set("notes", "node")
+  host.installedAppHasCredential.mockResolvedValue(true)
   gateway.setPermission.mockRejectedValue(new Error("the store is closed"))
   draw(gateway)
   await settle()
@@ -718,9 +723,35 @@ it("[PLUGIN-020|test|signed-in-again] signs a program in again after a refused c
   host.handInstalledAppCredential.mockRejectedValueOnce(new Error("disk"))
   await act(async () => ask("list")?.click())
   await settle()
-  expect(said()).toBe(
-    "That didn’t work, and Notes may be signed out of Nessa. Turn the switch again.",
-  )
+  expect(said()).toBe(signedOut)
+})
+
+it("[PLUGIN-020|test|signed-in-again] says nothing of signing in for an app that holds no credential here", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  host.installedAppHasCredential.mockResolvedValue(false)
+  gateway.read.mockRejectedValue(new Error("gone"))
+  draw(gateway)
+  await settle()
+  await act(async () => ask("list")?.click())
+  await settle()
+  expect(turned("list")).toEqual(["false"])
+  expect(container.querySelector('[data-refused="notes"]')).toBeNull()
+  expect(gateway.issueCredential).not.toHaveBeenCalled()
+})
+
+it("[PLUGIN-020|test|settled-by-the-gateway] rests its other switches while one is turned", async () => {
+  const gateway = keeping()
+  asking(gateway)
+  gateway.setPermission.mockReturnValue(new Promise(() => {}))
+  draw(gateway)
+  await settle()
+  await act(async () => ask("list")?.click())
+  await settle()
+  const rests = (name: string) =>
+    ask(name)?.getAttribute("aria-disabled") === "true" ||
+    ask(name)?.hasAttribute("disabled")
+  expect([rests("list"), rests("send"), rests("readOthers")]).toEqual([false, true, true])
 })
 
 it("says why a switch did not turn, and shows what the host holds after", async () => {

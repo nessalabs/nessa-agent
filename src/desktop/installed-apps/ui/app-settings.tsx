@@ -1,4 +1,4 @@
-import { useContext, useEffect, useReducer, useState } from "react"
+import { useContext, useEffect, useReducer, useRef, useState } from "react"
 import type { AppPermissions, InstalledApp } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
@@ -161,6 +161,15 @@ function AppMay({
   const [inNessa, setInNessa] = useState<InNessa>({ kind: "reading" })
   const [here, setHere] = useState<OnThisComputer>()
   const [again, readAgain] = useReducer((asked: number) => asked + 1, 0)
+  const [turning, setTurning] = useState<string>()
+  const group = useRef<HTMLDivElement>(null)
+  const readFor = useRef(again)
+  useEffect(() => {
+    if (readFor.current === again || inNessa.kind !== "read") return
+    readFor.current = again
+    if (document.activeElement === document.body)
+      group.current?.querySelector<HTMLElement>('[role="switch"]')?.focus()
+  }, [again, inNessa])
   useEffect(() => {
     if (!gateway) return
     let current = true
@@ -208,7 +217,7 @@ function AppMay({
   const unread = inNessa.kind === "unread"
   if (rows.length === 0 && !unread) return null
   return (
-    <div className="settings-section" data-installed-app-grants={appId}>
+    <div ref={group} className="settings-section" data-installed-app-grants={appId}>
       <Group
         title="It can"
         note={
@@ -231,7 +240,18 @@ function AppMay({
               key={ask}
               label={label}
               detail={caution}
-              control={<Toggle checked={on} disabled={held} onChange={turn} />}
+              control={
+                <Toggle
+                  checked={on}
+                  disabled={
+                    held || (changes.state.running !== undefined && turning !== ask)
+                  }
+                  onChange={(next) => {
+                    setTurning(ask)
+                    turn(next)
+                  }}
+                />
+              }
               data-installed-app-ask={ask}
             />
           )
