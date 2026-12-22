@@ -13,3 +13,5 @@ packages/nessa-client/examples/student-workspace/index.html text eol=lf
 packages/nessa-client/examples/student-workspace/manifest.json text eol=lf
 # The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
 catalog/** text eol=lf
+# The copy's digest covers checkout bytes; keep it LF on every host.
+crates/nessa-cloud-contract/generated/* text eol=lf

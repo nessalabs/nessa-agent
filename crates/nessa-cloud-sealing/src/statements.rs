@@ -1,0 +1,130 @@
+use nessa_cloud_contract::{
+    AccountKeyHolder, AccountKeyLock, AccountPublicKey, EarlierSecret, KeyHolder, KeyRef,
+    LockedKey, ServerAccess,
+};
+
+use crate::{bound, from_text, Field, SealingProblem};
+
+fn lock_fields(lock: &AccountKeyLock) -> Result<Vec<u8>, SealingProblem> {
+    let locked = from_text(&lock.locked)?;
+    Ok(match &lock.holder {
+        AccountKeyHolder::Device { device, sealing } => bound(&[
+            Field::Text("device"),
+            Field::Text(device),
+            Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&locked),
+        ]),
+        AccountKeyHolder::Recovery { sealing } => bound(&[
+            Field::Text("recovery"),
+            Field::Bytes(&from_text(sealing)?),
+            Field::Bytes(&locked),
+        ]),
+        AccountKeyHolder::Password {
+            salt,
+            memory_kib,
+            passes,
+            lanes,
+        } => bound(&[
+            Field::Text("password"),
+            Field::Bytes(&from_text(salt)?),
+            Field::Number((*memory_kib).into()),
+            Field::Number((*passes).into()),
+            Field::Number((*lanes).into()),
+            Field::Bytes(&locked),
+        ]),
+    })
+}
+
+fn each<Item>(
+    items: &[Item],
+    one: impl Fn(&Item) -> Result<Vec<u8>, SealingProblem>,
+) -> Result<Vec<u8>, SealingProblem> {
+    let parts = items.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+    Ok(bound(
+        &parts
+            .iter()
+            .map(|part| Field::Bytes(part))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+pub fn account_key_statement(
+    public_key: &AccountPublicKey,
+    revision: u64,
+    server_access: ServerAccess,
+    earlier: &[EarlierSecret],
+    locks: &[AccountKeyLock],
+) -> Result<Vec<u8>, SealingProblem> {
+    let earlier = each(earlier, |one| {
+        Ok(bound(&[
+            Field::Number(one.version.into()),
+            Field::Bytes(&from_text(&one.locked)?),
+        ]))
+    })?;
+    let locks = each(locks, lock_fields)?;
+    Ok(bound(&[
+        Field::Text("nessa-account-key/v1"),
+        Field::Text(&public_key.account),
+        Field::Number(public_key.version.into()),
+        Field::Bytes(&from_text(&public_key.sealing)?),
+        Field::Bytes(&from_text(&public_key.signing)?),
+        Field::Number(revision),
+        Field::Text(match server_access {
+            ServerAccess::Off => "off",
+            ServerAccess::On => "on",
+        }),
+        Field::Bytes(&earlier),
+        Field::Bytes(&locks),
+    ]))
+}
+
+pub fn next_account_key_statement(next: &AccountPublicKey) -> Result<Vec<u8>, SealingProblem> {
+    Ok(bound(&[
+        Field::Text("nessa-next-account-key/v1"),
+        Field::Text(&next.account),
+        Field::Number(next.version.into()),
+        Field::Bytes(&from_text(&next.sealing)?),
+        Field::Bytes(&from_text(&next.signing)?),
+    ]))
+}
+
+fn holder_fields(held: &LockedKey) -> Result<Vec<u8>, SealingProblem> {
+    let locked = from_text(&held.locked)?;
+    Ok(match &held.holder {
+        KeyHolder::Account {
+            account,
+            account_key_version,
+        } => bound(&[
+            Field::Text("account"),
+            Field::Text(account),
+            Field::Number((*account_key_version).into()),
+            Field::Bytes(&locked),
+        ]),
+        KeyHolder::Server { master_key } => bound(&[
+            Field::Text("server"),
+            Field::Text(master_key),
+            Field::Bytes(&locked),
+        ]),
+    })
+}
+
+pub fn artifact_key_statement(
+    owner: &str,
+    key: &KeyRef,
+    revision: u64,
+    holders: &[LockedKey],
+) -> Result<Vec<u8>, SealingProblem> {
+    let held = holders
+        .iter()
+        .map(holder_fields)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut fields = vec![
+        Field::Text("nessa-artifact-key/v1"),
+        Field::Text(owner),
+        Field::Text(&key.key),
+        Field::Number(key.version.into()),
+        Field::Number(revision),
+    ];
+    fields.extend(held.iter().map(|one| Field::Bytes(one)));
+    Ok(bound(&fields))
+}

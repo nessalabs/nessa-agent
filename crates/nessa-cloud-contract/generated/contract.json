@@ -1,0 +1,14 @@
+{
+  "version": "0.1.0",
+  "digest": "sha256:02af375b52d4270dab0c12c0c89c1151af056c070386d9f49c89976f687f735a",
+  "files": [
+    "check-copy.mjs",
+    "examples.json",
+    "openapi.json",
+    "types.rs",
+    "types.ts",
+    "validate.d.ts",
+    "validate.js",
+    "vectors.json"
+  ]
+}

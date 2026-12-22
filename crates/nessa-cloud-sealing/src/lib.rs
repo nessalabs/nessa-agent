@@ -1,0 +1,43 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
+mod account;
+mod approval;
+mod bound;
+mod content;
+mod locks;
+mod secrets;
+mod statements;
+mod text;
+
+pub use account::{public_half, signed_by, AccountKeys, Halves};
+pub use approval::{approval_number, approval_promise, Answering, Asking};
+pub use bound::{bound, Field};
+pub use content::{open_content, seal_content, CONTENT_OVERHEAD};
+pub use locks::{
+    lock_account_secret, lock_artifact_key, open_account_secret, open_artifact_key,
+    AccountSecretFor, AccountSecretLock, ArtifactKeyLock,
+};
+pub use secrets::{AccountSecret, ApprovalNonce, ArtifactSecret, SealingSecret};
+pub use statements::{account_key_statement, artifact_key_statement, next_account_key_statement};
+pub use text::{from_text, from_text_32, to_text};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SealingProblem {
+    NoRandomness,
+    Malformed,
+    CannotOpen,
+    UnusableKey,
+}
+
+impl std::fmt::Display for SealingProblem {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::NoRandomness => "no randomness is available",
+            Self::Malformed => "a value is not in the contract's form",
+            Self::CannotOpen => "this key does not open it",
+            Self::UnusableKey => "the public key is not usable",
+        })
+    }
+}
+
+impl std::error::Error for SealingProblem {}

@@ -1,0 +1,21 @@
+# Nessa Cloud's key formats
+
+The exact bytes of every lock, sealed part, signature and approval number in the
+[keys contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/keys/keys.md).
+It has no storage, no network and no rules about who may do what.
+
+| File | Holds | Library |
+|---|---|---|
+| `src/secrets.rs` | The four kinds of 32 secret bytes. They are wiped from memory and never printed | `zeroize`, `getrandom` |
+| `src/account.rs` | The lock pair and signing pair made from an account secret | `ring`, `hpke` |
+| `src/locks.rs` | Locking an account secret or an artifact's key to somebody's public half | `hpke` (RFC 9180) |
+| `src/content.rs` | Sealing and opening an artifact's parts | `ring` (AES-256-GCM) |
+| `src/statements.rs` | The bytes an account key signs | none |
+| `src/approval.rs` | The promise and the six digits two devices show | `ring` (SHA-256) |
+
+`tests/vectors.rs` holds each of them to the contract's own test values, including
+values that must not open. A lock opens only for the purpose it was made for: the
+account, the version and the holder are part of it.
+
+The contract also has a lock made from a long password. Nothing makes or opens one
+yet, so it is not here. Its signature is still read, because a record may hold one.
