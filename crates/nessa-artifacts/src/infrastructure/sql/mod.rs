@@ -1,4 +1,5 @@
 mod comments;
+mod folders;
 mod library;
 mod rows;
 mod schema;
@@ -6,18 +7,22 @@ mod schema;
 pub use schema::SCHEMA;
 
 use crate::application::{
-    owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
-    AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
-    FacetsBound, FencedChat, LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact,
-    Marked, OpenedMark, Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest,
-    WriteTarget, WritingChat, Written,
+    owned_text, owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion,
+    ArtifactWrite, AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite,
+    CommentWritten, CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk,
+    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked,
+    OpenedMark, Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest, WriteTarget,
+    WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
+use crate::domain::{
+    BlobName, CommentId, FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS,
+};
 use async_trait::async_trait;
 use nessa_artifacts_core::{
-    decide_link, decide_release, decide_write, room_left, Held, LinkDecision, LinkFacts, Receipt,
-    Release, ReleaseFacts, Room, RoomLeft, Standing, Target, WriteDecision,
+    decide_link, decide_place, decide_release, decide_write, room_left, Arrangement, Held,
+    LinkDecision, LinkFacts, PlaceFacts, Receipt, Release, ReleaseFacts, Room, RoomLeft, Standing,
+    Target, WriteDecision,
 };
 use nessa_auth::{
     application::{group_admin::GroupResources, ports::AccessError},
@@ -74,7 +79,10 @@ impl SqlArtifactRecords {
                 release_fenced(tx, chat, by, at_ms)?;
             }
             match to {
-                Some(to) => give_all(tx, to, by, at_ms),
+                Some(to) => {
+                    give_all(tx, to, by, at_ms)?;
+                    folders::give_all(tx, to, by, at_ms)
+                }
                 None => Ok(()),
             }
         })
@@ -116,18 +124,19 @@ impl SqlArtifactRecords {
 
 impl GroupResources for SqlArtifactRecords {
     fn keeps(&self, owner: &Owner) -> Result<Option<GroupRefusal>, AccessError> {
-        let owns: Result<bool, SqlError> = self.store.read(|tx| {
-            Ok(tx
-                .query_opt(
-                    "SELECT id FROM artifacts
-                     WHERE organization = ? AND owner_kind = ? AND owner = ? LIMIT 1",
-                    params![
-                        owner.organization().as_str(),
-                        owner.subject().kind(),
-                        owner.subject().id()
-                    ],
-                )?
-                .is_some())
+        let owns: Result<bool, RecordsError> = self.store.read(|tx| {
+            Ok(folders::owns_any(tx, owner)?
+                || tx
+                    .query_opt(
+                        "SELECT id FROM artifacts
+                         WHERE organization = ? AND owner_kind = ? AND owner = ? LIMIT 1",
+                        params![
+                            owner.organization().as_str(),
+                            owner.subject().kind(),
+                            owner.subject().id()
+                        ],
+                    )?
+                    .is_some())
         });
         match owns {
             Ok(owns) => Ok(owns.then_some(GroupRefusal::OwnsResources)),
@@ -579,22 +588,41 @@ fn create(
     named: Option<&Head>,
     event: &Event<'_>,
 ) -> Result<Written, RecordsError> {
-    let (conversation, owner, name, id) = match &write.target {
+    let (conversation, owner, name, id, place) = match &write.target {
         WriteTarget::Named {
             conversation,
             owner,
             name,
             fresh,
-        } => (Some(conversation), owner, name, fresh),
-        WriteTarget::Unlinked { owner, name, fresh } => (None, owner, name, fresh),
+            project,
+        } => (
+            Some(conversation),
+            owner,
+            name,
+            fresh,
+            &Place::top_of(project.clone()),
+        ),
+        WriteTarget::Unlinked {
+            owner,
+            name,
+            fresh,
+            place,
+        } => (None, owner, name, fresh, place),
         WriteTarget::Artifact { .. } => return Err(RecordsError::Refused(Refusal::NotFound)),
     };
+    if let Arrangement::Refused(refusal) = decide_place(PlaceFacts {
+        there: true,
+        same_place: false,
+        folder: folders::lock_place(tx, &owner.owner, place)?,
+    }) {
+        return Err(RecordsError::Refused(refusal));
+    }
     let changed = Changed { id: *id, change: 1 };
     let seq = event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     tx.execute(
-        "INSERT INTO artifacts(id, organization, owner_kind, owner, app, name, name_folded, made_in,
-                               created_at, change, newest, held, seq, recent_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)",
+        "INSERT INTO artifacts(id, organization, owner_kind, owner, app, name, name_folded, folder,
+                               project, made_in, created_at, change, newest, held, seq, recent_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)",
         params![
             id.to_string(),
             owner.owner.organization().as_str(),
@@ -603,6 +631,8 @@ fn create(
             owner.app.as_str(),
             name.as_str(),
             FoldedName::of(name.as_str()).as_str(),
+            place.folder().map(|id| id.to_string()),
+            place.project().map(ProjectId::as_str),
             conversation.map(ToString::to_string),
             write.version.recorded_at_ms,
             file.size,
@@ -1089,20 +1119,30 @@ fn give_all(
             by,
             at_ms,
         };
-        give(tx, &id, to, &event)?;
+        give(tx, &id, to, Folders::GoAlong, &event)?;
     }
     Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Folders {
+    StayBehind,
+    GoAlong,
 }
 
 fn give(
     tx: &mut dyn Tx,
     id: &ArtifactId,
     to: &Owner,
+    with_folder: Folders,
     event: &Event<'_>,
 ) -> Result<Option<Changed>, RecordsError> {
-    let Some(head) = lock_artifact(tx, id)?.filter(|head| &head.owner.owner != to) else {
+    let Some(mut head) = lock_artifact(tx, id)?.filter(|head| &head.owner.owner != to) else {
         return Ok(None);
     };
+    if with_folder == Folders::StayBehind {
+        head = folders::leave_folder(tx, head, event)?;
+    }
     tx.execute(
         "UPDATE artifacts SET organization = ?, owner_kind = ?, owner = ? WHERE id = ?",
         params![
@@ -1143,7 +1183,7 @@ fn follow_chat(
     let mut moved = Vec::new();
     for row in made {
         let id = rows::artifact_id(&row.get::<String>(0)?)?;
-        moved.extend(give(tx, &id, to, event)?);
+        moved.extend(give(tx, &id, to, Folders::StayBehind, event)?);
     }
     Ok(moved)
 }
@@ -1263,6 +1303,22 @@ impl ArtifactRecords for SqlArtifactRecords {
             move_owner(tx, &conversation, &to, &event)
         })
         .await
+    }
+
+    async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
+        self.write_with(move |tx| folders::arrange(tx, &ask)).await
+    }
+
+    async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {
+        self.read_with(move |tx| folders::folder(tx, &id)).await
+    }
+
+    async fn folders(&self, walk: FolderWalk) -> Result<Vec<ListedFolder>, RecordsError> {
+        self.read_with(move |tx| folders::walk(tx, &walk)).await
+    }
+
+    async fn folder_audit(&self, id: FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError> {
+        self.read_with(move |tx| folders::audit(tx, &id)).await
     }
 
     async fn owned(

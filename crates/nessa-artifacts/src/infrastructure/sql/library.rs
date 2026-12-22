@@ -1,5 +1,5 @@
 use super::{
-    lock_artifact, reachable,
+    folders, lock_artifact, reachable,
     rows::{self, corrupt},
 };
 use crate::application::{
@@ -15,17 +15,17 @@ use std::collections::HashMap;
 const LISTED: &str =
     "artifacts.id, artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
     artifacts.name, artifacts.made_in, artifacts.created_at, artifacts.change, artifacts.newest,
-    artifacts.held, versions.digest, versions.media_type, versions.size, versions.source,
+    artifacts.held, artifacts.folder, artifacts.project, versions.digest, versions.media_type, versions.size, versions.source,
     versions.lease, versions.turn, versions.app, versions.recorded_at, artifacts.recent_at,
-    artifacts.seq, opened.at";
+    artifacts.seq, opened.at, folders.project";
 
 const NEWEST_VERSION: &str =
     "JOIN versions ON versions.artifact = artifacts.id AND versions.number = artifacts.newest";
 
 fn listed(row: &Row) -> Result<ListedArtifact, RecordsError> {
     let head = rows::head(row)?;
-    let opened_at_ms: Option<u64> = row.get(21)?;
-    let recent_at: u64 = row.get(19)?;
+    let opened_at_ms: Option<u64> = row.get(23)?;
+    let recent_at: u64 = row.get(21)?;
     Ok(ListedArtifact {
         id: head.id,
         owner: head.owner,
@@ -34,14 +34,19 @@ fn listed(row: &Row) -> Result<ListedArtifact, RecordsError> {
         chats: Vec::new(),
         change: head.change,
         version: head.newest,
-        file: rows::file(row, 11)?,
-        source: rows::source(row, 14)?,
-        recorded_at_ms: row.get(18)?,
+        file: rows::file(row, 13)?,
+        source: rows::source(row, 16)?,
+        recorded_at_ms: row.get(20)?,
         opened_at_ms,
-        place: LibraryPlace {
+        at: LibraryPlace {
             at: opened_at_ms.map_or(recent_at, |opened| opened.max(recent_at)),
-            seq: row.get(20)?,
+            seq: row.get(22)?,
         },
+        project: match head.place.project() {
+            Some(project) => Some(project.clone()),
+            None => folders::project(row.get(24)?)?,
+        },
+        place: head.place,
     })
 }
 
@@ -55,6 +60,7 @@ fn rows_of(
         &format!(
             "SELECT {LISTED} FROM artifacts {NEWEST_VERSION}
              LEFT JOIN opened ON opened.artifact = artifacts.id AND opened.person = ?
+             LEFT JOIN folders ON folders.id = artifacts.folder
              WHERE {condition} ORDER BY {order} LIMIT ?"
         ),
         args,
@@ -102,7 +108,7 @@ pub(super) fn walk(
                 "opened.at DESC, artifacts.seq DESC",
                 params![person, below.at, below.at, below.seq, limit],
             )?);
-            page.sort_by_key(|row| std::cmp::Reverse(row.place));
+            page.sort_by_key(|row| std::cmp::Reverse(row.at));
             page.truncate(walk.limit);
             page
         }
@@ -166,12 +172,15 @@ pub(super) fn facets(
     let found = tx.query(
         &format!(
             "SELECT artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
-                    links.conversation, versions.media_type, versions.app
+                    links.conversation, versions.media_type, versions.app, artifacts.folder,
+                    COALESCE(folders.project, artifacts.project)
              FROM artifacts {NEWEST_VERSION}
+             LEFT JOIN folders ON folders.id = artifacts.folder
              LEFT JOIN links ON links.artifact = artifacts.id
              WHERE {named}
              GROUP BY artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
-                      links.conversation, versions.media_type, versions.app
+                      links.conversation, versions.media_type, versions.app, artifacts.folder,
+                      COALESCE(folders.project, artifacts.project)
              LIMIT ?"
         ),
         params![holds, (bound.facets + 1) as u64],
@@ -194,6 +203,11 @@ pub(super) fn facets(
                     .map(ExtensionAppId::new)
                     .transpose()
                     .map_err(|_| corrupt("an app"))?,
+                folder: row
+                    .get::<Option<String>>(7)?
+                    .map(|text| folders::folder_id(&text))
+                    .transpose()?,
+                project: folders::project(row.get(8)?)?,
             })
         })
         .collect::<Result<_, _>>()

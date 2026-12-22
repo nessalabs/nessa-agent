@@ -1,6 +1,7 @@
 mod artifact;
 mod change;
 mod comments;
+mod folders;
 mod library;
 mod ports;
 mod store;
@@ -15,6 +16,9 @@ pub use change::{
     RemovedArtifact, UnlinkBy, VersionAsk, WriteRequest, WriteTarget, WritingChat, Written,
 };
 pub use comments::{CommentWrite, CommentWritten, CommentsRead, RepliesRead};
+pub use folders::{
+    Arrange, ArrangeAsk, Arranged, Folder, FolderAction, FolderAuditEntry, FolderWalk, ListedFolder,
+};
 pub use library::{
     FacetsBound, LibraryFacet, LibraryOrder, LibraryPage, LibraryPlace, LibraryWalk,
     ListedArtifact, Marked, OpenedMark,

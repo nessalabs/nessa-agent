@@ -6,7 +6,7 @@ use nessa_artifacts::{
         VersionAsk, WriteRequest, WriteTarget,
     },
     domain::{
-        BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
+        BlobName, Place, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
     },
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault, SqlArtifactRecords},
 };
@@ -1096,6 +1096,7 @@ async fn spec_artstore_015_owner_bytes_full() {
                 owner,
                 name: name("big.txt"),
                 fresh: fresh(),
+                place: Place::Top,
             },
             ..publish(1, "unused")
         };
@@ -1133,6 +1134,7 @@ async fn spec_artstore_015_every_app_of_an_owner_counts() {
                 owner: notes.clone(),
                 name: name(&format!("{number}.txt")),
                 fresh: fresh(),
+                place: Place::Top,
             };
             world.records.write(
                 ArtifactWrite {

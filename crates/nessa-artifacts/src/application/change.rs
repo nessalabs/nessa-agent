@@ -1,5 +1,5 @@
 use super::{ArtifactOwner, VersionDraft};
-use crate::domain::CommentId;
+use crate::domain::{CommentId, Place, ProjectId};
 use crate::domain::{WholeWriter, WriteAsk};
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -57,11 +57,13 @@ pub enum WriteTarget {
         owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
+        project: Option<ProjectId>,
     },
     Unlinked {
         owner: ArtifactOwner,
         name: ArtifactName,
         fresh: ArtifactId,
+        place: Place,
     },
     Artifact {
         id: ArtifactId,
@@ -201,12 +203,14 @@ pub enum AuditAction {
     NameTaken,
     Deleted,
     OwnerMoved,
+    Renamed,
+    Moved,
     ThreadResolved,
     ThreadReopened,
 }
 
 impl AuditAction {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Created,
         Self::Versioned,
         Self::Linked,
@@ -214,6 +218,8 @@ impl AuditAction {
         Self::NameTaken,
         Self::Deleted,
         Self::OwnerMoved,
+        Self::Renamed,
+        Self::Moved,
         Self::ThreadResolved,
         Self::ThreadReopened,
     ];
@@ -227,6 +233,8 @@ impl AuditAction {
             Self::NameTaken => "name_taken",
             Self::Deleted => "deleted",
             Self::OwnerMoved => "owner_moved",
+            Self::Renamed => "renamed",
+            Self::Moved => "moved",
             Self::ThreadResolved => "thread_resolved",
             Self::ThreadReopened => "thread_reopened",
         }
