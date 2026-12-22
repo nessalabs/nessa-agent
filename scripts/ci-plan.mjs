@@ -96,6 +96,8 @@ export const RUST_TEST_PACKAGES = [
   "nessa-cloud-sealing",
   "nessa-account-key-core",
   "nessa-account-key",
+  "nessa-copies-core",
+  "nessa-copies",
   "nessa-https-archives",
   "nessa-artifacts",
   "nessa-attachments",
