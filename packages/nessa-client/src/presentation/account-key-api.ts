@@ -18,29 +18,17 @@ import {
 import { checkedRequests } from "./checked-requests.js"
 
 export type AccountKeyApi = {
-  /** Read where this device stands. It never answers the key. */
   status(): Promise<AccountKeyStatus>
-  /** Make the person's first account key. Needs a recovery code on the vault. */
   create(params: AccountKeyRequestParams): Promise<AccountKeyChangeResult>
-  /** Ask the person's other devices to let this one in. */
   requestApproval(params: AccountKeyRequestParams): Promise<AccountKeyChangeResult>
-  /** Say here that both devices show the same number. */
   confirmRequest(params: AccountKeyConfirmParams): Promise<AccountKeyChangeResult>
-  /** Stop asking to be let in. */
   cancelRequest(params: AccountKeyRequestParams): Promise<AccountKeyChangeResult>
-  /** List devices that ask to be let in, once their number can be shown. */
   approvals(cursor?: string): Promise<AccountKeyApprovalsResult>
-  /** Let a device in with the number it shows. */
   approve(params: AccountKeyApproveParams): Promise<AccountKeyChangeResult>
-  /** Turn a device away. */
   deny(params: AccountKeyDenyParams): Promise<AccountKeyChangeResult>
-  /** Get the key back with the person's recovery code. */
   recover(params: AccountKeyRecoverParams): Promise<AccountKeyChangeResult>
-  /** List the devices that hold the key. */
   devices(cursor?: string): Promise<AccountKeyDevicesResult>
-  /** Take the key from a device and replace it. */
   removeDevice(params: AccountKeyRemoveDeviceParams): Promise<AccountKeyChangeResult>
-  /** Choose whether Nessa's servers can open the person's things. */
   setServerAccess(
     params: AccountKeySetServerAccessParams,
   ): Promise<AccountKeyChangeResult>

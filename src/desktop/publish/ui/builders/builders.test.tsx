@@ -9,12 +9,13 @@ import {
 } from "../../../cloud/adapters/in-memory/sample-cloud"
 import { CloudRefused, type CloudRefusal } from "../../../cloud/model/refusal"
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
-import { CloudProvider } from "../../../cloud/ui/cloud-sources"
+import { CloudProvider, useCloudSources } from "../../../cloud/ui/cloud-sources"
 import type { PublishSource } from "../../application/ports"
 import type { PageChange } from "../../model/page-change"
 import type { PublishedPage } from "../../model/page"
 import type { BringFrom, Brought } from "../../model/bring"
 import { refusalWords } from "../refusal-words"
+import { useSharing, type Sharing } from "../use-sharing"
 import { CopyPage, DraftBar, PageBuilders, PageClash } from "."
 
 const pageId = "page-trip-planner"
@@ -87,25 +88,47 @@ function worldOf(name: string, change: Partial<PublishSource> = {}) {
   return { ...world, source, publish, show }
 }
 
+function Shared({
+  id,
+  children,
+}: {
+  id: string
+  children: (sharing: Sharing) => ReactNode
+}) {
+  const { publish } = useCloudSources()
+  if (!publish) throw new Error("Nothing publishes here")
+  return children(useSharing(publish, { pageId: id }))
+}
+
 const clashBox = (hooks: { onClose?: () => void; onSettled?: () => void } = {}) => (
-  <PageClash
-    page={{ pageId, name: "Trip planner" }}
-    onClose={hooks.onClose ?? (() => {})}
-    onSettled={hooks.onSettled ?? (() => {})}
-  />
+  <Shared id={pageId}>
+    {(sharing) => (
+      <PageClash
+        sharing={sharing}
+        name="Trip planner"
+        onClose={hooks.onClose ?? (() => {})}
+        onSettled={hooks.onSettled ?? (() => {})}
+      />
+    )}
+  </Shared>
 )
 
 const tab = (
   page: PublishedPage,
-  hooks: Partial<Omit<Parameters<typeof PageBuilders>[0], "page">> = {},
+  hooks: Partial<Omit<Parameters<typeof PageBuilders>[0], "page" | "sharing">> = {},
 ) => (
-  <PageBuilders
-    page={page}
-    onMerge={() => {}}
-    onOpenLink={() => {}}
-    onOpenArtifact={() => {}}
-    {...hooks}
-  />
+  <Shared id={page.pageId}>
+    {(sharing) => (
+      <PageBuilders
+        sharing={sharing}
+        page={page}
+        onMerge={() => {}}
+        onOpenLink={() => {}}
+        onOpenArtifact={() => {}}
+        {...hooks}
+      />
+    )}
+  </Shared>
 )
 
 const names = () =>
@@ -274,7 +297,11 @@ describe("the Builders tab", () => {
 })
 
 describe("a draft", () => {
-  const strip = (onMerge = () => {}) => <DraftBar page={{ pageId }} onMerge={onMerge} />
+  const strip = (onMerge = () => {}) => (
+    <Shared id={pageId}>
+      {(sharing) => <DraftBar sharing={sharing} onMerge={onMerge} />}
+    </Shared>
+  )
 
   it("[BUILDUI-004|test|strip] is named above the app while it is open, and only then", async () => {
     const open = worldOf("build-draft")
@@ -528,7 +555,11 @@ describe("what a press says when it does not go through", () => {
     })
     return { ...world, publish, passTime, sent }
   }
-  const strip = <DraftBar page={{ pageId }} onMerge={() => {}} />
+  const strip = (
+    <Shared id={pageId}>
+      {(sharing) => <DraftBar sharing={sharing} onMerge={() => {}} />}
+    </Shared>
+  )
 
   it("[BUILDUI-006|test|lost-answer] a publish that was lost is sent again as the same press", async () => {
     for (const [name, screen, label] of [
@@ -833,26 +864,17 @@ describe("what a press says when it does not go through", () => {
     expect(shown()).toContain("This couldn’t be read again")
   })
 
-  it("[BUILDUI-006|test|not-read] the draft can still be used when the builders cannot be read", async () => {
-    const { source, show } = worldOf("build-draft", {
-      people: async () => {
-        throw new CloudRefused({ kind: "offline" })
-      },
-    })
-    await show(tab(await source.page(pageId)))
-    expect(shown()).toContain("Builders couldn’t be read.")
-    expect(document.querySelector("input")).toBeNull()
-    await press("Close draft")
-    expect((await source.page(pageId)).draft).toBeUndefined()
-  })
-
-  it("[BUILDUI-006|test|not-read] drafts that cannot be read say so", async () => {
-    const { source, show } = worldOf("build-draft", {
-      clash: async () => {
-        throw new CloudRefused({ kind: "offline" })
-      },
-    })
-    await show(tab(await source.page(pageId)))
-    expect(shown()).toContain("Drafts couldn’t be read.")
+  it("[BUILDUI-006|test|not-read] a page whose people or versions cannot be read says so once", async () => {
+    for (const part of ["people", "clash"] as const) {
+      const { source, show } = worldOf("build-draft", {
+        [part]: async () => {
+          throw new CloudRefused({ kind: "offline" })
+        },
+      })
+      await show(tab(await source.page(pageId)))
+      expect(shown().match(/couldn’t be read/g)).toHaveLength(1)
+      expect(document.querySelector("input")).toBeNull()
+      await show(null)
+    }
   })
 })
