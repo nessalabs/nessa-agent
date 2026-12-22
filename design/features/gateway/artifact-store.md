@@ -51,7 +51,9 @@ chat links to them.
   linking a document into a team's chat shows it there and does not let that
   chat's agent write to it by its name.
 - **A deletion owes its files.** The transaction that deletes an artifact keeps
-  the names of its files, and they are forgotten once the files are gone. A
+  the names of its files, and they are forgotten once the files are gone. Its
+  answer says whether any removed file, of this deletion or another, is still
+  there. A
   deletion sent again reads its first answer from the audit, so a lost answer
   loses neither the files nor which artifacts went.
 - **Reads see one moment.** `nessa-sql` gives a read transaction one snapshot,
@@ -95,7 +97,7 @@ chat links to them.
 - **ARTSTORE-009**: Once the store is told a chat is gone, it takes no write and no link from it. A deleted artifact has no version, link or file, and no write to it is taken. A deletion whose answer was lost gives it again, and removes the files still there.
   Model rules: gateway-artifact-links#GoneChatHoldsNothing, gateway-artifact-links#NothingAfterGone, gateway-artifact-store#DeletedStaysDeleted
   Required scenarios: a-write-from-a-deleted-chat-is-refused, nothing-is-written-to-a-deleted-artifact, a-deletion-whose-answer-was-lost-is-finished-by-its-retry
-- **ARTSTORE-010**: Every creation, version, link, unlink and deletion is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion). A deletion keeps an unlink for every chat it takes the artifact from.
+- **ARTSTORE-010**: Every creation, version, link, unlink, name taken by another artifact, change of owner and deletion is kept in the same transaction as the change with its artifact, what was there before and after, who did it and why (a request, or a chat's deletion). A deletion keeps an unlink for every chat it takes the artifact from.
   Required scenarios: each-change-is-kept-with-its-cause, a-deletion-names-every-chat-it-unlinked
 - **ARTSTORE-011**: The artifact's owner reads, writes and deletes it, with or without a chat. A person who may read a chat reads the artifacts it links to now, and loses that with the link or the share. Only the artifact's owner may link it, and only to a chat they may act in. Cedar decides each of these.
   Required scenarios: kept-artifact-is-listed-and-opened-after-chat-deleted, a-share-reads-only-through-a-live-link, only-the-owner-links
@@ -136,7 +138,10 @@ few hundred bytes, as the other audits do.
   and app erase; backup and restore. A write from a chat holds `OwnersSteady`
   from reading the chat's owner until the store answered, so no transfer comes
   between. Both crates join the test lists of CI, and the store's Postgres
-  tests join `store-contract.yml`. The session's artifact records, the
+  tests join `store-contract.yml`. A restored chat counts its deletions, so
+  that a second one is not answered with the first. A transfer sends its
+  notices from the chat's artifacts, because its own answer is empty the second
+  time. The session's artifact records, the
   comments database, the Library's own file and their state pages go away, and
   LIBRARY-001, -002, -003, -005, -006, -008, -011 and ARTIFACT-001, -008,
   -009, -010, -011, -018 are written again. ARTSTORE-011 to -014 hold from

@@ -1,7 +1,7 @@
 use crate::{
     placeholders::numbered,
     value::{values, Value},
-    Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
+    Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use bytes::{BufMut, BytesMut};
 use nessa_deployment::Fenced;
@@ -185,8 +185,8 @@ enum Command {
 }
 
 impl Engine for PostgresEngine {
-    fn transaction(&self, fenced: Option<Epoch>, body: Body<'_>) -> Result<(), SqlError> {
-        if self.read_only && fenced.is_some() {
+    fn transaction(&self, access: Access, body: Body<'_>) -> Result<(), SqlError> {
+        if self.read_only && matches!(access, Access::Fenced(_)) {
             return Err(SqlError::Invalid(READ_ONLY.into()));
         }
         let (commands, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Command>();
@@ -205,7 +205,7 @@ impl Engine for PostgresEngine {
                 }
             };
             let mut transaction = client.build_transaction();
-            if fenced.is_none() {
+            if access == Access::Snapshot {
                 transaction = transaction.isolation_level(IsolationLevel::RepeatableRead);
             }
             let transaction = match transaction.start().await {
@@ -220,7 +220,7 @@ impl Engine for PostgresEngine {
                     opened(&transaction, &schema, component, version).await?;
                 }
                 transaction.batch_execute(&search_path).await?;
-                if let Some(epoch) = fenced {
+                if let Access::Fenced(epoch) = access {
                     let answer = fence.check(&transaction, epoch).await?;
                     if !crate::fence_off() {
                         admitted(answer)?;

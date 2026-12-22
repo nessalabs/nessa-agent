@@ -1116,6 +1116,20 @@ async fn spec_artstore_006_a_name_of_another_owners_artifact_makes_a_new_one() {
             .unwrap();
         assert_ne!(teams.id, anns.id);
         assert_eq!(world.store.versions(anns.id).await.unwrap().len(), 1);
+        let taken = world.store.audit(anns.id).await.unwrap().pop().unwrap();
+        assert_eq!(
+            (taken.action, taken.conversation, taken.change, taken.before),
+            (
+                AuditAction::NameTaken,
+                Some(chat(2)),
+                3,
+                Some("plan.txt".into())
+            )
+        );
+        assert_eq!(
+            world.store.artifact(anns.id).await.unwrap().unwrap().change,
+            3
+        );
         let next = world
             .store
             .write(b"team 2".to_vec(), publish_as(2, "plan.txt", team()))

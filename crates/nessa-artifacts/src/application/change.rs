@@ -111,16 +111,18 @@ pub enum AuditAction {
     Versioned,
     Linked,
     Unlinked,
+    NameTaken,
     Deleted,
     OwnerMoved,
 }
 
 impl AuditAction {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Created,
         Self::Versioned,
         Self::Linked,
         Self::Unlinked,
+        Self::NameTaken,
         Self::Deleted,
         Self::OwnerMoved,
     ];
@@ -131,6 +133,7 @@ impl AuditAction {
             Self::Versioned => "versioned",
             Self::Linked => "linked",
             Self::Unlinked => "unlinked",
+            Self::NameTaken => "name_taken",
             Self::Deleted => "deleted",
             Self::OwnerMoved => "owner_moved",
         }

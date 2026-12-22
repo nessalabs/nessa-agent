@@ -2,7 +2,7 @@ use crate::application::{ArtifactBytes, BytesError};
 use crate::domain::BlobName;
 use async_trait::async_trait;
 use nessa_local_storage::{
-    create_directory, open_beneath, remove_file_beneath, sync_directory, OpenMode,
+    create_directory, is_replaced_file, open_beneath, remove_file_beneath, sync_directory, OpenMode,
 };
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
@@ -50,6 +50,7 @@ impl ArtifactFiles {
         .map_err(|error| BytesError::Unavailable(error.to_string()))?
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => BytesError::Missing,
+            _ if is_replaced_file(&error) => BytesError::Missing,
             _ => BytesError::Unavailable(error.to_string()),
         })
     }

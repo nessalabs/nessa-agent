@@ -344,10 +344,14 @@ impl State {
         let shown = Some(name.as_str().to_owned());
         self.keep(event, AuditAction::Created, changed, None, shown.clone());
         if let Some(conversation) = event.conversation {
-            for (_, link) in &mut self.links {
-                if &link.conversation == conversation && link.name.as_ref() == Some(&name) {
-                    link.name = None;
+            if let Some(other) = self.linked_as(conversation, &name) {
+                for (id, link) in &mut self.links {
+                    if id == &other && &link.conversation == conversation {
+                        link.name = None;
+                    }
                 }
+                let changed = self.bump(&other)?;
+                self.keep(event, AuditAction::NameTaken, changed, shown.clone(), None);
             }
             self.links.push((
                 fresh,

@@ -326,13 +326,16 @@ fn write(
         WriteTarget::Unlinked { .. } => None,
         WriteTarget::Artifact { id, .. } => Some(*id),
     };
-    let mut head = match &named {
+    let found = match &named {
         Some(id) => lock_artifact(tx, id)?,
         None => None,
     };
-    if let WriteTarget::Named { owner, .. } = &write.target {
-        head = head.filter(|head| &head.owner == owner);
-    }
+    let (mut head, others) = match (found, &write.target) {
+        (Some(found), WriteTarget::Named { owner, .. }) if &found.owner != owner => {
+            (None, Some(found))
+        }
+        (found, _) => (found, None),
+    };
     if let (
         WriteTarget::Artifact {
             id,
@@ -446,7 +449,7 @@ fn write(
                 added: true,
             }
         }
-        (WriteDecision::Create, None) => create(tx, write, file, &event)?,
+        (WriteDecision::Create, None) => create(tx, write, file, others.as_ref(), &event)?,
         (WriteDecision::Create, Some(_))
         | (WriteDecision::Unchanged { .. } | WriteDecision::Add { .. }, None) => {
             return Err(RecordsError::Refused(Refusal::NotFound))
@@ -460,6 +463,7 @@ fn create(
     tx: &mut dyn Tx,
     write: &ArtifactWrite,
     file: &StoredFile,
+    named: Option<&Head>,
     event: &Event<'_>,
 ) -> Result<Written, RecordsError> {
     let (conversation, owner, name, id) = match &write.target {
@@ -491,10 +495,20 @@ fn create(
     let changed = Changed { id: *id, change: 1 };
     event.keep(tx, AuditAction::Created, changed, None, Some(name.as_str()))?;
     if let Some(conversation) = conversation {
-        tx.execute(
-            "UPDATE links SET name = NULL WHERE conversation = ? AND name = ?",
-            params![conversation.to_string(), name.as_str()],
-        )?;
+        if let Some(other) = named {
+            tx.execute(
+                "UPDATE links SET name = NULL WHERE conversation = ? AND artifact = ?",
+                params![conversation.to_string(), other.id.to_string()],
+            )?;
+            let changed = bump(tx, other)?;
+            event.keep(
+                tx,
+                AuditAction::NameTaken,
+                changed,
+                Some(name.as_str()),
+                None,
+            )?;
+        }
         insert_link(
             tx,
             conversation,
