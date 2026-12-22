@@ -120,7 +120,7 @@ export function nessaCloudDetail(
   status: NessaCloudStatus | undefined,
   unread: boolean,
   defaultDetail: string,
-  plan?: string | null,
+  plan?: string,
 ): string {
   if (unread) return defaultDetail
   if (status === undefined) return "Checking…"
@@ -133,10 +133,8 @@ export function nessaCloudDetail(
       : "Finish signing in in your browser."
   }
   if (status.state === "connected" && status.account) {
-    const shown = plan === undefined ? tierLabel(status.account.tier) : plan
-    return ["Connected as " + accountLabel(status.account), shown]
-      .filter((each) => each !== null)
-      .join(" · ")
+    const account = `Connected as ${accountLabel(status.account)}`
+    return plan === undefined ? account : `${account} · ${plan}`
   }
   return defaultDetail
 }

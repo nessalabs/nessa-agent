@@ -16,7 +16,10 @@ use url::Url;
 use zeroize::Zeroizing;
 
 use crate::nessa_cloud::domain::{AdmissionToken, CloudTier};
-use crate::nessa_cloud::infrastructure::{parse_service_base, CloudGatewayIdentity};
+use crate::nessa_cloud::infrastructure::{
+    bounded_body, parse_service_base, service_client, CloudGatewayIdentity, UnreadBody,
+    SERVICE_ANSWERS_WITHIN,
+};
 use crate::nessa_cloud::webhooks::application::{
     ControlPlaneError, HooksControlClient, HooksInboxStream, HooksStreamConnector,
     RegisteredRemoteHook, SealedInboxDelivery, StreamError,
@@ -39,12 +42,7 @@ impl SignedHooksHttpClient {
         identity: Arc<CloudGatewayIdentity>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, ControlPlaneError> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let http = reqwest::Client::builder()
-            .user_agent("Nessa-Hooks-Client")
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let http = service_client("Nessa-Hooks-Client", SERVICE_ANSWERS_WITHIN)
             .map_err(|_| ControlPlaneError::UpstreamUnavailable)?;
         Ok(Self {
             http,
@@ -175,21 +173,13 @@ fn classify_control_refusal(status: u16, code: Option<&str>, error: &str) -> Con
     ControlPlaneError::UpstreamUnavailable
 }
 
-async fn bounded_response_bytes(
-    mut response: reqwest::Response,
-) -> Result<Vec<u8>, ControlPlaneError> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+async fn bounded_response_bytes(response: reqwest::Response) -> Result<Vec<u8>, ControlPlaneError> {
+    bounded_body(response, MAX_CONTROL_RESPONSE_BYTES)
         .await
-        .map_err(|_| ControlPlaneError::UpstreamUnavailable)?
-    {
-        if chunk.len() > MAX_CONTROL_RESPONSE_BYTES - bytes.len() {
-            return Err(ControlPlaneError::InvalidResponse);
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+        .map_err(|unread| match unread {
+            UnreadBody::Lost => ControlPlaneError::UpstreamUnavailable,
+            UnreadBody::TooLarge => ControlPlaneError::InvalidResponse,
+        })
 }
 
 fn build_endpoint_url(base_raw: &str, relative: &str) -> Result<(Url, String), ControlPlaneError> {
