@@ -8,4 +8,4 @@ To take newer ones, run this in a checkout of nessa-pages:
 cp packages/app-script/built/moved-copy.js packages/app-script/built/moved-copy-examples.json <this repository>/crates/nessa-shared-docs/app-script/
 ```
 
-`src/infrastructure/app_moving.rs` runs the script. Its test gives it every example and expects the exact bytes the example names.
+`src/infrastructure/app_script.rs` runs the script. Its test gives it every example and expects the exact bytes the example names.
