@@ -347,7 +347,7 @@ impl StandInCloud {
                 let _ = work(&mut self.lock(), &self.keys);
                 std::future::pending().await
             }
-            Some(Fault::HangBefore | Fault::Slow) | None => work(&mut self.lock(), &self.keys),
+            Some(Fault::HangBefore | Fault::Slow(_)) | None => work(&mut self.lock(), &self.keys),
         }
     }
 }

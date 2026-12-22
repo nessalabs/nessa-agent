@@ -142,6 +142,25 @@ async fn an_empty_or_huge_newest_version_fails() {
     let copied = Some(ArtifactCopyState::Copied);
     assert_eq!(world.state(&copies, "was empty").await, copied);
     assert_eq!(copies.status().await.unwrap().failed, 2);
+    let events = world.causes().await.len();
+    for _ in 0..3 {
+        world.clock.advance(7 * 60 * 60 * 1000);
+        settle(&copies).await;
+    }
+    assert_eq!(copies.status().await.unwrap().failed, 2);
+    assert_eq!(world.causes().await.len(), events);
+}
+
+#[tokio::test]
+async fn a_copy_may_be_there_from_before_the_first_request() {
+    let world = World::new();
+    let copies = turn_on(&world).await;
+    world.source.write(PERSON, "a", vec![1]);
+    world.cloud.faults.always(Fault::Refuse);
+    copies.work().await;
+    let item = nessa_copies::application::CopiesStore::item(&*world.store, ME, "a");
+    let there = item.await.unwrap().fact.there;
+    assert_eq!(there, nessa_copies_core::artifact::There::Maybe);
 }
 
 #[tokio::test]
@@ -411,20 +430,29 @@ async fn artifacts_that_cannot_be_read_do_not_hold_up_the_others() {
 
 #[tokio::test]
 async fn copies_restored_from_a_backup_are_brought_up_to_date() {
+    for missed in [1, 2] {
+        restored_after(missed).await;
+    }
+}
+
+async fn restored_after(missed: usize) {
     let world = World::new();
     world.source.write(PERSON, "a", b"one".to_vec());
     let copies = turn_on(&world).await;
     let backup = world.cloud.backup();
-    for text in ["two", "three"] {
-        world.source.write(PERSON, "a", text.into());
+    for _ in 0..missed {
+        world.source.write(PERSON, "a", b"next".to_vec());
         settle(&copies).await;
     }
-    assert_eq!(world.says(DESK, "a"), Some(3));
+    assert_eq!(world.says(DESK, "a"), Some(1 + missed as u64));
     world.cloud.restore(backup);
     world.clock.advance(7 * 60 * 60 * 1000);
     settle(&copies).await;
     assert_eq!(world.says(DESK, "a"), Some(2));
-    assert_eq!(world.cloud.copy_at(DESK, "a").unwrap().parts.len(), 3);
+    assert_eq!(
+        world.cloud.copy_at(DESK, "a").unwrap().parts.len(),
+        1 + missed
+    );
     let calls = world.cloud.parts_sent();
     world.clock.advance(7 * 60 * 60 * 1000);
     settle(&copies).await;

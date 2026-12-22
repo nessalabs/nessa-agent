@@ -231,7 +231,14 @@ pub trait CopiesStore: Send + Sync {
 
     async fn saw(&self, place: &Place, revision: u64) -> Result<bool, StoreProblem>;
 
-    async fn made(&self, place: &Place, revision: u64) -> Result<(), StoreProblem>;
+    async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem>;
+
+    async fn made(
+        &self,
+        place: &Place,
+        revision: u64,
+        instead_of: Option<u64>,
+    ) -> Result<(), StoreProblem>;
 
     async fn newest_seen(
         &self,

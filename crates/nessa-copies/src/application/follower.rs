@@ -372,14 +372,15 @@ impl Copies {
         (trouble, cause): (Trouble, &'static str),
     ) -> Result<(), Halt> {
         let item = self.ports.store.item(account, artifact).await?;
+        let is_new = item.fact.trouble != Some(trouble);
+        let note = is_new.then(|| self.note(By::Gateway, Cause::Refused(cause)));
         let item = Item {
             fact: item.fact.troubled(trouble),
             ..item
         };
-        let note = self.note(By::Gateway, Cause::Refused(cause));
         self.ports
             .store
-            .write_item(account, run, &item, None, Some(note))
+            .write_item(account, run, &item, None, note)
             .await?;
         Ok(())
     }

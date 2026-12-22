@@ -105,6 +105,7 @@ impl Copies {
             return Ok(());
         };
         let service = &self.ports.service;
+        let seen = self.ports.store.seen(place).await?;
         let started = service
             .start_copy(&signed_in, place, run, &self.request_id()?)
             .await?;
@@ -140,7 +141,7 @@ impl Copies {
                 parts,
             )
             .await?;
-        self.save_twice(&signed_in, place, &save).await
+        self.save_twice(&signed_in, place, &save, seen).await
     }
 
     async fn seal_parts(
@@ -165,7 +166,7 @@ impl Copies {
                 digest: &part.digest,
                 sealed: &sealed,
             };
-            service.put_part(signed_in, place, new).await?;
+            self.put_twice(signed_in, place, new).await?;
             parts.push(part);
         }
         Ok(parts)

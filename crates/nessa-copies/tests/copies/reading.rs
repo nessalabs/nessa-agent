@@ -218,7 +218,9 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     let laptop = laptop(&desk);
     let reader = Arc::new(laptop.reader());
     let seen = laptop.store.faults.calls();
-    desk.keys.faults.break_next(1, Fault::Slow);
+    desk.keys
+        .faults
+        .break_next(1, Fault::Slow(std::time::Duration::from_secs(30)));
     let reading = tokio::spawn({
         let reader = reader.clone();
         async move { reader.read(DESK, "a", 1, 0).await }
@@ -227,7 +229,10 @@ async fn a_read_under_way_puts_nothing_back_after_forgetting() {
     assert_eq!(laptop.store.faults.calls(), seen);
     reader.forget();
     assert_eq!(reading.await.unwrap().unwrap(), b"x");
-    desk.keys.answer_with(Some(KeyProblem::VaultLocked));
-    let locked = reader.read(DESK, "a", 1, 0).await;
-    assert_eq!(locked, Err(ReadProblem::VaultLocked));
+    for calls in [2, 1] {
+        let before = (desk.keys.faults.calls(), desk.cloud.faults.calls());
+        reader.read(DESK, "a", 1, 0).await.unwrap();
+        let after = (desk.keys.faults.calls(), desk.cloud.faults.calls());
+        assert_eq!((after.0 - before.0, after.1 - before.1), (calls, calls));
+    }
 }

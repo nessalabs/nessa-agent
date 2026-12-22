@@ -17,6 +17,7 @@ pub struct CopyFact {
     pub there: There,
     pub says: Option<u64>,
     pub trouble: Option<Trouble>,
+    pub again: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,6 +40,9 @@ impl CopyFact {
     }
 
     fn gave_up_on(&self, change: u64) -> bool {
+        if self.again {
+            return false;
+        }
         match self.trouble {
             Some(Trouble::Failed { change: tried } | Trouble::Full { change: tried }) => {
                 tried == change
@@ -62,6 +66,7 @@ impl CopyFact {
             there: There::Leaving,
             says: None,
             trouble: None,
+            again: false,
         }
     }
 
@@ -70,6 +75,7 @@ impl CopyFact {
             there: There::Maybe,
             says: Some(change),
             trouble: None,
+            again: false,
         }
     }
 
@@ -80,6 +86,7 @@ impl CopyFact {
     pub fn troubled(self, trouble: Trouble) -> Self {
         Self {
             trouble: Some(trouble),
+            again: false,
             ..self
         }
     }
@@ -92,7 +99,8 @@ impl CopyFact {
         Self {
             there,
             says: self.says.filter(|_| in_cloud),
-            trouble: None,
+            trouble: self.trouble,
+            again: self.trouble.is_some(),
         }
     }
 }

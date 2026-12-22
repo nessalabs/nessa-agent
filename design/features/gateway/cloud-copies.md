@@ -71,7 +71,9 @@ the copies of a computer that is off.
   be there is removed. A copy older than the one this computer made last counts as
   missing, so a cloud restored from a backup is brought up to date. Other devices
   that saw a newer copy than the backup's can't read it until the computer has
-  caught up past what they saw.
+  caught up past what they saw. While copies are off the gateway doesn't ask the
+  cloud anything, so copies that a restored backup brings back after turning off stay
+  until they are turned on and off again. Nessa Cloud must not restore stopped shelves.
 
 ## Requirements
 
@@ -87,7 +89,7 @@ the copies of a computer that is off.
 - **COPY-004**: Copies stopped from another device turn off here too, and stay off until the person turns them on.
   Model rules: gateway-copy-standing#StoppedElsewhereStays
   Required scenarios: stopped-elsewhere
-- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request from before the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
+- **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent and copies can't be turned on; a request asked before or during the sign-out changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
   Model rules: gateway-copy-standing#SignedOutIsOwed, gateway-copy-standing#LeavingOnlyStops, gateway-copy-standing#OnlyTheSignedIn, gateway-copy-standing#OwedStopsEnd
   Required scenarios: sign-out-offline, sign-out-while-starting, switched-account, sign-out-without-record, a-start-too-old-to-repeat, owed-stop-on-sign-in, another-account, turned-on-while-signing-out, lock-again-while-signing-out, requests-that-hang
 - **COPY-006**: Only artifacts of the person who turned copies on are sent, and only sealed.
@@ -107,7 +109,7 @@ the copies of a computer that is off.
   Required scenarios: replaced-while-reading, removed-while-reading
 - **COPY-013**: Locking copies again for a new key keeps what each copy says, takes its turn with ordinary sends, and works for copies of a computer that is off. It saves only over the revision it read, and stops when the copy is gone.
   Required scenarios: sealed-again, signed-again, lock-again-meets-a-new-version, lock-again-meets-a-removal
-- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, stopping, and their failures are recorded with who asked and why. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
+- **COPY-014**: Turning copies on or off, leaving an artifact out, removing a copy, stopping, and their failures are recorded with who asked and why, a failure once until something changes. A change that can't be recorded isn't made. The change and its record are one write. When a sign-out can't be written, it finishes, and the stop is recorded as that person's as soon as the store works again. After a restart in between, it is recorded as `not_signed_in` without a person.
   Required scenarios: each-change-is-recorded, no-record-no-change, failed-stop-recorded-once, unwritten-sign-out
 - **COPY-015**: The same request sent again gives the first answer. The same id with another change is refused `request_conflict`.
   Required scenarios: the-same-request, reused-request
@@ -133,7 +135,7 @@ With `a` artifacts and `p` parts of one (at most 256): following is O(a) time in
 pages of 200, with one page in memory. Comparing with the cloud's list, at the
 start and every 6 hours, is O(a) time and memory in pages of 50 from the cloud, and
 gives up after 2,000 pages or a cursor that repeats. Sending one artifact is O(p) time and one part of
-8 MiB in memory. Choosing its files is O(v) for its `v` versions, at most 200.
+8 MiB in memory. A part may take 10 minutes to send, and is sent twice before the artifact waits. Choosing its files is O(v) for its `v` versions, at most 200.
 Reading a piece costs at most two parts, and the last one is kept.
 
 ## Plan
@@ -174,3 +176,7 @@ Reading a piece costs at most two parts, and the last one is kept.
   shut. `application/door.rs` does now, and `LeavingOnlyStops` states it. The other
   causes were three places deciding whether to trust a copy, one artifact holding up
   all others, and an older copy after a restore counting as there.
+- The second review found that a change asked during a sign-out could still land after
+  it, that one failed store call ended a sign-out before its first try, and that a part
+  had to be sent within 30 seconds. A pass can't be had while the door is shut now,
+  leaving an artifact out goes through the door too, and each try covers the write.

@@ -35,6 +35,7 @@ CREATE TABLE items(
     says INTEGER,
     trouble TEXT CHECK(trouble IN ('failed', 'full')),
     tried INTEGER,
+    again INTEGER NOT NULL CHECK(again IN (0, 1)),
     left_out INTEGER NOT NULL CHECK(left_out IN (0, 1)),
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
@@ -80,6 +81,7 @@ CREATE TABLE items(
     says bigint,
     trouble text CHECK(trouble IN ('failed', 'full')),
     tried bigint,
+    again bigint NOT NULL CHECK(again IN (0, 1)),
     left_out bigint NOT NULL CHECK(left_out IN (0, 1)),
     PRIMARY KEY(account, artifact));
 CREATE TABLE receipts(
@@ -175,7 +177,7 @@ fn read_standing(row: &Row) -> Result<AccountStanding, Failure> {
     })
 }
 
-const ITEM_COLUMNS: &str = "artifact, key_id, there, says, trouble, tried, left_out";
+const ITEM_COLUMNS: &str = "artifact, key_id, there, says, trouble, tried, again, left_out";
 
 fn read_item(row: &Row) -> Result<Item, Failure> {
     let there = match row.get::<String>(2)?.as_str() {
@@ -200,8 +202,9 @@ fn read_item(row: &Row) -> Result<Item, Failure> {
             there,
             says: row.get(3)?,
             trouble,
+            again: row.get(6)?,
         },
-        left_out: row.get(6)?,
+        left_out: row.get(7)?,
     })
 }
 
@@ -323,13 +326,13 @@ fn change_standing(tx: &mut dyn Tx, change: &StandingChange) -> Result<AccountSt
         FactsChange::Keep => {}
         FactsChange::ForgetWhatTheySay => {
             tx.execute(
-                "UPDATE items SET says = NULL, trouble = NULL, tried = NULL WHERE account = ?",
+                "UPDATE items SET says = NULL, trouble = NULL, tried = NULL, again = 0 WHERE account = ?",
                 params![to.account],
             )?;
         }
         FactsChange::ForgetCopies => {
             tx.execute(
-                "UPDATE items SET there = 'no', says = NULL, trouble = NULL, tried = NULL
+                "UPDATE items SET there = 'no', says = NULL, trouble = NULL, tried = NULL, again = 0
                  WHERE account = ?",
                 params![to.account],
             )?;
@@ -377,11 +380,12 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
         Some(Trouble::Full { change }) => (Some("full"), Some(change)),
     };
     tx.execute(
-        "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried, left_out)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO items(account, artifact, key_id, there, says, trouble, tried,
+             again, left_out)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(account, artifact) DO UPDATE SET key_id = excluded.key_id,
              there = excluded.there, says = excluded.says, trouble = excluded.trouble,
-             tried = excluded.tried, left_out = excluded.left_out",
+             tried = excluded.tried, again = excluded.again, left_out = excluded.left_out",
         params![
             account,
             item.artifact,
@@ -390,6 +394,7 @@ fn put_item(tx: &mut dyn Tx, account: &str, item: &Item) -> Result<(), Failure> 
             item.fact.says,
             trouble,
             tried,
+            item.fact.again,
             item.left_out
         ],
     )?;
@@ -575,15 +580,42 @@ impl CopiesStore for SqlCopies {
         .await
     }
 
-    async fn made(&self, place: &Place, revision: u64) -> Result<(), StoreProblem> {
+    async fn seen(&self, place: &Place) -> Result<Option<u64>, StoreProblem> {
+        let place = place.clone();
+        self.run(move |store| {
+            store.read(|tx| {
+                let row = tx.query_opt(
+                    "SELECT revision FROM seen WHERE owner = ? AND gateway = ? AND artifact = ?",
+                    params![place.owner, place.gateway, place.artifact],
+                )?;
+                Ok(row.map(|row| row.get(0)).transpose()?)
+            })
+        })
+        .await
+    }
+
+    async fn made(
+        &self,
+        place: &Place,
+        revision: u64,
+        instead_of: Option<u64>,
+    ) -> Result<(), StoreProblem> {
+        let instead_of = instead_of.unwrap_or_default();
         let place = place.clone();
         self.run(move |store| {
             store.write(|tx| {
                 tx.execute(
                     "INSERT INTO seen(owner, gateway, artifact, revision) VALUES (?, ?, ?, ?)
                      ON CONFLICT(owner, gateway, artifact) DO UPDATE
-                         SET revision = excluded.revision",
-                    params![place.owner, place.gateway, place.artifact, revision],
+                         SET revision = excluded.revision
+                         WHERE seen.revision <= excluded.revision OR seen.revision = ?",
+                    params![
+                        place.owner,
+                        place.gateway,
+                        place.artifact,
+                        revision,
+                        instead_of
+                    ],
                 )?;
                 Ok(())
             })

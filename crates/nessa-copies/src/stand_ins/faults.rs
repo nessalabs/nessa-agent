@@ -1,8 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-const SLOW: Duration = Duration::from_secs(30);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Refuse,
@@ -11,7 +9,7 @@ pub enum Fault {
     Malformed,
     HangBefore,
     HangAfter,
-    Slow,
+    Slow(Duration),
 }
 
 #[derive(Default)]
@@ -64,8 +62,8 @@ impl Faults {
         };
         match fault {
             Some(Fault::HangBefore) => std::future::pending().await,
-            Some(Fault::Slow) => {
-                nessa_timer::clock::sleep(SLOW).await;
+            Some(Fault::Slow(wait)) => {
+                nessa_timer::clock::sleep(wait).await;
                 None
             }
             fault => fault,

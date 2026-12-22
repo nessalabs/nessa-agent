@@ -4,9 +4,16 @@ use tokio::sync::{watch, Mutex, MutexGuard};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Sign {
-    is_shut: bool,
+    departures: u32,
+    waits_for_sign_in: bool,
     shuts: u64,
     interruptions: u64,
+}
+
+impl Sign {
+    fn is_shut(&self) -> bool {
+        self.departures > 0 || self.waits_for_sign_in
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +27,14 @@ pub(super) struct Pass(u64);
 
 pub(super) struct Turn<'a> {
     _held: MutexGuard<'a, ()>,
+}
+
+pub(super) struct Departure<'a>(&'a Door);
+
+impl Drop for Departure<'_> {
+    fn drop(&mut self) {
+        self.0.sign.send_modify(|sign| sign.departures -= 1);
+    }
 }
 
 pub(super) struct Door {
@@ -37,16 +52,20 @@ impl Door {
         }
     }
 
-    pub(super) fn shut(&self) {
+    pub(super) fn shut(&self) -> Departure<'_> {
         self.sign.send_modify(|sign| {
-            sign.is_shut = true;
+            sign.departures += 1;
+            sign.waits_for_sign_in = true;
             sign.shuts += 1;
         });
+        Departure(self)
     }
 
     pub(super) fn open(&self) {
         self.sign.send_modify(|sign| {
-            sign.is_shut = false;
+            if sign.departures == 0 {
+                sign.waits_for_sign_in = false;
+            }
             sign.interruptions += 1;
         });
     }
@@ -55,13 +74,17 @@ impl Door {
         self.sign.send_modify(|sign| sign.interruptions += 1);
     }
 
-    pub(super) fn pass(&self) -> Pass {
-        Pass(self.sign.borrow().shuts)
+    pub(super) fn pass(&self) -> Result<Pass, Halt> {
+        let sign = *self.sign.borrow();
+        if sign.is_shut() {
+            return Err(Halt::Leaving);
+        }
+        Ok(Pass(sign.shuts))
     }
 
     pub(super) async fn turn(&self, wanted: For) -> Result<Turn<'_>, Halt> {
         let held = self.turn.lock().await;
-        if wanted == For::Work && self.sign.borrow().is_shut {
+        if wanted == For::Work && self.sign.borrow().is_shut() {
             return Err(Halt::Leaving);
         }
         Ok(Turn { _held: held })
@@ -70,7 +93,7 @@ impl Door {
     pub(super) async fn decide(&self, pass: Pass) -> Result<Turn<'_>, Halt> {
         let held = self.deciding.lock().await;
         let sign = *self.sign.borrow();
-        if sign.is_shut || sign.shuts != pass.0 {
+        if sign.is_shut() || sign.shuts != pass.0 {
             return Err(Halt::Leaving);
         }
         Ok(Turn { _held: held })
@@ -91,7 +114,7 @@ impl Door {
         &self,
         work: impl Future<Output = Result<T, Halt>>,
     ) -> Result<T, Halt> {
-        self.until(|sign| sign.is_shut, work).await
+        self.until(Sign::is_shut, work).await
     }
 
     async fn until<T>(
@@ -100,7 +123,7 @@ impl Door {
         work: impl Future<Output = Result<T, Halt>>,
     ) -> Result<T, Halt> {
         let mut sign = self.sign.subscribe();
-        if sign.borrow_and_update().is_shut {
+        if sign.borrow_and_update().is_shut() {
             return Err(Halt::Leaving);
         }
         let over = async {
@@ -109,7 +132,7 @@ impl Door {
                     return Halt::Interrupted;
                 }
                 let now = *sign.borrow_and_update();
-                if now.is_shut {
+                if now.is_shut() {
                     return Halt::Leaving;
                 }
                 if is_over(&now) {

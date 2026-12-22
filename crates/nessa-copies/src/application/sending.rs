@@ -22,6 +22,7 @@ struct Attempt<'a> {
     run: u64,
     number: u64,
     revision: Option<u64>,
+    seen: Option<u64>,
     key: CopyKey,
 }
 
@@ -156,6 +157,7 @@ impl Copies {
             answer => answer?,
         };
         let place = Self::place(signed_in, &item.artifact);
+        let seen = self.ports.store.seen(&place).await?;
         let started = self
             .ports
             .service
@@ -172,6 +174,7 @@ impl Copies {
                 run,
                 number: started.attempt,
                 revision: started.revision,
+                seen,
                 key,
             };
             self.save(&attempt, &now, &groups, earlier.as_ref()).await?;
@@ -300,11 +303,23 @@ impl Copies {
             digest: &part.digest,
             sealed: &sealed,
         };
-        self.ports
-            .service
-            .put_part(attempt.signed_in, &attempt.place, new)
+        self.put_twice(attempt.signed_in, &attempt.place, new)
             .await?;
         Ok(part)
+    }
+
+    pub(super) async fn put_twice(
+        &self,
+        signed_in: &SignedIn,
+        place: &Place,
+        part: NewPart<'_>,
+    ) -> Result<(), Halt> {
+        let service = &self.ports.service;
+        let mut answer = service.put_part(signed_in, place, part).await;
+        if matches!(answer, Err(CloudProblem::Unavailable)) {
+            answer = service.put_part(signed_in, place, part).await;
+        }
+        Ok(answer?)
     }
 
     async fn save_groups(
@@ -325,7 +340,7 @@ impl Copies {
                 parts,
             )
             .await?;
-        self.save_twice(attempt.signed_in, &attempt.place, &save)
+        self.save_twice(attempt.signed_in, &attempt.place, &save, attempt.seen)
             .await
     }
 
@@ -376,6 +391,7 @@ impl Copies {
         signed_in: &SignedIn,
         place: &Place,
         save: &SaveCopyRequest,
+        seen: Option<u64>,
     ) -> Result<(), Halt> {
         let service = &self.ports.service;
         let mut answer = service.save_copy(signed_in, place, save).await;
@@ -390,7 +406,7 @@ impl Copies {
         if !is_ours {
             return Err(CloudProblem::Malformed.into());
         }
-        self.ports.store.made(place, revision).await?;
+        self.ports.store.made(place, revision, seen).await?;
         Ok(())
     }
 }

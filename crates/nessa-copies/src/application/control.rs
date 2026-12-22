@@ -91,6 +91,20 @@ impl From<StatusProblem> for ChangeProblem {
     }
 }
 
+struct Nudge<'a> {
+    copies: &'a Copies,
+    drops_work: bool,
+}
+
+impl Drop for Nudge<'_> {
+    fn drop(&mut self) {
+        if self.drops_work {
+            self.copies.door.interrupt();
+        }
+        self.copies.wake();
+    }
+}
+
 impl Copies {
     pub async fn set(
         &self,
@@ -98,7 +112,11 @@ impl Copies {
         request: &str,
         on: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
-        let pass = self.door.pass();
+        let pass = self.door.pass()?;
+        let nudge = Nudge {
+            copies: self,
+            drops_work: !on,
+        };
         let signed_in = self.signed_in().await?;
         self.write_sign_outs().await?;
         let request = CopyRequest {
@@ -113,6 +131,7 @@ impl Copies {
             }
             self.decide(pass, &signed_in, by, request, on).await?;
         }
+        drop(nudge);
         Ok(self.status().await?)
     }
 
@@ -123,6 +142,7 @@ impl Copies {
         artifact: &str,
         copy: bool,
     ) -> Result<CopiesStatus, ChangeProblem> {
+        let pass = self.door.pass()?;
         let signed_in = self.signed_in().await?;
         let what = if copy { "copy" } else { "leave_out" };
         let request = CopyRequest {
@@ -136,6 +156,7 @@ impl Copies {
                 .change_of(&by.principal, artifact)
                 .await?
                 .ok_or(ChangeProblem::ArtifactNotFound)?;
+            let _deciding = self.door.decide(pass).await?;
             let note = self.note(By::Person(by), Cause::Asked);
             self.ports
                 .store
@@ -147,7 +168,7 @@ impl Copies {
     }
 
     pub async fn departing(&self, signed_in: &SignedIn, by: ByPerson) {
-        self.door.shut();
+        let _departure = self.door.shut();
         let note = self.note(By::Person(by), Cause::SignedOut);
         self.memory()
             .signed_out
@@ -190,10 +211,12 @@ impl Copies {
 
     async fn leave(&self, signed_in: &SignedIn) -> Result<(), Halt> {
         self.door.last_decision().await;
-        self.write_sign_outs().await?;
         let mut halt = Halt::Again;
         for tried in 1..=LEAVING_TRIES {
-            let stop = self.stop_now(For::Leaving, signed_in);
+            let stop = async {
+                self.write_sign_outs().await?;
+                self.stop_now(For::Leaving, signed_in).await
+            };
             match nessa_timer::clock::timeout(ONE_TRY_LASTS, stop).await {
                 Ok(Ok(())) => return Ok(()),
                 Ok(Err(failed)) => halt = failed,
@@ -272,13 +295,7 @@ impl Copies {
                 )
                 .await
             {
-                Ok(_) => {
-                    if !on {
-                        self.door.interrupt();
-                    }
-                    self.wake();
-                    return Ok(());
-                }
+                Ok(_) => return Ok(()),
                 Err(Halt::Moved) => {
                     if self.ports.store.was_asked(&request).await? {
                         return Ok(());

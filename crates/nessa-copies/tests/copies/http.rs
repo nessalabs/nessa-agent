@@ -1,11 +1,12 @@
 use crate::served::{refusal, router, serve, Served};
 use crate::world::{by, content, settle, World, DESK, LAPTOP, ME, PERSON};
 use axum::Router;
-use nessa_copies::application::{Copies, CopyReader, CopyService};
+use nessa_copies::application::{Copies, CopyReader, CopyService, NewPart};
 use nessa_copies::domain::{CloudProblem, Place, SignedIn};
 use nessa_copies::infrastructure::HttpCopyService;
 use nessa_copies::stand_ins::StandInSignIns;
 use std::sync::Arc;
+use std::time::Duration;
 
 fn over_http(served: &Served, gateway: &str) -> SignedIn {
     SignedIn {
@@ -122,4 +123,31 @@ async fn ids_stay_inside_their_part_of_the_address() {
     assert_eq!(String::from_utf8(path).unwrap(), expected);
     assert!(part("..").await.is_err());
     assert!(part("").await.is_err());
+}
+
+#[tokio::test]
+async fn a_part_may_take_longer_than_an_answer() {
+    let slowly = || async {
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        "{\"items\":[]}"
+    };
+    let router = Router::new().fallback(slowly);
+    let served = serve(router).await;
+    let service = HttpCopyService::answering_within(Duration::from_millis(200)).unwrap();
+    let desk = over_http(&served, DESK);
+    let answer = service.shelves(&desk, None).await;
+    assert_eq!(answer.unwrap_err(), CloudProblem::Unavailable);
+    let there = Place {
+        owner: ME.into(),
+        gateway: DESK.into(),
+        artifact: "a".into(),
+    };
+    let part = NewPart {
+        run: 1,
+        attempt: 1,
+        key_version: 1,
+        digest: "sha256:0",
+        sealed: b"sealed",
+    };
+    service.put_part(&desk, &there, part).await.unwrap();
 }

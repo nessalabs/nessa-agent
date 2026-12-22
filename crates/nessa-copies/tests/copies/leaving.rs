@@ -4,6 +4,8 @@ use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 use std::time::Duration;
 
+const SLOW: Fault = Fault::Slow(Duration::from_secs(30));
+
 fn runs(copies: &Arc<nessa_copies::application::Copies>) -> tokio::task::JoinHandle<()> {
     let copies = copies.clone();
     tokio::spawn(async move { copies.run().await })
@@ -112,7 +114,7 @@ async fn nobody_turns_copies_on_while_signing_out() {
 async fn a_question_from_before_the_sign_out_changes_nothing_after_it() {
     let world = World::new();
     let copies = Arc::new(world.copies());
-    world.keys.faults.break_next(1, Fault::Slow);
+    world.keys.faults.break_next(1, SLOW);
     let asking = tokio::spawn({
         let copies = copies.clone();
         async move { copies.set(by(), "on", true).await }
@@ -169,4 +171,108 @@ async fn a_stop_that_fails_is_recorded_once() {
             "copies: stopping -> off (cloud_answered)",
         ]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_from_during_the_sign_out_changes_nothing_after_it() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = Arc::new(turn_on(&world).await);
+    copies.set_artifact(by(), "out", "a", false).await.unwrap();
+    settle(&copies).await;
+    let events = world.causes().await.len();
+    world.cloud.faults.always(Fault::HangBefore);
+    let leaving = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.departing(&signed_in(ME, DESK), by()).await }
+    });
+    a_moment().await;
+    world.keys.faults.break_next(1, SLOW);
+    world.source.faults.break_next(1, SLOW);
+    copies.sign_in_changed();
+    let (on, included) = tokio::join!(
+        copies.set(by(), "on", true),
+        copies.set_artifact(by(), "in", "a", true)
+    );
+    assert_eq!(on, Err(ChangeProblem::NotConnected));
+    assert_eq!(included, Err(ChangeProblem::NotConnected));
+    leaving.await.unwrap();
+    world.cloud.faults.heal();
+    world.signs_in(&copies, Some(signed_in(ME, DESK)));
+    settle(&copies).await;
+    assert!(!world.cloud.is_open(DESK));
+    assert_eq!(world.causes().await.len(), events + 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn including_an_artifact_asked_before_the_sign_out_changes_nothing_after_it() {
+    let world = World::new();
+    world.source.write(PERSON, "a", vec![1]);
+    let copies = Arc::new(turn_on(&world).await);
+    copies.set_artifact(by(), "out", "a", false).await.unwrap();
+    settle(&copies).await;
+    world.source.faults.break_next(1, SLOW);
+    let asking = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.set_artifact(by(), "in", "a", true).await }
+    });
+    a_moment().await;
+    world.signs_out(&copies).await;
+    world.signs_in(&copies, Some(signed_in(ME, DESK)));
+    assert_eq!(asking.await.unwrap(), Err(ChangeProblem::NotConnected));
+    copies.set(by(), "on-again", true).await.unwrap();
+    settle(&copies).await;
+    assert_eq!(world.cloud.copies_held(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_failed_store_call_does_not_end_a_sign_out() {
+    for fault in [Fault::Refuse, Fault::LoseAnswer, Fault::HangBefore] {
+        for nth in 0..8 {
+            let world = World::new();
+            world.source.write(PERSON, "a", vec![1]);
+            let copies = turn_on(&world).await;
+            world.store.faults.break_call(nth, fault);
+            world.signs_out(&copies).await;
+            assert_eq!(world.cloud.copies_held(), 0, "{fault:?} at {nth}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_off_is_acted_on_when_its_answer_is_lost() {
+    for fault in [Fault::LoseAnswer, Fault::HangAfter] {
+        let world = World::new();
+        world.source.write(PERSON, "a", vec![1]);
+        let copies = Arc::new(turn_on(&world).await);
+        let running = runs(&copies);
+        a_moment().await;
+        world.store.faults.break_call(2, fault);
+        let asked = copies.set(by(), "off", false);
+        let asked = tokio::time::timeout(Duration::from_secs(1), asked).await;
+        assert!(!matches!(asked, Ok(Ok(_))));
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(world.cloud.copies_held(), 0, "{fault:?}");
+        running.abort();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_done_meanwhile_is_not_asked_again() {
+    let world = World::new();
+    let copies = Arc::new(turn_on(&world).await);
+    copies.set(by(), "off", false).await.unwrap();
+    let before = world.cloud.faults.calls();
+    let slow = Fault::Slow(Duration::from_secs(5));
+    world.cloud.faults.break_next(1, slow);
+    let working = tokio::spawn({
+        let copies = copies.clone();
+        async move { copies.work().await }
+    });
+    a_moment().await;
+    copies.set(by(), "on", true).await.unwrap();
+    working.await.unwrap();
+    assert_eq!(world.cloud.faults.calls() - before, 2);
+    settle(&copies).await;
+    assert!(world.cloud.is_open(DESK));
 }

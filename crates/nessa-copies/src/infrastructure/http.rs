@@ -14,26 +14,43 @@ use std::time::Duration;
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MOST_PART_BYTES: usize = PART_BYTES as usize + CONTENT_OVERHEAD;
 
+const ANSWERS_WITHIN: Duration = Duration::from_secs(30);
+const PART_IS_SENT_WITHIN: Duration = Duration::from_secs(10 * 60);
+
 pub struct HttpCopyService {
     http: reqwest::Client,
+    parts: reqwest::Client,
 }
 
 impl HttpCopyService {
     pub fn new() -> Result<Self, CloudProblem> {
+        Self::answering_within(ANSWERS_WITHIN)
+    }
+
+    pub fn answering_within(answers: Duration) -> Result<Self, CloudProblem> {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let http = reqwest::Client::builder()
-            .user_agent("Nessa-Copies")
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(30))
-            .timeout(Duration::from_secs(5 * 60))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| CloudProblem::Unavailable)?;
-        Ok(Self { http })
+        let client = || {
+            reqwest::Client::builder()
+                .user_agent("Nessa-Copies")
+                .connect_timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none())
+        };
+        let built = |builder: reqwest::ClientBuilder| {
+            builder.build().map_err(|_| CloudProblem::Unavailable)
+        };
+        Ok(Self {
+            http: built(
+                client()
+                    .read_timeout(answers)
+                    .timeout(Duration::from_secs(5 * 60)),
+            )?,
+            parts: built(client().timeout(PART_IS_SENT_WITHIN))?,
+        })
     }
 
     fn request(
         &self,
+        http: &reqwest::Client,
         signed_in: &SignedIn,
         method: Method,
         path: &[&str],
@@ -56,8 +73,7 @@ impl HttpCopyService {
         for (name, value) in query {
             url.query_pairs_mut().append_pair(name, value);
         }
-        Ok(self
-            .http
+        Ok(http
             .request(method, url)
             .bearer_auth(signed_in.token.as_str()))
     }
@@ -68,7 +84,7 @@ impl HttpCopyService {
         path: &[&str],
         query: &[(&str, String)],
     ) -> Result<Answer, CloudProblem> {
-        let request = self.request(signed_in, Method::GET, path, query)?;
+        let request = self.request(&self.http, signed_in, Method::GET, path, query)?;
         read(&answered(request, MOST_ANSWER_BYTES).await?)
     }
 
@@ -78,7 +94,7 @@ impl HttpCopyService {
         path: &[&str],
         body: &Body,
     ) -> Result<Vec<u8>, CloudProblem> {
-        let request = self.request(signed_in, Method::POST, path, &[])?;
+        let request = self.request(&self.http, signed_in, Method::POST, path, &[])?;
         answered(request.json(body), MOST_ANSWER_BYTES).await
     }
 }
@@ -300,7 +316,7 @@ impl CopyService for HttpCopyService {
             ("keyVersion", part.key_version.to_string()),
         ];
         let request = self
-            .request(signed_in, Method::PUT, &path, &query)?
+            .request(&self.parts, signed_in, Method::PUT, &path, &query)?
             .header("content-type", "application/octet-stream")
             .body(part.sealed.to_vec());
         answered(request, MOST_ANSWER_BYTES).await.map(drop)
@@ -319,7 +335,7 @@ impl CopyService for HttpCopyService {
             "parts",
             digest,
         ];
-        let request = self.request(signed_in, Method::GET, &path, &[])?;
+        let request = self.request(&self.http, signed_in, Method::GET, &path, &[])?;
         answered(request, MOST_PART_BYTES).await
     }
 }
