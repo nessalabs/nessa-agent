@@ -3175,7 +3175,8 @@ pub fn read_peer_artifact(
     let session = connect_reader(&access, clock, &ending, &offline)?;
     let connection = GatewayConnection::new(session);
     let params = ArtifactReadParams {
-        conversation_id: file.conversation.to_string(),
+        conversation_id: Some(file.conversation.to_string()),
+        artifact_id: None,
         digest: file.digest.to_owned(),
         mime_type: file.media_type.to_owned(),
         size: file.size,

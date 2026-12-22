@@ -1,6 +1,6 @@
 use super::{socket::bounded_success, state::ProductRouteState};
 use crate::conversation::application::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ArtifactCommentsView, ArtifactReach, ArtifactRepliesView, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService, ShownThread,
 };
 use nessa_artifacts::domain::{
@@ -9,7 +9,6 @@ use nessa_artifacts::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{PersonName, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ArtifactActor, ArtifactActorKind, ArtifactAnchor, ArtifactComment, ArtifactCommentParams,
     ArtifactCommentReply, ArtifactCommentResult, ArtifactCommentsResult, ArtifactRepliesResult,
@@ -62,7 +61,7 @@ pub(super) fn resolve_ask(params: &ArtifactResolveParams) -> Result<CommentAsk, 
 }
 
 pub(super) struct CommentTarget {
-    pub(super) conversation: ConversationId,
+    pub(super) reach: ArtifactReach,
     pub(super) caller: ConversationCaller,
     pub(super) actor: ConversationCaller,
     pub(super) artifact: ArtifactId,
@@ -74,11 +73,10 @@ pub(super) async fn read(
     service: &ConversationService,
     frame_id: &str,
     target: CommentTarget,
-    reader: CommentReader,
     after: Option<u64>,
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
-        conversation,
+        reach,
         caller,
         artifact,
         ..
@@ -88,7 +86,7 @@ pub(super) async fn read(
         next,
         change,
     } = service
-        .artifact_comments(conversation, caller, reader, artifact, after)
+        .artifact_comments(reach, caller, artifact, after)
         .await?;
     let names = names(state, session, threads.iter().map(|shown| &shown.thread)).await;
     Ok(bounded_success(
@@ -114,14 +112,14 @@ pub(super) async fn write(
     ask: CommentAsk,
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
-        conversation,
+        reach,
         caller,
         actor,
         artifact,
     } = target;
     let request_id = actor.action_id.clone();
     let CommentAnswer { thread, change } = service
-        .write_artifact_comment(conversation, caller, actor, artifact, ask)
+        .write_artifact_comment(reach, caller, actor, artifact, ask)
         .await?;
     let names = names(state, session, std::iter::once(&thread.thread)).await;
     Ok(bounded_success(
@@ -245,17 +243,16 @@ pub(super) async fn replies(
     service: &ConversationService,
     frame_id: &str,
     target: CommentTarget,
-    reader: CommentReader,
     (thread, before): (CommentId, u64),
 ) -> Result<OutgoingMessage, ConversationError> {
     let CommentTarget {
-        conversation,
+        reach,
         caller,
         artifact,
         ..
     } = target;
     let ArtifactRepliesView { page, change } = service
-        .artifact_replies(conversation, caller, reader, artifact, thread, before)
+        .artifact_replies(reach, caller, artifact, thread, before)
         .await?;
     let people: Vec<PrincipalId> = page
         .replies

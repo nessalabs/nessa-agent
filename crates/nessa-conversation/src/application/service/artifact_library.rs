@@ -1,8 +1,8 @@
 use super::artifacts::store_error;
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, ArtifactKind, ListedConversation, Reader, RequestShape,
+    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
+    ListedConversation, Reader,
 };
 use crate::domain::ChannelId;
 use nessa_artifacts::{
@@ -11,7 +11,7 @@ use nessa_artifacts::{
     },
     domain::FoldedName,
 };
-use nessa_auth::domain::{AppNamespace, OwnerRef};
+use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -317,6 +317,27 @@ impl ConversationService {
         })
     }
 
+    pub(super) async fn readable_titles(
+        &self,
+        caller: &ConversationCaller,
+        chats: impl Iterator<Item = ConversationId>,
+    ) -> Result<HashMap<ConversationId, Option<String>>, ConversationError> {
+        let chats: Vec<_> = chats.collect();
+        let mut admissions = Admissions::default();
+        self.admit_library(caller, chats.clone(), &mut admissions)
+            .await?;
+        if admissions.unsure {
+            return Err(ConversationError::Unavailable);
+        }
+        Ok(chats
+            .into_iter()
+            .filter_map(|chat| {
+                let title = admissions.admitted(&chat)?.title.clone();
+                Some((chat, title))
+            })
+            .collect())
+    }
+
     async fn library_facets(
         &self,
         caller: &ConversationCaller,
@@ -394,31 +415,16 @@ impl ConversationService {
         if let Some(reached) = admissions.owners.get(owner) {
             return *reached;
         }
-        let decision = self.inner.access_policy.evaluate(&AccessAsk {
-            subject: AccessSubject::Person {
-                organization: &caller.organization_id,
-                principal: &caller.principal_id,
-                app_namespace: &AppNamespace::DEFAULT,
-            },
-            action: AccessAction::ArtifactRead,
-            resource: AccessResource::Artifact {
-                owner: &owner.owner,
-                app_namespace: &owner.app,
-            },
-            held: None,
-            request: RequestShape::default(),
-            target: None,
-        });
-        let reached = match decision {
-            AccessDecision::Allow { .. } => Reached::By(match owner.owner.subject() {
+        let reached = match self.may_on_owned(AccessAction::ArtifactRead, caller, owner) {
+            Ok(true) => Reached::By(match owner.owner.subject() {
                 OwnerRef::Person(_) => LibraryReach::Own,
                 OwnerRef::Group(_) => LibraryReach::Group,
             }),
-            AccessDecision::Deny(AccessDenial::Unavailable) => {
+            Ok(false) => Reached::Not,
+            Err(_) => {
                 admissions.unsure = true;
                 Reached::Unsure
             }
-            AccessDecision::Deny(_) => Reached::Not,
         };
         admissions.owners.insert(owner.clone(), reached);
         reached

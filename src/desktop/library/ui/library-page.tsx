@@ -86,10 +86,11 @@ export function useRowActions(
   const { openTab } = useContext(LibraryHost)
   return useMemo(
     () => ({
+      opens: (row: LibraryRow) => openTab !== null || sessionOf(row) !== undefined,
       open: (row: LibraryRow) => {
         const sessionId = sessionOf(row)
-        if (sessionId === undefined) return
         if (openTab) openTab(row)
+        else if (sessionId === undefined) return
         else dispatch(openArtifact({ sessionId, artifactId: row.artifactId }))
         leave()
       },

@@ -1,6 +1,6 @@
 import { NessaHeldFileError, type AttachmentApi } from "@nessa/client"
-import { HeldFileReadError, type HeldFileReader } from "../../application/ports"
-import type { HeldFileFailure } from "../../model"
+import { HeldFileReadError } from "../../application/ports"
+import type { HeldFile, HeldFileFailure } from "../../model"
 
 /**
  * The client's codes for a file it did not hand back, as the panel's words.
@@ -51,12 +51,16 @@ function unlessAborted<T>(waiting: Promise<T>, signal: AbortSignal): Promise<T> 
  */
 export function heldFileReader(
   attachments: () => AttachmentApi | Promise<AttachmentApi>,
-): HeldFileReader {
-  return async (conversationId, file, signal) => {
+): (
+  holder: Parameters<AttachmentApi["fetch"]>[0],
+  file: HeldFile,
+  signal: AbortSignal,
+) => Promise<Blob> {
+  return async (holder, file, signal) => {
     try {
       const api = await unlessAborted(Promise.resolve().then(attachments), signal)
       return await api.fetch(
-        conversationId,
+        holder,
         { digest: file.digest, mimeType: file.mimeType, size: file.size },
         { signal },
       )

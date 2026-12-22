@@ -155,6 +155,18 @@ pub struct Changed {
     pub change: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnlinkBy {
+    ArtifactOwner,
+    ChatOwner,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Linked {
+    pub changed: Changed,
+    pub applied: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemovedArtifact {
     pub id: ArtifactId,

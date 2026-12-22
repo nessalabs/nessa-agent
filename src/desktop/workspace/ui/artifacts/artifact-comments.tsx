@@ -52,6 +52,7 @@ export function CommentsRail({
   onResolve,
   quotable,
   offered,
+  asksOffered,
   pending,
   resolveRefusal,
 }: {
@@ -71,10 +72,12 @@ export function CommentsRail({
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
   offered: boolean
+  asksOffered: boolean
 }) {
   const [text, setText] = useState("")
   const [context, setContext] = useState<CommentDraft | undefined>(draft)
-  const [ask, setAsk] = useState(draft?.ask ?? false)
+  const [askChosen, setAsk] = useState(draft?.ask ?? false)
+  const ask = askChosen && asksOffered
   const [replyTo, setReplyTo] = useState<ArtifactComment>()
   const [refused, setRefused] = useState<ArtifactRefusal>()
   const [sending, setSending] = useState(false)
@@ -341,15 +344,17 @@ export function CommentsRail({
               }}
             />
             <div className="artifact-composer-row">
-              <button
-                type="button"
-                className="artifact-ask-chip"
-                aria-pressed={ask}
-                onClick={() => setAsk(!ask)}
-              >
-                <Sparkle />
-                Ask agent
-              </button>
+              {asksOffered ? (
+                <button
+                  type="button"
+                  className="artifact-ask-chip"
+                  aria-pressed={ask}
+                  onClick={() => setAsk(!ask)}
+                >
+                  <Sparkle />
+                  Ask agent
+                </button>
+              ) : null}
               <button
                 type="submit"
                 className="artifact-send"
@@ -456,9 +461,11 @@ const SELECTION_ACTIONS_PILL = { roomAbove: 48, halfWidth: 110 }
 export function SelectionActions({
   surface,
   onComment,
+  asksOffered,
 }: {
   surface: RefObject<HTMLElement | null>
   onComment: (draft: CommentDraft) => void
+  asksOffered: boolean
 }) {
   const [place, setPlace] = useState<{
     quote: string
@@ -523,17 +530,21 @@ export function SelectionActions({
         <MessageSquare />
         Comment
       </button>
-      <span aria-hidden="true" />
-      <button
-        type="button"
-        onClick={() => {
-          onComment({ quote: place.quote, ask: true })
-          setPlace(undefined)
-        }}
-      >
-        <Sparkle />
-        Ask agent
-      </button>
+      {asksOffered ? (
+        <>
+          <span aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              onComment({ quote: place.quote, ask: true })
+              setPlace(undefined)
+            }}
+          >
+            <Sparkle />
+            Ask agent
+          </button>
+        </>
+      ) : null}
     </div>
   )
 }

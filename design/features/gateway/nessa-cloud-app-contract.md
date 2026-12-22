@@ -43,14 +43,15 @@ in that area's feature file.
 
 ## What each area settles
 
-- **Existing artifact methods (R1).** `artifact.get`, `read`, `versions`,
-  `revise`, `comments`, `opened` and the Library rows still name a chat, and so
-  does `artifact.changed`. R1 moves them to the artifact's own id in one change:
-  the chat becomes optional, rows gain `place`, `artifact.changed` gains a kind
-  for a rename or move, an upload can start without a chat,
-  `conversation.delete` gains the choice to delete its artifacts, and
-  `artifact.unpublish` goes, since `artifact.delete` is the same act. Until
-  then an artifact without a chat can be named but not opened.
+- **Existing artifact methods (R1).** `artifact.get`, `versions`, `comments`,
+  `opened` and the comment writes name the artifact, and the chat only when it
+  was reached through one. `artifact.read` takes a chat or an artifact.
+  `artifact.revise` still needs the chat whose agent may be writing.
+  `artifact.unpublish` is gone: `artifact.delete` deletes everywhere, and
+  `artifact.unlink` takes it out of one chat. `conversation.delete` takes the
+  choice to delete its artifacts. G6 adds `place` to the rows, a rename and a
+  move to `artifact.changed`, following an artifact in no chat, and an upload
+  without a chat.
 - **Bringing a page here (G8).** `page.copy` and `page.checkOut` are admitted as
   `page.publish` and also make an artifact, so their handler asks Cedar
   `conversation.write` too.

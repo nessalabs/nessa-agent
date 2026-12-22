@@ -79,7 +79,7 @@ try and don't start again when a new version is shown.
 - **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that can't be live, or isn't joined within 10 seconds, always does. Access that ends is not that: it ends the view, also before the first join was read. After it is over nothing brings it back in that view.
   Required scenarios: every-order, ended-while-opening, refused-first, no-answer, one-wait, joined-in-time, newest-while-opening, a-draft-from-elsewhere
 - **LIVEUI-002**: A person can type only while the document is joined, they pressed Edit, and they may write. Losing the connection does not stop them.
-  Required scenarios: read-only, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
+  Required scenarios: read-only, no-chat, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
 - **LIVEUI-003**: A draft on this device is finished the old way before the document opens live.
   Required scenarios: a-draft-first, saved-while-typing
 - **LIVEUI-004**: Everyone else in the document is shown beside Share, a person once, and nothing is shown when no one else is there. What one person types shows in the other's window, and it is a version of the document once both have closed it.
