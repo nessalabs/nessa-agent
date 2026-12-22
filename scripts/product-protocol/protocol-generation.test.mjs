@@ -68,6 +68,7 @@ function fixture(run) {
       "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs",
       "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs",
       "crates/nessa-sdk/src/infrastructure/acp/sessions/config.rs",
+      "crates/nessa-gateway/src/product/app_tabs.rs",
       "crates/nessa-sdk/src/infrastructure/mcp/servers.rs",
       "crates/nessa-conversation/src/domain/value_objects/channel.rs",
       "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",

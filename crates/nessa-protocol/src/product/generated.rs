@@ -13438,6 +13438,59 @@ pub struct CloudUsage {
     pub page_bytes: u64,
     pub read_at: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TabKind {
+    #[serde(rename = "page")]
+    Page,
+    #[serde(rename = "chat")]
+    Chat,
+}
+impl TabKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Chat => "chat",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TabOpenParams {
+    pub kind: TabKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TabOpenResult {
+    pub opens: Vec<TabKind>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TabErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "app_tabs_off")]
+    AppTabsOff,
+    #[serde(rename = "app_tab_not_its_own")]
+    AppTabNotItsOwn,
+    #[serde(rename = "forbidden")]
+    Forbidden,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+}
+impl TabErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::AppTabsOff => "app_tabs_off",
+            Self::AppTabNotItsOwn => "app_tab_not_its_own",
+            Self::Forbidden => "forbidden",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -13617,6 +13670,7 @@ pub mod product_method {
     pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_SAVE: &str = "artifact.save";
+    pub const TAB_OPEN: &str = "tab.open";
     pub const RECORD_LIST: &str = "record.list";
     pub const RECORD_READ: &str = "record.read";
     pub const RECORD_WRITE: &str = "record.write";
@@ -14195,7 +14249,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 438
+                items.len() <= 439
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -14297,6 +14351,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.opened",
     "artifact.revise",
     "artifact.save",
+    "tab.open",
     "record.list",
     "record.read",
     "record.write",
@@ -14803,6 +14858,7 @@ pub enum ProductMethod {
     ArtifactOpened,
     ArtifactRevise,
     ArtifactSave,
+    TabOpen,
     RecordList,
     RecordRead,
     RecordWrite,
@@ -15247,6 +15303,7 @@ impl ProductMethod {
         ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactSave,
+        ProductMethod::TabOpen,
         ProductMethod::RecordList,
         ProductMethod::RecordRead,
         ProductMethod::RecordWrite,
@@ -15694,6 +15751,7 @@ impl ProductMethod {
             "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.save" => Some(ProductMethod::ArtifactSave),
+            "tab.open" => Some(ProductMethod::TabOpen),
             "record.list" => Some(ProductMethod::RecordList),
             "record.read" => Some(ProductMethod::RecordRead),
             "record.write" => Some(ProductMethod::RecordWrite),
@@ -16146,6 +16204,7 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactSave => "artifact.save",
+            ProductMethod::TabOpen => "tab.open",
             ProductMethod::RecordList => "record.list",
             ProductMethod::RecordRead => "record.read",
             ProductMethod::RecordWrite => "record.write",
@@ -16594,6 +16653,7 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactSave => Some("conversation.write"),
+            ProductMethod::TabOpen => Some("conversation.write"),
             ProductMethod::RecordList => Some("conversation.read"),
             ProductMethod::RecordRead => Some("conversation.read"),
             ProductMethod::RecordWrite => Some("conversation.write"),
@@ -17041,6 +17101,7 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactSave => false,
+            ProductMethod::TabOpen => false,
             ProductMethod::RecordList => false,
             ProductMethod::RecordRead => false,
             ProductMethod::RecordWrite => false,
@@ -17486,6 +17547,7 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactSave => ProductLane::Controls,
+            ProductMethod::TabOpen => ProductLane::Controls,
             ProductMethod::RecordList => ProductLane::Controls,
             ProductMethod::RecordRead => ProductLane::Controls,
             ProductMethod::RecordWrite => ProductLane::Controls,
@@ -17938,6 +18000,7 @@ impl ProductMethod {
             ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactSave => Some(&["ArtifactSaveResult"]),
+            ProductMethod::TabOpen => Some(&["TabOpenResult"]),
             ProductMethod::RecordList => Some(&["AppRecordListResult"]),
             ProductMethod::RecordRead => Some(&["AppRecordReadResult"]),
             ProductMethod::RecordWrite => Some(&["AppRecordWriteResult"]),
@@ -18565,6 +18628,9 @@ impl ProductMethod {
             ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::TabOpen => {
+                ProductParams::TabOpen(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
             ProductMethod::RecordList => ProductParams::RecordList(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -19817,6 +19883,7 @@ pub enum ProductParams {
     ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactSave(ArtifactSaveParams),
+    TabOpen(TabOpenParams),
     RecordList(AppRecordListParams),
     RecordRead(AppRecordReadParams),
     RecordWrite(AppRecordWriteParams),
@@ -20272,6 +20339,7 @@ impl ProductParams {
             ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactSave(_) => ProductMethod::ArtifactSave,
+            ProductParams::TabOpen(_) => ProductMethod::TabOpen,
             ProductParams::RecordList(_) => ProductMethod::RecordList,
             ProductParams::RecordRead(_) => ProductMethod::RecordRead,
             ProductParams::RecordWrite(_) => ProductMethod::RecordWrite,

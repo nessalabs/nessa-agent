@@ -2545,7 +2545,9 @@ mod admission {
         state: ProductRouteState,
         own: String,
         in_another: String,
+        another: String,
         in_own: String,
+        channels: Arc<dyn crate::conversation::application::ChannelStore>,
         _folder: tempfile::TempDir,
     }
 
@@ -2569,8 +2571,10 @@ mod admission {
         nessa_local_storage::create_directory(&root).unwrap();
         let (conversations, _, _, _) =
             crate::conversation_test_support::fixture(ConversationLimits::default());
+        let channels: Arc<dyn crate::conversation::application::ChannelStore> =
+            Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
         conversations.bind_channels(
-            Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap()),
+            channels.clone(),
             Arc::new(LocalChannelFolders::new(&root, None).unwrap()),
         );
         let person = ConversationCaller {
@@ -2644,6 +2648,8 @@ mod admission {
             own: made[0].0.clone(),
             in_own: made[0].1.clone(),
             in_another: made[1].1.clone(),
+            another: made[1].0.clone(),
+            channels,
             _folder: folder,
         }
     }
@@ -2743,5 +2749,115 @@ mod admission {
         );
         let records = gateway.journal.settled(2).await;
         assert!(denials(&records).is_empty(), "{records:?}");
+    }
+
+    async fn placed(board: &Board, project: &str) -> String {
+        use crate::conversation::domain::ChannelId;
+        use nessa_protocol::conversation::domain::ConversationId;
+        let chat = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
+        board
+            .channels
+            .place(&chat, &ChannelId::new(project).unwrap())
+            .await
+            .unwrap();
+        chat.to_string()
+    }
+
+    async fn tab_asked(peer: &mut TestPeer, params: Value) -> Value {
+        asked_of(peer, "tab", "tab.open", params).await
+    }
+
+    fn page() -> Value {
+        json!({ "kind": "page", "url": "https://example.com/" })
+    }
+
+    fn chat(id: &str) -> Value {
+        json!({ "kind": "chat", "conversationId": id })
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_an_app_with_tabs_opens_a_page_and_its_own_projects_chat() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let own = placed(&board, &board.own).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        assert_eq!(ready["ok"], true, "{ready}");
+        for params in [page(), chat(&own)] {
+            let answered = tab_asked(&mut peer, params).await;
+            assert_eq!(answered["payload"], json!({ "opens": ["page", "chat"] }), "{answered}");
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_another_projects_chat_and_a_missing_one_are_refused_alike() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let other = placed(&board, &board.another).await;
+        let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
+        let missing = uuid::Uuid::new_v4().to_string();
+        let mut refused = Vec::new();
+        for id in [other, missing] {
+            let mut answered = tab_asked(&mut peer, chat(&id)).await;
+            assert_eq!(answered["error"]["code"], "app_tab_not_its_own", "{answered}");
+            answered["id"] = Value::Null;
+            refused.push(answered);
+        }
+        assert_eq!(refused[0], refused[1]);
+        let records = gateway.journal.settled(3).await;
+        assert_eq!(denials(&records), ["tab.open", "tab.open"]);
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_an_app_without_tabs_is_told_they_are_off() {
+        let gateway = with_an_app_that(AppCapability::Issues).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let own = placed(&board, &board.own).await;
+        let other = placed(&board, &board.another).await;
+        let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
+        for params in [page(), chat(&own), chat(&other)] {
+            let answered = tab_asked(&mut peer, params).await;
+            assert_eq!(answered["error"]["code"], "app_tabs_off", "{answered}");
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_an_ask_that_names_no_tab_is_invalid() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let own = placed(&board, &board.own).await;
+        let (mut peer, _) = gateway.sign_in_to(board.state.clone()).await;
+        for params in [
+            json!({}),
+            json!({ "kind": "terminal" }),
+            json!({ "kind": "page" }),
+            json!({ "kind": "page", "url": "file:///etc/passwd" }),
+            json!({ "kind": "page", "url": "javascript:alert(1)" }),
+            json!({ "kind": "page", "url": "https://ada:secret@example.com/" }),
+            json!({ "kind": "page", "url": format!("https://example.com/{}", "a".repeat(8_192)) }),
+            json!({ "kind": "page", "url": "https://example.com/", "conversationId": own }),
+            json!({ "kind": "chat", "conversationId": "not-a-chat" }),
+            json!({ "kind": "page", "url": "https://example.com/", "front": true }),
+        ] {
+            let answered = tab_asked(&mut peer, params.clone()).await;
+            assert_eq!(answered["error"]["code"], "invalid_request", "{params}");
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_a_chat_that_cannot_be_looked_up_is_not_called_another_projects() {
+        let gateway = with_an_app_that(AppCapability::Tabs).await;
+        let (mut peer, _) = gateway.sign_in_to(gateway.started_unchecked()).await;
+        let answered = tab_asked(&mut peer, chat(&uuid::Uuid::new_v4().to_string())).await;
+        assert_eq!(answered["error"]["code"], "temporarily_unavailable", "{answered}");
+        let answered = tab_asked(&mut peer, page()).await;
+        assert_eq!(answered["payload"], json!({ "opens": ["page", "chat"] }), "{answered}");
+    }
+
+    #[tokio::test]
+    async fn spec_apptab_001_a_persons_session_opens_no_apps_tab() {
+        let (state, session, _kept, _folder) =
+            owner(&["conversation.write"], MembershipRole::Admin).await;
+        let refused = dispatch(&state, &session, with("one", "tab.open", page())).await;
+        assert_eq!(code_of(refused), "forbidden");
     }
 }

@@ -19,7 +19,7 @@ export type ConnectApp = (credential: string) => Promise<AppSessionClient>
 
 export interface AppSessions {
   want(appId: string, holder: string, tell: (news: ShareNews) => void): void
-  release(appId: string, holder: string): void
+  release(appId: string, holder: string): boolean
   call(appId: string, method: string, params: unknown): Promise<unknown>
 }
 
@@ -95,8 +95,10 @@ export function appSessions({
       run(appId, { type: "want", holder })
     },
     release: (appId, holder) => {
+      const before = sharedOf(appId).state.phase
       run(appId, { type: "release", holder })
       sharedOf(appId).tells.delete(holder)
+      return before !== "none" && sharedOf(appId).state.phase === "none"
     },
     call: async (appId, method, params) => {
       const shared = sharedOf(appId)
